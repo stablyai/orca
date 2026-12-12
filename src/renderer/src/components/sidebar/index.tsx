@@ -103,7 +103,7 @@ function Sidebar({
   useRailPageListFocusRelease(hiddenByRailPage)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth)
-  const repos = useAppStore((s) => s.repos)
+  const repoCount = useAppStore((s) => s.repos.length)
   const botsEnabled = useBotsEnabled()
   const startupWorktreeRefreshCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
   const settings = useAppStore((s) => s.settings)
@@ -150,7 +150,6 @@ function Sidebar({
     [agentsCollapsedGroupKeys]
   )
   const fetchAllWorktrees = useAppStore((s) => s.fetchAllWorktrees)
-  const activeModal = useAppStore((s) => s.activeModal)
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
@@ -168,7 +167,6 @@ function Sidebar({
     cancelWorkspaceBoardDragPreview
   } = useWorkspaceBoardPanel()
 
-  const repoCount = repos.length
   const previousRepoCountRef = React.useRef(repoCount)
   useEffect(() => {
     const repoCountChanged = previousRepoCountRef.current !== repoCount
@@ -393,7 +391,7 @@ function Sidebar({
         )}
       </div>
 
-      <SidebarModalHost activeModal={activeModal} />
+      <SidebarModalHost />
       {sidebarOpen ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}
