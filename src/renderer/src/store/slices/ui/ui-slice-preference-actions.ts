@@ -302,6 +302,11 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       window.api.ui.set({ statusBarUsageFormat: normalized }).catch(console.error)
       set({ statusBarUsageFormat: normalized })
     },
+    showUsagePaceMarker: true,
+    setShowUsagePaceMarker: (show) => {
+      window.api.ui.set({ showUsagePaceMarker: show }).catch(console.error)
+      set({ showUsagePaceMarker: show })
+    },
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       const normalized = normalizeStatusBarUsageMode(mode)

@@ -40,7 +40,7 @@ import { ProviderUsageErrorMessage } from './provider-usage-error-message'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
-import { UsageBar, UsageValue } from './usage-meter'
+import { getUsagePacePercentage, UsageBar, UsageValue } from './usage-meter'
 
 export function formatCursorUsageBucketLabel(name: string, t: Translate = translate): string {
   if (name === CURSOR_MODELS_BUCKET_NAME) {
@@ -173,7 +173,8 @@ function ProviderRateLimitWindowSection({
   mutedClass,
   emptyBarClass,
   usagePercentageDisplay,
-  now
+  now,
+  inverted
 }: {
   window: RateLimitWindow | null
   label: string
@@ -182,6 +183,7 @@ function ProviderRateLimitWindowSection({
   emptyBarClass: string
   usagePercentageDisplay: UsagePercentageDisplay
   now: number
+  inverted: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -212,6 +214,8 @@ function ProviderRateLimitWindowSection({
         tone="health"
         className="h-[6px] w-full"
         trackClassName={emptyBarClass}
+        pacePercent={getUsagePacePercentage(window, usagePercentageDisplay, now)}
+        inverted={inverted}
       />
     </div>
   )
@@ -368,6 +372,7 @@ export function ProviderPanel({
           emptyBarClass={emptyBarClass}
           usagePercentageDisplay={usagePercentageDisplay}
           now={now}
+          inverted={inverted}
         />
       ))}
 

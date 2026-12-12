@@ -16,7 +16,7 @@ import {
 } from './usage-reset-caption'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
-import { UsageBar, UsageValue } from './usage-meter'
+import { getUsagePacePercentage, UsageBar, UsageValue } from './usage-meter'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
 
 function ScopedUsageFlag({
@@ -141,6 +141,7 @@ export function UsageRosterRowSummary({
       <UsageBar
         usedPercent={headline.window.usedPercent}
         display={display}
+        pacePercent={getUsagePacePercentage(headline.window, display, now)}
         className="h-[5px] w-[30px]"
       />
       <UsageValue

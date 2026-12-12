@@ -141,6 +141,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'usagePercentageDisplay',
   'statusBarUsageMode',
   'statusBarUsageFormat',
+  'showUsagePaceMarker',
   'dismissedUpdateVersion',
   'dismissedUnexpectedSignoutVersion',
   'lastUpdateCheckAt',

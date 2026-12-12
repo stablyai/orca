@@ -8,6 +8,7 @@ import { sortUsageRosterProviders } from './usage-headline-sections'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 vi.mock('./usage-meter', () => ({
+  getUsagePacePercentage: () => null,
   UsageDisplayToggle: () => null,
   UsageBar: () => null,
   UsageValue: () => null
