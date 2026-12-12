@@ -8,6 +8,15 @@ import { SourceControlChangeScopeBar } from './change-scope-bar'
 import { GitGraphOpenButton, useGitGraphSupport } from '../sync/git-graph-open-button'
 import type { SourceControlRowOpenEvent } from '../listing/split-open'
 import { openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
+import {
+  openPullRequestTab,
+  type PullRequestTabFocusTarget
+} from '@/lib/source-control/review/pull-request-tab'
+import {
+  consumePendingPullRequestTabFixChecks,
+  requestPullRequestTabFixChecks
+} from '@/lib/source-control/review/pull-request-tab-fix-handoff'
+import { SourceControlPRSummary } from '../review/pr-summary'
 import type { SourceControlPanelReadyProps } from './panel-props'
 import { cn } from '@/lib/class-names'
 import {
@@ -62,6 +71,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     setPendingDiffCommentsClear,
     setSourceControlRoot,
     settings,
+    sourceControlAiActionsVisible,
     sourceControlViewMode,
     suppressedGitHubPRState,
     visibleCreatePrHeaderAction
@@ -85,6 +95,30 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
       () => resolveSplitTargetGroupId(event),
       placementWorkspaceId
     )
+  }
+  const openPRTab = (
+    event?: SourceControlRowOpenEvent,
+    focus?: PullRequestTabFocusTarget
+  ): void => {
+    if (focus !== 'checks') {
+      consumePendingPullRequestTabFixChecks(currentWorktreeId)
+    }
+    void openPullRequestTab(currentWorktreeId, {
+      focus,
+      resolveTargetGroupId: () => resolveSplitTargetGroupId(event),
+      placementWorkspaceId
+    }).then((opened) => {
+      if (!opened) {
+        if (focus === 'checks') {
+          consumePendingPullRequestTabFixChecks(currentWorktreeId)
+        }
+        openHostedReviewInChecks()
+      }
+    })
+  }
+  const handleFixPRChecks = (event?: SourceControlRowOpenEvent): void => {
+    requestPullRequestTabFixChecks(currentWorktreeId)
+    openPRTab(event, 'checks')
   }
   const panelActions: SourceControlPanelActions = {
     sourceControlViewMode,
@@ -146,7 +180,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           visibleCreatePrHeaderAction={visibleCreatePrHeaderAction}
           hostedReview={hostedReview}
           onCreatePrHeaderClick={handleCreatePrHeaderClick}
-          onOpenHostedReviewInChecks={openHostedReviewInChecks}
           suppressedGitHubPRNumber={
             suppressedGitHubPRState?.status === 'matched' ? suppressedGitHubPRState.number : null
           }
@@ -173,6 +206,17 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           }
           toolsInFileListHeader={isGitHistoryVisible}
         />
+
+        {hostedReview ? (
+          <SourceControlPRSummary
+            review={hostedReview}
+            worktreeId={currentWorktreeId}
+            repo={model.activeRepo}
+            showAiActions={sourceControlAiActionsVisible}
+            onOpenPRTab={(event) => openPRTab(event)}
+            onFixChecks={handleFixPRChecks}
+          />
+        ) : null}
 
         {activeWorktreeId && worktreePath && diffCommentCount > 0 && (
           <SourceControlNotesShelf

@@ -188,7 +188,6 @@ function Panel(scenario: Scenario) {
         }
         hostedReview={hostedReviewFor(review)}
         onCreatePrHeaderClick={() => {}}
-        onOpenHostedReviewInChecks={() => {}}
         suppressedGitHubPRNumber={review === 'unlinked' ? 812 : null}
         onRelinkSuppressedGitHubPR={() => {}}
         panelActions={panelActions}
