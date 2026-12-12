@@ -26648,6 +26648,24 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "botDock": {
+      "label": "Bot Dock",
+      "open": "Open {{bot}} · {{state}}",
+      "setting": {
+        "title": "Bot Dock",
+        "description": "Bots at the edge of the screen, above other apps.",
+        "copy": "Keeps your bots at the edge of the screen, above other apps, with the state the Bots sidebar shows. Hover it to see their names; click a bot to open it in Orca. It never takes the keyboard from the app you are in, and does not show over full-screen apps.",
+        "side": "Screen edge",
+        "left": "Left",
+        "right": "Right"
+      },
+      "search": {
+        "bots": "bots",
+        "dock": "dock",
+        "alwaysOnTop": "always on top",
+        "desktop": "desktop"
+      }
     }
   },
   "dashboardPopout": {

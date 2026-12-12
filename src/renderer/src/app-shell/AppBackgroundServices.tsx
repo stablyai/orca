@@ -19,6 +19,7 @@ import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
 )
+const BotDockBridge = lazy(() => import('../components/bot-dock/BotDockBridge'))
 const AgentListVerdictPublisher = lazy(
   () => import('../components/activity/paired-clients/agent-list-verdict-publisher')
 )
@@ -29,6 +30,7 @@ export function AppBackgroundServices(): React.JSX.Element {
   const dashboardPopoutEnabled = useAppStore(
     (s) => s.settings?.experimentalAgentDashboardPopout === true
   )
+  const botDockEnabled = useAppStore((s) => s.settings?.experimentalBotDock === true)
   // A browser client lists its phones too, but the server it is paired to publishes for them.
   const desktop = !isPairedWebClientWindow()
   const canPublishAgentList = desktop && Boolean(window.api.agentStatus?.publishListVerdicts)
@@ -53,6 +55,11 @@ export function AppBackgroundServices(): React.JSX.Element {
       {dashboardPopoutEnabled ? (
         <Suspense fallback={null}>
           <DashboardPopoutBridge />
+        </Suspense>
+      ) : null}
+      {botDockEnabled && desktop && window.api.botDock ? (
+        <Suspense fallback={null}>
+          <BotDockBridge />
         </Suspense>
       ) : null}
       <AgentHibernationGate />

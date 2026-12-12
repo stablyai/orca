@@ -25647,6 +25647,24 @@
       "web": {
         "pairFromTerminal": "要将手机与此服务器配对，请打开终端并运行 `orca pair --mobile`。"
       }
+    },
+    "botDock": {
+      "label": "Bot 停靠栏",
+      "open": "打开 {{bot}} · {{state}}",
+      "setting": {
+        "title": "Bot 停靠栏",
+        "description": "在其他应用上方、屏幕边缘显示 bot。",
+        "copy": "将你的 bot 放在屏幕边缘、其他应用上方，并显示 Bots 侧边栏中的状态。将指针移到上面可查看名称；点击 bot 即可在 Orca 中打开。它不会抢走你正在使用的应用的键盘焦点，也不会显示在全屏应用上方。",
+        "side": "屏幕边缘",
+        "left": "左",
+        "right": "右"
+      },
+      "search": {
+        "bots": "bot",
+        "dock": "停靠栏",
+        "alwaysOnTop": "置顶",
+        "desktop": "桌面"
+      }
     }
   },
   "dashboardPopout": {
