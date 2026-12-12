@@ -117,6 +117,7 @@ export type UseTerminalPaneLifecycleDeps = {
   syncExpandedLayout: () => void
   restructureWhileUnzoomed: (restructure: () => void) => void
   persistLayoutSnapshot: () => void
+  suppressLayoutPersistRef?: React.RefObject<boolean>
   showPaneTitle: (paneId: number, title: string | null) => void
   setPaneTitles: React.Dispatch<React.SetStateAction<Record<number, string>>>
   paneTitlesRef: React.RefObject<Record<number, string>>

@@ -8,10 +8,11 @@
     "v2": "options.style == 'v2'",
     "newStyle": "vars.v1 || vars.v2",
     "folder": "ws.kind == 'folder'",
+    "hasWindowMarker": "place.windowMarkerLabel != null",
     "pinnedRepo": "place.inPinnedSection && repo != null && !place.showProjectName",
     "inlineRepo": "repo != null && !place.hideRepoBadge && !vars.pinnedRepo && !place.compactLine",
     "lineRepo": "place.compactLine && repo != null && !vars.folder",
-    "hostLabel": "options.show.host && (!vars.v2 || host.kind != 'local') ? host.contextLabel : null",
+    "hostLabel": "!vars.hasWindowMarker && options.show.host && (!vars.v2 || host.kind != 'local') ? host.contextLabel : null",
     "hostBadge": "vars.hostLabel != null && (!vars.compact || place.showProjectName)",
     "detailsRow": "!vars.v1 || options.detailsRow",
     "metaRow": "!vars.compact && vars.detailsRow",
@@ -21,9 +22,9 @@
     "folderInMeta": "vars.v1 ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : !vars.v2 && vars.folder",
     "conflict": "git.conflictOperation == 'cherry-pick'",
     "hasComment": "len(trim(ws.comment)) > 0",
-    "titlePr": "vars.v2 && options.show.pr && (review != null || links.hasReview == true || (links.nonReviewCount != null && links.count > links.nonReviewCount))",
-    "details": "(vars.v2 ? (links.nonReviewCount != null && links.nonReviewCount > 0) : links.count > 0) || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot",
-    "ports": "options.show.ports && ports.count > 0",
+    "titlePr": "!vars.hasWindowMarker && vars.v2 && options.show.pr && (review != null || links.hasReview == true || (links.nonReviewCount != null && links.count > links.nonReviewCount))",
+    "details": "!vars.hasWindowMarker && ((vars.v2 ? (links.nonReviewCount != null && links.nonReviewCount > 0) : links.count > 0) || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot)",
+    "ports": "!vars.hasWindowMarker && options.show.ports && ports.count > 0",
     "indicators": "vars.details || vars.ports",
     "line2Agents": "vars.v2 && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
     "line2Children": "vars.v2 && lineage.toggleable",
@@ -32,20 +33,20 @@
     "metaLead": "vars.hostBadge || vars.folderInMeta || vars.branch || (vars.v1 && vars.identityInMeta) || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
     "metaIndicators": "vars.metaRow && vars.indicators && (vars.v2 ? vars.line2Present : vars.classic || vars.metaLead)",
     "titleIndicators": "vars.indicators && !vars.metaIndicators",
-    "hasMetaRow": "vars.metaRow ? (vars.v2 ? vars.line2Present : vars.metaLead || vars.metaIndicators) : vars.conflict || git.cacheTimerActive",
+    "hasMetaRow": "!vars.hasWindowMarker && (vars.metaRow ? (vars.v2 ? vars.line2Present : vars.metaLead || vars.metaIndicators) : vars.conflict || git.cacheTimerActive)",
     "metaRowTrailing": "vars.v2 && vars.hasMetaRow",
-    "star": "vars.compact && ws.isMain && !vars.folder",
+    "star": "!vars.hasWindowMarker && vars.compact && ws.isMain && !vars.folder",
     "headerActions": "vars.star || place.deleteQuickAction",
-    "inlineAgents": "options.show.inlineAgents && !vars.compact",
+    "inlineAgents": "!vars.hasWindowMarker && options.show.inlineAgents && !vars.compact",
     "title": "trim(ws.title)",
     "hoverBranch": "vars.newStyle ? ws.identity : vars.compact && vars.branch ? ws.branch : null",
     "hoverTitle": "len(vars.title) > 0 && vars.title != vars.hoverBranch ? vars.title : null",
-    "hoverDetails": "ws.hasRenameError || (!vars.v2 && (place.compactLine || (!vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverTitle != null || vars.hoverBranch != null))))",
-    "singleLine": "!(vars.hasMetaRow || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
+    "hoverDetails": "!vars.hasWindowMarker && (ws.hasRenameError || (!vars.v2 && (place.compactLine || (!vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverTitle != null || vars.hoverBranch != null)))))",
+    "singleLine": "vars.hasWindowMarker ? true : !(vars.hasMetaRow || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
   },
   "frame": {
     "singleLine": "=vars.singleLine",
-    "statusLane": "=vars.v1 && options.show.status"
+    "statusLane": "=vars.v1 && (options.show.status || vars.hasWindowMarker)"
   },
   "defs": {
     "IdentityBlock": {
@@ -67,44 +68,44 @@
                 },
                 {
                   "el": "SshControl",
-                  "when": "host.kind == 'ssh'",
+                  "when": "!vars.hasWindowMarker && host.kind == 'ssh'",
                   "props": { "iconOnly": "=!vars.classic" }
                 },
                 {
                   "el": "RuntimeHostMark",
-                  "when": "host.kind == 'runtime' && place.lineHostLabel == null && (!vars.v2 || !vars.hostBadge)"
+                  "when": "!vars.hasWindowMarker && host.kind == 'runtime' && place.lineHostLabel == null && (!vars.v2 || !vars.hostBadge)"
                 },
-                { "el": "LineAgents", "when": "place.compactLine" },
-                { "el": "LineAgentMore", "when": "place.compactLine" },
+                { "el": "LineAgents", "when": "!vars.hasWindowMarker && place.compactLine" },
+                { "el": "LineAgentMore", "when": "!vars.hasWindowMarker && place.compactLine" },
                 {
                   "el": "Title",
                   "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
                 },
                 {
                   "el": "RenameError",
-                  "when": "ws.hasRenameError && !ws.isRenaming"
+                  "when": "!vars.hasWindowMarker && ws.hasRenameError && !ws.isRenaming"
                 },
                 {
                   "el": "HostBadge",
-                  "when": "place.lineHostLabel != null",
+                  "when": "!vars.hasWindowMarker && place.lineHostLabel != null",
                   "props": { "label": "=place.lineHostLabel" }
                 },
                 {
                   "el": "PrimaryBadge",
-                  "when": "!vars.compact && ws.isMain && !vars.folder",
+                  "when": "!vars.hasWindowMarker && !vars.compact && ws.isMain && !vars.folder",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
                   "el": "SparseBadge",
-                  "when": "ws.isSparse",
+                  "when": "!vars.hasWindowMarker && ws.isSparse",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
                   "el": "DetachedHead",
-                  "when": "vars.newStyle && !vars.folder && ws.detachedHead",
+                  "when": "!vars.hasWindowMarker && vars.newStyle && !vars.folder && ws.detachedHead",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
-                { "el": "NotificationsMuted" },
+                { "el": "NotificationsMuted", "when": "!vars.hasWindowMarker" },
                 {
                   "el": "HostBadge",
                   "when": "vars.v1 && !vars.metaRow && vars.hostBadge",
@@ -112,7 +113,7 @@
                 },
                 {
                   "el": "Row",
-                  "when": "vars.titleIndicators || vars.lineRepo || vars.newStyle",
+                  "when": "!vars.hasWindowMarker && (vars.titleIndicators || vars.lineRepo || vars.newStyle)",
                   "props": { "push": true, "keep": true, "align": "center", "gap": "sm" },
                   "children": [
                     {
@@ -158,6 +159,12 @@
                       ]
                     }
                   ]
+                },
+                {
+                  "el": "Row",
+                  "when": "vars.hasWindowMarker",
+                  "props": { "push": true, "keep": true, "align": "center" },
+                  "children": [{ "el": "WindowMarkerIcon" }]
                 }
               ]
             },
@@ -275,7 +282,7 @@
     "children": [
       {
         "el": "StatusLane",
-        "when": "!vars.v2 && options.show.status",
+        "when": "!vars.v2 && (options.show.status || vars.hasWindowMarker)",
         "props": { "unreadAction": "=!place.affiliateList && !vars.newStyle" }
       },
       {
@@ -298,9 +305,18 @@
             "children": [{ "el": "IdentityBlock" }]
           },
           { "el": "IdentityBlock", "when": "!vars.hoverDetails" },
-          { "el": "RemoteBranchConflict", "when": "git.remoteBranchConflict != null" },
-          { "el": "DeleteFailed", "when": "ws.removalError != null && !ws.isDeleting" },
-          { "el": "LinearSetupPrompt", "when": "place.isActive && links.linearIssue" },
+          {
+            "el": "RemoteBranchConflict",
+            "when": "!vars.hasWindowMarker && git.remoteBranchConflict != null"
+          },
+          {
+            "el": "DeleteFailed",
+            "when": "!vars.hasWindowMarker && ws.removalError != null && !ws.isDeleting"
+          },
+          {
+            "el": "LinearSetupPrompt",
+            "when": "!vars.hasWindowMarker && place.isActive && links.linearIssue"
+          },
           {
             "el": "Agents",
             "when": "vars.inlineAgents",
@@ -308,7 +324,7 @@
           },
           {
             "el": "ChildToggle",
-            "when": "!vars.v2 && lineage.toggleable"
+            "when": "!vars.v2 && !vars.hasWindowMarker && lineage.toggleable"
           }
         ]
       }

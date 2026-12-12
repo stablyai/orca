@@ -12,7 +12,6 @@ import {
 import { noteWorkspaceSleepStarted } from '@/lib/workspace/sleep/workspace-sleep-cause'
 import { preserveSidebarWorktreePosition } from './sleep-worktree-sidebar-position'
 import { markWorktreeTabsForActivationSpawn } from '@/store/slices/tabs/worktree-terminal-tab-respawn'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { toastWorkspaceSleepOutcome } from './sleep-worktree-flow'
 import type { HostTerminalStop } from '@/store/terminals/terminal-actions'
@@ -103,7 +102,7 @@ export function followWorkspaceSleep(
   return (entry?.teardown ?? Promise.resolve(null)).then((error) => {
     const state = useAppStore.getState()
     const reopened = state.activeWorktreeId === worktreeId
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && notice.slept && reopened) {
+    if (notice.slept && reopened) {
       // Reopened before the sleep committed: its activation saw terminals still listed, so remount dead tabs now.
       useAppStore.setState((current) => {
         const isWakeable = (tab: { id: string }): boolean =>

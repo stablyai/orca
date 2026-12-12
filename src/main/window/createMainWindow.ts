@@ -5,24 +5,16 @@ import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-pa
 import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-stack-policy'
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { getBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
-import { formatBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
-import {
-  formatWindowMaterialArgument,
-  resolveWindowMaterial
-} from '../../shared/app-lifecycle/windows/window-material'
-import { windowMaterialOptions } from './presentation/window-material-options'
+import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
-import {
-  nativeTitleBarOptions,
-  usesNativeTitleBarOverlay
-} from './presentation/window-title-bar-overlay'
+import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
 import { markSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { clearTrustedUIRendererWebContentsId, setTrustedUIRendererWebContentsId } from '../ipc/ui'
+import { hasFullTrustWindow, registerAppWindow } from './app-window-registry'
+import { appWindowList } from './window-list/app-window-list-coordinator'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
-import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
@@ -38,20 +30,14 @@ import { installMainWindowSwipeNavigation } from './main-window/main-window-swip
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
-import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
-import {
-  formatHiddenWindowFramePumpArgument,
-  shouldPumpHiddenWindowFrames
-} from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
   forceRepaint,
   installMacosVisibilityRepaint,
   installTitleBarOverlaySync,
   MIN_HEIGHT,
-  MIN_WIDTH,
-  TITLEBAR_CSS_CENTER,
-  TRAFFIC_LIGHT_RADIUS,
-  TRAFFIC_LIGHT_X
+  MIN_WIDTH
 } from './main-window/main-window-visual-lifecycle'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import { rectHasVisibleAreaOnAnyDisplay } from './presentation/window-bounds-validation'
@@ -146,45 +132,28 @@ export function createMainWindow(
     minHeight: MIN_HEIGHT,
     title: opts?.title ?? 'Orca',
     show: false,
-    // Deliver the app-activating click on macOS instead of requiring a second click.
-    acceptFirstMouse: true,
     // Save menu-bar space on Windows/Linux; Alt reveals it and macOS uses the system menu.
     autoHideMenuBar: true,
-    ...windowMaterialOptions(
+    ...fullWindowChromeOptions(
       windowMaterial,
-      process.platform,
-      nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff'
-    ),
-    ...nativeTitleBarOptions(
-      process.platform,
+      nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
       nativeTheme.shouldUseDarkColors,
       linuxTilingWindowMode
     ),
-    // Disable GTK CSD shadow on Linux (shows as a light border on tiling WMs until maximized, #8972).
-    ...(process.platform === 'linux' ? { hasShadow: false } : {}),
-    // Start at 1x traffic-light position; syncWindowChrome follows zoom.
-    ...(process.platform === 'darwin'
-      ? {
-          trafficLightPosition: {
-            x: TRAFFIC_LIGHT_X,
-            y: TITLEBAR_CSS_CENTER - TRAFFIC_LIGHT_RADIUS
-          }
-        }
-      : {}),
     icon: getAppIconPath(settings?.appIcon),
     webPreferences: {
       preload: desktopPreloadPath(),
       sandbox: true,
       webviewTag: true,
-      // Pass host identity at birth so the renderer has it before first snapshot, without waiting for IPC registration.
-      additionalArguments: [
-        formatBrowserClientHostIdArgument(getBrowserClientHostId()),
-        ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
-        ...(hasNativeTitleBarOverlay ? ['--orca-title-bar-overlay'] : []),
-        ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
-        ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-        ...sharedPreloadWindowArguments()
-      ]
+      // Keep zoom per window so full windows sharing the main session never couple via HostZoomMap.
+      zoomMode: 'isolated',
+      additionalArguments: fullWindowPreloadArguments(
+        MAIN_WINDOW_KEY,
+        'main',
+        windowMaterial,
+        pumpHiddenFrames,
+        hasNativeTitleBarOverlay
+      )
     }
   })
   rememberWindowMaterial(mainWindow, windowMaterial)
@@ -195,8 +164,9 @@ export function createMainWindow(
   mainWindow.webContents.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
   const rendererWebContentsId = mainWindow.webContents.id
   installWindowsPathRegistryChangeListener(mainWindow)
-  // Native paste fallback is privileged; trust only the top-level renderer.
-  setTrustedUIRendererWebContentsId(rendererWebContentsId)
+  // Privileged IPC trusts only registered full-window renderers, never embedded guests.
+  // Main still restores its own bounds from legacy ui.windowBounds for downgrade safety; its window-list entry tracks display/fullscreen for the macOS fullscreen cap.
+  registerAppWindow(mainWindow, { kind: 'main', restore: 'window-list' })
 
   // query-session-end can be canceled, so only pause resume retirement briefly here; session-end latches crash suppression and flushes.
   if (process.platform === 'win32') {
@@ -213,6 +183,9 @@ export function createMainWindow(
       })
       agentHookServer.flushStatusPersistSync()
       flushUnsavedCloudSessions()
+      // Windows emits no before-quit or will-quit for an OS shutdown or logoff, so flush open windows here.
+      appWindowList.freezeAndFlushForQuit()
+      opts?.onSessionEnd?.()
       void import('../browser/cookies/session-restore/browser-session-cookie-save-now')
         .then(({ flushBrowserSessionCookiesBeforeExit }) => flushBrowserSessionCookiesBeforeExit())
         .catch(() => {})
@@ -273,17 +246,18 @@ export function createMainWindow(
   })
 
   mainWindow.on('closed', () => {
-    // Why: macOS keeps Orca running with no renderer to keep the count current.
-    setUnreadDockBadgeCount(0)
+    // Only clear app-wide badge and dictation forwarding when no other full window remains open.
+    if (!hasFullTrustWindow()) {
+      setUnreadDockBadgeCount(0)
+      browserManager.setDictationShortcutForwardingPredicate(null)
+    }
     closeDashboardPopout()
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
     closeLifecycle.dispose()
     activity.dispose()
     focus.dispose()
-    browserManager.setDictationShortcutForwardingPredicate(null)
     powerMonitor.removeListener('resume', onSystemResume)
-    clearTrustedUIRendererWebContentsId(rendererWebContentsId)
     state.dispose()
   })
 

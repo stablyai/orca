@@ -25,6 +25,7 @@ import {
 } from './updater-state'
 import { UpdaterCheckState } from './updater-check-state'
 import { releaseServeSupervisorPark } from './serve-supervisor-install-park'
+import { resumeWindowListAfterInstallerAbort } from './updater-installer-session-release'
 import {
   managesUpdates,
   teamAllowsUpdate,
@@ -220,6 +221,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     this.clearMacDeferredStagingTimer()
     disarmUpdateInstallExitWatchdog()
     resetMacInstallState()
+    resumeWindowListAfterInstallerAbort()
     void releaseServeSupervisorPark()
   }
 

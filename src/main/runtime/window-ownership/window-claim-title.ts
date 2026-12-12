@@ -1,0 +1,216 @@
+import path from 'node:path'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  getRepoExecutionHostId,
+  normalizeExecutionHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import {
+  workspaceIdentityOf,
+  type WindowClaim,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
+import type { Worktree } from '../../../shared/worktree/types'
+import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
+import type { CatalogBotGroupRef } from './runtime-window-ownership-bot-catalog'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
+
+export type DescribeWindowClaimTitleOptions = {
+  readonly floatingTerminalLabel?: string
+}
+
+export function describeWindowClaimTitles(params: {
+  readonly claims: readonly WindowClaim[]
+  readonly store: RuntimeStore | null
+  readonly pairedServerRows: PairedServerRowsProducer | null
+  readonly pairedBotRosters?: readonly CachedPairedBotRoster[]
+  readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
+  readonly collectRows: () => readonly Worktree[]
+  readonly options?: DescribeWindowClaimTitleOptions
+}): readonly (string | null)[] {
+  const {
+    claims,
+    store,
+    pairedServerRows,
+    pairedBotRosters,
+    getLocalBotGroups,
+    collectRows,
+    options
+  } = params
+  if (claims.length === 0) {
+    return []
+  }
+
+  const floatingLabel = options?.floatingTerminalLabel?.trim() || 'Floating Terminal'
+  const repoNameByHostAndId = new Map<string, string>()
+  const repoNameById = new Map<string, string>()
+  for (const repo of store?.getRepos() ?? []) {
+    const name = repo.displayName?.trim() || path.basename(repo.path) || repo.id
+    repoNameByHostAndId.set(`${getRepoExecutionHostId(repo)}|${repo.id}`, name)
+    if (!repoNameById.has(repo.id)) {
+      repoNameById.set(repo.id, name)
+    }
+  }
+
+  const sshLabelByTargetId = new Map<string, string>()
+  for (const target of store?.getSshTargets?.() ?? []) {
+    const label = target.label?.trim() || target.host || target.id
+    sshLabelByTargetId.set(target.id, label)
+  }
+
+  const pairedLabelByHostId = new Map<string, string>()
+  for (const server of pairedServerRows?.peekSnapshot()?.servers ?? []) {
+    const label = server.host?.label?.trim()
+    if (label) {
+      pairedLabelByHostId.set(server.hostId, label)
+    }
+  }
+
+  const resolveHostLabel = (hostId: ExecutionHostId): string | null => {
+    if (hostId === LOCAL_EXECUTION_HOST_ID) {
+      return null
+    }
+    const parsed = parseExecutionHostId(hostId)
+    if (parsed?.kind === 'ssh') {
+      return sshLabelByTargetId.get(parsed.targetId) ?? parsed.targetId
+    }
+    return (
+      pairedLabelByHostId.get(hostId) ?? (parsed?.kind === 'runtime' ? parsed.environmentId : null)
+    )
+  }
+
+  const resolveRepoName = (hostId: ExecutionHostId, repoId: string): string | null =>
+    repoNameByHostAndId.get(`${hostId}|${repoId}`) ?? repoNameById.get(repoId) ?? null
+
+  let rowsByIdentity: Map<WorkspaceIdentity, Worktree> | null = null
+  const getRowByIdentity = (identity: WorkspaceIdentity): Worktree | undefined => {
+    if (!rowsByIdentity) {
+      rowsByIdentity = new Map<WorkspaceIdentity, Worktree>()
+      for (const candidate of collectRows()) {
+        const hostId = normalizeExecutionHostId(candidate.hostId) ?? LOCAL_EXECUTION_HOST_ID
+        const id = workspaceIdentityOf(hostId, candidate.id)
+        if (!rowsByIdentity.has(id)) {
+          rowsByIdentity.set(id, candidate)
+        }
+      }
+    }
+    return rowsByIdentity.get(identity)
+  }
+
+  let cachedLocalBotGroups: readonly CatalogBotGroupRef[] | null = null
+  const readLocalBotGroups = (): readonly CatalogBotGroupRef[] => {
+    if (cachedLocalBotGroups === null) {
+      cachedLocalBotGroups = getLocalBotGroups?.() ?? []
+    }
+    return cachedLocalBotGroups
+  }
+
+  return claims.map((claim) => {
+    if (claim.kind === 'project') {
+      const repoName = resolveRepoName(claim.hostId, claim.repoId) ?? claim.repoId
+      const hostLabel = resolveHostLabel(claim.hostId)
+      return hostLabel ? `${repoName} (${hostLabel})` : repoName
+    }
+
+    if (claim.kind === 'bot') {
+      let botName: string | null = null
+      if (claim.hostId === LOCAL_EXECUTION_HOST_ID) {
+        const bots = store?.getBots?.() ?? []
+        const matched =
+          bots.find((entry) => entry.id === claim.botId) ??
+          bots.find(
+            (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey
+          )
+        botName = matched?.name?.trim() || null
+        if (!botName && getLocalBotGroups) {
+          const localBotGroups = readLocalBotGroups()
+          const matchedGroup =
+            localBotGroups.find((entry) => entry.id === claim.botId) ??
+            localBotGroups.find(
+              (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey
+            )
+          botName = matchedGroup?.name?.trim() || null
+        }
+      } else {
+        const parsedHost = parseExecutionHostId(claim.hostId)
+        if (parsedHost?.kind === 'runtime') {
+          const roster = pairedBotRosters?.find(
+            (entry) => entry.environmentId === parsedHost.environmentId
+          )
+          const matched = roster?.bots.find((entry) => entry.id === claim.botId)
+          botName = matched?.name?.trim() || null
+        }
+      }
+      if (!botName) {
+        const parsedScope = parseWorkspaceKey(claim.homeWorkspaceKey)
+        if (claim.hostId === LOCAL_EXECUTION_HOST_ID && parsedScope?.type === 'folder') {
+          const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
+          botName = folder?.name?.trim() || null
+        }
+      }
+      if (!botName) {
+        const row = getRowByIdentity(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
+        botName = row?.displayName?.trim() || null
+      }
+      const resolvedName = botName || claim.botId
+      const hostLabel = resolveHostLabel(claim.hostId)
+      return hostLabel ? `${resolvedName} (${hostLabel})` : resolvedName
+    }
+
+    // A tab window is named after its workspace until it reports an active tab.
+    if (claim.kind === 'workspace' || claim.kind === 'group') {
+      if (claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
+        return floatingLabel
+      }
+      const parsedScope = parseWorkspaceKey(claim.workspaceKey)
+      if (parsedScope?.type === 'folder') {
+        const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
+        if (folder) {
+          return folder.name?.trim() || path.basename(folder.folderPath) || claim.workspaceKey
+        }
+      }
+      const row = getRowByIdentity(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
+      if (row) {
+        const branchLabel = row.branch ? row.branch.replace(/^refs\/heads\//, '') : ''
+        const workspaceLabel =
+          row.displayName?.trim() || branchLabel || path.basename(row.path) || claim.workspaceKey
+        const repoName = row.repoId ? resolveRepoName(claim.hostId, row.repoId) : null
+        return repoName && repoName !== workspaceLabel
+          ? `${repoName} · ${workspaceLabel}`
+          : workspaceLabel
+      }
+      return claim.workspaceKey
+    }
+
+    return null
+  })
+}
+
+export function describeWindowClaimTitle(params: {
+  readonly claim: WindowClaim
+  readonly store: RuntimeStore | null
+  readonly pairedServerRows: PairedServerRowsProducer | null
+  readonly pairedBotRosters?: readonly CachedPairedBotRoster[]
+  readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
+  readonly collectRows: () => readonly Worktree[]
+  readonly options?: DescribeWindowClaimTitleOptions
+}): string | null {
+  return (
+    describeWindowClaimTitles({
+      claims: [params.claim],
+      store: params.store,
+      pairedServerRows: params.pairedServerRows,
+      pairedBotRosters: params.pairedBotRosters,
+      getLocalBotGroups: params.getLocalBotGroups,
+      collectRows: params.collectRows,
+      options: params.options
+    })[0] ?? null
+  )
+}

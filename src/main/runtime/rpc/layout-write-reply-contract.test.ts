@@ -1,5 +1,5 @@
 // Contract: a reply to a client's layout-changing request names a frame that already shows every committed write, or is a refusal.
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { LayoutApplyParams } from '../../../shared/rpc-contract/workspace-layout/workspace-layout-params'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -27,10 +27,6 @@ import {
 import { defineLayoutWriteMethod } from './layout-write-method'
 import { LAYOUT_APPLY_METHODS } from './methods/workspace-layout/workspace-layout'
 import { ALL_RPC_METHODS } from './methods/rpc-method-registry'
-
-vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 const WS = WORKTREE_ID
 const OTHER_LEAF = '33333333-3333-4333-8333-333333333333'
@@ -179,6 +175,11 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     agent: 'claude'
   },
   promotePreviewTab: { type: 'promotePreviewTab', workspace: WS, tabId: 'tab-missing' },
+  clearEditorFileUntitled: {
+    type: 'clearEditorFileUntitled',
+    workspace: WS,
+    fileId: '/workspace/missing.md'
+  },
   openSimulatorTab: { type: 'openSimulatorTab', workspace: WS, tabId: 'tab-simulator' },
   openRoomTab: { type: 'openRoomTab', workspace: WS, tabId: 'tab-room', botGroupId: 'room-1' },
   moveTabToWorkspace: {

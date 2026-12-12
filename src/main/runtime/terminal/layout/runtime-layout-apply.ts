@@ -25,6 +25,7 @@ export type WindowLayoutCommand =
         | { type: 'replaceTabContent' }
         | { type: 'moveTabToWorkspace' }
         | { type: 'renameEditorFiles' }
+        | { type: 'clearEditorFileUntitled' }
         | { type: 'createEmptyGroup' | 'closeEmptyGroup' }
         | { type: 'moveTabs' }
         | { type: 'setDefaultTabsApplied' | 'applyDefaultTabs' }
@@ -32,6 +33,11 @@ export type WindowLayoutCommand =
 
 export type LayoutCommandRunOptions = NonNullable<
   Parameters<NonNullable<RuntimeStore['applyLayoutCommand']>>[2]
+>
+
+export type RuntimeLayoutApplyRun = Pick<
+  LayoutCommandRunOptions,
+  'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'
 >
 
 /** Apply to tab holders, routed partition first; workspace commands use its partition. Only main records user closes.

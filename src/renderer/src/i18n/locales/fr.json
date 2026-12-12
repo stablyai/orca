@@ -2915,7 +2915,13 @@
     "toggleFullScreen": "Basculer en plein écran",
     "undo": "Annuler",
     "unhide": "Tout afficher",
-    "zoom": "Zoom"
+    "zoom": "Zoom",
+    "bringAllToFront": "Tout ramener au premier plan",
+    "mainWindow": "Fenêtre principale",
+    "moveWorkspaceToNewWindow": "Déplacer l’espace de travail vers une nouvelle fenêtre",
+    "moveTabToNewWindow": "Déplacer l’onglet vers une nouvelle fenêtre",
+    "moveBackToMainWindow": "Ramener dans la fenêtre principale",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Ouvrir Orca",
@@ -5398,7 +5404,8 @@
         "5b2c1a9e44": "Aucun CLI d'agent détecté — installez-en un ou choisissez un agent par défaut dans les paramètres.",
         "b7c1f0a934": "Un hôte distant n'a pas pu être atteint, Orca ne peut donc pas savoir si le travail est toujours en cours là-bas. Fermer la fenêtre quand même ?",
         "quitSnapshotSaveFailed": "Quitter annulé : l'instantané de session n'a pas pu être enregistré ({{value0}}).",
-        "reloadSnapshotSaveFailed": "Rechargement annulé : l'instantané de la session n'a pas pu être enregistré ({{value0}})."
+        "reloadSnapshotSaveFailed": "Rechargement annulé : l'instantané de la session n'a pas pu être enregistré ({{value0}}).",
+        "heldInputRefusedDuringMove": "Certaines saisies du terminal n’ont pas pu être transmises pendant le changement de fenêtre."
       },
       "TerminalSearch": {
         "db234b7519": "Fermer",
@@ -8834,7 +8841,8 @@
           "keepDefaultBranch": "Sauf la branche par défaut",
           "keepDefaultBranchAria": "Garder la branche par défaut visible tout en masquant les espaces de travail en veille",
           "otherClients": "Masquer les espaces de travail d'autres clients",
-          "otherClientsAria": "Masquer les espaces de travail créés depuis d'autres clients Orca sur des serveurs distants partagés"
+          "otherClientsAria": "Masquer les espaces de travail créés depuis d'autres clients Orca sur des serveurs distants partagés",
+          "poppedOut": "Masquer les espaces de travail détachés"
         },
         "sidebarHostOptions": {
           "3e102f111c": "Tous les hôtes",
@@ -27272,6 +27280,48 @@
       "workspaceUnread": "Non lu dans cet espace de travail",
       "unreadTab": "Onglet non lu"
     },
+    "windowMarker": {
+      "inAnotherWindow": "Dans une autre fenêtre",
+      "inOtherWindows": "Dans d’autres fenêtres",
+      "aggregateNeedsYou": "{{count}} à traiter",
+      "aggregateFailed": "{{count}} en échec",
+      "aggregateWorking": "{{count}} en cours",
+      "aggregateDone": "{{count}} terminé"
+    },
+    "windowMenu": {
+      "openInNewWindow": "Ouvrir dans une nouvelle fenêtre",
+      "openCountInNewWindow_one": "Ouvrir {{count}} espace de travail dans une nouvelle fenêtre",
+      "openCountInNewWindow_many": "Ouvrir {{count}} espaces de travail dans une nouvelle fenêtre",
+      "openCountInNewWindow_other": "Ouvrir {{count}} espaces de travail dans une nouvelle fenêtre",
+      "openProjectInNewWindow": "Ouvrir le projet dans une nouvelle fenêtre",
+      "moveToWindow": "Déplacer vers la fenêtre",
+      "showWindow": "Afficher la fenêtre",
+      "mainWindow": "Fenêtre principale",
+      "moveBackToMainWindow": "Ramener dans la fenêtre principale",
+      "moveCountBackToMainWindow": "Ramener {{count}} dans la fenêtre principale",
+      "showHostWindow": "{{host}} (Afficher la fenêtre)",
+      "moveHostBackToMain": "{{host}} (Ramener dans la fenêtre principale)",
+      "floatingTerminal": "Terminal flottant",
+      "destinationsFailed": "Impossible de charger les actions de fenêtre.",
+      "busy": "L’espace de travail est déjà en cours de déplacement entre les fenêtres.",
+      "archived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre.",
+      "notFound": "L’espace de travail n’est plus disponible.",
+      "failed": "Impossible de déplacer l’espace de travail vers la fenêtre.",
+      "projectOpenFailed": "Impossible d’ouvrir le projet dans une nouvelle fenêtre.",
+      "moveBackFailed": "Impossible de ramener le projet dans la fenêtre principale.",
+      "thisComputer": "Cet ordinateur"
+    },
+    "projectWindow": {
+      "searchProject": "Rechercher dans {{project}}",
+      "settingsOpensInMain": "Paramètres (s’ouvre dans la fenêtre principale)",
+      "emptyWorkspaces": "Aucun espace de travail dans {{project}}",
+      "markerWindow": "Fenêtre {{number}}",
+      "markerOtherWindow": "Autre fenêtre"
+    },
+    "botWindow": {
+      "offlineNotice": "L’hôte est hors ligne. Les actions sont indisponibles jusqu’à sa reconnexion.",
+      "offlineBot": "Bot hors ligne"
+    },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
     }
@@ -31571,6 +31621,7 @@
       "hidePaused": "Masquer les bots en pause",
       "hideSleepingWorkers": "Masquer les workers en veille",
       "hideSleepingWorkersAria": "Masquer les espaces de travail de workers d’un bot dans lesquels rien ne s’exécute",
+      "hidePoppedOut": "Masquer les bots détachés",
       "hideShared": "Masquer les agents partagés",
       "hideSleepingBots": "Masquer les bots en veille",
       "hideSleepingBotsAria": "Masquer les bots qui n’exécutent aucune tâche, n’attendent aucune intervention de votre part et n’ont aucun élément non lu",
@@ -33029,7 +33080,8 @@
       "notStarted": "Non démarré",
       "renameThreadNeedsHostUpdate": "Mettez à jour Orca sur {{host}} pour renommer les fils.",
       "peerReadItems": "{{bot}} a lu une mise à jour de ses éléments",
-      "pickLocalBot": "Choisissez un bot sur cet ordinateur"
+      "pickLocalBot": "Choisissez un bot sur cet ordinateur",
+      "claimWindowFailed": "Impossible d’ajouter ce groupe à cette fenêtre."
     },
     "import": {
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",
@@ -34715,6 +34767,39 @@
     "sharedAgents": {
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
       "unshared": "Cet agent n'est plus partagé."
+    },
+    "windowMenu": {
+      "busy": "Le bot est déjà en cours de déplacement entre les fenêtres.",
+      "notFound": "Le bot n’est plus disponible.",
+      "failed": "Impossible d’ouvrir le bot dans une nouvelle fenêtre.",
+      "moveBackFailed": "Impossible de ramener le bot dans la fenêtre principale.",
+      "moveBackToMainWindow": "Ramener dans la fenêtre principale",
+      "openCountInNewWindow_one": "Ouvrir {{count}} bot dans une nouvelle fenêtre",
+      "openCountInNewWindow_many": "Ouvrir {{count}} bots dans une nouvelle fenêtre",
+      "openCountInNewWindow_other": "Ouvrir {{count}} bots dans une nouvelle fenêtre"
+    },
+    "batchMenu": {
+      "pauseDisabled": "Mettre les bots en pause",
+      "pauseCount_one": "Mettre {{count}} bot en pause",
+      "pauseCount_many": "Mettre {{count}} bots en pause",
+      "pauseCount_other": "Mettre {{count}} bots en pause",
+      "resumeCount_one": "Reprendre {{count}} bot",
+      "resumeCount_many": "Reprendre {{count}} bots",
+      "resumeCount_other": "Reprendre {{count}} bots",
+      "markCountRead": "Marquer {{count}} comme lu",
+      "markCountUnread": "Marquer {{count}} comme non lu",
+      "deleteDisabled": "Supprimer les bots…",
+      "deleteCount_one": "Supprimer {{count}} bot…",
+      "deleteCount_many": "Supprimer {{count}} bots…",
+      "deleteCount_other": "Supprimer {{count}} bots…",
+      "deleteTitle_one": "Supprimer {{count}} bot ?",
+      "deleteTitle_many": "Supprimer {{count}} bots ?",
+      "deleteTitle_other": "Supprimer {{count}} bots ?",
+      "deleteDescription": "Leurs dossiers restent sur le disque, avec leur âme et leur mémoire : {{names}}.",
+      "deleteConfirm_one": "Supprimer {{count}} bot",
+      "deleteConfirm_many": "Supprimer {{count}} bots",
+      "deleteConfirm_other": "Supprimer {{count}} bots",
+      "andMore": "{{names}} et {{count}} de plus"
     }
   },
   "plugins": {
@@ -35373,5 +35458,65 @@
       "updateFromHostComputer": "Mettez à jour cet hôte WSL depuis Orca sur l'ordinateur où il s'exécute.",
       "machineCantReach": "{{machine}} ne peut pas joindre cet hôte WSL pour le moment. S'il est arrêté, démarrez-le dans Orca sur {{machine}}, puis réessayez."
     }
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "Ramener",
+      "moveBackToMain": "Ramener dans la fenêtre principale",
+      "moveBackToProject": "Ramener dans la fenêtre du projet",
+      "moveBackToBot": "Ramener dans la fenêtre du bot"
+    },
+    "tabHeader": {
+      "moveBackTo": "Ramener dans {{window}}",
+      "showWindow": "Afficher {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "Tous les onglets sont dans d’autres fenêtres"
+    },
+    "ownership": {
+      "showAction": "Afficher",
+      "moveFailedTitle": "Impossible de déplacer l’espace de travail vers la fenêtre",
+      "reparentedTitle": "{{name}} a été déplacé vers {{window}} avec son parent",
+      "moveFailedNoActiveWorkspace": "Sélectionnez un espace de travail avant de le déplacer vers une nouvelle fenêtre",
+      "moveFailedArchived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} créé dans {{window}}",
+      "projectDescription": "{{project}} se trouve dans sa propre fenêtre.",
+      "show": "Afficher",
+      "openWindow": "Ouvrir {{window}}",
+      "agentLaunchFailedTitle": "Impossible de démarrer l’agent dans {{window}}",
+      "agentLaunchFailedWithReason": "{{name}} a été créé, mais l’agent n’a pas démarré : {{reason}}",
+      "agentLaunchFailedDescription": "{{name}} a été créé, mais l’agent n’a pas démarré. Ouvrez-le pour démarrer l’agent manuellement.",
+      "agentLaunchTimedOutTitle": "Délai d’attente dépassé pour {{window}}",
+      "agentLaunchTimedOutDescription": "{{name}} a été créé, mais {{window}} n’a pas confirmé le démarrage de l’agent. Ouvrez {{window}} pour vérifier avant de le relancer.",
+      "promptCopied": "Prompt copié dans le presse-papiers",
+      "copyPrompt": "Copier le prompt",
+      "launchUnavailable": "Le lancement d’agent entre fenêtres est indisponible.",
+      "launchFailedFallback": "Impossible de démarrer l’agent dans la fenêtre propriétaire."
+    },
+    "launchAgent": {
+      "workspaceMissing": "L’espace de travail est introuvable dans la fenêtre propriétaire."
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "Impossible de déplacer le terminal flottant vers cette fenêtre."
+  },
+  "tabWindow": {
+    "moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
+    "moveToWindow": "Déplacer vers la fenêtre",
+    "moveGroupToNewWindow": "Déplacer le groupe vers une nouvelle fenêtre",
+    "moveGroupToWindow": "Déplacer le groupe vers la fenêtre",
+    "busy": "Cet espace de travail est déjà en cours de déplacement entre les fenêtres.",
+    "notFound": "Cet onglet n’est plus ouvert.",
+    "failed": "Impossible de déplacer vers cette fenêtre.",
+    "showWindow": "Afficher la fenêtre",
+    "moveBack": "Ramener",
+    "moveBackFailed": "Impossible de ramener les onglets.",
+    "chip_one": "{{count}} onglet dans {{window}}",
+    "chip_many": "{{count}} onglets dans {{window}}",
+    "chip_other": "{{count}} onglets dans {{window}}"
   }
 }

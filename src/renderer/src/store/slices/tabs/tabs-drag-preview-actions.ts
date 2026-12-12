@@ -1,5 +1,5 @@
 import type { AppState } from '../../types'
-import type { TabsSlice, TabsSliceSet } from './tabs-slice-contract'
+import type { TabDragActivationSnapshot, TabsSlice, TabsSliceSet } from './tabs-slice-contract'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
 
 function previewActiveSurfacePatch(
@@ -94,6 +94,50 @@ function previewActiveSurfacePatch(
   }
 }
 
+/** Compute the store patch restoring a pre-drag activation snapshot; empty when state already matches. */
+export function restoreDragActivationSnapshotPatch(
+  state: AppState,
+  worktreeId: string,
+  snapshot: TabDragActivationSnapshot
+): Partial<AppState> {
+  const groups = state.groupsByWorktree[worktreeId] ?? []
+  const groupsUnchanged = groups.every(
+    (group) => (snapshot.activeTabIdByGroup[group.id] ?? null) === group.activeTabId
+  )
+  const focusUnchanged =
+    (state.activeGroupIdByWorktree[worktreeId] ?? null) === snapshot.activeGroupId
+
+  const next: Partial<AppState> = {}
+  if (!groupsUnchanged) {
+    next.groupsByWorktree = replaceRecordEntries(state.groupsByWorktree, [
+      [
+        worktreeId,
+        groups.map((group) => ({
+          ...group,
+          activeTabId: snapshot.activeTabIdByGroup[group.id] ?? null
+        }))
+      ]
+    ])
+  }
+  if (!focusUnchanged) {
+    // A null snapshot group deletes the entry.
+    next.activeGroupIdByWorktree = replaceRecordEntries(state.activeGroupIdByWorktree, [
+      [worktreeId, snapshot.activeGroupId]
+    ])
+  }
+
+  const restoredGroupId = snapshot.activeGroupId
+  if (restoredGroupId) {
+    const restoredTabId = snapshot.activeTabIdByGroup[restoredGroupId] ?? null
+    Object.assign(
+      next,
+      previewActiveSurfacePatch(state, worktreeId, restoredGroupId, restoredTabId)
+    )
+  }
+
+  return next
+}
+
 export function createTabsDragPreviewActions(
   set: TabsSliceSet
 ): Pick<
@@ -134,46 +178,8 @@ export function createTabsDragPreviewActions(
 
     restoreDragActivationSnapshot: (worktreeId, snapshot) => {
       set((state): Partial<AppState> => {
-        const groups = state.groupsByWorktree[worktreeId] ?? []
-        const groupsUnchanged = groups.every(
-          (group) => (snapshot.activeTabIdByGroup[group.id] ?? null) === group.activeTabId
-        )
-        const focusUnchanged =
-          (state.activeGroupIdByWorktree[worktreeId] ?? null) === snapshot.activeGroupId
-
-        const next: Partial<AppState> = {}
-        if (!groupsUnchanged) {
-          next.groupsByWorktree = replaceRecordEntries(state.groupsByWorktree, [
-            [
-              worktreeId,
-              groups.map((group) => ({
-                ...group,
-                activeTabId: snapshot.activeTabIdByGroup[group.id] ?? null
-              }))
-            ]
-          ])
-        }
-        if (!focusUnchanged) {
-          // A null snapshot group deletes the entry.
-          next.activeGroupIdByWorktree = replaceRecordEntries(state.activeGroupIdByWorktree, [
-            [worktreeId, snapshot.activeGroupId]
-          ])
-        }
-
-        const restoredGroupId = snapshot.activeGroupId
-        if (restoredGroupId) {
-          const restoredTabId = snapshot.activeTabIdByGroup[restoredGroupId] ?? null
-          Object.assign(
-            next,
-            previewActiveSurfacePatch(state, worktreeId, restoredGroupId, restoredTabId)
-          )
-        }
-
-        if (Object.keys(next).length === 0) {
-          return state
-        }
-
-        return next
+        const next = restoreDragActivationSnapshotPatch(state, worktreeId, snapshot)
+        return Object.keys(next).length === 0 ? state : next
       })
     },
 

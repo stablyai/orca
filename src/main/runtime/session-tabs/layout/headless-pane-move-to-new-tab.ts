@@ -1,14 +1,10 @@
 import type { RuntimeHeadlessTabGroups as HeadlessTabGroupsMethods } from './headless-tab-group-moves'
 import { OrcaRuntimeWithCloseHeadlessMobileTerminalTab } from '../terminal-retirement/headless-terminal-tab-close'
-import {
-  recordPtySurface,
-  spawnSurfaceClaimSequence
-} from '../../terminal/surface/pty-recorded-surface-topology'
+import { recordPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
 import { withSelectedTabs } from './headless-tab-group-selection'
 import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidHostTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   isTerminalLeafMoveRequest,
   type TerminalLeafMoveRequest,
@@ -36,17 +32,10 @@ export abstract class OrcaRuntimeWithHeadlessPaneMoveToNewTab extends OrcaRuntim
     const worktreeId =
       explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
     if (windowOwns(worktreeId) && this.hasAuthoritativeWindow()) {
-      // Switch point: the relay hands the move to a window that owns the layout. Where main owns
+      // The relay hands the move to a window that owns the layout. Where main owns
       // it, the window's move goes back through main and cannot keep the client's tab id.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN || !this.notifier?.movePaneToNewTab) {
-        return { status: 'not_held' }
-      }
-      if (!isValidHostTerminalTabId(args.targetTabId)) {
-        return { status: 'refused', reason: 'invalid_request' }
-      }
-      return this.notifier
-        .movePaneToNewTab({ worktreeId, ...args, ...placement })
-        .catch((): TerminalLeafMoveResult => ({ status: 'refused', reason: 'pane_unavailable' }))
+
+      return { status: 'not_held' }
     }
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     // Why: the client's pty id mirrors a host handle, so the host names its own live pty; an SSH
@@ -70,13 +59,7 @@ export abstract class OrcaRuntimeWithHeadlessPaneMoveToNewTab extends OrcaRuntim
       // The live PTY follows its pane, or tab-scoped reads and actions still find it in the source.
       const pty = result.ptyId ? this.ptysById.get(result.ptyId) : undefined
       if (pty) {
-        recordPtySurface(
-          this.terminalIdentity,
-          pty,
-          move.targetTabId,
-          makePaneKey(move.targetTabId, move.leafId),
-          spawnSurfaceClaimSequence(this.graphSequence)
-        )
+        recordPtySurface(this.terminalIdentity, pty)
       }
       this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
       this.placeMovedPaneTab(worktreeId, move, groupsBefore, placement)

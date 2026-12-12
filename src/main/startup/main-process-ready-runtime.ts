@@ -1,5 +1,4 @@
 import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { app, nativeTheme, shell, webContents } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
@@ -22,6 +21,8 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flags'
 import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import { mainProcessState as state } from './main-process-state'
+import { mainWindow } from '../window/app-window-registry'
+import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
@@ -159,19 +160,21 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     desktopHost: createElectronRuntimeDesktopHostPorts({
       getDesktopWindowStatus,
       sendTerminalSideEffects: (batch) => {
-        if (state.mainWindow && !state.mainWindow.isDestroyed() && windowHearsPty(batch.ptyId)) {
-          state.mainWindow.webContents.send('pty:sideEffect', batch)
+        if (!windowHearsPty(batch.ptyId)) {
+          return
         }
+        ;(resolvePtyHolderWindow(batch.ptyId) ?? mainWindow())?.webContents.send(
+          'pty:sideEffect',
+          batch
+        )
       },
       attachBrowserHost: (runtime) => {
         browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
           runtime.notifyMobileSessionTabsChanged(worktreeId)
         })
         // Main writes the rows of what it owns, so a window page's live fields reach them from here.
-        browserManager.setWindowPageRowChangedListener(
-          ORCA_LAYOUT_OWNER_IS_MAIN
-            ? (worktreeId) => runtime.windowBrowserPageChanged(worktreeId)
-            : null
+        browserManager.setWindowPageRowChangedListener((worktreeId) =>
+          runtime.windowBrowserPageChanged(worktreeId)
         )
         runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
           readBrowserTabLiveRowFields(browserManager, liveBrowserGuest, tabId, pageId)
@@ -223,7 +226,8 @@ function startInstalledBundleReplacedWatch(fallbackMs: number): void {
           readChange: readInstalledBundleChange,
           isQuitting: () => state.isQuitting || isNativeUpdateInstallUnderWay(),
           showMessageBox: (options) => {
-            if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+            const win = mainWindow()
+            if (win && !win.isDestroyed()) {
               showMainWindowFromTray()
             }
             return showMessageBoxOnMainWindow(options)

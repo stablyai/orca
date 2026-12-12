@@ -5,6 +5,7 @@ import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { readBots } from '@/lib/bot-catalog'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -23,6 +24,10 @@ function announce(): void {
 }
 
 export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
+  const targetBot = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
+  if (targetBot && routeBotOpen(targetBot, { kind: 'item', uid })) {
+    return
+  }
   request = { bot: botRefKey(bot), uid, ownerBotId }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
@@ -52,8 +57,14 @@ export async function openBotItemNumber(
   home: { bot: BotRef; group: boolean },
   number: number,
   openPage: (bot: Bot) => boolean,
-  options: { always?: Bot; signal?: AbortSignal } = {}
+  options: { always?: Bot; signal?: AbortSignal; fromOwnerRouting?: boolean } = {}
 ): Promise<BotItemNumberOpen> {
+  if (!options.fromOwnerRouting && !home.group) {
+    const homeBot = readHostBots(home.bot.hostId).find((entry) => entry.id === home.bot.id)
+    if (homeBot && routeBotOpen(homeBot, { kind: 'itemNumber', number })) {
+      return 'opened'
+    }
+  }
   const shown = await callBotRpc<{ item: BotItem }>(home.bot, 'bots.items.owner.show', {
     item: String(number),
     newest: true
@@ -70,12 +81,26 @@ export async function openBotItemNumber(
   if (!shown || !target) {
     return 'missing'
   }
-  const page = target.opensFirst ?? options.always
-  if (page && !openPage(page)) {
-    return 'missing'
+  const isSameHomeBot = target.panel.hostId === home.bot.hostId && target.panel.id === home.bot.id
+  const targetBot = readHostBots(target.panel.hostId).find((entry) => entry.id === target.panel.id)
+  if (
+    !(options.fromOwnerRouting && isSameHomeBot) &&
+    targetBot &&
+    routeBotOpen(targetBot, { kind: 'item', uid: shown.item.uid })
+  ) {
+    return 'opened'
   }
-  openBotItem(target.panel, shown.item.uid, shown.item.owner.botId)
-  return 'opened'
+  const openLocally = (): BotItemNumberOpen => {
+    const page = target.opensFirst ?? options.always
+    if (page && !openPage(page)) {
+      return 'missing'
+    }
+    openBotItem(target.panel, shown.item.uid, shown.item.owner.botId)
+    return 'opened'
+  }
+  return options.fromOwnerRouting && isSameHomeBot
+    ? runFromOwnerRouting(openLocally)
+    : openLocally()
 }
 
 /** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */

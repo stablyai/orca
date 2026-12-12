@@ -23,6 +23,7 @@ import {
   notifyStructuredLaunchListeners,
   type StructuredLaunchState
 } from './structured-agent-session-launch-state-store'
+import { abandonStructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-abandon'
 import { recordUnlistedCreatedChat } from './pane/structured-agent-session-unlisted-created-chats'
 import { forgetStructuredSessionSelection } from '../options/structured-agent-session-selection-controller'
 
@@ -78,6 +79,7 @@ function settleStructuredLaunchRefusal(state: StructuredLaunchState): void {
     state.intent.worktreeId,
     state.intent.sessionId
   )
+  abandonStructuredAgentSessionLaunchIntent(state.intent)
   state.visibilityUnknown = false
   delete state.operationEnded
   settleStructuredLaunchCallers(state.callers, 'failed')
@@ -161,6 +163,7 @@ export function trackLaunchSettlement(
       if (error instanceof StructuredAgentSessionCreateRefusalError) {
         settleStructuredLaunchRefusal(state)
       } else if (!state.visibilityUnknown) {
+        abandonStructuredAgentSessionLaunchIntent(state.intent)
         settleStructuredLaunchCallers(state.callers, 'failed')
         cleanupUnmaterializedLaunch(state)
         notifyStructuredLaunchListeners(state.intent.sessionId)

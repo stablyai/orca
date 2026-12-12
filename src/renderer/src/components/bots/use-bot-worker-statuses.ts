@@ -74,28 +74,34 @@ export function selectBotStoreInstallationId(
 
 /** The bot's worker workspaces, as its sidebar lists them: home lineage plus stamped rows. */
 export function useBotWorkerWorkspaces(
-  bot: BotRef,
+  bot: BotRef | null,
   home: FolderWorkspace
 ): ReturnType<typeof getBotWorkerWorktrees> {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
   const stampedRows = useAppStore(selectStampedBotWorktrees)
   const installationId = useAppStoreWithHostStatuses((s, statuses) =>
-    selectBotStoreInstallationId(s, statuses, bot.hostId)
+    bot ? selectBotStoreInstallationId(s, statuses, bot.hostId) : undefined
   )
   return useMemo(
     () =>
-      getBotWorkerWorktrees(home, childrenByParent, {
-        rows: stampedRows,
-        owner: { botId: bot.id, hostId: bot.hostId, installationId }
-      }),
-    [home, childrenByParent, stampedRows, bot.id, bot.hostId, installationId]
+      getBotWorkerWorktrees(
+        home,
+        childrenByParent,
+        bot
+          ? {
+              rows: stampedRows,
+              owner: { botId: bot.id, hostId: bot.hostId, installationId }
+            }
+          : undefined
+      ),
+    [home, childrenByParent, stampedRows, bot, installationId]
   )
 }
 
 /** The bot home's worker workspaces whose status its viewer sees: their own work alone
  *  (`useBotStatusWorkers`); the sidebar still lists them all (`useBotWorkerWorkspaces`). */
 export function useBotStatusWorkerWorkspaces(
-  bot: BotRef,
+  bot: BotRef | null,
   home: FolderWorkspace
 ): readonly Worktree[] {
   return useBotStatusWorkers(bot, useBotWorkerWorkspaces(bot, home).childWorktrees)

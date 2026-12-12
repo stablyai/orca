@@ -19,6 +19,7 @@ import {
 } from '../../../../../shared/workspace/status/workspace-statuses'
 import { PET_SIZE_DEFAULT, PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../../shared/pets/pet-types'
 import { clampMarkdownTocPanelWidth } from '../../../../../shared/editor/markdown/markdown-toc-panel-width'
+import { clampNativeChatFontSize } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -63,11 +64,13 @@ import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
 import { sanitizeActivityBarArrangement } from './ui-slice-hydration-activity-bar'
 import { hydrateWorkspaceFilters } from './ui-slice-hydration-workspace-filters'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { hydrateChatReadMarks } from './hydrate-chat-read-marks'
 import { rebaseWebReadMarks, rebaseWindowActivityMarks } from './activity-mark-write-rebase'
-
-const MAX_LEFT_SIDEBAR_WIDTH = 500
-const MAX_RIGHT_SIDEBAR_WIDTH = 4000
+import {
+  MAX_LEFT_SIDEBAR_WIDTH,
+  MAX_RIGHT_SIDEBAR_WIDTH
+} from '../../../../../shared/ui-chrome/window-chrome-ui-state'
 /** Builds hydration actions that reconcile authoritative UI state without discarding pending local edits. */
 export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
   return {
@@ -118,8 +121,9 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             undefined,
             s.combinedDiffFileTreeWidth
           ),
-          sidebarOpen: typeof ui.sidebarOpen === 'boolean' ? ui.sidebarOpen : true,
-          rightSidebarOpen: typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : true,
+          sidebarOpen: typeof ui.sidebarOpen === 'boolean' ? ui.sidebarOpen : !isTabWindow(),
+          rightSidebarOpen:
+            typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : !isTabWindow(),
           ...normalizeRightSidebarRoute(ui.rightSidebarTab),
           ...sanitizeActivityBarArrangement(ui, s),
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,
@@ -139,6 +143,12 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           collapsedGroups: new Set(ui.collapsedGroups ?? []),
           uiZoomLevel: ui.uiZoomLevel ?? 0,
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,
+          nativeChatFontSize:
+            typeof ui.nativeChatFontSize === 'number' && Number.isFinite(ui.nativeChatFontSize)
+              ? clampNativeChatFontSize(ui.nativeChatFontSize)
+              : source === 'sync'
+                ? s.nativeChatFontSize
+                : null,
           worktreeCardProperties: normalizeWorktreeCardProperties(ui.worktreeCardProperties),
           _worktreeCardModeDefaulted: ui._worktreeCardModeDefaulted === true,
           showAgentModels: ui.showAgentModels === true,

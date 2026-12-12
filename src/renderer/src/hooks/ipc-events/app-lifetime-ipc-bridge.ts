@@ -5,6 +5,17 @@ import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-ca
 import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pending-runtime-repo-removal-replay'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
+import { installWindowOwnershipSelectionSync } from '@/runtime/window-ownership/window-ownership-selection-sync'
+import { registerWindowOwnershipMovedToast } from '@/runtime/window-ownership/window-ownership-moved-toast'
+import { installMainWindowViewRoutingListener } from '@/runtime/window-ownership/open-app-view-in-main-window'
+import { installBotOpenRoutingListener } from '@/runtime/window-ownership/bot-open-routing-listener'
+import { installSetWindowSelectionSync } from '@/runtime/window-ownership/set-window-selection-sync'
+import { installWindowOwnershipCreatedElsewhereToast } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
+import { installWindowOwnershipAgentLaunchListener } from '@/runtime/window-ownership/window-ownership-agent-launch-listener'
+import { selectRevealedTabInWorktree } from '@/runtime/window-ownership/window-ownership-tab-reveal'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -110,23 +121,20 @@ export function installAppLifetimeIpcEvents(): () => void {
     )
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
-  const stopSessionWorkerNotices = window.api.runtime.onOrchestrationSessionWorkersChanged?.(
-    ({ sessionId }) => noteOrchestrationSessionWorkersChanged(null, sessionId)
-  )
-  if (stopSessionWorkerNotices) {
-    unsubs.push(stopSessionWorkerNotices)
-  }
-  const stopPeerMailReturns = window.api.runtime.onPeerMailReturned?.(() =>
-    emitPeerMailReturnedWindowEvent(LOCAL_EXECUTION_HOST_ID)
-  )
-  if (stopPeerMailReturns) {
-    unsubs.push(stopPeerMailReturns)
-  }
-  const stopMcpServerChanges = window.api.runtime.onMcpServersChanged?.(() =>
-    emitMcpServersChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)
-  )
-  if (stopMcpServerChanges) {
-    unsubs.push(stopMcpServerChanges)
+  for (const stop of [
+    window.api.runtime.onOrchestrationSessionWorkersChanged?.(({ sessionId }) =>
+      noteOrchestrationSessionWorkersChanged(null, sessionId)
+    ),
+    window.api.runtime.onPeerMailReturned?.(() =>
+      emitPeerMailReturnedWindowEvent(LOCAL_EXECUTION_HOST_ID)
+    ),
+    window.api.runtime.onMcpServersChanged?.(() =>
+      emitMcpServersChangedWindowEvent(LOCAL_EXECUTION_HOST_ID)
+    )
+  ]) {
+    if (stop) {
+      unsubs.push(stop)
+    }
   }
   unsubs.push(
     window.api.workspaceCleanup.onRunFinished((run) =>
@@ -192,9 +200,44 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerOsMarkdownFileOpenBridge(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
   registerWslAccountNoticeIpcBridge(unsubs)
+  startWindowOwnershipClientSync(unsubs)
+  installWindowOwnershipSelectionSync(unsubs)
+  registerWindowOwnershipMovedToast(unsubs)
+  installMainWindowViewRoutingListener(unsubs)
+  installBotOpenRoutingListener(unsubs)
+  installSetWindowSelectionSync(unsubs)
+  installWindowOwnershipCreatedElsewhereToast(unsubs)
+  installWindowOwnershipAgentLaunchListener(unsubs)
   unsubs.push(
     window.api.ui.onActivateWorktree(
-      ({ repoId, worktreeId, setup, startup, defaultTabs, providesInitialSurface }) => {
+      ({
+        repoId,
+        worktreeId,
+        executionHostId,
+        tabId,
+        setup,
+        startup,
+        defaultTabs,
+        providesInitialSurface
+      }) => {
+        if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
+          useAppStore.getState().setActiveView('terminal')
+          if (selectRevealedTabInWorktree(worktreeId, tabId)) {
+            return
+          }
+        }
+        if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
+          activateAndRevealWorkspace(worktreeId, {
+            ...(executionHostId ? { executionHostId } : {}),
+            ...(providesInitialSurface ? { providesInitialSurface } : {}),
+            fromOwnerRouting: true
+          })
+          if (tabId) {
+            selectRevealedTabInWorktree(worktreeId, tabId)
+          }
+          return
+        }
+        const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
         void worktreeRuntime
           .activateNotifiedWorktree(
             {
@@ -206,8 +249,17 @@ export function installAppLifetimeIpcEvents(): () => void {
               ...(defaultTabs ? { defaultTabs } : {}),
               ...(providesInitialSurface ? { providesInitialSurface } : {})
             },
-            { allowRuntimeEnvironment: false }
+            {
+              allowRuntimeEnvironment,
+              ...(executionHostId ? { executionHostId } : {}),
+              fromOwnerRouting: true
+            }
           )
+          .then(() => {
+            if (tabId) {
+              selectRevealedTabInWorktree(worktreeId, tabId)
+            }
+          })
           .catch((error) => console.error('Failed to activate CLI-created worktree:', error))
       }
     )

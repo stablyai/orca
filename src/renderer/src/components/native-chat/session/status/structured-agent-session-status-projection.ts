@@ -29,7 +29,11 @@ import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lif
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type { StructuredTab } from './structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentMainAgentStatus } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
+import type {
+  AgentStatusEntry,
+  AgentType
+} from '../../../../../../shared/agent-status/contracts/agent-status-types'
 
 /** Copy modern child views verbatim; convert legacy host task lists and retain the legacy live-agent roster. */
 function childWorkFor(summary: AgentSessionStatusSummary): {
@@ -109,6 +113,54 @@ function keptRowStateStartedAt(
   return keeps ? current.stateStartedAt : undefined
 }
 
+/** Shared summary-to-status mapping used by both the live status bridge and popped-out bot feed readers. */
+export function projectStructuredSessionSummaryFields(
+  summary: AgentSessionStatusSummary,
+  fallbackAgent: AgentType | undefined,
+  observation: 'live' | 'unverifiable',
+  currentMainAgent?: AgentMainAgentStatus
+) {
+  // Before its first request a chat reads as a TUI after SessionStart: an idle session boundary, not a finished turn.
+  const opened = !summary.status
+  const { children, subagents } = childWorkFor(summary)
+  // Shared with `worktree ps`, so the CLI and this row cannot disagree about one session.
+  const agentStatus = structuredAgentSessionAgentStatus({
+    status: summary.status ?? 'idle',
+    childWork: children ?? summary.backgroundTasks,
+    turnOutcome: summary.turnOutcome,
+    ...(summary.stopping ? { stopping: summary.stopping } : {}),
+    ...(summary.awaitsAnswer ? { awaitsAnswer: summary.awaitsAnswer } : {}),
+    ...(summary.attentionAsksOnlyQuestions
+      ? { attentionAsksOnlyQuestions: summary.attentionAsksOnlyQuestions }
+      : {})
+  })
+  // Same continuity rule as the host ingest, on the main agent's own clock.
+  const mainAgent = continueMainAgentStatus(
+    currentMainAgent,
+    structuredAgentSessionDatedMainAgent(agentStatus.mainAgent, summary),
+    summary.updatedAt
+  )
+  const effectiveAgent = summary.agent || fallbackAgent
+  return {
+    state: agentStatus.state,
+    ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
+    mainAgent,
+    // Derived from `mainAgent`, so the equality below needs no second check of it.
+    interrupted: mainAgentTurnInterrupted(mainAgent),
+    prompt: summary.latestPrompt,
+    agentType: effectiveAgent,
+    // Project host journal model, live tool and settled reply fields as hook rows do.
+    ...(summary.model ? { model: summary.model } : {}),
+    ...(summary.toolName ? { toolName: summary.toolName } : {}),
+    ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
+    ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
+    ...(subagents ? { subagents } : {}),
+    ...(children ? { children } : {}),
+    ...(subagents || children ? { subagentObservation: observation } : {}),
+    sessionBoundary: opened
+  } as const
+}
+
 export function projectStatus(
   transaction: AgentStatusBatchTransaction,
   tab: StructuredTab,
@@ -128,46 +180,14 @@ export function projectStatus(
     }
     return
   }
-  // Before its first request a chat reads as a TUI after SessionStart: an idle session boundary, not a finished turn.
-  const opened = !summary.status
-  const { children, subagents } = childWorkFor(summary)
-  // Shared with `worktree ps`, so the CLI and this row cannot disagree about one session.
-  const agentStatus = structuredAgentSessionAgentStatus({
-    status: summary.status ?? 'idle',
-    childWork: children ?? summary.backgroundTasks,
-    turnOutcome: summary.turnOutcome,
-    ...(summary.stopping ? { stopping: summary.stopping } : {}),
-    ...(summary.awaitsAnswer ? { awaitsAnswer: summary.awaitsAnswer } : {}),
-    ...(summary.attentionAsksOnlyQuestions
-      ? { attentionAsksOnlyQuestions: summary.attentionAsksOnlyQuestions }
-      : {})
-  })
   const current = store.agentStatusByPaneKey.get(paneKey)
-  // Same continuity rule as the host ingest, on the main agent's own clock.
-  const mainAgent = continueMainAgentStatus(
-    current?.mainAgent,
-    structuredAgentSessionDatedMainAgent(agentStatus.mainAgent, summary),
-    summary.updatedAt
+  const desired = projectStructuredSessionSummaryFields(
+    summary,
+    tab.agentSessionAgent,
+    observation,
+    current?.mainAgent
   )
-  const effectiveAgent = summary.agent || tab.agentSessionAgent
-  const desired = {
-    state: agentStatus.state,
-    ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
-    mainAgent,
-    // Derived from `mainAgent`, so the equality below needs no second check of it.
-    interrupted: mainAgentTurnInterrupted(mainAgent),
-    prompt: summary.latestPrompt,
-    agentType: effectiveAgent,
-    // Project host journal model, live tool and settled reply fields as hook rows do.
-    ...(summary.model ? { model: summary.model } : {}),
-    ...(summary.toolName ? { toolName: summary.toolName } : {}),
-    ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
-    ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
-    ...(subagents ? { subagents } : {}),
-    ...(children ? { children } : {}),
-    ...(subagents || children ? { subagentObservation: observation } : {}),
-    sessionBoundary: opened
-  } as const
+  const { subagents, children, agentType: effectiveAgent } = desired
   if (
     current?.state === desired.state &&
     current.workingMode === desired.workingMode &&

@@ -4,7 +4,7 @@
 // a distinctive string literal or global property name here so CI proves it stays folded out.
 //
 // Intentionally excluded: ORCA_E2E_USER_DATA_DIR (by design, mirrors configureDevUserDataPath so
-// packaged builds launched against an isolated profile read layout-owner-mode from that profile).
+// packaged builds launched against an isolated profile resolve that profile's userData path).
 
 export const PRODUCTION_TEST_SEAM_SYMBOLS = [
   // Main & shared layout cache oracle gate, env vars, error type, and check names
@@ -37,8 +37,14 @@ export const PRODUCTION_TEST_SEAM_SYMBOLS = [
   'isRendererLayoutCacheOracleEnabled',
   'failRendererLayoutCacheOracle',
   'verifyOpenFilesLazyScan',
+  'verifyShownOutsideOracle',
+  'verifyShownEditorEntityOutsideOracle',
+  'verifyPaneTreeRedrawOwnersOracle',
   'verifyRendererFrameApply',
   'renderer-open-files-lazy-scan',
+  'renderer-shown-outside-index',
+  'renderer-shown-editor-entity-outside-index',
+  'renderer-pane-tree-redraw-owners',
   'renderer-unshown-tracking',
   'renderer-frame-apply',
   'renderer-frame-provenance',
@@ -73,21 +79,14 @@ export const PRODUCTION_TEST_SEAM_SYMBOLS = [
   'recordEntryJson',
   'was edited in place; replace it or clear the save baseline',
 
-  // Renderer E2E globals & browser creation fault hook
-  // (local-layout-stream-e2e-end.ts, server-layout-frames.ts, web-runtime-browser-creation-e2e-fault.ts)
-  '__endLocalLayoutStreamE2E',
+  // Renderer E2E global (server-layout-frames.ts)
   '__isFrameDrawnServerWorkspaceE2E',
-  '__webRuntimeBrowserCreationFault',
-  'e2e_forced_inventory_rpc_failure',
-  'E2E forced browser capability rejection',
-  'E2E forced session-tabs reconciliation timeout',
 
   // Darwin socket owner E2E helper override (darwin-socket-owner-helper.ts)
   'ORCA_E2E_SOCKET_OWNER_HELPER',
 
-  // E2E harness helpers (tests/layout-owner-e2e/helpers/window-tab-main-start-harness.ts)
+  // E2E harness helper (tests/layout-owner-e2e/helpers/window-tab-main-start-harness.ts)
   'delayWindowTabTerminalCreate',
-  'refuseWindowTabCreate',
 
   // Test doubles, fixtures & _reset*ForTests helpers
   'layoutApplyTestDouble',

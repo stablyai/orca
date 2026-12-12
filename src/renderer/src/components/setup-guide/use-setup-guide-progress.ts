@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { hasEffectiveSetupCommand } from '@/runtime/repo-hooks/setup-script-status'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import {
   COMPUTER_USE_SKILL_NAME,
@@ -30,13 +28,23 @@ import {
 import { useSetupGuideComputerUsePermissions } from './setup-guide-computer-use-permissions'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
+  ensureSetupScriptProbe,
   readSetupScriptProbeCache,
-  setSetupScriptProbeCache,
   subscribeSetupScriptProbeCache
 } from './setup-script-probe-cache'
 import { localPreflightContextKey } from '../../runtime/hosts/preflight/local-preflight-context-key'
 
 const SETUP_SCRIPT_PROBE_SETTLE_TIMEOUT_MS = 15_000
+
+function orderGitReposForProbe(repos: readonly Repo[], activeRepoId: string | null): Repo[] {
+  const gitRepos = repos.filter(isGitRepoKind)
+  const activeRepo = activeRepoId
+    ? (gitRepos.find((repo) => repo.id === activeRepoId) ?? null)
+    : null
+  return activeRepo
+    ? [activeRepo, ...gitRepos.filter((repo) => repo.id !== activeRepo.id)]
+    : gitRepos
+}
 
 export function useSetupGuideProgress(
   shouldRefreshCoreState: boolean,
@@ -62,7 +70,6 @@ export function useSetupGuideProgress(
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
   const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
   const repos = useAppStore((s) => s.repos)
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
@@ -130,65 +137,26 @@ export function useSetupGuideProgress(
     shouldRefreshCoreState
   ])
 
-  const orderedGitRepos = useMemo(() => {
-    const gitRepos = repos.filter(isGitRepoKind)
-    const activeRepo = activeRepoId
-      ? (gitRepos.find((repo) => repo.id === activeRepoId) ?? null)
-      : null
-    return activeRepo
-      ? [activeRepo, ...gitRepos.filter((repo) => repo.id !== activeRepo.id)]
-      : gitRepos
-  }, [activeRepoId, repos])
+  const gitRepos = useMemo(() => repos.filter(isGitRepoKind), [repos])
 
   const setupScriptProbeSignature = useMemo(
-    () => getSetupScriptProbeSignature(settings, orderedGitRepos),
-    [orderedGitRepos, settings]
+    () => getSetupScriptProbeSignature(settings, gitRepos),
+    [gitRepos, settings]
   )
-  const activeSetupScriptProbeSignatureRef = useRef<string | null>(setupScriptProbeSignature)
-  activeSetupScriptProbeSignatureRef.current = setupScriptProbeSignature
 
   useEffect(() => {
-    if (!shouldRefreshCoreState || !settings || setupScriptProbeSignature === null) {
+    if (!shouldRefreshCoreState || setupScriptProbeSignature === null) {
       return
     }
-    const signature = setupScriptProbeSignature
-    let stale = false
-    // Bound SSH/runtime setup probes so a wedged read cannot hide the checklist forever.
-    const timeoutId = window.setTimeout(() => {
-      if (activeSetupScriptProbeSignatureRef.current === signature) {
-        setSetupScriptProbeCache({ signature, ready: true, hasSetupScript: false })
-      }
-    }, SETUP_SCRIPT_PROBE_SETTLE_TIMEOUT_MS)
-
-    const settle = (hasSetupScript: boolean): void => {
-      window.clearTimeout(timeoutId)
-      if (activeSetupScriptProbeSignatureRef.current === signature) {
-        setSetupScriptProbeCache({ signature, ready: true, hasSetupScript })
-      }
-    }
-
-    async function refreshSetupScriptState(): Promise<void> {
-      for (const repo of orderedGitRepos) {
-        const hooksResult = await checkRuntimeHooks(getRepoExecutionHostId(repo), repo.id, {
-          background: true
-        }).catch(() => null)
-        if (stale) {
-          return
-        }
-        if (hooksResult && hasEffectiveSetupCommand(repo, hooksResult)) {
-          settle(true)
-          return
-        }
-      }
-      settle(false)
-    }
-
-    void refreshSetupScriptState()
-    return () => {
-      stale = true
-      window.clearTimeout(timeoutId)
-    }
-  }, [orderedGitRepos, settings, setupScriptProbeSignature, shouldRefreshCoreState])
+    const { repos: latestRepos, activeRepoId } = useAppStore.getState()
+    // Single-flight absorbs simultaneous consumer mounts; later mounts (e.g. opening the modal) refresh stale results.
+    ensureSetupScriptProbe(
+      setupScriptProbeSignature,
+      orderGitReposForProbe(latestRepos, activeRepoId),
+      SETUP_SCRIPT_PROBE_SETTLE_TIMEOUT_MS,
+      { refresh: true }
+    )
+  }, [setupScriptProbeSignature, shouldRefreshCoreState])
 
   const shouldReadComputerUsePermissions =
     shouldRefreshCoreState && !computerUseBlocked && computerUseSkillInstalled
@@ -214,7 +182,7 @@ export function useSetupGuideProgress(
     providerRuntimeContextKey
   })
   const hasConnectedTaskSource = taskSourceStatus.trackerConnected
-  const gitRepoCount = orderedGitRepos.length
+  const gitRepoCount = gitRepos.length
   const currentSetupScriptProbe = getCurrentSetupScriptProbeState(
     setupScriptProbe,
     setupScriptProbeSignature

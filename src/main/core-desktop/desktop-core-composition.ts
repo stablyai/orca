@@ -36,10 +36,10 @@ import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-
 import {
   registerDeferredDesktopCoreServices,
   scheduleDeferredMaintenance,
+  startDeferredProviderSync,
   WORKTREE_TRASH_SWEEP_FALLBACK_MS
 } from './desktop-core-deferred-maintenance'
 import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -238,9 +238,14 @@ export async function composeDesktopCore(
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.quitResumeRecordsFor(session),
-    ORCA_LAYOUT_OWNER_IS_MAIN
-      ? (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
-      : undefined
+    (session, partition) => runtime.shutdownReconnectFactsFor(session, partition),
+    {
+      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
+      shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),
+      updateWindowView: (key, update) => runtime.windowOwnership.updateWindowView(key, update),
+      hasSecondaryClaims: () => runtime.windowOwnership.hasSecondaryClaims(),
+      runtimeRehydration: runtime.windowOwnership.runtimeRehydration
+    }
   )
   core.automations = createRuntimeAutomationService({
     store,
@@ -274,29 +279,7 @@ export async function composeDesktopCore(
   )
   scheduleDeferredMaintenance(runtime, store, deps, () => releaseProviderMaintenance())
   native.startThemeAndSpeech(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  void providerMaintenanceReady.then(async () => {
-    const [{ startCodexStateDbBackfillRecoveryInBackground }, { getOrcaManagedCodexHomePath }] =
-      await Promise.all([
-        import('../codex/history/index/codex-state-db-backfill-recovery'),
-        import('../codex/configuration/homes/codex-home-paths')
-      ])
-    startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
-  })
-  // Grok's, Cursor's and Droid's own MCP files follow the host list.
-  void providerMaintenanceReady.then(async () => {
-    const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
-    deps.registerCleanup(startMcpAgentFileSync())
-  })
-  if (process.platform === 'linux') {
-    void providerMaintenanceReady
-      .then(() => (native.isQuitting() ? null : import('../theme/external-palette-watcher')))
-      .then((mod) => {
-        if (mod && !native.isQuitting()) {
-          const { dispose } = mod.startLinuxExternalPaletteWatcher(store, { home: paths.home })
-          deps.registerCleanup(dispose)
-        }
-      })
-  }
+  startDeferredProviderSync(providerMaintenanceReady, deps)
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
   startCodexHooks({
     startAfter: providerMaintenanceReady,
@@ -318,8 +301,8 @@ export async function composeDesktopCore(
   }
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    await repairDuplicatePtyPanesOnStart(store, runtime)
-  }
+
+  await repairDuplicatePtyPanesOnStart(store, runtime)
+
   logStartupMilestone('services-initialized')
 }

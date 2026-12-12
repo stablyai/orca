@@ -316,6 +316,47 @@
       "workspaceUnread": "Ungelesenes in diesem Arbeitsbereich",
       "unreadTab": "Ungelesener Tab"
     },
+    "windowMarker": {
+      "inAnotherWindow": "In einem anderen Fenster",
+      "inOtherWindows": "In anderen Fenstern",
+      "aggregateNeedsYou": "{{count}} wartet auf dich",
+      "aggregateFailed": "{{count}} fehlgeschlagen",
+      "aggregateWorking": "{{count}} in Arbeit",
+      "aggregateDone": "{{count}} erledigt"
+    },
+    "windowMenu": {
+      "openInNewWindow": "In neuem Fenster öffnen",
+      "openCountInNewWindow_one": "{{count}} Arbeitsbereich in neuem Fenster öffnen",
+      "openCountInNewWindow_other": "{{count}} Arbeitsbereiche in neuem Fenster öffnen",
+      "openProjectInNewWindow": "Projekt in neuem Fenster öffnen",
+      "moveToWindow": "In Fenster verschieben",
+      "showWindow": "Fenster anzeigen",
+      "mainWindow": "Hauptfenster",
+      "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
+      "moveCountBackToMainWindow": "{{count}} zurück ins Hauptfenster verschieben",
+      "showHostWindow": "{{host}} (Fenster anzeigen)",
+      "moveHostBackToMain": "{{host}} (Zurück ins Hauptfenster)",
+      "floatingTerminal": "Schwebendes Terminal",
+      "destinationsFailed": "Fensteraktionen konnten nicht geladen werden.",
+      "busy": "Arbeitsbereich wird bereits zwischen Fenstern verschoben.",
+      "archived": "Archivierte Arbeitsbereiche können nicht in einem neuen Fenster geöffnet werden.",
+      "notFound": "Arbeitsbereich ist nicht mehr verfügbar.",
+      "failed": "Arbeitsbereich konnte nicht in das Fenster verschoben werden.",
+      "projectOpenFailed": "Projekt konnte nicht in einem neuen Fenster geöffnet werden.",
+      "moveBackFailed": "Projekt konnte nicht zurück ins Hauptfenster verschoben werden.",
+      "thisComputer": "Dieser Computer"
+    },
+    "projectWindow": {
+      "searchProject": "{{project}} durchsuchen",
+      "settingsOpensInMain": "Einstellungen (öffnet im Hauptfenster)",
+      "emptyWorkspaces": "Keine Arbeitsbereiche in {{project}}",
+      "markerWindow": "Fenster {{number}}",
+      "markerOtherWindow": "Anderes Fenster"
+    },
+    "botWindow": {
+      "offlineNotice": "Host ist offline. Aktionen sind erst nach Wiederverbindung verfügbar.",
+      "offlineBot": "Offline-Bot"
+    },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
     }
@@ -3227,7 +3268,13 @@
     "toggleFullScreen": "Vollbildmodus ein/aus",
     "undo": "Rückgängig",
     "unhide": "Alle einblenden",
-    "zoom": "Zoomen"
+    "zoom": "Zoomen",
+    "bringAllToFront": "Alle nach vorne bringen",
+    "mainWindow": "Hauptfenster",
+    "moveWorkspaceToNewWindow": "Arbeitsbereich in neues Fenster verschieben",
+    "moveTabToNewWindow": "Tab in neues Fenster verschieben",
+    "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Orca öffnen",
@@ -5691,7 +5738,8 @@
         "5b2c1a9e44": "Keine Agenten-CLI erkannt — eine installieren oder in den Einstellungen einen Standardagenten auswählen.",
         "quitSnapshotSaveFailed": "Beenden abgebrochen: Das Sitzungsabbild konnte nicht gespeichert werden ({{value0}}).",
         "reloadSnapshotSaveFailed": "Neuladen abgebrochen: Das Sitzungsabbild konnte nicht gespeichert werden ({{value0}}).",
-        "93c2e9d845": "In Chats oder Terminals läuft noch Arbeit. Fenster trotzdem schließen?"
+        "93c2e9d845": "In Chats oder Terminals läuft noch Arbeit. Fenster trotzdem schließen?",
+        "heldInputRefusedDuringMove": "Einige Terminaleingaben konnten während des Fensterwechsels nicht zugestellt werden."
       },
       "TerminalSearch": {
         "db234b7519": "Schließen",
@@ -9028,7 +9076,8 @@
           "keepDefaultBranch": "Außer Standard-Branch",
           "keepDefaultBranchAria": "Standard-Branch sichtbar lassen, während ruhende Arbeitsbereiche ausgeblendet werden",
           "otherClients": "Arbeitsbereiche anderer Clients ausblenden",
-          "otherClientsAria": "Arbeitsbereiche ausblenden, die von anderen Orca-Clients auf gemeinsam genutzten entfernten Servern erstellt wurden"
+          "otherClientsAria": "Arbeitsbereiche ausblenden, die von anderen Orca-Clients auf gemeinsam genutzten entfernten Servern erstellt wurden",
+          "poppedOut": "Ausgelagerte Arbeitsbereiche ausblenden"
         },
         "sidebarHostOptions": {
           "3e102f111c": "Alle Hosts",
@@ -31102,6 +31151,7 @@
       "hidePaused": "Pausierte Bots ausblenden",
       "hideSleepingWorkers": "Ruhende Worker ausblenden",
       "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft",
+      "hidePoppedOut": "Ausgelagerte Bots ausblenden",
       "hideShared": "Geteilte Agenten ausblenden",
       "hideSleepingBots": "Ruhende Bots ausblenden",
       "hideSleepingBotsAria": "Bots ausblenden, bei denen nichts läuft, auf dich wartet oder ungelesen ist",
@@ -32652,7 +32702,8 @@
       "deliveryUnconfirmed": "Zustellung unbestätigt",
       "starting": "Wird gestartet…",
       "notStarted": "Nicht gestartet",
-      "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen."
+      "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
+      "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden."
     },
     "googleSetup": {
       "receipt": {
@@ -33999,6 +34050,33 @@
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
       "unshared": "Dieser Agent wird nicht mehr geteilt."
+    },
+    "windowMenu": {
+      "busy": "Bot wird bereits zwischen Fenstern verschoben.",
+      "notFound": "Bot ist nicht mehr verfügbar.",
+      "failed": "Bot konnte nicht in einem neuen Fenster geöffnet werden.",
+      "moveBackFailed": "Bot konnte nicht zurück ins Hauptfenster verschoben werden.",
+      "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
+      "openCountInNewWindow_one": "{{count}} Bot in neuem Fenster öffnen",
+      "openCountInNewWindow_other": "{{count}} Bots in neuem Fenster öffnen"
+    },
+    "batchMenu": {
+      "pauseDisabled": "Bots pausieren",
+      "pauseCount_one": "{{count}} Bot pausieren",
+      "pauseCount_other": "{{count}} Bots pausieren",
+      "resumeCount_one": "{{count}} Bot fortsetzen",
+      "resumeCount_other": "{{count}} Bots fortsetzen",
+      "markCountRead": "{{count}} als gelesen markieren",
+      "markCountUnread": "{{count}} als ungelesen markieren",
+      "deleteDisabled": "Bots löschen…",
+      "deleteCount_one": "{{count}} Bot löschen…",
+      "deleteCount_other": "{{count}} Bots löschen…",
+      "deleteTitle_one": "{{count}} Bot löschen?",
+      "deleteTitle_other": "{{count}} Bots löschen?",
+      "deleteDescription": "Ihre Ordner bleiben auf der Festplatte erhalten, samt Seele und Gedächtnis: {{names}}.",
+      "deleteConfirm_one": "{{count}} Bot löschen",
+      "deleteConfirm_other": "{{count}} Bots löschen",
+      "andMore": "{{names}} und {{count}} weitere"
     }
   },
   "plugins": {
@@ -34770,5 +34848,64 @@
       "updateFromHostComputer": "Aktualisiere diesen WSL-Host über Orca auf dem Computer, auf dem er läuft.",
       "machineCantReach": "{{machine}} kann diesen WSL-Host derzeit nicht erreichen. Falls er gestoppt ist, starte ihn in Orca auf {{machine}} und versuche es erneut."
     }
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "Zurückverschieben",
+      "moveBackToMain": "Zurück ins Hauptfenster verschieben",
+      "moveBackToProject": "Zurück ins Projektfenster verschieben",
+      "moveBackToBot": "Zurück ins Bot-Fenster verschieben"
+    },
+    "tabHeader": {
+      "moveBackTo": "Zurück nach {{window}} verschieben",
+      "showWindow": "{{window}} anzeigen"
+    },
+    "split": {
+      "allTabsElsewhere": "Alle Tabs befinden sich in anderen Fenstern"
+    },
+    "ownership": {
+      "showAction": "Anzeigen",
+      "moveFailedTitle": "Arbeitsbereich konnte nicht in das Fenster verschoben werden",
+      "reparentedTitle": "{{name}} wurde mit dem übergeordneten Element nach {{window}} verschoben",
+      "moveFailedNoActiveWorkspace": "Wähle einen Arbeitsbereich aus, bevor du ihn in ein neues Fenster verschiebst",
+      "moveFailedArchived": "Archivierte Arbeitsbereiche können nicht in einem neuen Fenster geöffnet werden"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} wurde in {{window}} erstellt",
+      "projectDescription": "{{project}} befindet sich in einem eigenen Fenster.",
+      "show": "Anzeigen",
+      "openWindow": "{{window}} öffnen",
+      "agentLaunchFailedTitle": "Agent konnte in {{window}} nicht gestartet werden",
+      "agentLaunchFailedWithReason": "{{name}} wurde erstellt, aber der Agent ist nicht gestartet: {{reason}}",
+      "agentLaunchFailedDescription": "{{name}} wurde erstellt, aber der Agent ist nicht gestartet. Öffne es, um den Agenten manuell zu starten.",
+      "agentLaunchTimedOutTitle": "Zeitüberschreitung beim Warten auf {{window}}",
+      "agentLaunchTimedOutDescription": "{{name}} wurde erstellt, aber {{window}} hat den Start des Agenten nicht bestätigt. Öffne {{window}} zur Prüfung, bevor du ihn erneut startest.",
+      "promptCopied": "Prompt in die Zwischenablage kopiert",
+      "copyPrompt": "Prompt kopieren",
+      "launchUnavailable": "Fensterübergreifender Agentenstart ist nicht verfügbar.",
+      "launchFailedFallback": "Agent konnte im Eigentümerfenster nicht gestartet werden."
+    },
+    "launchAgent": {
+      "workspaceMissing": "Arbeitsbereich wurde im Eigentümerfenster nicht gefunden."
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "Schwebendes Terminal konnte nicht in dieses Fenster verschoben werden."
+  },
+  "tabWindow": {
+    "moveToNewWindow": "In neues Fenster verschieben",
+    "moveToWindow": "In Fenster verschieben",
+    "moveGroupToNewWindow": "Gruppe in neues Fenster verschieben",
+    "moveGroupToWindow": "Gruppe in Fenster verschieben",
+    "busy": "Dieser Arbeitsbereich wird bereits zwischen Fenstern verschoben.",
+    "notFound": "Dieser Tab ist nicht mehr geöffnet.",
+    "failed": "Konnte nicht in dieses Fenster verschoben werden.",
+    "showWindow": "Fenster anzeigen",
+    "moveBack": "Zurückverschieben",
+    "moveBackFailed": "Die Tabs konnten nicht zurückverschoben werden.",
+    "chip_one": "{{count}} Tab in {{window}}",
+    "chip_other": "{{count}} Tabs in {{window}}"
   }
 }

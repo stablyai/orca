@@ -1,8 +1,9 @@
 import { forgetWindowLayoutCopies } from '../../lib/workspace/persistence/main-owned-session-saves'
 import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
+import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
+import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 import {
   isIntentionalAppRestartInProgress,
@@ -13,12 +14,6 @@ import {
   shouldPersistWorkspaceSession
 } from '../../lib/workspace/persistence/workspace-session'
 import { buildWorkspaceSessionHostSnapshots } from '../../lib/workspace/persistence/workspace-session-host-persistence'
-import {
-  desktopRelaysSupported,
-  forgetAcknowledgedDesktopRelays,
-  probeDesktopRelays
-} from '../../lib/workspace/persistence/desktop-relay-writes'
-import type { DesktopRelayWrite } from '../../../../shared/workspace-session/desktop-relay-write'
 import { windowAcknowledgedSessionEntries } from '../../lib/workspace/persistence/workspace-session-acknowledged-entries'
 import {
   createShutdownCheckpointBeforeUnloadHandler,
@@ -53,23 +48,51 @@ export function useAppSessionPersistence(): void {
   useEffect(() => {
     // A remount starts from whole fields again.
     windowAcknowledgedSessionEntries.forget()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      forgetWindowLayoutCopies()
-    }
-    forgetAcknowledgedDesktopRelays()
-    probeDesktopRelays(window.api.session)
-    return subscribeWorkspaceSessionHostWrites({
+
+    forgetWindowLayoutCopies()
+
+    let flushPendingSessionWrite: () => Promise<void> = () => Promise.resolve()
+    let resumeAfterHold: () => void = () => {}
+    let runHydration: (apply: () => void) => void = (apply) => apply()
+    const moveInRehydrator = createWindowOwnershipMoveInRehydrator({
+      store: useAppStore,
+      getSession: (hostId, options) => window.api.session.get(hostId, options),
+      confirmRehydration: (hostId, workspaceKeys) =>
+        window.api.session.confirmRehydration?.(hostId, workspaceKeys) ?? Promise.resolve(),
+      releaseRehydrationBarrier: (hostId) =>
+        window.api.session.releaseRehydrationBarrier?.(hostId) ?? Promise.resolve(),
+      acknowledged: windowAcknowledgedSessionEntries,
+      onResumeAfterHold: () => resumeAfterHold(),
+      runHydration: (apply) => runHydration(apply),
+      onError: (hostId, error) =>
+        console.warn(`[session] Failed to re-hydrate moved-in partition ${hostId}:`, error)
+    })
+    const unsubscribePersistence = subscribeWorkspaceSessionHostWrites({
       store: useAppStore,
       api: window.api.session,
       acknowledged: windowAcknowledgedSessionEntries,
-      onPersistError: (error) => console.warn('[session] Session patch failed:', error)
+      isWriteHeld: moveInRehydrator.isWriteHeld,
+      waitForWriteHold: moveInRehydrator.waitForWriteHold,
+      onPersistError: (error) => console.warn('[session] Session patch failed:', error),
+      onReady: (controls) => {
+        flushPendingSessionWrite = controls.flushNow
+        resumeAfterHold = controls.resumeAfterHold
+        runHydration = controls.runHydration
+      }
     })
+    const unsubscribeRelease = installWindowOwnershipReleaseListener({
+      flushPendingSessionWrite: () => flushPendingSessionWrite()
+    })
+    return () => {
+      unsubscribeRelease()
+      unsubscribePersistence()
+      moveInRehydrator.dispose()
+    }
   }, [])
 
   // Capture renderer-owned state into one synchronous shutdown checkpoint.
   useEffect(() => {
     // Quit can trigger synthetic and native beforeunload. Preserve the first capture before PTY exits unmount panes and empty their buffers.
-    let stagedRelays: DesktopRelayWrite['hosts'] | undefined
     const shutdownCheckpointPersist = createShutdownCheckpointPersist({
       shouldCaptureSession: () => shouldPersistWorkspaceSession(useAppStore.getState()),
       captureTerminalBuffers: () => {
@@ -82,19 +105,14 @@ export function useAppSessionPersistence(): void {
         }
       },
       // Persist in-memory provider session IDs for cold resume after daemon death (#5232); layout-owner main captures its own panes during quit staging.
-      captureSleepingAgentSessions: ORCA_LAYOUT_OWNER_IS_MAIN
-        ? () => {}
-        : () => useAppStore.getState().captureAllSleepingAgentSessions('quit'),
+      captureSleepingAgentSessions: () => {},
       // Reread after capture setters populate scrollback; the earlier gating snapshot lacks it.
       buildSessionSnapshots: () => {
         const freshState = useAppStore.getState()
-        const { snapshots, desktopRelays } = buildWorkspaceSessionHostSnapshots(
+        const { snapshots } = buildWorkspaceSessionHostSnapshots(
           buildWorkspaceSessionPayload(freshState),
-          freshState,
-          // Unsettled at unload: relay ids stay in the snapshots, as for an older main.
-          desktopRelaysSupported(window.api.session) === true
+          freshState
         )
-        stagedRelays = desktopRelays?.hosts
         return snapshots
       },
       buildUiPatch: () => buildActiveViewUnloadPatch(useAppStore.getState()),
@@ -102,11 +120,7 @@ export function useAppSessionPersistence(): void {
       // Allow quit fallback too; SIGKILL to escape a blocked quit loses more state (#15352).
       isDegradableShutdownInProgress: () =>
         isIntentionalAppRestartInProgress() || isWindowCloseCheckpointInProgress(),
-      // Relay ids left the snapshots; a stage without them (durable fallback) leaves main's as they are.
-      stageBeforeUnloadSync: (args) =>
-        window.api.app.stageBeforeUnloadSync(
-          args.sessions.length > 0 && stagedRelays ? { ...args, desktopRelays: stagedRelays } : args
-        )
+      stageBeforeUnloadSync: (args) => window.api.app.stageBeforeUnloadSync(args)
     })
     const shutdownCheckpoint = createShutdownCheckpointGuard(
       shutdownCheckpointPersist.run,

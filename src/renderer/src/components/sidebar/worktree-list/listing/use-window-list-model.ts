@@ -1,3 +1,14 @@
+import { useMemo } from 'react'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import {
+  filterCollapsedGroupsForProjectWindow,
+  filterReposForProjectWindow,
+  filterRowsForProjectWindow,
+  scopeFolderWorkspacesForProjectWindow,
+  scopeWorktreesForProjectWindow
+} from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
@@ -7,37 +18,118 @@ import { useOrderHeldWhileEngaged } from './use-order-hold'
 import { useVisibleSidebarWorktrees } from './use-visible-worktrees'
 
 export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
-  const { filterState, sortBy, repoMap, repos, defaultHostId } = args
+  const {
+    filterState,
+    sortBy,
+    repoMap,
+    repos,
+    defaultHostId,
+    folderWorkspaces,
+    projectWindowScope
+  } = args
+  const isTabScope = projectWindowScope?.kind === 'tab'
+  const effectiveFilterState = useMemo<SidebarListModelArgs['filterState']>(
+    () =>
+      projectWindowScope
+        ? {
+            ...filterState,
+            filterRepoIds: [],
+            visibleWorkspaceHostIds: null,
+            workspaceHostScope: 'all',
+            hidePoppedOutWorkspaces: false,
+            // Tab windows have no filter bar; inherited row filters must never hide the source workspace.
+            ...(isTabScope
+              ? {
+                  showSleepingWorkspaces: true,
+                  hideDefaultBranchWorkspace: false,
+                  hideAutomationGeneratedWorkspaces: false,
+                  hideCliCreatedWorkspaces: false,
+                  hideDetachedHeadWorkspaces: false,
+                  hideWorkspacesFromOtherDevices: false
+                }
+              : {})
+          }
+        : filterState,
+    [filterState, projectWindowScope, isTabScope]
+  )
   const sortedIds = useOrderHeldWhileEngaged(
     useSidebarWorktreeSortOrder({ repoMap, sortBy }),
     sortBy
   )
-  const { visibleWorktrees, pairedDeviceIdsByEnvironment, botListedWorktreeIdentities } =
-    useVisibleSidebarWorktrees({
-      filterState,
-      sortBy,
-      sortedIds,
-      repoMap,
-      worktreeLineageById: args.worktreeLineageById,
-      defaultHostId,
-      agentSendTargetWorktreeId: args.agentSendTargetWorktreeId
-    })
-  const visibleScope = useSidebarHostVisibleScope({
-    filterState,
-    defaultHostId,
-    repos,
-    projectGroups: args.projectGroups,
-    folderWorkspaces: args.folderWorkspaces,
+  const {
+    visibleWorktrees: rawVisibleWorktrees,
     pairedDeviceIdsByEnvironment,
     botListedWorktreeIdentities
+  } = useVisibleSidebarWorktrees({
+    filterState: effectiveFilterState,
+    sortBy,
+    sortedIds,
+    repoMap,
+    worktreeLineageById: args.worktreeLineageById,
+    defaultHostId,
+    agentSendTargetWorktreeId: args.agentSendTargetWorktreeId,
+    ignoreBotListed: isTabScope,
+    ignoreHiddenProjects: isTabScope
   })
+  const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
+  const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
+  const visibleWorktrees = useMemo(
+    () =>
+      scopeWorktreesForProjectWindow({
+        scope: projectWindowScope,
+        allWorktrees: rawVisibleWorktrees,
+        repoOf,
+        defaultHostId,
+        worktreeLineageById: args.worktreeLineageById,
+        lineageParentIdentities
+      }).scopedWorktrees,
+    [
+      projectWindowScope,
+      rawVisibleWorktrees,
+      repoOf,
+      defaultHostId,
+      args.worktreeLineageById,
+      lineageParentIdentities
+    ]
+  )
+  const scopedRepos = useMemo(
+    () => (projectWindowScope ? filterReposForProjectWindow(repos, projectWindowScope) : repos),
+    [projectWindowScope, repos]
+  )
+  const { scopedFolderWorkspaces, scopedProjectGroups } = useMemo(
+    () =>
+      scopeFolderWorkspacesForProjectWindow({
+        scope: projectWindowScope,
+        folderWorkspaces,
+        projectGroups: args.projectGroups
+      }),
+    [folderWorkspaces, args.projectGroups, projectWindowScope]
+  )
+  const visibleScope = useSidebarHostVisibleScope({
+    filterState: effectiveFilterState,
+    defaultHostId,
+    repos: scopedRepos,
+    projectGroups: scopedProjectGroups,
+    folderWorkspaces: scopedFolderWorkspaces,
+    pairedDeviceIdsByEnvironment,
+    botListedWorktreeIdentities: isTabScope ? undefined : botListedWorktreeIdentities
+  })
+  const isSingleWorkspaceScope =
+    projectWindowScope?.kind === 'workspace' || projectWindowScope?.kind === 'tab'
   const externalWorktreeCards = useSidebarExternalWorktreeCards({
     repos,
-    visibleReposForRows: visibleScope.visibleReposForRows,
+    visibleReposForRows: isSingleWorkspaceScope ? [] : visibleScope.visibleReposForRows,
     detectedWorktreesByRepo: args.detectedWorktreesByRepo,
-    filterRepoIds: filterState.filterRepoIds
+    filterRepoIds: effectiveFilterState.filterRepoIds
   })
-  const rowModel = useSidebarSectionRows({
+  const effectiveCollapsedGroups = useMemo(
+    () =>
+      projectWindowScope
+        ? filterCollapsedGroupsForProjectWindow(args.collapsedGroups)
+        : args.collapsedGroups,
+    [args.collapsedGroups, projectWindowScope]
+  )
+  const rawRowModel = useSidebarSectionRows({
     groupBy: args.groupBy,
     sortBy: args.sortBy,
     projectOrderBy: args.projectOrderBy,
@@ -51,7 +143,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     prCache: args.prCache,
     settings: args.settings,
     workspaceStatuses: args.workspaceStatuses,
-    effectiveCollapsedGroups: args.collapsedGroups,
+    effectiveCollapsedGroups,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId,
     projectGrouping: args.projectGrouping,
     visibleReposForRows: visibleScope.visibleReposForRows,
@@ -59,9 +151,21 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     visibleFolderWorkspacesForRows: visibleScope.visibleFolderWorkspacesForRows,
     importedWorktreesByRepo: externalWorktreeCards.importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: externalWorktreeCards.newExternalWorktreesInboxByRepo,
-    filterRepoIds: filterState.filterRepoIds,
-    visibleWorkspaceHostIds: filterState.visibleWorkspaceHostIds,
-    workspaceHostScope: filterState.workspaceHostScope
+    filterRepoIds: effectiveFilterState.filterRepoIds,
+    visibleWorkspaceHostIds: effectiveFilterState.visibleWorkspaceHostIds,
+    workspaceHostScope: effectiveFilterState.workspaceHostScope,
+    ignoreHiddenProjects: isTabScope
   })
+  const rowModel = useMemo(
+    () =>
+      projectWindowScope
+        ? {
+            ...rawRowModel,
+            rows: filterRowsForProjectWindow(rawRowModel.rows, projectWindowScope),
+            sectionRows: filterRowsForProjectWindow(rawRowModel.sectionRows, projectWindowScope)
+          }
+        : rawRowModel,
+    [projectWindowScope, rawRowModel]
+  )
   return { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel }
 }

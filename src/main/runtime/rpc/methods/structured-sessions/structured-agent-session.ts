@@ -74,7 +74,6 @@ import { sendStructuredAgentSessionForClient } from './conversation/structured-a
 import { runConversationCommandForClient } from './conversation/structured-agent-session-conversation-command'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { refusingStructuredAgentSessionCreatesClosedFirst } from './creation/structured-agent-session-close-before-create'
 import * as queuedImages from './attachments/structured-agent-session-queued-image-capability'
 import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-session-receipt-devices'
@@ -126,9 +125,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: CreateParams,
-    handler: ORCA_LAYOUT_OWNER_IS_MAIN
-      ? refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
-      : handleStructuredAgentSessionCreate
+    handler: refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
   }),
   defineMethod({
     name: 'agentSession.ensure',

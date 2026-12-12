@@ -16,11 +16,13 @@ export function layoutFrameSourceHolds(
   source: LayoutFrameSource,
   rowFieldsTaken: Map<string, Partial<TerminalTab>>
 ): LayoutFrameBuildHolds {
+  const isRemote =
+    source.target.kind === 'environment' || Boolean(source.subscribeParams?.environmentId)
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
     held: eitherHeld(WINDOW_HELD, source.heldTabs),
-    hidesHosted: hostedTabsHiddenBy(source.target),
-    bindsRows: source.target.kind === 'environment',
+    hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
+    bindsRows: isRemote,
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)
       if (fields) {

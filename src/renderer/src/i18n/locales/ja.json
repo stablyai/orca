@@ -2246,7 +2246,13 @@
     "toggleFullScreen": "フルスクリーンの切り替え",
     "undo": "元に戻す",
     "unhide": "すべて表示",
-    "zoom": "ズーム"
+    "zoom": "ズーム",
+    "bringAllToFront": "すべてを手前に移動",
+    "mainWindow": "メインウィンドウ",
+    "moveWorkspaceToNewWindow": "ワークスペースを新規ウィンドウへ移動",
+    "moveTabToNewWindow": "タブを新規ウィンドウへ移動",
+    "moveBackToMainWindow": "メインウィンドウに戻す",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Orca を開く",
@@ -4695,7 +4701,8 @@
         "5b2c1a9e44": "Agent CLI が検出されません。インストールするか、設定で既定の Agent を選択してください。",
         "b7c1f0a934": "リモートホストに到達できなかったため、Orca はそこで作業がまだ実行されているかどうかを判断できません。とにかく窓を閉めますか？",
         "quitSnapshotSaveFailed": "終了がキャンセルされました: セッションのスナップショットを保存できませんでした ({{value0}})。",
-        "reloadSnapshotSaveFailed": "再読み込みをキャンセルしました: セッションのスナップショットを保存できませんでした ({{value0}})。"
+        "reloadSnapshotSaveFailed": "再読み込みをキャンセルしました: セッションのスナップショットを保存できませんでした ({{value0}})。",
+        "heldInputRefusedDuringMove": "ウィンドウ移動中に一部のターミナル入力を送信できませんでした。"
       },
       "TerminalSearch": {
         "db234b7519": "閉じる",
@@ -8000,7 +8007,8 @@
           "keepDefaultBranch": "デフォルトのブランチを除く",
           "keepDefaultBranchAria": "スリープ中のワークスペースを非表示にしてもデフォルトのブランチは表示したままにする",
           "otherClients": "他のクライアントのワークスペースを非表示にする",
-          "otherClientsAria": "共有リモートサーバー上の他の Orca クライアントから作成されたワークスペースを非表示にする"
+          "otherClientsAria": "共有リモートサーバー上の他の Orca クライアントから作成されたワークスペースを非表示にする",
+          "poppedOut": "別ウィンドウのワークスペースを非表示にする"
         },
         "SidebarWorkspaceOptionsMenu": {
           "95c9754653": "Agent アクティビティのレイアウト",
@@ -26601,6 +26609,47 @@
       "workspaceUnread": "このワークスペースに未読あり",
       "unreadTab": "未読のタブ"
     },
+    "windowMarker": {
+      "inAnotherWindow": "別のウィンドウで開いています",
+      "inOtherWindows": "他のウィンドウで開いています",
+      "aggregateNeedsYou": "{{count}} 件の要対応",
+      "aggregateFailed": "{{count}} 件失敗",
+      "aggregateWorking": "{{count}} 件作業中",
+      "aggregateDone": "{{count}} 件完了"
+    },
+    "windowMenu": {
+      "openInNewWindow": "新規ウィンドウで開く",
+      "openCountInNewWindow_one": "{{count}} 件のワークスペースを新規ウィンドウで開く",
+      "openCountInNewWindow_other": "{{count}} 件のワークスペースを新規ウィンドウで開く",
+      "openProjectInNewWindow": "プロジェクトを新規ウィンドウで開く",
+      "moveToWindow": "ウィンドウへ移動",
+      "showWindow": "ウィンドウを表示",
+      "mainWindow": "メインウィンドウ",
+      "moveBackToMainWindow": "メインウィンドウに戻す",
+      "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに戻す",
+      "showHostWindow": "{{host}}（ウィンドウを表示）",
+      "moveHostBackToMain": "{{host}}（メインに戻す）",
+      "floatingTerminal": "フローティングターミナル",
+      "destinationsFailed": "ウィンドウ操作を読み込めませんでした。",
+      "busy": "ワークスペースはすでにウィンドウ間で移動中です。",
+      "archived": "アーカイブ済みのワークスペースは新規ウィンドウで開けません。",
+      "notFound": "ワークスペースは利用できなくなりました。",
+      "failed": "ワークスペースをウィンドウへ移動できませんでした。",
+      "projectOpenFailed": "プロジェクトを新規ウィンドウで開けませんでした。",
+      "moveBackFailed": "プロジェクトをメインウィンドウに戻せませんでした。",
+      "thisComputer": "このコンピュータ"
+    },
+    "projectWindow": {
+      "searchProject": "{{project}} を検索",
+      "settingsOpensInMain": "設定（メインウィンドウで開きます）",
+      "emptyWorkspaces": "{{project}} にワークスペースはありません",
+      "markerWindow": "ウィンドウ {{number}}",
+      "markerOtherWindow": "別のウィンドウ"
+    },
+    "botWindow": {
+      "offlineNotice": "ホストがオフラインです。再接続されるまで操作できません。",
+      "offlineBot": "オフラインのボット"
+    },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
     }
@@ -31303,6 +31352,7 @@
       "hidePaused": "一時停止中のボットを隠す",
       "hideSleepingWorkers": "スリープ中のワーカーを隠す",
       "hideSleepingWorkersAria": "ボットのワーカーワークスペースのうち、何も実行していないものを非表示にする",
+      "hidePoppedOut": "別ウィンドウのボットを隠す",
       "activeFilters_one": "ボットのオプション（{{count}} 件のフィルターが有効）",
       "hideShared": "共有 Agent を非表示",
       "hideSleepingBots": "スリープ中のボットを非表示",
@@ -32948,7 +32998,8 @@
       "deliveryUnconfirmed": "配信未確認",
       "starting": "開始中…",
       "notStarted": "未開始",
-      "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。"
+      "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。",
+      "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。"
     },
     "import": {
       "nudgeOne": "{{app}} にボットが見つかりました。",
@@ -34190,6 +34241,33 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
       "unshared": "この Agent の共有は解除されました。"
+    },
+    "windowMenu": {
+      "busy": "ボットはすでにウィンドウ間で移動中です。",
+      "notFound": "ボットは利用できなくなりました。",
+      "failed": "ボットを新規ウィンドウで開けませんでした。",
+      "moveBackFailed": "ボットをメインウィンドウに戻せませんでした。",
+      "moveBackToMainWindow": "メインウィンドウに戻す",
+      "openCountInNewWindow_one": "{{count}} 件のボットを新規ウィンドウで開く",
+      "openCountInNewWindow_other": "{{count}} 件のボットを新規ウィンドウで開く"
+    },
+    "batchMenu": {
+      "pauseDisabled": "ボットを一時停止",
+      "pauseCount_one": "{{count}} 件のボットを一時停止",
+      "pauseCount_other": "{{count}} 件のボットを一時停止",
+      "resumeCount_one": "{{count}} 件のボットを再開",
+      "resumeCount_other": "{{count}} 件のボットを再開",
+      "markCountRead": "{{count}} 件を既読にする",
+      "markCountUnread": "{{count}} 件を未読にする",
+      "deleteDisabled": "ボットを削除…",
+      "deleteCount_one": "{{count}} 件のボットを削除…",
+      "deleteCount_other": "{{count}} 件のボットを削除…",
+      "deleteTitle_one": "{{count}} 件のボットを削除しますか？",
+      "deleteTitle_other": "{{count}} 件のボットを削除しますか？",
+      "deleteDescription": "フォルダーはソウルとメモリーとともにディスクに残ります：{{names}}。",
+      "deleteConfirm_one": "{{count}} 件のボットを削除",
+      "deleteConfirm_other": "{{count}} 件のボットを削除",
+      "andMore": "{{names}} 他 {{count}} 件"
     }
   },
   "speechModelUpdate": {
@@ -34773,5 +34851,64 @@
       "updateFromHostComputer": "この WSL ホストは、実行元のコンピュータ上の Orca から更新してください。",
       "machineCantReach": "{{machine}} は現在この WSL ホストに接続できません。停止している場合は {{machine}} 上の Orca で起動してから再試行してください。"
     }
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "戻す",
+      "moveBackToMain": "メインウィンドウに戻す",
+      "moveBackToProject": "プロジェクトウィンドウに戻す",
+      "moveBackToBot": "ボットウィンドウに戻す"
+    },
+    "tabHeader": {
+      "moveBackTo": "{{window}} に戻す",
+      "showWindow": "{{window}} を表示"
+    },
+    "split": {
+      "allTabsElsewhere": "すべてのタブは他のウィンドウにあります"
+    },
+    "ownership": {
+      "showAction": "表示",
+      "moveFailedTitle": "ワークスペースをウィンドウへ移動できませんでした",
+      "reparentedTitle": "{{name}} は親とともに {{window}} へ移動しました",
+      "moveFailedNoActiveWorkspace": "新規ウィンドウへ移動する前にワークスペースを選択してください",
+      "moveFailedArchived": "アーカイブ済みのワークスペースは新規ウィンドウで開けません"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} を {{window}} に作成しました",
+      "projectDescription": "{{project}} は専用のウィンドウで開かれています。",
+      "show": "表示",
+      "openWindow": "{{window}} を開く",
+      "agentLaunchFailedTitle": "{{window}} で Agent を起動できませんでした",
+      "agentLaunchFailedWithReason": "{{name}} は作成されましたが、Agent が起動しませんでした：{{reason}}",
+      "agentLaunchFailedDescription": "{{name}} は作成されましたが、Agent が起動しませんでした。開いて手動で起動してください。",
+      "agentLaunchTimedOutTitle": "{{window}} の応答がタイムアウトしました",
+      "agentLaunchTimedOutDescription": "{{name}} は作成されましたが、{{window}} から Agent 起動の確認がありませんでした。再起動する前に {{window}} を開いて確認してください。",
+      "promptCopied": "プロンプトをクリップボードにコピーしました",
+      "copyPrompt": "プロンプトをコピー",
+      "launchUnavailable": "ウィンドウをまたいだ Agent 起動は利用できません。",
+      "launchFailedFallback": "所有ウィンドウで Agent を起動できませんでした。"
+    },
+    "launchAgent": {
+      "workspaceMissing": "所有ウィンドウにワークスペースが見つかりませんでした。"
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "フローティングターミナルをこのウィンドウへ移動できませんでした。"
+  },
+  "tabWindow": {
+    "moveToNewWindow": "新規ウィンドウへ移動",
+    "moveToWindow": "ウィンドウへ移動",
+    "moveGroupToNewWindow": "グループを新規ウィンドウへ移動",
+    "moveGroupToWindow": "グループをウィンドウへ移動",
+    "busy": "このワークスペースはすでにウィンドウ間で移動中です。",
+    "notFound": "このタブはもう開いていません。",
+    "failed": "そのウィンドウへ移動できませんでした。",
+    "showWindow": "ウィンドウを表示",
+    "moveBack": "戻す",
+    "moveBackFailed": "タブを戻せませんでした。",
+    "chip_one": "{{window}} に {{count}} 件のタブ",
+    "chip_other": "{{window}} に {{count}} 件のタブ"
   }
 }

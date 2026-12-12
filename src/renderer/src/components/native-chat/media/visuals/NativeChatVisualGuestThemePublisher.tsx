@@ -2,7 +2,8 @@ import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import {
   nativeChatAppearanceStyle,
-  NATIVE_CHAT_APPEARANCE_ROOT_CLASS
+  NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+  selectNativeChatAppearanceSettings
 } from '../../appearance/native-chat-appearance-style'
 import { useNativeChatStoreAppearanceStyle } from '../../appearance/use-native-chat-store-appearance-style'
 import { readNativeChatVisualTheme } from './use-native-chat-visual-theme'
@@ -15,7 +16,10 @@ export function publishNativeChatVisualGuestTheme(): void {
   if (!publish) {
     return
   }
-  const style = nativeChatAppearanceStyle(useAppStore.getState().settings)
+  const { settings, nativeChatFontSize } = useAppStore.getState()
+  const style = nativeChatAppearanceStyle(
+    selectNativeChatAppearanceSettings(settings, nativeChatFontSize)
+  )
   const probe = document.createElement('div')
   probe.hidden = true
   probe.className = NATIVE_CHAT_APPEARANCE_ROOT_CLASS

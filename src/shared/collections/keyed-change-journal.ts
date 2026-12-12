@@ -3,6 +3,8 @@ export class KeyedChangeJournal {
   private revision = 0
   private batches: (ReadonlySet<string> | null)[] = []
 
+  constructor(private readonly maxBatches = 16) {}
+
   cursor(): number {
     return this.revision
   }
@@ -13,7 +15,7 @@ export class KeyedChangeJournal {
     }
     this.revision++
     this.batches.push(keys && keys.size <= 4096 ? keys : null)
-    if (this.batches.length > 16) {
+    if (this.batches.length > this.maxBatches) {
       this.batches.shift()
     }
   }

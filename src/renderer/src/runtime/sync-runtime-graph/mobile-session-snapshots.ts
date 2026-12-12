@@ -3,7 +3,6 @@ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import {
   collectAmbiguousTerminalTabIds,
   getLiveFolderWorkspaceIds,
-  getMobileSessionWorktreeIds,
   graphState,
   jsonContentEquals,
   mobilePublicationEpoch
@@ -35,8 +34,7 @@ import {
   readMobileSessionWorkspaceSources
 } from './mobile-session-dirty-workspaces'
 import { hostSessionTabMappingRevision } from '../web-session-tabs-sync/state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { mainListsWorkspaceTerminals } from './main-owned-terminal-list'
+import { resolveNonMainMobileWorkspaces } from './main-listed-mobile-workspaces'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -46,16 +44,25 @@ export function buildMobileSessionTabSnapshots(
   systemPrefersDark = getSystemPrefersDark(),
   ambiguousTerminalTabIds: ReadonlySet<string> = collectAmbiguousTerminalTabIds(
     state.tabsByWorktree
-  )
+  ),
+  precomputedPublicationInputs?: ReturnType<typeof mobileSessionPublicationInputs>
 ): RuntimeMobileSessionTabsSnapshot[] {
-  const publicationInputs = mobileSessionPublicationInputs(state, systemPrefersDark)
-  const { browserTabsByWorktree } = publicationInputs
-  const { openFileIndexes } = publicationInputs
-  const liveFolderWorkspaceIds = getLiveFolderWorkspaceIds(state)
-  const previousWorktreeIds = graphState.cachedMobileSessionWorktreeIds?.ids ?? null
-  const worktreeIds = getMobileSessionWorktreeIds(state, browserTabsByWorktree)
-  const snapshots: RuntimeMobileSessionTabsSnapshot[] = []
+  const publicationInputs =
+    precomputedPublicationInputs ?? mobileSessionPublicationInputs(state, systemPrefersDark)
+  const { browserTabsByWorktree, openFileIndexes } = publicationInputs
   const sources = { state, publication: publicationInputs, ambiguousTerminalTabIds }
+  const worktreeIds: ReadonlySet<string> = resolveNonMainMobileWorkspaces(
+    state,
+    browserTabsByWorktree
+  )
+  if (worktreeIds.size === 0) {
+    graphState.mobileSessionSnapshotCacheByWorktree.clear()
+    graphState.mobileSessionPublicationSources = sources
+    return []
+  }
+
+  const liveFolderWorkspaceIds = getLiveFolderWorkspaceIds(state)
+  const snapshots: RuntimeMobileSessionTabsSnapshot[] = []
   const { dirty: dirtyWorkspaces, workspaceKeyedSourcesNeedScan } =
     collectDirtyMobileSessionWorkspacesWithScanHint(
       graphState.mobileSessionPublicationSources,
@@ -63,11 +70,6 @@ export function buildMobileSessionTabSnapshots(
     )
 
   for (const worktreeId of worktreeIds) {
-    // Switch point: main writes the rows of the workspaces it owns; this window reports its view.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainListsWorkspaceTerminals(state, worktreeId)) {
-      graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
-      continue
-    }
     if (worktreeId.startsWith('folder:')) {
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder' && !liveFolderWorkspaceIds.has(scope.folderWorkspaceId)) {
@@ -193,7 +195,6 @@ export function buildMobileSessionTabSnapshots(
       const unifiedEditorTabs = inputs.unifiedTabs.filter(
         (tab) => tab.contentType === 'editor' || tab.contentType === 'diff'
       )
-      const unifiedEditorFileIds = new Set(unifiedEditorTabs.map((tab) => tab.entityId))
       for (const unifiedTab of unifiedEditorTabs) {
         if (emittedEditorTabIds.has(unifiedTab.id)) {
           continue
@@ -208,21 +209,6 @@ export function buildMobileSessionTabSnapshots(
         tabs.push(fallbackTab)
         fallbackEditorTabs.push({ tabId: fallbackTab.id, groupId: unifiedTab.groupId })
         emittedEditorTabIds.add(unifiedTab.id)
-      }
-      // Switch point: a row goes out under its tab id only, the id main's layout resolves (L280).
-      const tablessFiles = ORCA_LAYOUT_OWNER_IS_MAIN ? [] : openFilesForWorktree.values()
-      for (const file of tablessFiles) {
-        if (!isMobilePublishableOpenFile(file) || emittedEditorFileIds.has(file.id)) {
-          continue
-        }
-        if (unifiedEditorFileIds.has(file.id)) {
-          emittedEditorFileIds.add(file.id)
-          continue
-        }
-        const fallbackTab = buildMobileMarkdownTab(inputs, file) ?? buildMobileFileTab(inputs, file)
-        tabs.push(fallbackTab)
-        fallbackEditorTabs.push({ tabId: fallbackTab.id, groupId: null })
-        emittedEditorFileIds.add(file.id)
       }
     }
 
@@ -256,48 +242,31 @@ export function buildMobileSessionTabSnapshots(
       tabs
     }
     const candidateVersion = ++graphState.mobileSessionSnapshotVersion
-    if (cached && jsonContentEquals(cached.content, content)) {
-      const snapshot =
-        cached.snapshot.worktreeInstanceId === inputs.worktreeInstanceId
-          ? cached.snapshot
-          : {
-              worktree: worktreeId,
-              ...(inputs.worktreeInstanceId
-                ? { worktreeInstanceId: inputs.worktreeInstanceId }
-                : {}),
-              publicationEpoch: mobilePublicationEpoch,
-              snapshotVersion: candidateVersion,
-              ...content
-            }
-      graphState.mobileSessionSnapshotCacheByWorktree.set(worktreeId, {
-        sources: worktreeSources,
-        mappingRevision,
-        inputs,
-        content,
-        snapshot
-      })
-      snapshots.push(snapshot)
-      continue
-    }
-    const snapshot: RuntimeMobileSessionTabsSnapshot = {
+    const makeSnapshot = (): RuntimeMobileSessionTabsSnapshot => ({
       worktree: worktreeId,
       ...(inputs.worktreeInstanceId ? { worktreeInstanceId: inputs.worktreeInstanceId } : {}),
       publicationEpoch: mobilePublicationEpoch,
       snapshotVersion: candidateVersion,
       ...content
-    }
-    const cacheEntry = { sources: worktreeSources, mappingRevision, inputs, content, snapshot }
-    graphState.mobileSessionSnapshotCacheByWorktree.set(worktreeId, cacheEntry)
+    })
+    const snapshot =
+      cached &&
+      jsonContentEquals(cached.content, content) &&
+      cached.snapshot.worktreeInstanceId === inputs.worktreeInstanceId
+        ? cached.snapshot
+        : makeSnapshot()
+    graphState.mobileSessionSnapshotCacheByWorktree.set(worktreeId, {
+      sources: worktreeSources,
+      mappingRevision,
+      inputs,
+      content,
+      snapshot
+    })
     snapshots.push(snapshot)
   }
-  if (
-    previousWorktreeIds !== worktreeIds ||
-    graphState.mobileSessionSnapshotCacheByWorktree.size > worktreeIds.size
-  ) {
-    for (const worktreeId of graphState.mobileSessionSnapshotCacheByWorktree.keys()) {
-      if (!worktreeIds.has(worktreeId)) {
-        graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
-      }
+  for (const worktreeId of graphState.mobileSessionSnapshotCacheByWorktree.keys()) {
+    if (!worktreeIds.has(worktreeId)) {
+      graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
     }
   }
   // Recorded last: a build that throws midway leaves the next one comparing against older sources.

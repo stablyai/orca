@@ -27,7 +27,7 @@ export type WorkspaceSaveScope = {
   hostId: ExecutionHostId
   workspace: Pick<WorkspaceLayout, 'worktreeId' | 'tabs' | 'editorFiles'>
   leaves: Readonly<Record<string, LayoutLeaf>>
-  facts: LayoutContentFacts
+  facts: Pick<LayoutContentFacts, 'tabLabels' | 'terminalRows' | 'scrollback' | 'browserTabs'>
   view: DesktopLayoutView
 }
 
@@ -42,7 +42,10 @@ function rowPtyId(tab: LayoutTerminalTab, scope: WorkspaceSaveScope): string | n
 }
 
 /** The one live title, written as both the row title and the tab-bar label. */
-function terminalTitle(tab: LayoutTerminalTab, facts: LayoutContentFacts): string {
+function terminalTitle(
+  tab: LayoutTerminalTab,
+  facts: Pick<LayoutContentFacts, 'terminalRows'>
+): string {
   return (
     facts.terminalRows[tab.entityId]?.title ?? tab.customTitle ?? tab.terminal.defaultTitle ?? ''
   )
@@ -120,8 +123,12 @@ function byLeaf<T>(
 
 /** A focused or expanded pane that no longer exists falls back as today's writer does. */
 export function saveTerminalLayout(
-  tab: LayoutTerminalTab,
-  scope: Pick<WorkspaceSaveScope, 'leaves' | 'facts' | 'view'>
+  tab: Pick<LayoutTerminalTab, 'entityId' | 'panes'>,
+  scope: {
+    leaves: WorkspaceSaveScope['leaves']
+    facts: Pick<LayoutContentFacts, 'scrollback'>
+    view: Pick<DesktopLayoutView, 'panes'>
+  }
 ): TerminalLayoutSnapshot {
   const { panes } = tab
   const { leaves, facts } = scope

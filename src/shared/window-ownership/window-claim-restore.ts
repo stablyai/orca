@@ -1,0 +1,300 @@
+import { parseExecutionHostId } from '../execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
+import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
+import { splitWorktreeId } from '../worktree/id'
+import {
+  MAIN_WINDOW_KEY,
+  claimItemIdentity,
+  decodeWindowOwnershipPayload,
+  isFloatingTerminalWindowClaim,
+  projectIdentityOf,
+  workspaceIdentityOf,
+  type ClaimItemIdentity,
+  type ProjectIdentity,
+  type WindowClaim,
+  type WindowClaims,
+  type WindowOwnershipPayload,
+  type WorkspaceIdentity
+} from './window-claims'
+
+export type RestorableWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
+
+/** Structural subset of P4's PersistedWindowRecord so restore pruning stays Electron-free. */
+export type PersistedOwnershipWindowRecord = {
+  readonly windowKey: string
+  readonly kind: RestorableWindowKind
+  readonly parentWindowKey?: string
+  readonly payload?: unknown
+}
+
+export type RestoreCatalogSnapshot = {
+  readonly registeredProjects: ReadonlySet<ProjectIdentity>
+  readonly existingFolderWorkspaces: ReadonlySet<WorkspaceIdentity>
+  readonly knownInstanceIdByWorkspace?: ReadonlyMap<WorkspaceIdentity, string>
+  readonly archivedWorkspaces?: ReadonlySet<WorkspaceIdentity>
+  /** Known local bots keyed by home identity -> botId; if omitted, home folder existence alone decides. */
+  readonly existingBotIdsByHome?: ReadonlyMap<WorkspaceIdentity, string>
+  /** Local bot-group home folder identities known from store when the group DB is not open yet at restore. */
+  readonly existingBotGroupHomes?: ReadonlySet<WorkspaceIdentity>
+  /** True when Bots is turned off; drops every bot claim on restore. */
+  readonly botsDisabled?: boolean
+}
+
+export type RestoredWindowClaimRecord = {
+  readonly windowKey: string
+  readonly kind: 'project' | 'bot' | 'workspace' | 'tab'
+  readonly parentWindowKey?: string
+  readonly payload: WindowOwnershipPayload
+}
+
+export type PrunedRestoreClaimsResult = {
+  /** Restorable secondary windows, ordered parents first: project, bot, workspace, then tab windows. */
+  readonly restorable: readonly RestoredWindowClaimRecord[]
+  /** Claims table ready to reserve initial applied owners before the first layout snapshot. */
+  readonly windowClaims: readonly WindowClaims[]
+  readonly prunedWindowKeys: readonly string[]
+}
+
+function ownedByPairedHost(hostId: string): boolean {
+  return parseExecutionHostId(hostId)?.kind === 'runtime'
+}
+
+/** Two-phase restore validity matching invalid-workspace-layout-purge: only an unregistered repo or contradicted instance proves a claim dead at load.
+ * A group claim is restorable when its workspace would be; whether its group still exists is judged once the layout is read. */
+export function isWindowClaimRestorable(
+  claim: WindowClaim,
+  catalog: RestoreCatalogSnapshot
+): boolean {
+  if (claim.kind === 'group') {
+    return isWindowClaimRestorable(
+      { kind: 'workspace', hostId: claim.hostId, workspaceKey: claim.workspaceKey },
+      catalog
+    )
+  }
+  if (claim.kind === 'project') {
+    return (
+      ownedByPairedHost(claim.hostId) ||
+      catalog.registeredProjects.has(projectIdentityOf(claim.hostId, claim.repoId))
+    )
+  }
+  if (claim.kind === 'bot') {
+    if (catalog.botsDisabled) {
+      return false
+    }
+    const homeIdentity = workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)
+    if (catalog.archivedWorkspaces?.has(homeIdentity)) {
+      return false
+    }
+    if (ownedByPairedHost(claim.hostId)) {
+      return true
+    }
+    if (
+      parseWorkspaceKey(claim.homeWorkspaceKey)?.type !== 'folder' ||
+      !catalog.existingFolderWorkspaces.has(homeIdentity)
+    ) {
+      return false
+    }
+    if (catalog.existingBotIdsByHome !== undefined) {
+      const knownBotId = catalog.existingBotIdsByHome.get(homeIdentity)
+      if (knownBotId !== undefined) {
+        return knownBotId === claim.botId
+      }
+      return catalog.existingBotGroupHomes?.has(homeIdentity) === true
+    }
+    return true
+  }
+
+  const wsIdentity = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
+  if (catalog.archivedWorkspaces?.has(wsIdentity)) {
+    return false
+  }
+  const knownInstanceId = catalog.knownInstanceIdByWorkspace?.get(wsIdentity)
+  if (
+    claim.instanceId !== undefined &&
+    knownInstanceId !== undefined &&
+    claim.instanceId !== knownInstanceId
+  ) {
+    return false
+  }
+
+  // W11: floating terminal ownership ("last window that opened it") never survives close/restore.
+  if (
+    isFloatingTerminalWindowClaim(claim) ||
+    claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID
+  ) {
+    return false
+  }
+  if (ownedByPairedHost(claim.hostId)) {
+    return true
+  }
+  if (parseWorkspaceKey(claim.workspaceKey)?.type === 'folder') {
+    return catalog.existingFolderWorkspaces.has(wsIdentity)
+  }
+  const repoId = splitWorktreeId(claim.workspaceKey)?.repoId
+  return (
+    repoId !== undefined && catalog.registeredProjects.has(projectIdentityOf(claim.hostId, repoId))
+  )
+}
+
+const CLAIM_KIND_OF_RECORD = {
+  project: 'project',
+  bot: 'bot',
+  workspace: 'workspace',
+  tab: 'group'
+} as const
+
+/** Prune persisted secondary window records parents first (projects, bots, workspaces, then tab windows). */
+export function pruneRestoredWindowClaims(
+  records: readonly PersistedOwnershipWindowRecord[],
+  catalog: RestoreCatalogSnapshot
+): PrunedRestoreClaimsResult {
+  type SecondaryRecord = {
+    readonly record: PersistedOwnershipWindowRecord
+    readonly kind: RestoredWindowClaimRecord['kind']
+  }
+  const projectRecords: SecondaryRecord[] = []
+  const botRecords: SecondaryRecord[] = []
+  const workspaceRecords: SecondaryRecord[] = []
+  const tabRecords: SecondaryRecord[] = []
+  const prunedWindowKeys: string[] = []
+  const seenWindowKeys = new Set<string>()
+
+  for (const record of records) {
+    if (record.kind === 'main') {
+      continue
+    }
+    if (
+      !record.windowKey ||
+      record.windowKey === MAIN_WINDOW_KEY ||
+      seenWindowKeys.has(record.windowKey)
+    ) {
+      if (record.windowKey) {
+        prunedWindowKeys.push(record.windowKey)
+      }
+      continue
+    }
+    seenWindowKeys.add(record.windowKey)
+    if (record.kind === 'project') {
+      projectRecords.push({ record, kind: 'project' })
+    } else if (record.kind === 'bot') {
+      botRecords.push({ record, kind: 'bot' })
+    } else if (record.kind === 'workspace') {
+      workspaceRecords.push({ record, kind: 'workspace' })
+    } else {
+      tabRecords.push({ record, kind: 'tab' })
+    }
+  }
+
+  const ordered = [...projectRecords, ...botRecords, ...workspaceRecords, ...tabRecords]
+  const restorable: RestoredWindowClaimRecord[] = []
+  const windowClaims: WindowClaims[] = []
+  const restoredWindowKeys = new Set<string>()
+  const claimedItems = new Set<ClaimItemIdentity>()
+
+  for (const { record, kind: recordKind } of ordered) {
+    const payload = decodeWindowOwnershipPayload(record.payload)
+    if (!payload || payload.claims[0].kind !== CLAIM_KIND_OF_RECORD[recordKind]) {
+      prunedWindowKeys.push(record.windowKey)
+      continue
+    }
+
+    const expectedKind = CLAIM_KIND_OF_RECORD[recordKind]
+    const survivingClaims: WindowClaim[] = []
+    const prunedClaims: WindowClaim[] = []
+    let primarySurvived = false
+    for (let index = 0; index < payload.claims.length; index += 1) {
+      const claim = payload.claims[index]
+      const itemId = claimItemIdentity(claim)
+      if (!isWindowClaimRestorable(claim, catalog) || claimedItems.has(itemId)) {
+        prunedClaims.push(claim)
+        continue
+      }
+      if (index === 0) {
+        primarySurvived = true
+      }
+      survivingClaims.push(claim)
+    }
+
+    // Multi-claim workspace, bot, and tab windows live while at least one claim of their kind survives.
+    const windowSurvived =
+      recordKind === 'project'
+        ? primarySurvived
+        : survivingClaims.some((claim) => claim.kind === expectedKind)
+    if (!windowSurvived) {
+      prunedWindowKeys.push(record.windowKey)
+      continue
+    }
+
+    // Repoint activeWorkspace only when it named a pruned claim (preserves surviving claims and their children).
+    const active = payload.view.activeWorkspace
+    const activeWasPruned =
+      active !== null &&
+      prunedClaims.some(
+        (claim) =>
+          (claim.kind === 'workspace' &&
+            claim.hostId === active.hostId &&
+            claim.workspaceKey === active.workspaceKey) ||
+          (claim.kind === 'bot' &&
+            claim.hostId === active.hostId &&
+            claim.homeWorkspaceKey === active.workspaceKey)
+      )
+    const firstSurviving = survivingClaims[0]
+    const repairedView = !activeWasPruned
+      ? payload.view
+      : firstSurviving?.kind === 'workspace'
+        ? {
+            ...payload.view,
+            activeWorkspace: {
+              hostId: firstSurviving.hostId,
+              workspaceKey: firstSurviving.workspaceKey
+            }
+          }
+        : firstSurviving?.kind === 'bot'
+          ? {
+              ...payload.view,
+              activeWorkspace: {
+                hostId: firstSurviving.hostId,
+                workspaceKey: firstSurviving.homeWorkspaceKey
+              }
+            }
+          : payload.view
+
+    for (const claim of survivingClaims) {
+      claimedItems.add(claimItemIdentity(claim))
+      if (claim.kind === 'bot') {
+        // K1: bots restore before workspaces, so reserving the home drops any stale workspace record on it.
+        claimedItems.add(
+          claimItemIdentity({
+            kind: 'workspace',
+            hostId: claim.hostId,
+            workspaceKey: claim.homeWorkspaceKey
+          })
+        )
+      }
+    }
+
+    const parentWindowKey =
+      record.parentWindowKey &&
+      record.parentWindowKey !== record.windowKey &&
+      restoredWindowKeys.has(record.parentWindowKey)
+        ? record.parentWindowKey
+        : undefined
+
+    const prunedPayload: WindowOwnershipPayload = {
+      v: payload.v,
+      claims: survivingClaims,
+      view: repairedView
+    }
+
+    restoredWindowKeys.add(record.windowKey)
+    restorable.push({
+      windowKey: record.windowKey,
+      kind: recordKind,
+      ...(parentWindowKey !== undefined ? { parentWindowKey } : {}),
+      payload: prunedPayload
+    })
+    windowClaims.push({ windowKey: record.windowKey, claims: survivingClaims })
+  }
+
+  return { restorable, windowClaims, prunedWindowKeys }
+}

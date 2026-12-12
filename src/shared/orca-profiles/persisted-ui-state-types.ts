@@ -94,6 +94,8 @@ export type PersistedUIState = {
   hideDetachedHeadWorkspaces?: boolean
   /** Hide workspaces with known provenance from another paired device or the host UI. */
   hideWorkspacesFromOtherDevices?: boolean
+  /** Hide workspaces, folder workspaces, and projects owned by another desktop window. */
+  hidePoppedOutWorkspaces?: boolean
   /** Keep each project's main workspace out of the "Hide sleeping" sweep. Absent means on (#8873). */
   alwaysShowDefaultBranchWorkspace?: boolean
   /** Per-worktree Explorer dotfile visibility. Missing entries inherit the default: show. */
@@ -141,6 +143,8 @@ export type PersistedUIState = {
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number
+  /** Per-window native chat text size for secondary windows (px, 12–28); main uses settings.nativeChatAppearance.fontSize. */
+  nativeChatFontSize?: number
   worktreeCardProperties: WorktreeCardProperty[]
   /** One-shot migration flag for deriving card properties from the two worktree card modes. */
   _worktreeCardModeDefaulted?: boolean

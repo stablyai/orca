@@ -1,28 +1,24 @@
-import type { ServerEntry } from './paired-server-rows-state'
 import type {
   MobileDesktopRelayCallOptions,
   MobileDesktopRelayHosts
 } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
-import {
-  fetchServerWorktreeRows,
-  type FetchedServerWorktreeRows
-} from '../../mobile-desktop-relay/server-worktree-fetch'
 import type { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
-import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { fetchServerWorktreeRows } from '../../mobile-desktop-relay/server-worktree-fetch'
 import { fetchPairedServerCatalog } from '../../../../shared/sidebar-list/catalog/paired-server-catalog'
+import type { ServerEntry } from './paired-server-rows-state'
 
-/** A server's rows, read in parts when large, and its catalog when stale; null for either that did not answer. */
-export async function fetchPairedServerEntry(
-  hosts: MobileDesktopRelayHosts,
-  reads: ServerReadsInParts,
+export async function fetchPairedServerEntry(params: {
+  hosts: MobileDesktopRelayHosts
+  reads: ServerReadsInParts
   entry: ServerEntry
-): Promise<{
-  fetched: FetchedServerWorktreeRows | null
-  catalog: PairedServerCatalog | null
-  readCatalog: boolean
-}> {
-  const call = async (method: string, params?: unknown, options?: MobileDesktopRelayCallOptions) =>
-    hosts.call({ environmentId: entry.environmentId }, method, params, {
+  isCurrent: (entry: ServerEntry) => boolean
+  bumpRevision: () => void
+  unconfirm: (entry: ServerEntry) => void
+}): Promise<void> {
+  const { hosts, reads, entry, isCurrent, bumpRevision, unconfirm } = params
+  const { contactGeneration } = entry
+  const call = async (method: string, args?: unknown, options?: MobileDesktopRelayCallOptions) =>
+    hosts.call({ environmentId: entry.environmentId }, method, args, {
       // Readers consume cached rows, so use the normal transport deadline to accept slow answers while bounding hung calls.
       expected: entry.identity,
       ...options
@@ -37,5 +33,24 @@ export async function fetchPairedServerEntry(
       ? fetchPairedServerCatalog(entry.environmentId, call, entry.catalog).catch(() => null)
       : null
   ])
-  return { fetched, catalog, readCatalog }
+  // Discard replies from pairings replaced or removed while fetching.
+  if (!isCurrent(entry)) {
+    return
+  }
+  if (catalog) {
+    entry.catalog = catalog
+    bumpRevision()
+  } else if (readCatalog) {
+    entry.catalogStale = true
+  }
+  if (!fetched) {
+    unconfirm(entry)
+    return
+  }
+  entry.rows = fetched.rows
+  entry.rowsSentAt = fetched.sentAt
+  // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
+  entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
+  // Every answer moves the revision: rows carry activity that changes without a catalog event.
+  bumpRevision()
 }

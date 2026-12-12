@@ -1,11 +1,15 @@
 import type { SessionWriteOutcome } from './desktop-relay-write-plan'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
-  titleWriteHosts,
-  TITLE_OUTPUT_FIELDS,
-  TERMINAL_TITLE_SCOPE,
-  UNIFIED_TITLE_SCOPE
-} from './workspace-session-title-partitions'
+  isKeyedSessionInput,
+  KEYED_OUTPUT_FIELDS,
+  keyedWriteHosts,
+  TERMINAL_LAYOUTS_KEYED_FIELD
+} from './workspace-session-keyed-scopes'
+import {
+  diffAcknowledgedEntries,
+  seedAcknowledgedHostBaseline
+} from './workspace-session-acknowledged-entries-diff'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
@@ -14,6 +18,8 @@ import type { HostSessionRouting } from './workspace-session-host-persistence'
 
 export type WorkspaceSessionEntriesDiff = {
   patch: WorkspaceSessionEntriesPatch
+  /** True when any key in `patch` was forced by `unsettled` (main normalized/unkept it earlier). */
+  hasResentKeys?: boolean
   /** Record this slice as what main now holds for its fields; call only after main accepted it. */
   acknowledge: () => void
 }
@@ -35,6 +41,7 @@ export class AcknowledgedWorkspaceSessionEntries {
   private generation = 0
   private readonly owned = new WeakSet<Record<string, unknown>>()
   private forgets = 0
+  private readonly fieldForgets = new Map<string, number>()
   // Inputs whose whole-path output main holds as this window built it, under `settledRouting`.
   private readonly settled = new Map<string, SettledInput>()
   private settledRouting: HostSessionRouting | null = null
@@ -43,6 +50,7 @@ export class AcknowledgedWorkspaceSessionEntries {
     const acknowledged = this.byHost.get(hostId)
     const generation = this.generation
     const patch: WorkspaceSessionEntriesPatch = { fields: {}, entries: {} }
+    let hasResentKeys = false
     const sliceFields: Record<string, unknown> = slice
     const fields = Object.keys(slice)
     for (const field of fields) {
@@ -57,13 +65,13 @@ export class AcknowledgedWorkspaceSessionEntries {
         let changed = false
         const resend = this.unsettled.get(hostId)?.get(field)
         for (const [key, entry] of Object.entries(value)) {
-          if (
-            !Object.hasOwn(previous, key) ||
-            resend?.has(key) ||
-            !sameValue(previous[key], entry)
-          ) {
+          const isResent = Boolean(resend?.has(key))
+          if (!Object.hasOwn(previous, key) || isResent || !sameValue(previous[key], entry)) {
             set[key] = entry
             changed = true
+            if (isResent) {
+              hasResentKeys = true
+            }
           }
         }
         const remove = Object.keys(previous).filter((key) => !Object.hasOwn(value, key))
@@ -78,6 +86,7 @@ export class AcknowledgedWorkspaceSessionEntries {
     }
     return {
       patch,
+      ...(hasResentKeys ? { hasResentKeys } : {}),
       acknowledge: () => {
         if (generation !== this.generation) {
           return
@@ -98,67 +107,23 @@ export class AcknowledgedWorkspaceSessionEntries {
 
   diffEntries(
     hostId: ExecutionHostId,
-    fieldEntries: WorkspaceSessionFieldEntries
+    fieldEntries: WorkspaceSessionFieldEntries,
+    removals?: Readonly<Record<string, readonly string[]>>,
+    globalFields?: WorkspaceSessionPatch
   ): WorkspaceSessionEntriesDiff | null {
-    const acknowledged = this.byHost.get(hostId)
-    const patch: WorkspaceSessionEntriesPatch = { fields: {}, entries: {} }
-    // Only changed keys are acknowledged: an unchanged field's baseline already matches main.
-    const sent: {
-      field: string
-      set: Record<string, unknown>
-      previous: Record<string, unknown>
-      resend?: Set<string>
-    }[] = []
-    for (const [field, values] of Object.entries(fieldEntries)) {
-      const previous = acknowledged?.get(field)
-      if (!isWorkspaceSessionRecord(previous)) {
-        return null
-      }
-      const set: Record<string, unknown> = {}
-      let changed = false
-      const resend = this.unsettled.get(hostId)?.get(field)
-      for (const [key, entry] of Object.entries(values)) {
-        if (!Object.hasOwn(previous, key) || resend?.has(key) || !sameValue(previous[key], entry)) {
-          set[key] = entry
-          changed = true
-        }
-      }
-      if (changed) {
-        Reflect.set(patch.entries, field, { set, remove: [] })
-        sent.push({ field, set, previous, resend })
-      }
-    }
-    return {
-      patch,
-      acknowledge: () => {
-        const host = this.byHost.get(hostId)
-        if (!host) {
-          return
-        }
-        const unsettled = this.unsettled.get(hostId)
-        for (const { field, set, previous, resend } of sent) {
-          if (host.get(field) !== previous) {
-            // A replacement won while this patch was in flight. Rebuild this field next time.
-            host.delete(field)
-            unsettled?.delete(field)
-            this.unsettle()
-            continue
-          }
-          const owned = this.owned.has(previous) ? previous : { ...previous }
-          this.owned.add(owned)
-          host.set(field, owned)
-          Object.assign(owned, set)
-          if (resend && unsettled?.get(field) === resend) {
-            for (const key of Object.keys(set)) {
-              resend.delete(key)
-            }
-            if (resend.size === 0) {
-              unsettled.delete(field)
-            }
-          }
-        }
-      }
-    }
+    return diffAcknowledgedEntries(
+      {
+        byHost: this.byHost,
+        unsettled: this.unsettled,
+        owned: this.owned,
+        getGeneration: () => this.generation,
+        unsettle: () => this.unsettle()
+      },
+      hostId,
+      fieldEntries,
+      removals,
+      globalFields
+    )
   }
 
   prepareWholeWrite(
@@ -170,6 +135,10 @@ export class AcknowledgedWorkspaceSessionEntries {
   ): (written: Promise<SessionWriteOutcome | void>) => void {
     const mark = this.forgets
     const outputs = new Set(Object.keys(patch))
+    const fieldMarks = new Map<string, number>()
+    for (const field of outputs) {
+      fieldMarks.set(field, this.fieldForgets.get(field) ?? 0)
+    }
     this.supersede(outputs, hostIds)
     return (written) => {
       void written.then(
@@ -182,11 +151,19 @@ export class AcknowledgedWorkspaceSessionEntries {
             }
             this.settledRouting = routing
             for (const input of inputs) {
-              if (input === TERMINAL_TITLE_SCOPE || input === UNIFIED_TITLE_SCOPE) {
-                this.settled.set(input, {
-                  outputs,
-                  hostIds: titleWriteHosts(input, hostIds, slices)
-                })
+              if (!isKeyedSessionInput(input)) {
+                continue
+              }
+              const inputOutputs =
+                input !== TERMINAL_LAYOUTS_KEYED_FIELD && outputs.has(TERMINAL_LAYOUTS_KEYED_FIELD)
+                  ? new Set([...outputs].filter((field) => field !== TERMINAL_LAYOUTS_KEYED_FIELD))
+                  : outputs
+              const forgotten = [...inputOutputs].some(
+                (field) => (this.fieldForgets.get(field) ?? 0) !== (fieldMarks.get(field) ?? 0)
+              )
+              const hosts = forgotten ? null : keyedWriteHosts(input, hostIds, slices)
+              if (hosts) {
+                this.settled.set(input, { outputs: inputOutputs, hostIds: hosts })
               }
             }
           }
@@ -232,14 +209,18 @@ export class AcknowledgedWorkspaceSessionEntries {
   }
 
   private invalidateSettlement(fields: readonly string[]): void {
-    // Main can normalize scrollback while accepting titles. Only a title output can invalidate that acknowledgement.
-    const titleFields = fields.filter((field) => TITLE_OUTPUT_FIELDS.has(field))
-    if (titleFields.length === 0) {
+    const affected = fields.filter((field) => KEYED_OUTPUT_FIELDS.has(field))
+    if (affected.length === 0) {
       return
     }
-    this.forgets += 1
+
+    // Why: per-tab layout normalizations must not void an in-flight save's unrelated (title) settlement.
+    for (const field of affected) {
+      this.fieldForgets.set(field, (this.fieldForgets.get(field) ?? 0) + 1)
+    }
+
     for (const [input, settled] of this.settled) {
-      if (titleFields.some((field) => settled.outputs.has(field))) {
+      if (affected.some((field) => settled.outputs.has(field))) {
         this.settled.delete(input)
       }
     }
@@ -304,6 +285,18 @@ export class AcknowledgedWorkspaceSessionEntries {
     if (affectedFields.length > 0) {
       this.invalidateSettlement(affectedFields)
     }
+  }
+
+  /** Seed a host's baseline from what main returned on `session:get` so the first post-hydration save diffs instead of sending whole fields. */
+  seed(hostId: ExecutionHostId, session: WorkspaceSessionPatch): void {
+    this.byHost.set(hostId, seedAcknowledgedHostBaseline(session))
+    this.unsettled.delete(hostId)
+    this.unsettle()
+  }
+
+  /** Last value acknowledged by main for a single host partition field (used by write-parity oracle). */
+  acknowledgedField(hostId: ExecutionHostId, field: string): unknown {
+    return this.byHost.get(hostId)?.get(field)
   }
 
   /** Drop hosts this window no longer routes to; forgetting a live one only makes its next write whole. */

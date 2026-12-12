@@ -44,6 +44,7 @@ export function WorktreeCardRepoChip({
           value0: repo.displayName
         })}
         data-worktree-card-identity-indicator=""
+        data-window-marker-avatar=""
         // Why: the card activates on pointerdown; pressing the mark opens its editor instead.
         onPointerDown={(event) => event.stopPropagation()}
         onPointerMove={(event) => {

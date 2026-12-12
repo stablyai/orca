@@ -316,6 +316,47 @@
       "collapse": "{{title}} bölümünü daralt",
       "expand": "{{title}} bölümünü genişlet"
     },
+    "windowMarker": {
+      "inAnotherWindow": "Başka bir pencerede",
+      "inOtherWindows": "Diğer pencerelerde",
+      "aggregateNeedsYou": "{{count}} sizi bekliyor",
+      "aggregateFailed": "{{count}} hata verdi",
+      "aggregateWorking": "{{count}} çalışıyor",
+      "aggregateDone": "{{count}} tamamlandı"
+    },
+    "windowMenu": {
+      "openInNewWindow": "Yeni Pencerede Aç",
+      "openCountInNewWindow_one": "{{count}} Çalışma Alanını Yeni Pencerede Aç",
+      "openCountInNewWindow_other": "{{count}} Çalışma Alanını Yeni Pencerede Aç",
+      "openProjectInNewWindow": "Projeyi Yeni Pencerede Aç",
+      "moveToWindow": "Pencereye Taşı",
+      "showWindow": "Pencereyi Göster",
+      "mainWindow": "Ana Pencere",
+      "moveBackToMainWindow": "Ana Pencereye Geri Taşı",
+      "moveCountBackToMainWindow": "{{count}} Öğeyi Ana Pencereye Geri Taşı",
+      "showHostWindow": "{{host}} (Pencereyi Göster)",
+      "moveHostBackToMain": "{{host}} (Ana Pencereye Geri Taşı)",
+      "floatingTerminal": "Yüzen Terminal",
+      "destinationsFailed": "Pencere işlemleri yüklenemedi.",
+      "busy": "Çalışma alanı zaten pencereler arasında taşınıyor.",
+      "archived": "Arşivlenmiş çalışma alanları yeni pencerede açılamaz.",
+      "notFound": "Çalışma alanı artık kullanılabilir değil.",
+      "failed": "Çalışma alanı pencereye taşınamadı.",
+      "projectOpenFailed": "Proje yeni pencerede açılamadı.",
+      "moveBackFailed": "Proje ana pencereye geri taşınamadı.",
+      "thisComputer": "Bu bilgisayar"
+    },
+    "projectWindow": {
+      "searchProject": "{{project}} içinde ara",
+      "settingsOpensInMain": "Ayarlar (ana pencerede açılır)",
+      "emptyWorkspaces": "{{project}} içinde çalışma alanı yok",
+      "markerWindow": "Pencere {{number}}",
+      "markerOtherWindow": "Diğer pencere"
+    },
+    "botWindow": {
+      "offlineNotice": "Sunucu çevrimdışı. Yeniden bağlanana kadar işlemler kullanılamaz.",
+      "offlineBot": "Çevrimdışı bot"
+    },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
     }
@@ -3227,7 +3268,13 @@
     "toggleFullScreen": "Tam ekranı aç veya kapat",
     "undo": "Geri al",
     "unhide": "Tümünü göster",
-    "zoom": "Pencereyi büyüt"
+    "zoom": "Pencereyi büyüt",
+    "bringAllToFront": "Tümünü Öne Getir",
+    "mainWindow": "Ana Pencere",
+    "moveWorkspaceToNewWindow": "Çalışma Alanını Yeni Pencereye Taşı",
+    "moveTabToNewWindow": "Sekmeyi Yeni Pencereye Taşı",
+    "moveBackToMainWindow": "Ana Pencereye Geri Taşı",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Orca'yı Aç",
@@ -5691,7 +5738,8 @@
         "5b2c1a9e44": "Ajan CLI'sı tespit edilemedi, birini yükleyin veya Ayarlar'dan varsayılan bir ajan seçin.",
         "quitSnapshotSaveFailed": "Çıkış iptal edildi: oturum anlık görüntüsü kaydedilemedi ({{value0}}).",
         "reloadSnapshotSaveFailed": "Yeniden yükleme iptal edildi: oturumun anlık görüntüsü kaydedilemedi ({{value0}}).",
-        "93c2e9d845": "Sohbetlerde veya terminallerde devam eden işler var. Pencere yine de kapatılsın mı?"
+        "93c2e9d845": "Sohbetlerde veya terminallerde devam eden işler var. Pencere yine de kapatılsın mı?",
+        "heldInputRefusedDuringMove": "Pencere taşınırken bazı terminal girdileri iletilemedi."
       },
       "TerminalSearch": {
         "db234b7519": "Kapat",
@@ -9026,7 +9074,8 @@
           "keepDefaultBranch": "Varsayılan branch hariç",
           "keepDefaultBranchAria": "Uyuyan çalışma alanlarını gizlerken varsayılan branch'i görünür tut",
           "otherClients": "Diğer istemcilerin çalışma alanlarını gizle",
-          "otherClientsAria": "Paylaşılan uzak sunucularda diğer Orca istemcileri tarafından oluşturulan çalışma alanlarını gizle"
+          "otherClientsAria": "Paylaşılan uzak sunucularda diğer Orca istemcileri tarafından oluşturulan çalışma alanlarını gizle",
+          "poppedOut": "Ayrı penceredeki çalışma alanlarını gizle"
         },
         "sidebarHostOptions": {
           "3e102f111c": "Tüm host'lar",
@@ -31780,7 +31829,8 @@
         "membersCount": "Üye sayısı: {{count}}",
         "noMembers": "Bu grupta bot yok"
       },
-      "renameThreadNeedsHostUpdate": "İleti dizilerini yeniden adlandırmak için {{host}} üzerindeki Orca'yı güncelleyin."
+      "renameThreadNeedsHostUpdate": "İleti dizilerini yeniden adlandırmak için {{host}} üzerindeki Orca'yı güncelleyin.",
+      "claimWindowFailed": "Bu grup bu pencereye eklenemedi."
     },
     "host": {
       "botWorkspaceUnavailable": "Bu ajanın çalışma alanı şu anda burada kullanılamıyor, bu yüzden sayfa orada açılamıyor.",
@@ -33388,6 +33438,7 @@
       "hidePaused": "Duraklatılan botları gizle",
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",
       "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",
+      "hidePoppedOut": "Ayrı penceredeki botları gizle",
       "hideShared": "Paylaşılan ajanları gizle",
       "hideSleepingBots": "Uykudaki botları gizle",
       "hideSleepingBotsAria": "Çalışan işi, sizi bekleyen işi veya okunmamış öğesi olmayan botları gizle",
@@ -33923,6 +33974,33 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
       "unshared": "Bu ajan artık paylaşılmıyor."
+    },
+    "windowMenu": {
+      "busy": "Bot zaten pencereler arasında taşınıyor.",
+      "notFound": "Bot artık kullanılabilir değil.",
+      "failed": "Bot yeni pencerede açılamadı.",
+      "moveBackFailed": "Bot ana pencereye geri taşınamadı.",
+      "moveBackToMainWindow": "Ana pencereye geri taşı",
+      "openCountInNewWindow_one": "{{count}} Botu Yeni Pencerede Aç",
+      "openCountInNewWindow_other": "{{count}} Botu Yeni Pencerede Aç"
+    },
+    "batchMenu": {
+      "pauseDisabled": "Botları Duraklat",
+      "pauseCount_one": "{{count}} Botu Duraklat",
+      "pauseCount_other": "{{count}} Botu Duraklat",
+      "resumeCount_one": "{{count}} Botu Sürdür",
+      "resumeCount_other": "{{count}} Botu Sürdür",
+      "markCountRead": "{{count}} Öğeyi Okundu İşaretle",
+      "markCountUnread": "{{count}} Öğeyi Okunmadı İşaretle",
+      "deleteDisabled": "Botları Sil…",
+      "deleteCount_one": "{{count}} Botu Sil…",
+      "deleteCount_other": "{{count}} Botu Sil…",
+      "deleteTitle_one": "{{count}} bot silinsin mi?",
+      "deleteTitle_other": "{{count}} bot silinsin mi?",
+      "deleteDescription": "Klasörleri ruhu ve belleğiyle birlikte diskte kalır: {{names}}.",
+      "deleteConfirm_one": "{{count}} botu sil",
+      "deleteConfirm_other": "{{count}} botu sil",
+      "andMore": "{{names}} ve {{count}} tane daha"
     }
   },
   "plugins": {
@@ -34773,5 +34851,64 @@
       "updateFromHostComputer": "Bu WSL ana makinesini, çalıştığı bilgisayardaki Orca üzerinden güncelleyin.",
       "machineCantReach": "{{machine}} şu anda bu WSL ana makinesine ulaşamıyor. Durdurulduysa {{machine}} üzerindeki Orca’da başlatıp yeniden deneyin."
     }
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "Geri taşı",
+      "moveBackToMain": "Ana pencereye geri taşı",
+      "moveBackToProject": "Proje penceresine geri taşı",
+      "moveBackToBot": "Bot penceresine geri taşı"
+    },
+    "tabHeader": {
+      "moveBackTo": "{{window}} penceresine geri taşı",
+      "showWindow": "{{window}} penceresini göster"
+    },
+    "split": {
+      "allTabsElsewhere": "Tüm sekmeler diğer pencerelerde"
+    },
+    "ownership": {
+      "showAction": "Göster",
+      "moveFailedTitle": "Çalışma alanı pencereye taşınamadı",
+      "reparentedTitle": "{{name}} üst öğesiyle birlikte {{window}} penceresine taşındı",
+      "moveFailedNoActiveWorkspace": "Yeni pencereye taşımadan önce bir çalışma alanı seçin",
+      "moveFailedArchived": "Arşivlenmiş çalışma alanları yeni pencerede açılamaz"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}}, {{window}} içinde oluşturuldu",
+      "projectDescription": "{{project}} kendi penceresinde bulunuyor.",
+      "show": "Göster",
+      "openWindow": "{{window}} penceresini aç",
+      "agentLaunchFailedTitle": "{{window}} içinde ajan başlatılamadı",
+      "agentLaunchFailedWithReason": "{{name}} oluşturuldu ancak ajan başlatılamadı: {{reason}}",
+      "agentLaunchFailedDescription": "{{name}} oluşturuldu ancak ajan başlatılamadı. Ajanı elle başlatmak için açın.",
+      "agentLaunchTimedOutTitle": "{{window}} beklenirken zaman aşımına uğradı",
+      "agentLaunchTimedOutDescription": "{{name}} oluşturuldu ancak {{window}} ajanın başladığını doğrulamadı. Yeniden başlatmadan önce kontrol etmek için {{window}} penceresini açın.",
+      "promptCopied": "İstem panoya kopyalandı",
+      "copyPrompt": "İstemi kopyala",
+      "launchUnavailable": "Pencereler arası ajan başlatma kullanılamıyor.",
+      "launchFailedFallback": "Sahip pencerede ajan başlatılamadı."
+    },
+    "launchAgent": {
+      "workspaceMissing": "Sahip pencerede çalışma alanı bulunamadı."
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "Yüzen terminal bu pencereye taşınamadı."
+  },
+  "tabWindow": {
+    "moveToNewWindow": "Yeni Pencereye Taşı",
+    "moveToWindow": "Pencereye Taşı",
+    "moveGroupToNewWindow": "Grubu Yeni Pencereye Taşı",
+    "moveGroupToWindow": "Grubu Pencereye Taşı",
+    "busy": "Bu çalışma alanı zaten pencereler arasında taşınıyor.",
+    "notFound": "Bu sekme artık açık değil.",
+    "failed": "O pencereye taşınamadı.",
+    "showWindow": "Pencereyi Göster",
+    "moveBack": "Geri Taşı",
+    "moveBackFailed": "Sekmeler geri taşınamadı.",
+    "chip_one": "{{window}} içinde {{count}} sekme",
+    "chip_other": "{{window}} içinde {{count}} sekme"
   }
 }

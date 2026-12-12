@@ -9,6 +9,7 @@ import {
 } from '../../workers/host-api/plugin-host-call-scope'
 import type { Store } from '../../../persistence/loading-store/store'
 import { translateMain } from '../../../i18n/main-i18n'
+import { fullAppWindows, isFullTrustWindowSender } from '../../../window/app-window-registry'
 import { memoizeSuccessfulLoad } from '../../../../shared/concurrency/memoize-successful-load'
 import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
@@ -37,21 +38,25 @@ export function getPluginDesktopFrameServices(): PluginDesktopFrameServices | nu
   return services
 }
 
-/** The host window whose frame made the call; never a guess from focus. */
+/** The host window whose frame made the call; accepts registered full windows too (F6). */
 function callingWindow(scope: PluginHostCallScope): BrowserWindow {
   const sender =
     scope.callerWebContentsId === undefined
       ? undefined
       : webContents.fromId(scope.callerWebContentsId)
   const window = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null
-  if (!window || window.isDestroyed() || !hostWindows.has(window)) {
+  const trusted =
+    window !== null &&
+    !window.isDestroyed() &&
+    (hostWindows.has(window) || (sender !== undefined && isFullTrustWindowSender(sender)))
+  if (!trusted) {
     throw new PluginHostCallError('unavailable', 'the window that made this call is gone')
   }
   return window
 }
 
 /** Where a host confirmation shows: the calling frame's window; for workers, Orca's focused
- *  main window, else the first one the person can see. */
+ *  full window, else the first one the person can see. */
 function confirmationWindow(
   scope: PluginHostCallScope,
   canConfirmInWindow: (window: BrowserWindow | null) => window is BrowserWindow
@@ -59,7 +64,11 @@ function confirmationWindow(
   if (scope.callerWebContentsId !== undefined) {
     return callingWindow(scope)
   }
-  const windows = [...hostWindows].filter((window) => !window.isDestroyed())
+  const unique = new Set<BrowserWindow>(hostWindows)
+  for (const entry of fullAppWindows()) {
+    unique.add(entry.window)
+  }
+  const windows = [...unique].filter((window) => !window.isDestroyed())
   return windows.find((window) => window.isFocused()) ?? windows.find(canConfirmInWindow) ?? null
 }
 

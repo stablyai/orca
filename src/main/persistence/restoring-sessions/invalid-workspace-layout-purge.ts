@@ -26,6 +26,7 @@ import {
 } from '../../../shared/worktree/host-qualified-identity'
 import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
 import { getLocalWorktreeCatalogVersion } from '../../workspaces/catalog/local-worktree-scan-generation'
+import { loadValidRepoIds } from './valid-load-repo-ids'
 
 type WorkspaceValidityCatalog = Parameters<typeof buildValidWorktreeIdsForSessionHydration>[0]
 
@@ -33,11 +34,35 @@ type PurgeStore = {
   getRepos(): readonly (Pick<Repo, 'id' | 'kind'> & Partial<Pick<Repo, 'path'>>)[]
   getWorkspaceSession(hostId?: string | null): WorkspaceSessionState
   getAllWorkspaceSessionPartitionIds(): WorkspaceSessionPartitionId[]
-  removeWorkspaceSessionStateForWorktree(target: HostWorktreeTarget): void
+  removeWorkspaceSessionStateForWorktrees(targets: readonly HostWorktreeTarget[]): void
 }
 
 const ownedByPairedHost = (hostId: string | null | undefined): boolean =>
   parseExecutionHostId(hostId)?.kind === 'runtime'
+
+const persistedKeysByRepoCache = new WeakMap<WorkspaceSessionState, Map<string, string[]>>()
+
+function persistedKeysByRepoId(session: WorkspaceSessionState): Map<string, string[]> {
+  let byRepo = persistedKeysByRepoCache.get(session)
+  if (byRepo) {
+    return byRepo
+  }
+  byRepo = new Map()
+  for (const key of collectPersistedWorktreeIdsForSessionHydration(session)) {
+    if (key === FLOATING_TERMINAL_WORKTREE_ID || parseWorkspaceKey(key)?.type === 'folder') {
+      continue
+    }
+    const repoId = getRepoIdFromWorktreeId(normalizeWorkspaceSessionKeyToWorkspaceId(key))
+    const bucket = byRepo.get(repoId)
+    if (bucket) {
+      bucket.push(key)
+    } else {
+      byRepo.set(repoId, [key])
+    }
+  }
+  persistedKeysByRepoCache.set(session, byRepo)
+  return byRepo
+}
 
 /** Match hydration: floating and folder workspaces always survive, and teammates' own by its rule. */
 function invalidWorkspaceKeys(
@@ -60,46 +85,43 @@ function invalidWorkspaceKeys(
 
 function dropInvalidWorkspaces(
   store: PurgeStore,
-  catalog: WorkspaceValidityCatalog,
-  inScope: (key: string) => boolean = () => true
+  keysToDrop: (session: WorkspaceSessionState) => readonly string[]
 ): void {
+  const targets: HostWorktreeTarget[] = []
+  const modifiedSessions: WorkspaceSessionState[] = []
   for (const hostId of store.getAllWorkspaceSessionPartitionIds()) {
     // A missing paired-host catalog cannot prove its workspaces invalid.
     if (ownedByPairedHost(hostId)) {
       continue
     }
-    for (const key of invalidWorkspaceKeys(store.getWorkspaceSession(hostId), catalog, inScope)) {
-      store.removeWorkspaceSessionStateForWorktree(
-        hostWorktreeTarget({ id: key, hostId: executionHostOfPartition(hostId) })
-      )
+    const session = store.getWorkspaceSession(hostId)
+    const keys = keysToDrop(session)
+    if (keys.length === 0) {
+      continue
     }
+    const executionHostId = executionHostOfPartition(hostId)
+    for (const key of keys) {
+      targets.push(hostWorktreeTarget({ id: key, hostId: executionHostId }))
+    }
+    modifiedSessions.push(session)
+  }
+  if (targets.length === 0) {
+    return
+  }
+  store.removeWorkspaceSessionStateForWorktrees(targets)
+  for (const session of modifiedSessions) {
+    persistedKeysByRepoCache.delete(session)
   }
 }
 
 /** Before listing, purge only unregistered repos; paired-host and staged-migration repos still count. */
 export function dropInvalidWorkspaceLayoutsAtLoad(store: PurgeStore, state: PersistedState): void {
-  const repoIds = new Set(store.getRepos().map((repo) => repo.id))
-  for (const staged of state.orcadMigrationStagedCatalogs ?? []) {
-    for (const repo of staged.manifest.payload.repositories) {
-      repoIds.add(repo.id)
-    }
-  }
-  for (const [worktreeId, meta] of Object.entries(state.worktreeMeta)) {
-    if (ownedByPairedHost(meta.hostId)) {
-      repoIds.add(getRepoIdFromWorktreeId(worktreeId))
-    }
-  }
-  for (const [hostId, session] of Object.entries(state.workspaceSessionsByHostId ?? {})) {
-    if (session && ownedByPairedHost(hostId)) {
-      for (const key of collectPersistedWorktreeIdsForSessionHydration(session)) {
-        repoIds.add(getRepoIdFromWorktreeId(key))
-      }
-    }
-  }
-  dropInvalidWorkspaces(store, {
+  const repoIds = loadValidRepoIds(store.getRepos(), state)
+  const catalog: WorkspaceValidityCatalog = {
     repos: [...repoIds].map((id) => ({ id })),
     worktreesByRepo: {}
-  })
+  }
+  dropInvalidWorkspaces(store, (session) => invalidWorkspaceKeys(session, catalog, () => true))
 }
 
 /** Authoritative scans can invalidate absent workspaces; hidden rows must retain their tabs. */
@@ -125,18 +147,29 @@ export function dropWorkspacesTheListingInvalidates(
     return
   }
   const { path } = repo
-  dropInvalidWorkspaces(
-    store,
-    {
-      repos,
-      worktreesByRepo: { [repoId]: result.worktrees },
-      detectedWorktreesByRepo: { [repoId]: result }
-    },
-    (key) => {
-      const worktreeId = normalizeWorkspaceSessionKeyToWorkspaceId(key)
-      return getRepoKind(repo) === 'folder'
-        ? path !== undefined && repoCatalogCoversWorktree({ ...repo, path }, worktreeId)
-        : getRepoIdFromWorktreeId(worktreeId) === repoId
+  if (getRepoKind(repo) !== 'folder') {
+    // Non-authoritative scans cannot prove deletion for a registered git repo (#1158).
+    if (!result.authoritative) {
+      return
     }
+    const validIds = new Set(result.worktrees.map((worktree) => worktree.id))
+    dropInvalidWorkspaces(store, (session) => {
+      const candidates = persistedKeysByRepoId(session).get(repoId)
+      return candidates
+        ? candidates.filter((key) => !validIds.has(normalizeWorkspaceSessionKeyToWorkspaceId(key)))
+        : []
+    })
+    return
+  }
+  const catalog: WorkspaceValidityCatalog = {
+    repos,
+    worktreesByRepo: { [repoId]: result.worktrees },
+    detectedWorktreesByRepo: { [repoId]: result }
+  }
+  dropInvalidWorkspaces(store, (session) =>
+    invalidWorkspaceKeys(session, catalog, (key) => {
+      const worktreeId = normalizeWorkspaceSessionKeyToWorkspaceId(key)
+      return path !== undefined && repoCatalogCoversWorktree({ ...repo, path }, worktreeId)
+    })
   )
 }

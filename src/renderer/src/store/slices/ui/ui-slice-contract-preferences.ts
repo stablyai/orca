@@ -86,6 +86,8 @@ export type UISlicePreferences = {
   setHideDetachedHeadWorkspaces: (v: boolean) => void
   hideWorkspacesFromOtherDevices: boolean
   setHideWorkspacesFromOtherDevices: (v: boolean) => void
+  hidePoppedOutWorkspaces: boolean
+  setHidePoppedOutWorkspaces: (v: boolean) => void
   alwaysShowDefaultBranchWorkspace: boolean
   setAlwaysShowDefaultBranchWorkspace: (v: boolean) => void
   explorerDisplayRootByWorktree: Record<string, string>
@@ -231,6 +233,9 @@ export type UISlicePersistence = {
   setUIZoomLevel: (level: number) => void
   editorFontZoomLevel: number
   setEditorFontZoomLevel: (level: number) => void
+  /** Per-window native chat text size override in secondary windows; null in main. */
+  nativeChatFontSize: number | null
+  setNativeChatFontSize: (size: number | null) => void
   hydratePersistedUI: (
     ui: PersistedUIState,
     source?: 'startup' | 'startup-fallback' | 'sync'

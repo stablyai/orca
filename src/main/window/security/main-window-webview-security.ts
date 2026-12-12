@@ -36,6 +36,7 @@ import {
   getDocPreviewGrant,
   revokeAllDocPreviewGrants
 } from '../../browser/document-preview/doc-preview-grant-registry'
+import { revokeDocPreviewGrantsForWebContents } from '../../browser/document-preview/doc-preview-grant-owners'
 import { isDocPreviewSession } from '../../browser/document-preview/doc-preview-protocol'
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
@@ -89,37 +90,43 @@ function isAdmissibleExtensionPageAttach(profileId: string | null, src: string):
   )
 }
 
+let activeWebviewHostCount = 0
+
+function associateCreatedGuest(_event: Electron.Event, guest: Electron.WebContents): void {
+  // Each browser subsystem watches a page's lifetime, so a restore alone passes Node's default 10.
+  if (guest.getType() === 'webview') {
+    guest.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
+  }
+  associateBrowserPageAttach(guest)
+  associateBrowserExtensionSidePanelGuestIfLoaded(guest)
+}
+
 export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): void {
   installNativeChatVisualGuestTheme(mainWindow)
   installPrivilegedWindowNavigationPolicy(mainWindow.webContents)
   // Why: plugin panels are frames of this renderer; same IP-handling fence as doc preview guests.
   mainWindow.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   ensureLocalBrowserWebRtcGuard()
-  // Why here and on every fresh shell document: the renderer holds the only record of which
-  // preview owns which grant, and a reload throws that record away. Grants it can no longer
-  // release would stay live read authorities for the rest of the process.
-  revokeAllDocPreviewGrants()
+  if (activeWebviewHostCount === 0) {
+    revokeAllDocPreviewGrants()
+    app.on('web-contents-created', associateCreatedGuest)
+  }
+  activeWebviewHostCount += 1
+  const mainWebContentsId = mainWindow.webContents.id
   mainWindow.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) {
-      revokeAllDocPreviewGrants()
+      revokeDocPreviewGrantsForWebContents(mainWebContentsId)
     }
   })
-  // These WebContents own every preview and its failure sink; destruction leaves no readers.
-  const mainWebContentsId = mainWindow.webContents.id
-  const associateCreatedGuest = (_event: Electron.Event, guest: Electron.WebContents): void => {
-    // Each browser subsystem watches a page's lifetime, so a restore alone passes Node's default 10.
-    if (guest.getType() === 'webview') {
-      guest.setMaxListeners(WEB_CONTENTS_MAX_LISTENERS_PER_EVENT)
-    }
-    associateBrowserPageAttach(guest)
-    associateBrowserExtensionSidePanelGuestIfLoaded(guest)
-  }
-  app.on('web-contents-created', associateCreatedGuest)
   mainWindow.webContents.on('destroyed', () => {
-    app.off('web-contents-created', associateCreatedGuest)
     closeBrowserMemoryRenderer(mainWebContentsId)
-    setDocPreviewFailureSink(null)
-    revokeAllDocPreviewGrants()
+    revokeDocPreviewGrantsForWebContents(mainWebContentsId)
+    activeWebviewHostCount = Math.max(0, activeWebviewHostCount - 1)
+    if (activeWebviewHostCount === 0) {
+      app.off('web-contents-created', associateCreatedGuest)
+      setDocPreviewFailureSink(null)
+      revokeAllDocPreviewGrants()
+    }
   })
   // Install containment before any plugin/chat srcdoc frame is created.
   registerHostFrameNavigationGuard(mainWindow.webContents)

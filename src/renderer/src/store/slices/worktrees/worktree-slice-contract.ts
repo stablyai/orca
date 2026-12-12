@@ -280,6 +280,8 @@ export type WorktreeSlice = {
       stateTransition?: ActiveWorktreeStateTransition
       /** Tabs the caller just created there: their first spawn is new work, not a wake. */
       createdTabIds?: readonly string[]
+      /** Set when main already resolved and delivered this activation to the owning window (F7). */
+      fromOwnerRouting?: boolean
       /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
       skipActivationSpawn?: boolean
     }
@@ -296,7 +298,11 @@ export type WorktreeSlice = {
     generation: number,
     outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>
   ) => void
-  setActiveFolderWorkspace: (folderWorkspaceId: string, executionHostId?: ExecutionHostId) => void
+  setActiveFolderWorkspace: (
+    folderWorkspaceId: string,
+    executionHostId?: ExecutionHostId,
+    options?: { fromOwnerRouting?: boolean }
+  ) => boolean
   setRenamingWorktreeId: (request: string | WorktreeRenameRequest | null) => void
   allWorktrees: () => Worktree[]
   getKnownWorktreeById: (

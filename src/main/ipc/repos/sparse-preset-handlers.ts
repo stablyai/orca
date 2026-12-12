@@ -11,6 +11,7 @@ import {
   type SparsePresetFailure
 } from '../../../shared/worktree/creation/sparse-preset-failure'
 import { assertWslMoveProjectWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { sendToAllFullWindowsOrFallback } from '../../window/app-window-routing'
 
 export function registerSparsePresetHandlers(
   mainWindow: BrowserWindow,
@@ -73,7 +74,5 @@ export function registerSparsePresetHandlers(
 }
 
 function notifySparsePresetsChanged(mainWindow: BrowserWindow, repoId: string): void {
-  if (!mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('sparsePresets:changed', { repoId })
-  }
+  sendToAllFullWindowsOrFallback(mainWindow, 'sparsePresets:changed', { repoId })
 }

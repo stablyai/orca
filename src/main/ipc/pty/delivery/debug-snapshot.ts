@@ -23,16 +23,20 @@ import { pendingPtyDataLength } from './pending-pty-chunks'
 export function buildMainDeliveryDiagnostics(session: PtyIpcSession): PtyMainDeliveryDiagnostics {
   const now = Date.now()
   // Include PTYs gated before their first byte even when send accounting never started.
-  const ids = new Set([
-    ...session.rendererDeliveryAccountingByPty.keys(),
+  const ids = new Set<string>([
     ...session.pendingData.keys(),
     ...getHiddenRendererPtyIds(),
     ...visibleRendererPtys,
     ...activeRendererPtys
   ])
+  session.ptyWindowHolders.forEachSlot((slot) => {
+    for (const id of slot.deliveryAccountingByPty.keys()) {
+      ids.add(id)
+    }
+  })
   const perPty: PtyPerPtyDeliveryDiagnostics[] = []
   for (const id of ids) {
-    const accounting = session.rendererDeliveryAccountingByPty.get(id)
+    const accounting = session.ptyWindowHolders.resolveSlot(id)?.deliveryAccountingByPty.get(id)
     perPty.push({
       id: redactPtyIdForDiagnostics(id),
       sentChars: accounting?.sentChars ?? 0,
@@ -50,14 +54,13 @@ export function buildMainDeliveryDiagnostics(session: PtyIpcSession): PtyMainDel
     })
   }
   perPty.sort((a, b) => b.inFlightChars + b.pendingChars - (a.inFlightChars + a.pendingChars))
-  const { mainWindow } = session
-  const windowAlive = mainWindow && !mainWindow.isDestroyed()
+  const mainWindow = session.ptyWindowHolders.getDefaultWindow()
   return {
     appVersion: getAppEnvironment().getVersion(),
     mainUptimeMs: Math.round(process.uptime() * 1000),
-    windowFocused: windowAlive ? mainWindow.isFocused() : null,
-    windowVisible: windowAlive ? mainWindow.isVisible() : null,
-    windowMinimized: windowAlive ? mainWindow.isMinimized() : null,
+    windowFocused: mainWindow ? mainWindow.isFocused() : null,
+    windowVisible: mainWindow ? mainWindow.isVisible() : null,
+    windowMinimized: mainWindow ? mainWindow.isMinimized() : null,
     msSinceLastPowerSuspend: lastPowerSuspendAtMs === null ? null : now - lastPowerSuspendAtMs,
     msSinceLastPowerResume: lastPowerResumeAtMs === null ? null : now - lastPowerResumeAtMs,
     perPty: perPty.slice(0, DELIVERY_DIAGNOSTICS_MAX_PTYS),
@@ -78,13 +81,15 @@ export function readCurrentPtyRendererDeliveryDebugSnapshot(
   const hiddenDeliveryDebug = getHiddenRendererPtyDeliveryDebug()
   let rendererInFlightPtyCount = 0
   let maxRendererInFlightCharsByPty = 0
-  for (const accounting of session.rendererDeliveryAccountingByPty.values()) {
-    const inFlight = accounting.sentChars - accounting.ackedChars
-    if (inFlight > 0) {
-      rendererInFlightPtyCount++
+  session.ptyWindowHolders.forEachSlot((slot) => {
+    for (const accounting of slot.deliveryAccountingByPty.values()) {
+      const inFlight = accounting.sentChars - accounting.ackedChars
+      if (inFlight > 0) {
+        rendererInFlightPtyCount++
+      }
+      maxRendererInFlightCharsByPty = Math.max(maxRendererInFlightCharsByPty, inFlight)
     }
-    maxRendererInFlightCharsByPty = Math.max(maxRendererInFlightCharsByPty, inFlight)
-  }
+  })
   // Hidden gating on a renderer-reported visible pane indicates starvation.
   let hiddenDeliveryGatedVisiblePtyCount = 0
   for (const id of visibleRendererPtys) {
@@ -119,7 +124,7 @@ export function readCurrentPtyRendererDeliveryDebugSnapshot(
     diagnostics: buildMainDeliveryDiagnostics(session),
     rendererLifecycleResetCount: session.rendererLifecycleResetCount,
     lastLifecycleResetClearedChars: session.lastLifecycleResetClearedChars,
-    rendererPtyDispatcherReady: session.rendererPtyDispatcherReady,
+    rendererPtyDispatcherReady: session.ptyWindowHolders.isDefaultOrAnyWindowReady(),
     rendererDispatcherReadyForcedCount: session.rendererDispatcherReadyForcedCount
   }
 }
@@ -136,12 +141,14 @@ export function seedPtyRendererDeliveryPeaksFromCurrentState(session: PtyIpcSess
   session.peakMaxPendingCharsByPty = maxPendingCharsByPty
   session.peakRendererInFlightChars = session.rendererInFlightTotalChars
   let maxRendererInFlightCharsByPty = 0
-  for (const accounting of session.rendererDeliveryAccountingByPty.values()) {
-    maxRendererInFlightCharsByPty = Math.max(
-      maxRendererInFlightCharsByPty,
-      accounting.sentChars - accounting.ackedChars
-    )
-  }
+  session.ptyWindowHolders.forEachSlot((slot) => {
+    for (const accounting of slot.deliveryAccountingByPty.values()) {
+      maxRendererInFlightCharsByPty = Math.max(
+        maxRendererInFlightCharsByPty,
+        accounting.sentChars - accounting.ackedChars
+      )
+    }
+  })
   session.peakMaxRendererInFlightCharsByPty = maxRendererInFlightCharsByPty
 }
 

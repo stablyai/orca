@@ -1,5 +1,6 @@
+import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { IpcMainInvokeEvent, WebContents } from 'electron'
+import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron'
 import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartResult
@@ -16,7 +17,7 @@ vi.mock('electron', () => ({
   webContents: {}
 }))
 
-import { setTrustedUIRendererWebContentsId } from '../ui'
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { registerOrcaProfileAccountDeletionHandlers } from './orca-profile-account-deletion-handlers'
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
@@ -38,7 +39,7 @@ function createSenderEvent(
     getType: () => options.type ?? 'window',
     getURL: () => 'file:///orca/index.html'
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only sender and senderFrame read by isTrustedUIRendererMainFrame.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only sender and senderFrame read by isFullTrustUIRendererMainFrame.
   return {
     sender,
     senderFrame: options.missingFrame ? null : options.fromSubframe ? {} : mainFrame
@@ -67,7 +68,18 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
   >
 
   beforeEach(() => {
-    setTrustedUIRendererWebContentsId(TRUSTED_WEB_CONTENTS_ID)
+    resetAppWindowRegistryForTests()
+    const mainWindow = Object.assign(new EventEmitter(), {
+      isDestroyed: () => false,
+      webContents: Object.assign(new EventEmitter(), {
+        id: TRUSTED_WEB_CONTENTS_ID,
+        isDestroyed: () => false,
+        getType: () => 'window' as const,
+        getURL: () => 'file:///orca/index.html'
+      })
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registry reads only lifecycle methods and webContents on the registered window.
+    registerAppWindow(mainWindow as unknown as BrowserWindow, { kind: 'main', restore: 'none' })
     handlers = new Map<string, Handler>()
     getAuthStatus = vi.fn<() => OrcaProfileAuthStatus>(() => SIGNED_IN_AUTH_STATUS)
     accountDeletionPreview = vi.fn<() => Promise<AccountDeletionPreviewResult>>()
@@ -84,7 +96,7 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
   })
 
   afterEach(() => {
-    setTrustedUIRendererWebContentsId(null)
+    resetAppWindowRegistryForTests()
   })
 
   it('rejects untrusted senders before reading auth state or invoking account deletion', async () => {

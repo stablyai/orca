@@ -2246,7 +2246,13 @@
     "toggleFullScreen": "切换全屏",
     "undo": "撤销",
     "unhide": "全部显示",
-    "zoom": "缩放"
+    "zoom": "缩放",
+    "bringAllToFront": "前置全部窗口",
+    "mainWindow": "主窗口",
+    "moveWorkspaceToNewWindow": "将工作区移至新窗口",
+    "moveTabToNewWindow": "将标签页移至新窗口",
+    "moveBackToMainWindow": "移回主窗口",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "打开 Orca",
@@ -4695,7 +4701,8 @@
         "b7c1f0a934": "无法连接远程主机，因此 Orca 无法判断工作是否仍在那里运行，仍要关闭窗口吗？",
         "quitSnapshotSaveFailed": "退出已取消：无法保存会话快照（{{value0}}）",
         "reloadSnapshotSaveFailed": "重新加载已取消：无法保存会话快照（{{value0}}）",
-        "93c2e9d845": "聊天或终端中有正在运行的工作，仍要关闭窗口吗？"
+        "93c2e9d845": "聊天或终端中有正在运行的工作，仍要关闭窗口吗？",
+        "heldInputRefusedDuringMove": "移动窗口期间，部分终端输入未能送达。"
       },
       "TerminalSearch": {
         "db234b7519": "关闭",
@@ -7995,7 +8002,8 @@
           "keepDefaultBranch": "默认分支除外",
           "keepDefaultBranchAria": "隐藏休眠工作区时仍显示默认分支",
           "otherClients": "隐藏其他客户端工作区",
-          "otherClientsAria": "隐藏从共享远程服务器上的其他 Orca 客户端创建的工作区"
+          "otherClientsAria": "隐藏从共享远程服务器上的其他 Orca 客户端创建的工作区",
+          "poppedOut": "隐藏已弹出到独立窗口的工作区"
         },
         "SidebarWorkspaceOptionsMenu": {
           "95c9754653": "智能体活动布局",
@@ -26601,6 +26609,47 @@
       "workspaceUnread": "此工作区中有未读内容",
       "unreadTab": "未读标签页"
     },
+    "windowMarker": {
+      "inAnotherWindow": "在另一窗口中",
+      "inOtherWindows": "在其他窗口中",
+      "aggregateNeedsYou": "{{count}} 项需要你",
+      "aggregateFailed": "{{count}} 项失败",
+      "aggregateWorking": "{{count}} 项工作中",
+      "aggregateDone": "{{count}} 项已完成"
+    },
+    "windowMenu": {
+      "openInNewWindow": "在新窗口中打开",
+      "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个工作区",
+      "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个工作区",
+      "openProjectInNewWindow": "在新窗口中打开项目",
+      "moveToWindow": "移至窗口",
+      "showWindow": "显示窗口",
+      "mainWindow": "主窗口",
+      "moveBackToMainWindow": "移回主窗口",
+      "moveCountBackToMainWindow": "将 {{count}} 项移回主窗口",
+      "showHostWindow": "{{host}}（显示窗口）",
+      "moveHostBackToMain": "{{host}}（移回主窗口）",
+      "floatingTerminal": "浮动终端",
+      "destinationsFailed": "无法加载窗口操作。",
+      "busy": "工作区正在窗口间移动。",
+      "archived": "已归档的工作区无法在新窗口中打开。",
+      "notFound": "工作区已不可用。",
+      "failed": "无法将工作区移至窗口。",
+      "projectOpenFailed": "无法在新窗口中打开项目。",
+      "moveBackFailed": "无法将项目移回主窗口。",
+      "thisComputer": "此电脑"
+    },
+    "projectWindow": {
+      "searchProject": "搜索 {{project}}",
+      "settingsOpensInMain": "设置（在主窗口中打开）",
+      "emptyWorkspaces": "{{project}} 中没有工作区",
+      "markerWindow": "窗口 {{number}}",
+      "markerOtherWindow": "其他窗口"
+    },
+    "botWindow": {
+      "offlineNotice": "主机已离线。重新连接前无法执行操作。",
+      "offlineBot": "离线 bot"
+    },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
     }
@@ -32476,7 +32525,8 @@
       "starting": "正在启动…",
       "notStarted": "尚未启动",
       "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Orca，才能重命名话题",
-      "pickLocalBot": "选择本机上的 bot"
+      "pickLocalBot": "选择本机上的 bot",
+      "claimWindowFailed": "无法将此分组添加到此窗口。"
     },
     "settingsView": {
       "project": "项目",
@@ -32778,7 +32828,8 @@
       "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区",
       "hideShared": "隐藏共享智能体",
       "hideSleepingBots": "隐藏休眠的 bots",
-      "noneMatch": "没有符合这些筛选条件的 bots。"
+      "noneMatch": "没有符合这些筛选条件的 bots。",
+      "hidePoppedOut": "隐藏已弹出到独立窗口的 bots"
     },
     "lookSteps": {
       "slackThread": "Slack 话题",
@@ -34061,6 +34112,33 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
       "unshared": "此智能体已停止共享。"
+    },
+    "windowMenu": {
+      "busy": "bot 正在窗口间移动。",
+      "notFound": "bot 已不可用。",
+      "failed": "无法在新窗口中打开 bot。",
+      "moveBackFailed": "无法将 bot 移回主窗口。",
+      "moveBackToMainWindow": "移回主窗口",
+      "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个 bot",
+      "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot"
+    },
+    "batchMenu": {
+      "pauseDisabled": "暂停 bots",
+      "pauseCount_one": "暂停 {{count}} 个 bot",
+      "pauseCount_other": "暂停 {{count}} 个 bot",
+      "resumeCount_one": "恢复 {{count}} 个 bot",
+      "resumeCount_other": "恢复 {{count}} 个 bot",
+      "markCountRead": "将 {{count}} 项标为已读",
+      "markCountUnread": "将 {{count}} 项标为未读",
+      "deleteDisabled": "删除 bots…",
+      "deleteCount_one": "删除 {{count}} 个 bot…",
+      "deleteCount_other": "删除 {{count}} 个 bot…",
+      "deleteTitle_one": "删除 {{count}} 个 bot？",
+      "deleteTitle_other": "删除 {{count}} 个 bot？",
+      "deleteDescription": "它们的文件夹会保留在磁盘上，其中包含灵魂与记忆：{{names}}。",
+      "deleteConfirm_one": "删除 {{count}} 个 bot",
+      "deleteConfirm_other": "删除 {{count}} 个 bot",
+      "andMore": "{{names}} 及另外 {{count}} 个"
     }
   },
   "speechModelUpdate": {
@@ -34773,5 +34851,64 @@
       "updateFromHostComputer": "请在运行此 WSL 主机的电脑上通过 Orca 更新它。",
       "machineCantReach": "{{machine}} 目前无法访问此 WSL 主机。如果它已停止，请在 {{machine}} 的 Orca 中启动它，然后重试。"
     }
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "移回",
+      "moveBackToMain": "移回主窗口",
+      "moveBackToProject": "移回项目窗口",
+      "moveBackToBot": "移回 bot 窗口"
+    },
+    "tabHeader": {
+      "moveBackTo": "移回 {{window}}",
+      "showWindow": "显示 {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "所有标签页都在其他窗口中"
+    },
+    "ownership": {
+      "showAction": "显示",
+      "moveFailedTitle": "无法将工作区移至窗口",
+      "reparentedTitle": "{{name}} 已随其父项移至 {{window}}",
+      "moveFailedNoActiveWorkspace": "请先选择一个工作区，再将其移至新窗口",
+      "moveFailedArchived": "已归档的工作区无法在新窗口中打开"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} 已在 {{window}} 中创建",
+      "projectDescription": "{{project}} 位于其独立窗口中。",
+      "show": "显示",
+      "openWindow": "打开 {{window}}",
+      "agentLaunchFailedTitle": "无法在 {{window}} 中启动智能体",
+      "agentLaunchFailedWithReason": "{{name}} 已创建，但智能体未能启动：{{reason}}",
+      "agentLaunchFailedDescription": "{{name}} 已创建，但智能体未能启动。请打开该窗口手动启动智能体。",
+      "agentLaunchTimedOutTitle": "等待 {{window}} 超时",
+      "agentLaunchTimedOutDescription": "{{name}} 已创建，但 {{window}} 未确认智能体已启动。再次启动前请先打开 {{window}} 确认。",
+      "promptCopied": "提示词已复制到剪贴板",
+      "copyPrompt": "复制提示词",
+      "launchUnavailable": "无法跨窗口启动智能体。",
+      "launchFailedFallback": "无法在所属窗口中启动智能体。"
+    },
+    "launchAgent": {
+      "workspaceMissing": "在所属窗口中未找到该工作区。"
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "无法将浮动终端移至此窗口。"
+  },
+  "tabWindow": {
+    "moveToNewWindow": "移至新窗口",
+    "moveToWindow": "移至窗口",
+    "moveGroupToNewWindow": "将分组移至新窗口",
+    "moveGroupToWindow": "将分组移至窗口",
+    "busy": "此工作区正在窗口间移动。",
+    "notFound": "此标签页已关闭。",
+    "failed": "无法移至该窗口。",
+    "showWindow": "显示窗口",
+    "moveBack": "移回",
+    "moveBackFailed": "无法将这些标签页移回。",
+    "chip_one": "{{count}} 个标签页在 {{window}} 中",
+    "chip_other": "{{count}} 个标签页在 {{window}} 中"
   }
 }

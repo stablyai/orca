@@ -30,6 +30,8 @@ type SidebarSectionHeaderProps = {
   titleAccessory?: React.ReactNode
   tourTarget?: string
   reorderable?: boolean
+  /** Omit top margin when sitting directly under a popped-out window toolbar. */
+  flushTop?: boolean
 }
 
 /** A top-level sidebar section's header row: its title on the left, its controls on the right. */
@@ -41,7 +43,8 @@ export function SidebarSectionHeader({
   summary,
   titleAccessory,
   tourTarget,
-  reorderable = false
+  reorderable = false,
+  flushTop = false
 }: SidebarSectionHeaderProps): React.JSX.Element {
   const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({
     id: sectionId,
@@ -58,7 +61,8 @@ export function SidebarSectionHeader({
       ref={headerRef}
       data-sidebar-section-header={fold ? sectionId : undefined}
       className={cn(
-        'group/sidebar-header mt-2 flex h-8 min-w-0 shrink-0 items-center justify-between gap-1.5 px-2',
+        'group/sidebar-header flex h-8 min-w-0 shrink-0 items-center justify-between gap-1.5 px-2',
+        !flushTop && 'mt-2',
         isDragging && 'pointer-events-none opacity-0',
         isOver &&
           !isDragging &&

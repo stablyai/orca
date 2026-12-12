@@ -4,7 +4,6 @@ import type {
   RuntimeTerminalWaitCondition
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalPromptSubmit } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isCompleteAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import {
   readTerminalComposerTypedText,
@@ -260,10 +259,8 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     if (slept) {
       return slept
     }
-    // Switch point: a saved pane main holds with no terminal yet starts first (once, shared).
-    const starting = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? this.startRestoredHandlePane(handle, options ?? {})
-      : null
+    // A saved pane main holds with no terminal yet starts first (once, shared).
+    const starting = this.startRestoredHandlePane(handle, options ?? {})
     if (starting) {
       const startedAt = Date.now()
       return starting.then(async (target) => {

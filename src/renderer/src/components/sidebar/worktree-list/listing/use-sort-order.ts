@@ -22,6 +22,11 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  createSortOrderPersistCoalescer,
+  type SortOrderPersistCoalescer
+} from './sort-order-persist-coalescer'
 
 const EMPTY_REPO_MAP = new Map<string, Repo>()
 
@@ -40,6 +45,17 @@ function useSettledSidebarWorktreeSortOrder(args: {
   // Why a latching ref: a live signal makes Smart authoritative for the session, even after that activity ends.
   const sessionHasHadLiveSmartSignal = useRef(false)
   const lastPersistedSortOrderByHost = useRef<PersistedSortOrderByHost | null>(null)
+  const coalescerRef = useRef<SortOrderPersistCoalescer | null>(null)
+  coalescerRef.current ??= createSortOrderPersistCoalescer((ids) => {
+    if (isSecondaryAppWindow()) {
+      return
+    }
+    persistWorktreeSortOrderByHost(
+      useAppStore.getState(),
+      ids.map(getWorktreeIdFromHostIdentity),
+      (lastPersistedSortOrderByHost.current ??= new Map())
+    )
+  })
   // Why: cold Smart and Manual fallback rows rank by sortOrder and never persist it, so they can follow another client's save without looping.
   const followsPersistedRanks = ranksFollowPersistedOrder(
     sortBy,
@@ -99,23 +115,40 @@ function useSettledSidebarWorktreeSortOrder(args: {
   }, [recomputedSort.detectedLiveSmartSignal])
 
   // Why: only persist during live sessions so cold start reads the persisted order instead of overwriting it.
+  // Secondary pop-out windows skip automatic smart-sort writes so they cannot fight or duplicate the primary window.
   useEffect(() => {
+    const coalescer = coalescerRef.current!
+    if (isSecondaryAppWindow()) {
+      coalescer.cancel()
+      lastPersistedSortOrderByHost.current = null
+      return
+    }
     if (smartSortPhase(sortBy, sessionHasHadLiveSmartSignal.current) !== 'live') {
+      // Flush any trailing live smart order before leaving live (e.g. Smart -> Manual) so the on-screen order is not lost.
+      coalescer.flush()
       // Why: clear the dedupe cache outside live Smart so returning after Manual or external saves still writes.
       lastPersistedSortOrderByHost.current = null
       return
     }
     if (sortedIds.length === 0) {
+      coalescer.cancel()
       lastPersistedSortOrderByHost.current = null
       return
     }
-    // Why: sortOrder lives in each host's worktreeMeta, so persist each host's ids on that host.
-    persistWorktreeSortOrderByHost(
-      useAppStore.getState(),
-      sortedIds.map(getWorktreeIdFromHostIdentity),
-      (lastPersistedSortOrderByHost.current ??= new Map())
-    )
+    coalescer.schedule(sortedIds)
   }, [sortedIds, sortBy])
+
+  // Unmount flushes pending writes; close dispatches beforeunload while mounted so IPC precedes main's quit flush.
+  useEffect(() => {
+    const flush = (): void => {
+      coalescerRef.current?.flush()
+    }
+    window.addEventListener('beforeunload', flush)
+    return () => {
+      window.removeEventListener('beforeunload', flush)
+      flush()
+    }
+  }, [])
 
   return sortedIds
 }

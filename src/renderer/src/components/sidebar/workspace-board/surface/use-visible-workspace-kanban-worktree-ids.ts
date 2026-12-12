@@ -20,6 +20,11 @@ import {
 } from '../../worktree-list/listing/visible-worktree-activity-inputs'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  canHidePoppedOut,
+  currentWindowKey
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
 type UseVisibleWorkspaceKanbanWorktreeIdsParams = {
@@ -37,6 +42,13 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const repos = useAppStore((s) => s.repos)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
+  const rawHidePoppedOutWorkspaces = useAppStore((s) => s.hidePoppedOutWorkspaces)
+  const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces && canHidePoppedOut()
+  const ownershipIndex = useWindowOwnershipIndex()
+  const thisWindowKey = currentWindowKey()
+  const needsWindowOwnership = !showSleepingWorkspaces || hidePoppedOutWorkspaces
+  const windowOwnershipForBoard = needsWindowOwnership ? ownershipIndex : undefined
+  const thisWindowKeyForBoard = needsWindowOwnership ? thisWindowKey : undefined
   const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
   const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
   const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
@@ -89,6 +101,9 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
         browserTabsByWorktree,
         worktreeIdsWithLiveAgent,
         worktreeIdsWithStructuredChat,
+        windowOwnership: windowOwnershipForBoard,
+        thisWindowKey: thisWindowKeyForBoard,
+        hidePoppedOutWorkspaces,
         hideDefaultBranchWorkspace,
         hideAutomationGeneratedWorkspaces,
         hideCliCreatedWorkspaces,
@@ -129,6 +144,9 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     tabsByWorktree,
     worktreeIdsWithLiveAgent,
     worktreeIdsWithStructuredChat,
+    windowOwnershipForBoard,
+    thisWindowKeyForBoard,
+    hidePoppedOutWorkspaces,
     worktreesByRepo
   ])
 }

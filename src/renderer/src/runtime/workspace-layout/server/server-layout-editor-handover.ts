@@ -78,6 +78,8 @@ export type ServerEditorHandover = {
   admits: (key: string) => boolean
   /** A workspace waits on a restored file with no route yet: closing or moving it may free the gate. */
   waitsOnFiles: () => boolean
+  /** True while any workspace still has pending desktop-only tab handovers, reowns, or refusals. */
+  hasPending: () => boolean
   /** The stream is gone: answers still to come change nothing. */
   close: () => void
 }
@@ -265,6 +267,7 @@ export function createServerEditorHandover(options: {
       return false
     },
     waitsOnFiles: () => awaitingRoute.size > 0,
+    hasPending: () => waiting.size > 0 || notGateable.size > 0 || awaitingRoute.size > 0,
     close: () => {
       closed = true
     }

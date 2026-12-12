@@ -1,106 +1,44 @@
-// Cached single-session ReverseIndexedMap of workspace share refs, updated incrementally across a bounded lineage of scoped writes.
+// Bounded per-partition ReverseIndexedMap of workspace share refs, updated incrementally across scoped writes.
 
 import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
+import type { WorkspaceSessionPartitionId } from '../../workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
+import { recordLayoutFallback } from '../layout-fallback-counters'
 import { workspaceKeys } from './workspace-layout-load'
 import { workspaceMembership } from './workspace-layout-load-slice'
+import {
+  clearLatestDeltaSession,
+  consumeLatestDeltaSession,
+  hasPendingSessionPatchDeltaFor,
+  MAX_SESSION_PATCH_DELTA_CHAIN,
+  noteSlicedSessionPatch,
+  patchDeltaKeysBetween
+} from './workspace-layout-session-patch-lineage'
+
+export { hasPendingSessionPatchDeltaFor, MAX_SESSION_PATCH_DELTA_CHAIN, noteSlicedSessionPatch }
 
 export type SessionRefsIndex = ReverseIndexedMap<string, ReadonlySet<string>, string>
+
+type WorkspaceRefsOf = (session: WorkspaceSessionState, key: string) => Set<string> | null
 
 /** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
 export const MAX_SLICED_WORKSPACES = 64
 
-export const MAX_SESSION_PATCH_DELTA_CHAIN = 16
+/** Enough hot partition slots for multi-host fleets (local + SSH + runtime + teammate homes) without unbounded growth. */
+export const MAX_CACHED_SESSION_SLOTS = 16
 
-type SessionDeltaLog = {
-  nextRevision: number
-  entries: { revision: number; keys: readonly string[] }[]
+type SessionRefsSlot = {
+  session: WorkspaceSessionState
+  keys: string[] | null
+  refs: SessionRefsIndex
+  membership: Map<string, number>
 }
 
-/** Per-session lineage handle: holds only bounded string-key entries and never retains earlier sessions. */
-const sessionPatchRevisions = /* @__PURE__ */ new WeakMap<
-  WorkspaceSessionState,
-  { log: SessionDeltaLog; revision: number }
->()
-
-let lastSession: WorkspaceSessionState | null = null
-let lastSessionKeys: string[] | null = null
-let lastSessionRefs: SessionRefsIndex | null = null
-let lastMembership = /* @__PURE__ */ new Map<string, number>()
-
-/** Latest session recorded by noteSlicedSessionPatch, cleared when consumed by cachedSessionRefs. */
-let latestDeltaSession: WorkspaceSessionState | null = null
-
-/** Record that `next` differs from `previous` only on `keys` (empty when workspace refs are unchanged). */
-export function noteSlicedSessionPatch(
-  previous: WorkspaceSessionState,
-  next: WorkspaceSessionState,
-  keys: readonly string[]
-): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || next === previous) {
-    return
-  }
-  const prevInfo = ORCA_LAYOUT_OWNER_IS_MAIN ? sessionPatchRevisions.get(previous) : undefined
-  if (prevInfo && prevInfo.revision === prevInfo.log.nextRevision) {
-    const revision = ++prevInfo.log.nextRevision
-    prevInfo.log.entries.push({ revision, keys })
-    if (prevInfo.log.entries.length > MAX_SESSION_PATCH_DELTA_CHAIN) {
-      prevInfo.log.entries.shift()
-    }
-    sessionPatchRevisions.set(next, { log: prevInfo.log, revision })
-  } else {
-    const log: SessionDeltaLog = {
-      nextRevision: 1,
-      entries: [{ revision: 1, keys }]
-    }
-    sessionPatchRevisions.set(previous, { log, revision: 0 })
-    sessionPatchRevisions.set(next, { log, revision: 1 })
-  }
-  latestDeltaSession = next
-}
-
-export function hasPendingSessionPatchDeltaFor(session: WorkspaceSessionState): boolean {
-  return latestDeltaSession === session
-}
-
-/** Collect keys touched between `previous` and `current` along a single bounded lineage; null on fork, cap overflow, or unknown write. */
-function patchDeltaKeysBetween(
-  previous: WorkspaceSessionState,
-  current: WorkspaceSessionState
-): Set<string> | null {
-  const prevInfo = sessionPatchRevisions.get(previous)
-  const currInfo = sessionPatchRevisions.get(current)
-  if (
-    !prevInfo ||
-    !currInfo ||
-    prevInfo.log !== currInfo.log ||
-    currInfo.revision <= prevInfo.revision
-  ) {
-    return null
-  }
-  const { entries } = currInfo.log
-  if (
-    entries.length === 0 ||
-    currInfo.revision - prevInfo.revision > MAX_SESSION_PATCH_DELTA_CHAIN ||
-    entries[0]!.revision > prevInfo.revision + 1
-  ) {
-    return null
-  }
-  const keys = new Set<string>()
-  for (const entry of entries) {
-    if (entry.revision <= prevInfo.revision) {
-      continue
-    }
-    if (entry.revision > currInfo.revision) {
-      break
-    }
-    for (const key of entry.keys) {
-      keys.add(key)
-    }
-  }
-  return keys
-}
+/** LRU-ordered slots keyed by partition id (oldest first, newest last; bounded by MAX_CACHED_SESSION_SLOTS). */
+const cachedSlots = /* @__PURE__ */ new Map<string, SessionRefsSlot>()
+/** Partitions previously cached and evicted by LRU; re-reading them counts as a fallback scan, unlike cold first-time init. */
+const evictedSlotKeys = /* @__PURE__ */ new Set<string>()
+const MAX_TRACKED_EVICTED_SLOTS = MAX_CACHED_SESSION_SLOTS * 16
 
 function sameWorkspaceMaps(left: WorkspaceSessionState, right: WorkspaceSessionState): boolean {
   return (
@@ -164,92 +102,113 @@ export type CachedSessionRefs = {
   keys: () => readonly string[]
 }
 
-const lazyKeys = (session: WorkspaceSessionState): (() => readonly string[]) => {
-  return () => (lastSessionKeys ??= workspaceKeys(session))
+const lazyKeys = (slot: SessionRefsSlot): (() => readonly string[]) => {
+  const expected = slot.session
+  return () =>
+    slot.session === expected ? (slot.keys ??= workspaceKeys(expected)) : workspaceKeys(expected)
+}
+
+function touchSlot(slotKey: string, slot: SessionRefsSlot): CachedSessionRefs {
+  cachedSlots.delete(slotKey)
+  evictedSlotKeys.delete(slotKey)
+  cachedSlots.set(slotKey, slot)
+  if (cachedSlots.size > MAX_CACHED_SESSION_SLOTS) {
+    const oldest = cachedSlots.keys().next().value
+    if (oldest !== undefined) {
+      cachedSlots.delete(oldest)
+      evictedSlotKeys.delete(oldest)
+      evictedSlotKeys.add(oldest)
+      if (evictedSlotKeys.size > MAX_TRACKED_EVICTED_SLOTS) {
+        const oldestEvicted = evictedSlotKeys.values().next().value
+        if (oldestEvicted !== undefined) {
+          evictedSlotKeys.delete(oldestEvicted)
+        }
+      }
+    }
+  }
+  return { refs: slot.refs, keys: lazyKeys(slot) }
+}
+
+/** Drop cached refs slot(s) after a partition rollback so restored objects cannot hit stale entries. */
+export function invalidateCachedSessionRefs(partitionId?: WorkspaceSessionPartitionId): void {
+  if (partitionId === undefined) {
+    cachedSlots.clear()
+    evictedSlotKeys.clear()
+  } else {
+    cachedSlots.delete(partitionId)
+    evictedSlotKeys.delete(partitionId)
+  }
+  clearLatestDeltaSession()
 }
 
 export function cachedSessionRefs(
   session: WorkspaceSessionState,
-  refsOf: (session: WorkspaceSessionState, key: string) => Set<string> | null
+  refsOf: WorkspaceRefsOf,
+  partitionId: WorkspaceSessionPartitionId
 ): CachedSessionRefs | null {
   if (Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0) {
     return null
   }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const order = workspaceKeys(session)
-    const fresh = buildFreshSessionRefs(session, order, refsOf)
-    return fresh ? { refs: fresh, keys: () => order } : null
+  const slotKey: string = partitionId
+  const existing = cachedSlots.get(slotKey) ?? null
+  if (existing && existing.session === session) {
+    consumeLatestDeltaSession(session)
+    return touchSlot(slotKey, existing)
   }
-  if (session === lastSession && lastSessionRefs) {
-    return { refs: lastSessionRefs, keys: lazyKeys(session) }
-  }
-  if (lastSession && lastSessionRefs) {
-    const deltaKeys = patchDeltaKeysBetween(lastSession, session)
-    const canApplyDelta =
-      deltaKeys !== null &&
-      (ORCA_LAYOUT_OWNER_IS_MAIN ||
-        (latestDeltaSession === session &&
-          [...deltaKeys].every(
-            (key) =>
-              lastSessionRefs!.has(key) &&
-              workspaceMembership(session, key) === (lastMembership.get(key) ?? 0)
-          )))
-    if (canApplyDelta) {
-      if (latestDeltaSession === session) {
-        latestDeltaSession = null
-      }
+  if (existing) {
+    const deltaKeys = patchDeltaKeysBetween(existing.session, session, existing.refs)
+    if (deltaKeys !== null) {
+      consumeLatestDeltaSession(session)
       for (const key of deltaKeys) {
         const membership = workspaceMembership(session, key)
-        const prevMembership = lastMembership.get(key) ?? 0
-        if (membership !== prevMembership) {
-          lastSessionKeys = null
+        if (membership !== (existing.membership.get(key) ?? 0)) {
+          existing.keys = null
         }
         if (membership === 0) {
-          lastSessionRefs.delete(key)
-          lastMembership.delete(key)
+          existing.refs.delete(key)
+          existing.membership.delete(key)
           continue
         }
-        lastMembership.set(key, membership)
+        existing.membership.set(key, membership)
         const held = refsOf(session, key)
         if (!held) {
-          lastSession = null
-          lastSessionKeys = null
-          lastMembership = new Map()
+          cachedSlots.delete(slotKey)
           return null
         }
-        if (lastSessionRefs.get(key) !== held) {
-          lastSessionRefs.set(key, held)
+        if (existing.refs.get(key) !== held) {
+          existing.refs.set(key, held)
         }
       }
-      lastSession = session
-      return { refs: lastSessionRefs, keys: lazyKeys(session) }
+      existing.session = session
+      return touchSlot(slotKey, existing)
     }
   }
-  const sameMaps = lastSession !== null && sameWorkspaceMaps(lastSession, session)
+  const sameMaps = existing !== null && sameWorkspaceMaps(existing.session, session)
   const sameLayoutsMap =
-    lastSession !== null && session.terminalLayoutsByTabId === lastSession.terminalLayoutsByTabId
-  if (sameMaps && sameLayoutsMap && lastSessionRefs) {
-    if (latestDeltaSession === session) {
-      latestDeltaSession = null
-    }
-    lastSession = session
-    return { refs: lastSessionRefs, keys: lazyKeys(session) }
+    existing !== null && session.terminalLayoutsByTabId === existing.session.terminalLayoutsByTabId
+  if (existing && sameMaps && sameLayoutsMap) {
+    consumeLatestDeltaSession(session)
+    existing.session = session
+    return touchSlot(slotKey, existing)
   }
-  const keys = sameMaps && lastSessionKeys ? lastSessionKeys : workspaceKeys(session)
-  // Avoid evicting a large partition's cached index when inspecting a tiny sliced session.
+  const keys = sameMaps && existing.keys ? existing.keys : workspaceKeys(session)
+  // Avoid evicting this partition's large cached index when inspecting a tiny sliced session.
   if (
-    lastSessionRefs &&
-    lastSessionRefs.size > MAX_SLICED_WORKSPACES &&
+    existing &&
+    existing.refs.size > MAX_SLICED_WORKSPACES &&
     keys.length <= MAX_SLICED_WORKSPACES
   ) {
     const local = buildFreshSessionRefs(session, keys, refsOf)
     return local ? { refs: local, keys: () => keys } : null
   }
-  const prevSession = lastSession
-  const refs: SessionRefsIndex = (lastSessionRefs ??= new ReverseIndexedMap((value) => value))
-  const membership = sameMaps && prevSession ? lastMembership : new Map<string, number>()
+  if (existing !== null || evictedSlotKeys.has(slotKey)) {
+    recordLayoutFallback('session_refs_cache.full_scan')
+  }
+  const prevSession = existing?.session ?? null
+  const refs: SessionRefsIndex = existing ? existing.refs : new ReverseIndexedMap((value) => value)
+  const membership = sameMaps && existing ? existing.membership : new Map<string, number>()
   for (const key of keys) {
-    if (!sameMaps || !prevSession) {
+    if (!sameMaps || !existing) {
       membership.set(key, workspaceMembership(session, key))
     }
     if (
@@ -261,9 +220,7 @@ export function cachedSessionRefs(
     }
     const held = refsOf(session, key)
     if (!held) {
-      lastSession = null
-      lastSessionKeys = null
-      lastMembership = new Map()
+      cachedSlots.delete(slotKey)
       return null
     }
     if (refs.get(key) !== held) {
@@ -279,11 +236,9 @@ export function cachedSessionRefs(
       }
     }
   }
-  if (latestDeltaSession === session) {
-    latestDeltaSession = null
-  }
-  lastSession = session
-  lastSessionKeys = keys
-  lastMembership = membership
-  return { refs, keys: lazyKeys(session) }
+  consumeLatestDeltaSession(session)
+  const slot: SessionRefsSlot = existing
+    ? Object.assign(existing, { session, keys, membership })
+    : { session, keys, refs, membership }
+  return touchSlot(slotKey, slot)
 }

@@ -8,6 +8,15 @@ import { RuntimeTerminalWaiterRegistry } from '../../terminal/wait/terminal-wait
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { pasteStartupDraftInCustody, type StartupDraftCustodyHost } from './startup-draft-custody'
 
+function expectedDraftWrites(text: string, submit = false) {
+  return [
+    { ptyId: 'pty-1', data: '\x1b[200~', inputKind: 'launch' },
+    { ptyId: 'pty-1', data: text, inputKind: 'launch' },
+    { ptyId: 'pty-1', data: '\x1b[201~', inputKind: 'launch' },
+    ...(submit ? [{ ptyId: 'pty-1', data: '\r', inputKind: 'launch' }] : [])
+  ]
+}
+
 function createPtyRecord(ptyId = 'pty-1'): RuntimePtyWorktreeRecord {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: custody reads only ptyId, incarnationId, connected, and exit state.
   return {
@@ -130,9 +139,7 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     await vi.advanceTimersByTimeAsync(1600)
     await flushMicrotasks()
 
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~echo should-not-run\x1b[201~', inputKind: 'launch' }
-    ])
+    expect(writes).toEqual(expectedDraftWrites('echo should-not-run'))
   })
 
   it('withholds hook-added Enter when foreground inspection times out', async () => {
@@ -151,9 +158,7 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     await vi.advanceTimersByTimeAsync(5000)
     await flushMicrotasks()
 
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~echo timed-out\x1b[201~', inputKind: 'launch' }
-    ])
+    expect(writes).toEqual(expectedDraftWrites('echo timed-out'))
   })
 
   it('withholds hook-added Enter when host cannot read foreground', async () => {
@@ -170,9 +175,7 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     await vi.advanceTimersByTimeAsync(1600)
     await flushMicrotasks()
 
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~echo no-reader\x1b[201~', inputKind: 'launch' }
-    ])
+    expect(writes).toEqual(expectedDraftWrites('echo no-reader'))
   })
 
   it('writes nothing when hook clears text and adds Enter on an unproven foreground', async () => {
@@ -232,9 +235,7 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     await vi.advanceTimersByTimeAsync(1600)
     await flushMicrotasks()
 
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~echo stale-ssh-cache\x1b[201~', inputKind: 'launch' }
-    ])
+    expect(writes).toEqual(expectedDraftWrites('echo stale-ssh-cache'))
   })
 
   it('submits hook-added Enter when foreground positively confirms agent', async () => {
@@ -253,9 +254,7 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     await flushMicrotasks()
 
     expect(readForeground).toHaveBeenCalledWith('pty-1', 'claude')
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~fix the bug\x1b[201~\r', inputKind: 'launch' }
-    ])
+    expect(writes).toEqual(expectedDraftWrites('fix the bug', true))
   })
 
   it('keeps non-Enter startup drafts working without requiring foreground proof', async () => {
@@ -273,8 +272,6 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     await flushMicrotasks()
 
     expect(readForeground).not.toHaveBeenCalled()
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~draft only\x1b[201~', inputKind: 'launch' }
-    ])
+    expect(writes).toEqual(expectedDraftWrites('draft only'))
   })
 })

@@ -7,8 +7,10 @@ import {
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
+import { findIndexedDetectedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { AppState } from '../../../types'
 import {
+  selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
@@ -33,6 +35,7 @@ export type WorkspaceActivityStampSlots = Pick<
 type ActivityRow = { id: string; hostId?: ExecutionHostId; lastActivityAt: number }
 
 type StampState = Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces'> &
+  Partial<Pick<AppState, 'detectedWorktreesByRepo'>> &
   WorkspaceActivityStampSlots
 
 type StampTarget = { id: string; hostId?: ExecutionHostId } | { identity: string }
@@ -84,10 +87,26 @@ function workspaceCopies(state: StampState, workspaceId: string): [string, numbe
       (copy) => [getFolderWorkspaceHostIdentity(copy), copy.lastActivityAt]
     )
   }
-  return getIndexedWorktreesById(selectWorktreesByRepo(state), workspaceId).map((row) => [
-    composeWorktreeHostIdentity(row.hostId, row.id),
-    row.lastActivityAt
-  ])
+  const copies: [string, number][] = []
+  const seen = new Set<string>()
+  for (const row of getIndexedWorktreesById(selectWorktreesByRepo(state), workspaceId)) {
+    const identity = composeWorktreeHostIdentity(row.hostId, row.id)
+    if (!seen.has(identity)) {
+      seen.add(identity)
+      copies.push([identity, row.lastActivityAt])
+    }
+  }
+  for (const row of findIndexedDetectedWorktrees(
+    selectDetectedWorktreesByRepo(state),
+    workspaceId
+  )) {
+    const identity = composeWorktreeHostIdentity(row.hostId, row.id)
+    if (!seen.has(identity)) {
+      seen.add(identity)
+      copies.push([identity, row.lastActivityAt])
+    }
+  }
+  return copies
 }
 
 function deleteKey(table: StampTable, key: string): void {

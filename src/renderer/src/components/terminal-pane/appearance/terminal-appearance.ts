@@ -1,5 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { resolveTerminalFontWeights } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
@@ -83,7 +84,9 @@ export function applyTerminalAppearance(
   paneTransports: Map<number, PtyTransport>,
   effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt,
   paneMode2031: Map<number, boolean>,
-  paneLastThemeMode: Map<number, 'dark' | 'light'>
+  paneLastThemeMode: Map<number, 'dark' | 'light'>,
+  // A newly created pane needs only its own options; siblings already hold the current appearance.
+  targetPane?: ManagedPane
 ): void {
   const appearance = resolveEffectiveTerminalAppearance(configuredSettings, systemPrefersDark)
   const settings = terminalSettingsUnderForcedColors(configuredSettings, appearance)
@@ -121,7 +124,7 @@ export function applyTerminalAppearance(
     paddingY: settings.terminalPaddingY
   })
 
-  for (const pane of manager.getPanes()) {
+  for (const pane of targetPane ? [targetPane] : manager.getPanes()) {
     // Why value-gated: writing options.theme rebuilds the palette, discarding TUI OSC 4/10/11/12 mutations; skip on no-op change.
     if (xtermTheme && !composedTerminalThemesEqual(pane.terminal.options.theme, xtermTheme)) {
       pane.terminal.options.theme = xtermTheme

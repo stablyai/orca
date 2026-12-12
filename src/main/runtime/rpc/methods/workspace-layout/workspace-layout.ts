@@ -1,4 +1,7 @@
-import { withoutGitGraph } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import {
+  withoutGitGraph,
+  type LayoutClientVisibility
+} from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { BrowserTabClientHost } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
 import {
   readsGitGraph,
@@ -36,7 +39,16 @@ export const WORKSPACE_LAYOUT_METHODS = [
     share: 'not-shared',
     params: LayoutSubscribeParams,
     handler: async (params, context, emitFrame) => {
-      const { runtime, connectionId, signal, clientCapabilities, pairedDeviceId } = context
+      const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
+        context
+      // Main's and secondary windows' first snapshot waits for the restore reserve (§6.5 step 4).
+      if (windowKey !== undefined) {
+        await runtime.windowOwnership.ready
+        if (signal?.aborted) {
+          emitFrame({ type: 'end' })
+          return
+        }
+      }
       // Keep emitted frames checked against the client contract.
       const hiddenKinds = new Set<'git-graph' | 'pull-request'>()
       if (!readsGitGraph(clientCapabilities)) {
@@ -50,6 +62,73 @@ export const WORKSPACE_LAYOUT_METHODS = [
         emitFrame(project ? project(frame) : frame)
       const keys = params?.workspaces
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
+      const remoteEnvId = params?.environmentId
+      if (remoteEnvId !== undefined) {
+        if (windowKey === undefined) {
+          throw new Error('forbidden')
+        }
+        const remote = runtime.remoteServerLayouts
+        if (!remote) {
+          emit({ type: 'end' })
+          return
+        }
+        let refusedCode: string | null = null
+        await new Promise<void>((resolve) => {
+          const subscriptionId = `layout-remote-${++layoutSubscriptionSeq}`
+          const cleanupKey = layoutCleanupKey(connectionId, subscriptionId)
+          const release = (): void => runtime.cleanupSubscription(cleanupKey)
+          let ended = false
+          const forward = (frame: WorkspaceLayoutStreamFrame): void => {
+            if (frame.type === 'end') {
+              ended = true
+              release()
+              return
+            }
+            emit(frame)
+          }
+          const sub = remote.subscribeForWindow({
+            environmentId: remoteEnvId,
+            subscriptionId,
+            windowKey,
+            wanted,
+            emit: forward,
+            ...(params?.refresh === true ? { refresh: true } : {}),
+            onRefused: (code) => {
+              refusedCode = code
+              ended = true
+              release()
+            }
+          })
+          if (ended) {
+            sub.unsubscribe()
+            if (refusedCode === null) {
+              emit({ type: 'end' })
+            }
+            resolve()
+            return
+          }
+          runtime.registerSubscriptionCleanup(
+            cleanupKey,
+            () => {
+              sub.unsubscribe()
+              signal?.removeEventListener('abort', release)
+              if (refusedCode === null) {
+                emit({ type: 'end' })
+              }
+              resolve()
+            },
+            connectionId
+          )
+          signal?.addEventListener('abort', release, { once: true })
+          if (signal?.aborted) {
+            release()
+          }
+        })
+        if (refusedCode !== null) {
+          throw new Error(refusedCode)
+        }
+        return
+      }
       // A workspace teammate's frames carry only the agent's workspaces, its home per person.
       const teammate = await openTeammateLayoutStream(context)
       await new Promise<void>((resolve) => {
@@ -64,15 +143,25 @@ export const WORKSPACE_LAYOUT_METHODS = [
             emit(event)
           }
         }
-        const subscribed = runtime.subscribeWorkspaceLayouts((event) =>
-          teammate ? teammate.event(event, forward) : forward(event)
-        )
+        const subscribed =
+          windowKey !== undefined
+            ? runtime.subscribeWorkspaceLayoutsForWindow(windowKey, (event) => emit(event), wanted)
+            : runtime.subscribeWorkspaceLayouts(
+                (event) => (teammate ? teammate.event(event, forward) : forward(event)),
+                connectionId !== undefined ? { remote: true } : undefined
+              )
         const { seq, epoch, unsubscribe } = subscribed
         const snapshot = teammate ? teammate.snapshot(subscribed.snapshot) : subscribed.snapshot
+        if (windowKey !== undefined) {
+          runtime.noteWindowLayoutSubscriptionOpened(windowKey)
+        }
         runtime.registerSubscriptionCleanup(
           cleanupKey,
           () => {
             unsubscribe()
+            if (windowKey !== undefined) {
+              runtime.noteWindowLayoutSubscriptionClosed(windowKey)
+            }
             teammate?.dispose()
             signal?.removeEventListener('abort', release)
             emit({ type: 'end' })
@@ -84,7 +173,8 @@ export const WORKSPACE_LAYOUT_METHODS = [
         emit({
           type: 'snapshot',
           subscriptionId,
-          workspaces: snapshot.filter((entry) => wanted(entry.key)),
+          workspaces:
+            windowKey !== undefined ? snapshot : snapshot.filter((entry) => wanted(entry.key)),
           seq,
           ...(epoch ? { epoch } : {})
         })
@@ -149,20 +239,22 @@ export const LAYOUT_APPLY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: LayoutApplyParams,
-    handler: async (params, { runtime, clientCapabilities, pairedDeviceId }) => {
+    handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
       const hidesGraph = !readsGitGraph(clientCapabilities)
       const hidesPr = pairedDeviceId != null
-      const visibility =
+      const visibility: LayoutClientVisibility | undefined =
         hidesGraph && hidesPr
-          ? (tab: { kind: string }) => tab.kind !== 'git-graph' && tab.kind !== 'pull-request'
+          ? { tab: (tab) => tab.kind !== 'git-graph' && tab.kind !== 'pull-request' }
           : hidesGraph
             ? withoutGitGraph
             : hidesPr
-              ? (tab: { kind: string }) => tab.kind !== 'pull-request'
+              ? { tab: (tab) => tab.kind !== 'pull-request' }
               : undefined
-      return runtime.applyLayoutCommand(
+      return runtime.splitWorkspaces.applyClient(
         withCallerClientHost(params.command, pairedDeviceId),
-        visibility ? { visibility } : undefined
+        windowKey,
+        visibility,
+        params.durable === true
       )
     }
   }),
@@ -200,7 +292,10 @@ export const LAYOUT_VIEW_REPORT_METHODS = [
         connectionId,
         params.activeGroupByWorkspace,
         params.viewByWorkspace,
-        params.refresh === true
+        params.refresh === true,
+        params.viewId,
+        params.closed === true,
+        params.liveViewIds
       )
       return { ok: true }
     }

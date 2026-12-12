@@ -1,0 +1,293 @@
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
+import {
+  composeWorktreeHostIdentity,
+  type HostScopedWorktreeKey
+} from '../worktree/host-qualified-identity'
+import type { WindowSplitSelection } from './window-split-selection'
+
+export const MAIN_WINDOW_KEY = 'main'
+export const WINDOW_OWNERSHIP_PAYLOAD_VERSION = 1 as const
+
+export type ClaimKind = 'project' | 'workspace' | 'group' | 'bot'
+
+export type ProjectWindowClaim = {
+  readonly kind: 'project'
+  readonly hostId: ExecutionHostId
+  readonly repoId: string
+}
+
+export type WorkspaceWindowClaim = {
+  readonly kind: 'workspace'
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly instanceId?: string
+}
+
+/** Where a tab popped out of a strip goes back to: its old group, before the tab that followed it. */
+export type GroupClaimReturnTo = {
+  readonly groupId: string
+  readonly beforeTabId: string | null
+}
+
+/** A tab window's claim on one group of a workspace's shared layout; the group stays in that layout. */
+export type GroupWindowClaim = {
+  readonly kind: 'group'
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly groupId: string
+  /** Set when the group was made by popping a tab out of a strip. */
+  readonly returnTo?: GroupClaimReturnTo
+}
+
+/** A bot window's claim on a bot's home folder workspace and every workspace rooted at it. */
+export type BotWindowClaim = {
+  readonly kind: 'bot'
+  readonly hostId: ExecutionHostId
+  readonly homeWorkspaceKey: string
+  readonly botId: string
+}
+
+export type WindowClaim =
+  | ProjectWindowClaim
+  | WorkspaceWindowClaim
+  | GroupWindowClaim
+  | BotWindowClaim
+export type Stage1WindowClaim = ProjectWindowClaim | WorkspaceWindowClaim
+
+export type WindowClaims = {
+  readonly windowKey: string
+  /** claims[0] is the primary claim; dropping it closes the window. A tab window holds only group claims
+   * of one workspace and closes when none is left. */
+  readonly claims: readonly WindowClaim[]
+  /** Stable monotonic display number assigned once on open (Main = 1, secondary >= 2). */
+  readonly windowNumber?: number
+  /** Enclosing window owning this nested window according to O1, if any. */
+  readonly parentWindowKey?: string
+}
+
+/** True for the app-wide floating terminal workspace claim (W11: ephemeral secondary claim only). */
+export function isFloatingTerminalWindowClaim(claim: WindowClaim): boolean {
+  return (
+    claim.kind === 'workspace' &&
+    claim.hostId === LOCAL_EXECUTION_HOST_ID &&
+    claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID
+  )
+}
+
+export type WindowWorkspaceRef = {
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+}
+
+export type WindowOwnershipView = {
+  readonly activeWorkspace: WindowWorkspaceRef | null
+  readonly activeRepoId: string | null
+  readonly split?: WindowSplitSelection
+}
+
+export type WindowOwnershipPayload = {
+  readonly v: typeof WINDOW_OWNERSHIP_PAYLOAD_VERSION
+  readonly claims: readonly WindowClaim[]
+  readonly view: WindowOwnershipView
+}
+
+export type WindowOwnershipSnapshot = {
+  readonly claims: readonly WindowClaims[]
+  /** Sparse map of non-main workspace owners; absent means main. */
+  readonly ownerByWorkspace: Readonly<Record<string, string>>
+  /** Sparse: per split workspace, the tabs each tab window holds (absent with no tab window). */
+  readonly splitByWorkspace?: Readonly<Record<string, readonly WorkspaceSplitWindow[]>>
+}
+
+export type WorkspaceSplitWindow = Readonly<{
+  windowKey: string
+  tabIds: readonly string[]
+  /** Agent session entity ids drawn in this tab window's groups (independent of tab id format). */
+  agentSessionIds?: readonly string[]
+}>
+
+export type WorkspaceIdentity = HostScopedWorktreeKey
+
+declare const projectIdentityBrand: unique symbol
+export type ProjectIdentity = `${ExecutionHostId}|${string}` & {
+  readonly [projectIdentityBrand]: true
+}
+
+declare const claimItemIdentityBrand: unique symbol
+export type ClaimItemIdentity = string & { readonly [claimItemIdentityBrand]: true }
+
+export function workspaceIdentityOf(
+  hostId: ExecutionHostId,
+  workspaceKey: string
+): WorkspaceIdentity {
+  return composeWorktreeHostIdentity(hostId, workspaceKey)
+}
+
+export function projectIdentityOf(hostId: ExecutionHostId, repoId: string): ProjectIdentity {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: composeWorktreeHostIdentity encodes `${hostId}|${repoId}` with the canonical host delimiter.
+  return composeWorktreeHostIdentity(hostId, repoId) as unknown as ProjectIdentity
+}
+
+export function claimItemIdentity(claim: WindowClaim): ClaimItemIdentity {
+  let raw: string
+  switch (claim.kind) {
+    case 'project':
+      raw = `project:${projectIdentityOf(claim.hostId, claim.repoId)}`
+      break
+    case 'workspace':
+      raw = `workspace:${workspaceIdentityOf(claim.hostId, claim.workspaceKey)}`
+      break
+    case 'group':
+      raw = `group:${encodeURIComponent(claim.hostId)}|${encodeURIComponent(claim.workspaceKey)}|${encodeURIComponent(claim.groupId)}`
+      break
+    case 'bot':
+      raw = `bot:${workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)}`
+      break
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sole constructor of ClaimItemIdentity; each kind has a distinct prefix.
+  return raw as ClaimItemIdentity
+}
+
+export function hasProjectClaim(windows: readonly WindowClaims[]): boolean {
+  for (const entry of windows) {
+    for (const claim of entry.claims) {
+      if (claim.kind === 'project') {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/** True when any window holds a lineage-rooted claim (project, bot, or workspace) that uses the lineage pass. */
+export function hasMembershipClaim(windows: readonly WindowClaims[]): boolean {
+  for (const entry of windows) {
+    for (const claim of entry.claims) {
+      if (
+        claim.kind === 'project' ||
+        claim.kind === 'bot' ||
+        (claim.kind === 'workspace' && !isFloatingTerminalWindowClaim(claim))
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+const EMPTY_CLAIMED_BOT_HOMES: ReadonlySet<WorkspaceIdentity> = new Set()
+const EMPTY_CLAIMED_WORKSPACES: ReadonlyMap<WorkspaceIdentity, WorkspaceWindowClaim> = new Map()
+
+/** Home workspace identities claimed by bot windows; empty set when none exist. */
+export function claimedBotHomesOf(
+  windows: readonly WindowClaims[]
+): ReadonlySet<WorkspaceIdentity> {
+  let homes: Set<WorkspaceIdentity> | null = null
+  for (const entry of windows) {
+    if (!entry.windowKey || entry.windowKey === MAIN_WINDOW_KEY) {
+      continue
+    }
+    for (const claim of entry.claims) {
+      if (claim.kind === 'bot') {
+        homes ??= new Set()
+        homes.add(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
+      }
+    }
+  }
+  return homes ?? EMPTY_CLAIMED_BOT_HOMES
+}
+
+/** Non-floating workspace claims keyed by identity for lineage-rooted workspace window membership. */
+export function claimedWorkspaceClaimsOf(
+  windows: readonly WindowClaims[]
+): ReadonlyMap<WorkspaceIdentity, WorkspaceWindowClaim> {
+  let workspaces: Map<WorkspaceIdentity, WorkspaceWindowClaim> | null = null
+  for (const entry of windows) {
+    if (!entry.windowKey || entry.windowKey === MAIN_WINDOW_KEY) {
+      continue
+    }
+    for (const claim of entry.claims) {
+      if (claim.kind === 'workspace' && !isFloatingTerminalWindowClaim(claim)) {
+        workspaces ??= new Map()
+        const id = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
+        if (!workspaces.has(id)) {
+          workspaces.set(id, claim)
+        }
+      }
+    }
+  }
+  return workspaces ?? EMPTY_CLAIMED_WORKSPACES
+}
+
+export function cloneWindowClaim(claim: WindowClaim): WindowClaim {
+  switch (claim.kind) {
+    case 'project':
+      return { kind: 'project', hostId: claim.hostId, repoId: claim.repoId }
+    case 'workspace':
+      return claim.instanceId !== undefined
+        ? {
+            kind: 'workspace',
+            hostId: claim.hostId,
+            workspaceKey: claim.workspaceKey,
+            instanceId: claim.instanceId
+          }
+        : { kind: 'workspace', hostId: claim.hostId, workspaceKey: claim.workspaceKey }
+    case 'group':
+      return {
+        kind: 'group',
+        hostId: claim.hostId,
+        workspaceKey: claim.workspaceKey,
+        groupId: claim.groupId,
+        ...(claim.returnTo
+          ? {
+              returnTo: { groupId: claim.returnTo.groupId, beforeTabId: claim.returnTo.beforeTabId }
+            }
+          : {})
+      }
+    case 'bot':
+      return {
+        kind: 'bot',
+        hostId: claim.hostId,
+        homeWorkspaceKey: claim.homeWorkspaceKey,
+        botId: claim.botId
+      }
+  }
+}
+
+/** True for any claim other than the ephemeral app-wide floating terminal (W11). */
+export function isNonFloatingWindowClaim(claim: WindowClaim): boolean {
+  return !isFloatingTerminalWindowClaim(claim)
+}
+
+/** True for a bot window's claims: one or more bot claims (claims[0] is a bot), plus at most the floating terminal (W11). */
+export function isBotWindowClaims(claims: readonly WindowClaim[]): boolean {
+  const first = claims[0]
+  if (first?.kind !== 'bot') {
+    return false
+  }
+  return claims.every((claim) => claim.kind === 'bot' || isFloatingTerminalWindowClaim(claim))
+}
+
+/** True for a workspace window's claims: one or more non-floating workspace claims (claims[0] non-floating), plus at most the floating terminal (W11). */
+export function isWorkspaceWindowClaims(claims: readonly WindowClaim[]): boolean {
+  const first = claims[0]
+  if (first?.kind !== 'workspace' || isFloatingTerminalWindowClaim(first)) {
+    return false
+  }
+  return claims.every((claim) => claim.kind === 'workspace')
+}
+
+/** True for a tab window's claims: group claims only, all of one workspace (S3). */
+export function isTabWindowClaims(claims: readonly WindowClaim[]): boolean {
+  const first = claims[0]
+  if (first?.kind !== 'group') {
+    return false
+  }
+  return claims.every(
+    (claim) =>
+      claim.kind === 'group' &&
+      claim.hostId === first.hostId &&
+      claim.workspaceKey === first.workspaceKey
+  )
+}

@@ -54,7 +54,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
     const { store: written, repo } = setup()
     written.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, null)] }
+      tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, 'pty-1')] }
     })
     const store = await reload(written)
 
@@ -68,7 +68,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
     const { store: written, repo } = setup()
     written.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, null)] }
+      tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, 'pty-1')] }
     })
     // What the runtime scan join writes for a listed checkout without metadata.
     written.setWorktreeMeta(local(forwardId), {})
@@ -125,7 +125,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
     })
     written.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, null)] }
+      tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, 'pty-1')] }
     })
     written.setWorktreeMeta(local(forwardId), { lastActivityAt: 999, projectId: 'project-1' })
     const store = await reload(written)
@@ -161,7 +161,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
     })
     written.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, null)] }
+      tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, 'pty-2')] }
     })
     const store = await reload(written)
 
@@ -178,7 +178,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
     const { store: written } = setup()
     written.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, null)] }
+      tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, 'pty-2')] }
     })
     const store = await reload(written)
 
@@ -259,7 +259,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
     written.setWorktreeMeta(local(listedId), { displayName: 'Listed', lastActivityAt: 100 })
     written.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [siblingId]: [terminalTab('tab-s', siblingId, null, null)] }
+      tabsByWorktree: { [siblingId]: [terminalTab('tab-s', siblingId, null, 'pty-s')] }
     })
     const store = await reload(written)
 
@@ -308,7 +308,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
     })
     w2.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, null)] }
+      tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, 'pty-2')] }
     })
     const s2 = await reload(w2)
 
@@ -328,7 +328,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
     written.setWorktreeMeta(local(forwardId), { lastActivityAt: 999 })
     written.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, null)] }
+      tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, 'pty-1')] }
     })
     const store = await reload(written)
 
@@ -356,7 +356,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
     })
     written.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, null)] }
+      tabsByWorktree: { [forwardId]: [terminalTab('tab-2', forwardId, null, 'pty-2')] }
     })
     const store = await reload(written)
 

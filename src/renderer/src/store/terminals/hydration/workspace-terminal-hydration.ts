@@ -35,6 +35,10 @@ import { buildWorkspaceTerminalLayoutPlan } from './workspace-terminal-layout-pl
 import { addHydratedSshWorktreePlaceholders } from './workspace-terminal-ssh-placeholders'
 import { retainUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-loss'
 import { restoreActiveTabIdByWorktree } from './workspace-terminal-active-tabs'
+import {
+  currentWindowWorkspaceRef,
+  isSingleWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { retainPairedTerminalTabCloseIntentsForCatalog } from '../../../runtime/web-session-tabs-sync/closing/paired-terminal-tab-close-intents'
 import { knownRuntimeHostIds } from '../../../runtime/hosts/known-runtime-host-ids'
 import { agentHomeHostId } from '../../../runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -94,11 +98,18 @@ export function createWorkspaceTerminalHydrationActions(
                 tabsByWorktree
               })?.id ?? null)
             : null
+        const claimed = currentWindowWorkspaceRef()
         const normalizedSessionActiveWorktreeId =
           session.activeWorktreeId && isPersonWorkspaceKey(session.activeWorktreeId)
             ? homeOfPersonWorkspace(session.activeWorktreeId)
             : session.activeWorktreeId
         const activeWorktreeId = (() => {
+          if (isSingleWorkspaceWindow()) {
+            // Never inherit main's active workspace in a pop-out window; wait for this window's own claim.
+            return claimed && validWorktreeIds.has(claimed.workspaceKey)
+              ? claimed.workspaceKey
+              : null
+          }
           if (
             normalizedSessionActiveWorktreeId &&
             validWorktreeIds.has(normalizedSessionActiveWorktreeId)
@@ -116,14 +127,16 @@ export function createWorkspaceTerminalHydrationActions(
           : null
         // A shared agent's Home restores on its live share's host, healing a save from an ended share.
         const activeWorkspaceExecutionHostId =
-          activeWorkspaceKey && activeWorktreeId
-            ? (agentHomeHostId(activeWorktreeId, {
-                current: session.activeWorkspaceExecutionHostId,
-                rows: selectFolderWorkspaces(s)
-              }) ??
-              session.activeWorkspaceExecutionHostId ??
-              null)
-            : null
+          activeWorkspaceKey && claimed && activeWorktreeId === claimed.workspaceKey
+            ? claimed.hostId
+            : activeWorkspaceKey && activeWorktreeId
+              ? (agentHomeHostId(activeWorktreeId, {
+                  current: session.activeWorkspaceExecutionHostId,
+                  rows: selectFolderWorkspaces(s)
+                }) ??
+                session.activeWorkspaceExecutionHostId ??
+                null)
+              : null
         // Follow the canonical row that inherited the PTY or restart loses focus on a still-mounted session.
         const restoredActiveTabId = session.activeTabId
           ? (canonicalTabIdBySubsumedTabId.get(session.activeTabId) ?? session.activeTabId)

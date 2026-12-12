@@ -1,0 +1,261 @@
+import { useAppStore } from '@/store/index'
+import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
+import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
+import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
+import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
+import { windowStartupAfterCreate } from '@/lib/workspace/creation/worktree-creation-host-agent-launch'
+import {
+  launchStructuredWorktreeSession,
+  type WorktreeCreationStructuredSessionResult
+} from '@/lib/workspace/creation/worktree-creation-structured-session'
+import { completeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-completion'
+import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
+import { seedBackgroundWorktreeCreationTerminals } from '@/lib/workspace/creation/worktree-creation-background-mount'
+import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
+import { prepareCreatedWorktreeActivation } from '@/lib/workspace/creation/worktree-creation-initial-tabs'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { OwnershipWorktreeCreationLaunchPayload } from '../../../../../shared/window-ownership/window-ownership-contracts'
+
+export type CreatedWorktreeLaunchOutcome = {
+  readonly ok: boolean
+  readonly message?: string
+}
+
+/**
+ * Single launch path for a newly created worktree — called locally when the creator owns the
+ * workspace, and by the owner window (with `shouldActivateOnCompletion: false`) on cross-window hand-off.
+ */
+export async function launchCreatedWorktreeInWindow(args: {
+  readonly creationId: string
+  readonly request: WorktreeCreationRequest
+  readonly result: CreatedWorktreeResult
+  readonly creationHostId?: ExecutionHostId
+  readonly shouldActivateOnCompletion: boolean
+  readonly crossWindowHandoff?: {
+    readonly heldChatAttachments?: readonly {
+      readonly path: string
+      readonly connectionId?: string
+    }[]
+    readonly heldChatSkills?: OwnershipWorktreeCreationLaunchPayload['heldChatSkills']
+    readonly stagedAttachmentPaths?: readonly string[]
+  }
+}): Promise<CreatedWorktreeLaunchOutcome> {
+  const {
+    creationId,
+    request: preparedRequest,
+    result,
+    creationHostId,
+    shouldActivateOnCompletion,
+    crossWindowHandoff
+  } = args
+  const worktree = result.worktree
+  const onCreationHost = creationHostId ? { executionHostId: creationHostId } : {}
+  const structuredLaunch = preparedRequest.agentLaunchRoute === 'structured-native-chat'
+  const backendSpawned = result.startupTerminal?.spawned === true
+  const windowStartup = windowStartupAfterCreate(creationId, preparedRequest, result)
+  const startupOpt = windowStartup.startup
+  const { agent, agentLaunchRoute } = preparedRequest
+  const setupIsOnlySurface = preparedRequest.setupOnly === true && result.setup !== undefined
+  const defaultTabs = setupIsOnlySurface ? undefined : result.defaultTabs
+
+  let activation: ActivateAndRevealResult | false = false
+  let primaryTabId: string | null = null
+  if (shouldActivateOnCompletion && !structuredLaunch) {
+    try {
+      const prepared = prepareCreatedWorktreeActivation({
+        creationId,
+        request: preparedRequest,
+        result,
+        windowStartup,
+        defaultTabs,
+        setupIsOnlySurface,
+        executionHostId: creationHostId
+      })
+      primaryTabId = prepared.primaryTabId
+      activation = activateAndRevealWorktree(worktree.id, prepared.options)
+      primaryTabId ??= activation === false ? null : activation.primaryTabId
+    } catch (error) {
+      console.error('worktree create: activate-and-reveal failed', worktree.id, error)
+      const existingTabs = useAppStore.getState().tabsByWorktree[worktree.id] ?? []
+      const launchAgent = startupOpt?.launchAgent ?? preparedRequest.agent
+      const verifiedLaunchTabId =
+        result.startupTerminal?.tabId ??
+        (launchAgent ? existingTabs.find((tab) => tab.launchAgent === launchAgent)?.id : undefined)
+      if (verifiedLaunchTabId && !primaryTabId) {
+        primaryTabId = verifiedLaunchTabId
+      } else if (!primaryTabId && (existingTabs.length === 0 || startupOpt)) {
+        try {
+          primaryTabId = ensureWorktreeHasInitialTerminal(
+            useAppStore.getState(),
+            worktree.id,
+            startupOpt,
+            result.setup,
+            preparedRequest.issueCommand,
+            defaultTabs,
+            { ...onCreationHost, ...windowStartup.terminalOptions }
+          )
+        } catch (recoveryError) {
+          console.error('worktree create: recovery seed failed', worktree.id, recoveryError)
+        }
+      }
+      if (!backendSpawned) {
+        try {
+          ensureWebRuntimeWorktreeTerminalAfterWake(worktree.id, {
+            startup: startupOpt,
+            agent: windowStartup.agent,
+            unknownHostCountIsEmpty: true
+          })
+        } catch (recoveryError) {
+          console.error('worktree create: after-wake recovery failed', worktree.id, recoveryError)
+        }
+      }
+    }
+  } else {
+    primaryTabId = seedBackgroundWorktreeCreationTerminals({
+      worktreeId: worktree.id,
+      request: preparedRequest,
+      result,
+      windowStartup,
+      defaultTabs,
+      setupIsOnlySurface,
+      structuredLaunch,
+      backendSpawned,
+      onCreationHost,
+      activateCreatedTabs: Boolean(crossWindowHandoff)
+    })
+  }
+
+  let structuredLaunchAccepted = structuredLaunch
+  if (agentLaunchRoute === 'structured-native-chat' && agent) {
+    let structuredSession: WorktreeCreationStructuredSessionResult | null = null
+    try {
+      structuredSession = await launchStructuredWorktreeSession({
+        creationId,
+        request: preparedRequest,
+        agentLaunchRoute,
+        worktreeId: worktree.id,
+        shouldActivateOnCompletion,
+        activation,
+        primaryTabId,
+        ...(crossWindowHandoff ? { crossWindowHandoff } : {})
+      })
+    } catch (error) {
+      console.error('worktree create: structured session launch failed', worktree.id, error)
+      if (crossWindowHandoff) {
+        return {
+          ok: false,
+          message: error instanceof Error ? error.message : undefined
+        }
+      }
+    }
+    if (structuredSession) {
+      structuredLaunchAccepted = structuredSession.accepted
+      activation = structuredSession.activation
+      primaryTabId = structuredSession.primaryTabId
+      if (structuredSession.cancelled || structuredSession.retainedInput) {
+        return { ok: true }
+      }
+      if (crossWindowHandoff && !structuredSession.accepted) {
+        return { ok: false }
+      }
+    }
+  }
+
+  if (!crossWindowHandoff && !shouldActivateOnCompletion) {
+    showWorktreeCreationReadyToast(worktree, creationHostId, creationId, preparedRequest)
+  }
+
+  await completeWorktreeCreation({
+    creationId,
+    request: preparedRequest,
+    worktreeId: worktree.id,
+    structuredLaunchAccepted,
+    activation,
+    primaryTabId,
+    startupTerminalTabId: result.startupTerminal?.tabId,
+    startupAgent: result.worktree.createdWithAgent ?? undefined,
+    backendSpawned,
+    hostPlannedStartup: result.hostPlannedStartup === true,
+    focusOnCompletion: shouldActivateOnCompletion
+  })
+  return { ok: true }
+}
+
+/** Reconstruct the WorktreeCreationRequest shape from a cross-window payload and run the same launch flow. */
+export async function launchCreatedWorktreeFromCrossWindowPayload(
+  worktreeId: string,
+  hostId: ExecutionHostId,
+  payload: OwnershipWorktreeCreationLaunchPayload
+): Promise<CreatedWorktreeLaunchOutcome> {
+  const known = useAppStore.getState().getKnownWorktreeById(worktreeId, hostId)
+  const startupPlan = payload.startupPlan
+    ? payload.launchToken && !payload.startupPlan.launchToken
+      ? { ...payload.startupPlan, launchToken: payload.launchToken }
+      : payload.startupPlan
+    : null
+  const request: WorktreeCreationRequest = {
+    repoId: payload.repoId,
+    executionHostId: hostId,
+    name: known?.displayName ?? worktreeId,
+    setupDecision: 'inherit',
+    agent: payload.agent,
+    ...(payload.agentLaunchRoute ? { agentLaunchRoute: payload.agentLaunchRoute } : {}),
+    ...(payload.launchInputs ? { launchInputs: payload.launchInputs } : {}),
+    ...(payload.issueCommand ? { issueCommand: payload.issueCommand } : {}),
+    pendingFirstAgentMessageRename: false,
+    note: '',
+    startupPlan,
+    quickPrompt: payload.quickPrompt,
+    ...(payload.launchDraftPrompt ? { launchDraftPrompt: payload.launchDraftPrompt } : {}),
+    ...(payload.promptDelivery ? { promptDelivery: payload.promptDelivery } : {}),
+    quickTelemetry: payload.quickTelemetry ?? null,
+    ...(payload.setupOnly ? { setupOnly: true } : {}),
+    ...(payload.ephemeralVmRecipe
+      ? {
+          ephemeralVmRecipe: {
+            sourceRepoId: payload.repoId,
+            recipeId: '',
+            projectId: payload.repoId
+          }
+        }
+      : {})
+  }
+  const result: CreatedWorktreeResult = {
+    worktree: known ?? {
+      id: worktreeId,
+      repoId: payload.repoId,
+      hostId,
+      path: '',
+      head: '',
+      branch: '',
+      isBare: false,
+      isMainWorktree: false,
+      displayName: worktreeId,
+      comment: '',
+      linkedIssue: null,
+      linkedLinearIssue: null,
+      linkedPR: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0,
+      ...(payload.agent ? { createdWithAgent: payload.agent } : {})
+    },
+    ...(payload.setup ? { setup: payload.setup } : {}),
+    ...(payload.defaultTabs ? { defaultTabs: payload.defaultTabs } : {})
+  }
+  return await launchCreatedWorktreeInWindow({
+    creationId: payload.creationId,
+    request,
+    result,
+    creationHostId: hostId,
+    shouldActivateOnCompletion: false,
+    crossWindowHandoff: {
+      heldChatAttachments: payload.heldChatAttachments,
+      heldChatSkills: payload.heldChatSkills,
+      stagedAttachmentPaths: payload.stagedAttachmentPaths
+    }
+  })
+}

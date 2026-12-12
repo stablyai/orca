@@ -54,6 +54,12 @@ export function createNewTerminalTab(
     ...(options?.startupCwd ? { startupCwd: options.startupCwd } : {}),
     ...(options?.command ? { pendingStartup: { command: options.command } } : {})
   })
+  if (
+    !(useAppStore.getState().tabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === tabId)
+  ) {
+    options?.onSettled?.(true)
+    return
+  }
   state.setActiveTabType('terminal', activeWorktreeId)
   // Save visual order with the new terminal last or fallback ordering puts terminals first.
   persistAgentLaunchTabOrder(activeWorktreeId, tabId)

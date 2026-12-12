@@ -57,6 +57,13 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
       }
       const tabId = createBrowserUuid()
       createTab(activeWorktreeId, undefined, shellOverride, { id: tabId })
+      if (
+        !(useAppStore.getState().tabsByWorktree[activeWorktreeId] ?? []).some(
+          (tab) => tab.id === tabId
+        )
+      ) {
+        return
+      }
       setActiveTabType('terminal', activeWorktreeId)
       persistAgentLaunchTabOrder(activeWorktreeId, tabId)
       focusTerminalTabSurface(tabId)

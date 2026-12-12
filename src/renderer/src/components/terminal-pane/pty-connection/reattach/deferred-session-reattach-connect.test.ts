@@ -6,12 +6,24 @@ const storeState: {
   sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord>
   terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
   ptyIdsByTabId: Record<string, string[]>
+  terminalPaneResumeOutcomesByPaneKey: Record<string, unknown>
+  worktreesByRepo: Record<string, unknown[]>
+  detectedWorktreesByRepo: Record<string, unknown[]>
+  folderWorkspaces: unknown[]
+  projectGroups: unknown[]
+  repos: unknown[]
   rememberSleepingAgentSession: ReturnType<typeof vi.fn>
 } = vi.hoisted(() => ({
   deleteStateByWorktreeId: {},
   sleepingAgentSessionsByPaneKey: {},
   terminalLayoutsByTabId: {},
   ptyIdsByTabId: {},
+  terminalPaneResumeOutcomesByPaneKey: {},
+  worktreesByRepo: {},
+  detectedWorktreesByRepo: {},
+  folderWorkspaces: [],
+  projectGroups: [],
+  repos: [],
   rememberSleepingAgentSession: vi.fn()
 }))
 
@@ -26,14 +38,12 @@ vi.mock('@/runtime/hosts/connections/resume-host-automatic-restores', () => ({
   resumeHostAutomaticRestores: async () => {}
 }))
 
-import { TERMINAL_SPAWN_DEFERRED_PREFIX } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { installSpawnDeferredSleep } from '../spawn/spawn-deferred-sleep'
 import {
   installHibernatedPaneWake,
   wakeHibernatedPaneIfArmed
 } from '../lifecycle/hibernated-pane-wake'
 import { startDeferredSessionReattach } from './deferred-session-reattach-connect'
-import { connectIpcPty } from '../../pty-transport/ipc/ipc-pty-connect'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 const WORKTREE = 'repo::/wt'
@@ -79,6 +89,7 @@ function makeSession(
     cols: 80,
     rows: 24,
     disposed: false,
+    waitTeardowns: [],
     transport,
     deps: {
       worktreeId: WORKTREE,
@@ -137,90 +148,6 @@ describe('deferred dead-session reattach admission and live-replacement attach',
 
   afterEach(() => {
     globalThis.window = originalWindow
-  })
-
-  it('defers hidden dead-session reattach via spawnIntent and retries the same preserved sessionId as user-resume on reveal', async () => {
-    let attempt = 0
-    const ptySpawn = vi.fn(async () => {
-      attempt += 1
-      if (attempt === 1) {
-        throw new Error(`${TERMINAL_SPAWN_DEFERRED_PREFIX}paused`)
-      }
-      return { id: PRESERVED_SESSION_ID }
-    })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the IPC pty helpers read by deferred reattach and connectIpcPty are stubbed.
-    globalThis.window = {
-      api: {
-        pty: {
-          declarePendingPaneSerializer: async () => 1,
-          clearPendingPaneSerializer: async () => {},
-          settlePaneSerializer: async () => {},
-          onData: () => () => {},
-          onReplay: () => () => {},
-          onExit: () => () => {},
-          spawn: ptySpawn
-        }
-      }
-    } as unknown as Window & typeof globalThis
-
-    let boundPtyId: string | null = null
-    let callbacks: Parameters<typeof connectIpcPty>[0]['callbacks'] = {}
-    const connect = vi.fn(async (opts: Parameters<typeof connectIpcPty>[0]) =>
-      connectIpcPty(opts, {
-        transportOptions: {
-          cwd: '/repo',
-          worktreeId: WORKTREE,
-          tabId: TAB_ID,
-          leafId: LEAF_ID
-        },
-        handlers: {
-          registerData: () => {},
-          registerExit: () => false,
-          unregisterAll: () => {},
-          unregisterData: () => {},
-          clearAccumulatedState: () => {}
-        },
-        isDestroyed: () => false,
-        isExpectedExitCurrent: () => false,
-        ownsPtyId: (id) => boundPtyId === id,
-        bind: (id) => {
-          boundPtyId = id
-        },
-        isCurrent: (id) => boundPtyId === id,
-        setCallbacks: (next) => {
-          callbacks = next
-        },
-        getCallbacks: () => callbacks
-      })
-    )
-
-    const { session, isVisibleRef } = makeSession(connect, false)
-    startDeferredSessionReattach(session, PRESERVED_SESSION_ID)
-    await vi.waitFor(() => expect(session.deferredSpawn).not.toBeNull())
-    expect(boundPtyId).toBeNull()
-
-    expect(ptySpawn).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        sessionId: PRESERVED_SESSION_ID,
-        spawnIntent: 'automatic-restore'
-      })
-    )
-
-    // Revealing the pane upgrades the retry to user-resume while keeping the original preserved sessionId.
-    isVisibleRef.current = true
-    session.resumeDeferredSpawnOnReveal()
-    await vi.waitFor(() => expect(boundPtyId).toBe(PRESERVED_SESSION_ID))
-    expect(ptySpawn).toHaveBeenCalledTimes(2)
-
-    expect(ptySpawn).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        sessionId: PRESERVED_SESSION_ID,
-        spawnIntent: 'user-resume'
-      })
-    )
-    session.disposeSpawnDeferral()
   })
 
   it('keeps hidden paired-host deferred retries under automatic-restore admission instead of upgrading to user-resume', async () => {

@@ -1,0 +1,220 @@
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import {
+  projectIdentityOf,
+  workspaceIdentityOf,
+  type ProjectIdentity,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import {
+  folderWorkspaceKey,
+  getActiveSidebarWorkspaceId,
+  workspaceKeyOfRow
+} from '../../../shared/workspace/identity/workspace-scope'
+import { buildCrossStoreLineageViewOfRows } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { folderLineageEdgeOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
+import type { Worktree } from '../../../shared/worktree/types'
+import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
+import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
+import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/workspace-rows-producer'
+import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
+import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
+import { describeWindowClaimTitle, describeWindowClaimTitles } from './window-claim-title'
+import type { RemoteServerCatalogLookup } from '../workspace-layout/remote-server-layout-types'
+import {
+  collectLocalBotGroupHomes,
+  collectLocalBotIdsByHome,
+  createCatalogBotLookup,
+  type CatalogBotGroupRef
+} from './runtime-window-ownership-bot-catalog'
+import {
+  collectUnfilteredCatalogRows,
+  indexCatalogRowsByIdentity,
+  lookupCatalogWorkspaceRow,
+  rowHostOf
+} from './runtime-window-ownership-catalog-rows'
+
+export type RuntimeWindowOwnershipCatalogDeps = {
+  readonly getStore: () => RuntimeStore | null
+  readonly getWorkspaceRows: () => WorkspaceRowsProducer | null
+  readonly getPairedServerRows: () => PairedServerRowsProducer | null
+  readonly getRemoteServerLayouts?: () => RemoteServerCatalogLookup | null
+  readonly getCachedResolvedWorktrees: () => readonly ResolvedWorktree[] | undefined
+  readonly refreshResolvedWorktrees?: () => Promise<void>
+  readonly getPendingCreatedWorktrees?: () => ReadonlyMap<WorkspaceIdentity, Worktree>
+  readonly getOwnInstallationId: () => string | undefined
+  readonly areBotsEnabled?: () => boolean
+  readonly getPairedBotRosters?: () => readonly CachedPairedBotRoster[]
+  readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
+}
+
+export function createRuntimeWindowOwnershipCatalog(
+  deps: RuntimeWindowOwnershipCatalogDeps
+): WindowOwnershipCatalogPort {
+  const titleContext = () => ({
+    store: deps.getStore(),
+    pairedServerRows: deps.getPairedServerRows(),
+    pairedBotRosters: deps.getPairedBotRosters?.(),
+    getLocalBotGroups: deps.areBotsEnabled?.() === false ? undefined : deps.getLocalBotGroups,
+    collectRows: () => collectUnfilteredCatalogRows(deps).rows
+  })
+
+  return {
+    getMembershipInput() {
+      const { store, rows, installationIdByStoreKey, pairedMetaByIdentity } =
+        collectUnfilteredCatalogRows(deps)
+      const lineageById = store?.getAllWorktreeLineage?.() ?? {}
+      const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
+      const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}
+      const pairedMetaOf = (row: Worktree) =>
+        pairedMetaByIdentity.get(workspaceIdentityOf(rowHostOf(row.hostId), row.id))
+      const ownOf = <T>(map: Record<string, T>, id: string): T | undefined =>
+        map[workspaceKeyOfRow(id)]
+      const crossStoreLineage = buildCrossStoreLineageViewOfRows(
+        rows,
+        (row) => {
+          const paired = pairedMetaOf(row)
+          return paired ? paired.crossStoreParent : ownOf(ownCrossStore, row.id)
+        },
+        installationIdByStoreKey
+      )
+      return {
+        rows,
+        lineageById,
+        crossStoreLineage,
+        folderRecordOf: (row) => {
+          const paired = pairedMetaOf(row)
+          return folderLineageEdgeOf(
+            (paired ? paired.workspaceLineage : ownOf(ownWorkspaceLineage, row.id)) ?? null,
+            row.instanceId
+          )
+        }
+      }
+    },
+
+    getRestoreCatalogSnapshot() {
+      const store = deps.getStore()
+      const registeredProjects = new Set<ProjectIdentity>()
+      const existingFolderWorkspaces = new Set<WorkspaceIdentity>()
+      const knownInstanceIdByWorkspace = new Map<WorkspaceIdentity, string>()
+      const archivedWorkspaces = new Set<WorkspaceIdentity>()
+
+      if (store) {
+        const repoHostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
+        for (const repo of store.getRepos()) {
+          const hostId = getRepoExecutionHostId(repo)
+          registeredProjects.add(projectIdentityOf(hostId, repo.id))
+          repoHostIds.add(hostId)
+        }
+        for (const folder of store.getFolderWorkspaces?.() ?? []) {
+          const identity = workspaceIdentityOf(
+            rowHostOf(folder.executionHostId),
+            folderWorkspaceKey(folder.id)
+          )
+          existingFolderWorkspaces.add(identity)
+          if (folder.isArchived) {
+            archivedWorkspaces.add(identity)
+          }
+        }
+        for (const hostId of repoHostIds) {
+          for (const [worktreeId, meta] of Object.entries(
+            readAllWorktreeMetaForHost(store, hostId)
+          )) {
+            const identity = workspaceIdentityOf(hostId, worktreeId)
+            if (meta.isArchived) {
+              archivedWorkspaces.add(identity)
+            }
+            if (meta.instanceId) {
+              knownInstanceIdByWorkspace.set(identity, meta.instanceId)
+            }
+          }
+        }
+      }
+
+      const { rows } = collectUnfilteredCatalogRows(deps)
+      for (const row of rows) {
+        const identity = workspaceIdentityOf(rowHostOf(row.hostId), row.id)
+        if (row.instanceId) {
+          knownInstanceIdByWorkspace.set(identity, row.instanceId)
+        }
+        if (row.isArchived) {
+          archivedWorkspaces.add(identity)
+        }
+      }
+
+      const botsDisabled = deps.areBotsEnabled?.() === false
+      return {
+        registeredProjects,
+        existingFolderWorkspaces,
+        knownInstanceIdByWorkspace,
+        archivedWorkspaces,
+        existingBotIdsByHome: botsDisabled
+          ? new Map()
+          : collectLocalBotIdsByHome(store, deps.getLocalBotGroups?.()),
+        existingBotGroupHomes: botsDisabled ? undefined : collectLocalBotGroupHomes(store),
+        botsDisabled
+      }
+    },
+
+    hasProject(hostId, repoId) {
+      const store = deps.getStore()
+      const servers = deps.getPairedServerRows()?.peekSnapshot()?.servers
+      return Boolean(
+        store?.getRepos().some((r) => r.id === repoId && getRepoExecutionHostId(r) === hostId) ||
+        servers?.some((s) => s.hostId === hostId && s.rows.some((r) => r.repoId === repoId)) ||
+        deps.getRemoteServerLayouts?.()?.hasWorkspaceForRepo(hostId, repoId)
+      )
+    },
+
+    ...createCatalogBotLookup(deps),
+
+    findWorkspaceRow: (hostId, workspaceKey) =>
+      lookupCatalogWorkspaceRow(deps, hostId, workspaceKey, () =>
+        collectUnfilteredCatalogRows(deps).rows.find(
+          (row) => rowHostOf(row.hostId) === hostId && row.id === workspaceKey
+        )
+      ),
+
+    createWorkspaceRowLookup() {
+      let rowsByIdentity: ReadonlyMap<WorkspaceIdentity, Worktree> | null = null
+      return (hostId, workspaceKey) =>
+        lookupCatalogWorkspaceRow(deps, hostId, workspaceKey, (identity) => {
+          rowsByIdentity ??= indexCatalogRowsByIdentity(collectUnfilteredCatalogRows(deps).rows)
+          return rowsByIdentity.get(identity)
+        })
+    },
+
+    getMainActiveWorkspace() {
+      const session = deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+      const workspaceKey = getActiveSidebarWorkspaceId(
+        session?.activeWorkspaceKey ?? null,
+        session?.activeWorktreeId ?? null
+      )
+      return workspaceKey
+        ? { hostId: rowHostOf(session?.activeWorkspaceExecutionHostId), workspaceKey }
+        : null
+    },
+
+    getMainActiveRepoId: () =>
+      deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null,
+    describeClaimTitle: (claim, options) =>
+      describeWindowClaimTitle({ claim, ...titleContext(), options }),
+    describeClaimTitles: (claims, options) =>
+      describeWindowClaimTitles({ claims, ...titleContext(), options }),
+    async waitForInitialRows() {
+      const producer = deps.getWorkspaceRows()
+      if (producer) {
+        if (producer.resolvedWorktrees() === null) {
+          await producer.ready()
+        }
+      } else if (deps.getCachedResolvedWorktrees() === undefined) {
+        await deps.refreshResolvedWorktrees?.()
+      }
+    }
+  }
+}

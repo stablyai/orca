@@ -6,7 +6,8 @@ import {
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
   resolveNativeChatAppearanceSettings,
-  resolveNativeChatFontSizes
+  resolveNativeChatFontSizes,
+  type NativeChatAppearanceSettings
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { resolveConfiguredTerminalColors } from '../../../../../shared/terminal-themes/terminal-theme-selection'
@@ -26,33 +27,34 @@ import {
 } from '@/app-shell/appearance/chat-hint-mix'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
-const WINDOWS_LATIN_MONO_FALLBACK = '"Cascadia Mono", "Cascadia Code", Consolas'
-const WINDOWS_CJK_CODE_FALLBACK = '"Microsoft YaHei", "Meiryo", "Malgun Gothic"'
-
 function appendWindowsCodeFallbacksBeforeMonospace(stack: string): string {
   const lower = stack.toLowerCase()
-  const latin = /cascadia mono|cascadia code|consolas/.test(lower)
-    ? ''
-    : WINDOWS_LATIN_MONO_FALLBACK
-  const cjk = /microsoft yahei|meiryo|malgun gothic/.test(lower) ? '' : WINDOWS_CJK_CODE_FALLBACK
-  const extra = [latin, cjk].filter(Boolean).join(', ')
-  if (!extra) {
-    return stack
-  }
-  return /(?:^|,\s*)monospace\s*$/i.test(stack)
-    ? stack.replace(/(,\s*)?monospace\s*$/i, (_, sep?: string) => `${sep ?? ''}${extra}, monospace`)
-    : `${stack}, ${extra}, monospace`
+  const extra = [
+    !/cascadia mono|cascadia code|consolas/.test(lower) &&
+      '"Cascadia Mono", "Cascadia Code", Consolas',
+    !/microsoft yahei|meiryo|malgun gothic/.test(lower) &&
+      '"Microsoft YaHei", "Meiryo", "Malgun Gothic"'
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return !extra
+    ? stack
+    : /(?:^|,\s*)monospace\s*$/i.test(stack)
+      ? stack.replace(
+          /(,\s*)?monospace\s*$/i,
+          (_, sep?: string) => `${sep ?? ''}${extra}, monospace`
+        )
+      : `${stack}, ${extra}, monospace`
 }
 
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
 // One fixed 32px bottom gap under the last row; rail padding covers its 34px macOS overlay.
 /** A subagent sheet's header already tops its transcript, so it pads like the sheet's body. */
 export function nativeChatTranscriptOuterClass(inSheet = false): string {
-  if (inSheet) {
-    return 'overflow-x-clip px-4 py-3'
-  }
   // The end keeps room for the worker chip floating over it (0 without one).
-  return 'native-chat-transcript-inset overflow-x-clip px-3 sm:px-4 pt-10 pb-[calc(var(--spacing)*8+var(--native-chat-worker-chip-room,0px))]'
+  return inSheet
+    ? 'overflow-x-clip px-4 py-3'
+    : 'native-chat-transcript-inset overflow-x-clip px-3 sm:px-4 pt-10 pb-[calc(var(--spacing)*8+var(--native-chat-worker-chip-room,0px))]'
 }
 export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =
   'mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-[5px]'
@@ -98,8 +100,23 @@ export function usesNativeChatSystemFont(
   return !appFont || appFont.toLowerCase() === DEFAULT_APP_FONT_FAMILY.toLowerCase()
 }
 
+export type NativeChatAppearanceStyleSettings = Partial<GlobalSettings> & {
+  readonly windowNativeChatFontSize?: number | null
+}
+
+/** Overlay a secondary window's per-window chat font size onto global chat appearance. */
+export function withWindowNativeChatFontSize(
+  appearance: NativeChatAppearanceSettings | undefined,
+  windowFontSize: number | null | undefined
+): NativeChatAppearanceSettings | undefined {
+  return typeof windowFontSize === 'number' && Number.isFinite(windowFontSize)
+    ? { ...appearance, fontSize: windowFontSize }
+    : appearance
+}
+
 export function selectNativeChatAppearanceSettings(
-  settings: Partial<GlobalSettings> | null | undefined
+  settings: NativeChatAppearanceStyleSettings | null | undefined,
+  windowNativeChatFontSize?: number | null
 ) {
   return {
     theme: settings?.theme,
@@ -122,7 +139,11 @@ export function selectNativeChatAppearanceSettings(
     terminalFontSize: settings?.nativeChatAppearance?.matchTerminalInterface
       ? settings.terminalFontSize
       : undefined,
-    nativeChatAppearance: settings?.nativeChatAppearance
+    nativeChatAppearance: settings?.nativeChatAppearance,
+    windowNativeChatFontSize:
+      windowNativeChatFontSize !== undefined
+        ? windowNativeChatFontSize
+        : (settings?.windowNativeChatFontSize ?? null)
   }
 }
 
@@ -145,11 +166,13 @@ function applyTerminalChatColors(
   }
 ): void {
   const { background, foreground, light, font, appMatchesTerminal } = input
-  style.colorScheme = light ? 'light' : 'dark'
+  const mode = light ? 'light' : 'dark'
+  style.colorScheme = mode
   style['--chat-font-family'] = font
   if (!appMatchesTerminal) {
     // Ghost controls inherit a color, so remapping the token alone leaves the app's color in place.
     style.color = 'var(--foreground)'
+    const surface = { foreground, background }
     Object.assign(style, {
       '--background': 'var(--chat-canvas)',
       '--foreground': 'var(--chat-foreground-strong)',
@@ -183,16 +206,13 @@ function applyTerminalChatColors(
       '--chat-source-foreground': foreground,
       '--chat-source-muted-foreground': `color-mix(in srgb, var(--chat-source-foreground) ${TERMINAL_CHAT_MUTED_MIX}%, var(--chat-canvas))`,
       // Why only here: under the Match Terminal app theme the root already carries a checked mix.
-      '--chat-selection-mix': `${terminalChatSelectionMix(
-        { foreground, background },
-        light ? 'light' : 'dark'
-      )}%`,
-      [CHAT_HINT_MIX_TOKEN]: `${terminalChatHintMix({ foreground, background }, light ? 'light' : 'dark')}%`
+      '--chat-selection-mix': `${terminalChatSelectionMix(surface, mode)}%`,
+      [CHAT_HINT_MIX_TOKEN]: `${terminalChatHintMix(surface, mode)}%`
     })
   }
   Object.assign(style, {
     '--chat-canvas-mix': '0%',
-    '--chat-faint-mix': `${CHAT_FAINT_MIX[light ? 'light' : 'dark']}%`,
+    '--chat-faint-mix': `${CHAT_FAINT_MIX[mode]}%`,
     '--chat-user-mix': light ? '4%' : '7%',
     '--chat-user-border-mix': light ? '7%' : '6%',
     '--chat-code-mix': light ? '2%' : '3.5%',
@@ -209,31 +229,35 @@ function applyTerminalChatColors(
 }
 
 export function nativeChatAppearanceStyle(
-  settings: Partial<GlobalSettings> | null | undefined,
+  settings: NativeChatAppearanceStyleSettings | null | undefined,
   measuredColumnWidthPx?: number | null,
   systemPrefersDark = getSystemPrefersDark()
 ): NativeChatAppearanceStyle {
-  const appearance = resolveNativeChatAppearanceSettings(settings?.nativeChatAppearance)
+  const effectiveNativeChatAppearance = withWindowNativeChatFontSize(
+    settings?.nativeChatAppearance,
+    settings?.windowNativeChatFontSize
+  )
+  const appearance = resolveNativeChatAppearanceSettings(effectiveNativeChatAppearance)
   const { width } = appearance
-  const { fontSize, codeFontSize, lineHeightPx, matching } = resolveNativeChatFontSizes(settings)
+  const { fontSize, codeFontSize, lineHeightPx, matching } = resolveNativeChatFontSizes(
+    settings ? { ...settings, nativeChatAppearance: effectiveNativeChatAppearance } : settings
+  )
   // Message text can scale up to 28px; labels, controls and spacing stay in the chat's 12–20 range.
   const uiFontSize = matching
     ? Math.max(12, Math.min(20, fontSize))
     : nativeChatUiFontSize(fontSize)
   const maxWidthPx = width === 'wide' ? 960 : width === 'full' ? Number.POSITIVE_INFINITY : 736
   const measuredWidth = nativeChatColumnWidthBucket(measuredColumnWidthPx)
-  const columnWidthPx = Math.min(
-    measuredWidth ? measuredWidth : width === 'wide' ? 960 : 736,
-    maxWidthPx
-  )
+  const columnWidthPx = Math.min(measuredWidth ?? (width === 'wide' ? 960 : 736), maxWidthPx)
   const proseLineHeightPx =
     appearance.lineHeight === DEFAULT_NATIVE_CHAT_LINE_HEIGHT
       ? lineHeightPx
       : Math.round(fontSize * appearance.lineHeight)
   const font = buildFontFamily(settings?.terminalFontFamily ?? '')
-  const baseCodeFont = matching ? font : resolveEditorFontStack(settings)
   // Keep Windows CJK glyphs in chat code/command output off SimSun (Song serif) without changing xterm's canvas stack (#58476).
-  const codeFont = appendWindowsCodeFallbacksBeforeMonospace(baseCodeFont)
+  const codeFont = appendWindowsCodeFallbacksBeforeMonospace(
+    matching ? font : resolveEditorFontStack(settings)
+  )
   const style: NativeChatAppearanceStyle = {
     '--chat-font-size': `${fontSize}px`,
     '--chat-ui-font-size': `${uiFontSize}px`,
@@ -276,16 +300,12 @@ export function nativeChatAppearanceStyle(
       },
       systemPrefersDark
     )
-    const readable =
-      colors.background && colors.foreground
-        ? { background: colors.background, foreground: colors.foreground }
-        : null
-    const { background, foreground } = readable ?? { background: '#000000', foreground: '#fafafa' }
+    const readable = Boolean(colors.background && colors.foreground)
+    const background = readable ? colors.background! : '#000000'
+    const foreground = readable ? colors.foreground! : '#fafafa'
     // Why also for the app theme: Match Terminal can paint the mode the setting doesn't ask for;
     // an unreadable palette keeps the requested mode, as the app does.
-    if (readable || matching) {
-      light = isTerminalBackgroundLight(background)
-    }
+    light = readable || matching ? isTerminalBackgroundLight(background) : light
     if (matching) {
       applyTerminalChatColors(style, { background, foreground, light, font, appMatchesTerminal })
     }
@@ -298,7 +318,7 @@ export function nativeChatAppearanceStyle(
 }
 
 export function useNativeChatAppearanceStyle(
-  settings: Partial<GlobalSettings> | null | undefined,
+  settings: NativeChatAppearanceStyleSettings | null | undefined,
   measuredColumnWidthPx?: number | null
 ): NativeChatAppearanceStyle {
   const selectInputs = useShallow(selectNativeChatAppearanceSettings)

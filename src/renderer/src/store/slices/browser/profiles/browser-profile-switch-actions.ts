@@ -1,7 +1,6 @@
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 
 import { findWorkspace } from '../pages/browser-page-records'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
 import { reconcileBrowserProfileGuests } from './browser-profile-guest-reconciliation'
 
@@ -34,10 +33,8 @@ export function createBrowserProfileSwitchActions(
         })
         reconcileBrowserProfileGuests(get, workspaceId)
       }
-      // Switch point: main switches the tab's profile; its frame shows the change.
-      const tab = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? findWorkspace(get().browserTabsByWorktree, workspaceId)
-        : null
+      // Main switches the tab's profile; its frame shows the change.
+      const tab = findWorkspace(get().browserTabsByWorktree, workspaceId)
       if (
         tab &&
         sendBrowserLayoutCommand(

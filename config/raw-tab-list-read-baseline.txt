@@ -11,6 +11,7 @@
 1 src/main/runtime/browser/client-pages/runtime-browser-client-page-recovery.ts # reconnect: the pages the attaching computer's lease placed, matched against its own inventory (by device, not holder)
 1 src/main/runtime/browser/client-pages/runtime-browser-page-registry.ts # pagesOf itself: the per-list filter over every page
 1 src/main/runtime/browser/client-pages/runtime-browser-workspace-routing.ts # census: whether page commands can run with no local bridge
+1 src/main/runtime/client/events/runtime-notifier-binding.ts # lookup by pane: fallback for retired/re-filed PTYs leaving live layout bindings
 2 src/main/runtime/client/runtime-client-state.ts # persistence: which workspaces hold pages to save, and whether any page is open
 1 src/main/runtime/construction/runtime-host-services.ts # census: a repo's terminals not known exited, before removing it
 1 src/main/runtime/construction/runtime-repository-command-state.ts # census: a repo's live terminals for repo commands
@@ -21,7 +22,7 @@
 1 src/main/runtime/orchestration/mailbox/routing/mailbox-terminal-identity.ts # lookup by id: a mailbox names its terminal by handle
 1 src/main/runtime/orchestration/terminal-authority/legacy-worker-terminal-surface.ts # lookup by pane: whether a worker's pane was taken over
 1 src/main/runtime/rpc/methods/browser/browser-client-host.ts # census: page placements when a computer attaches, for reconnect adoption
-2 src/main/runtime/session-graph/session-graph-promotion.ts # census: every live PTY's partition during graph promotion, then each partition's own list
+3 src/main/runtime/session-graph/session-graph-promotion.ts # census: every live PTY's partition during graph promotion, each partition's own list, and live PTY ids for a workspace's window holder lookup
 1 src/main/runtime/session-graph/session-graph-reload-lifecycle.ts # census: whether a workspace has any live terminal (hasTerminalsForWorktree)
 3 src/main/runtime/session-lifecycle/projection/agent-session-resume-claims.ts # not PTY records: a resume hold's exit watchers, kept in a map named ptys
 1 src/main/runtime/session-lifecycle/projection/agent-session-resume-ownership.ts # lookup by pane: checks whether any other live pane on the host holds the same provider session
@@ -54,6 +55,7 @@
 2 src/main/runtime/terminal/stop/project-terminal-stop.ts # teardown: a stopping project's terminals and pages
 1 src/main/runtime/terminal/stop/worktree-pty-collection.ts # teardown: a workspace's terminals to stop, each checked with ptyInList
 2 src/main/runtime/terminal/stop/worktree-terminal-stop-targets.ts # teardown: a workspace's stop targets, filtered by list after
+1 src/main/runtime/window-ownership/orca-runtime-window-ownership.ts # census: bind pre-existing PTYs to workspace window ownership on startup
 2 src/main/runtime/workspaces/persisted-surfaces/restored-terminal-placement.ts # lookup by pane: where a restored terminal is placed
 2 src/main/runtime/workspaces/process-listing/runtime-worktree-ps-activity.ts # census: process activity per terminal
 1 src/main/runtime/workspaces/process-listing/runtime-worktree-ps-unverifiable-terminals.ts # census: terminals whose processes can't be listed

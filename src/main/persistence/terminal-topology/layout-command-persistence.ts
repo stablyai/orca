@@ -14,6 +14,7 @@ import {
   type SessionHostPartitionOperations
 } from '../loading-store/workspace-sessions/session-host-partitions'
 import type {
+  BatchableDurableProfileStateMutation,
   DurableProfileStateMutation,
   StoreRuntimeState
 } from '../loading-store/store-runtime-state'
@@ -22,13 +23,18 @@ import {
   applyEditorFileRenamesInPartitions,
   topologyCommitContext
 } from './terminal-topology-commit'
-import { keepFrozen } from './command-application/layout-command-commit'
+import { keepFrozen, type LayoutCommandRun } from './command-application/layout-command-commit'
 import { applyLayoutRenames } from './command-application/terminal-layout-renames-commit'
+import {
+  applyChatTabBatch,
+  type ChatTabBatchOutcome
+} from './command-application/chat-tab-batch-commit'
+import type { BatchedChatTabStep } from './pane-admission/chat-tab-batch-admission'
 import {
   isTerminalClose,
   keptOnWriteFailure
 } from './command-application/terminal-close-write-failure'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { isWriteBehindLayoutCommand } from './layout-command-write-behind'
 import { moveTabAcrossPartitions } from './pane-moves/cross-partition-tab-move'
 import { writeRestorable } from './command-application/restorable-write'
 import { raisingBindingGenerations } from './pane-ownership/layout-command-binding-generations'
@@ -41,8 +47,17 @@ import {
   repairDuplicatePtyPanesMutation,
   type DuplicatePtyPaneTransfer
 } from './pane-ownership/duplicate-pty-pane-repair'
+import { loadValidRepoIds } from '../restoring-sessions/valid-load-repo-ids'
 
 /** Scope publication so readers reload only changed partitions. */
+function writingOnly<T>(
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  mutate: () => BatchableDurableProfileStateMutation<T>
+): () => BatchableDurableProfileStateMutation<T>
+function writingOnly<T>(
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  mutate: () => DurableProfileStateMutation<T>
+): () => DurableProfileStateMutation<T>
 function writingOnly<T>(
   hostIds: readonly WorkspaceSessionPartitionId[],
   mutate: () => DurableProfileStateMutation<T>
@@ -94,6 +109,9 @@ export class LayoutCommandPersistence {
       visibility?: LayoutClientVisibility
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
       onEffects?: (effects: LayoutEffects) => void
+      onApplied?: LayoutCommandRun['onApplied']
+      /** Force save-first durability even for layout-only commands (e.g. paired-server ownership commits). */
+      durable?: boolean
     } = {}
   ): Promise<LayoutApplyOutcome> {
     const context = this[layoutCommandPersistenceContext]
@@ -106,23 +124,35 @@ export class LayoutCommandPersistence {
       applyLayout(resolved, command, topologyCommitContext(context), {
         live: { ...run.live, visibility: run.visibility },
         stopBeforeWrite: run.stopBeforeWrite,
-        noteEffects: (noted) => (effects = noted)
+        noteEffects: (noted) => (effects = noted),
+        onApplied: run.onApplied
       })
     )
-    const admitted = (): DurableProfileStateMutation<LayoutApplyOutcome> =>
+    const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> =>
       run.admit &&
       !run.admit(resolved.map((hostId) => context.sessions.getWorkspaceSession(hostId)))
         ? { value: { ok: false, code: 'tab_not_found' }, persist: false }
         : commit()
-    // Applied closes must stay closed even when persistence fails.
-    const applied: Promise<LayoutApplyOutcome> =
-      ORCA_LAYOUT_OWNER_IS_MAIN && context.writeLater && isTerminalClose(command)
+    // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
+    const batchable = !run.onApplied && !run.stopBeforeWrite
+    const writeBehind = batchable && !run.durable && isWriteBehindLayoutCommand(command)
+    // Applied closes must stay closed even when persistence fails; layout-only edits commit in memory and write behind.
+    const applied: Promise<LayoutApplyOutcome> = writeBehind
+      ? context.runtime.runDurableMutation(writingOnly(resolved, admitted), { writeBehind: true })
+      : context.writeLater && isTerminalClose(command)
         ? keptOnWriteFailure(
-            (mutate) => context.runtime.runDurableMutation(mutate),
+            (mutate) =>
+              context.runtime.runDurableMutation(
+                mutate,
+                batchable ? { batchable: true, keepOnWriteFailure: true } : undefined
+              ),
             writingOnly(resolved, admitted),
             context.writeLater
           )
-        : context.runtime.runDurableMutation(writingOnly(resolved, admitted))
+        : context.runtime.runDurableMutation(
+            writingOnly(resolved, admitted),
+            batchable ? { batchable: true } : undefined
+          )
     if (!run.onEffects) {
       return applied
     }
@@ -147,7 +177,8 @@ export class LayoutCommandPersistence {
       writingOnly(
         resolved.map(({ hostId }) => hostId),
         applyEditorFileRenamesInPartitions(resolved, topologyCommitContext(context))
-      )
+      ),
+      { batchable: true }
     )
   }
 
@@ -164,7 +195,38 @@ export class LayoutCommandPersistence {
       writingOnly(
         resolved.map(({ hostId }) => hostId),
         applyLayoutRenames(resolved, topologyCommitContext(context))
-      )
+      ),
+      { batchable: true }
+    )
+  }
+
+  /** Repo ids valid at profile load (registered, staged-migration, and paired-host repos). */
+  getLoadValidRepoIds(): ReadonlySet<string> {
+    const { state } = this[layoutCommandPersistenceContext].runtime
+    return loadValidRepoIds(state.repos, state)
+  }
+
+  /** Persist many chat-tab opens/closes across partitions in one durable write. */
+  applyChatTabBatch(
+    batches: readonly { hostId: string; steps: readonly BatchedChatTabStep[] }[]
+  ): Promise<ChatTabBatchOutcome> {
+    if (batches.length === 0) {
+      return Promise.resolve({ refused: [], written: false })
+    }
+    const context = this[layoutCommandPersistenceContext]
+    const resolved = batches.map(({ hostId, steps }) => ({
+      hostId: resolveHostId(hostId),
+      steps
+    }))
+    const hostIds = resolved.map(({ hostId }) => hostId)
+    return context.runtime.runDurableMutation(
+      raisingBindingGenerations(
+        context.runtime,
+        hostIds,
+        (hostId) => context.sessions.getWorkspaceSession(hostId),
+        applyChatTabBatch(resolved, topologyCommitContext(context))
+      ),
+      { batchable: true }
     )
   }
 
@@ -177,41 +239,45 @@ export class LayoutCommandPersistence {
     const commit = topologyCommitContext(this[layoutCommandPersistenceContext])
     const [from, to] = [resolveHostId(fromHostId), resolveHostId(toHostId)]
     const { runtime } = this[layoutCommandPersistenceContext]
-    return runtime.runDurableMutation(() => {
-      const moved = moveTabAcrossPartitions(
-        {
-          hostId: from,
-          session: commit.getSession(from),
-          views: partitionHeldLayoutOf(runtime, from)
-        },
-        { hostId: to, session: commit.getSession(to), views: partitionHeldLayoutOf(runtime, to) },
-        command,
-        run?.visibility
-      )
-      if (!moved.sessions) {
-        return { value: moved.value, persist: false }
-      }
-      const viewRestores = moved.views
-        ? [
-            keepPartitionHeldLayout(runtime, from, moved.views.from),
-            keepPartitionHeldLayout(runtime, to, moved.views.to)
-          ]
-        : []
-      const sessionRestores = (
-        [
-          [from, moved.sessions.from],
-          [to, moved.sessions.to]
-        ] as const
-      ).map(([hostId, session]) =>
-        writeRestorable(
-          () => commit.getSession(hostId),
-          (value) => commit.markDirty(assignWorkspaceSessionPartition(commit.state, hostId, value)),
-          keepFrozen(hostId, session, commit)
+    return runtime.runDurableMutation(
+      () => {
+        const moved = moveTabAcrossPartitions(
+          {
+            hostId: from,
+            session: commit.getSession(from),
+            views: partitionHeldLayoutOf(runtime, from)
+          },
+          { hostId: to, session: commit.getSession(to), views: partitionHeldLayoutOf(runtime, to) },
+          command,
+          run?.visibility
         )
-      )
-      const restores = [...viewRestores, ...sessionRestores]
-      return { value: moved.value, rollback: () => restores.forEach((restore) => restore()) }
-    })
+        if (!moved.sessions) {
+          return { value: moved.value, persist: false }
+        }
+        const viewRestores = moved.views
+          ? [
+              keepPartitionHeldLayout(runtime, from, moved.views.from),
+              keepPartitionHeldLayout(runtime, to, moved.views.to)
+            ]
+          : []
+        const sessionRestores = (
+          [
+            [from, moved.sessions.from],
+            [to, moved.sessions.to]
+          ] as const
+        ).map(([hostId, session]) =>
+          writeRestorable(
+            () => commit.getSession(hostId),
+            (value) =>
+              commit.markDirty(assignWorkspaceSessionPartition(commit.state, hostId, value)),
+            keepFrozen(hostId, session, commit)
+          )
+        )
+        const restores = [...viewRestores, ...sessionRestores]
+        return { value: moved.value, rollback: () => restores.forEach((restore) => restore()) }
+      },
+      { batchable: true }
+    )
   }
 
   /** Runtime-only repair: transfer pane owners before persisting one-pane-per-terminal layouts. */

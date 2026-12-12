@@ -1,10 +1,11 @@
 import { toast } from 'sonner'
-import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
-import { newAgentPromptOutcome } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
 import { buildAgentSessionForkPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-fork-context'
 import { readTerminalContextText } from '@/lib/agent-session/context/terminal-context-text'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import {
+  dispatchCreatedWorkspaceAgentLaunch,
+  resolveCreatedWorkspaceOtherOwner
+} from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -12,12 +13,12 @@ import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { TUI_AGENT_CONFIG } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { getForkAgentLaunchPlatform } from './terminal-agent-session-fork-launch-platform'
+import { copyForkContext, launchSessionForkInWindow } from './terminal-agent-session-fork-launch'
 import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { translate } from '@/i18n/i18n'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
@@ -68,31 +69,6 @@ function getUsableForkBase(
     return null
   }
   return branch
-}
-
-async function copyForkContext(prompt: string, focusSource: () => void): Promise<boolean> {
-  try {
-    await window.api.ui.writeTerminalClipboardText(prompt)
-    toast.message(
-      translate(
-        'auto.components.terminal.pane.terminal.agent.session.fork.c00421d320',
-        'Fork context copied. Launch an agent and paste it to start the fork.'
-      )
-    )
-    focusSource()
-    return true
-  } catch (error) {
-    toast.error(
-      error instanceof Error
-        ? error.message
-        : translate(
-            'auto.components.terminal.pane.terminal.agent.session.fork.2317900211',
-            'Failed to copy fork context.'
-          )
-    )
-    focusSource()
-    return false
-  }
 }
 
 export function prepareAgentSessionForkFromPane({
@@ -177,12 +153,12 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkName = buildForkWorkspaceName(sourceWorktree.displayName || sourceBranch)
-  const executionHostId = forkCreationHostId(store, fork.worktreeId)
+  const creationHostId = forkCreationHostId(store, fork.worktreeId)
   const confirmedSetup = await confirmWorkspaceSetupDecision(
     useAppStore.getState,
     sourceWorktree.repoId,
     'inherit',
-    executionHostId,
+    creationHostId,
     () => false,
     undefined,
     setupHooksCreateSource({ baseBranch: sourceBranch })
@@ -231,7 +207,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       undefined,
       undefined,
       // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-      { executionHostId, ...pickApprovedSetupHashes(confirmedSetup) }
+      { executionHostId: creationHostId, ...pickApprovedSetupHashes(confirmedSetup) }
     )
   } catch (error) {
     toast.error(
@@ -245,60 +221,51 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkWorktreeId = created.worktree.id
+  const otherOwner = resolveCreatedWorkspaceOtherOwner(created, creationHostId, {
+    repoId: sourceWorktree.repoId
+  })
+  if (otherOwner) {
+    if (!fork.agent) {
+      return copyAgentSessionForkContext(fork)
+    }
+    const launchPlatform = getForkAgentLaunchPlatform({
+      repo: sourceRepo,
+      worktreePath: created.worktree.path,
+      projectRuntime: sourceProjectRuntime
+    })
+    const dispatched = await dispatchCreatedWorkspaceAgentLaunch({
+      requestId: createNonSecureContextUuid(),
+      target: otherOwner,
+      recoverablePrompt: fork.prompt,
+      payload: {
+        kind: 'session-fork',
+        repoId: sourceWorktree.repoId,
+        agent: fork.agent,
+        prompt: fork.prompt,
+        ...(launchPlatform ? { launchPlatform } : {})
+      }
+    })
+    return dispatched.ok
+  }
 
   if (!fork.agent) {
     activateAndRevealWorktree(forkWorktreeId, { sidebarRevealBehavior: 'auto' })
     return copyAgentSessionForkContext(fork)
   }
-  const agentSessionLaunchPlan = planAgentSessionLaunch(useAppStore.getState(), {
-    requestId: createNonSecureContextUuid(),
-    agent: fork.agent,
-    workspace: { kind: 'git-worktree', worktreeId: forkWorktreeId },
-    prompt: fork.prompt,
-    promptDelivery: 'draft'
-  })
   const launchPlatform = getForkAgentLaunchPlatform({
     repo: sourceRepo,
     worktreePath: created.worktree.path,
     projectRuntime: sourceProjectRuntime
   })
-  const result = launchAgentInNewTabWithOutcome({
-    agent: fork.agent,
+  return await launchSessionForkInWindow({
+    requestId: createNonSecureContextUuid(),
     worktreeId: forkWorktreeId,
+    agent: fork.agent,
     prompt: fork.prompt,
-    promptDelivery: 'draft',
-    launchSource: 'terminal_context_menu',
-    agentSessionLaunchPlan,
-    // The launcher opens the fork surface; revealing must not seed a sibling shell.
-    beforeSurfaceOpen: () =>
-      activateAndRevealWorktree(forkWorktreeId, {
-        sidebarRevealBehavior: 'auto',
-        providesInitialSurface: true
-      }) !== false,
-    ...(launchPlatform ? { launchPlatform } : {})
-  })
-  const settled = await settleAgentTabLaunch(result)
-  const delivery =
-    (result && !('refused' in result) ? result.promptDeliveryResult : undefined) ??
-    (settled.kind === 'structured' ? settled.promptDeliveryResult : undefined)
-  if (
-    (settled.kind !== 'terminal' && settled.kind !== 'structured') ||
-    (delivery && !(await newAgentPromptOutcome({ delivery })).delivered)
-  ) {
-    activateAndRevealWorktree(forkWorktreeId, { sidebarRevealBehavior: 'auto' })
-    return copyAgentSessionForkContext(fork)
-  }
-  notifyForkOpened()
-  return true
-}
-
-function notifyForkOpened(): void {
-  toast.success(
-    translate(
-      'auto.components.terminal.pane.terminal.agent.session.fork.88e34d00eb',
-      'Top-level session fork opened in a new workspace'
-    )
-  )
+    launchPlatform,
+    activate: true,
+    focusSource: fork.focusSource
+  }).completion
 }
 
 export async function forkAgentSessionFromPane(args: ForkAgentSessionFromPaneArgs): Promise<void> {

@@ -2296,7 +2296,13 @@
     "toggleFullScreen": "Activar/desactivar pantalla completa",
     "undo": "Deshacer",
     "unhide": "Mostrar todo",
-    "zoom": "Zoom"
+    "zoom": "Zoom",
+    "bringAllToFront": "Traer todo al frente",
+    "mainWindow": "Ventana principal",
+    "moveWorkspaceToNewWindow": "Mover espacio de trabajo a una ventana nueva",
+    "moveTabToNewWindow": "Mover pestaña a una ventana nueva",
+    "moveBackToMainWindow": "Devolver a la ventana principal",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "Abrir Orca",
@@ -4779,7 +4785,8 @@
         "b7c1f0a934": "No se pudo contactar con un host remoto, así que Orca no puede saber si el trabajo sigue en ejecución allí. ¿Cerrar la ventana de todos modos?",
         "quitSnapshotSaveFailed": "Salida cancelada: no se pudo guardar la instantánea de la sesión ({{value0}}).",
         "reloadSnapshotSaveFailed": "Recarga cancelada: no se pudo guardar la instantánea de la sesión ({{value0}}).",
-        "93c2e9d845": "Hay trabajo en ejecución en chats o terminales. ¿Cerrar la ventana de todos modos?"
+        "93c2e9d845": "Hay trabajo en ejecución en chats o terminales. ¿Cerrar la ventana de todos modos?",
+        "heldInputRefusedDuringMove": "Parte de la entrada de la terminal no se pudo entregar al mover entre ventanas."
       },
       "TerminalSearch": {
         "db234b7519": "Cerrar",
@@ -8200,7 +8207,8 @@
           "keepDefaultBranch": "Excepto la rama predeterminada",
           "keepDefaultBranchAria": "Mantener visible la rama predeterminada al ocultar los espacios de trabajo en reposo",
           "otherClients": "Ocultar espacios de trabajo de otros clientes",
-          "otherClientsAria": "Ocultar espacios de trabajo creados desde otros clientes Orca en servidores remotos compartidos"
+          "otherClientsAria": "Ocultar espacios de trabajo creados desde otros clientes Orca en servidores remotos compartidos",
+          "poppedOut": "Ocultar espacios de trabajo en ventanas aparte"
         },
         "SidebarWorkspaceOptionsMenu": {
           "95c9754653": "Diseño de actividad del Agent",
@@ -27765,6 +27773,48 @@
       "workspaceUnread": "No leídos en este espacio de trabajo",
       "unreadTab": "Pestaña no leída"
     },
+    "windowMarker": {
+      "inAnotherWindow": "En otra ventana",
+      "inOtherWindows": "En otras ventanas",
+      "aggregateNeedsYou": "{{count}} te necesita",
+      "aggregateFailed": "{{count}} fallido",
+      "aggregateWorking": "{{count}} trabajando",
+      "aggregateDone": "{{count}} completado"
+    },
+    "windowMenu": {
+      "openInNewWindow": "Abrir en una ventana nueva",
+      "openCountInNewWindow_one": "Abrir {{count}} espacio de trabajo en una ventana nueva",
+      "openCountInNewWindow_many": "Abrir {{count}} espacios de trabajo en una ventana nueva",
+      "openCountInNewWindow_other": "Abrir {{count}} espacios de trabajo en una ventana nueva",
+      "openProjectInNewWindow": "Abrir proyecto en una ventana nueva",
+      "moveToWindow": "Mover a ventana",
+      "showWindow": "Mostrar ventana",
+      "mainWindow": "Ventana principal",
+      "moveBackToMainWindow": "Devolver a la ventana principal",
+      "moveCountBackToMainWindow": "Devolver {{count}} a la ventana principal",
+      "showHostWindow": "{{host}} (Mostrar ventana)",
+      "moveHostBackToMain": "{{host}} (Devolver a principal)",
+      "floatingTerminal": "Terminal flotante",
+      "destinationsFailed": "No se pudieron cargar las acciones de ventana.",
+      "busy": "El espacio de trabajo ya se está moviendo entre ventanas.",
+      "archived": "Los espacios de trabajo archivados no se pueden abrir en una ventana nueva.",
+      "notFound": "El espacio de trabajo ya no está disponible.",
+      "failed": "No se pudo mover el espacio de trabajo a la ventana.",
+      "projectOpenFailed": "No se pudo abrir el proyecto en una ventana nueva.",
+      "moveBackFailed": "No se pudo devolver el proyecto a la ventana principal.",
+      "thisComputer": "Este equipo"
+    },
+    "projectWindow": {
+      "searchProject": "Buscar en {{project}}",
+      "settingsOpensInMain": "Ajustes (se abre en la ventana principal)",
+      "emptyWorkspaces": "No hay espacios de trabajo en {{project}}",
+      "markerWindow": "Ventana {{number}}",
+      "markerOtherWindow": "Otra ventana"
+    },
+    "botWindow": {
+      "offlineNotice": "El host está sin conexión. Las acciones no estarán disponibles hasta que se vuelva a conectar.",
+      "offlineBot": "Bot sin conexión"
+    },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
     }
@@ -31805,6 +31855,7 @@
       "hidePaused": "Ocultar bots en pausa",
       "hideSleepingWorkers": "Ocultar trabajadores inactivos",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
+      "hidePoppedOut": "Ocultar bots en ventanas aparte",
       "hideShared": "Ocultar agentes compartidos",
       "hideSleepingBots": "Ocultar bots inactivos",
       "hideSleepingBotsAria": "Ocultar los bots que no tienen nada en ejecución, nada esperándote ni nada sin leer",
@@ -33470,7 +33521,8 @@
       "deliveryUnconfirmed": "Entrega sin confirmar",
       "starting": "Iniciando…",
       "notStarted": "Sin iniciar",
-      "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos."
+      "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
+      "claimWindowFailed": "No se pudo añadir este grupo a esta ventana."
     },
     "import": {
       "nudgeOne": "Hemos encontrado un bot en {{app}}.",
@@ -34715,6 +34767,39 @@
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
       "unshared": "Este agente ya no está compartido."
+    },
+    "windowMenu": {
+      "busy": "El bot ya se está moviendo entre ventanas.",
+      "notFound": "El bot ya no está disponible.",
+      "failed": "No se pudo abrir el bot en una ventana nueva.",
+      "moveBackFailed": "No se pudo devolver el bot a la ventana principal.",
+      "moveBackToMainWindow": "Devolver a la ventana principal",
+      "openCountInNewWindow_one": "Abrir {{count}} bot en una ventana nueva",
+      "openCountInNewWindow_many": "Abrir {{count}} bots en una ventana nueva",
+      "openCountInNewWindow_other": "Abrir {{count}} bots en una ventana nueva"
+    },
+    "batchMenu": {
+      "pauseDisabled": "Pausar bots",
+      "pauseCount_one": "Pausar {{count}} bot",
+      "pauseCount_many": "Pausar {{count}} bots",
+      "pauseCount_other": "Pausar {{count}} bots",
+      "resumeCount_one": "Reanudar {{count}} bot",
+      "resumeCount_many": "Reanudar {{count}} bots",
+      "resumeCount_other": "Reanudar {{count}} bots",
+      "markCountRead": "Marcar {{count}} como leído",
+      "markCountUnread": "Marcar {{count}} como no leído",
+      "deleteDisabled": "Eliminar bots…",
+      "deleteCount_one": "Eliminar {{count}} bot…",
+      "deleteCount_many": "Eliminar {{count}} bots…",
+      "deleteCount_other": "Eliminar {{count}} bots…",
+      "deleteTitle_one": "¿Eliminar {{count}} bot?",
+      "deleteTitle_many": "¿Eliminar {{count}} bots?",
+      "deleteTitle_other": "¿Eliminar {{count}} bots?",
+      "deleteDescription": "Sus carpetas permanecen en el disco, con su alma y su memoria: {{names}}.",
+      "deleteConfirm_one": "Eliminar {{count}} bot",
+      "deleteConfirm_many": "Eliminar {{count}} bots",
+      "deleteConfirm_other": "Eliminar {{count}} bots",
+      "andMore": "{{names}} y {{count}} más"
     }
   },
   "plugins": {
@@ -35373,5 +35458,65 @@
       "updateFromHostComputer": "Actualiza este host WSL desde Orca en el equipo donde se ejecuta.",
       "machineCantReach": "{{machine}} no puede conectarse a este host WSL en este momento. Si está detenido, inícialo en Orca en {{machine}} e inténtalo de nuevo."
     }
+  },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "Devolver",
+      "moveBackToMain": "Devolver a la ventana principal",
+      "moveBackToProject": "Devolver a la ventana del proyecto",
+      "moveBackToBot": "Devolver a la ventana del bot"
+    },
+    "tabHeader": {
+      "moveBackTo": "Devolver a {{window}}",
+      "showWindow": "Mostrar {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "Todas las pestañas están en otras ventanas"
+    },
+    "ownership": {
+      "showAction": "Mostrar",
+      "moveFailedTitle": "No se pudo mover el espacio de trabajo a la ventana",
+      "reparentedTitle": "{{name}} se movió a {{window}} junto con su elemento principal",
+      "moveFailedNoActiveWorkspace": "Selecciona un espacio de trabajo antes de moverlo a una ventana nueva",
+      "moveFailedArchived": "Los espacios de trabajo archivados no se pueden abrir en una ventana nueva"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} creado en {{window}}",
+      "projectDescription": "{{project}} está en su propia ventana.",
+      "show": "Mostrar",
+      "openWindow": "Abrir {{window}}",
+      "agentLaunchFailedTitle": "No se pudo iniciar el agente en {{window}}",
+      "agentLaunchFailedWithReason": "Se creó {{name}}, pero el agente no se inició: {{reason}}",
+      "agentLaunchFailedDescription": "Se creó {{name}}, pero el agente no se inició. Ábrelo para iniciar el agente manualmente.",
+      "agentLaunchTimedOutTitle": "Se agotó el tiempo de espera para {{window}}",
+      "agentLaunchTimedOutDescription": "Se creó {{name}}, pero {{window}} no confirmó que el agente se iniciara. Abre {{window}} para comprobarlo antes de volver a iniciarlo.",
+      "promptCopied": "Prompt copiado al portapapeles",
+      "copyPrompt": "Copiar prompt",
+      "launchUnavailable": "El inicio de agentes entre ventanas no está disponible.",
+      "launchFailedFallback": "No se pudo iniciar el agente en la ventana propietaria."
+    },
+    "launchAgent": {
+      "workspaceMissing": "No se encontró el espacio de trabajo en la ventana propietaria."
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "No se pudo mover la terminal flotante a esta ventana."
+  },
+  "tabWindow": {
+    "moveToNewWindow": "Mover a una ventana nueva",
+    "moveToWindow": "Mover a ventana",
+    "moveGroupToNewWindow": "Mover grupo a una ventana nueva",
+    "moveGroupToWindow": "Mover grupo a ventana",
+    "busy": "Este espacio de trabajo ya se está moviendo entre ventanas.",
+    "notFound": "Esta pestaña ya no está abierta.",
+    "failed": "No se pudo mover a esa ventana.",
+    "showWindow": "Mostrar ventana",
+    "moveBack": "Devolver",
+    "moveBackFailed": "No se pudieron devolver las pestañas.",
+    "chip_one": "{{count}} pestaña en {{window}}",
+    "chip_many": "{{count}} pestañas en {{window}}",
+    "chip_other": "{{count}} pestañas en {{window}}"
   }
 }

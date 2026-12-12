@@ -239,6 +239,7 @@ export class RuntimeClientSettingsController {
             !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
           reconcileHermesHooks: hermesLaunchNeedsPlugin(before, applied)
         },
+        writtenHostIds: [],
         rollback: () => {
           const rollback = agentLaunchSettingsRollbackUpdates(
             before,

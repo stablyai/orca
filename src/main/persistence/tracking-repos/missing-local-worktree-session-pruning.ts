@@ -36,23 +36,40 @@ import {
   repoStillMatches,
   routingStillMatches
 } from './missing-local-worktree-metadata-pruning'
+import {
+  getIndexedWorktreeIdentityAliases,
+  getIndexedWorktreeMetaIdsByRepoId
+} from '../loading-store/worktree-metadata/worktree-meta-structure-index'
 
-/** Worktree IDs of this repo that only the local saved session still names. */
-export function selectLocalWorktreeSessionOwnersForRepo(
-  session: WorkspaceSessionState,
-  repoId: string,
-  platform = process.platform
-): string[] {
-  const owners = new Set<string>()
+const localSessionOwnersByRepoCache = new WeakMap<
+  WorkspaceSessionState,
+  Map<string, readonly string[]>
+>()
+const draftedWorktreeIdsCache = new WeakMap<WorkspaceSessionState, readonly string[]>()
+
+function getLocalSessionOwnersByRepo(
+  session: WorkspaceSessionState
+): Map<string, readonly string[]> {
+  const cached = localSessionOwnersByRepoCache.get(session)
+  if (cached) {
+    return cached
+  }
+  const byRepo = new Map<string, Set<string>>()
   const add = (ownerKey: string | null | undefined): void => {
     const worktreeId = getPersistedWorktreeOwnerId(ownerKey)
-    if (
-      worktreeId &&
-      getRepoIdFromWorktreeId(worktreeId) === repoId &&
-      isValidCandidateId(repoId, worktreeId, platform)
-    ) {
-      owners.add(worktreeId)
+    if (!worktreeId) {
+      return
     }
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    if (!repoId) {
+      return
+    }
+    let set = byRepo.get(repoId)
+    if (!set) {
+      set = new Set<string>()
+      byRepo.set(repoId, set)
+    }
+    set.add(worktreeId)
   }
   // Only references removal deletes; a row filed under a live workspace must not re-arm cleanup.
   for (const field of OWNER_KEYED_FIELDS) {
@@ -73,7 +90,43 @@ export function selectLocalWorktreeSessionOwnersForRepo(
     }
   }
   session.activeWorktreeIdsOnShutdown?.forEach(add)
-  return [...owners]
+  const frozen = new Map<string, readonly string[]>()
+  for (const [repoId, ids] of byRepo) {
+    frozen.set(repoId, [...ids])
+  }
+  localSessionOwnersByRepoCache.set(session, frozen)
+  return frozen
+}
+
+function getDraftedWorktreeIds(session: WorkspaceSessionState): readonly string[] {
+  const cached = draftedWorktreeIdsCache.get(session)
+  if (cached) {
+    return cached
+  }
+  const ids: string[] = []
+  for (const [ownerKey, files] of Object.entries(session.openFilesByWorktree ?? {})) {
+    if (files.some((file) => file.dirtyDraftContent !== undefined)) {
+      const worktreeId = getPersistedWorktreeOwnerId(ownerKey)
+      if (worktreeId) {
+        ids.push(worktreeId)
+      }
+    }
+  }
+  draftedWorktreeIdsCache.set(session, ids)
+  return ids
+}
+
+/** Worktree IDs of this repo that only the local saved session still names. */
+export function selectLocalWorktreeSessionOwnersForRepo(
+  session: WorkspaceSessionState,
+  repoId: string,
+  platform = process.platform
+): string[] {
+  const candidates = getLocalSessionOwnersByRepo(session).get(repoId)
+  if (!candidates || candidates.length === 0) {
+    return []
+  }
+  return candidates.filter((worktreeId) => isValidCandidateId(repoId, worktreeId, platform))
 }
 
 /** Which candidate comparison keys hold an unsaved draft in any partition; only candidates' files are read. */
@@ -83,21 +136,20 @@ function draftedCandidateKeys(
   platform: NodeJS.Platform
 ): Set<string> {
   const drafted = new Set<string>()
-  for (const session of [
-    state.workspaceSession,
-    ...Object.values(state.workspaceSessionsByHostId ?? {})
-  ]) {
-    for (const [ownerKey, files] of Object.entries(session?.openFilesByWorktree ?? {})) {
-      const worktreeId = getPersistedWorktreeOwnerId(ownerKey)
-      const key = worktreeId ? worktreeRetentionIdComparisonKey(worktreeId, platform) : null
-      if (
-        key &&
-        candidateKeys.has(key) &&
-        files.some((file) => file.dirtyDraftContent !== undefined)
-      ) {
+  const scanSession = (session: WorkspaceSessionState | undefined): void => {
+    if (!session) {
+      return
+    }
+    for (const worktreeId of getDraftedWorktreeIds(session)) {
+      const key = worktreeRetentionIdComparisonKey(worktreeId, platform)
+      if (key && candidateKeys.has(key)) {
         drafted.add(key)
       }
     }
+  }
+  scanSession(state.workspaceSession)
+  for (const session of Object.values(state.workspaceSessionsByHostId ?? {})) {
+    scanSession(session)
   }
   return drafted
 }
@@ -123,13 +175,30 @@ function protectedMetadataComparisonKeys(
   platform: NodeJS.Platform
 ): Set<string> {
   const ids = new Set<string>()
-  for (const key of [
-    ...Object.keys(state.worktreeMeta),
-    ...Object.keys(state.worktreeIdentityAliases ?? {})
-  ]) {
-    const worktreeId = isWorktreeHostIdentity(key) ? getWorktreeIdFromHostIdentity(key) : key
-    if (getRepoIdFromWorktreeId(worktreeId) === repoId) {
+  const indexedMetaIds = getIndexedWorktreeMetaIdsByRepoId(state.worktreeMeta, repoId)
+  if (indexedMetaIds !== null) {
+    for (const worktreeId of indexedMetaIds) {
       ids.add(worktreeId)
+    }
+  } else {
+    for (const key of Object.keys(state.worktreeMeta)) {
+      const worktreeId = isWorktreeHostIdentity(key) ? getWorktreeIdFromHostIdentity(key) : key
+      if (getRepoIdFromWorktreeId(worktreeId) === repoId) {
+        ids.add(worktreeId)
+      }
+    }
+  }
+  const aliasIndex = getIndexedWorktreeIdentityAliases(state.worktreeIdentityAliases)
+  if (aliasIndex !== null) {
+    for (const worktreeId of aliasIndex.worktreeIdsByRepoId.get(repoId) ?? []) {
+      ids.add(worktreeId)
+    }
+  } else {
+    for (const key of Object.keys(state.worktreeIdentityAliases ?? {})) {
+      const worktreeId = isWorktreeHostIdentity(key) ? getWorktreeIdFromHostIdentity(key) : key
+      if (getRepoIdFromWorktreeId(worktreeId) === repoId) {
+        ids.add(worktreeId)
+      }
     }
   }
   const aliasesByWorktreeId = indexMetadataAliasesForWorktreeIds(state, ids)

@@ -9,19 +9,28 @@ import {
 } from './native-chat-appearance-style'
 
 type Appearance = ReturnType<typeof selectNativeChatAppearanceSettings>
-const appearanceBySettings = new WeakMap<GlobalSettings, Appearance>()
+const appearanceBySettings = new WeakMap<GlobalSettings, Map<number | null, Appearance>>()
 
 // Share the projection across chat panes and the always-mounted visual theme publisher.
-function readStoreAppearance(settings: GlobalSettings | null): Appearance {
+function readStoreAppearance(
+  settings: GlobalSettings | null,
+  windowNativeChatFontSize?: number | null
+): Appearance {
+  const fontSize = windowNativeChatFontSize ?? null
   if (!settings) {
-    return selectNativeChatAppearanceSettings(null)
+    return selectNativeChatAppearanceSettings(null, fontSize)
   }
-  const cached = appearanceBySettings.get(settings)
+  let byFontSize = appearanceBySettings.get(settings)
+  if (!byFontSize) {
+    byFontSize = new Map()
+    appearanceBySettings.set(settings, byFontSize)
+  }
+  const cached = byFontSize.get(fontSize)
   if (cached) {
     return cached
   }
-  const appearance = selectNativeChatAppearanceSettings(settings)
-  appearanceBySettings.set(settings, appearance)
+  const appearance = selectNativeChatAppearanceSettings(settings, fontSize)
+  byFontSize.set(fontSize, appearance)
   return appearance
 }
 
@@ -30,7 +39,9 @@ export function useNativeChatStoreAppearanceStyle(
   enabled = true
 ) {
   const live = useAppStore(
-    useShallow((state) => (enabled ? readStoreAppearance(state.settings) : null))
+    useShallow((state) =>
+      enabled ? readStoreAppearance(state.settings, state.nativeChatFontSize) : null
+    )
   )
   // Keep the last visible snapshot while hidden so hide/resume does not flip typography to defaults.
   const [retained, setRetained] = useState(live)

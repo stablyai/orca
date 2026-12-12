@@ -9,19 +9,7 @@ import { registerWorktreeActivation } from '@/lib/workspace/activation/worktree-
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import { notifyBlockedFolderWorkspacePath } from '../paths/folder-workspace-path-status'
-import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
-import {
-  findFolderWorkspaceOwner,
-  getRuntimeEnvironmentIdForFolderWorkspace
-} from '../ownership/folder-workspace-runtime-owner'
-import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { ensureFolderWorkspaceInitialTerminal } from '@/lib/workspace/activation/initial-surface/folder-workspace-initial-terminal'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
 import { applyWorktreeNavViewEntry } from '@/lib/workspace/activation/worktree-nav-view-history-replay'
@@ -38,122 +26,21 @@ import {
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { openFloatingWorkspace } from './worktree-activation-floating'
 import { findPendingWorktreeCreationId } from '../creation/pending-worktree-creation'
-import {
-  buildActivationStateTransition,
-  markVisited,
-  readPreviousActive,
-  recordShownTabFocus
-} from './worktree-activation-visit'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { buildActivationStateTransition, recordShownTabFocus } from './worktree-activation-visit'
+import { activateAndRevealFolderWorkspaceWithOutcome } from './folder-workspace-activation'
 
 import {
   workspaceActivationResult,
   type WorkspaceActivationOutcome,
-  type FolderWorkspaceActivationOptions,
   type WorkspaceRevealOptions
 } from '@/lib/workspace/activation/worktree-activation-outcome'
+
+export { activateAndRevealFolderWorkspaceWithOutcome }
 
 const canInspectAgentActivationInventory = (): boolean =>
   typeof window !== 'undefined' &&
   typeof window.api?.runtime?.call === 'function' &&
   typeof window.api?.pty?.listSessions === 'function'
-
-export function activateAndRevealFolderWorkspaceWithOutcome(
-  folderWorkspaceId: string,
-  opts?: FolderWorkspaceActivationOptions
-): WorkspaceActivationOutcome {
-  const state = useAppStore.getState()
-  const folderWorkspaceOwner = findFolderWorkspaceOwner(
-    state,
-    folderWorkspaceId,
-    opts?.executionHostId
-  )
-  const folderWorkspace = selectFolderWorkspaces(state).find(
-    (workspace) => workspace === folderWorkspaceOwner
-  )
-  if (!folderWorkspace) {
-    return { refused: { reason: 'workspace-missing', failureNotified: false } }
-  }
-  const runtimeEnvironmentId =
-    opts && 'runtimeEnvironmentId' in opts
-      ? (opts.runtimeEnvironmentId ?? null)
-      : getRuntimeEnvironmentIdForFolderWorkspace(state, folderWorkspaceId, opts?.executionHostId)
-  const pathStatus = state.getFreshFolderWorkspacePathStatus(
-    {
-      scope: 'folder-workspace',
-      folderWorkspaceId
-    },
-    { runtimeEnvironmentId }
-  )
-  if (blocksFolderWorkspaceActivation(pathStatus)) {
-    notifyBlockedFolderWorkspacePath(pathStatus, folderWorkspace.folderPath)
-    return { refused: { reason: 'path-blocked', failureNotified: true } }
-  }
-  signalWorkspaceActivation()
-
-  if (state.activeView !== 'terminal') {
-    state.setActiveView('terminal')
-  }
-
-  const previousActive = readPreviousActive(state)
-  state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId)
-
-  const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
-  const providesInitialSurface = activationProvidesInitialSurface(opts)
-  const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
-  markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
-  if (!state.isNavigatingHistory) {
-    state.recordWorktreeVisit(workspaceKey)
-  }
-  // Why: same ordering as the worktree path — gate first, then resume only when not deferring.
-  const shouldGateAgentActivation =
-    !opts?.startup &&
-    !opts?.setup &&
-    !opts?.backendStartupTerminalSpawned &&
-    (workspaceHasSleepingAgentSessions(state, workspaceKey) ||
-      (canInspectAgentActivationInventory() &&
-        shouldAutoCreateInitialTerminal(
-          state.reconcileWorktreeTabModel(workspaceKey).renderableTabCount
-        )))
-  if (!shouldGateAgentActivation) {
-    resumeSleepingAgentSessionsForWorktree(workspaceKey)
-  } else {
-    gateAndReseedEmptyWorkspace(workspaceKey, {
-      callerProvidesSurface: opts?.providesInitialSurface === true,
-      seedUserDefaultSurface,
-      ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
-    })
-  }
-  const primaryTabId = shouldGateAgentActivation
-    ? null
-    : ensureFolderWorkspaceInitialTerminal(folderWorkspace, opts?.startup, providesInitialSurface, {
-        seedUserDefaultSurface,
-        setup: opts?.setup,
-        backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
-      })
-
-  if (opts?.showWorkspaceList) {
-    state.setSidebarBody('workspaces')
-  }
-  if (opts?.revealInSidebar !== false) {
-    state.revealWorktreeInSidebar(workspaceKey, {
-      executionHostId:
-        opts?.executionHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups),
-      ...(opts?.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {})
-    })
-  }
-
-  if (opts?.providesInitialSurface !== true && !opts?.backendStartupTerminalSpawned) {
-    ensureWebRuntimeWorktreeTerminalAfterWake(workspaceKey, {
-      runtimeEnvironmentId,
-      startup: opts?.startup,
-      agent: opts?.agent
-    })
-  }
-  recordShownTabFocus(useAppStore.getState(), workspaceKey)
-
-  return { opened: { primaryTabId } }
-}
 
 export function activateAndRevealWorktreeWithOutcome(
   worktreeId: string,
@@ -167,10 +54,10 @@ export function activateAndRevealWorktreeWithOutcome(
   if (!wt || isWorktreeRetiredByRemoval(wt)) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
-  signalWorkspaceActivation()
   const pendingCreationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, wt.id)
   // Why: a checkout published mid-create shows its creation progress until that creation hands off.
   if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId) {
+    signalWorkspaceActivation()
     state.setActivePendingWorktreeCreation(pendingCreationId)
     state.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
     state.setActiveView('terminal')
@@ -189,21 +76,23 @@ export function activateAndRevealWorktreeWithOutcome(
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
     state.activeView === 'terminal'
 
-  if (state.activeView !== 'terminal') {
-    state.setActiveView('terminal')
-  }
-  noteUserWorkspaceOpen(worktreeId, opts?.navigationIntent)
-
-  state.setActiveWorktree(
-    worktreeId,
-    opts?.executionHostId,
-    buildActivationStateTransition(state, worktreeId, {
+  const activated = state.setActiveWorktree(worktreeId, opts?.executionHostId, {
+    ...buildActivationStateTransition(state, worktreeId, {
       repoId: wt.repoId,
       // Why: Cmd+J focus recency (docs/cmd-j-empty-query-ordering.md); a plain reselect must not restamp it.
       stampsVisit: !isPlainAlreadyActiveTerminal,
       nextHostId: opts?.executionHostId ?? null
-    })
-  )
+    }),
+    ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {})
+  })
+  if (activated === false) {
+    return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
+  }
+  signalWorkspaceActivation()
+  if (state.activeView !== 'terminal') {
+    state.setActiveView('terminal')
+  }
+  noteUserWorkspaceOpen(worktreeId, opts?.navigationIntent)
   const postActivationState = useAppStore.getState()
   const ownerRuntimeEnvironmentId =
     opts && 'runtimeEnvironmentId' in opts

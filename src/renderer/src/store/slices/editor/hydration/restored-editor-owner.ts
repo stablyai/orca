@@ -2,7 +2,6 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { RestoredEditorOwnerResult } from '../types/restored-editor-owner'
 import { buildRestoredEditorOwnerTransition } from './restored-editor-owner-transition'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { reparentRestoredEditorThroughLayoutOwner } from '../tabs/restored-editor-move-through-layout-owner'
 import { updateEditorBuffer } from '../buffers/editor-buffer-record'
 
@@ -41,16 +40,14 @@ export function createRestoredEditorOwner(
           set((state) => projectReparent(state).patch)
         }
       }
-      // Switch point: main moves the tabs and its frame rekeys the content.
-      const sent = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? reparentRestoredEditorThroughLayoutOwner(
-            set,
-            get,
-            args,
-            activatesTargetWorkspace,
-            moveHere
-          )
-        : null
+      // Main moves the tabs and its frame rekeys the content.
+      const sent = reparentRestoredEditorThroughLayoutOwner(
+        set,
+        get,
+        args,
+        activatesTargetWorkspace,
+        moveHere
+      )
       if (sent) {
         return sent
       }

@@ -131,7 +131,11 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
           continue
         }
         this.publicationPending = false
-        if (!this.stateListeners.size && (!this.mainWindow || this.mainWindow.isDestroyed())) {
+        if (
+          !this.stateListeners.size &&
+          !this.publishStateToWindows &&
+          (!this.mainWindow || this.mainWindow.isDestroyed())
+        ) {
           continue
         }
         const claudeGeneration = this.claudeFetchGeneration
@@ -172,7 +176,9 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
             // One failing listener must not interrupt delivery.
           }
         }
-        if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+        if (this.publishStateToWindows) {
+          this.publishStateToWindows(state.rateLimits)
+        } else if (this.mainWindow && !this.mainWindow.isDestroyed()) {
           this.mainWindow.webContents.send('rateLimits:update', state.rateLimits)
         }
       }

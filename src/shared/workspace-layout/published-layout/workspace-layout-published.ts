@@ -11,6 +11,12 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { TabContentType, TabGroupLayoutNode } from '../tab-groups/tab-types'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { pickStoredFields } from '../persistence/stored-record-fields'
+import {
+  EDITOR_DRAFT_FIELDS,
+  type BrowserTabLiveState,
+  type EditorDraft
+} from '../persistence/workspace-layout-beside'
+import type { PersistedBrowserPage } from '../../workspace-session/workspace-session-state-types'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import {
   tabsInOrder,
@@ -20,6 +26,7 @@ import {
   type LayoutTerminalCreation,
   type WorkspaceLayout
 } from '../workspace-layout-model'
+import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { tabExecutionHostId } from '../editor-tabs/workspace-layout-tab-host'
 import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 
@@ -27,6 +34,8 @@ export type PublishedPane = {
   leafId: string
   /** Absent while unbound. */
   ptyId?: string
+  /** Attachable remote handle when `ptyId` is live on the host; omitted for local subscribers. */
+  terminalHandle?: string
   /** Rises on each pty bind, retire and rollback of the pane in this process (a same-id respawn too). */
   ptyGeneration?: number
   title?: string
@@ -92,6 +101,8 @@ export type PublishedEditorFile = Pick<
   | 'language'
   | 'readOnly'
   | 'liveTail'
+  | 'isUntitled'
+  | 'deleteUntouchedOnClose'
   | 'runtimeEnvironmentId'
   | 'externalSshTargetId'
 >
@@ -108,7 +119,13 @@ export type PublishedWorkspaceLayout = {
   /** In canonical tab order. */
   tabs: PublishedTab[]
   editorFiles: PublishedEditorFile[]
+  /** Unsaved drafts (`editorFileKey` → `EditorDraft`) for writable open files; omitted when clean. */
+  editorDrafts?: Record<string, EditorDraft>
   browserTabs: PublishedBrowserTab[]
+  /** Desktop-window-only browser tab live state (url, title, activePageId) attached on full layout delivery. */
+  browserTabStates?: Record<string, BrowserTabLiveState>
+  /** Desktop-window-only persisted browser pages keyed by browserWorkspaceId, attached on full layout delivery. */
+  browserPagesByWorkspace?: Record<string, PersistedBrowserPage[]>
 }
 
 export function publishEditorView(editorView: LayoutEditorView): LayoutEditorView {
@@ -137,6 +154,8 @@ export function publishEditorFile(file: LayoutEditorFile): PublishedEditorFile {
     ...pickStoredFields(file, [
       'readOnly',
       'liveTail',
+      'isUntitled',
+      'deleteUntouchedOnClose',
       'runtimeEnvironmentId',
       'externalSshTargetId'
     ])
@@ -194,10 +213,35 @@ function publishTab(
   return published
 }
 
+export function publishEditorDrafts(
+  editorFiles: readonly LayoutEditorFile[] | undefined,
+  editorDrafts: Readonly<Record<string, EditorDraft>> | undefined
+): Record<string, EditorDraft> | undefined {
+  if (!editorFiles?.length || !editorDrafts) {
+    return undefined
+  }
+  let published: Record<string, EditorDraft> | undefined
+  for (const file of editorFiles) {
+    if (file.readOnly === true) {
+      continue
+    }
+    const key = editorFileKey(file)
+    const draft = editorDrafts[key]
+    if (!draft || draft.dirtyDraftContent === undefined) {
+      continue
+    }
+    published ??= {}
+    published[key] = pickStoredFields(draft, EDITOR_DRAFT_FIELDS)
+  }
+  return published
+}
+
 export function publishWorkspaceLayout(
   workspace: WorkspaceLayout,
-  partition: WorkspaceSessionPartitionId
+  partition: WorkspaceSessionPartitionId,
+  editorDrafts?: Readonly<Record<string, EditorDraft>>
 ): PublishedWorkspaceLayout {
+  const publishedDrafts = publishEditorDrafts(workspace.editorFiles, editorDrafts)
   const hostId = executionHostOfPartition(partition)
   return {
     worktreeId: workspace.worktreeId,
@@ -205,6 +249,7 @@ export function publishWorkspaceLayout(
     ...(workspace.groupLayout ? { groupLayout: workspace.groupLayout } : {}),
     tabs: tabsInOrder(workspace).map((tab) => publishTab(tab, workspace, hostId)),
     editorFiles: (workspace.editorFiles ?? []).map(publishEditorFile),
+    ...(publishedDrafts ? { editorDrafts: publishedDrafts } : {}),
     browserTabs: (workspace.browserTabs ?? []).map((tab) => ({
       id: tab.id,
       ...pickStoredFields(tab, [

@@ -71,3 +71,16 @@ it('a save can acknowledge titles and still owe a normalized terminal layout', a
     terminalLayoutsByTabId: { set: { t: layout }, remove: [] }
   })
 })
+
+it('forgetting an unrelated keyed field keeps an in-flight whole save valid', async () => {
+  const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+  acknowledged.diff('local', { activeTabIdByWorktree: { w: 'tab' } }).acknowledge()
+  const patch = { activeGroupIdByWorktree: { w: 'idle' } }
+  const written = Promise.resolve()
+  acknowledged.prepareWholeWrite(stubRouting, ['tabsByWorktree'], patch, new Set(['local']), {
+    local: patch
+  })(written)
+  acknowledged.forgetEntries('local', { activeTabIdByWorktree: ['w'] })
+  await written
+  expect(acknowledged.settledHosts(stubRouting, ['tabsByWorktree'])).toEqual(new Set(['local']))
+})

@@ -2,8 +2,7 @@
 // reports only what it shows of each (selection, focus, unsaved files) plus facts main lacks today.
 
 import type { AppState } from '@/store/types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS } from './mobile-session-dirty-workspaces'
+import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS, sameCatalogOwnership } from './catalog-owner-equality'
 import type {
   ReportedWorkspaceView,
   WindowWorkspaceView
@@ -11,10 +10,20 @@ import type {
 import { buildBrowserPageInventory } from './browser-page-inventory'
 import { buildMobileSessionWorktreeInputs } from './mobile-session-inputs'
 import { isMobilePublishableBrowserWorkspace } from './mobile-session-surfaces'
-import { mainListsWorkspaceTerminals } from './main-owned-terminal-list'
 import { getMobileSessionWorktreeIds, graphState } from './graph-state'
 import type { MobileSessionPublicationInputs } from './types'
-import { verifyMemoizedView } from '../workspace-layout/testing/renderer-memo-oracles'
+import {
+  addressedDirtyViewWorkspaces,
+  evaluateDirtyWindowViews,
+  evaluateWorkspaceView,
+  hasLaunchDraft,
+  sameSources,
+  type MemoizedView,
+  type ViewMemo,
+  type WindowViewReport
+} from './window-workspace-view-delta'
+
+export type { WindowViewReport } from './window-workspace-view-delta'
 
 /** The store fields a selection view reads. */
 export type SelectionState = {
@@ -43,15 +52,6 @@ export function workspaceSelectionView(
   worktreeId: string,
   ids: SelectionIds = SAME_IDS
 ): ReportedWorkspaceView {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {
-      activeGroupId: null,
-      activeTabByGroup: {},
-      recentTabsByGroup: {},
-      focusedLeafByTab: {},
-      expandedLeafByTab: {}
-    }
-  }
   const view: Required<
     Pick<
       ReportedWorkspaceView,
@@ -78,14 +78,6 @@ export function workspaceSelectionView(
   return { activeGroupId: state.activeGroupIdByWorktree[worktreeId] ?? null, ...view }
 }
 
-function hasLaunchDraft(state: AppState, worktreeId: string): boolean {
-  const drafts = state.nativeChatLaunchDraftByTabId ?? {}
-  return (state.tabsByWorktree[worktreeId] ?? []).some((tab) => {
-    const draft = drafts[tab.id]
-    return !!draft && !draft.resolved
-  })
-}
-
 /** The window's view of one main-owned workspace. */
 export function windowWorkspaceView(
   state: AppState,
@@ -93,15 +85,6 @@ export function windowWorkspaceView(
   publication: MobileSessionPublicationInputs,
   ambiguousTerminalTabIds: ReadonlySet<string>
 ): WindowWorkspaceView {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {
-      activeGroupId: null,
-      activeTabByGroup: {},
-      recentTabsByGroup: {},
-      focusedLeafByTab: {},
-      expandedLeafByTab: {}
-    }
-  }
   const view: WindowWorkspaceView = workspaceSelectionView(state, worktreeId)
   const editorFiles: NonNullable<WindowWorkspaceView['editorFiles']> = {}
   for (const file of publication.openFileIndexes.byWorktreeAndId.get(worktreeId)?.values() ?? []) {
@@ -140,48 +123,14 @@ export function windowWorkspaceView(
   }
 }
 
-type MemoizedView = {
-  /** Whether main lists the workspace's terminals, as of the memo's owner sources. */
-  listed: boolean
-  /** What the view reads; null for a view this memo does not keep (browsers, launch drafts). */
-  inputs: readonly unknown[] | null
-  shown: { view: WindowWorkspaceView; json: string } | null
-}
-
 /** Each workspace's last view by what it read, so a write to one workspace rebuilds only its view. */
-let viewMemo: { ownerSources: readonly unknown[]; byWorkspace: Map<string, MemoizedView> } = {
+let viewMemo: ViewMemo = {
   ownerSources: [],
+  sources: null,
+  state: null,
+  publication: null,
+  ambiguousTerminalTabIds: null,
   byWorkspace: new Map()
-}
-
-const sameSources = (a: readonly unknown[], b: readonly unknown[]): boolean =>
-  a.length === b.length && a.every((source, at) => source === b[at])
-
-/** Every record a plain view (no browsers, no launch draft) reads for this workspace. */
-function viewInputs(
-  state: AppState,
-  worktreeId: string,
-  publication: MobileSessionPublicationInputs
-): unknown[] | null {
-  if (
-    (publication.browserTabsByWorktree[worktreeId]?.length ?? 0) > 0 ||
-    hasLaunchDraft(state, worktreeId)
-  ) {
-    return null
-  }
-  const tabs = state.tabsByWorktree[worktreeId]
-  const inputs: unknown[] = [
-    state.groupsByWorktree[worktreeId],
-    tabs,
-    state.activeGroupIdByWorktree[worktreeId]
-  ]
-  for (const tab of tabs ?? []) {
-    inputs.push(state.terminalLayoutsByTabId[tab.id])
-  }
-  for (const file of publication.openFileIndexes.byWorktreeAndId.get(worktreeId)?.values() ?? []) {
-    inputs.push(file, publication.editorDraftVersionByFileId.get(file.id))
-  }
-  return inputs
 }
 
 /** Each main-owned workspace's view that changed since main last took one; null when no source changed. */
@@ -190,11 +139,9 @@ export function changedWindowWorkspaceViews(
   publication: MobileSessionPublicationInputs,
   ambiguousTerminalTabIds: ReadonlySet<string>
 ): WindowViewReport | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
-  // What decides whether main lists a workspace's terminals (mainListsWorkspaceTerminals).
-  const ownerSources = [...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS].map((field) => state[field])
+  // Catalog owner fields affect every workspace; active-selection owner fields only affect prev/next activeWorktreeId.
+  const catalogOwnerSources = OWNER_FIELDS.map((field) => state[field])
+  const activeOwnerSources = ACTIVE_OWNER_FIELDS.map((field) => state[field])
   const sources = [
     state.groupsByWorktree,
     state.tabsByWorktree,
@@ -207,7 +154,8 @@ export function changedWindowWorkspaceViews(
     state.browserPagesByWorkspace,
     state.browserCertificateFailuresByPageId,
     state.nativeChatLaunchDraftByTabId,
-    ...ownerSources
+    ...catalogOwnerSources,
+    ...activeOwnerSources
   ]
   const last = graphState.windowViewSources
   // Store slices are replaced, never edited: unchanged slices have no view to send.
@@ -218,53 +166,131 @@ export function changedWindowWorkspaceViews(
   ) {
     return null
   }
-  const ownersSame = sameSources(viewMemo.ownerSources, ownerSources)
+  const catalogOwnersSame =
+    viewMemo.state !== null &&
+    (sameSources(viewMemo.ownerSources, catalogOwnerSources) ||
+      sameCatalogOwnership(viewMemo.state, state))
+  const dirty =
+    last !== null &&
+    viewMemo.sources === last &&
+    viewMemo.state !== null &&
+    viewMemo.publication !== null &&
+    viewMemo.ambiguousTerminalTabIds !== null &&
+    catalogOwnersSame
+      ? addressedDirtyViewWorkspaces(
+          viewMemo.state,
+          viewMemo.publication,
+          viewMemo.ambiguousTerminalTabIds,
+          state,
+          publication,
+          ambiguousTerminalTabIds
+        )
+      : null
+  if (dirty !== null) {
+    let activeOwnerDirty: Set<string> | undefined
+    if (
+      viewMemo.state!.activeWorktreeId !== state.activeWorktreeId ||
+      viewMemo.state!.activeWorkspaceExecutionHostId !== state.activeWorkspaceExecutionHostId
+    ) {
+      activeOwnerDirty = new Set<string>()
+      if (viewMemo.state!.activeWorktreeId) {
+        activeOwnerDirty.add(viewMemo.state!.activeWorktreeId)
+        dirty.add(viewMemo.state!.activeWorktreeId)
+      }
+      if (state.activeWorktreeId) {
+        activeOwnerDirty.add(state.activeWorktreeId)
+        dirty.add(state.activeWorktreeId)
+      }
+    }
+    return evaluateDirtyWindowViews(
+      dirty,
+      viewMemo,
+      state,
+      publication,
+      ambiguousTerminalTabIds,
+      catalogOwnerSources,
+      sources,
+      windowWorkspaceView,
+      activeOwnerDirty
+    )
+  }
+  const activeOwnersSame =
+    viewMemo.state !== null &&
+    viewMemo.state.activeWorktreeId === state.activeWorktreeId &&
+    viewMemo.state.activeWorkspaceExecutionHostId === state.activeWorkspaceExecutionHostId
   const memo = new Map<string, MemoizedView>()
   const sent = new Map<string, string>()
   const views: Record<string, WindowWorkspaceView> = {}
   for (const worktreeId of getMobileSessionWorktreeIds(state, publication.browserTabsByWorktree)) {
-    const previous = viewMemo.byWorkspace.get(worktreeId)
-    const listed =
-      ownersSame && previous ? previous.listed : mainListsWorkspaceTerminals(state, worktreeId)
-    if (!listed) {
-      memo.set(worktreeId, { listed, inputs: null, shown: null })
+    const ownerSameForWorktree =
+      catalogOwnersSame &&
+      (activeOwnersSame ||
+        (worktreeId !== viewMemo.state?.activeWorktreeId && worktreeId !== state.activeWorktreeId))
+    const entry = evaluateWorkspaceView(
+      state,
+      worktreeId,
+      publication,
+      ambiguousTerminalTabIds,
+      ownerSameForWorktree,
+      viewMemo.byWorkspace.get(worktreeId),
+      windowWorkspaceView
+    )
+    memo.set(worktreeId, entry)
+    if (!entry.shown) {
       continue
     }
-    const inputs = viewInputs(state, worktreeId, publication)
-    const build = () => windowWorkspaceView(state, worktreeId, publication, ambiguousTerminalTabIds)
-    let shown: { view: WindowWorkspaceView; json: string }
-    if (inputs && previous?.shown && previous.inputs && sameSources(previous.inputs, inputs)) {
-      shown = previous.shown
-      if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-        verifyMemoizedView(worktreeId, shown.json, build)
-      }
-    } else {
-      const view = build()
-      shown = { view, json: JSON.stringify(view) }
-    }
-    memo.set(worktreeId, { listed, inputs, shown })
-    sent.set(worktreeId, shown.json)
-    if (graphState.publishedWindowViews.get(worktreeId) !== shown.json) {
-      views[worktreeId] = shown.view
+    sent.set(worktreeId, entry.shown.json)
+    if (graphState.publishedWindowViews.get(worktreeId) !== entry.shown.json) {
+      views[worktreeId] = entry.shown.view
     }
   }
-  viewMemo = { ownerSources, byWorkspace: memo }
-  return { views, sent, sources }
-}
-
-export type WindowViewReport = {
-  views: Record<string, WindowWorkspaceView>
-  sent: Map<string, string>
-  sources: readonly unknown[]
+  viewMemo = {
+    ownerSources: catalogOwnerSources,
+    sources: null,
+    state,
+    publication,
+    ambiguousTerminalTabIds,
+    byWorkspace: memo
+  }
+  return {
+    views,
+    sent,
+    ownerSources: catalogOwnerSources,
+    sources,
+    state,
+    publication,
+    ambiguousTerminalTabIds
+  }
 }
 
 /** Main took the report: later ones send only what changes from it. */
 export function commitWindowViewReport(report: WindowViewReport | null): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   if (report) {
-    graphState.publishedWindowViews = report.sent
+    if (report.sent) {
+      graphState.publishedWindowViews = report.sent
+    } else if (report.sentDelta) {
+      for (const [worktreeId, json] of report.sentDelta) {
+        if (json === null) {
+          graphState.publishedWindowViews.delete(worktreeId)
+        } else {
+          graphState.publishedWindowViews.set(worktreeId, json)
+        }
+      }
+    }
+    if (report.memoDelta) {
+      for (const [worktreeId, entry] of report.memoDelta) {
+        if (entry === null) {
+          viewMemo.byWorkspace.delete(worktreeId)
+        } else {
+          viewMemo.byWorkspace.set(worktreeId, entry)
+        }
+      }
+    }
+    viewMemo.ownerSources = report.ownerSources
+    viewMemo.sources = report.sources
+    viewMemo.state = report.state
+    viewMemo.publication = report.publication
+    viewMemo.ambiguousTerminalTabIds = report.ambiguousTerminalTabIds
     graphState.windowViewSources = report.sources
   }
 }

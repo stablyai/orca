@@ -23,9 +23,13 @@ import {
   isRendererLayoutCacheOracleEnabled
 } from './renderer-open-files-oracle-harness'
 
-const FRAME_SLICES: readonly (keyof LayoutFrameSlices)[] = [
+type ComparedFrameSlice = keyof LayoutFrameSlices | 'ptyIdsByTabId' | 'localOnlyScrollbackByTabId'
+
+const FRAME_SLICES: readonly ComparedFrameSlice[] = [
   'tabsByWorktree',
   'terminalLayoutsByTabId',
+  'ptyIdsByTabId',
+  'localOnlyScrollbackByTabId',
   'activeTabIdByWorktree',
   'unifiedTabsByWorktree',
   'groupsByWorktree',
@@ -127,15 +131,17 @@ function recordsOf(
   state: AppState,
   keys: readonly string[],
   ids: SharedChildIds
-): ReadonlyMap<keyof LayoutFrameSlices, unknown> {
+): ReadonlyMap<ComparedFrameSlice, unknown> {
   const keySet = new Set(keys)
   const byKey = <T>(map: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(map).filter(([key]) => keySet.has(key)))
   const only = <T>(map: Record<string, T>, allowed: ReadonlySet<string>): Record<string, T> =>
     Object.fromEntries(Object.entries(map).filter(([id]) => allowed.has(id)))
-  return new Map<keyof LayoutFrameSlices, unknown>([
+  return new Map<ComparedFrameSlice, unknown>([
     ['tabsByWorktree', byKey(state.tabsByWorktree)],
     ['terminalLayoutsByTabId', only(state.terminalLayoutsByTabId, ids.tabIds)],
+    ['ptyIdsByTabId', only(state.ptyIdsByTabId, ids.tabIds)],
+    ['localOnlyScrollbackByTabId', only(state.localOnlyScrollbackByTabId, ids.tabIds)],
     ['activeTabIdByWorktree', byKey(state.activeTabIdByWorktree)],
     ['unifiedTabsByWorktree', byKey(state.unifiedTabsByWorktree)],
     ['groupsByWorktree', byKey(state.groupsByWorktree)],

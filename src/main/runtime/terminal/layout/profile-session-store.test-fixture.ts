@@ -12,7 +12,7 @@ export type SessionStore = {
   setWorkspaceSession?: (session: WorkspaceSessionState, hostId?: string) => void
   getWorkspaceSessionHostIds?: () => readonly string[]
   applyLayoutCommand?: (command: LayoutCommand, hostIds?: readonly string[]) => Promise<unknown>
-} & Pick<RuntimeStore, 'onWorkspaceSessionWritten'>
+} & Pick<RuntimeStore, 'onWorkspaceSessionWritten' | 'retireTerminalSurfaceRows'>
 
 type WriteListener = Parameters<NonNullable<RuntimeStore['onWorkspaceSessionWritten']>>[0]
 
@@ -66,6 +66,7 @@ export function forgetInstalledPaneSession(
   }
   delete store.getWorkspaceSession
   delete store.setWorkspaceSession
+  delete store.retireTerminalSurfaceRows
   if (boundHostIdsByStore.delete(store)) {
     delete store.getWorkspaceSessionHostIds
   }
@@ -92,32 +93,42 @@ export function asProfileSessionStore(
       sessions.set(host, next)
       announceWrite(store, host)
     }
+    // The Store's exit retirement, over these sessions.
+    store.retireTerminalSurfaceRows = (retire, _written, host) => {
+      const resolved = resolveHostId(host)
+      const current = store.getWorkspaceSession!(resolved)!
+      const next = retire(current)
+      if (next === current) {
+        return false
+      }
+      store.setWorkspaceSession!(next, resolved)
+      return true
+    }
   }
   if (!store.getWorkspaceSessionHostIds) {
     const hostIds = new Set<string>()
     boundHostIdsByStore.set(store, hostIds)
     store.getWorkspaceSessionHostIds = () => [...hostIds]
   }
-  const { getWorkspaceSession, setWorkspaceSession } = store
   if (!store.applyLayoutCommand) {
     installedLayoutApplies.add(store)
     store.applyLayoutCommand = async (command, hostIds = []) => {
       const host = resolveHostId(hostIds[0])
       const change = applyCommandToSession(
         host,
-        getWorkspaceSession(host) ?? getDefaultWorkspaceSession(),
+        store.getWorkspaceSession?.(host) ?? getDefaultWorkspaceSession(),
         command
       )
       if (change.session) {
-        setWorkspaceSession(change.session, host)
+        store.setWorkspaceSession?.(change.session, host)
       }
       return change.value
     }
   }
   boundHostIdsByStore.get(store)?.add(hostId)
   return {
-    get: (host) => getWorkspaceSession(host) ?? getDefaultWorkspaceSession(),
-    set: (session, host) => setWorkspaceSession(session, host)
+    get: (host) => store.getWorkspaceSession?.(host) ?? getDefaultWorkspaceSession(),
+    set: (session, host) => store.setWorkspaceSession?.(session, host)
   }
 }
 

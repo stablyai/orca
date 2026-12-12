@@ -1,5 +1,4 @@
 import { KeyedChangeJournal } from '../../../../shared/collections/keyed-change-journal'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -55,6 +54,48 @@ function collectSnapshotPtyIds(snapshot: RuntimeMobileSessionTabsSnapshot): Set<
 
 const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
 
+type SnapshotVersionBumpFieldRole = 'version' | 'content'
+
+/** Exhaustive field table so adding any snapshot field fails typecheck until classified here. */
+const SNAPSHOT_VERSION_BUMP_FIELD_ROLES = {
+  snapshotVersion: 'version',
+  worktree: 'content',
+  worktreeInstanceId: 'content',
+  publicationEpoch: 'content',
+  activeGroupId: 'content',
+  activeTabId: 'content',
+  activeTabType: 'content',
+  tabGroups: 'content',
+  tabGroupLayout: 'content',
+  retiredTerminalSurfaces: 'content',
+  browserPageInventory: 'content',
+  tabs: 'content'
+} as const satisfies Record<keyof RuntimeMobileSessionTabsSnapshot, SnapshotVersionBumpFieldRole>
+
+function isSnapshotFieldKey(key: string): key is keyof RuntimeMobileSessionTabsSnapshot {
+  return Object.hasOwn(SNAPSHOT_VERSION_BUMP_FIELD_ROLES, key)
+}
+
+const SNAPSHOT_CONTENT_FIELDS: readonly (keyof RuntimeMobileSessionTabsSnapshot)[] = Object.entries(
+  SNAPSHOT_VERSION_BUMP_FIELD_ROLES
+).flatMap(([field, role]) => (role === 'content' && isSnapshotFieldKey(field) ? [field] : []))
+
+export function isVersionOnlySnapshotBump(
+  previous: RuntimeMobileSessionTabsSnapshot | undefined,
+  next: RuntimeMobileSessionTabsSnapshot
+): boolean {
+  if (previous === undefined) {
+    return false
+  }
+  for (let i = 0; i < SNAPSHOT_CONTENT_FIELDS.length; i++) {
+    const field = SNAPSHOT_CONTENT_FIELDS[i]!
+    if (previous[field] !== next[field]) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Indexes PTYs inside the map's own writes so PTY title/output fanout never scans the fleet. */
 export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   string,
@@ -76,7 +117,8 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private readonly keysByIdentity = new Map<string, Set<string>>()
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
-  private readonly changes = new KeyedChangeJournal()
+  private readonly changes = new KeyedChangeJournal(64)
+  private readonly contentChanges = new KeyedChangeJournal(64)
 
   get changeCursor(): number {
     return this.changes.cursor()
@@ -84,6 +126,15 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
 
   changedWorktreesSince(cursor: number): ReadonlySet<string> | null {
     return this.changes.since(cursor)
+  }
+
+  /** Cursor for structural/content writes only; version-only bumps do not advance or overflow it. */
+  get contentChangeCursor(): number {
+    return this.contentChanges.cursor()
+  }
+
+  changedContentWorktreesSince(cursor: number): ReadonlySet<string> | null {
+    return this.contentChanges.since(cursor)
   }
 
   worktreeIdsForPty(ptyId: string): ReadonlySet<string> {
@@ -158,20 +209,21 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
 
   override set(key: string, value: RuntimeMobileSessionTabsSnapshot): this {
     const previous = super.get(key)
+    const sameStructureRefs =
+      previous !== undefined &&
+      previous.tabs === value.tabs &&
+      previous.tabGroups === value.tabGroups &&
+      previous.activeTabId === value.activeTabId &&
+      previous.activeGroupId === value.activeGroupId &&
+      previous.activeTabType === value.activeTabType &&
+      previous.tabGroupLayout === value.tabGroupLayout &&
+      previous.publicationEpoch === value.publicationEpoch
+    const isVersionOnlyBump = isVersionOnlySnapshotBump(previous, value)
     if (this.payingWorktreeId !== key) {
       this.deliveryMarks.delete(key)
       if (!previous || value.snapshotVersion > previous.snapshotVersion) {
         this.owedVersions.delete(key)
       }
-      const sameStructureRefs =
-        previous !== undefined &&
-        previous.tabs === value.tabs &&
-        previous.tabGroups === value.tabGroups &&
-        previous.activeTabId === value.activeTabId &&
-        previous.activeGroupId === value.activeGroupId &&
-        previous.activeTabType === value.activeTabType &&
-        previous.tabGroupLayout === value.tabGroupLayout &&
-        previous.publicationEpoch === value.publicationEpoch
       if (
         !sameStructureRefs &&
         (!previous ||
@@ -197,9 +249,13 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
       }
       ids.add(key)
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      this.changes.publish(new Set([key]))
+
+    const changed = new Set([key])
+    this.changes.publish(changed)
+    if (!isVersionOnlyBump) {
+      this.contentChanges.publish(changed)
     }
+
     return super.set(key, value)
   }
 
@@ -210,9 +266,10 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.agentSessionRevisions.delete(key)
     const deleted = super.delete(key)
     if (deleted) {
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        this.changes.publish(new Set([key]))
-      }
+      const removed = new Set([key])
+      this.changes.publish(removed)
+      this.contentChanges.publish(removed)
+
       const identity = worktreeIdentityKey(key)
       const ids = this.keysByIdentity.get(identity)
       if (ids) {
@@ -226,8 +283,9 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   }
 
   override clear(): void {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && this.size > 0) {
+    if (this.size > 0) {
       this.changes.publish(null)
+      this.contentChanges.publish(null)
     }
     this.owedVersions.clear()
     this.deliveryMarks.clear()

@@ -1,5 +1,9 @@
 import { memo, useCallback, useEffect, useMemo } from 'react'
-import { registerBrowserOverlaySlotViewport } from '../host-guest/viewport/browser-page-viewport'
+import {
+  listBrowserPageViewportIdsInSlot,
+  registerBrowserOverlaySlotViewport
+} from '../host-guest/viewport/browser-page-viewport'
+import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../../store/index'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
@@ -63,6 +67,15 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
   // Why: persistent page viewports (webview guests) live under this root so they survive BrowserPane chrome unmounts without reparenting.
   const setSlotViewportRef = useCallback(
     (node: HTMLDivElement | null): void => {
+      if (!node) {
+        const strandedPageIds = listBrowserPageViewportIdsInSlot(browserTab.id)
+        registerBrowserOverlaySlotViewport(browserTab.id, null)
+        // Slot unmount detaches and destroys its webviews; clear renderer registries and old main guest binding.
+        for (const pageId of strandedPageIds) {
+          void replacePersistentWebview(pageId)
+        }
+        return
+      }
       registerBrowserOverlaySlotViewport(browserTab.id, node)
     },
     [browserTab.id]

@@ -80,17 +80,15 @@ export class ProfilePreferences {
       originWebContentsId?: number
     ) => void
   ): () => void {
-    this[profilePreferencesContext].runtime.settingsChangeListeners.add(listener)
-    return () => {
-      this[profilePreferencesContext].runtime.settingsChangeListeners.delete(listener)
-    }
+    const listeners = this[profilePreferencesContext].runtime.settingsChangeListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
   }
 
   onUIChanged(listener: (ui: PersistedState['ui']) => void): () => void {
-    this[profilePreferencesContext].runtime.uiChangeListeners.add(listener)
-    return () => {
-      this[profilePreferencesContext].runtime.uiChangeListeners.delete(listener)
-    }
+    const listeners = this[profilePreferencesContext].runtime.uiChangeListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
   }
 
   updateSettings(
@@ -149,7 +147,7 @@ export class ProfilePreferences {
         next,
         updates
       )
-      return { value: undefined, rollback }
+      return { value: undefined, writtenHostIds: [], rollback }
     })
     if (options.notifyListeners && Object.keys(changedUpdates).length > 0) {
       const currentEntries = new Map(Object.entries(runtime.state.settings))
@@ -248,10 +246,9 @@ export class ProfilePreferences {
   }
 
   onGitHubCacheWritten(listener: () => void): () => void {
-    this[profilePreferencesContext].runtime.githubCacheWriteListeners.add(listener)
-    return () => {
-      this[profilePreferencesContext].runtime.githubCacheWriteListeners.delete(listener)
-    }
+    const listeners = this[profilePreferencesContext].runtime.githubCacheWriteListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
   }
 }
 
@@ -281,14 +278,13 @@ export function notifyUIChanged(owner: ProfilePreferences): void {
 }
 
 export function getUIUpdateOperations(owner: ProfilePreferences): UIUpdateOperations {
+  const { runtime, scheduling } = owner[profilePreferencesContext]
   return {
-    state: owner[profilePreferencesContext].runtime.state,
-    removeRetainedBlob: (slot) =>
-      owner[profilePreferencesContext].runtime.protectedSecrets.removeRetainedBlob(slot),
-    setActiveView: (activeView) =>
-      owner[profilePreferencesContext].runtime.activeViewPreference.set(activeView),
+    state: runtime.state,
+    removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
+    setActiveView: (activeView) => runtime.activeViewPreference.set(activeView),
     getUI: () => owner.getUI(),
-    scheduleSave: () => scheduleSave(owner[profilePreferencesContext].scheduling, ['ui']),
+    scheduleSave: () => scheduleSave(scheduling, ['ui']),
     notifyUIChanged: () => notifyUIChanged(owner)
   }
 }
@@ -296,9 +292,10 @@ export function getUIUpdateOperations(owner: ProfilePreferences): UIUpdateOperat
 export function getFeatureInteractionOperations(
   owner: ProfilePreferences
 ): FeatureInteractionOperations {
+  const { runtime, scheduling } = owner[profilePreferencesContext]
   return {
-    state: owner[profilePreferencesContext].runtime.state,
-    scheduleSave: (domains) => scheduleSave(owner[profilePreferencesContext].scheduling, domains),
+    state: runtime.state,
+    scheduleSave: (domains) => scheduleSave(scheduling, domains),
     notifyUIChanged: () => notifyUIChanged(owner),
     getUI: () => owner.getUI()
   }

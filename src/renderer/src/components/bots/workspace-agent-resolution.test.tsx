@@ -580,7 +580,8 @@ describe('workspace-scoped agent resolution', () => {
 
       // Open TabBar's + menu and click "New Home Chat" -> reaches view environment, never owner's local host.
       fireEvent.pointerDown(bar.getByRole('button', { name: 'New tab' }))
-      fireEvent.click(await bar.findByText('New Home Chat'))
+      // TabBarNewTabMenuContent is lazy-loaded on first open; cold Vitest transform under CI load can exceed 1s.
+      fireEvent.click(await bar.findByText('New Home Chat', {}, { timeout: 10_000 }))
       await vi.waitFor(() =>
         expect(envCalls).toContainEqual({
           selector: VIEW_ENV_ID,

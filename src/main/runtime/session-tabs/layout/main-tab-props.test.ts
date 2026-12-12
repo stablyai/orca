@@ -14,10 +14,6 @@ import {
   setupMainOwnedWorkspace
 } from '../../terminal/layout/main-owned-workspace-runtime-fixture'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 const WORKTREE_SELECTOR = `id:${WORKTREE_ID}`
 
 function layoutTab(

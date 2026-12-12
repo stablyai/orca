@@ -1,11 +1,7 @@
 import { getPtyIpc } from '../pty-host-bindings'
-import type {
-  PtyDeliveryWriteOff,
-  PtyRendererDeliveryHealthReply,
-  PtyRendererDeliveryStateReport
-} from '../../../../shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { installTerminalViewAttributesIpc } from './terminal-view-attributes-ipc'
+import { installPtyDeliveryAckIpc } from './delivery-ack-ipc'
 import {
   consumeHiddenRendererPtyDropMemory,
   recordVisibleReportUnhideEpisode,
@@ -22,30 +18,31 @@ import {
   rendererVisibilityKnownPtys,
   visibleRendererPtys
 } from '../delivery/visibility-state'
-import {
-  mainDeliveryBreadcrumbs,
-  resetRendererDeliveryAccountingForLifecycleReset
-} from '../delivery/debug'
-import { PTY_DELIVERY_HEAL_MIN_ACK_SILENCE_MS } from '../delivery/constants'
-import { applyCumulativeAck } from '../delivery/accounting'
+import { mainDeliveryBreadcrumbs } from '../delivery/debug'
 import {
   invalidateHiddenRendererPtyTail,
   revealHiddenRendererPty,
   updateHiddenRendererPtyClaim,
   type HiddenRendererPtyClaim
 } from '../delivery/hidden-transition'
-import { isMainWindowPtyIpcEvent } from './write-input'
 import { acknowledgePaintedColdRestore } from './painted-cold-restore-ack'
 import type { PaintedRestoreAck } from '../../../../shared/terminal/replay/painted-restore-ack'
 import type { PtyIpcSession } from '../session'
 
 export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
   const ipcMain = getPtyIpc()
-  const { runtime, mainWindow } = session
+  const { runtime, ptyWindowHolders } = session
 
   // Fire-and-forget resize avoids an empty acknowledgement round trip.
   ipcMain.removeAllListeners('pty:resize')
-  ipcMain.on('pty:resize', (_event, args: { id: string; cols: number; rows: number }) => {
+  ipcMain.on('pty:resize', (event, args: { id: string; cols: number; rows: number }) => {
+    if (
+      typeof args?.id !== 'string' ||
+      !args.id ||
+      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+    ) {
+      return
+    }
     // Fit overrides remeasure all panes; suppress the cascade so background full-width measurements cannot resize PTYs.
     if (runtime?.isResizeSuppressed()) {
       return
@@ -78,13 +75,27 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
 
   // Measurement-only reports update desktop restore geometry while viewer-owned resizing is blocked (docs/mobile-fit-hold.md).
   ipcMain.removeAllListeners('pty:reportGeometry')
-  ipcMain.on('pty:reportGeometry', (_event, args: { id: string; cols: number; rows: number }) => {
+  ipcMain.on('pty:reportGeometry', (event, args: { id: string; cols: number; rows: number }) => {
+    if (
+      typeof args?.id !== 'string' ||
+      !args.id ||
+      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+    ) {
+      return
+    }
     runtime?.recordRendererGeometry(args.id, args.cols, args.rows)
   })
 
   // Painted-restore acknowledgement clears daemon cold-restore cache without a response.
   ipcMain.removeAllListeners('pty:ackColdRestore')
-  ipcMain.on('pty:ackColdRestore', (_event, args: Partial<PaintedRestoreAck> | undefined) => {
+  ipcMain.on('pty:ackColdRestore', (event, args: Partial<PaintedRestoreAck> | undefined) => {
+    if (
+      typeof args?.id !== 'string' ||
+      !args.id ||
+      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+    ) {
+      return
+    }
     acknowledgePaintedColdRestore(args, (pane, ptyId) =>
       Boolean(runtime?.isRestoredPaneBoundTo(pane, ptyId))
     )
@@ -94,8 +105,12 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
   ipcMain.removeAllListeners('pty:hiddenOutputRestoreApplied')
   ipcMain.on(
     'pty:hiddenOutputRestoreApplied',
-    (_event, args: { id?: unknown; hiddenDropEpisode?: unknown }) => {
-      if (typeof args?.id !== 'string' || !args.id) {
+    (event, args: { id?: unknown; hiddenDropEpisode?: unknown }) => {
+      if (
+        typeof args?.id !== 'string' ||
+        !args.id ||
+        !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+      ) {
         return
       }
       const episode =
@@ -104,123 +119,15 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     }
   )
 
-  // Bound renderer delivery independently of provider/runtime ingestion.
-  ipcMain.removeAllListeners('pty:ackData')
-  ipcMain.on(
-    'pty:ackData',
-    (_event, args: { id: string; charCount?: number; processedChars?: number }) => {
-      session.lastAckReceivedAtMs = Date.now()
-      // A live ACK ends the prior silent diagnostic streak.
-      session.deliveryResyncUnansweredWarnLogged = false
-      let acknowledged = 0
-      if (typeof args.processedChars === 'number' && Number.isFinite(args.processedChars)) {
-        acknowledged = applyCumulativeAck(session, args.id, Math.max(0, args.processedChars))
-      } else {
-        // Hot reload can pair a legacy delta-ACK renderer with a newer main.
-        const accounting = session.rendererDeliveryAccountingByPty.get(args.id)
-        const delta = Number.isFinite(args.charCount) ? Math.max(0, args.charCount ?? 0) : 0
-        acknowledged = accounting
-          ? applyCumulativeAck(session, args.id, accounting.ackedChars + delta)
-          : 0
-      }
-      tryGetProviderForPty(args.id)?.acknowledgeDataEvent(args.id, acknowledged)
-      session.schedulePendingDataAfterCreditReport(acknowledged > 0)
-    }
-  )
-
-  ipcMain.removeAllListeners('pty:deliveryResyncResponse')
-  ipcMain.on(
-    'pty:deliveryResyncResponse',
-    (_event, args: { requestId: number; processedCharsByPty: Record<string, number> }) => {
-      if (
-        session.deliveryResyncOutstandingRequestId === null ||
-        args?.requestId !== session.deliveryResyncOutstandingRequestId
-      ) {
-        return
-      }
-      session.clearDeliveryResyncProbe()
-      session.deliveryResyncUnansweredWarnLogged = false
-      // Max-merge cumulative processed totals to repay debt from lost ACKs.
-      let creditedAny = false
-      for (const [id, processedChars] of Object.entries(args.processedCharsByPty ?? {})) {
-        if (typeof processedChars !== 'number' || !Number.isFinite(processedChars)) {
-          continue
-        }
-        const acknowledged = applyCumulativeAck(session, id, Math.max(0, processedChars))
-        if (acknowledged > 0) {
-          creditedAny = true
-          tryGetProviderForPty(id)?.acknowledgeDataEvent(id, acknowledged)
-        }
-      }
-      session.schedulePendingDataAfterCreditReport(creditedAny)
-    }
-  )
-
-  // Renderer invoke can survive broken push channels; use it for delivery resync and explicit repair.
-  ipcMain.removeHandler('pty:reportRendererDeliveryState')
-  ipcMain.handle(
-    'pty:reportRendererDeliveryState',
-    (_event, args: PtyRendererDeliveryStateReport): PtyRendererDeliveryHealthReply => {
-      // Merge cumulative totals before deciding whether lost delivery needs write-off.
-      let creditedAny = false
-      for (const [id, processedChars] of Object.entries(args?.processedCharsByPty ?? {})) {
-        if (typeof processedChars !== 'number' || !Number.isFinite(processedChars)) {
-          continue
-        }
-        const acknowledged = applyCumulativeAck(session, id, Math.max(0, processedChars))
-        if (acknowledged > 0) {
-          creditedAny = true
-          tryGetProviderForPty(id)?.acknowledgeDataEvent(id, acknowledged)
-        }
-      }
-      let writtenOff: PtyDeliveryWriteOff[] = []
-      // Require main-observed ACK silence before allowing a caller to write off delivery.
-      if (
-        args?.heal === true &&
-        session.rendererInFlightTotalChars > 0 &&
-        (session.lastAckReceivedAtMs === null ||
-          Date.now() - session.lastAckReceivedAtMs >= PTY_DELIVERY_HEAL_MIN_ACK_SILENCE_MS)
-      ) {
-        writtenOff = session.writeOffLostRendererDelivery(args)
-        creditedAny ||= writtenOff.length > 0
-      }
-      session.schedulePendingDataAfterCreditReport(creditedAny)
-      let inFlightPtyCount = 0
-      for (const accounting of session.rendererDeliveryAccountingByPty.values()) {
-        if (accounting.sentChars - accounting.ackedChars > 0) {
-          inFlightPtyCount++
-        }
-      }
-      return {
-        inFlightTotalChars: session.rendererInFlightTotalChars,
-        inFlightPtyCount,
-        msSinceLastAck:
-          session.lastAckReceivedAtMs === null ? null : Date.now() - session.lastAckReceivedAtMs,
-        ...(writtenOff.length > 0 ? { writtenOff } : {})
-      }
-    }
-  )
-
-  // Hold sends until the replacement renderer confirms its data dispatcher exists.
-  ipcMain.removeAllListeners('pty:rendererDispatcherReady')
-  ipcMain.on('pty:rendererDispatcherReady', (event) => {
-    // Reconcile clears accounting; reject dying-window handshakes that could reset the new page.
-    if (!isMainWindowPtyIpcEvent(event, mainWindow)) {
-      return
-    }
-    // A handshake on an open gate reveals missed lifecycle reset; clear stale debt.
-    if (session.rendererPtyDispatcherReady) {
-      resetRendererDeliveryAccountingForLifecycleReset()
-    }
-    session.clearDispatcherReadyWatchdog()
-    session.rendererPtyDispatcherReady = true
-    session.pendingData.reactivateBlocked()
-    session.schedulePendingDataFlush(0)
-  })
+  installPtyDeliveryAckIpc(session)
 
   ipcMain.removeAllListeners('pty:setActiveRendererPty')
-  ipcMain.on('pty:setActiveRendererPty', (_event, args: { id: string; active: boolean }) => {
-    if (typeof args.id !== 'string' || !args.id) {
+  ipcMain.on('pty:setActiveRendererPty', (event, args: { id: string; active: boolean }) => {
+    if (
+      typeof args?.id !== 'string' ||
+      !args.id ||
+      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+    ) {
       return
     }
     // Active panes get scheduling priority; inactive ingestion, state and notifications continue.
@@ -236,8 +143,12 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
   })
 
   ipcMain.removeAllListeners('pty:setRendererPtyVisible')
-  ipcMain.on('pty:setRendererPtyVisible', (_event, args: { id: string; visible: boolean }) => {
-    if (typeof args.id !== 'string' || !args.id) {
+  ipcMain.on('pty:setRendererPtyVisible', (event, args: { id: string; visible: boolean }) => {
+    if (
+      typeof args?.id !== 'string' ||
+      !args.id ||
+      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+    ) {
       return
     }
     // Preserve hidden-at-production origin through batching even if visibility changes before flush.
@@ -264,15 +175,26 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
   })
 
   ipcMain.removeAllListeners('pty:setHiddenRendererPty')
-  ipcMain.on('pty:setHiddenRendererPty', (_event, args: HiddenRendererPtyClaim) =>
+  ipcMain.on('pty:setHiddenRendererPty', (event, args: HiddenRendererPtyClaim) => {
+    if (
+      typeof args?.id !== 'string' ||
+      !args.id ||
+      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+    ) {
+      return
+    }
     updateHiddenRendererPtyClaim(session, args)
-  )
+  })
 
   installTerminalViewAttributesIpc(session)
 
   ipcMain.removeAllListeners('pty:setPtyDeliveryInterest')
-  ipcMain.on('pty:setPtyDeliveryInterest', (_event, args: { id: string; interested: boolean }) => {
-    if (typeof args.id !== 'string' || !args.id) {
+  ipcMain.on('pty:setPtyDeliveryInterest', (event, args: { id: string; interested: boolean }) => {
+    if (
+      typeof args?.id !== 'string' ||
+      !args.id ||
+      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+    ) {
       return
     }
     // Raw-byte interests bypass hidden gating without changing daemon pacing during interest churn.
@@ -285,14 +207,28 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
   })
 
   ipcMain.removeAllListeners('pty:signal')
-  ipcMain.on('pty:signal', (_event, args: { id: string; signal: string }) => {
+  ipcMain.on('pty:signal', (event, args: { id: string; signal: string }) => {
+    if (
+      typeof args?.id !== 'string' ||
+      !args.id ||
+      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+    ) {
+      return
+    }
     tryGetProviderForPty(args.id)
       ?.sendSignal(args.id, args.signal)
       .catch(() => {})
   })
 
   ipcMain.removeAllListeners('pty:clearBuffer')
-  ipcMain.on('pty:clearBuffer', (_event, args: { id: string }) => {
+  ipcMain.on('pty:clearBuffer', (event, args: { id: string }) => {
+    if (
+      typeof args?.id !== 'string' ||
+      !args.id ||
+      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+    ) {
+      return
+    }
     // The cleared model no longer matches a view that replays pre-clear bytes.
     invalidateHiddenRendererPtyTail(session, args.id)
     // Clear provider-side state so prompt repaint cannot reuse a stale cursor row.
@@ -303,7 +239,14 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
   })
 
   ipcMain.removeAllListeners('pty:resetInputModes')
-  ipcMain.on('pty:resetInputModes', (_event, args: { id: string }) => {
+  ipcMain.on('pty:resetInputModes', (event, args: { id: string }) => {
+    if (
+      typeof args?.id !== 'string' ||
+      !args.id ||
+      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
+    ) {
+      return
+    }
     invalidateHiddenRendererPtyTail(session, args.id)
     // Older daemon/relay rejection leaves its model modes until reattach.
     tryGetProviderForPty(args.id)

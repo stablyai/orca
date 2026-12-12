@@ -13,7 +13,7 @@
 1 src/renderer/src/components/sidebar/worktree-list/listing/imported-worktrees-card-candidates.ts # reads a passed-in copy
 1 src/renderer/src/components/sidebar/worktree-list/listing/new-external-worktrees-inbox-candidates.ts # reads a passed-in copy
 3 src/renderer/src/components/sidebar/worktree-list/listing/use-main-list-model.ts # reads a passed-in copy
-2 src/renderer/src/components/sidebar/worktree-list/listing/use-window-list-model.ts # reads a passed-in copy
+1 src/renderer/src/components/sidebar/worktree-list/listing/use-window-list-model.ts # reads a passed-in copy
 1 src/renderer/src/components/sidebar/worktree-list/navigation/pending-reveal-inputs.ts # reads a passed-in copy
 1 src/renderer/src/components/sidebar/worktree-list/navigation/use-pending-reveal.ts # reads a passed-in copy
 2 src/renderer/src/components/sidebar/worktree-list/viewport/VirtualizedWorktreeViewport.tsx # reads a passed-in copy
@@ -61,5 +61,4 @@
 1 src/renderer/src/store/slices/worktrees/metadata/worktree-lineage-refresh.ts # store writer
 6 src/renderer/src/store/slices/worktrees/teardown/host-qualified-worktree-row-removal.ts # store writer
 8 src/renderer/src/store/slices/worktrees/teardown/purge-stale-runtime-host-state.ts # store writer
-1 src/renderer/src/store/slices/worktrees/teardown/remove-worktree-store-cleanup.ts # store writer
 7 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration.ts # store writer

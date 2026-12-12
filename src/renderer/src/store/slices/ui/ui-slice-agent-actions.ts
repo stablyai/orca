@@ -27,6 +27,7 @@ import {
   isMarkdownReviewNotesEnabled,
   withoutMarkdownReviewNotes
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 
 let agentSendTargetModeInstanceCounter = 0
 
@@ -62,7 +63,7 @@ export function createUiAgentActions(
 > {
   return {
     ...createUiActivityActions(set, get),
-    sidebarOpen: true,
+    sidebarOpen: !isTabWindow(),
     sidebarWidth: 280,
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     setSidebarOpen: (open) => set({ sidebarOpen: open }),

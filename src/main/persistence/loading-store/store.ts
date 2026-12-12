@@ -18,8 +18,7 @@ import type { PersistedState } from '../../../shared/orca-profiles/persisted-sta
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
-import { trackIndexedWorktreeMetaRecord } from './worktree-metadata/worktree-meta-structure-index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { trackIndexedWorktreeMetaState } from './worktree-metadata/worktree-meta-structure-index'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
@@ -95,7 +94,7 @@ export class Store {
     this.domains = createStoreDomains(this.runtime)
     installStoreDomainContexts(this, this.domains)
     this.runtime.flushOrThrow = () => this.flushOrThrow()
-    this.runtime.runDurableMutation = (mutate) => this.runDurableMutation(mutate)
+    this.runtime.runDurableMutation = (mutate, options) => this.runDurableMutation(mutate, options)
     let loaded: PersistedState
     let profileDocumentExisted = true
     if (options.profileStateAuthority !== undefined) {
@@ -144,7 +143,7 @@ export class Store {
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && !options.skipLayoutOwnerLoadRepairs) {
+    if (!options.skipLayoutOwnerLoadRepairs) {
       dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
       this.state = repairPersistedTabTerminalPanes(this.state)
       this.runtime.state = this.state
@@ -179,7 +178,7 @@ export class Store {
         profileDocumentExisted
       )
     }
-    trackIndexedWorktreeMetaRecord(this.state.worktreeMeta)
+    trackIndexedWorktreeMetaState(this.state)
   }
 
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */

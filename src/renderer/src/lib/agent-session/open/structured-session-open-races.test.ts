@@ -1,5 +1,11 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
 import { useAppStore } from '@/store'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import {
   ENV,
   WT,
@@ -7,6 +13,7 @@ import {
   resetWebSessionTabsSyncTestState
 } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as RuntimeCapabilityProof from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type * as WorktreeActivation from '@/lib/workspace/activation/worktree-activation'
 import {
@@ -27,13 +34,38 @@ const activateFolder = vi.hoisted(() =>
       | { refused: { reason: string; failureNotified: boolean } }
   >()
 )
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: (_host: unknown, method: string) => rpc(method),
-  callRuntimeRpcResponse: async (_host: unknown, method: string) => ({
-    ok: true,
-    result: await rpc(method)
-  })
-}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => {
+  const { ANSWERING_TRANSPORT, runtimeRpcClientWithLayoutApply } =
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  const withLayoutApply = runtimeRpcClientWithLayoutApply(
+    await importOriginal<typeof RuntimeRpcCallModule>()
+  )
+  const mocked = {
+    ...withLayoutApply,
+    callRuntimeRpc: (
+      target: Parameters<typeof withLayoutApply.callRuntimeRpc>[0],
+      method: string,
+      params?: unknown
+    ) =>
+      target.kind === 'local' && method === 'layout.apply'
+        ? withLayoutApply.callRuntimeRpc(target, method, params)
+        : rpc(method),
+    callRuntimeRpcResponse: async (_host: unknown, method: string) => ({
+      ok: true,
+      result: await rpc(method)
+    })
+  }
+  const transport = Object.getOwnPropertyDescriptor(withLayoutApply, ANSWERING_TRANSPORT)
+  if (transport) {
+    Object.defineProperty(mocked, ANSWERING_TRANSPORT, transport)
+  }
+  return mocked
+})
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', async (load) => ({
   ...(await load<typeof RuntimeCapabilityProof>()),
   runtimeEnvironmentSupportsCapability: async () => true
@@ -87,7 +119,9 @@ function listedChat(sessionId: string) {
   )
 }
 
-beforeEach(() => {
+let main: TabsDrawnFromMain | undefined
+
+beforeEach(async () => {
   resetWebSessionTabsSyncTestState()
   useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.setState({ fetchFolderWorkspaces: async () => {} })
@@ -97,6 +131,12 @@ beforeEach(() => {
     selectWorkspace(`folder:${id}`)
     return { opened: { primaryTabId: null } }
   })
+  main = await drawTabsFromMain(useAppStore)
+})
+
+afterEach(() => {
+  main?.close()
+  main = undefined
 })
 
 it('opens a revealed paired chat from the list before any subscription frame arrives', async () => {
@@ -221,6 +261,7 @@ it('joins a cold host group-list read and opens the room for a member clicked du
   await Promise.resolve()
   groups.resolve({ groups: [room] })
   await Promise.all([list, first, second])
+  await main!.settle()
 
   const state = useAppStore.getState()
   expect(state.activeWorktreeId).toBe('folder:research-home')
@@ -232,6 +273,9 @@ it('uses the history row’s paired host and opens its room when a newer group r
   const older = Promise.withResolvers<{ groups: BotGroup[] }>()
   const host = 'runtime:web-env-1'
   const pairedRoom = { ...room, id: 'paired-room', folderWorkspaceId: 'paired-room-home' }
+  useAppStore.setState({
+    folderWorkspaces: [makeFolderWorkspace({ id: 'paired-room-home', executionHostId: host })]
+  })
   rpc.mockImplementationOnce(() => older.promise)
   rpc.mockResolvedValue({ groups: [pairedRoom] })
   const initialRead = refreshBotHostGroups(host)
@@ -243,6 +287,7 @@ it('uses the history row’s paired host and opens its room when a newer group r
   try {
     await refreshBotHostGroups(host)
     await new Promise<void>((resolve) => setImmediate(resolve))
+    await main!.settle()
     expect(useAppStore.getState().getActiveTab('folder:paired-room-home')).toMatchObject({
       entityId: 'paired-room',
       executionHostId: host
@@ -287,6 +332,7 @@ it('opens a known room while an unrelated group refresh is still pending', async
   const opening = activateAiVaultStructuredSession(session)
   try {
     await new Promise<void>((resolve) => setImmediate(resolve))
+    await main!.settle()
     expect(useAppStore.getState().getActiveTab('folder:research-home')?.entityId).toBe(
       'research-room'
     )
@@ -318,6 +364,7 @@ it('refreshes a stale host catalog on a miss and opens the newly listed group th
     undefined,
     { kind: 'local' }
   )
+  await main!.settle()
 
   expect(opened).toBe(true)
   expect(rpc.mock.calls).toEqual([['bots.groups.list']])
@@ -433,6 +480,7 @@ it('handles BotGroupRoomUnavailableError without rejecting and respects abort wi
     groups: [{ ...room, members: [{ botId: 'researcher', sessionId: missingMember }] }]
   })
   await expect(sibling).resolves.toBe(true)
+  await main!.settle()
   expect(useAppStore.getState().getActiveTab('folder:research-home')?.entityId).toBe(
     'research-room'
   )
@@ -447,6 +495,7 @@ it('routes /resume picks of a group member session through room opening even whe
     label: 'Home',
     agentSessionAgent: 'codex'
   })
+  await main!.settle()
 
   const resumed = resumeAiVaultSessionHere({
     session: {
@@ -485,6 +534,7 @@ it('routes /resume picks of a group member session through room opening even whe
 
   expect(resumed).not.toBe(false)
   await resumed
+  await main!.settle()
   expect(dismiss).toHaveBeenCalledTimes(1)
   expect(rpc.mock.calls).toEqual([['bots.groups.list']])
   expect(useAppStore.getState().getActiveTab('folder:research-home')?.entityId).toBe(

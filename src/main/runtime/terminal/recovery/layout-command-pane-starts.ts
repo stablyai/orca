@@ -6,6 +6,28 @@ import type {
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { RestoredPane, StartedPty } from './restored-pane-start'
+import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
+import { markPaneSleeping, type PaneStartStatuses } from '../surface/pane-start-statuses'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
+
+/** Mark non-recordOnly slept panes as sleeping once sleep commits so layout streams publish sleeping and startPane wakes them. */
+export function sleepLayoutCommandRun(
+  command: WindowLayoutCommand,
+  paneStartStatuses: PaneStartStatuses
+): LayoutCommandRunOptions | undefined {
+  if (command.type !== 'sleep' || command.recordOnly) {
+    return undefined
+  }
+  const sleptPaneKeys = command.paneKeys ?? command.records.map((record) => record.paneKey)
+  return {
+    onEffects: () => {
+      for (const paneKey of sleptPaneKeys) {
+        markPaneSleeping(paneStartStatuses, paneKey)
+      }
+    }
+  }
+}
 
 /** Main's restored-pane starter: the pane's terminal, or null once main no longer holds it. */
 export type LayoutPaneStart = (pane: RestoredPane) => Promise<StartedPty | null>
@@ -32,6 +54,49 @@ export function stopReplacedTerminals(
     return false
   }
   return true
+}
+
+type ClosedTabPtyCleanupHost = {
+  owner: WeakKey
+  ptysById: ReadonlyMap<string, Pick<RuntimePtyWorktreeRecord, 'connected'>>
+  ptyController: { kill(ptyId: string): boolean } | null
+  getLeavesForPty(ptyId: string): readonly unknown[]
+  forgetRestoredPaneStart(ptyId: string): void
+}
+
+/** Stop live PTYs dropped by a window's user closeTabs when main bound them before the window learned their id. */
+export function withClosedTabPtyCleanup(
+  host: ClosedTabPtyCleanupHost,
+  command: WindowLayoutCommand,
+  run:
+    | Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'>
+    | undefined
+):
+  | Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'>
+  | undefined {
+  if (command.type !== 'closeTabs' || command.recordClose !== 'user') {
+    return run
+  }
+  const previous = run?.onEffects
+  return {
+    ...run,
+    onEffects: (effects: LayoutEffects) => {
+      previous?.(effects)
+      const surfaces = startedMainTerminalSurfaces(host.owner)
+      for (const ptyId of new Set(effects.stopPtyIds)) {
+        if (
+          (surfaces
+            ? surfaces.findPaneForPty(ptyId) !== null
+            : host.getLeavesForPty(ptyId).length > 0) ||
+          host.ptysById.get(ptyId)?.connected !== true
+        ) {
+          continue
+        }
+        host.forgetRestoredPaneStart(ptyId)
+        host.ptyController?.kill(ptyId)
+      }
+    }
+  }
 }
 
 /** Start written panes through the failure-reporting starter; retain wake records in pane-owned form so host crashes can resume again. */

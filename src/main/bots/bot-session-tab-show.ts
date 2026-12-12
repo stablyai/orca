@@ -1,7 +1,6 @@
 // A tab for one of a bot's chats in its home, shown without taking focus.
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botSessionAgent } from './bot-preamble'
@@ -47,7 +46,9 @@ export function syncBotSessionTabSnapshot(
   runtime: Partial<
     Pick<
       OrcaRuntimeService,
-      'hasPublishedStructuredAgentSessionTab' | 'projectStructuredAgentSessionTab'
+      | 'canSaveMainLayout'
+      | 'hasPublishedStructuredAgentSessionTab'
+      | 'projectStructuredAgentSessionTab'
     >
   >,
   host: BotSessionTabHost,
@@ -62,8 +63,9 @@ export function syncBotSessionTabSnapshot(
   if (runtime.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId, tabId)) {
     return true
   }
-  // Main-owned layouts rebuild from persisted layout rows, so missing rows must take the full save path.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN || typeof runtime.projectStructuredAgentSessionTab !== 'function') {
+  // Main-owned layouts rebuild from persisted layout rows when backed by a layout store.
+  const savesMainLayout = runtime.canSaveMainLayout?.() === true
+  if (savesMainLayout || typeof runtime.projectStructuredAgentSessionTab !== 'function') {
     return false
   }
   runtime.projectStructuredAgentSessionTab({

@@ -32,17 +32,24 @@ export type SecretBindingTarget = {
   isRemote: boolean
 }
 
+const EMPTY_READINESS: Record<string, ProjectSecretCheckEntry> = {}
+
 export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaHooks | null) {
   const t = useTranslate()
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const [selectedHostIdOverride, setSelectedHostIdOverride] = useState<ExecutionHostId | null>(null)
   const [bindings, setBindings] = useState<ProjectSecretBindingSummary[]>([])
-  const [readinessByName, setReadinessByName] = useState<Record<string, ProjectSecretCheckEntry>>(
-    {}
-  )
-  const [checkingReadiness, setCheckingReadiness] = useState(false)
+  const connectorsKey = JSON.stringify(project?.config?.secretConnectors ?? null)
+  const [readinessState, setReadinessState] = useState<{
+    key: string
+    byName: Record<string, ProjectSecretCheckEntry>
+    checking: boolean
+  }>({ key: connectorsKey, byName: EMPTY_READINESS, checking: false })
   const [checkError, setCheckError] = useState<string | null>(null)
+  const readinessByName =
+    readinessState.key === connectorsKey ? readinessState.byName : EMPTY_READINESS
+  const checkingReadiness = readinessState.key === connectorsKey && readinessState.checking
   const [unsupportedHostId, setUnsupportedHostId] = useState<ExecutionHostId | null>(null)
 
   const bindingTargets = useMemo<SecretBindingTarget[]>(() => {
@@ -140,12 +147,9 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     void loadBindings()
   }, [loadBindings])
 
-  // Clear cached readiness badges whenever secret connector enablement/config changes.
-  const connectorsKey = JSON.stringify(project?.config?.secretConnectors ?? null)
+  // Invalidate any in-flight readiness check whenever secret connector enablement/config changes.
   useEffect(() => {
     readinessSeqRef.current += 1
-    setReadinessByName({})
-    setCheckingReadiness(false)
   }, [connectorsKey])
 
   const switchHost = (nextId: string): void => {
@@ -156,16 +160,18 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     readinessSeqRef.current += 1
     setSelectedHostIdOverride(matched.id)
     setBindings([])
-    setReadinessByName({})
-    setCheckingReadiness(false)
+    setReadinessState({ key: connectorsKey, byName: EMPTY_READINESS, checking: false })
     setCheckError(null)
   }
 
   const clearReadinessFor = (name: string): void => {
-    setReadinessByName((prev) => {
-      const next = { ...prev }
+    setReadinessState((prev) => {
+      if (prev.key !== connectorsKey) {
+        return { key: connectorsKey, byName: EMPTY_READINESS, checking: false }
+      }
+      const next = { ...prev.byName }
       delete next[name]
-      return next
+      return { ...prev, byName: next }
     })
   }
 
@@ -249,7 +255,12 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       return
     }
     const seq = ++readinessSeqRef.current
-    setCheckingReadiness(true)
+    const requestKey = connectorsKey
+    setReadinessState((prev) => ({
+      key: requestKey,
+      byName: prev.key === requestKey ? prev.byName : EMPTY_READINESS,
+      checking: true
+    }))
     setCheckError(null)
     void checkProjectSecretsReadiness(
       { projectId: project.id, declarations, fresh: true },
@@ -263,8 +274,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
         for (const entry of result.entries) {
           next[entry.name] = entry
         }
-        setReadinessByName(next)
-        setCheckingReadiness(false)
+        setReadinessState({ key: requestKey, byName: next, checking: false })
       },
       (error) => {
         if (readinessSeqRef.current !== seq) {
@@ -276,7 +286,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
         } else {
           setCheckError(error instanceof Error ? error.message : String(error))
         }
-        setCheckingReadiness(false)
+        setReadinessState((prev) => (prev.key === requestKey ? { ...prev, checking: false } : prev))
       }
     )
   }

@@ -127,6 +127,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       verdict,
       observedAt: this.ptyLivenessObservationSequence
     })
+    this.terminalIdentity.handleTouches.touchPty(ptyId)
     while (this.ptyLivenessVerdictByPtyId.size > MAX_TRACKED_PTY_LIVENESS_VERDICTS) {
       let oldestOrphaned: string | null = null
       for (const candidate of this.ptyLivenessVerdictByPtyId.keys()) {
@@ -142,7 +143,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       if (!oldestOrphaned) {
         return
       }
-      this.ptyLivenessVerdictByPtyId.delete(oldestOrphaned)
+      if (this.ptyLivenessVerdictByPtyId.delete(oldestOrphaned)) {
+        this.terminalIdentity.handleTouches.touchPty(oldestOrphaned)
+      }
     }
   }
 
@@ -155,7 +158,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     if (observedNoLaterThan !== undefined && tracked && tracked.observedAt > observedNoLaterThan) {
       return
     }
-    this.ptyLivenessVerdictByPtyId.delete(ptyId)
+    if (this.ptyLivenessVerdictByPtyId.delete(ptyId)) {
+      this.terminalIdentity.handleTouches.touchPty(ptyId)
+    }
   }
 
   getDriver(ptyId: string): RuntimeTerminalDriverState {

@@ -68,7 +68,7 @@ export function reconcileMountedPanesToLayout(args: {
     )
     if (created) {
       changed = true
-      // As switch-off's startup split: the new pane mounts, focus stays on the source pane.
+      // On a startup split, the new pane mounts while focus stays on the source pane.
       if (activeBefore && takePaneMountUnfocused(tabId, insertion.newLeafId)) {
         const hadFocus = created.container.contains(document.activeElement)
         manager.setActivePane(activeBefore.id, { focus: hadFocus })

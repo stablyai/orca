@@ -96,7 +96,9 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   startupDraftNotPasted: notice(({ worktreeId }) => ({ worktreeId })),
   browserDriverChanged: notice((browserPageId) => ({ browserPageId })),
   browserRemoteViewersChanged: notice((browserPageId) => ({ browserPageId })),
-  clientHostedBrowserRowsChanged: notice((event) => ({ worktreeId: event.worktreeId }))
+  clientHostedBrowserRowsChanged: notice((event) => ({ worktreeId: event.worktreeId })),
+  emulatorAutoAttach: act((worktreeId) => ({ worktreeId })),
+  emulatorPaneFocus: notice((worktreeId) => ({ worktreeId }))
 }
 
 type PayloadField = 'worktreeId' | 'fallbackWorktreeId' | 'ptyId' | 'browserPageId'

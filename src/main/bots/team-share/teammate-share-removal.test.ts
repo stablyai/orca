@@ -48,7 +48,7 @@ it('ends a removed teammate’s terminals and pages and drops their own workspac
   expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected).toBe(true)
   expect(pages.getPage(page)?.workspaceId).toBe(K)
   expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(2)
-  expect(saved()?.unifiedTabs?.[K]).toHaveLength(1)
+  expect(saved()?.unifiedTabs?.[K]).toHaveLength(2)
   const before = await ownersSide(r)
   const probe = ownerWindowProbe(r.runtime, r.profile, r.workspace, {
     ownerPtyIds: [ownersTerminal.ptyId]

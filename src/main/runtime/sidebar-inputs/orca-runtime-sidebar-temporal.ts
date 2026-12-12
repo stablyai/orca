@@ -33,6 +33,10 @@ import {
 import { anySleepKeyNames } from '../terminal/stop/worktree-terminal-sleep-key'
 import { resolveAgentWorkspaceExecutionHostId } from '../../agent-hooks/observations/restored-status-dead-terminal-sweep'
 import {
+  MAIN_WINDOW_KEY,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import {
   isWslMoveProjectBlocked,
   wslMoveProjectRefForWorkspace
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -59,13 +63,22 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
     watchRowKeys: (changed) => this.workspaceRows?.revision.onChange(changed) ?? (() => {}),
     retentionCandidates: () => this.readSidebarRetentionCandidates()
   })
-  readonly workspaceViewers = new WorkspaceViewers(Date.now)
+  readonly workspaceViewers = new WorkspaceViewers(
+    Date.now,
+    (worktreeId, hostId) => this.resolveWorkspaceIdentity(worktreeId, hostId),
+    (ws, tabId) => this.resolveWorkspaceOwner(ws, tabId)
+  )
+
+  protected resolveWorkspaceOwner(_ws: WorkspaceIdentity, _tabId?: string | null): string {
+    return MAIN_WINDOW_KEY
+  }
   readonly sortStamps = new SortStampsProducer({
     store: () => this.store,
     isWriteFenced: (worktreeId) =>
       isWslMoveProjectBlocked(this.store ?? undefined, wslMoveProjectRefForWorkspace(worktreeId)),
     onClientEvent: (listener, options) => this.onClientEvent(listener, options),
-    isViewing: (worktreeId, paneKey) => this.workspaceViewers.isViewing(worktreeId, paneKey),
+    isViewing: (worktreeId, paneKey, hostId) =>
+      this.workspaceViewers.isViewing(worktreeId, paneKey, hostId),
     onStampsWritten: (worktreeId) => {
       this.invalidateResolvedWorktreeCache()
       this.sortStampNotices.schedule(worktreeId)

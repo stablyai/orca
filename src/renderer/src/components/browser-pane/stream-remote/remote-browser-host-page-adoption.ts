@@ -1,4 +1,4 @@
-// Switch point: a frame-drawn host tab has no stored handle, but its row id is the host's page id.
+// A frame-drawn host tab has no stored handle, but its row id is the host's page id.
 
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'

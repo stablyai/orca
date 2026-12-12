@@ -5,6 +5,7 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
+import { recordDraft } from '../../../store/record-transitions/keyed-record-transitions'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
 /** The persisted focus-recency map is host-qualified for new writes. */
@@ -68,8 +69,6 @@ export function removeWorktreeVisitEntriesForTargets(
   timestamps: Readonly<Record<string, number>>,
   targets: readonly WorktreeVisitOwner[]
 ): Record<string, number> {
-  let changed = false
-  const next: Record<string, number> = {}
   const qualified = new Set<string>()
   const legacyIds = new Set<string>()
   for (const target of targets) {
@@ -79,16 +78,29 @@ export function removeWorktreeVisitEntriesForTargets(
       legacyIds.add(target.id)
     }
   }
-  for (const [key, timestamp] of Object.entries(timestamps)) {
+
+  const draft = recordDraft(timestamps)
+  for (const key of Object.keys(timestamps)) {
     const rawId = getWorktreeIdFromVisitKey(key)
-    const remove = qualified.has(key) || legacyIds.has(rawId)
-    if (remove) {
-      changed = true
-      continue
+    if (qualified.has(key) || legacyIds.has(rawId)) {
+      draft.delete(key)
     }
-    next[key] = timestamp
   }
-  return changed ? next : (timestamps as Record<string, number>)
+  return draft.finish()
+}
+
+/** Drop visit timestamps for a removed repo's worktrees (using recordDraft under main-owned layout). */
+export function pruneRepoVisitTimestamps(
+  timestamps: Record<string, number>,
+  shouldRemove: (key: string, rawWorktreeId: string) => boolean
+): Record<string, number> {
+  const draft = recordDraft(timestamps)
+  for (const id of Object.keys(timestamps)) {
+    if (shouldRemove(id, getWorktreeIdFromVisitKey(id))) {
+      draft.delete(id)
+    }
+  }
+  return draft.finish()
 }
 
 /**

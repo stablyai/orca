@@ -316,6 +316,47 @@
       "workspaceUnread": "此工作區有未讀內容",
       "unreadTab": "未讀分頁"
     },
+    "windowMarker": {
+      "inAnotherWindow": "在另一個視窗中",
+      "inOtherWindows": "在其他視窗中",
+      "aggregateNeedsYou": "{{count}} 個需要你",
+      "aggregateFailed": "{{count}} 個失敗",
+      "aggregateWorking": "{{count}} 個執行中",
+      "aggregateDone": "{{count}} 個已完成"
+    },
+    "windowMenu": {
+      "openInNewWindow": "在新視窗中開啟",
+      "openCountInNewWindow_one": "在新視窗中開啟 {{count}} 個工作區",
+      "openCountInNewWindow_other": "在新視窗中開啟 {{count}} 個工作區",
+      "openProjectInNewWindow": "在新視窗中開啟專案",
+      "moveToWindow": "移至視窗",
+      "showWindow": "顯示視窗",
+      "mainWindow": "主視窗",
+      "moveBackToMainWindow": "移回主視窗",
+      "moveCountBackToMainWindow": "將 {{count}} 個移回主視窗",
+      "showHostWindow": "{{host}}（顯示視窗）",
+      "moveHostBackToMain": "{{host}}（移回主視窗）",
+      "floatingTerminal": "浮動終端機",
+      "destinationsFailed": "無法載入視窗操作。",
+      "busy": "工作區正在視窗間移動。",
+      "archived": "已封存的工作區無法在新視窗中開啟。",
+      "notFound": "工作區已無法使用。",
+      "failed": "無法將工作區移至視窗。",
+      "projectOpenFailed": "無法在新視窗中開啟專案。",
+      "moveBackFailed": "無法將專案移回主視窗。",
+      "thisComputer": "這台電腦"
+    },
+    "projectWindow": {
+      "searchProject": "搜尋 {{project}}",
+      "settingsOpensInMain": "設定（在主視窗中開啟）",
+      "emptyWorkspaces": "{{project}} 中沒有工作區",
+      "markerWindow": "視窗 {{number}}",
+      "markerOtherWindow": "其他視窗"
+    },
+    "botWindow": {
+      "offlineNotice": "主機已離線。重新連線前無法執行操作。",
+      "offlineBot": "離線機器人"
+    },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
     }
@@ -3233,7 +3274,13 @@
     "toggleFullScreen": "切換全螢幕",
     "undo": "復原",
     "unhide": "全部顯示",
-    "zoom": "縮放"
+    "zoom": "縮放",
+    "bringAllToFront": "將全部視窗移至最前",
+    "mainWindow": "主視窗",
+    "moveWorkspaceToNewWindow": "將工作區移至新視窗",
+    "moveTabToNewWindow": "將分頁移至新視窗",
+    "moveBackToMainWindow": "移回主視窗",
+    "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
     "openOrca": "開啟 Orca",
@@ -5697,7 +5744,8 @@
         "61ed600d29": "「{{value0}}」有未儲存的變更。你想在關閉前儲存嗎？",
         "5b2c1a9e44": "未偵測到代理程式 CLI，請安裝一個，或在設定中選擇預設代理程式。",
         "quitSnapshotSaveFailed": "已取消結束：無法儲存工作階段快照 ({{value0}})。",
-        "reloadSnapshotSaveFailed": "已取消重新載入：無法儲存工作階段快照（{{value0}}）。"
+        "reloadSnapshotSaveFailed": "已取消重新載入：無法儲存工作階段快照（{{value0}}）。",
+        "heldInputRefusedDuringMove": "移動視窗期間，部分終端機輸入無法送達。"
       },
       "TerminalSearch": {
         "db234b7519": "關閉",
@@ -9037,7 +9085,8 @@
           "keepDefaultBranch": "預設分支除外",
           "keepDefaultBranchAria": "隱藏休眠工作區時仍顯示預設分支",
           "otherClients": "隱藏其他用戶端工作區",
-          "otherClientsAria": "隱藏共用遠端伺服器上其他 Orca 用戶端建立的工作區"
+          "otherClientsAria": "隱藏共用遠端伺服器上其他 Orca 用戶端建立的工作區",
+          "poppedOut": "隱藏已彈出至獨立視窗的工作區"
         },
         "sidebarHostOptions": {
           "3e102f111c": "所有主機",
@@ -29195,11 +29244,6 @@
       "repairOneWay": "修復無法復原：之後這些工作區只能搭配 Git for Windows 使用。"
     }
   },
-  "wslHostWindowsDriveFolder": {
-    "choice": "保留在 {{drive}}，在 {{distro}} 中執行代理程式",
-    "updateHost": "請更新 {{distro}} 中的 Orca，以便在 Windows 磁碟機上的資料夾中執行代理程式。",
-    "warning": "僅用於代理程式和終端機。原始碼控制、工作樹和分支保留在 Windows 項目中。在 Windows 中所做的編輯會在重新整理時顯示。在大型資料夾中，搜尋和快速開啟可能較慢或逾時。 代理程式在那裡自行執行的 Git 可能會回報錯誤的換行字元變更，而且速度較慢。"
-  },
   "wslDriveUnc": {
     "label": "位置",
     "description": "Orca 目前透過 WSL 開啟此專案。請改在 {{drivePath}} 開啟：Git 會在 Windows 上執行，在這裡快得多，終端機與代理程式仍會留在 {{distro}} 中。",
@@ -31167,6 +31211,7 @@
       "hidePaused": "隱藏已暫停的機器人",
       "hideSleepingWorkers": "隱藏休眠中的工作者",
       "hideSleepingWorkersAria": "隱藏機器人底下未在執行工作的工作者工作區",
+      "hidePoppedOut": "隱藏已彈出至獨立視窗的機器人",
       "activeFilters_one": "機器人選項（已啟用 {{count}} 個篩選條件）",
       "hideShared": "隱藏他人分享的機器人",
       "hideSleepingBots": "隱藏休眠中的機器人",
@@ -32675,7 +32720,8 @@
       "deliveryUnconfirmed": "傳送未確認",
       "starting": "正在啟動…",
       "notStarted": "尚未啟動",
-      "renameThreadNeedsHostUpdate": "請更新 {{host}} 上的 Orca，才能重新命名討論串。"
+      "renameThreadNeedsHostUpdate": "請更新 {{host}} 上的 Orca，才能重新命名討論串。",
+      "claimWindowFailed": "無法將此群組加入此視窗。"
     },
     "googleSetup": {
       "receipt": {
@@ -33348,37 +33394,6 @@
       "twiceDaily": "每天兩次，上午 8 點和下午 1 點",
       "mornings": "每天早上 8 點"
     },
-    "templateSkills": {
-      "nameWithFolder": "{{name}}（{{folder}}）",
-      "prReviewChecklist": "PR 審查清單",
-      "bugReproduction": "重現錯誤",
-      "ciFailureTriage": "CI 失敗分流",
-      "releaseReadiness": "發布準備",
-      "releaseNotesStyle": "版本說明格式",
-      "dependencyUpgrade": "相依套件升級",
-      "securityChecklist": "安全檢查清單",
-      "issueTriage": "議題分流",
-      "feedbackThemes": "意見回饋主題",
-      "statusBrief": "進度摘要",
-      "specFormat": "規格格式",
-      "incidentTimeline": "事件時間軸",
-      "workspaceHygiene": "工作區維護",
-      "lines": {
-        "pr-review-checklist": "查看差異，找出行為變更、缺少的測試和有風險的修改，並註明每個發現的出處。",
-        "bug-reproduction": "先記下能重現錯誤的確切步驟，再找出原因。",
-        "ci-failure-triage": "分辨不穩定的檢查、實際故障和基礎設施故障，並找出問題始於哪次提交。",
-        "release-readiness": "什麼會阻礙發布，以及如何列出：檢查、審查和未解決的阻礙。",
-        "release-notes-style": "為使用者撰寫說明，分為新增、修正、變更。不列重構和內部代號。",
-        "dependency-upgrade": "每次升級一組，閱讀變更記錄並執行測試。每組各開一個 PR。",
-        "security-checklist": "檢查變更中的機密資訊、注入問題、身分驗證檢查和不安全的預設值。",
-        "issue-triage": "加上標籤、找出重複議題，並在一則留言中詢問缺少的重現細節。",
-        "feedback-themes": "依主題整理意見，附上數量、簡短引文和現有議題的連結。",
-        "status-brief": "用不到十行簡述有哪些變更、哪些事項受阻、哪些需要做決定。",
-        "spec-format": "一頁規格：問題、決定、範圍、待釐清事項。",
-        "incident-timeline": "按時間記錄進展，再草擬不究責的報告。",
-        "workspace-hygiene": "如何判斷工作區已完成或已擱置，以及移除前要確認什麼。"
-      }
-    },
     "google": {
       "turnOn": {
         "title": "要為 {{name}} 開啟 Google 嗎？",
@@ -33691,6 +33706,34 @@
       "allYourLinks": "你的所有連結",
       "alreadyUpToDate": "連結已是最新"
     },
+    "offline": "離線",
+    "windowMenu": {
+      "busy": "機器人正在視窗間移動。",
+      "notFound": "機器人已無法使用。",
+      "failed": "無法在新視窗中開啟機器人。",
+      "moveBackFailed": "無法將機器人移回主視窗。",
+      "moveBackToMainWindow": "移回主視窗",
+      "openCountInNewWindow_one": "在新視窗中開啟 {{count}} 個機器人",
+      "openCountInNewWindow_other": "在新視窗中開啟 {{count}} 個機器人"
+    },
+    "batchMenu": {
+      "pauseDisabled": "暫停機器人",
+      "pauseCount_one": "暫停 {{count}} 個機器人",
+      "pauseCount_other": "暫停 {{count}} 個機器人",
+      "resumeCount_one": "恢復 {{count}} 個機器人",
+      "resumeCount_other": "恢復 {{count}} 個機器人",
+      "markCountRead": "將 {{count}} 個標為已讀",
+      "markCountUnread": "將 {{count}} 個標為未讀",
+      "deleteDisabled": "刪除機器人…",
+      "deleteCount_one": "刪除 {{count}} 個機器人…",
+      "deleteCount_other": "刪除 {{count}} 個機器人…",
+      "deleteTitle_one": "確定要刪除 {{count}} 個機器人嗎？",
+      "deleteTitle_other": "確定要刪除 {{count}} 個機器人嗎？",
+      "deleteDescription": "它們的資料夾連同靈魂和記憶會保留在磁碟上：{{names}}。",
+      "deleteConfirm_one": "刪除 {{count}} 個機器人",
+      "deleteConfirm_other": "刪除 {{count}} 個機器人",
+      "andMore": "{{names}} 和另外 {{count}} 個"
+    },
     "discord": {
       "errors": {
         "capacityReached": "Discord 測試版目前名額已滿。有新名額時我們會通知你。",
@@ -33796,6 +33839,37 @@
         "many": "目前由 {{bots}} 在 Discord 回覆。登出後，它們都會暫停回覆，直到你再次以 @{{username}} 登入。"
       }
     },
+    "templateSkills": {
+      "nameWithFolder": "{{name}}（{{folder}}）",
+      "prReviewChecklist": "PR 審查清單",
+      "bugReproduction": "重現錯誤",
+      "ciFailureTriage": "CI 失敗分流",
+      "releaseReadiness": "發布準備",
+      "releaseNotesStyle": "版本說明格式",
+      "dependencyUpgrade": "相依套件升級",
+      "securityChecklist": "安全檢查清單",
+      "issueTriage": "議題分流",
+      "feedbackThemes": "意見回饋主題",
+      "statusBrief": "進度摘要",
+      "specFormat": "規格格式",
+      "incidentTimeline": "事件時間軸",
+      "workspaceHygiene": "工作區維護",
+      "lines": {
+        "pr-review-checklist": "查看差異，找出行為變更、缺少的測試和有風險的修改，並註明每個發現的出處。",
+        "bug-reproduction": "先記下能重現錯誤的確切步驟，再找出原因。",
+        "ci-failure-triage": "分辨不穩定的檢查、實際故障和基礎設施故障，並找出問題始於哪次提交。",
+        "release-readiness": "什麼會阻礙發布，以及如何列出：檢查、審查和未解決的阻礙。",
+        "release-notes-style": "為使用者撰寫說明，分為新增、修正、變更。不列重構和內部代號。",
+        "dependency-upgrade": "每次升級一組，閱讀變更記錄並執行測試。每組各開一個 PR。",
+        "security-checklist": "檢查變更中的機密資訊、注入問題、身分驗證檢查和不安全的預設值。",
+        "issue-triage": "加上標籤、找出重複議題，並在一則留言中詢問缺少的重現細節。",
+        "feedback-themes": "依主題整理意見，附上數量、簡短引文和現有議題的連結。",
+        "status-brief": "用不到十行簡述有哪些變更、哪些事項受阻、哪些需要做決定。",
+        "spec-format": "一頁規格：問題、決定、範圍、待釐清事項。",
+        "incident-timeline": "按時間記錄進展，再草擬不究責的報告。",
+        "workspace-hygiene": "如何判斷工作區已完成或已擱置，以及移除前要確認什麼。"
+      }
+    },
     "connectorBrowser": {
       "openIn": "開啟方式…",
       "regularBrowser": "這台電腦的一般瀏覽器",
@@ -33821,7 +33895,6 @@
       "back": "返回",
       "backTip": "返回（Esc）"
     },
-    "offline": "離線",
     "telegram": {
       "setup": {
         "title": "將 {{name}} 連線至 Telegram",
@@ -34638,6 +34711,65 @@
       "unknownTitle": "清理可能仍在執行中"
     }
   },
+  "window": {
+    "workspaceHeader": {
+      "moveBack": "移回",
+      "moveBackToMain": "移回主視窗",
+      "moveBackToProject": "移回專案視窗",
+      "moveBackToBot": "移回機器人視窗"
+    },
+    "tabHeader": {
+      "moveBackTo": "移回 {{window}}",
+      "showWindow": "顯示 {{window}}"
+    },
+    "split": {
+      "allTabsElsewhere": "所有分頁都在其他視窗中"
+    },
+    "ownership": {
+      "showAction": "顯示",
+      "moveFailedTitle": "無法將工作區移至視窗",
+      "reparentedTitle": "{{name}} 已隨其父項移至 {{window}}",
+      "moveFailedNoActiveWorkspace": "請先選取工作區，再移至新視窗",
+      "moveFailedArchived": "已封存的工作區無法在新視窗中開啟"
+    }
+  },
+  "ownership": {
+    "createdElsewhere": {
+      "title": "{{name}} 已在 {{window}} 中建立",
+      "projectDescription": "{{project}} 位於其獨立視窗中。",
+      "show": "顯示",
+      "openWindow": "開啟 {{window}}",
+      "agentLaunchFailedTitle": "無法在 {{window}} 中啟動代理程式",
+      "agentLaunchFailedWithReason": "{{name}} 已建立，但代理程式未啟動：{{reason}}",
+      "agentLaunchFailedDescription": "{{name}} 已建立，但代理程式未啟動。請開啟該視窗以手動啟動代理程式。",
+      "agentLaunchTimedOutTitle": "等待 {{window}} 逾時",
+      "agentLaunchTimedOutDescription": "{{name}} 已建立，但 {{window}} 未確認代理程式已啟動。再次啟動前請先開啟 {{window}} 確認。",
+      "promptCopied": "提示詞已複製到剪貼簿",
+      "copyPrompt": "複製提示詞",
+      "launchUnavailable": "無法跨視窗啟動代理程式。",
+      "launchFailedFallback": "無法在所屬視窗中啟動代理程式。"
+    },
+    "launchAgent": {
+      "workspaceMissing": "在所屬視窗中找不到該工作區。"
+    }
+  },
+  "floatingTerminal": {
+    "claimFailed": "無法將浮動終端機移至此視窗。"
+  },
+  "tabWindow": {
+    "moveToNewWindow": "移至新視窗",
+    "moveToWindow": "移至視窗",
+    "moveGroupToNewWindow": "將群組移至新視窗",
+    "moveGroupToWindow": "將群組移至視窗",
+    "busy": "此工作區正在視窗間移動。",
+    "notFound": "此分頁已關閉。",
+    "failed": "無法移至該視窗。",
+    "showWindow": "顯示視窗",
+    "moveBack": "移回",
+    "moveBackFailed": "無法將這些分頁移回。",
+    "chip_one": "{{count}} 個分頁在 {{window}} 中",
+    "chip_other": "{{count}} 個分頁在 {{window}} 中"
+  },
   "statusBar": {
     "plugins": {
       "unavailableOnPage": "在此頁面無法使用"
@@ -34680,6 +34812,11 @@
     "usage": {
       "cursorModelsPool": "Cursor 模型"
     }
+  },
+  "wslHostWindowsDriveFolder": {
+    "choice": "保留在 {{drive}}，在 {{distro}} 中執行代理程式",
+    "updateHost": "請更新 {{distro}} 中的 Orca，以便在 Windows 磁碟機上的資料夾中執行代理程式。",
+    "warning": "僅用於代理程式和終端機。原始碼控制、工作樹和分支保留在 Windows 項目中。在 Windows 中所做的編輯會在重新整理時顯示。在大型資料夾中，搜尋和快速開啟可能較慢或逾時。 代理程式在那裡自行執行的 Git 可能會回報錯誤的換行字元變更，而且速度較慢。"
   },
   "files": {
     "changedFile": {

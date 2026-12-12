@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { basename } from 'node:path'
+import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
 import type { WorktreeBaseCollectedChanges } from './worktree-base-directory-change-collector'
 import type { WorktreeBaseWatchTarget } from './worktree-base-directory-event-filter'
 import {
@@ -140,7 +141,7 @@ export function scheduleWorktreeBaseNotification(
   watch: WorktreeBaseNotificationWatch,
   changes: Partial<WorktreeBaseCollectedChanges>
 ): void {
-  if (watch.disposed || watch.mainWindow.isDestroyed()) {
+  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
     clearPendingWorktreeBaseNotifications(watch)
     return
   }
@@ -182,7 +183,7 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
   }
   watch.notifyTimer = setTimeout(() => {
     watch.notifyTimer = null
-    if (watch.disposed || watch.mainWindow.isDestroyed()) {
+    if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
       clearPendingWorktreeBaseNotifications(watch)
       return
     }

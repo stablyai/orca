@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   readRuntimeStatuses,
@@ -27,7 +26,6 @@ import {
   stageWebRuntimeBrowserTab
 } from './web-runtime-browser-tab-staging'
 import type { StagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
-import { throwIfE2eWebRuntimeBrowserCapabilityUnavailable } from './testing/web-runtime-browser-creation-e2e-fault'
 import { expectsBrowserClientHosting } from '../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
 import {
   captureRuntimeEnvironmentCall,
@@ -129,9 +127,8 @@ export function createWebRuntimeBrowserCreationContext(
     provisionalPageId,
     hostSupportsKnownPageId,
     expectsClientHosting,
-    // Switch point: only a layout-owner build draws server workspaces from frames.
-    frameDrawn:
-      ORCA_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
+    // Only a layout-owner build draws server workspaces from frames.
+    frameDrawn: isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
     unsubscribeFocusGuard: (): void => {},
     guardedPageId: provisionalPageId,
     createdPageId: null,
@@ -151,7 +148,6 @@ export function resolveWebRuntimeBrowserClientTargetGroupId(
 
 export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreationContext): void {
   const { args, environmentId, intentOwner, provisionalPageId, shouldFocusOnCreate } = context
-  throwIfE2eWebRuntimeBrowserCapabilityUnavailable()
   assertRuntimeManagedBrowserCreationAvailable(useAppStore.getState(), environmentId)
   if (args.clientTargetGroupId) {
     recordWebSessionBrowserPlacement({

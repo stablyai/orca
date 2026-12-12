@@ -1,5 +1,6 @@
+import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { REMOVE_PROJECT_DOMAINS, REPO_CATALOG_DOMAINS } from '../../profile-save-domains'
+import { REPO_CATALOG_DOMAINS } from '../../profile-save-domains'
 import type {
   ProjectHostSetup,
   ProjectHostSetupUpdateArgs
@@ -15,6 +16,10 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import {
+  collectRemovedRepoWorktreeMetaIds,
+  scheduleScopedRepoRemovalSaves
+} from './repo-removal-save-scope'
 import { applyProjectHostSetupCompatibilityState } from '../../tracking-repos/project-host-compatibility'
 import { RepoOrderPersistenceOperations } from '../../tracking-repos/repo-order-operations'
 import { pruneWorktreeStateForRepo as pruneWorktreeStateForRepoOperation } from '../../tracking-repos/repo-worktree-pruning'
@@ -59,6 +64,7 @@ function countSessionTerminalTabs(session: WorkspaceSessionState): number {
 type RepoLifecycleOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'gitUsernameCache'
+  | 'heldLayouts'
   | 'projectHostSetupOperations'
   | 'repoOrderOperations'
   | 'repoUpdateOperations'
@@ -99,50 +105,70 @@ export class RepoLifecycleOperations {
   removeProjectForHost(target: RepoHostTarget): void {
     const id = target.id
     const hostId = getRepoExecutionHostId(target)
-    const repoRemoved = this[repoLifecycleOperationsContext].runtime.state.repos.some(
+    const { runtime, scheduling } = this[repoLifecycleOperationsContext]
+    const { state } = runtime
+    const wasTwinRepo = state.repos.filter((repo) => repo.id === id).length > 1
+    const prevLocal = state.workspaceSession
+    const prevByHost = state.workspaceSessionsByHostId
+      ? { ...state.workspaceSessionsByHostId }
+      : undefined
+    const repoRemoved = state.repos.some(
       (repo) => repo.id === id && getRepoExecutionHostId(repo) === hostId
     )
-    this[repoLifecycleOperationsContext].runtime.state.repos = this[
-      repoLifecycleOperationsContext
-    ].runtime.state.repos.filter((r) => !(r.id === id && getRepoExecutionHostId(r) === hostId))
+    state.repos = state.repos.filter((r) => !(r.id === id && getRepoExecutionHostId(r) === hostId))
     if (repoRemoved) {
       bumpLocalWorktreeScanGeneration(id)
     }
-    const idStillPresent = this[repoLifecycleOperationsContext].runtime.state.repos.some(
-      (r) => r.id === id
-    )
+    const idStillPresent = state.repos.some((r) => r.id === id)
     if (!idStillPresent) {
       retireLocalWorktreeScanGeneration(id)
       releaseWslStoppedWorktreeRescan(id)
       dropRepoRestoreHints(this, id)
-      delete this[repoLifecycleOperationsContext].runtime.state.sparsePresetsByRepo[id]
-      delete this[repoLifecycleOperationsContext].runtime.state.retiredWorktreeNamesByRepo?.[id]
+      delete state.sparsePresetsByRepo[id]
+      delete state.retiredWorktreeNamesByRepo?.[id]
     }
     syncProjectHostSetupCompatibilityState(this)
     // Paired repos may be absent locally while same-ID rows remain on another host; prune only this host.
     const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
-    pruneWorktreeStateForRepo(this, id, idStillPresent || pairedHost ? hostId : null)
+    const pruneHostId = idStillPresent || pairedHost ? hostId : null
+    const removedWorktreeMetaIds = collectRemovedRepoWorktreeMetaIds(
+      state.worktreeMeta,
+      id,
+      pruneHostId
+    )
+    pruneWorktreeStateForRepo(this, id, pruneHostId)
     if (!idStillPresent && !pairedHost) {
-      this[repoLifecycleOperationsContext].runtime.state.workspaceSession = removeLocalRepoSession(
-        this[repoLifecycleOperationsContext].runtime.state.workspaceSession,
+      state.workspaceSession = removeLocalRepoSession(state.workspaceSession, id)
+      state.workspaceSessionsByHostId = removeRepoFromHostWorkspaceSessions(
+        state.workspaceSessionsByHostId,
         id
       )
-      this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId =
-        removeRepoFromHostWorkspaceSessions(
-          this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId,
-          id
-        )
     } else if (pairedHost) {
-      const session =
-        this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId?.[hostId]
+      const session = state.workspaceSessionsByHostId?.[hostId]
       if (session) {
-        this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId = {
-          ...this[repoLifecycleOperationsContext].runtime.state.workspaceSessionsByHostId,
-          [hostId]: removeRepoFromWorkspaceSession(session, id)
+        const updated = removeRepoFromWorkspaceSession(session, id)
+        if (updated !== session) {
+          state.workspaceSessionsByHostId = {
+            ...state.workspaceSessionsByHostId,
+            [hostId]: updated
+          }
         }
       }
     }
-    scheduleSave(this[repoLifecycleOperationsContext].scheduling, REMOVE_PROJECT_DOMAINS)
+
+    scheduleScopedRepoRemovalSaves({
+      scheduling,
+      runtime,
+      repoId: id,
+      prevLocal,
+      prevByHost,
+      removedWorktreeMetaIds,
+      wasTwinRepo,
+      idStillPresent,
+      pairedHost
+    })
+
+    notifyOwnershipItemGone({ kind: 'project', hostId, repoId: id })
   }
 
   /** Sweep unregistered local repos at load; unpaired remote absence cannot prove deletion. */
@@ -241,8 +267,14 @@ export function getRepoUpdateOperations(
       state: owner[repoLifecycleOperationsContext].runtime.state,
       bumpLocalWorktreeScanGeneration,
       syncProjectHostSetupCompatibilityState: () => syncProjectHostSetupCompatibilityState(owner),
-      scheduleSave: () =>
-        scheduleSave(owner[repoLifecycleOperationsContext].scheduling, REPO_CATALOG_DOMAINS),
+      scheduleSave: (options) =>
+        scheduleSave(
+          owner[repoLifecycleOperationsContext].scheduling,
+          REPO_CATALOG_DOMAINS,
+          undefined,
+          undefined,
+          options
+        ),
       hydrateRepo: (repo) => hydrateRepo(owner, repo)
     })
   return owner[repoLifecycleOperationsContext].runtime.repoUpdateOperations

@@ -9,7 +9,7 @@ import {
   sendTabChangeToLayoutOwner,
   type TabChange
 } from './tab-change-through-layout-owner'
-import { findRenamableUnifiedTab } from './renamable-unified-tab'
+import { findRenamableUnifiedTab, indexRenamableUnifiedTabs } from './renamable-unified-tab'
 import { captureStructuredChatRename } from '@/runtime/native-chat/naming/structured-chat-rename-action'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 
@@ -42,12 +42,17 @@ export function routeTerminalTabChangesThroughLayoutOwner(
   }
   // Main derives owned-tab titles from its agent status; window titles only absent/server-owned tab-bar entries.
   const routeGeneratedTitles = (updates: readonly GeneratedTabTitleUpdate[]): void => {
+    if (updates.length === 0) {
+      return
+    }
     const state = get()
+    const tabIndex =
+      updates.length > 1 ? indexRenamableUnifiedTabs(state.unifiedTabsByWorktree) : null
     const local = updates.filter((update) => {
-      const tab = findRenamableUnifiedTab(
-        state.unifiedTabsByWorktree,
-        getTabIdFromPaneKey(update.paneKey) ?? ''
-      )
+      const tabId = getTabIdFromPaneKey(update.paneKey) ?? ''
+      const tab = tabIndex
+        ? tabIndex.get(tabId)
+        : findRenamableUnifiedTab(state.unifiedTabsByWorktree, tabId)
       if (!tab) {
         return true
       }

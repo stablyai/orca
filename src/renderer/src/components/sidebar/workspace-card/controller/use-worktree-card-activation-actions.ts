@@ -4,6 +4,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import '@/diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from '../../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from './worktree-card-dom-events'
 import {
   noteWorktreeRowHoverEnd,
@@ -21,6 +22,7 @@ export function useWorktreeCardActivationActions({
   worktree,
   repo,
   affiliateListMode,
+  isWindowMarker = false,
   onSelectionGesture,
   isActive,
   activationRowKey,
@@ -43,8 +45,7 @@ export function useWorktreeCardActivationActions({
   | 'onActivate'
   | 'onWorktreeCardClick'
   | 'onImmediateActivate'
-> &
-  Pick<
+> & { isWindowMarker?: boolean } & Pick<
     Foundation,
     'isSshDisconnected' | 'updateWorktreeMeta' | 'setWorkspaceUnreadByUser' | 'openModal'
   > &
@@ -85,6 +86,12 @@ export function useWorktreeCardActivationActions({
         return
       }
       onWorktreeCardClick?.()
+      const executionHostId = worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
+      if (isWindowMarker) {
+        routeWorkspaceSelectionToOwner(worktree.id, executionHostId)
+        onActivate?.()
+        return
+      }
       // Use shared activation so sidebar navigation participates in back/forward history.
       recordRendererCrashBreadcrumb('sidebar_worktree_activate', {
         worktreeId: worktree.id,
@@ -93,14 +100,12 @@ export function useWorktreeCardActivationActions({
         sshDisconnected: isSshDisconnected
       })
       onImmediateActivate?.(worktree.id, activationRowKey)
-      void activateWorktreeFromSidebar(
-        worktree.id,
-        worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
-      )
+      void activateWorktreeFromSidebar(worktree.id, executionHostId)
       onActivate?.()
     },
     [
       affiliateListMode,
+      isWindowMarker,
       worktree.id,
       worktree.repoId,
       worktree.hostId,
@@ -118,13 +123,19 @@ export function useWorktreeCardActivationActions({
 
   const handlePointerEnter = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
-      // Touch and pen have no hover intent; a disconnected SSH host cannot reattach a PTY.
-      if (event.pointerType !== 'mouse' || isActive || isDeleting || isSshDisconnected) {
+      // Touch and pen have no hover intent; a disconnected SSH host or foreign-window marker cannot prewarm here.
+      if (
+        event.pointerType !== 'mouse' ||
+        isActive ||
+        isDeleting ||
+        isSshDisconnected ||
+        isWindowMarker
+      ) {
         return
       }
       noteWorktreeRowHoverStart(worktree.id)
     },
-    [isActive, isDeleting, isSshDisconnected, worktree.id]
+    [isActive, isDeleting, isSshDisconnected, isWindowMarker, worktree.id]
   )
 
   const handlePointerDown = useCallback(
@@ -140,13 +151,14 @@ export function useWorktreeCardActivationActions({
         event.altKey ||
         isActive ||
         isDeleting ||
-        isSshDisconnected
+        isSshDisconnected ||
+        isWindowMarker
       ) {
         return
       }
       noteWorktreeRowPress(worktree.id)
     },
-    [isActive, isDeleting, isSshDisconnected, worktree.id]
+    [isActive, isDeleting, isSshDisconnected, isWindowMarker, worktree.id]
   )
 
   const handlePointerLeave = useCallback(() => {
@@ -169,7 +181,7 @@ export function useWorktreeCardActivationActions({
 
   const handleDoubleClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      if (affiliateListMode) {
+      if (affiliateListMode || isWindowMarker) {
         return
       }
       if (!isEventTargetInsideCurrentTarget(event.currentTarget, event.target)) {
@@ -188,6 +200,7 @@ export function useWorktreeCardActivationActions({
     [
       openModal,
       affiliateListMode,
+      isWindowMarker,
       worktree.comment,
       worktree.displayName,
       worktree.hostId,

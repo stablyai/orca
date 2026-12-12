@@ -3,6 +3,7 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
+import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -15,8 +16,12 @@ import {
   botAvatarBadgeCutout,
   useBotAvatarBadgeSleeping
 } from './bot-avatar-status-badge'
+import { BotBatchContextMenuContent } from './BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
+import type { BotSidebarRowSelection, BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
+
+export type { BotSidebarRowSelection }
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
 export type BotSidebarRowProps = {
@@ -25,6 +30,10 @@ export type BotSidebarRowProps = {
   name: string
   /** A mark right after the name, such as a shared agent's people icon. */
   nameMark?: React.ReactNode
+  /** A window ownership icon rendered in the timestamp slot on popped-out bot marker rows. */
+  windowBadge?: React.ReactNode
+  /** Set when this row is a marker for a bot owned by another window. */
+  windowMarkerKey?: string | null
   /** Its home's key: the status and unread mark are the home's. */
   workspaceId: string
   hostId: ExecutionHostId
@@ -54,9 +63,13 @@ export type BotSidebarRowProps = {
   trailing?: React.ReactNode
   /** What the hover card shows, rendered only while it is open. */
   hoverDetails: (keyboardFocus: boolean) => React.ReactNode
+  /** Optional top-of-menu items (e.g. window actions) rendered before Rename. */
+  menuHeader?: React.ReactNode
   /** Rename and Mark Read/Unread lead the menu; these follow. */
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
+  /** Multi-selection state and handlers from the Bots sidebar list. */
+  selection?: BotSidebarRowSelection
 }
 
 /** Every Bots row's frame, so a row of any kind lines up with the rest. A two-line workspace card's
@@ -71,15 +84,20 @@ export function BotSidebarRowPicture({
   picture,
   pictureClassName,
   pictureStyle,
-  mark
+  mark,
+  windowMarker = false
 }: {
   picture: React.ReactNode
   pictureClassName?: string
   pictureStyle?: React.CSSProperties
   mark: React.ReactNode
+  windowMarker?: boolean
 }): React.JSX.Element {
   return (
-    <span className="relative mr-2 shrink-0">
+    <span
+      data-window-marker-avatar={windowMarker ? '' : undefined}
+      className="relative mr-2 shrink-0"
+    >
       <span className={cn('flex', pictureClassName)} style={pictureStyle}>
         {picture}
       </span>
@@ -92,6 +110,8 @@ export function BotSidebarRow({
   avatar,
   name,
   nameMark = null,
+  windowBadge = null,
+  windowMarkerKey = null,
   workspaceId,
   hostId,
   status,
@@ -110,36 +130,70 @@ export function BotSidebarRow({
   line,
   trailing = null,
   hoverDetails,
+  menuHeader = null,
   menuItems,
-  menuFooter
+  menuFooter,
+  selection
 }: BotSidebarRowProps): React.JSX.Element {
   const [renameRequested, setRenameRequested] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
+  const [batchMenuEntries, setBatchMenuEntries] = useState<
+    readonly BotSidebarSelectionEntry[] | null
+  >(null)
+  const isMultiSelected = selection?.isMultiSelected === true
+  const isWindowMarker = Boolean(windowMarkerKey)
   // Working shows once, at the row's end, where every working row shows it.
   const badgeStatus = status === 'working' ? null : status
   const badge = {
     status: badgeStatus,
-    sleeping: useBotAvatarBadgeSleeping(workspaceId, badgeStatus),
+    sleeping: useBotAvatarBadgeSleeping(workspaceId, badgeStatus, hostId, windowMarkerKey),
     stopTip
   }
   return (
-    <ContextMenu>
+    <ContextMenu
+      onOpenChange={(open) => {
+        if (!open) {
+          setBatchMenuEntries(null)
+        }
+      }}
+    >
       <ContextMenuTrigger asChild>
         <div
           data-worktree-card-surface="true"
           data-worktree-card-active={isActive ? 'primary' : undefined}
+          data-worktree-card-selected={(isMultiSelected && !isActive) || undefined}
+          data-bot-window-marker={windowMarkerKey ?? undefined}
+          aria-selected={isMultiSelected || undefined}
           aria-expanded={expanded}
           data-project-group-header-drag-handle={dragHandle ? '' : undefined}
           className={cn(
             BOT_SIDEBAR_ROW_CLASS_NAME,
             // A size container: the fold strip slims down in a narrow sidebar.
             'group/bot-row @container/bot-row',
-            !isActive && 'worktree-sidebar-card-hover',
-            dimmed && 'opacity-60'
+            isWindowMarker
+              ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
+              : !isActive && 'worktree-sidebar-card-hover',
+            isActive &&
+              isMultiSelected &&
+              selection?.isBatchSelection &&
+              'ring-1 ring-worktree-sidebar-ring/35',
+            dimmed && !isWindowMarker && 'opacity-60'
           )}
-          onClick={onOpen}
+          onClick={(event) => {
+            if (!renaming && event.detail <= 1 && selection?.onSelectionGesture(event)) {
+              return
+            }
+            onOpen(event)
+          }}
+          onContextMenuCapture={() => {
+            if (!selection) {
+              return
+            }
+            const next = selection.onContextMenuSelect()
+            setBatchMenuEntries(next.length > 1 ? next : null)
+          }}
           onContextMenu={() => setHoverOpen(false)}
           // The title is the row's focus stop; its rename input keeps its own keys.
           onKeyDown={(event) => {
@@ -158,6 +212,7 @@ export function BotSidebarRow({
             picture={avatar}
             pictureStyle={botAvatarBadgeCutout(badge)}
             mark={<BotAvatarStatusBadge {...badge} />}
+            windowMarker={isWindowMarker}
           />
           {/* Opens on pointer rest like Activity's cards, so sweeping across rows doesn't flash them.
               The trigger runs to the row's end, fold toggle included, so the card always opens past
@@ -183,8 +238,8 @@ export function BotSidebarRow({
                   <div className="flex min-w-0 items-center gap-1.5">
                     <WorktreeTitleInlineRename
                       displayName={name}
-                      showUnreadEmphasis={isUnread}
-                      dimReadTitle
+                      showUnreadEmphasis={!isWindowMarker && isUnread}
+                      dimReadTitle={!isWindowMarker}
                       className="text-[13px] leading-5"
                       editingClassName="flex-1"
                       onEditingChange={(editing) => {
@@ -205,7 +260,9 @@ export function BotSidebarRow({
                     />
                     {nameMark}
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
-                    {age ? (
+                    {windowBadge ? (
+                      <span className="ml-auto flex shrink-0 items-center">{windowBadge}</span>
+                    ) : age ? (
                       <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
                         {age}
                       </span>
@@ -213,7 +270,8 @@ export function BotSidebarRow({
                   </div>
                   {line}
                 </div>
-                {trailing ?? (status === 'working' ? <BotRowWorkingMark /> : null)}
+                {trailing ??
+                  (!isWindowMarker && status === 'working' ? <BotRowWorkingMark /> : null)}
               </div>
             }
           >
@@ -230,15 +288,24 @@ export function BotSidebarRow({
           </ActivityThreadHoverCardRoot>
         </div>
       </ContextMenuTrigger>
-      <BotSidebarRowMenuContent
-        workspaceId={workspaceId}
-        hostId={hostId}
-        isUnread={isUnread}
-        actionsDisabled={actionsDisabled}
-        onRename={() => setRenameRequested(true)}
-        menuItems={menuItems}
-        menuFooter={menuFooter}
-      />
+      {batchMenuEntries && batchMenuEntries.length > 1 ? (
+        <BotBatchContextMenuContent
+          entries={batchMenuEntries}
+          onClearSelection={selection?.onClearSelection}
+        />
+      ) : (
+        <BotSidebarRowMenuContent
+          workspaceId={workspaceId}
+          hostId={hostId}
+          isUnread={isUnread}
+          actionsDisabled={actionsDisabled}
+          onRename={() => setRenameRequested(true)}
+          menuHeader={menuHeader}
+          menuClassName={windowMarkerKey ? 'w-56' : 'w-52'}
+          menuItems={menuItems}
+          menuFooter={menuFooter}
+        />
+      )}
     </ContextMenu>
   )
 }

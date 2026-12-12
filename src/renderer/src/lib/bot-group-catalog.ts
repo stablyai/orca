@@ -9,7 +9,6 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
@@ -118,9 +117,8 @@ export async function openBotGroupRoom(
       executionHostId: group.hostId,
       label
     }).id
-  const groupId = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? (state.activeGroupIdByWorktree[workspace] ?? state.ensureWorktreeRootGroup(workspace))
-    : undefined
+  const groupId =
+    state.activeGroupIdByWorktree[workspace] ?? state.ensureWorktreeRootGroup(workspace)
   if (groupId) {
     const tabId = createBrowserUuid()
     const sent = openContentTabThroughLayoutOwner(state, {

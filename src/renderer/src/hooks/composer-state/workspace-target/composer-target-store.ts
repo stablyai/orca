@@ -4,6 +4,9 @@ import { useAppStore } from '@/store/index'
 import { useShallow } from 'zustand/react/shallow'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
+import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
+import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
+import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
 import { indexExecutionHostsById } from '../../../../../shared/execution-host/managed-orcad-execution-host'
@@ -172,10 +175,28 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     return hostById.get(rawDefaultWorktreeHostId)?.id ?? rawDefaultWorktreeHostId
   }, [hostOptions, initialEphemeralVmRecipeId, rawDefaultWorktreeHostId])
 
+  const projectWindowClaim = useCurrentWindowProjectClaim()
+  const effectiveActiveRepoId = projectWindowClaim?.repoId ?? activeRepoId
+
   const seedActiveRepoId = useMemo(
-    () => resolveComposerSeedRepoId(repos, eligibleRepos, activeRepoId, runtimeEnvironments),
-    [repos, eligibleRepos, activeRepoId, runtimeEnvironments]
+    () =>
+      resolveComposerSeedRepoId(repos, eligibleRepos, effectiveActiveRepoId, runtimeEnvironments),
+    [repos, eligibleRepos, effectiveActiveRepoId, runtimeEnvironments]
   )
+
+  const resolvedInitialWorkspaceTarget = useMemo(() => {
+    if (initialWorkspaceTarget || initialRepoId || !projectWindowClaim) {
+      return initialWorkspaceTarget
+    }
+    const repo = findProjectWindowRepo(repos, projectWindowClaim)
+    if (!repo) {
+      return initialWorkspaceTarget
+    }
+    return (
+      getHeaderCreateWorkspaceTarget(repo, repos, projectHostSetups).initialWorkspaceTarget ??
+      initialWorkspaceTarget
+    )
+  }, [initialWorkspaceTarget, initialRepoId, projectWindowClaim, repos, projectHostSetups])
 
   return {
     initialRepoId,
@@ -186,7 +207,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialLinkedWorkItem,
     initialGitHubWorkItem,
     initialTaskSourceContext,
-    initialWorkspaceTarget,
+    initialWorkspaceTarget: resolvedInitialWorkspaceTarget,
     initialWorkspaceStatus,
     initialBaseBranch,
     initialParentWorktreeId,

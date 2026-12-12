@@ -238,6 +238,7 @@ export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
     !pane.webglAddon &&
     pane.gpuRenderingEnabled &&
     !pane.webglAttachmentDeferred &&
+    !pane.webglReparentReattachPending &&
     !pane.webglDisabledAfterContextLoss &&
     !pane.webglAttachFailedSinceRecovery &&
     shouldUseTerminalWebgl(pane)
@@ -249,6 +250,7 @@ export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
 setPaneFitWebglAttachHook(attachWebglAfterFitIfMissing)
 
 export function attachWebgl(pane: ManagedPaneInternal): void {
+  pane.webglReparentReattachPending = false
   if (
     !ENABLE_WEBGL_RENDERER ||
     !pane.gpuRenderingEnabled ||

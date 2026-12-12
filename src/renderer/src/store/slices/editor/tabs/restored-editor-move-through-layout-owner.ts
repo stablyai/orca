@@ -2,6 +2,7 @@
 
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import {
   sendLayoutApply,
   type WindowLayoutCommand
@@ -107,11 +108,18 @@ export function reparentRestoredEditorThroughLayoutOwner(
   const state = get()
   const destination = resolveRestoredEditorOwnerDestination(state, args)
   const to = args.targetWorktreeId
-  if (!destination.ok || runtimeEnvironmentIdUnlessTwin(state, to)) {
+  if (!destination.ok) {
     return null
   }
   const { source, newFileId, previewIdMigrations } = destination
   const from = source.worktreeId
+  const toEnv = runtimeEnvironmentIdUnlessTwin(state, to)
+  if (toEnv) {
+    const fromEnv = runtimeEnvironmentIdUnlessTwin(state, from)
+    if (fromEnv !== toEnv || !isRemoteClientLayoutWorkspace(fromEnv, from)) {
+      return null
+    }
+  }
   const migrations = new Map([[source.id, newFileId], ...previewIdMigrations])
   const moves: TabMove[] = (state.unifiedTabsByWorktree[from] ?? []).flatMap((tab) => {
     const newEntityId = migrations.get(tab.entityId)

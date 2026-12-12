@@ -8,6 +8,7 @@ import { subscribeToDesktopPairingNotifications } from '../../components/mobile/
 import { showDesktopPairingNotificationToast } from '../../components/mobile/pairing/DesktopPairingNotificationToast'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
@@ -167,7 +168,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
   // Why: UI view-state is shared with mobile via ui.set; re-hydrate so mobile changes reflect live in the desktop sidebar.
   unsubs.push(
     window.api.ui.onStateChanged((ui) => {
-      useAppStore.getState().hydratePersistedUI(ui, 'sync')
+      useAppStore
+        .getState()
+        .hydratePersistedUI(!isMainWindow() ? { ...ui, activeView: 'terminal' } : ui, 'sync')
     })
   )
 

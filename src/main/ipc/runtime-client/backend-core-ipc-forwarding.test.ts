@@ -1,3 +1,4 @@
+import type * as AppWindowRouting from '../../window/app-window-routing'
 import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -11,7 +12,7 @@ const {
   webContentsById,
   trashItem,
   broadcastWhenWslDistroRunning,
-  sendToTrustedUIRenderer,
+  sendToAllFullWindows,
   ipcRendererListeners,
   ipcRendererInvoke
 } = vi.hoisted(() => {
@@ -28,7 +29,7 @@ const {
     >(),
     trashItem: vi.fn(async (_path: string) => {}),
     broadcastWhenWslDistroRunning: vi.fn(),
-    sendToTrustedUIRenderer: vi.fn(),
+    sendToAllFullWindows: vi.fn(),
     ipcRendererListeners: new Map<string, (...args: unknown[]) => void>(),
     ipcRendererInvoke: vi.fn<(channel: string, args: unknown) => Promise<unknown>>()
   }
@@ -38,8 +39,9 @@ vi.mock('../preflight/preflight-wsl-refusal-retry', () => ({
   broadcastWhenWslDistroRunning
 }))
 
-vi.mock('../ui', () => ({
-  sendToTrustedUIRenderer
+vi.mock('../../window/app-window-routing', async (importOriginal) => ({
+  ...(await importOriginal<typeof AppWindowRouting>()),
+  sendToAllFullWindows
 }))
 
 vi.mock('electron', () => ({
@@ -390,7 +392,7 @@ describe('backend core IPC forwarding and host', () => {
   })
 
   it('keeps gh:prRefreshEvent sequences monotonic across backend restarts and preserves in-epoch order', async () => {
-    sendToTrustedUIRenderer.mockReset()
+    sendToAllFullWindows.mockReset()
     const runtimeForwarder = createBackendRuntimeForwarder({
       callRuntimeControl: vi.fn(async () => null)
     })
@@ -417,7 +419,7 @@ describe('backend core IPC forwarding and host', () => {
       args: [{ kind: 'result', sequence: 1 }]
     })
 
-    expect(sendToTrustedUIRenderer.mock.calls).toEqual([
+    expect(sendToAllFullWindows.mock.calls).toEqual([
       ['gh:prRefreshEvent', { kind: 'result', sequence: 100 }],
       ['gh:prRefreshEvent', { kind: 'result', sequence: 99 }],
       ['gh:prRefreshEvent', { kind: 'result', sequence: 101 }]

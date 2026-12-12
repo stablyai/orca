@@ -7,37 +7,26 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   type WorkspaceKey,
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { workspaceSessionPartitionIdsFor } from '../../restoring-sessions/session-owner-removal'
-import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import type { StoreRuntimeState } from '../store-runtime-state'
-
-import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
-import {
-  type SessionHostPartitionOperations,
-  hasPersistedWorkspaceSession,
-  partitionOwnsWorktreeTabs,
-  partitionHasOtherRepoWorktreeTabs,
-  removeWorkspaceSessionOwnerInPartition
-} from '../workspace-sessions/session-host-partitions'
+import type { SessionHostPartitionOperations } from '../workspace-sessions/session-host-partitions'
 import { migrateWorktreeIdentity as migrateWorktreeIdentityOperation } from '../../tracking-repos/worktree-identity-migration'
 import {
   getAllWorktreeMetaForHost as getAllWorktreeMetaForHostOperation,
   getWorktreeMetaForHost as getWorktreeMetaForHostOperation,
   listAllWorktreeMetaEntries as listAllWorktreeMetaEntriesOperation,
   migrateWorktreeMetadataLocator,
-  removeWorktreeMetadataForHost,
+  setWorktreeMetaBatchForHost as setWorktreeMetaBatchForHostOperation,
   setWorktreeMetaForHost as setWorktreeMetaForHostOperation
 } from '../worktree-metadata/worktree-identity-metadata'
 import * as saved from '../../profile-save-domains'
 import { releaseMatchingLineage } from './workspace-lineage-release'
+import { removeWorktreeMetaRowsBatch } from './worktree-metadata-removal'
 import {
   pruneSessionlessMissingLocalWorktreeMetadataForRepo as pruneSessionlessMissingLocalWorktreeMetadataForRepoOperation,
   selectProbeableLocalWorktreeMetadataCandidates as selectProbeableLocalWorktreeMetadataCandidatesOperation
@@ -119,93 +108,47 @@ export class MetadataLineageOperations {
     return setWorktreeMetaForHostOperation(runtime, scheduling, target.id, target.hostId, meta)
   }
 
+  setWorktreeMetaBatch(
+    entries: readonly {
+      target: HostWorktreeTarget
+      meta: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & DiffCommentBaseMutation
+    }[]
+  ): WorktreeMeta[] {
+    return setWorktreeMetaBatchForHostOperation(
+      this[metadataLineageOperationsContext].runtime,
+      this[metadataLineageOperationsContext].scheduling,
+      entries.map((entry) => ({
+        worktreeId: entry.target.id,
+        hostId: entry.target.hostId,
+        meta: entry.meta
+      }))
+    )
+  }
+
   removeWorktreeMeta(target: HostWorktreeTarget): void {
-    this.removeWorktreeMetaRows(target.id, target.hostId)
+    const { runtime, scheduling, sessions } = this[metadataLineageOperationsContext]
+    removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, [
+      { worktreeId: target.id, hostId: target.hostId }
+    ])
+  }
+
+  removeWorktreeMetaBatch(targets: readonly HostWorktreeTarget[]): void {
+    const { runtime, scheduling, sessions } = this[metadataLineageOperationsContext]
+    removeWorktreeMetaRowsBatch(
+      runtime,
+      scheduling,
+      sessions,
+      targets.map((target) => ({ worktreeId: target.id, hostId: target.hostId }))
+    )
   }
 
   removeUnhostedWorktreeMeta(worktreeId: string): boolean {
-    if (this[metadataLineageOperationsContext].runtime.state.worktreeMeta[worktreeId]?.hostId) {
+    const { runtime, scheduling, sessions } = this[metadataLineageOperationsContext]
+    if (runtime.state.worktreeMeta[worktreeId]?.hostId) {
       return false
     }
-    this.removeWorktreeMetaRows(worktreeId, undefined)
+    removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, [{ worktreeId, hostId: undefined }])
     return true
-  }
-
-  private removeWorktreeMetaRows(worktreeId: string, hostId: ExecutionHostId | undefined): void {
-    const persistedOwner =
-      this[metadataLineageOperationsContext].runtime.state.worktreeMeta[worktreeId]?.hostId
-    const owner = hostId ?? persistedOwner
-    const preservesDifferentPersistedOwner = Boolean(
-      hostId && persistedOwner && persistedOwner !== hostId
-    )
-    const ownerPartition = workspaceSessionOwnerPartitionForHost(owner)
-    const preservesSameIdSessionOwner = Boolean(
-      preservesDifferentPersistedOwner ||
-      (owner &&
-        hasWorktreeRemovalRepoOwnerOnOtherHost(
-          { getRepos: () => this[metadataLineageOperationsContext].runtime.state.repos },
-          getRepoIdFromWorktreeId(worktreeId),
-          ownerPartition
-        ))
-    )
-    // Match legacy deletion scope; surviving hosts retain their identity rows.
-    removeWorktreeMetadataForHost(
-      this[metadataLineageOperationsContext].runtime.state,
-      worktreeId,
-      hostId
-    )
-    // Do not materialize partitions: that would fence sibling worktrees the host never persisted.
-    const partitions = new Set(
-      workspaceSessionPartitionIdsFor(worktreeId, owner).filter(
-        (partition) =>
-          hasPersistedWorkspaceSession(
-            this[metadataLineageOperationsContext].sessions,
-            partition
-          ) &&
-          // Local can hold remote spill data; preserve it while another owner may use this ID.
-          (!preservesSameIdSessionOwner || partition === ownerPartition)
-      )
-    )
-    // Fence only partitions with owned tabs; unrelated siblings must retain unsaved renderer state.
-    const fencedPartitions = new Set(
-      [...partitions].filter(
-        (partition) =>
-          partitionOwnsWorktreeTabs(
-            this[metadataLineageOperationsContext].sessions,
-            worktreeId,
-            partition
-          ) ||
-          (partition === ownerPartition &&
-            !partitionHasOtherRepoWorktreeTabs(
-              this[metadataLineageOperationsContext].sessions,
-              worktreeId,
-              partition
-            ))
-      )
-    )
-    if (!preservesDifferentPersistedOwner) {
-      delete this[metadataLineageOperationsContext].runtime.state.worktreeMeta[worktreeId]
-      delete this[metadataLineageOperationsContext].runtime.state.worktreeLineageById[worktreeId]
-      delete this[metadataLineageOperationsContext].runtime.state.workspaceLineageByChildKey[
-        worktreeWorkspaceKey(worktreeId)
-      ]
-      delete this[metadataLineageOperationsContext].runtime.state.crossStoreLineageByChildKey?.[
-        worktreeWorkspaceKey(worktreeId)
-      ]
-    }
-    for (const partition of partitions) {
-      removeWorkspaceSessionOwnerInPartition(
-        this[metadataLineageOperationsContext].sessions,
-        worktreeId,
-        partition,
-        {
-          advanceTerminalTopologyRevision: fencedPartitions.has(partition)
-        }
-      )
-    }
-    // Removal may release identity collisions that previously blocked metadata pruning for this repo.
-    invalidateLocalWorktreeMetadataPruneInputsForOwners([worktreeId], 'worktree-metadata-removed')
-    saveDomains(this, saved.WORKTREE_METADATA_REMOVAL_DOMAINS)
   }
 
   selectProbeableLocalWorktreeMetadataCandidates(
@@ -227,7 +170,13 @@ export class MetadataLineageOperations {
       missingMetadata
     )
     if (removed.length > 0) {
-      saveDomains(this, saved.WORKTREE_METADATA_PRUNE_DOMAINS)
+      scheduleSave(
+        this[metadataLineageOperationsContext].scheduling,
+        saved.WORKTREE_METADATA_PRUNE_DOMAINS,
+        undefined,
+        undefined,
+        { removedWorktreeMetaIds: new Set(removed) }
+      )
     }
     return removed
   }

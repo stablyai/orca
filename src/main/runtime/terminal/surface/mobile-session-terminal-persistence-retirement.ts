@@ -30,6 +30,11 @@ function visibleTypeForContentType(
   return contentType ? 'editor' : undefined
 }
 
+function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const { [key]: _omitted, ...rest } = record
+  return rest
+}
+
 function recordTerminalSurfaceRetirement(
   session: WorkspaceSessionState,
   surface: RetiredTerminalSurface,
@@ -211,7 +216,15 @@ export function retireTerminalSurfaceFromPersistence(
       ...(tabGroupLayouts ? { tabGroupLayouts } : {}),
       ...(session.activeGroupIdByWorktree ? { activeGroupIdByWorktree } : {}),
       ...(session.activeTabTypeByWorktree ? { activeTabTypeByWorktree } : {}),
-      ...(session.remoteSessionIdsByTabId ? { remoteSessionIdsByTabId } : {})
+      ...(session.remoteSessionIdsByTabId ? { remoteSessionIdsByTabId } : {}),
+      ...(removeParent && session.localOnlyScrollbackByTabId?.[surface.parentTabId]
+        ? {
+            localOnlyScrollbackByTabId: omitKey(
+              session.localOnlyScrollbackByTabId,
+              surface.parentTabId
+            )
+          }
+        : {})
     },
     surface,
     paneKey

@@ -1,10 +1,14 @@
-import type { BrowserWindow } from 'electron'
+import type { WebContents } from 'electron'
+import { sendToSenderWindow } from '../../window/app-window-routing'
 
-export function emitCloneProgressFromText(mainWindow: BrowserWindow, text: string): void {
+export function emitCloneProgressFromText(
+  sender: Pick<WebContents, 'isDestroyed' | 'send'>,
+  text: string
+): void {
   for (const line of text.split(/[\r\n]+/)) {
     const match = line.match(/^([\w\s]+):\s+(\d+)%/)
-    if (match && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('repos:clone-progress', {
+    if (match) {
+      sendToSenderWindow(sender, 'repos:clone-progress', {
         phase: match[1].trim(),
         percent: Number.parseInt(match[2], 10)
       })

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   arrangeBotSidebarEntries,
+  countActiveBotSidebarFilters,
   DEFAULT_BOT_SIDEBAR_VIEW,
   normalizeBotSidebarView,
+  withoutPoppedOutBots,
   type BotSidebarEntryActivity
 } from './bot-sidebar-view'
 import {
@@ -73,7 +75,8 @@ describe('Bot options saved and relayed values', () => {
     expect(normalizeBotSidebarView(old)).toEqual({
       ...old,
       hideSleepingBots: false,
-      hideSharedBots: false
+      hideSharedBots: false,
+      hidePoppedOutBots: false
     })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
@@ -104,6 +107,48 @@ describe('Bot options saved and relayed values', () => {
       'working',
       'asleep-room'
     ])
+  })
+  it('Hide popped-out bots drops bots and bot groups owned by another window with no attention exception, keeping main-owned bots and groups', () => {
+    const entries = [
+      bot('main-bot', 'local'),
+      bot('popped-urgent', 'local'),
+      bot('popped-remote', 'runtime:g16'),
+      group('main-group', 'local'),
+      group('popped-group', 'local'),
+      group('popped-remote-group', 'runtime:g16')
+    ]
+    const poppedOut = new Set([
+      'popped-urgent',
+      'popped-remote',
+      'popped-group',
+      'popped-remote-group'
+    ])
+    const isPoppedOut = (entry: Entry): boolean => poppedOut.has(entry.id)
+
+    expect(DEFAULT_BOT_SIDEBAR_VIEW.hidePoppedOutBots).toBe(false)
+    expect(countActiveBotSidebarFilters(DEFAULT_BOT_SIDEBAR_VIEW)).toBe(0)
+    expect(ids(withoutPoppedOutBots(entries, DEFAULT_BOT_SIDEBAR_VIEW, isPoppedOut))).toEqual(
+      ids(entries)
+    )
+
+    const hiding = { ...DEFAULT_BOT_SIDEBAR_VIEW, hidePoppedOutBots: true }
+    expect(countActiveBotSidebarFilters(hiding)).toBe(1)
+    expect(BotSidebarViewParam.safeParse(hiding).success).toBe(true)
+    expect(normalizeBotSidebarView({ hidePoppedOutBots: 'yes' }).hidePoppedOutBots).toBe(false)
+    expect(normalizeBotSidebarView({ hidePoppedOutBots: true }).hidePoppedOutBots).toBe(true)
+
+    const filtered = withoutPoppedOutBots(entries, hiding, isPoppedOut)
+    expect(ids(filtered)).toEqual(['main-bot', 'main-group'])
+    // Even if popped-urgent needs attention, arranging the filtered entries never brings it back.
+    expect(
+      ids(
+        arrangeBotSidebarEntries(filtered, hiding, (entry) => ({
+          asleep: false,
+          signal: entry.id === 'popped-urgent' || entry.id === 'popped-group' ? 'attention' : null,
+          activityAt: 1000
+        }))
+      )
+    ).toEqual(['main-bot', 'main-group'])
   })
 
   it('Agent Activity ranks Needs you, unread, working, then idle; Recent reads recency alone', () => {

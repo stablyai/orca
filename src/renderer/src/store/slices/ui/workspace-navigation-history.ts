@@ -1,6 +1,5 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import { findFirstIndexedWorktree } from '../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
@@ -9,17 +8,14 @@ import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
   automationsPageLocationKey,
   isAutomationsHistoryEntry,
   type AutomationsPageLocation
 } from './automations-page-location'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '../../workspaces/catalog/workspace-record-fields'
+import type { WindowOwnershipSnapshot as OwnershipSnap } from '../../../../../shared/window-ownership/window-claims'
+import { isLiveWorkspaceHistoryEntry } from './workspace-navigation-live-entry'
 
 // Why: bound per-session history growth; 50 keeps goBack/goForward's linear scans cheap yet is never hit in normal use.
 const MAX_HISTORY = 50
@@ -154,17 +150,12 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
 
 type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
 
-export function isLiveEntry(entry: WorktreeNavHistoryEntry, state: WorkspaceCatalog): boolean {
-  if (isViewEntry(entry)) {
-    return true
-  }
-  const workspaceScope = parseWorkspaceKey(entry)
-  if (workspaceScope?.type === 'folder') {
-    return selectFolderWorkspaces(state).some(
-      (workspace) => workspace.id === workspaceScope.folderWorkspaceId
-    )
-  }
-  return findFirstIndexedWorktree(selectWorktreesByRepo(state), entry) !== undefined
+export function isLiveEntry(
+  entry: WorktreeNavHistoryEntry,
+  state: WorkspaceCatalog,
+  snap?: OwnershipSnap
+): boolean {
+  return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state, snap)
 }
 
 export function appendHistoryEntry(
@@ -213,28 +204,37 @@ export function findLastVisitedLiveWorkspaceId(
   return null
 }
 
-export function findPrevLiveWorktreeHistoryIndex(state: AppState): number | null {
+export function findPrevLiveWorktreeHistoryIndex(
+  state: AppState,
+  snap?: OwnershipSnap
+): number | null {
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state)) {
+    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
       return i
     }
   }
   return null
 }
 
-export function findPrevLiveNonTaskStackHistoryIndex(state: AppState): number | null {
+export function findPrevLiveNonTaskStackHistoryIndex(
+  state: AppState,
+  snap?: OwnershipSnap
+): number | null {
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
     const entry = state.worktreeNavHistory[i]
-    if (!isTaskStackEntry(entry) && isLiveEntry(entry, state)) {
+    if (!isTaskStackEntry(entry) && isLiveEntry(entry, state, snap)) {
       return i
     }
   }
   return null
 }
 
-export function findNextLiveWorktreeHistoryIndex(state: AppState): number | null {
+export function findNextLiveWorktreeHistoryIndex(
+  state: AppState,
+  snap?: OwnershipSnap
+): number | null {
   for (let i = state.worktreeNavHistoryIndex + 1; i < state.worktreeNavHistory.length; i++) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state)) {
+    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
       return i
     }
   }
@@ -261,12 +261,12 @@ export function rewindHistoryIndexPastView(
   return state.worktreeNavHistoryIndex
 }
 
-export function canGoBackWorktreeHistory(state: AppState): boolean {
-  return findPrevLiveWorktreeHistoryIndex(state) !== null
+export function canGoBackWorktreeHistory(state: AppState, snap?: OwnershipSnap): boolean {
+  return findPrevLiveWorktreeHistoryIndex(state, snap) !== null
 }
 
-export function canGoForwardWorktreeHistory(state: AppState): boolean {
-  return findNextLiveWorktreeHistoryIndex(state) !== null
+export function canGoForwardWorktreeHistory(state: AppState, snap?: OwnershipSnap): boolean {
+  return findNextLiveWorktreeHistoryIndex(state, snap) !== null
 }
 
 export const createWorktreeNavHistorySlice: StateCreator<

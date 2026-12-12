@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { applied, refuse, workspaceOrEmpty, type Applied } from './workspace-layout-command-steps'
 import type { CommandOf, LayoutContext } from '../workspace-layout-command-types'
 import { editorOpenFileId } from '../editor-tabs/workspace-layout-editor-open-file-id'
@@ -46,7 +45,7 @@ export function openEditorTab(
   }
   const sameFile = (tab: LayoutTab): boolean =>
     tab.entityId === fileId && tab.kind === command.contentType
-  const drawn = drawnTabOpen(model, key, command.tabId, sameFile, true)
+  const drawn = drawnTabOpen(model, key, command.tabId, sameFile)
   if (drawn) {
     // The same tab sent again: an open that rewrote its record or view (a conflict open) updates both.
     if (!drawn.ok || !command.tabId) {
@@ -55,9 +54,7 @@ export function openEditorTab(
     const next = withEditorFile(drawn.model, key, command.file)
     return applied(withEditorView(next, key, command.tabId, command.view), drawn.result)
   }
-  const hasExistingGroups = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? workspace?.groups.some((entry) => entry.tabOrder.length > 0)
-    : Boolean(workspace?.groups.length)
+  const hasExistingGroups = workspace?.groups.some((entry) => entry.tabOrder.length > 0)
   if (
     command.groupId &&
     hasExistingGroups &&
@@ -217,8 +214,7 @@ export function openRoomTab(
     model,
     command.workspace,
     command.tabId,
-    (tab) => tab.kind === 'room' && tab.entityId === command.botGroupId,
-    true
+    (tab) => tab.kind === 'room' && tab.entityId === command.botGroupId
   )
   if (drawn) {
     return drawn
@@ -250,9 +246,7 @@ export function openAgentSessionTab(
     model,
     command.workspace,
     command.tabId,
-    (tab) => tab.kind === 'agent-session' && tab.entityId === command.sessionId,
-    // Switch point: shipped builds still save a chat tab whose id another tab holds.
-    ORCA_LAYOUT_OWNER_IS_MAIN
+    (tab) => tab.kind === 'agent-session' && tab.entityId === command.sessionId
   )
   if (drawn) {
     return drawn
@@ -277,13 +271,12 @@ export function openAgentSessionTab(
   })
 }
 
-/** Drawn tab IDs make resent or already-saved opens idempotent; refuseTaken rejects IDs held by another tab. Null proceeds with creation. */
+/** Drawn tab IDs make resent or already-saved opens idempotent; rejects IDs held by another tab. Null proceeds with creation. */
 export function drawnTabOpen(
   model: WorkspaceLayoutModel,
   key: string,
   tabId: string | undefined,
-  sameContent: (tab: LayoutTab) => boolean,
-  refuseTaken: boolean
+  sameContent: (tab: LayoutTab) => boolean
 ): Applied | null {
   if (!tabId) {
     return null
@@ -295,7 +288,7 @@ export function drawnTabOpen(
   const holds = Object.values(model.workspaces).some((entry) =>
     entry.tabs.some((tab) => tab.id === tabId)
   )
-  return refuseTaken && holds ? refuse('tab_exists') : null
+  return holds ? refuse('tab_exists') : null
 }
 
 /** A workspace with no group takes the sender's, as the window keeps its emptied root group. */

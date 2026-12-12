@@ -163,6 +163,7 @@ export type LayoutCommand =
       split?: NewGroupSplit
     })
   | (On & { type: 'promotePreviewTab'; tabId: string })
+  | (On & { type: 'clearEditorFileUntitled'; fileId: string })
   | (On & {
       type: 'openSimulatorTab'
       /** The window's id for the tab it drew; also the tab's entity. */
@@ -361,7 +362,10 @@ export type LayoutApplyOutcome =
  * Optional frameSeq identifies the stream position holding the effect; older hosts omit it. */
 export type LayoutApplyReply = (
   | LayoutApplyOutcome
-  | { ok: false; code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' }
+  | {
+      ok: false
+      code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' | 'window_not_owned'
+    }
 ) & { frameSeq?: number }
 
 export type LayoutContext = {
