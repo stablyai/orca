@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
 import { fetchProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { getCodexAccountDisplayLabel } from '../../../../../shared/agent-accounts/codex-account-display-label'
-import type { AgentAccountPinAgent } from '../../../../../shared/agent-accounts/agent-account-pin'
+import {
+  SYSTEM_DEFAULT_ACCOUNT_PIN,
+  type AgentAccountPinAgent
+} from '../../../../../shared/agent-accounts/agent-account-pin'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
@@ -14,6 +18,18 @@ export type AgentAccountChoice = { id: string; label: string }
 
 /** The saved accounts a project or workspace on this host can pin, and the one selected there. */
 export type HostAgentAccounts = { choices: AgentAccountChoice[]; activeLabel: string | null }
+
+/** What a pin menu lists: the host's own login first, then its saved accounts. Callers still hide
+ *  the menu when there are no saved accounts, since System default is then the only choice. */
+export function agentAccountPinChoices(accounts: HostAgentAccounts): AgentAccountChoice[] {
+  return [
+    {
+      id: SYSTEM_DEFAULT_ACCOUNT_PIN,
+      label: translate('accounts.pin.systemDefault', 'System default')
+    },
+    ...accounts.choices
+  ]
+}
 
 /** Where a project or workspace runs its agents. Null when pins cannot apply there: SSH hosts run
  *  their own sign-in, and WSL sessions follow their distro's selection. */

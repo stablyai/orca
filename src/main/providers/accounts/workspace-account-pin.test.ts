@@ -51,6 +51,11 @@ describe('workspaceSavedHostAccountId', () => {
     expect(workspaceSavedHostAccountId('claude', WORKTREE, store({}))).toBeNull()
   })
 
+  it('keeps a System default pin, which names no saved account', () => {
+    const pinned = store({ repo: { codexAccountId: 'system-default' } })
+    expect(workspaceSavedHostAccountId('codex', WORKTREE, pinned)).toBe('system-default')
+  })
+
   it('reads a folder workspace by its bare id or its folder key', () => {
     const folder = store({ folder: { codexAccountId: 'codex-ci-pool' } })
     expect(workspaceSavedHostAccountId('codex', 'notes', folder)).toBe('codex-ci-pool')

@@ -11,6 +11,7 @@ import {
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { AgentAccountPinSelect } from '../../provider-accounts/agent-account-pin/AgentAccountPinSelect'
 import {
+  agentAccountPinChoices,
   useHostAgentAccounts,
   type HostAgentAccounts
 } from '../../provider-accounts/agent-account-pin/use-host-agent-accounts'
@@ -65,7 +66,7 @@ function AgentRow({
               })
             : t('accounts.pin.followActiveDefault', 'Active account')
         }
-        choices={accounts.choices}
+        choices={agentAccountPinChoices(accounts)}
         value={repo[field]}
         disabled={saving}
         onChange={(accountId) => {

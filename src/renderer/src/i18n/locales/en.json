@@ -28058,7 +28058,8 @@
       "followActive": "Active account ({{account}})",
       "followActiveDefault": "Active account",
       "removedAccount": "Removed account",
-      "followProject": "Project account ({{account}})"
+      "followProject": "Project account ({{account}})",
+      "systemDefault": "System default"
     },
     "workspacePin": {
       "updateRemote": "Update Orca on that computer to choose the account this workspace uses."

@@ -567,7 +567,8 @@
       "removedAccount": "Removed account",
       "followActive": "Active account ({{account}})",
       "followActiveDefault": "Active account",
-      "followProject": "Project account ({{account}})"
+      "followProject": "Project account ({{account}})",
+      "systemDefault": "System default"
     }
   },
   "agentHistory": {

@@ -11,7 +11,10 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '../ui/dropdown-menu'
-import { useHostAgentAccounts } from '../provider-accounts/agent-account-pin/use-host-agent-accounts'
+import {
+  agentAccountPinChoices,
+  useHostAgentAccounts
+} from '../provider-accounts/agent-account-pin/use-host-agent-accounts'
 import {
   agentAccountPinField,
   type AgentAccountPinAgent
@@ -63,14 +66,15 @@ export function ProjectAccountRow({
     return null
   }
   const field = agentAccountPinField(agent)
-  const pinned = accounts.choices.find((choice) => choice.id === repo[field])
+  const choices = agentAccountPinChoices(accounts)
+  const pinned = choices.find((choice) => choice.id === repo[field])
   // A new pick keeps the menu open until it saves, so a failure shows here.
   const keepOpenUntilSaved = (value: string) => (event: Event) => {
     if (value !== (pinned?.id ?? FOLLOW_SELECTION)) {
       event.preventDefault()
     }
   }
-  const workspaceAccount = accounts.choices.find((choice) => choice.id === workspacePin)
+  const workspaceAccount = choices.find((choice) => choice.id === workspacePin)
   const followLabel = accounts.activeLabel
     ? t('accounts.pin.followActive', 'Active account ({{account}})', {
         account: accounts.activeLabel
@@ -133,7 +137,7 @@ export function ProjectAccountRow({
             >
               {followLabel}
             </DropdownMenuRadioItem>
-            {accounts.choices.map((choice) => (
+            {choices.map((choice) => (
               <DropdownMenuRadioItem
                 key={choice.id}
                 value={choice.id}

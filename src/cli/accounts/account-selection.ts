@@ -1,4 +1,5 @@
 import {
+  SYSTEM_DEFAULT_ACCOUNT_PIN,
   agentAccountPinField,
   type RepoAgentAccountField
 } from '../../shared/agent-accounts/agent-account-pin'
@@ -271,8 +272,8 @@ export async function listAgentAccounts(ctx: HandlerContext, agentFlag: unknown)
   await providerAccounts(ctx, agentFlag).list()
 }
 
-/** `--account` on a workspace or launch: a saved Claude or Codex account, or `none` to clear the
- *  workspace's own choice. System default is no pin; clear it so the selection applies. */
+/** `--account` on a workspace or launch: a saved Claude or Codex account, `system` for the host's
+ *  own login whatever the selection, or `none` to clear the workspace's own choice. */
 export async function resolveWorkspaceAccountPin(
   ctx: HandlerContext,
   agent: string,
@@ -287,6 +288,9 @@ export async function resolveWorkspaceAccountPin(
   const field = agentAccountPinField(agent)
   if (query === 'none') {
     return { field, accountId: null }
+  }
+  if (query === 'system') {
+    return { field, accountId: SYSTEM_DEFAULT_ACCOUNT_PIN }
   }
   const provider = providerAccounts(ctx, agent)
   return {

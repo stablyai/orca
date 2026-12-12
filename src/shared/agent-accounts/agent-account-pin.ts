@@ -19,6 +19,9 @@ export function agentAccountPinField(agent: AgentAccountPinAgent): RepoAgentAcco
 
 export const AGENT_ACCOUNT_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/
 
+/** A pin to the host's own login, whatever account the selector is on; empty means follow. */
+export const SYSTEM_DEFAULT_ACCOUNT_PIN = 'system-default'
+
 /** Undefined leaves the pin, null clears it; an id names a folder, so anything malformed is
  *  dropped rather than saved. */
 export function normalizeRepoAgentAccountId(value: unknown): string | null | undefined {

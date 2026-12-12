@@ -1,4 +1,5 @@
 import {
+  SYSTEM_DEFAULT_ACCOUNT_PIN,
   resolveAgentAccountPin,
   type AccountPinTarget,
   type AgentAccountPin,
@@ -58,8 +59,8 @@ export function withLaunchAccountPin<T extends object>(
   return args.worktreeId ? { ...target, worktreeId: args.worktreeId } : target
 }
 
-/** The saved host account a workspace runs `agent` on, or null when it follows the selection: no
- *  pin, a removed account, or a WSL one (host launches never run those). */
+/** The saved host account (or System default) a workspace runs `agent` on, or null when it follows
+ *  the selection: no pin, a removed account, or a WSL one (host launches never run those). */
 export function workspaceSavedHostAccountId(
   agent: AgentAccountPinAgent,
   worktreeId: string | undefined,
@@ -69,6 +70,9 @@ export function workspaceSavedHostAccountId(
   const settings = pin ? store?.getSettings?.() : undefined
   if (!pin || !settings) {
     return null
+  }
+  if (pin.accountId === SYSTEM_DEFAULT_ACCOUNT_PIN) {
+    return SYSTEM_DEFAULT_ACCOUNT_PIN
   }
   if (agent === 'claude') {
     const saved = settings.claudeManagedAccounts.find((account) => account.id === pin.accountId)

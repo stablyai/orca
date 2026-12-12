@@ -22,6 +22,7 @@ import {
   PINNED_CODEX_HOME_UNUSABLE_MESSAGE
 } from '../../managed-homes/host-codex-managed-home-ownership'
 import { pinnedAccountIdForLaunch } from '../../../providers/accounts/workspace-account-pin'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -52,6 +53,19 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       ? this.store.getSettings().codexManagedAccounts.find((saved) => saved.id === accountId)
       : undefined
     return account && !this.getWslManagedHomePath(account) ? account : null
+  }
+
+  /** A host launch whose workspace or project pins System default, whatever the selection. */
+  pinsHostSystemDefault(target?: CodexAccountSelectionTarget): boolean {
+    return (
+      target?.runtime !== 'wsl' &&
+      pinnedAccountIdForLaunch('codex', target) === SYSTEM_DEFAULT_ACCOUNT_PIN
+    )
+  }
+
+  /** True when a pin saved on this host decides the launch's home, not a selection. */
+  hasHostAccountPin(target?: CodexAccountSelectionTarget): boolean {
+    return this.getPinnedHostAccount(target) !== null || this.pinsHostSystemDefault(target)
   }
 
   /** A pinned home. Unlike a selected account it never moves or clears the selection, and it
@@ -100,6 +114,10 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     const pinned = this.getPinnedHostAccount(target)
     if (pinned) {
       return this.preparePinnedManagedHomeForLaunch(pinned, options)
+    }
+    if (this.pinsHostSystemDefault(target)) {
+      // Null leaves CODEX_HOME uninjected, as an unpinned System default launch does.
+      return null
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
@@ -151,6 +169,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     if (pinned) {
       return this.resolvePinnedManagedHome(pinned)
     }
+    if (this.pinsHostSystemDefault(pinTarget)) {
+      return null
+    }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
       const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
@@ -180,6 +201,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     const pinned = this.getPinnedHostAccount(target)
     if (pinned) {
       await this.prepareAccountHistory(this.resolvePinnedManagedHome(pinned), { forLaunch: true })
+      return this.prepareForCodexLaunch(target, launchEnv, options)
+    }
+    if (this.pinsHostSystemDefault(target)) {
       return this.prepareForCodexLaunch(target, launchEnv, options)
     }
     if (target?.runtime !== 'wsl') {

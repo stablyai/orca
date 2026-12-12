@@ -111,8 +111,8 @@ export class ClaudeProfileRouter {
   }
 
   /** The pinned account when a launch has one, else the selection. */
-  launchProfile(pinnedAccountId?: string | null): ClaudeProfileDescriptor | null {
-    return pinnedAccountId ? this.describe(pinnedAccountId) : this.selectedProfile()
+  launchProfile(pin?: string | null): ClaudeProfileDescriptor | null {
+    return pin ? claudePin.pinnedProfile(pin, (id) => this.describe(id)) : this.selectedProfile()
   }
 
   private routedProfile(pinnedAccountId?: string | null): ClaudeProfileDescriptor | null {

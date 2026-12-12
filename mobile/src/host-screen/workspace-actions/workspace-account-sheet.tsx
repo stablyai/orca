@@ -11,6 +11,7 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import {
+  SYSTEM_DEFAULT_ACCOUNT_PIN,
   agentAccountPinField,
   type AgentAccountPinAgent
 } from '../../../../src/shared/agent-accounts/agent-account-pin'
@@ -80,11 +81,16 @@ export function WorkspaceAccountSheet({
     )
   }
   const state = load.state
-  const labelOf = (agent: AgentAccountPinAgent, id: string | null | undefined) =>
-    id
+  const systemDefaultLabel = t('accounts.pin.systemDefault', 'System default')
+  const labelOf = (agent: AgentAccountPinAgent, id: string | null | undefined) => {
+    if (id === SYSTEM_DEFAULT_ACCOUNT_PIN) {
+      return systemDefaultLabel
+    }
+    return id
       ? (state.choices[agent].find((choice) => choice.id === id)?.label ??
-        t('accounts.pin.removedAccount', 'Removed account'))
+          t('accounts.pin.removedAccount', 'Removed account'))
       : null
+  }
   const activeLabel = (agent: AgentAccountPinAgent) => {
     const label = labelOf(agent, state.active[agent])
     return label
@@ -140,7 +146,10 @@ export function WorkspaceAccountSheet({
         skipAutoClose: true,
         onPress: () => save(level, agent, null)
       },
-      ...state.choices[agent].map((choice) => ({
+      ...[
+        { id: SYSTEM_DEFAULT_ACCOUNT_PIN, label: systemDefaultLabel },
+        ...state.choices[agent]
+      ].map((choice) => ({
         id: choice.id,
         label: choice.label,
         checked: choice.id === current,

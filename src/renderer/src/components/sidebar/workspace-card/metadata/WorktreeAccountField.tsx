@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '@/components/ui/label'
 import { AgentAccountPinSelect } from '@/components/provider-accounts/agent-account-pin/AgentAccountPinSelect'
 import {
+  agentAccountPinChoices,
   useHostAgentAccounts,
   type HostAgentAccounts
 } from '@/components/provider-accounts/agent-account-pin/use-host-agent-accounts'
@@ -38,7 +39,8 @@ export function WorktreeAccountField({
       return null
     }
     const field = agentAccountPinField(agent)
-    const projectAccount = accounts.choices.find((choice) => choice.id === projectPins?.[field])
+    const choices = agentAccountPinChoices(accounts)
+    const projectAccount = choices.find((choice) => choice.id === projectPins?.[field])
     const inheritLabel = projectAccount
       ? t('accounts.pin.followProject', 'Project account ({{account}})', {
           account: projectAccount.label
@@ -52,7 +54,7 @@ export function WorktreeAccountField({
       <AgentAccountPinSelect
         label={AGENT_ACCOUNT_PIN_LABELS[agent]}
         inheritLabel={inheritLabel}
-        choices={accounts.choices}
+        choices={choices}
         value={value[field]}
         disabled={disabled}
         onChange={(accountId) => onChange(agent, accountId)}

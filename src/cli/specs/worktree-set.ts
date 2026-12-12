@@ -5,7 +5,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
   path: ['worktree', 'set'],
   summary: 'Update Orca metadata for a worktree',
   usage:
-    'orca worktree set --worktree <selector> [--display-name <name>] [--issue <number|null>] [--pr <number|null>] [--linear-issue <identifier-or-url|null>] [--gitlab-issue <number-or-url|null>] [--gitlab-mr <number-or-url|null>] [--comment <text>] [--workspace-status <id>] [--agent claude|codex --account <id|email|label|none>] [--unread|--read] [--parent-worktree <selector> [--parent-environment <environment>]|--no-parent] [--json]',
+    'orca worktree set --worktree <selector> [--display-name <name>] [--issue <number|null>] [--pr <number|null>] [--linear-issue <identifier-or-url|null>] [--gitlab-issue <number-or-url|null>] [--gitlab-mr <number-or-url|null>] [--comment <text>] [--workspace-status <id>] [--agent claude|codex --account <id|email|label|system|none>] [--unread|--read] [--parent-worktree <selector> [--parent-environment <environment>]|--no-parent] [--json]',
   allowedFlags: [
     ...GLOBAL_FLAGS,
     'worktree',
@@ -29,7 +29,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
   notes: [
     'Workspace status ids match the board columns (defaults: todo, in-progress, in-review, completed); custom statuses use their configured id.',
     'Pass --comment "" (or --comment=) to clear the comment.',
-    "--agent claude|codex --account <id|email|label> makes every new terminal, chat, automation and worker in this workspace use that saved account, over its project's account and the active selection. --account none returns the workspace to its project's account. Accounts are the ones `orca account list` shows on the host that runs the workspace.",
+    "--agent claude|codex --account <id|email|label> makes every new terminal, chat, automation and worker in this workspace use that saved account, over its project's account and the active selection. --account system uses this computer's own sign-in, whatever account is active. --account none returns the workspace to its project's account. Accounts are the ones `orca account list` shows on the host that runs the workspace.",
     'Pass --display-name "" (or --display-name=) to return a worktree\'s name to automatic, following its branch.',
     'Pass --linear-issue null to clear the Linear issue link.',
     "--parent-worktree is looked up in the worktree's own environment; add --parent-environment <local|environment-id> for a parent in another environment. No other environment is searched.",
