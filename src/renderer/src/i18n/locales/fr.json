@@ -25366,6 +25366,7 @@
       "restartFailed": "Le terminal n’a pas pu redémarrer. Relancez-le pour reprendre la conversation.",
       "historyElsewhere": "Cette conversation est enregistrée dans un dossier Claude qu’Orca ne gère pas : un autre compte ne peut pas la reprendre.",
       "otherOrganization": "Ce compte appartient à une autre organisation : Claude ne peut pas y reprendre cette conversation.",
+      "otherOrganizationHint": "Autre organisation",
       "loadFailed": "Impossible de charger les comptes.",
       "retry": "Réessayer"
     },

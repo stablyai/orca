@@ -25452,6 +25452,7 @@
       "restartFailed": "終端機無法重新啟動。請重新啟動以繼續對話。",
       "historyElsewhere": "此對話儲存在 Orca 未管理的 Claude 資料夾中，因此其他帳戶無法繼續該對話。",
       "otherOrganization": "該帳戶屬於其他組織，因此 Claude 無法在該帳戶中繼續此對話。",
+      "otherOrganizationHint": "其他組織",
       "loadFailed": "無法載入帳戶。",
       "retry": "重試"
     },

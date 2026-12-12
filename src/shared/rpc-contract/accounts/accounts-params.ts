@@ -65,6 +65,12 @@ export const MoveClaudeSessionParams = lazyZodSchema(() =>
   })
 )
 
+export const ClaudeSessionAccountParams = lazyZodSchema(() =>
+  z.object({
+    paneKey: z.string().min(1, 'Missing paneKey').max(1024)
+  })
+)
+
 export const SelectClaudeAccountParams = lazyZodSchema(() =>
   SelectAccountParams.extend({
     // The web client moves running sessions in its own window; older hosts strip this.

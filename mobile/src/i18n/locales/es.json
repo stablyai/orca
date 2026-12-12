@@ -3838,7 +3838,8 @@
       "busy": "Otro reinicio u otro terminal está usando esta conversación. Inténtalo de nuevo en un momento o detén primero Claude en ese otro terminal.",
       "restartFailed": "El terminal no pudo reiniciarse. Vuelve a iniciarlo para retomar la conversación.",
       "historyElsewhere": "Esta conversación está guardada en una carpeta de Claude que Orca no gestiona, así que otra cuenta no puede retomarla.",
-      "otherOrganization": "Esa cuenta pertenece a otra organización, así que Claude no puede retomar esta conversación allí."
+      "otherOrganization": "Esa cuenta pertenece a otra organización, así que Claude no puede retomar esta conversación allí.",
+      "otherOrganizationHint": "Otra organización"
     },
     "commandDock": {
       "liveInputHint": "El texto que escribes se envía directamente a la terminal activa.",

@@ -2766,7 +2766,8 @@
       "busy": "Another restart or terminal is using this conversation. Try again in a moment, or stop Claude in that other terminal first.",
       "restartFailed": "The terminal could not restart. Start it again to resume the conversation.",
       "historyElsewhere": "This conversation is saved in a Claude folder Orca does not manage, so another account cannot resume it.",
-      "otherOrganization": "That account is in another organization, so Claude cannot resume this conversation there."
+      "otherOrganization": "That account is in another organization, so Claude cannot resume this conversation there.",
+      "otherOrganizationHint": "Other organization"
     },
     "terminalLiveInputStatus": {
       "listening": "Listening",

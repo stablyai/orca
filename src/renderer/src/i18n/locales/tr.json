@@ -25446,6 +25446,7 @@
       "restartFailed": "Terminal yeniden başlatılamadı. Konuşmayı sürdürmek için terminali tekrar başlatın.",
       "historyElsewhere": "Bu konuşma Orca'nın yönetmediği bir Claude klasöründe kayıtlı, bu yüzden başka bir hesap onu sürdüremez.",
       "otherOrganization": "Bu hesap başka bir kuruluşa ait, bu yüzden Claude bu konuşmayı orada sürdüremez.",
+      "otherOrganizationHint": "Başka kuruluş",
       "loadFailed": "Hesaplar yüklenemedi.",
       "retry": "Tekrar dene"
     },

@@ -25443,6 +25443,7 @@
       "restartFailed": "Das Terminal konnte nicht neu starten. Starte es erneut, um die Unterhaltung fortzusetzen.",
       "historyElsewhere": "Diese Unterhaltung liegt in einem Claude-Ordner, den Orca nicht verwaltet, daher kann ein anderes Konto sie nicht fortsetzen.",
       "otherOrganization": "Dieses Konto gehört zu einer anderen Organisation, daher kann Claude diese Unterhaltung dort nicht fortsetzen.",
+      "otherOrganizationHint": "Andere Organisation",
       "loadFailed": "Konten konnten nicht geladen werden.",
       "retry": "Erneut versuchen"
     },

@@ -25473,6 +25473,7 @@
       "restartFailed": "The terminal could not restart. Start it again to resume the conversation.",
       "historyElsewhere": "This conversation is saved in a Claude folder Orca does not manage, so another account cannot resume it.",
       "otherOrganization": "That account is in another organization, so Claude cannot resume this conversation there.",
+      "otherOrganizationHint": "Other organization",
       "loadFailed": "Could not load accounts.",
       "retry": "Try again"
     },

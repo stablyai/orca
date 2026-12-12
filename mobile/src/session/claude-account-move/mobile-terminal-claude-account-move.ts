@@ -7,8 +7,9 @@ import { AccountsSnapshotSchema, type AccountsSnapshot } from '../../accounts/ac
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
-import { claudeTranscriptConfigDir } from '../../../../src/shared/agent-accounts/claude/claude-pane-account-folder'
+import type { ClaudePaneFolder } from '../../../../src/shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
+  ClaudeSessionAccount,
   ClaudeSessionMoveRefusal,
   ClaudeSessionMoveResult
 } from '../../../../src/shared/agent-accounts/claude/claude-session-move'
@@ -19,7 +20,6 @@ import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-
 export type MobileTerminalClaudeAccountMove = {
   /** The host's own pane key. */
   paneKey: string
-  transcriptPath: string | undefined
 }
 
 /** The picker's value for System default; account ids never start with a colon. */
@@ -29,6 +29,8 @@ export type MobileClaudeAccountChoice = {
   value: string
   label: string
   needsSignIn: boolean
+  /** In another organization than the conversation's, so Claude cannot resume it there. */
+  otherOrganization: boolean
 }
 
 type ClaudeAccounts = AccountsSnapshot['claude']
@@ -51,6 +53,26 @@ const ClaudeSessionMoveResultSchema = z.union([
   z.looseObject({ ok: z.literal(true) }),
   z.looseObject({ ok: z.literal(false), reason: z.enum(SESSION_MOVE_REFUSALS) })
 ])
+
+const ClaudeSessionAccountSchema = z.looseObject({
+  folder: z.union([
+    z.null(),
+    z.looseObject({ kind: z.literal('account'), accountId: z.string() }),
+    z.looseObject({ kind: z.literal('system-default') }),
+    z.looseObject({ kind: z.literal('own-folder') })
+  ]),
+  otherOrganization: z.array(z.string().nullable())
+})
+
+const claudeSessionAccount = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'accounts.claude-session-account',
+    method: 'accounts.claudeSessionAccount',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('session-account', ClaudeSessionAccountSchema)
+  })
+)
 
 const claudeAccountsList = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -83,6 +105,18 @@ export async function listMobileClaudeAccounts(
   ).claude
 }
 
+/** Where the terminal's conversation runs, as its host reads it: a move shows there before
+ *  Claude's next hook names the new folder. */
+export async function readMobileClaudeSessionAccount(
+  client: UnvalidatedRpcRequestPort,
+  move: MobileTerminalClaudeAccountMove
+): Promise<ClaudeSessionAccount> {
+  const { folder, otherOrganization } = claudeSessionAccount.interpret(
+    await claudeSessionAccount.request(client, { paneKey: move.paneKey })
+  )
+  return { folder, otherOrganization }
+}
+
 /** Offered for a Claude terminal with a known conversation on the paired computer itself, whose
  *  accounts the phone lists; a server's terminals keep that server's own accounts. */
 export function resolveMobileTerminalClaudeAccountMove(args: {
@@ -103,7 +137,7 @@ export function resolveMobileTerminalClaudeAccountMove(args: {
   if (status?.agentType !== 'claude' || !status.paneKey || !status.providerSession?.id) {
     return null
   }
-  return { paneKey: status.paneKey, transcriptPath: status.providerSession.transcriptPath }
+  return { paneKey: status.paneKey }
 }
 
 export function getMobileTerminalClaudeAccountMoveActions(args: {
@@ -130,55 +164,34 @@ export function getMobileTerminalClaudeAccountMoveActions(args: {
 
 export function mobileClaudeAccountChoices(
   claude: ClaudeAccounts,
+  otherOrganization: readonly (string | null)[],
   t: Translate
 ): MobileClaudeAccountChoice[] {
   return [
     {
       value: CLAUDE_SYSTEM_DEFAULT_CHOICE,
       label: t('accounts.screen.default', 'System default'),
-      needsSignIn: false
+      needsSignIn: false,
+      otherOrganization: otherOrganization.includes(null)
     },
     ...claude.accounts
       .filter((account) => account.managedAuthRuntime !== 'wsl')
       .map((account) => ({
         value: account.id,
         label: getManagedAccountPrimaryLabel(account),
-        needsSignIn: account.needsSignIn === true
+        needsSignIn: account.needsSignIn === true,
+        otherOrganization: otherOrganization.includes(account.id)
       }))
   ]
 }
 
-function comparableFolder(folder: string): string {
-  const slashed = folder.replace(/\\/g, '/').replace(/\/+$/, '')
-  return /^[a-zA-Z]:\//.test(slashed) ? slashed.toLowerCase() : slashed
-}
-
-function stringField(value: object, key: string): string | undefined {
-  const field: unknown = Reflect.get(value, key)
-  return typeof field === 'string' && field ? field : undefined
-}
-
-/** The choice the terminal's conversation runs on, from the folder its transcript sits in. */
-export function currentMobileClaudeAccountChoice(
-  transcriptPath: string | undefined,
-  claude: ClaudeAccounts
-): string | undefined {
-  const configDir = claudeTranscriptConfigDir(transcriptPath)
-  if (!configDir) {
-    return undefined
-  }
-  const folder = comparableFolder(configDir)
-  const account = claude.accounts.find((candidate) => {
-    const home = stringField(candidate, 'home')
-    return home !== undefined && comparableFolder(home) === folder
-  })
-  if (account) {
-    return account.id
-  }
-  const systemDefaultHome = stringField(claude, 'systemDefaultHome')
-  return !systemDefaultHome || comparableFolder(systemDefaultHome) === folder
-    ? CLAUDE_SYSTEM_DEFAULT_CHOICE
-    : undefined
+/** The choice for the folder the host says the conversation runs in; none for its own folder. */
+export function mobileClaudeAccountChoiceOf(folder: ClaudePaneFolder | null): string | undefined {
+  return folder?.kind === 'account'
+    ? folder.accountId
+    : folder?.kind === 'system-default'
+      ? CLAUDE_SYSTEM_DEFAULT_CHOICE
+      : undefined
 }
 
 export async function moveMobileTerminalClaudeAccount(

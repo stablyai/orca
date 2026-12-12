@@ -24452,6 +24452,7 @@
       "restartFailed": "ターミナルを再起動できませんでした。もう一度起動すると会話を再開できます。",
       "historyElsewhere": "この会話は Orca が管理していない Claude フォルダーに保存されているため、別のアカウントでは再開できません。",
       "otherOrganization": "そのアカウントは別の組織に属しているため、Claude はこの会話をそこで再開できません。",
+      "otherOrganizationHint": "別の組織",
       "loadFailed": "アカウントを読み込めませんでした。",
       "retry": "再試行"
     },
