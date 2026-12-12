@@ -5,7 +5,6 @@
  * whose `.git` points back at it, nothing is touched. Repair only rewrites each named worktree's
  * `.git` file and its `worktrees/<id>/gitdir`; it never deletes.
  */
-import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
@@ -18,7 +17,7 @@ import {
   type WslWorktreeRepairResult
 } from '../../../../shared/wsl-move/wsl-worktree-repair-types'
 import { isForeignLink } from '../../../git/worktrees/removal/worktree-prune-guard'
-import { readWorktreeGitFileLink } from '../../../git/worktrees/removal/worktree-git-file-link'
+import { checkWorktreeFolder } from '../../../git/worktrees/removal/worktree-git-file-link'
 import {
   windowsGitWorktreeRecords,
   type WslMoveWorktreeRecord
@@ -44,12 +43,6 @@ export type WslMoveWorktreeRepairTarget = {
   mappedDrives: readonly WslMappedDrive[]
 }
 
-const exists = (path: string): Promise<boolean> =>
-  stat(path).then(
-    () => true,
-    () => false
-  )
-
 const folderOf = (link: string): string => link.replace(/[\\/]\.git$/i, '')
 
 type Plan = { paths: string[]; blocked: WslWorktreeRepairBlockedRecord[] }
@@ -69,12 +62,13 @@ async function planRepair(
       plan.blocked.push({ path: shown, reason: 'out-of-reach' })
       continue
     }
-    if (!(await exists(readable(linux)))) {
-      plan.blocked.push({ path: shown, reason: 'missing' })
+    const folder = await checkWorktreeFolder(readable(linux))
+    if (folder.state !== 'present') {
+      plan.blocked.push({ path: shown, reason: folder.state })
       continue
     }
     // Repair rewrites the folder's `.git`: it must point back at this repo's record, not another's.
-    const backlink = await readWorktreeGitFileLink(readable(linux))
+    const backlink = folder.link
     const backLinux = !backlink
       ? null
       : isForeignLink(backlink, true)

@@ -1,10 +1,16 @@
-import { appendFileSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
+import { appendFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
   createNormalizedPathInsideOrEqualMatcher,
   normalizeRuntimePathForComparison
 } from '../../../../shared/file-access/cross-platform-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
+import {
+  isCodexAppServerUnsupportedError,
+  type CodexAppServerRpc
+} from '../../app-server/codex-app-server-session'
 import {
   bufferSliceContains,
   forEachCodexSessionLedgerRecord
@@ -45,6 +51,8 @@ export type PendingHealThread = {
   rolloutStamp: string
   /** Publication event identity; null only for audit records written before event ids. */
   auditRecordId: string | null
+  /** Target rollout path inside systemSessionsRoot for session_meta head checks. */
+  rolloutPath: string
 }
 
 export type HealMarkerSummary = {
@@ -84,7 +92,12 @@ export async function collectPendingHealThreads(
       pendingByThreadId.delete(threadId)
       return
     }
-    pendingByThreadId.set(threadId, { threadId, rolloutStamp: rollout.rolloutStamp, auditRecordId })
+    pendingByThreadId.set(threadId, {
+      threadId,
+      rolloutStamp: rollout.rolloutStamp,
+      auditRecordId,
+      rolloutPath: target
+    })
   }
   const slots = [
     createFlatJsonFieldSlot('action'),
@@ -139,37 +152,40 @@ export async function collectPendingHealThreads(
   )
 }
 
-export function appendHealLedgerRecord(
+export type HealLedgerRecord = Pick<PendingHealThread, 'threadId' | 'auditRecordId'> & {
+  outcome: HealLedgerOutcome
+}
+
+// One async append per batch keeps ledger writes, which antivirus may rescan in full, off main.
+export async function appendHealLedgerRecords(
   paths: CodexSessionIndexHealPaths,
-  threadId: string,
-  outcome: HealLedgerOutcome,
-  auditRecordId?: string | null
-): boolean {
+  records: readonly HealLedgerRecord[]
+): Promise<boolean> {
+  const at = new Date().toISOString()
+  const lines = records.map(({ threadId, outcome, auditRecordId }) =>
+    JSON.stringify({
+      v: CODEX_SESSION_INDEX_HEAL_VERSION,
+      systemSessionsRoot: paths.systemSessionsRoot,
+      threadId,
+      outcome,
+      ...(auditRecordId ? { auditRecordId } : {}),
+      at
+    })
+  )
   try {
-    mkdirSync(dirname(paths.healLedgerPath), { recursive: true })
-    appendFileSync(
-      paths.healLedgerPath,
-      // A leading newline isolates this outcome from a torn ledger tail.
-      `\n${JSON.stringify({
-        v: CODEX_SESSION_INDEX_HEAL_VERSION,
-        systemSessionsRoot: paths.systemSessionsRoot,
-        threadId,
-        outcome,
-        ...(auditRecordId ? { auditRecordId } : {}),
-        at: new Date().toISOString()
-      })}\n`
-    )
+    await mkdir(dirname(paths.healLedgerPath), { recursive: true })
+    // A leading newline isolates these outcomes from a torn ledger tail.
+    await appendFile(paths.healLedgerPath, `\n${lines.join('\n')}\n`)
     return true
   } catch (error) {
-    // Certifying an unrecorded outcome would permanently suppress its retry.
-    console.warn('[codex-session-index-heal] Failed to append heal ledger record:', error)
+    console.warn('[codex-session-index-heal] Failed to append heal ledger records:', error)
     return false
   }
 }
 
-export function readAuditLogSize(auditLogPath: string): number {
+export async function readAuditLogSize(auditLogPath: string): Promise<number> {
   try {
-    return statSync(auditLogPath).size
+    return (await stat(auditLogPath)).size
   } catch (error) {
     if (!isNotFoundError(error)) {
       throw error
@@ -182,12 +198,12 @@ function isNotFoundError(error: unknown): boolean {
   return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 }
 
-export function isHealMarkerCurrent(
+export async function isHealMarkerCurrent(
   paths: CodexSessionIndexHealPaths,
   auditBytes: number
-): boolean {
+): Promise<boolean> {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(paths.healMarkerPath, 'utf-8'))
+    const parsed: unknown = JSON.parse(await readFile(paths.healMarkerPath, 'utf-8'))
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return false
     }
@@ -254,5 +270,27 @@ export function writeHealMarker(
     )
   } catch (error) {
     console.warn('[codex-session-index-heal] Failed to write heal marker:', error)
+  }
+}
+
+export async function readCodexThreadForIndexHeal(
+  rpc: CodexAppServerRpc,
+  threadId: string,
+  timeoutMs: number
+): Promise<HealLedgerOutcome> {
+  try {
+    await rpc.request('thread/read', { threadId }, { timeoutMs })
+    return 'healed'
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    // Transport errors, unsupported RPC and SQLite contention leave this read unreported for retry.
+    if (
+      isCodexAppServerUnsupportedError(error) ||
+      !message.startsWith('codex app-server thread/read failed') ||
+      isTransientSqliteContention(message)
+    ) {
+      throw error
+    }
+    return /no rollout found/i.test(message) ? 'missing' : 'failed'
   }
 }

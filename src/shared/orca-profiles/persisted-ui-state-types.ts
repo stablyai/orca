@@ -11,6 +11,7 @@ import type { ContextualTourId } from '../feature-education/contextual-tours/con
 import type { FeatureInteractionState } from '../feature-education/interactions/feature-interactions'
 import type { UsagePercentageDisplay } from '../agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../status-bar/status-bar-usage-mode'
+import type { UsageMachine } from '../agent-usage/display/usage-machine'
 import type { StatusBarUsageFormat } from '../status-bar/status-bar-usage-format'
 import type { PersistedTrustedOrcaHooks } from '../workspace-setup/orca-yaml-hook-types'
 import type { CustomPet } from '../pets/pet-types'
@@ -31,6 +32,7 @@ import type {
 } from '../ui-chrome/ui-chrome-types'
 import type {
   ActivityGroupBy,
+  ActivityInboxStatusFilter,
   ThreadReadFilter
 } from '../agent-status/presentation/agents-view-thread-filters'
 import type { WorkspaceStatusDefinition } from '../worktree/types'
@@ -137,6 +139,8 @@ export type PersistedUIState = {
   agentsGroupBy?: ActivityGroupBy
   /** Agents-view folded thread groups, by group key; kept while a group is empty. Absent means none. */
   agentsCollapsedGroups?: string[]
+  /** Activity inbox status filter (rail on). Absent means 'all'. */
+  activityInboxStatusFilter?: ActivityInboxStatusFilter
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number
@@ -189,6 +193,8 @@ export type PersistedUIState = {
   usagePercentageDisplay?: UsagePercentageDisplay
   /** Client-side footer presentation; verbose preserves the pre-roster all-window default. */
   statusBarUsageMode?: StatusBarUsageMode
+  /** Machine the usage popover shows; null or absent follows the focused workspace. */
+  usageMachine?: UsageMachine
   /** User template for footer usage text; empty template keeps the built-in rendering. */
   statusBarUsageFormat?: StatusBarUsageFormat
   dismissedUpdateVersion: string | null

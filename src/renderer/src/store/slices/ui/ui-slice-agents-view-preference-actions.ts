@@ -1,5 +1,6 @@
 import type { UISlice, UISliceSet } from './ui-slice-contract'
 import {
+  DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
@@ -67,6 +68,11 @@ export function createAgentsViewPreferenceActions(set: UISliceSet): Partial<UISl
         const next = toggleCollapsedGroupSet(s.agentsCollapsedGroups, key)
         window.api.ui.set({ agentsCollapsedGroups: [...next] }).catch(console.error)
         return { agentsCollapsedGroups: next }
-      })
+      }),
+    activityInboxStatusFilter: DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
+    setActivityInboxStatusFilter: (v) => {
+      set({ activityInboxStatusFilter: v })
+      window.api.ui.set({ activityInboxStatusFilter: v }).catch(console.error)
+    }
   }
 }

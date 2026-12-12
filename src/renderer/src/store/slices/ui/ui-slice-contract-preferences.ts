@@ -4,6 +4,7 @@ import type { PersistedUIState } from '../../../../../shared/orca-profiles/persi
 import type { BrowserDevToolsDockLayout } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 import type {
   ActivityGroupBy,
+  ActivityInboxStatusFilter,
   ThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import type {
@@ -25,6 +26,7 @@ import type { CustomPet } from '../../../../../shared/pets/pet-types'
 import type { ReleaseChannel } from '../../../../../shared/updater/release-channel'
 import type { ChangelogData, UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import type { UsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { BotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
@@ -120,6 +122,9 @@ export type UISlicePreferences = {
   setAgentsGroupBy: (v: ActivityGroupBy) => void
   agentsCollapsedGroups: ReadonlySet<string>
   toggleAgentsCollapsedGroup: (key: string) => void
+  /** Activity inbox status filter; kept while Activity is closed so reopening it shows the same filter. */
+  activityInboxStatusFilter: ActivityInboxStatusFilter
+  setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
   collapsedGroups: Set<string>
   toggleCollapsedGroup: (key: string) => void
   setCollapsedGroups: (keys: Set<string>) => void
@@ -159,6 +164,8 @@ export type UISlicePreferences = {
   setUsagePercentageDisplay: (display: UsagePercentageDisplay) => void
   statusBarUsageMode: StatusBarUsageMode
   setStatusBarUsageMode: (mode: StatusBarUsageMode) => void
+  usageMachine: UsageMachine
+  setUsageMachine: (machine: UsageMachine) => void
   statusBarUsageFormat: StatusBarUsageFormat
   setStatusBarUsageFormat: (format: StatusBarUsageFormat) => void
 }

@@ -229,13 +229,21 @@ async function streamDownload(
     }
     const before = written
     let ended = false
+    let writing = false
     try {
       for await (const chunk of response.body) {
-        await handle.write(chunk)
+        writing = true
+        // Unlike write, writeFile finishes a short write (a disk nearly full) or throws.
+        await handle.writeFile(chunk)
+        writing = false
         written += chunk.length
       }
       ended = true
-    } catch {
+    } catch (error) {
+      // A disk that takes no more isn't a broken stream; asking again can't help.
+      if (writing) {
+        throw error
+      }
       // Broken off; asked again from here below, if this try brought anything.
     }
     if (ended && (expected === undefined || written >= expected)) {

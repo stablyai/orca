@@ -26,7 +26,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'file'],
     positionalArgs: ['file'],
     notes: [
-      'Create it once in Google Cloud Console: Credentials › Create credentials › OAuth client ID › Desktop app, then download the file.',
+      'Create it once in Google Cloud Console: Credentials › Create credentials › OAuth client ID › Desktop app, then click Download JSON in the "OAuth client created" dialog.',
       'Web app clients, service-account keys and saved sign-ins are refused, with what to download instead.',
       OWNER_ONLY
     ],

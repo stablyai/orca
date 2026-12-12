@@ -6,6 +6,7 @@ import {
   isExternalReloadableEditorTab
 } from '@/components/editor/autosave/editor-autosave'
 import { forgetCombinedDiffViewBodiesForWorktree } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
+import { isActiveMoveSourcePath } from '@/components/editor/file-ownership/editor-path-move-inflight'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import {
@@ -43,6 +44,9 @@ export function supersedeOverflowProbesForBatch(
     return
   }
   const touched = new Set(batchPaths.deletedOpenEditors.map(({ file }) => file.id))
+  for (const file of batchPaths.caseOnlyRenamedEditors) {
+    touched.add(file.id)
+  }
   for (const { file } of batchPaths.openEditorsBelowDeletedFolders) {
     touched.add(file.id)
   }
@@ -217,15 +221,40 @@ export function settleTabsBelowChangedFolder(
   target: EditorExternalWatchTarget,
   files: readonly OpenFile[]
 ): void {
+  // Why: without a per-path answer (older runtime, failed probe) the tab keeps what its own path's events said.
+  settleTabsFromDisk(target, files, (row) => (row && 'exists' in row ? row.exists : undefined))
+}
+
+/** A delete plus a create in another letter case is a rename only where the volume folds case, which the tab's own path answers. */
+export function settleCaseOnlyRenamedTabs(
+  target: EditorExternalWatchTarget,
+  files: readonly OpenFile[]
+): void {
+  // Why: Orca's own move rekeys the tab; its old spelling's answer says nothing about the moved tab.
+  const settled = files.filter(
+    (file) => !isActiveMoveSourcePath(target.worktreeId, target.runtimeEnvironmentId, file.filePath)
+  )
+  // Why: without a per-path answer the tab's own delete event stands, as for any other deleted file.
+  settleTabsFromDisk(target, settled, (row) => row !== undefined && 'exists' in row && row.exists)
+}
+
+function settleTabsFromDisk(
+  target: EditorExternalWatchTarget,
+  files: readonly OpenFile[],
+  existsOnDisk: (row: PathExistenceResult | undefined) => boolean | undefined
+): void {
+  if (files.length === 0) {
+    return
+  }
   const probes = files.map((file) => claimEditTabProbe(file, notificationFor(target, file)))
   void settleEditTabProbes(target, probes, (live, row, probe) => {
-    // Why: without a per-path answer (older runtime, failed probe) the tab keeps what its own path's events said.
-    if (!row || !('exists' in row)) {
+    const exists = existsOnDisk(row)
+    if (exists === undefined) {
       return
     }
     const state = useAppStore.getState()
     const isMarkedGone = live.externalMutation === 'deleted' || live.externalMutation === 'renamed'
-    if (!row.exists) {
+    if (!exists) {
       if (!isMarkedGone && live.mode === 'edit') {
         state.setExternalMutation(live.id, 'deleted')
       }

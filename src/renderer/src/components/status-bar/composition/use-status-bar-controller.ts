@@ -28,6 +28,8 @@ import {
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
+import { useUsageMachine } from '../usage/use-usage-host-options'
+import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
 import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -36,7 +38,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const floatingTerminalShortcut = useFloatingWorkspaceShortcutLabel('floatingTerminal.toggle')
   const localRateLimits = useAppStore((s) => s.rateLimits)
   // Why: with a remote account owner the agents run there, so its usage is the one to show.
-  const ownerUsage = useOwnerUsageRateLimits(localRateLimits)
+  const usageMachine = useUsageMachine()
+  const ownerUsage = useOwnerUsageRateLimits(localRateLimits, usageMachine.pickedHostId)
   const { rateLimits, remoteOwner, refreshRemote } = ownerUsage
   const remoteOwned = remoteOwner !== null
   const settings = useAppStore((s) => s.settings)
@@ -79,10 +82,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     }
   }, [])
   useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
     const closeMenu = (): void => setMenuOpen(false)
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
     return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [])
+  }, [menuOpen])
   useEffect(() => {
     void ensureDetectedAgents()
   }, [ensureDetectedAgents])
@@ -189,9 +195,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
+  const usageSurface = usageAreaSurface({
+    pickedMachine: usageMachine.pickedHostId,
+    empty: isUsageEmptyState(rateLimits, usageSettings),
+    hasMeters: hasVisibleUsageMeters
+  })
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
-  const isEmptyUsageState = isUsageEmptyState(rateLimits, usageSettings)
-  const showEmptyUsageCta = isEmptyUsageState && !usageEmptyStateDismissed
+  const showEmptyUsageCta = usageSurface === 'empty' && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 
   const floatingTerminalActionLabel = floatingTerminalOpen
@@ -275,7 +285,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
-    isEmptyUsageState,
+    isEmptyUsageState: usageSurface === 'empty',
     isProviderRefreshing,
     isRefreshing,
     menuOpen,
@@ -298,6 +308,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     statusBarItems,
     statusBarUsageMode,
     toggleStatusBarItem,
+    usageMachine,
+    usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
     usagePercentageDisplay

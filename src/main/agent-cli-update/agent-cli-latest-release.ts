@@ -3,12 +3,23 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
+import {
+  fetchGrokUnifiedLatest,
+  grokUnifiedFeed,
+  grokUnifiedPointer,
+  mapUnifiedGrokChannel,
+  readGrokChannelPolicy,
+  type GrokUnifiedFeed
+} from './grok-unified-release'
+
+export { grokUnifiedFeed, grokUnifiedPointer, type GrokUnifiedFeed }
 import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
 import {
   CLAUDE_MANAGED_RUNTIME,
   claudeUpdateChannel
 } from '../claude/managed-runtime/claude-managed-runtime'
 import { isMuslHost } from '../node-runtime/linux-libc-probe'
+import { createAgentCliCachedLookup } from './agent-cli-cached-lookup'
 
 /** Where an agent publishes the release its own update command installs. */
 export type AgentCliReleaseSource =
@@ -20,11 +31,17 @@ export type AgentCliReleaseSource =
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
   | { kind: 'agy' }
+  /** The public unified Grok/Cursor CLI feed (`unified` or `unified-alpha`). When `fallbackNpm`
+   *  is set, only an explicit unified channel selects the unified feed; otherwise it falls back to npm. */
+  | {
+      kind: 'grok-unified'
+      env?: Readonly<Record<string, string | undefined>>
+      fallbackNpm?: string
+    }
 
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
 const AGY_MANIFESTS =
   'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests'
-const REFRESH_MS = 60 * 60_000
 /** No single release lookup waits longer than this, so a version check always settles. */
 export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
@@ -39,36 +56,12 @@ const acpRegistrySchema = lazyZodSchema(() =>
   })
 )
 
-/** Asks at most hourly with one request in flight; a failure waits out the hour on the last answer. */
-function hourly<T>(name: string, fetchValue: () => Promise<T>): () => Promise<T | null> {
-  let last: { value: T | null; at: number } | null = null
-  let lookup: Promise<void> | null = null
-  return async () => {
-    if (!last || Date.now() - last.at >= REFRESH_MS) {
-      lookup ??= fetchValue()
-        .then((value) => {
-          last = { value, at: Date.now() }
-        })
-        .catch((error: unknown) => {
-          // Waits out the hour too, so an offline host isn't asked again on every chat start.
-          last = { value: last?.value ?? null, at: Date.now() }
-          console.warn(`[agent-cli-update] ${name} release lookup failed:`, error)
-        })
-        .finally(() => {
-          lookup = null
-        })
-      await lookup
-    }
-    return last?.value ?? null
-  }
-}
-
 const versionLookups = new Map<string, () => Promise<string | null>>()
 
 function lookUpVersion(key: string, fetchVersion: () => Promise<string>): Promise<string | null> {
   let lookup = versionLookups.get(key)
   if (!lookup) {
-    lookup = hourly(key, fetchVersion)
+    lookup = createAgentCliCachedLookup(`${key} release`, fetchVersion)
     versionLookups.set(key, lookup)
   }
   return lookup()
@@ -84,6 +77,17 @@ async function fetchJson(url: string, accept?: string): Promise<unknown> {
     throw new Error(`${url} answered ${response.status}`)
   }
   return response.json()
+}
+
+async function fetchText(url: string): Promise<string> {
+  const response = await getMainHttpClient().fetch(url, {
+    signal: AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+  })
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined)
+    throw new Error(`${url} answered ${response.status}`)
+  }
+  return response.text()
 }
 
 async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
@@ -114,7 +118,7 @@ async function acpRegistryVersions(): Promise<Map<string, string>> {
   return versions
 }
 
-const acpRegistryLookup = hourly('ACP registry', acpRegistryVersions)
+const acpRegistryLookup = createAgentCliCachedLookup('ACP registry release', acpRegistryVersions)
 
 /** The manifest naming this host's agy build; null where Google ships none. */
 export function agyManifestPlatform(
@@ -166,6 +170,28 @@ export async function latestAgentCliRelease(source: AgentCliReleaseSource): Prom
     case 'agy': {
       const platform = agyManifestPlatform()
       return platform ? lookUpVersion(`agy ${platform}`, () => agyLatest(platform)) : null
+    }
+    case 'grok-unified': {
+      const policy = await readGrokChannelPolicy(source.env)
+      if (policy.artifactBase) {
+        return null
+      }
+      const feed = source.fallbackNpm
+        ? policy.channel
+          ? mapUnifiedGrokChannel(policy.channel, true)
+          : null
+        : policy.channel
+          ? mapUnifiedGrokChannel(policy.channel)
+          : 'unified'
+      if (!feed) {
+        return source.fallbackNpm
+          ? lookUpVersion(`npm ${source.fallbackNpm}`, () => npmDistTagVersion(source.fallbackNpm!))
+          : null
+      }
+      const pointer = grokUnifiedPointer()
+      return lookUpVersion(`grok-unified ${feed} ${pointer}`, () =>
+        fetchGrokUnifiedLatest(feed, pointer, fetchText, VERSION)
+      )
     }
   }
 }

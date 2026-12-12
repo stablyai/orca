@@ -107,8 +107,7 @@ function shareDevices(): BotShareDevices {
     revokeBotSharePhone: vi.fn(),
     getE2EEPublicKey: () => null,
     reachedAccounts: () => new Map(),
-    deliverBotShareHeldMessage: vi.fn(),
-    syncBotShareDeviceNames: vi.fn()
+    deliverBotShareHeldMessage: vi.fn()
   }
 }
 

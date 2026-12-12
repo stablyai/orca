@@ -41,7 +41,7 @@ export type DaemonProcessHandle = {
   /** Fresh terminals stay off this daemon until a new incarnation replaces it. */
   quarantine?: 'host-image-severed'
   adopted?: true
-  releaseAdoptionLease?(): void
+  releaseAdoptionLease?: () => void
   shutdown(): Promise<void>
 }
 

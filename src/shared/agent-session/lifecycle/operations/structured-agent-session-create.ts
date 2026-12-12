@@ -39,7 +39,10 @@ export type StructuredAgentSessionFirstMessage = {
   clientMessageId: string
   /** A run's fields only from the host: a client's body is parsed as `SendBody`. */
   body: z.infer<typeof SendBody> &
-    Pick<AgentJournalMessageItem, 'memorySource' | 'triggeredBy' | 'origin' | 'automationRun'>
+    Pick<
+      AgentJournalMessageItem,
+      'memorySource' | 'triggeredBy' | 'origin' | 'automationRun' | 'quoted'
+    >
   selection?: Readonly<Record<string, string>>
 }
 
