@@ -221,7 +221,8 @@ export function createBrowserRouteGuestPopupController(input: {
         url: details?.url ?? normalized ?? '',
         frameName: details?.frameName ?? '',
         disposition: details?.disposition ?? '',
-        postBody: details?.postBody
+        postBody: details?.postBody,
+        features: details?.features
       }
       const noOpener = resolveGuestNoOpenerPopup({
         source,
@@ -269,11 +270,10 @@ export function createBrowserRouteGuestPopupController(input: {
               ? reportBlockedPopup(targetUrl)
               : openPopup(o, targetUrl))
           ),
-        nativeOpensAsTab: false,
         tryOpenAsTabWithoutOpener: (childOpener) =>
           routePermits(normalized) && openTab(childOpener),
         createChildWindow: (o) => {
-          if (!o.nativeWindow && popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS) {
+          if (popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS) {
             reportBlockedPopup(request.url)
             return discardPopupChildWindow(o, request.url)
           }

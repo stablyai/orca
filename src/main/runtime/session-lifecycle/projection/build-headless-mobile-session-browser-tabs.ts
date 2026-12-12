@@ -1,3 +1,4 @@
+import { selectServerBrowserTabs } from './server-popup-browser-tabs'
 import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 import { buildRuntimeClientBrowserTabs } from './build-runtime-client-browser-tabs'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
@@ -55,16 +56,13 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     const backend = this.offscreenBrowserBackend
     const rendererPageIds = this.getRendererOwnedBrowserPageIds(worktreeId)
     // Saved tabs whose page starts on first use are listed as running ones are.
-    const serverTabs =
-      backend && this.agentBrowserBridge?.tabList
-        ? [
-            ...this.agentBrowserBridge.tabList(worktreeId).tabs.filter((tab) =>
-              // A sign-in popup a server page opened is streamed like a tab, as a desktop shows it in a window.
-              backend.ownsTab(tab.openerBrowserPageId ?? tab.browserPageId)
-            ),
-            ...this.serveBrowserTabs.listUnstarted(worktreeId)
-          ].filter((tab) => !rendererPageIds.has(tab.browserPageId))
-        : []
+    const serverTabs = selectServerBrowserTabs(
+      worktreeId,
+      backend,
+      this.agentBrowserBridge,
+      (id) => this.serveBrowserTabs.listUnstarted(id),
+      rendererPageIds
+    )
     const session = serverTabs.length > 0 ? this.getWorkspaceSessionForWorktree(worktreeId) : null
     const persistedPropsByPageId = indexPersistedBrowserTabProps(session, worktreeId, serverTabs)
     const publishedServerTabs = serverTabs.map((tab) => {

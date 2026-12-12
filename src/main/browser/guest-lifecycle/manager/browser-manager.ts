@@ -19,13 +19,15 @@ export class BrowserManager extends BrowserManagerEventForwarding {
     const renderer = this.resolveRendererForBrowserTab(browserTabId)
     const open: OpenLinkInTab | null = renderer
       ? // The renderer owns Orca's tab model; forward the validated URL for materialization.
-        (url, activateTab) =>
+        (url, activateTab) => {
+          this.pageInputCredit.consume(browserTabId)
           renderer.send('browser:open-link-in-orca-tab', {
             browserPageId: browserTabId,
             url,
             // An agent's link must not move the desktop user's view.
             ...(activateTab && !agentOpened ? {} : { activate: false })
           })
+        }
       : this.resolveOffscreenTabOpener(browserTabId)
     if (!open) {
       return false

@@ -139,6 +139,7 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
     if (
       options.onlyRuntimeOwnedTerminals === true &&
       !this.offscreenBrowserBackend &&
+      !this.agentBrowserBridge?.hasListedServerPopupPages?.(worktreeId) &&
       (worktreeId ? getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId).length : 0) === 0 &&
       options.runtimeOwnedTerminalCandidateKnown !== true &&
       !(worktreeId
