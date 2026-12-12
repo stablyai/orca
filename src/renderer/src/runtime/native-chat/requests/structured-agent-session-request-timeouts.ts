@@ -8,6 +8,8 @@ export const STRUCTURED_AGENT_SESSION_METHOD_TIMEOUT_MS: ReadonlyMap<string, num
   ['agentSession.rewind', 195_000],
   ['agentSession.modelCatalog', AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS],
   ['agentSession.sleepWorkspace', 120_000],
+  // Stopping waits for the agent's exit to be proven.
+  ['agentSession.restartAgent', 60_000],
   // It stops an idle agent and finds the chat's transcripts in a history scan before answering.
   ['agentSession.delete', 120_000],
   // A cold Codex read or a Claude sign-in finish (exchange, reconnect, re-read) can run long.
