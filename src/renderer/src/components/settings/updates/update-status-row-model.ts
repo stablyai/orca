@@ -1,5 +1,6 @@
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
+import { isMacStagingStillRunning } from '../../../../../shared/updater/update-staging-status'
 
 export type UpdateStatusLine =
   | { kind: 'none' }
@@ -98,8 +99,7 @@ export function getUpdateStatusRowModel(
     secondaryCheck: showSecondary
       ? {
           // A stuck macOS staging can't be fixed by another check.
-          disabled:
-            teamOff || (status.state === 'error' && status.messageCode === 'macStagingTimeout')
+          disabled: teamOff || isMacStagingStillRunning(status)
         }
       : null
   }

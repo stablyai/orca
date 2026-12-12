@@ -269,6 +269,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       getUserInitiatedCheck: () => this.userInitiatedCheck,
       handleQuitAndInstallFailure: (error) => this.handleQuitAndInstallFailure(error),
       isQuitAndInstallHandoffActive: () => this.isQuitAndInstallHandoffActive(),
+      ignoreJsFailureDuringMacStaging: () => this.ignoreJsFailureDuringMacStaging('error_event'),
       hasInstallableDownloadedVersion: () => this.hasInstallableDownloadedVersion(),
       isLocalBuildCheck: () => this.activeUpdateSource === 'local',
       // Explicit pinned jumps may target versions older than the running build.
@@ -285,10 +286,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       performQuitAndInstall: () => this.performRecordedInstall('manual'),
       commitStagedMacInstall: () => this.commitStagedMacInstall(),
       finishMacStaging: () => this.finishMacStaging(),
-      failMacStaging: (error) => {
-        this.finishMacStaging()
-        this.failMacStaging(error)
-      },
+      failMacStaging: (error) => this.failNativeMacStaging(error),
       isAwaitingMacStaging: () => this.isAwaitingMacStaging(),
       isMacStagingDeferredToInstall: () => this.isMacStagingDeferredToInstall(),
       shouldAcceptDownloadedUpdate: (version, obsolete) =>
