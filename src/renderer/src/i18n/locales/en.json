@@ -34830,5 +34830,18 @@
   "pullRequestTab": {
     "openAction": "Open pull request",
     "title": "Pull Request"
+  },
+  "sidebarPill": {
+    "avail": "Orca update",
+    "cliDone": "{{product}} updated",
+    "cliMan": "{{product}} update",
+    "details": "Details",
+    "dl": "Downloading {{p}}%",
+    "orcaFail": "Orca failed",
+    "prep": "Preparing…",
+    "prog": "Updating {{c}}/{{n}}…",
+    "ready": "Orca ready",
+    "readyTitle": "Orca v{{v}} ready",
+    "restart": "Restart"
   }
 }

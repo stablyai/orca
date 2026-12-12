@@ -15,6 +15,7 @@ import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
 import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
+import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import WorktreeList from './worktree-list/listing/WorktreeList'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
@@ -347,6 +348,7 @@ function Sidebar({
               {/* mt-auto keeps the toolbar at the bottom when both sections are folded and nothing grows. */}
               <div className="relative mt-auto shrink-0">
                 <SetupScriptPromptCard />
+                <SidebarUpdatePillGate />
 
                 <SidebarToolbar
                   workspaceBoardAvailable={workspaceBoardAvailable}
