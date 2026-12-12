@@ -1,5 +1,5 @@
 import type { RecentPhotos } from './media-picker-contract'
-import type { PickedAsset, PickerResult } from './native-media'
+import type { PickedAsset, PickerResult } from './native-picker-result'
 
 export type RenderedRecentPhoto = { uri: string; width: number; height: number }
 

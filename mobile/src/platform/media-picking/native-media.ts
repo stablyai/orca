@@ -18,6 +18,7 @@ import type {
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES as MEDIA_STAGED_MAX_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
 import { MobileImageBase64Accumulator } from '../../files/attachments/mobile-image-base64-accumulator'
 import { refuseCamera } from './native-recent-photos'
+import type { PickedAsset, PickerResult } from './native-picker-result'
 
 // Stage native media behind handles because raw/base64 image sizes exceed reply caps; inject device calls to test provider/cancel/size failures.
 
@@ -30,20 +31,6 @@ export type NativeMediaFileHandle = {
 export type NativeMediaFile = {
   readonly size: number
   open: () => NativeMediaFileHandle
-}
-
-export type PickedAsset = {
-  readonly uri: string
-  readonly mimeType?: string | null
-  readonly width?: number
-  readonly height?: number
-  readonly name?: string | null
-  readonly fileName?: string | null
-}
-
-export type PickerResult = {
-  readonly canceled: boolean
-  readonly assets?: readonly PickedAsset[] | null
 }
 
 export type NativeMediaDeps = {
