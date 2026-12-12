@@ -151,6 +151,10 @@ async function admitBotRequestMail(
   if (groupScope) {
     check(landsInOtherChat)
   }
+  // A bot named without a chat lands in its Home Chat; `--chat new` in one made for the request.
+  const landsInChat = receiving.newChat
+    ? null
+    : (landsIn ?? (receiving.via === 'alias' ? target.chatSessionId : null))
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {
@@ -180,7 +184,7 @@ async function admitBotRequestMail(
     ...(acting.turn.origin ? { origin: acting.turn.origin } : {}),
     ...(acting.turn.originPlace ? { originPlace: acting.turn.originPlace } : {}),
     ...asked,
-    ...answersRequest(db, acting)
+    ...answersRequest(db, acting, landsInChat)
   }
   // A worker's send is its own: another worker asking the same still gets an answer.
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey
