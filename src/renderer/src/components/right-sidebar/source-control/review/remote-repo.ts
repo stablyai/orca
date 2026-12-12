@@ -4,6 +4,14 @@ import { isAzureDevOpsOrganizationName } from '../../../../../../shared/git/remo
 
 export type ManualReviewProvider = Exclude<HostedReviewProvider, 'unsupported'>
 
+/** Prefer `http` for self-hosted web UIs when the git remote is ssh/git. Keyed by hostname. */
+export type GitHostWebScheme = 'http' | 'https'
+export type GitHostWebSchemes = Readonly<Record<string, GitHostWebScheme>>
+
+export type ParseRemoteRepoOptions = {
+  webSchemeByHost?: GitHostWebSchemes | null
+}
+
 export type RemoteRepoRef = {
   provider: ManualReviewProvider | null
   webBaseUrl: string
@@ -60,13 +68,59 @@ function normalizeProvider(
   return provider && provider !== 'unsupported' ? provider : null
 }
 
-function buildWebOrigin(protocol: string, host: string, hostname: string): string {
-  return protocol === 'http:' || protocol === 'https:'
-    ? `${protocol}//${host}`
-    : `https://${hostname}`
+function urlPort(host: string, explicitPort?: string): number | undefined {
+  if (explicitPort) {
+    const port = Number(explicitPort)
+    return Number.isInteger(port) && port > 0 ? port : undefined
+  }
+  const match = host.match(/:(\d+)$/)
+  if (!match) {
+    return undefined
+  }
+  const port = Number(match[1])
+  return Number.isInteger(port) && port > 0 ? port : undefined
 }
 
-function parseAzureDevOpsSshRemote(host: string, rawPath: string): RemoteRepoRef | null {
+/** Resolve web UI scheme for an ssh/git remote host. Defaults to https. */
+export function resolveGitHostWebScheme(
+  hostname: string,
+  port: number | undefined,
+  schemes?: GitHostWebSchemes | null
+): GitHostWebScheme {
+  const bare = hostname.trim().toLowerCase()
+  if (!bare) {
+    return 'https'
+  }
+  // Why: the editor accepts port-qualified and bare keys; the remote's transport port
+  // (ssh :2222) is not the web port, so the bare hostname is the canonical lookup.
+  const candidates = port ? [`${bare}:${port}`, bare] : [bare]
+  for (const key of candidates) {
+    const scheme = schemes?.[key]
+    if (scheme === 'http' || scheme === 'https') {
+      return scheme
+    }
+  }
+  return 'https'
+}
+
+export function buildWebOrigin(
+  protocol: string,
+  host: string,
+  hostname: string,
+  schemes?: GitHostWebSchemes | null
+): string {
+  // Why: http(s) remotes already carry the web scheme (and port); ssh/git do not.
+  if (protocol === 'http:' || protocol === 'https:') {
+    return `${protocol}//${host}`
+  }
+  return `${resolveGitHostWebScheme(hostname, urlPort(host), schemes)}://${hostname}`
+}
+
+function parseAzureDevOpsSshRemote(
+  host: string,
+  rawPath: string,
+  schemes?: GitHostWebSchemes | null
+): RemoteRepoRef | null {
   const sshHost = host.toLowerCase()
   if (sshHost !== 'ssh.dev.azure.com' && sshHost !== 'vs-ssh.visualstudio.com') {
     return null
@@ -78,26 +132,32 @@ function parseAzureDevOpsSshRemote(host: string, rawPath: string): RemoteRepoRef
   const [, organization, project, repository] = parts
   const projectPath = `${encodeURIComponent(project)}/_git/${encodeURIComponent(repository)}`
   if (sshHost === 'ssh.dev.azure.com') {
+    const azureScheme = resolveGitHostWebScheme('dev.azure.com', undefined, schemes)
     return {
       provider: 'azure-devops',
       path: `${organization}/${project}/_git/${repository}`,
-      webBaseUrl: `https://dev.azure.com/${encodePath(organization)}/${projectPath}`
+      webBaseUrl: `${azureScheme}://dev.azure.com/${encodePath(organization)}/${projectPath}`
     }
   }
   if (!isAzureDevOpsOrganizationName(organization)) {
     return null
   }
+  const visualStudioHost = `${organization.toLowerCase()}.visualstudio.com`
+  const azureScheme = resolveGitHostWebScheme(visualStudioHost, undefined, schemes)
   return {
     provider: 'azure-devops',
     path: `${project}/_git/${repository}`,
-    webBaseUrl: `https://${organization.toLowerCase()}.visualstudio.com/${projectPath}`
+    webBaseUrl: `${azureScheme}://${visualStudioHost}/${projectPath}`
   }
 }
 
-function parseAzureDevOpsRemote(trimmed: string): RemoteRepoRef | null {
+function parseAzureDevOpsRemote(
+  trimmed: string,
+  schemes?: GitHostWebSchemes | null
+): RemoteRepoRef | null {
   const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
   if (scpLike) {
-    const ssh = parseAzureDevOpsSshRemote(scpLike[1], scpLike[2])
+    const ssh = parseAzureDevOpsSshRemote(scpLike[1], scpLike[2], schemes)
     if (ssh) {
       return ssh
     }
@@ -110,7 +170,7 @@ function parseAzureDevOpsRemote(trimmed: string): RemoteRepoRef | null {
       return null
     }
     const host = url.hostname.toLowerCase()
-    const ssh = parseAzureDevOpsSshRemote(host, url.pathname)
+    const ssh = parseAzureDevOpsSshRemote(host, url.pathname, schemes)
     if (ssh) {
       return ssh
     }
@@ -134,7 +194,7 @@ function parseAzureDevOpsRemote(trimmed: string): RemoteRepoRef | null {
     return {
       provider: 'azure-devops',
       path: webPath.join('/'),
-      webBaseUrl: `${buildWebOrigin(protocol, url.host, url.hostname).replace(/\/+$/, '')}/${encodePath(webPath.join('/'))}`
+      webBaseUrl: `${buildWebOrigin(protocol, url.host, url.hostname, schemes).replace(/\/+$/, '')}/${encodePath(webPath.join('/'))}`
     }
   } catch {
     return null
@@ -143,14 +203,16 @@ function parseAzureDevOpsRemote(trimmed: string): RemoteRepoRef | null {
 
 export function parseRemoteRepo(
   remoteUrl: string,
-  providerHint?: HostedReviewProvider | null
+  providerHint?: HostedReviewProvider | null,
+  options?: ParseRemoteRepoOptions
 ): RemoteRepoRef | null {
   const trimmed = remoteUrl.trim().replace(/^git\+/, '')
   if (!trimmed || /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith('/')) {
     return null
   }
+  const schemes = options?.webSchemeByHost ?? null
 
-  const azure = parseAzureDevOpsRemote(trimmed)
+  const azure = parseAzureDevOpsRemote(trimmed, schemes)
   if (azure && (providerHint == null || providerHint === 'azure-devops')) {
     return azure
   }
@@ -165,10 +227,11 @@ export function parseRemoteRepo(
       return null
     }
     const hintedProvider = normalizeProvider(providerHint)
+    const scheme = resolveGitHostWebScheme(host, undefined, schemes)
     return {
       provider: hintedProvider ?? providerForHost(host) ?? null,
       path,
-      webBaseUrl: `https://${host}/${encodePath(path)}`
+      webBaseUrl: `${scheme}://${host}/${encodePath(path)}`
     }
   }
 
@@ -189,8 +252,8 @@ export function parseRemoteRepo(
     const provider = hintedProvider ?? inferredProvider
     const webOrigin =
       host === remoteHost
-        ? buildWebOrigin(protocol, url.host, url.hostname).replace(/\/+$/, '')
-        : `https://${host}`
+        ? buildWebOrigin(protocol, url.host, url.hostname, schemes).replace(/\/+$/, '')
+        : `${resolveGitHostWebScheme(host, urlPort(url.host, url.port), schemes)}://${host}`
     return {
       provider,
       path,

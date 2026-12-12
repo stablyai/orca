@@ -13,6 +13,7 @@ import {
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { usePreflightCardStatuses } from './source-control-preflight-card-status'
 import { usePreflightHostScope } from './preflight-host-scope'
+import { GitHostWebSchemesField } from './git-host-web-schemes-field'
 import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -227,6 +228,7 @@ export function GitLabIntegrationCard(): React.JSX.Element {
       statusLabel={integrationStatusLabel(status, t)}
     >
       <ProviderAccountScopeDetails host={host}>
+        <GitHostWebSchemesField />
         {status !== 'checking' && !connected ? (
           status === 'unavailable' ? (
             <>
