@@ -59,6 +59,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
 
   // A refused server is read again in a new epoch or on a phone's retry (tooLargeEpochs), not after a back-off.
   readonly reads = new ServerReadsInParts(0)
+  readonly separateModeSlots = true
 
   constructor(private readonly hosts: MobileDesktopRelayHosts) {}
 
@@ -90,9 +91,8 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     if (!host) {
       return undefined
     }
-    if (retryTooLarge) {
-      this.tooLargeEpochs.delete(host.environmentId)
-    } else if (
+    if (
+      !retryTooLarge &&
       this.tooLargeEpochs.has(host.environmentId) &&
       this.tooLarge(host.environmentId, await this.hosts.list())
     ) {
@@ -130,6 +130,18 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   sentAt(environmentId: string, fence: string, mode: ServerRowsMode = 'exact'): number | null {
     const cached = this.slots[mode].get(environmentId)
     return cached && cached.fence === fence ? cached.sentAt : null
+  }
+
+  receivedAt(environmentId: string, fence: string, mode: ServerRowsMode = 'exact'): number | null {
+    const cached = this.slots[mode].get(environmentId)
+    return cached && cached.fence === fence ? cached.receivedAt : null
+  }
+
+  afterNextCommit(_environmentId: string, refresh: Promise<unknown>): Promise<void> {
+    return refresh.then(
+      () => undefined,
+      () => undefined
+    )
   }
 
   private async fetchAsDesktop(

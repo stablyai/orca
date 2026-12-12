@@ -7,11 +7,7 @@ import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayHostWatch
 } from './mobile-desktop-relay-hosts'
-import {
-  describeRelayHosts,
-  relayHostFence,
-  type DescribedRelayHost
-} from './mobile-relay-host-descriptions'
+import { relayHostFence, type DescribedRelayHost } from './mobile-relay-host-descriptions'
 
 // The server's own worktreeRowsChanged windows, so a busy agent costs the phone no more than one here would.
 const ROWS_FLUSH_MS = 500
@@ -44,14 +40,6 @@ export type RowNoticeGate = (
   announce: () => void,
   again: () => void
 ) => void
-
-export function relayHostRowsSources(hosts: MobileDesktopRelayHosts): RelayHostRowsSources {
-  return {
-    watchChanges: (host, expected, callbacks) => hosts.watchChanges(host, expected, callbacks),
-    onStatusChanged: (listener) => hosts.onStatusChanged(listener),
-    describe: () => describeRelayHosts(hosts)
-  }
-}
 
 type OpenWatch = {
   watch: MobileDesktopRelayHostWatch | null
@@ -90,7 +78,7 @@ export class RelayHostRowsAnnouncer {
 
   constructor(
     private readonly sources: RelayHostRowsSources,
-    changed: (hostId: `runtime:${string}`) => void
+    private readonly changed: (hostId: `runtime:${string}`) => void
   ) {
     this.coalescer = createKeyedTrailingEdgeCoalescer(
       (environmentId) => {
@@ -100,7 +88,7 @@ export class RelayHostRowsAnnouncer {
         }
         const announce = (): void => {
           if (this.servers.get(environmentId) === server) {
-            changed(toRuntimeExecutionHostId(environmentId))
+            this.changed(toRuntimeExecutionHostId(environmentId))
             this.armUnacknowledgedRelease(environmentId, server)
           }
         }
@@ -193,15 +181,29 @@ export class RelayHostRowsAnnouncer {
 
   /** Since when this server's ready watch has heard no change; null when no watch vouches for its rows. */
   quietSince(host: DescribedRelayHost): number | null {
-    const server = this.servers.get(host.environmentId)
-    if (
-      !server?.open ||
-      !this.watching(server) ||
-      relayHostFence(server.host.identity) !== relayHostFence(host.identity)
-    ) {
-      return null
+    return (
+      this.activeWatch(host.environmentId, relayHostFence(host.identity))?.open?.quietSince ?? null
+    )
+  }
+
+  /** Announces newly landed rows only while a live ready watch vouches for quietness under the same fence. */
+  announceIfWatched(environmentId: string, fence: string): void {
+    const server = this.activeWatch(environmentId, fence)
+    if (!server?.open?.ready || server.open.quietSince === null) {
+      return
     }
-    return server.open.quietSince
+    this.changed(toRuntimeExecutionHostId(environmentId))
+    this.armUnacknowledgedRelease(environmentId, server)
+  }
+
+  private activeWatch(environmentId: string, fence: string): WatchedServer | null {
+    const server = this.servers.get(environmentId)
+    return !this.disposed &&
+      server?.open &&
+      this.watching(server) &&
+      relayHostFence(server.host.identity) === fence
+      ? server
+      : null
   }
 
   dispose(): void {
