@@ -12,6 +12,11 @@ describe('joining catalog sentences', () => {
     expect(joinSentences(['（已完成。）', '下一句'])).toBe('（已完成。）下一句')
   })
 
+  it('adds nothing when the stop sits inside a full-width quote', () => {
+    expect(joinSentences(['＂上限に達しました。＂', '次へ'])).toBe('＂上限に達しました。＂次へ')
+    expect(joinSentences(['＇完了。＇', '次へ'])).toBe('＇完了。＇次へ')
+  })
+
   it('keeps a space after an ASCII-quoted path that ends in CJK text', () => {
     expect(joinSentences(["scandir '/Users/x/项目'", 'Next run in 1 hour.'])).toBe(
       "scandir '/Users/x/项目' Next run in 1 hour."
