@@ -91,9 +91,7 @@ export type PairingAdminRpcContext = {
   revokeDevice(deviceId: string): PairingRevokeDeviceResult
 }
 
-export type RpcEnvelopeMeta = {
-  runtimeId: string
-}
+export type RpcEnvelopeMeta = { runtimeId: string }
 
 export type RpcSuccess = {
   id: string
