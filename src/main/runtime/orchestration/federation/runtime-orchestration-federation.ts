@@ -3,6 +3,7 @@ import {
   ORCHESTRATION_CONTRACT_VERSION,
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { callWithPeerWorkerStartRecovery } from './recover-peer-worker-start'
 import { sendResult, sendOnVerifiedFederationRuntime } from './federation-send-interrupt-capability'
 import type { RuntimeOrchestrationEnvelope } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -94,7 +95,8 @@ export class RuntimeOrchestrationFederation {
     }
     const { expectedEnvironmentPairingRevision, contractVerified, ...sendOptions } = internal ?? {}
     const send = (expectedRuntimeId?: string, selectedParams: unknown = params) =>
-      transport.call(
+      callWithPeerWorkerStartRecovery(
+        transport,
         selector,
         method,
         selectedParams,
