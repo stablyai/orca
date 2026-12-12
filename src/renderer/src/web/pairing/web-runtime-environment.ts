@@ -1,3 +1,4 @@
+import { getEndpointOverride } from './web-runtime-endpoint-overrides'
 import {
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
@@ -209,7 +210,9 @@ export function getPreferredWebRuntimeConnection(
     throw new Error('No runtime endpoint is stored for this web client.')
   }
   return pairedRuntimeConnectionFromOffer({
-    endpoint: endpoint.endpoint,
+    // Why: overrides live outside `endpoints` — the server-store merge resurrects
+    // stale stored endpoints, so a redirect written there would be clobbered back.
+    endpoint: getEndpointOverride(environment)?.endpoint ?? endpoint.endpoint,
     deviceToken: endpoint.deviceToken,
     publicKeyB64: endpoint.publicKeyB64,
     pairedDeviceId: environment.pairedDeviceId
