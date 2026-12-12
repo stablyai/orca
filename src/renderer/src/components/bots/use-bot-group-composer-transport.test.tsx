@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
+import { dispatchNativeChatStructuredComposerText } from '../native-chat/composer/submit/native-chat-structured-composer-dispatch'
 import type { StructuredAgentSessionAttachmentPreparationControls } from '../native-chat/session/structured/delivery/structured-agent-session-send-slot'
 
 const callBotRpcMock = vi.fn()
@@ -256,5 +257,165 @@ describe('useBotGroupComposerTransport staged remote uploads', () => {
     expect(callBotRpcMock).not.toHaveBeenCalled()
     expect(result.current.pendingPost).toBeNull()
     expect(result.current.transport.sendOut).toBe(false)
+  })
+
+  it('cleans up in-flight upload on room switch without clearing the new room pendingPost', async () => {
+    const onSent = vi.fn()
+    const onError = vi.fn()
+    const roomBGroup: BotGroup = { ...remoteGroup, id: 'group-2', name: 'Room B' }
+
+    let roomAControls: StructuredAgentSessionAttachmentPreparationControls | undefined
+    const hangingPrepareA = vi.fn(
+      (
+        _input: unknown,
+        _isCurrent: unknown,
+        controls?: StructuredAgentSessionAttachmentPreparationControls
+      ) => {
+        roomAControls = controls
+        return new Promise<{ text: string; attachments: { path: string; previewUri: string }[] }>(
+          () => {}
+        )
+      }
+    )
+    const hangingPrepareB = vi.fn(
+      () =>
+        new Promise<{ text: string; attachments: { path: string; previewUri: string }[] }>(() => {})
+    )
+
+    const { result, rerender } = renderHook(
+      ({ roomId, threadId, group }: { roomId: string; threadId?: string; group: BotGroup }) =>
+        useBotGroupComposerTransport({
+          roomId,
+          threadId,
+          group,
+          chosen: undefined,
+          onSent,
+          onError
+        }),
+      { initialProps: { roomId: remoteGroup.id, threadId: undefined, group: remoteGroup } }
+    )
+
+    let sendA!: Promise<boolean | 'queued'>
+    act(() => {
+      sendA = Promise.resolve(
+        result.current.transport.send(
+          'room A post',
+          [{ id: 'img-a', path: '/Users/local/room-a.png' }],
+          { prepareAttachments: hangingPrepareA }
+        )
+      )
+    })
+    expect(result.current.pendingPost?.upload).toBe('uploading')
+
+    // Switch to Room B while Room A's upload is still in flight
+    act(() => {
+      rerender({ roomId: roomBGroup.id, threadId: undefined, group: roomBGroup })
+    })
+
+    expect(roomAControls?.signal?.aborted).toBe(true)
+    expect(result.current.pendingPost).toBeNull()
+    expect(result.current.transport.sendOut).toBe(false)
+
+    // Start a new upload in Room B before Room A's discarded send settles
+    let sendB!: Promise<boolean | 'queued'>
+    act(() => {
+      sendB = Promise.resolve(
+        result.current.transport.send(
+          'room B post',
+          [{ id: 'img-b', path: '/Users/local/room-b.png' }],
+          { prepareAttachments: hangingPrepareB }
+        )
+      )
+    })
+
+    await act(async () => {
+      expect(await sendA).toBe(false)
+    })
+
+    // Room A settling must not wipe out Room B's pendingPost
+    expect(result.current.pendingPost).toMatchObject({
+      text: 'room B post',
+      images: ['/Users/local/room-b.png'],
+      upload: 'uploading'
+    })
+    expect(result.current.transport.sendOut).toBe(true)
+
+    await act(async () => {
+      result.current.discardPendingPost()
+      await sendB
+    })
+  })
+
+  it('suppresses synthetic blocked error on Discard and preserves host refusal error', async () => {
+    const onSent = vi.fn()
+    const onError = vi.fn()
+
+    const { result } = renderHook(() =>
+      useBotGroupComposerTransport({
+        roomId: remoteGroup.id,
+        threadId: undefined,
+        group: remoteGroup,
+        chosen: undefined,
+        onSent,
+        onError
+      })
+    )
+
+    // Case 1: Discard while uploading must not display a synthetic error banner
+    const hangingPrepare = vi.fn(
+      () =>
+        new Promise<{ text: string; attachments: { path: string; previewUri: string }[] }>(() => {})
+    )
+    const transportAtDiscard = result.current.transport
+    let discardDispatch!: ReturnType<typeof dispatchNativeChatStructuredComposerText>
+    act(() => {
+      discardDispatch = dispatchNativeChatStructuredComposerText(
+        transportAtDiscard,
+        'discard me',
+        [{ id: 'img-1', path: '/Users/local/staged-discard.png' }],
+        [],
+        { prepareAttachments: hangingPrepare }
+      )
+    })
+
+    await waitFor(() => {
+      expect(result.current.pendingPost?.upload).toBe('uploading')
+    })
+
+    await act(async () => {
+      result.current.discardPendingPost()
+      const dispatched = await discardDispatch
+      transportAtDiscard.onError(dispatched.error)
+      expect(dispatched.accepted).toBe(false)
+    })
+
+    expect(onError).not.toHaveBeenCalled()
+
+    // Case 2: Host refusal (e.g. groupChangedBeforeSend) keeps its real error intact
+    callBotRpcMock.mockRejectedValueOnce(new Error('groupChangedBeforeSend'))
+    const preparedUpload = vi.fn(async () => ({
+      text: 'stale revision post',
+      attachments: [{ path: '/remote/store/uploaded.png', previewUri: '' }]
+    }))
+    const transportAtRefusal = result.current.transport
+    let refusalDispatch!: ReturnType<typeof dispatchNativeChatStructuredComposerText>
+    act(() => {
+      refusalDispatch = dispatchNativeChatStructuredComposerText(
+        transportAtRefusal,
+        'stale revision post',
+        [{ id: 'img-2', path: '/Users/local/staged-refusal.png' }],
+        [],
+        { prepareAttachments: preparedUpload }
+      )
+    })
+
+    await act(async () => {
+      const dispatched = await refusalDispatch
+      transportAtRefusal.onError(dispatched.error)
+      expect(dispatched.accepted).toBe(false)
+    })
+
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onError).toHaveBeenCalledWith('groupChangedBeforeSend')
   })
 })
