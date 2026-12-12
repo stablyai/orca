@@ -31,6 +31,7 @@ import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-list
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
 import { isPtyActivelyTyping, type PtyDeliveryHold } from './terminal-delivery-hold'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
+import { isShellInFront } from '../input/terminal-command-paint-record'
 
 export type TerminalWaitPermissionInputs = ReturnType<
   OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission['getTerminalWaitPermissionInputs']
@@ -299,7 +300,12 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
 
   protected getPtyAgent(ptyId: string): TerminalAgent | null {
     const pty = this.ptysById.get(ptyId)
-    return pty?.launchAgent ?? pty?.foregroundAgent ?? null
+    return (
+      pty?.launchAgent ??
+      pty?.foregroundAgent ??
+      (pty && !isShellInFront(pty) ? pty.launchCommandAgent : null) ??
+      null
+    )
   }
 
   protected isAgentPromptPermissionBlocked(

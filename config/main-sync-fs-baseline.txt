@@ -4,8 +4,8 @@
 # This is a RATCHET: counts may only go DOWN.
 # Prune after removing calls: pnpm check:main-sync-fs-ratchet --prune
 2 src/main/agent-hooks/installation/configuration/hook-config-write-path.ts
-6 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
-6 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
+5 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
+2 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
 7 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts # one-shot stat guards the reinstall fast path against an unconditional chmod (+1, #61848)
 1 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
@@ -208,7 +208,6 @@
 4 src/main/git/repositories/discovery/repo-detection.ts
 13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 1 src/main/git/source-control/ignores/huge-folder-ignore.ts
-1 src/main/github/client/check/check-job-log-cache-retention-child.mjs
 1 src/main/google/google-pdf-text-client.ts
 3 src/main/google/google-setup-runs.ts
 2 src/main/google/google-trigger-state.ts
@@ -312,7 +311,7 @@
 8 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
 2 src/main/orcad/serve-startup/orcad-cli-launcher.ts
 1 src/main/orcad/serve-startup/orcad-command-arguments.ts
-6 src/main/persistence/atomic-snapshot-writer.ts
+5 src/main/persistence/atomic-snapshot-writer.ts
 5 src/main/persistence/loading-store/user-data-path.ts
 4 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
 3 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-staging.ts
@@ -537,7 +536,7 @@
 7 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts
 1 src/shared/remote-runtime/serve-supervisor/serve-user-data-path.ts
 1 src/shared/secure-storage/secure-file-async-write.ts # one renameSync per publish, in the same turn as the shouldPublish fence so a sign-out clear cannot land between; staging and fsync are async
-14 src/shared/secure-storage/secure-file.ts
+13 src/shared/secure-storage/secure-file.ts
 1 src/shared/secure-storage/secure-path-metadata-snapshot.ts
 2 src/shared/secure-storage/secure-path-windows-acl.ts
 2 src/shared/secure-storage/windows-security-addon.ts
