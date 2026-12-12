@@ -8,6 +8,7 @@ import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-sessio
 import type { Bot } from '../../shared/bot-types'
 import type { BotHomeFollowChanges } from './bot-controller-store'
 import { botHomes } from '../../shared/bots/bot-home-of'
+import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -23,17 +24,22 @@ type HomePermissionRuntime = Pick<
 >
 
 const permissionSyncQueues = new Map<string, Promise<void>>()
+/** Counts each bot's syncs asked for: a pass drops what it found for a bot synced since it looked. */
+const syncRequests = new Map<string, number>()
 
-/** One sync at a time, so the latest pick wins and a pass over every bot saves them once. */
-function serializedSync(work: () => Promise<void>): Promise<void> {
-  return runKeyedSerializedOperation(permissionSyncQueues, 'homes', work)
+function botById(
+  bots: Pick<HomePermissionRuntime['bots'], 'list'>,
+  botId: string
+): Bot | undefined {
+  return createBotLookupIndex(() => bots.list()).byId(botId)
 }
 
 /** A Home chat keeps the mode it started with; the owner's pick on the bot's page replaces it, as
- *  picking it in that chat would. Re-read inside the queue, so the latest pick wins. */
+ *  picking it in that chat would. Serialized per bot and re-read inside, so the latest pick wins. */
 export function syncBotHomePermission(runtime: HomePermissionRuntime, botId: string) {
-  return serializedSync(async () => {
-    const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  syncRequests.set(botId, (syncRequests.get(botId) ?? 0) + 1)
+  return runKeyedSerializedOperation(permissionSyncQueues, botId, async () => {
+    const bot = botById(runtime.bots, botId)
     if (!bot) {
       return
     }
@@ -145,8 +151,9 @@ export function noteBotHomePermissionPicked(
   callerKey: string
 ): void {
   try {
-    // Only a bot's own Home sync picks as `bot:`; skipping it first keeps a pass's writes off this scan.
-    if (callerKey.startsWith('bot:')) {
+    // The bot's own Home sync, found by id, so a pass's writes skip the scan below.
+    const own = callerKey.startsWith('bot:') ? botById(bots, callerKey.slice(4)) : undefined
+    if (own && botHomes(own).some((home) => home.sessionId === sessionId)) {
       return
     }
     const bot = bots
@@ -175,19 +182,33 @@ const PERMISSION_DEFAULT_SETTINGS = [
 /** A bot on Default runs its Home chats on the Settings default as it is now, not as it was when
  *  each chat started; a Home whose mode was picked in the chat keeps it. Runs at the chat host's
  *  start, for Homes made under an older default, and on every change to the default. */
-export function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): Promise<void> {
-  return serializedSync(async () => {
-    const bots = runtime.bots
+export async function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): Promise<void> {
+  const found = await Promise.all(
+    runtime.bots
       .list()
       .filter((bot) => !bot.permissionMode && botHomes(bot).length > 0)
-    if (bots.length === 0) {
-      return
-    }
-    const changes = await Promise.all(
-      bots.map(async (bot) => [bot.id, await applyBotHomePermission(runtime, bot, true)] as const)
+      .map((listed) =>
+        runKeyedSerializedOperation(permissionSyncQueues, listed.id, async () => {
+          const bot = botById(runtime.bots, listed.id)
+          if (!bot || bot.permissionMode) {
+            return null
+          }
+          const requests = syncRequests.get(bot.id)
+          return { bot, requests, changes: await applyBotHomePermission(runtime, bot, true) }
+        })
+      )
+  )
+  // One save for the pass; a bot synced since its read saves its own.
+  const changes = new Map(
+    found.flatMap((entry) =>
+      entry && syncRequests.get(entry.bot.id) === entry.requests
+        ? [[entry.bot.id, entry.changes] as const]
+        : []
     )
-    await saveFollowed(runtime, new Map(changes))
-  })
+  )
+  if (changes.size > 0) {
+    await saveFollowed(runtime, changes)
+  }
 }
 
 /** Moves Default bots' Home chats with the Settings default. Before the chat host installs there is

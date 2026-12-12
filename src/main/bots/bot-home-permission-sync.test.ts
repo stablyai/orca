@@ -4,11 +4,12 @@ import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
-import { syncDefaultBotHomePermissions } from './bot-home-permission-sync'
+import { syncBotHomePermission, syncDefaultBotHomePermissions } from './bot-home-permission-sync'
 import { homesFollowed, type BotHomeFollowChanges } from './bot-controller-store'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { RpcContext } from '../runtime/rpc/core'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { makeTestBot } from './bot.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
@@ -183,6 +184,72 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)
       await cur.dispose()
+    }
+  })
+
+  it("resets a bot to Default without waiting on another bot's Home still being moved", async () => {
+    const records = new Map(
+      ['home-a', 'home-b'].map((id) => [
+        id,
+        { provider: 'claude', permissionMode: 'ask', lease: { runtimeFence: null } }
+      ])
+    )
+    let releaseB = (): void => {}
+    const bHeld = new Promise<void>((resolve) => {
+      releaseB = resolve
+    })
+    const host = {
+      deps: {
+        store: {
+          readOnly: false,
+          deletedChats: { hasSession: () => false },
+          isSessionUnreadable: () => false,
+          getRecord: (id: string) => records.get(id)
+        }
+      },
+      mutations: {
+        setOption: async (
+          _caller: unknown,
+          params: { envelope: { sessionId: string }; value: string }
+        ) => {
+          if (params.envelope.sessionId === 'home-b') {
+            await bHeld
+          }
+          records.get(params.envelope.sessionId)!.permissionMode = params.value
+          return { ok: true }
+        }
+      }
+    }
+    const pinned = makeTestBot({ id: 'bot-a', agent: 'claude', chatSessionId: 'home-a' })
+    const { permissionMode: _pinned, ...onDefault } = makeTestBot({
+      id: 'bot-b',
+      agent: 'claude',
+      chatSessionId: 'home-b'
+    })
+    let bots: Bot[] = [{ ...pinned, permissionMode: 'ask' }, onDefault]
+    const runtime = {
+      bots: { list: () => bots, setHomePermissionFollowed: async () => {} },
+      ensureStructuredAgentSessionHost: async () => undefined,
+      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+    const syncRuntime = runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
+      setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+      const pass = syncDefaultBotHomePermissions(syncRuntime)
+
+      const { permissionMode: _reset, ...reset } = bots[0]!
+      bots = [reset, onDefault]
+      await syncBotHomePermission(syncRuntime, 'bot-a')
+      expect(records.get('home-a')?.permissionMode).toBe('full-access')
+      expect(records.get('home-b')?.permissionMode).toBe('ask')
+
+      releaseB()
+      await pass
+      expect(records.get('home-b')?.permissionMode).toBe('full-access')
+    } finally {
+      setStructuredAgentSessionHost(null)
     }
   })
 })
