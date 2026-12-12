@@ -169,6 +169,7 @@ function ProjectOverviewRow({
       title={title}
       description={description}
       path={path}
+      wrapPath={suffix === path}
       value={value}
       onClick={() => onSelectSection(section.id)}
     />

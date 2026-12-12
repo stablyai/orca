@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -13,15 +13,33 @@ import {
 } from './settings-navigation-foundations'
 
 export function useSettingsKeyboardNavigation(
-  { activeSectionId, keybindings }: SettingsStoreModel,
+  { activeSectionId, keybindings, settingsNavigationTarget }: SettingsStoreModel,
   {
     closeSettingsPageWithPromptGuard,
     searchInputRef,
+    browseButtonRef,
     compact,
+    navigationOpen,
     setNavigationOpen,
     shortcutsEscapeConfirmUntilRef
   }: SettingsInteractionController
 ): void {
+  const previousCompact = useRef(compact)
+  useLayoutEffect(() => {
+    const changed = previousCompact.current !== compact
+    previousCompact.current = compact
+    // Switching layouts unmounts the focused navigation control. Keep focus in the form if it survived.
+    if (
+      changed &&
+      !settingsNavigationTarget &&
+      document.activeElement === document.body &&
+      !hasVisibleOverlay({ ignoreDismissed: true })
+    ) {
+      const target = compact ? browseButtonRef.current : searchInputRef.current
+      target?.focus({ preventScroll: true })
+    }
+  }, [compact, settingsNavigationTarget, browseButtonRef, searchInputRef])
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.isComposing) {
@@ -29,16 +47,17 @@ export function useSettingsKeyboardNavigation(
       }
       const input = searchInputRef.current
       if (keybindingMatchesAction('settings.search', event, getShortcutPlatform(), keybindings)) {
-        if (hasVisibleOverlay({ ignoreContaining: input ?? undefined })) {
+        if (hasVisibleOverlay({ ignoreContaining: input ?? undefined, ignoreDismissed: true })) {
           return
+        }
+        if (compact && !navigationOpen) {
+          event.preventDefault()
+          setNavigationOpen(true)
         }
         if (input) {
           event.preventDefault()
           input.focus()
           input.select()
-        } else if (compact) {
-          event.preventDefault()
-          setNavigationOpen(true)
         }
         return
       }
@@ -86,6 +105,7 @@ export function useSettingsKeyboardNavigation(
     keybindings,
     searchInputRef,
     compact,
+    navigationOpen,
     setNavigationOpen
   ])
 }

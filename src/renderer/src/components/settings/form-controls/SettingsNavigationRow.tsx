@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import type React from 'react'
 import { ChevronRight } from 'lucide-react'
 
@@ -6,6 +7,7 @@ export function SettingsNavigationRow({
   title,
   description,
   path,
+  wrapPath,
   value,
   onClick
 }: {
@@ -13,6 +15,7 @@ export function SettingsNavigationRow({
   title: string
   description?: string
   path?: string
+  wrapPath?: boolean
   value?: string
   onClick: () => void
 }): React.JSX.Element {
@@ -35,7 +38,10 @@ export function SettingsNavigationRow({
         <span className="block wrap-anywhere text-sm font-medium text-foreground">{title}</span>
         {path ? (
           <span
-            className="mt-0.5 block truncate font-mono text-xs text-muted-foreground"
+            className={cn(
+              'mt-0.5 block font-mono text-xs text-muted-foreground',
+              wrapPath ? 'wrap-anywhere' : 'truncate'
+            )}
             title={path}
           >
             {path}
