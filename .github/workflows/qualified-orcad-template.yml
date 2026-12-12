@@ -105,6 +105,7 @@ jobs:
       build_template: true
       reuse_windows_prebuild_cache: ${{ inputs.reuse_windows_prebuild_cache }}
       standalone_bun: ${{ inputs.standalone_bun }}
+      disable_cache: ${{ inputs.disable_cache }}
 
   save:
     needs: [cache, qualify]

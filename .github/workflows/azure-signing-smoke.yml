@@ -2,11 +2,11 @@ name: Azure Artifact Signing smoke
 
 # Manual-only workflow proving Azure Artifact Signing (OIDC) works in GitHub Actions without touching SignPath or release artifacts.
 # - smoke: compiles and signs a throwaway C# exe.
-# - build-and-sign-e2etest: builds a fixed e2etest Windows installer ladder from a validated internal (non-fork)
-#   stablyai/orca PR commit (open or merged) in secretless read-only-cache jobs, publishes an immutable
-#   hash-bound approval dossier, and signs only those exact bytes after explicit windows-signing reviewer approval.
-#   NOTE: open internal PR commits are intentionally allowed so signing-bridge PRs can be E2E-verified before merge;
-#   windows-signing reviewers MUST review the PR diff, PR merge state, source SHA, and per-file SHA-256 digests in
+# - build-and-sign-e2etest: builds a fixed e2etest Windows installer ladder from the exact current head SHA of an
+#   open internal (non-fork) stablyai/orca PR targeting main in secretless jobs with no cache writes, publishes an
+#   immutable hash-bound approval dossier, and signs only those exact bytes after explicit windows-signing approval.
+#   NOTE: open internal PR heads are intentionally allowed so signing-bridge PRs can be E2E-verified before merge;
+#   windows-signing reviewers MUST review the PR diff, PR title, source SHA, and per-file SHA-256 digests in
 #   the Approval Dossier step summary before approving deployment.
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ on:
           - smoke
           - build-and-sign-e2etest
       source_sha:
-        description: 'build-and-sign-e2etest only: full 40-char commit SHA from a non-fork open/merged PR in stablyai/orca'
+        description: 'build-and-sign-e2etest only: exact 40-char current head SHA of an open non-fork PR targeting main in stablyai/orca'
         required: false
         type: string
         default: ''
@@ -537,10 +537,10 @@ jobs:
             exit 1
           fi
 
-          # Preflight: filter releases to non-draft tag names via --jq and stream over stdin (no E2BIG).
-          LATEST_SHIPPED="$(gh api "repos/stablyai/orca/releases?per_page=25" --jq '[.[] | select(.draft == false) | .tag_name]' | node -e '
+          # Preflight: paginate ALL non-draft release tag names via --jq and stream newline-delimited over stdin (no E2BIG).
+          LATEST_SHIPPED="$(gh api --paginate "repos/stablyai/orca/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name' | node -e '
             const fs = require("node:fs");
-            const tags = JSON.parse(fs.readFileSync(0, "utf8"));
+            const tags = fs.readFileSync(0, "utf8").split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
             const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
             const parseSemver = (v) => {
               const m = SEMVER_RE.exec((v || "").trim());
@@ -548,6 +548,7 @@ jobs:
               return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ? m[4].split(".") : [] };
             };
             const isNum = (id) => /^(0|[1-9]\d*)$/.test(id);
+            const cmpNumericStr = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0);
             const cmp = (a, b) => {
               for (const k of ["major", "minor", "patch"]) {
                 if (a[k] !== b[k]) return a[k] - b[k];
@@ -562,7 +563,7 @@ jobs:
                 const ai = a.pre[i], bi = b.pre[i];
                 if (ai === bi) continue;
                 const an = isNum(ai), bn = isNum(bi);
-                if (an && bn) return Number(ai) - Number(bi);
+                if (an && bn) return cmpNumericStr(ai, bi);
                 if (an) return -1;
                 if (bn) return 1;
                 return ai < bi ? -1 : 1;
@@ -1124,8 +1125,8 @@ jobs:
           name: e2etest-unsigned-bundle-${{ github.run_id }}
           path: ${{ runner.temp }}/e2etest-bundle
           compression-level: 0
-          # Match the 30-day GitHub Actions environment approval window so valid approvals never hit an expired bundle.
-          retention-days: 30
+          # Exceed the 30-day GitHub Actions environment approval window so late approvals never hit an expired bundle.
+          retention-days: 35
           if-no-files-found: error
           overwrite: false
 
@@ -1141,6 +1142,7 @@ jobs:
           node -e '
             const fs = require("node:fs");
             const doc = JSON.parse(fs.readFileSync(process.env.MANIFEST_PATH, "utf8"));
+            const escapeMd = (s) => String(s || "").replace(/([\\`*_{}[\]()#+\-.!|>~])/g, "\\$1");
             const lines = [
               "### Azure Artifact Signing — e2etest Approval Dossier",
               "",
@@ -1151,7 +1153,7 @@ jobs:
               "",
               `- **Workflow SHA (main)**: \`${doc.workflowSha}\``,
               `- **Source SHA**: \`${doc.sourceSha}\``,
-              `- **Verified open PR (targeting main)**: [#${doc.prNumber}](${process.env.PR_URL}) — ${process.env.PR_TITLE}`,
+              `- **Verified open PR (targeting main)**: [#${doc.prNumber}](${process.env.PR_URL}) — ${escapeMd(process.env.PR_TITLE)}`,
               `- **Run ID / Attempt**: \`${doc.runId}\` / \`${doc.runAttempt}\``,
               `- **Immutable Bundle Artifact ID**: \`${process.env.BUNDLE_ARTIFACT_ID}\``,
               `- **manifest-digests.json SHA-256**: \`${process.env.DIGESTS_SHA256}\``,

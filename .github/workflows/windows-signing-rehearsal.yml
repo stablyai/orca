@@ -22,8 +22,8 @@ on:
           - test-signing
           - release-signing
       ref:
-        description: 'Commit SHA in stablyai/orca to build (release-signing requires full 40-char SHA from a non-fork open/merged PR)'
-        required: false
+        description: 'Exact 40-char current head SHA of an open non-fork PR targeting main in stablyai/orca (required for both test-signing and release-signing)'
+        required: true
         type: string
         default: ''
       version-override:
@@ -89,11 +89,15 @@ jobs:
               const v = process.env.VERSION_OVERRIDE || "";
               const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
               const m = SEMVER_RE.exec(v);
+              const major = m ? Number(m[1]) : -1;
+              const minor = m ? Number(m[2]) : -1;
+              const patch = m ? Number(m[3]) : -1;
               const pre = m?.[4] || "";
               const build = m?.[5] || "";
               const hasMarker = /(^|\.)e2etest(\.|$)/.test(pre) || /(^|\.)e2etest(\.|$)/.test(build);
-              if (!m || !hasMarker) {
-                console.error(`version-override "${v}" must be strict SemVer 2.0.0 carrying an e2etest prerelease or build-metadata identifier.`);
+              const fitsWin16 = major >= 0 && major <= 65535 && minor >= 0 && minor <= 65535 && patch >= 0 && patch <= 65535;
+              if (!m || !hasMarker || !fitsWin16) {
+                console.error(`version-override "${v}" must be strict SemVer 2.0.0 with 0..65535 numeric parts and an e2etest marker.`);
                 process.exit(1);
               }
             '
@@ -143,11 +147,11 @@ jobs:
               exit 1
             fi
 
-            # Preflight: filter releases to non-draft tag names via --jq and stream over stdin (no E2BIG).
-            gh api "repos/stablyai/orca/releases?per_page=25" --jq '[.[] | select(.draft == false) | .tag_name]' | node -e '
+            # Preflight: paginate ALL non-draft release tag names via --jq and stream newline-delimited over stdin (no E2BIG).
+            gh api --paginate "repos/stablyai/orca/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name' | node -e '
               const fs = require("node:fs");
               const ver = process.env.VERSION_OVERRIDE || "";
-              const tags = JSON.parse(fs.readFileSync(0, "utf8"));
+              const tags = fs.readFileSync(0, "utf8").split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
               const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
               const parseSemver = (v) => {
                 const m = SEMVER_RE.exec((v || "").trim());
@@ -155,6 +159,7 @@ jobs:
                 return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ? m[4].split(".") : [] };
               };
               const isNum = (id) => /^(0|[1-9]\d*)$/.test(id);
+              const cmpNumericStr = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0);
               const cmp = (a, b) => {
                 for (const k of ["major", "minor", "patch"]) {
                   if (a[k] !== b[k]) return a[k] - b[k];
@@ -169,7 +174,7 @@ jobs:
                   const ai = a.pre[i], bi = b.pre[i];
                   if (ai === bi) continue;
                   const an = isNum(ai), bn = isNum(bi);
-                  if (an && bn) return Number(ai) - Number(bi);
+                  if (an && bn) return cmpNumericStr(ai, bi);
                   if (an) return -1;
                   if (bn) return 1;
                   return ai < bi ? -1 : 1;
@@ -186,7 +191,7 @@ jobs:
                   process.exit(1);
                 }
               }
-              console.log(`Preflight OK: ${ver} is strictly above all ${tags.length} recent published releases.`);
+              console.log(`Preflight OK: ${ver} is strictly above all ${tags.length} published releases.`);
             '
           fi
 
@@ -572,6 +577,10 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      label: ${{ steps.preflight-sign.outputs.label }}
+      inner_request_id: ${{ steps.submit-inner-signing.outputs.signing-request-id }}
+      installer_request_id: ${{ steps.submit-installer-signing.outputs.signing-request-id }}
     steps:
       - name: Refuse rerun and preflight Slack webhook
         id: preflight-sign
@@ -1530,6 +1539,7 @@ jobs:
           Copy-Item -LiteralPath 'dist/latest.yml' -Destination 'dist/stable.yml' -Force
 
       - name: Verify signatures and bridge metadata statically (no installer execution in credentialed job)
+        id: verify-signed-installer
         shell: pwsh
         env:
           SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
@@ -1675,20 +1685,30 @@ jobs:
           BUILT_VERSION: ${{ needs.build-unsigned.outputs.built_version }}
           INNER_REQUEST_ID: ${{ steps.submit-inner-signing.outputs.signing-request-id }}
           INSTALLER_REQUEST_ID: ${{ steps.submit-installer-signing.outputs.signing-request-id }}
+          SIGNED_VERIFIED: ${{ steps.verify-signed-installer.outcome == 'success' }}
         run: |
           $outDir = Join-Path $env:RUNNER_TEMP 'rehearsal-output'
           if (Test-Path -LiteralPath $outDir) { Remove-Item -LiteralPath $outDir -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-          foreach ($src in @(
+          # Always stage diagnostics; stage the installer, blockmap, and manifests ONLY after signing and static verification succeed
+          # so an unsigned rebuild from a pre-submit failure can never be published under the normal rehearsal bundle.
+          $filesToStage = [System.Collections.Generic.List[string]]@(
             'signing-evidence.txt',
             'inner-signing-list.txt',
-            'uninstaller.embedded-sha256',
-            'dist/orca-windows-setup.exe',
-            'dist/orca-windows-setup.exe.blockmap',
-            'dist/latest.yml',
-            'dist/stable.yml'
-          )) {
+            'uninstaller.embedded-sha256'
+          )
+          if ($env:SIGNED_VERIFIED -eq 'true') {
+            foreach ($signedFile in @(
+              'dist/orca-windows-setup.exe',
+              'dist/orca-windows-setup.exe.blockmap',
+              'dist/latest.yml',
+              'dist/stable.yml'
+            )) {
+              $filesToStage.Add($signedFile)
+            }
+          }
+          foreach ($src in $filesToStage) {
             if (Test-Path -LiteralPath $src -PathType Leaf) {
               Copy-Item -LiteralPath $src -Destination (Join-Path $outDir (Split-Path $src -Leaf)) -Force
             }
@@ -1698,7 +1718,7 @@ jobs:
           $exeSha256 = $null
           $exeSha512 = $null
           $exeSize = $null
-          if (Test-Path -LiteralPath $exeOut -PathType Leaf) {
+          if ($env:SIGNED_VERIFIED -eq 'true' -and (Test-Path -LiteralPath $exeOut -PathType Leaf)) {
             $exeSha256 = (Get-FileHash -LiteralPath $exeOut -Algorithm SHA256).Hash.ToLowerInvariant()
             $exeSize = (Get-Item -LiteralPath $exeOut).Length
             $sha512Alg = [System.Security.Cryptography.SHA512]::Create()
@@ -1718,6 +1738,7 @@ jobs:
             prNumber           = if ($env:PR_NUMBER) { [int]$env:PR_NUMBER } else { $null }
             signingPolicy      = $env:SIGNING_POLICY
             builtVersion       = $env:BUILT_VERSION
+            signedVerified     = ($env:SIGNED_VERIFIED -eq 'true')
             innerRequestId     = $env:INNER_REQUEST_ID
             installerRequestId = $env:INSTALLER_REQUEST_ID
             installerSha256    = $exeSha256
@@ -1727,37 +1748,20 @@ jobs:
           }
           $audit | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $outDir 'rehearsal-audit.json') -Encoding utf8
 
-      - name: Notify Slack on Windows signing rehearsal failure
-        if: failure() && inputs.signing-policy-slug == 'release-signing'
-        continue-on-error: true
-        shell: pwsh
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          TAG: ${{ steps.preflight-sign.outputs.label }}
-          GITHUB_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          INNER_REQUEST_ID: ${{ steps.submit-inner-signing.outputs.signing-request-id }}
-          INSTALLER_REQUEST_ID: ${{ steps.submit-installer-signing.outputs.signing-request-id }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
-            throw 'SLACK_WEBHOOK_URL is missing; cannot notify release approvers of the signing rehearsal failure.'
-          }
-          $message = "Orca Windows signing rehearsal ``$($env:TAG)`` failed.`n<$($env:GITHUB_RUN_URL)|Open failed GitHub Actions run>"
-          foreach ($request in @(
-            @{ Id = $env:INNER_REQUEST_ID; Label = 'Inner-binary signing request' },
-            @{ Id = $env:INSTALLER_REQUEST_ID; Label = 'x64 installer signing request' }
-          )) {
-            if (-not [string]::IsNullOrWhiteSpace($request.Id)) {
-              $message += "`n<https://app.signpath.io/Web/c37aa192-a27a-4377-9c90-5d6c95912dc0/SigningRequests/$($request.Id)|$($request.Label)>"
-            }
-          }
-          $payload = @{ text = $message } | ConvertTo-Json
-          Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
-
-      - name: Upload rehearsal evidence and installer (flat layout)
-        if: always()
+      - name: Upload verified signed rehearsal bundle (flat layout)
+        if: steps.verify-signed-installer.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: windows-signing-rehearsal-${{ inputs.signing-policy-slug || 'test-signing' }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/rehearsal-output/**
+          retention-days: 7
+          overwrite: false
+
+      - name: Upload failure diagnostics only (no unsigned installer)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-signing-rehearsal-diagnostics-${{ inputs.signing-policy-slug || 'test-signing' }}-${{ github.run_id }}
           path: ${{ runner.temp }}/rehearsal-output/**
           retention-days: 7
           overwrite: false
@@ -1834,3 +1838,49 @@ jobs:
             throw "Installed uninstaller is unsigned ($($sig.Status))"
           }
           Write-Host "Secretless installed uninstaller verification OK: Status=$($sig.Status) CN='$cn' SHA256=$expectedDigest"
+
+  # Downstream release-signing failure alert: keeps SLACK_WEBHOOK_URL out of the secretless installer-execution job
+  # while notifying approvers if either sign-and-verify or verify-installed-uninstaller fails.
+  notify-failure:
+    needs:
+      - quota-gate
+      - sign-and-verify
+      - verify-installed-uninstaller
+    if: >-
+      always() && inputs.signing-policy-slug == 'release-signing' &&
+      (needs.sign-and-verify.result == 'failure' || needs.verify-installed-uninstaller.result == 'failure')
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Notify Slack on Windows signing rehearsal or installed-uninstaller verification failure
+        continue-on-error: true
+        shell: bash
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TAG: ${{ needs.sign-and-verify.outputs.label || inputs.version-override || needs.quota-gate.outputs.resolved_sha }}
+          SIGN_RESULT: ${{ needs.sign-and-verify.result }}
+          VERIFY_RESULT: ${{ needs.verify-installed-uninstaller.result }}
+          GITHUB_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          INNER_REQUEST_ID: ${{ needs.sign-and-verify.outputs.inner_request_id }}
+          INSTALLER_REQUEST_ID: ${{ needs.sign-and-verify.outputs.installer_request_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "::error::SLACK_WEBHOOK_URL is missing; cannot notify release approvers of the signing rehearsal failure."
+            exit 1
+          fi
+          PAYLOAD="$(node -e '
+            const lines = [
+              `Orca Windows signing rehearsal \`${process.env.TAG}\` failed (sign-and-verify=${process.env.SIGN_RESULT}, verify-installed-uninstaller=${process.env.VERIFY_RESULT}).`,
+              `<${process.env.GITHUB_RUN_URL}|Open failed GitHub Actions run>`,
+            ];
+            if (process.env.INNER_REQUEST_ID) {
+              lines.push(`<https://app.signpath.io/Web/c37aa192-a27a-4377-9c90-5d6c95912dc0/SigningRequests/${process.env.INNER_REQUEST_ID}|Inner-binary signing request>`);
+            }
+            if (process.env.INSTALLER_REQUEST_ID) {
+              lines.push(`<https://app.signpath.io/Web/c37aa192-a27a-4377-9c90-5d6c95912dc0/SigningRequests/${process.env.INSTALLER_REQUEST_ID}|x64 installer signing request>`);
+            }
+            console.log(JSON.stringify({ text: lines.join("\n") }));
+          ')"
+          curl -fsSL -X POST -H 'Content-Type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL" > /dev/null
