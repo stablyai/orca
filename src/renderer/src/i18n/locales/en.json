@@ -27554,6 +27554,29 @@
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
       "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue."
     },
+    "picker": {
+      "allHosts": "Across all hosts",
+      "clear": "Clear search",
+      "cliLogin": "CLI sign-in",
+      "codexUpdateFailed": "Codex account update failed.",
+      "current": "Current",
+      "details": "Account details",
+      "emptySearch": "No matching accounts",
+      "history": "Usage history",
+      "lastKnown": "Last known",
+      "manage": "Manage accounts",
+      "newSessions": "For new sessions",
+      "noData": "No data",
+      "providerSettings": "{{provider}} settings",
+      "providers": "Providers",
+      "restartAll_one": "Restart one Codex session across all hosts",
+      "restartAll_other": "Restart {{count}} Codex sessions across all hosts",
+      "search": "Search all providers and accounts",
+      "signingIn": "Signing in…",
+      "switchTo": "Switch to",
+      "title": "Switch account",
+      "usageOnly": "Usage only"
+    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Orca in WSL is updated."

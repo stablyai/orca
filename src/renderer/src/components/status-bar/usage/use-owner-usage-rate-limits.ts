@@ -4,7 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'r
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  runtimeRpcTargetForAuthorityKey,
+  runtimeTargetEnvironmentId
+} from '@/runtime/rpc/targets/runtime-client-target'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import {
   applyOwnerAccountsSnapshot,
@@ -84,6 +87,17 @@ export type RemoteUsageOwner = {
   /** Set when this desktop stands in for a WSL host's distro, whose accounts it manages. */
   wslDistro?: string
   label: string
+}
+
+// Settings uses the WSL environment target to select the distro even though this desktop owns its credentials.
+export function getUsageAccountsHostScope(
+  remoteOwner: RemoteUsageOwner | null,
+  hostId: ExecutionHostId | null
+): RuntimeClientTarget | null {
+  if (remoteOwner?.wslDistro) {
+    return hostId ? runtimeRpcTargetForAuthorityKey(hostId) : null
+  }
+  return getUsageOwnerHostScope(remoteOwner)
 }
 
 /** The Settings host that owns the shown usage, so its accounts open beside the bar's numbers. */

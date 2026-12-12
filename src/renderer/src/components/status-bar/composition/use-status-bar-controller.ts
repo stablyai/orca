@@ -24,6 +24,7 @@ import {
 import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import {
+  getUsageAccountsHostScope,
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
@@ -243,7 +244,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     openSettingsPage()
   }
   const handleOpenProviderAccounts = (provider: ProviderRateLimits['provider'] | null): void => {
-    if (!hostScope) {
+    const accountsHost = getUsageAccountsHostScope(remoteOwner, usageMachine.shownHostId)
+    if (!accountsHost) {
       return
     }
     const sectionId = provider ? getUsageProviderAccountsSectionId(provider) : null
@@ -255,7 +257,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     openSettingsTarget({
       pane: 'accounts',
       repoId: null,
-      hostScope,
+      hostScope: accountsHost,
       ...(sectionId ? { sectionId } : {})
     })
     openSettingsPage()
@@ -277,7 +279,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     detectedAgentIds,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,
-    handleManageAccounts: () => handleOpenProviderAccounts(null),
     handleOpenProviderAccounts,
     handleRefresh,
     handleRefreshProvider,

@@ -1,3 +1,5 @@
+import { codexPickerReading, codexPickerNeedsSignIn } from './codex-picker-reading'
+import { AccountPickerGroup, type PickerView } from './AccountPickerGroup'
 import React from 'react'
 import {
   CodexResetActionButton,
@@ -34,6 +36,7 @@ import { getAccountOwnerKey } from './owner-account-rows'
 type CodexSwitcherProps = {
   codex: ProviderRateLimits
   ownerUsage: OwnerUsageRateLimits
+  picker?: PickerView
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
   renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
@@ -61,6 +64,7 @@ export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element 
 function CodexSwitcherForOwner({
   codex,
   ownerUsage,
+  picker,
   asSubmenu = false,
   triggerContent,
   renderTriggerContent,
@@ -218,23 +222,123 @@ function CodexSwitcherForOwner({
       ? activeTarget?.label
       : undefined
 
+  const dialog = (
+    <CodexResetConfirmation
+      open={resetConfirmOpen}
+      onOpenChange={setResetConfirmOpen}
+      skipFutureResetConfirm={skipFutureResetConfirm}
+      onSkipChange={setSkipFutureResetConfirm}
+      isRedeemingReset={isRedeemingReset}
+      onConfirm={handleConfirmReset}
+      accountLabel={confirmAccountLabel}
+      hostLabel={providerAccountHostLabel}
+    />
+  )
+  const panelFooter =
+    !signInRequired && resetCreditCount !== null && resetCreditCount > 0 ? (
+      <CodexResetCredits
+        unsupportedRuntime={
+          owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
+            ? 'wsl'
+            : undefined
+        }
+        resetCreditCount={resetCreditCount}
+        resetCreditExpiry={resetCreditExpiry}
+        canRedeemReset={isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset })}
+        isRedeemingReset={isRedeemingReset}
+        resetFailed={resetFailed}
+        disabled={resetBlocked}
+        onReset={handleResetMenuSelect}
+        renderAction={
+          picker
+            ? undefined
+            : (action) => (
+                <DropdownMenuItem
+                  asChild
+                  disabled={isRedeemingReset}
+                  onSelect={(event) => {
+                    event.preventDefault()
+                  }}
+                >
+                  {action}
+                </DropdownMenuItem>
+              )
+        }
+      />
+    ) : undefined
+  const topContent =
+    !hasActiveRuntimeEnvironment && owner.wslHostDistro === null ? (
+      <AccountRuntimeToggle
+        groups={switchGroups}
+        value={selectedRuntimeKey}
+        onChange={(group) => void handleSelectRuntime(group)}
+        ariaLabel={t('auto.components.status.bar.StatusBar.38b5647724', 'Codex usage runtime')}
+      />
+    ) : undefined
+  if (picker) {
+    const reading = activeTarget && codexPickerReading(activeTarget, displayedCodex, undefined)
+    return (
+      <AccountPickerGroup
+        picker={picker}
+        provider={displayedCodex}
+        onOpenChange={handleOpenChange}
+        busy={isBusy || isRedeemingReset}
+        runtime={topContent}
+        reset={reading && panelFooter}
+        dialog={dialog}
+        notice={
+          open && !codexPickerNeedsSignIn(displayedCodex) ? (
+            <CodexRestartStatusPrompt inline waiting={!reading || reading.status === 'fetching'} />
+          ) : null
+        }
+        rows={
+          rosterKnown
+            ? rows.map(({ target, inactiveUsage, usageId }) => {
+                const id = target.id
+                const limits = codexPickerReading(target, displayedCodex, inactiveUsage?.rateLimits)
+                const signIn = codexPickerNeedsSignIn(limits)
+                const repairLocally =
+                  !hasActiveRuntimeEnvironment &&
+                  id !== null &&
+                  (!target.active || authFailureMatchesActive)
+                return {
+                  id,
+                  label: target.name,
+                  detail:
+                    target.detail ??
+                    (id === null ? t('accounts.picker.cliLogin', 'CLI sign-in') : undefined),
+                  active: target.active,
+                  limits,
+                  fetching: target.active
+                    ? displayedCodex.status === 'fetching'
+                    : inactiveUsage?.isFetching,
+                  fallback:
+                    !limits && usageId && !hasActiveRuntimeEnvironment ? (
+                      <AccountUsageUnavailable />
+                    ) : null,
+                  select:
+                    target.active || signIn
+                      ? undefined
+                      : () => handleSelectAccount(id, target.runtimeTarget),
+                  signIn: !signIn
+                    ? undefined
+                    : repairLocally
+                      ? () => void handleSignInAccount(id, target.runtimeTarget)
+                      : () => picker.controller.handleOpenProviderAccounts('codex'),
+                  signingIn: id !== null && reauthenticatingAccountId === id
+                }
+              })
+            : []
+        }
+      />
+    )
+  }
   return (
     <ProviderDetailsMenu
       provider={displayedCodex}
       asSubmenu={asSubmenu}
       triggerContent={renderTriggerContent ? renderTriggerContent(rowResetAction) : triggerContent}
-      dialog={
-        <CodexResetConfirmation
-          open={resetConfirmOpen}
-          onOpenChange={setResetConfirmOpen}
-          skipFutureResetConfirm={skipFutureResetConfirm}
-          onSkipChange={setSkipFutureResetConfirm}
-          isRedeemingReset={isRedeemingReset}
-          onConfirm={handleConfirmReset}
-          accountLabel={confirmAccountLabel}
-          hostLabel={providerAccountHostLabel}
-        />
-      }
+      dialog={dialog}
       ariaLabel={t(
         'auto.components.status.bar.StatusBar.ba55303942',
         'Open Codex details and account switcher'
@@ -253,45 +357,8 @@ function CodexSwitcherForOwner({
             t('auto.components.status.bar.StatusBar.c676918adc', 'System default'))
           : undefined
       }
-      panelFooter={
-        !signInRequired && resetCreditCount !== null && resetCreditCount > 0 ? (
-          <CodexResetCredits
-            unsupportedRuntime={
-              owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
-                ? 'wsl'
-                : undefined
-            }
-            resetCreditCount={resetCreditCount}
-            resetCreditExpiry={resetCreditExpiry}
-            canRedeemReset={isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset })}
-            isRedeemingReset={isRedeemingReset}
-            resetFailed={resetFailed}
-            disabled={resetBlocked}
-            onReset={handleResetMenuSelect}
-            renderAction={(action) => (
-              <DropdownMenuItem
-                asChild
-                disabled={isRedeemingReset}
-                onSelect={(event) => {
-                  event.preventDefault()
-                }}
-              >
-                {action}
-              </DropdownMenuItem>
-            )}
-          />
-        ) : undefined
-      }
-      topContent={
-        !hasActiveRuntimeEnvironment && owner.wslHostDistro === null ? (
-          <AccountRuntimeToggle
-            groups={switchGroups}
-            value={selectedRuntimeKey}
-            onChange={(group) => void handleSelectRuntime(group)}
-            ariaLabel={t('auto.components.status.bar.StatusBar.38b5647724', 'Codex usage runtime')}
-          />
-        ) : undefined
-      }
+      panelFooter={panelFooter}
+      topContent={topContent}
       open={open}
       onOpenChange={handleOpenChange}
     >

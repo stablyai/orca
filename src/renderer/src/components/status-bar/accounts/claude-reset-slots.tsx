@@ -17,6 +17,7 @@ export type ClaudeResetSlotsArgs = {
   hostSnapshot: ProviderAccountsSnapshot | null
   hostLabel?: string
   menuOpen: boolean
+  inline?: boolean
   asSubmenu: boolean
   disabled: boolean
   isWsl: boolean
@@ -135,15 +136,19 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
         resetFailed={reset.resetFailed}
         disabled={reset.resetBlocked}
         onReset={reset.handleResetMenuSelect}
-        renderAction={(action) => (
-          <DropdownMenuItem
-            asChild
-            disabled={reset.isRedeemingReset}
-            onSelect={(e) => e.preventDefault()}
-          >
-            {action}
-          </DropdownMenuItem>
-        )}
+        renderAction={
+          a.inline
+            ? undefined
+            : (action) => (
+                <DropdownMenuItem
+                  asChild
+                  disabled={reset.isRedeemingReset}
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  {action}
+                </DropdownMenuItem>
+              )
+        }
       />
     ) : undefined
   return { rowAction, dialog, panelFooter }

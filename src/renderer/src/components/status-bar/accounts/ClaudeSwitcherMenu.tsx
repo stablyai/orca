@@ -1,3 +1,4 @@
+import type { PickerView } from './AccountPickerGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import type React from 'react'
 import { useMemo } from 'react'
@@ -19,6 +20,7 @@ import {
 export type ClaudeSwitcherMenuProps = {
   claude: ProviderRateLimits | null
   iconOnly?: boolean
+  picker?: PickerView
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
   renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode

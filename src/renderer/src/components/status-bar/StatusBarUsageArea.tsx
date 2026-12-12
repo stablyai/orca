@@ -1,21 +1,15 @@
-import React, { useId } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { UsageRosterPanel } from './usage/UsageRosterPanel'
+import { AccountPicker, type AccountPickerHandle } from './accounts/AccountPicker'
+import { getUsageRowProviderName } from './usage/usage-chip-title'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
-import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
-import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
-import { AntigravitySwitcherMenu } from './accounts/AntigravitySwitcherMenu'
-import { isUsageDialogTarget, ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
+import { isUsageDialogTarget } from './usage/ProviderDetailsMenu'
 import { isUsageOptionsMenuTarget } from './usage/UsageOptionsMenu'
 import {
   ClippedRowProviderSegment,
@@ -33,11 +27,19 @@ import {
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
-import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
-/** The status bar's usage chips, their roster popover and the refresh button. */
+type Provider = StatusBarController['rosterProviders'][number]['provider']
+
+function isPickerInteraction(target: EventTarget | null): boolean {
+  return (
+    isUsageDialogTarget(target) ||
+    isUsageOptionsMenuTarget(target) ||
+    (target instanceof Element && target.closest('[data-usage-trigger]') !== null)
+  )
+}
+
 export function StatusBarUsageArea({
   controller
 }: {
@@ -48,24 +50,15 @@ export function StatusBarUsageArea({
   const {
     anyFetching,
     anyVisible,
-    canSignInFromUsageRow,
-    handleManageAccounts,
-    handleOpenProviderAccounts,
     handleRefresh,
-    handleRefreshProvider,
-    handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
     isEmptyUsageState,
-    isProviderRefreshing,
     isRefreshing,
-    ownerUsage,
     remoteOwner,
     rosterProviders,
-    setStatusBarUsageMode,
     showEmptyUsageCta,
     statusBarUsageMode,
-    usageMachine,
     usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
@@ -90,12 +83,40 @@ export function StatusBarUsageArea({
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
   const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
-  // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
-  const alertDescriptionId = useId()
-  const alertDescription = rosterProviders
-    .map((p) => getUsageChipDescription(p, t))
-    .filter(Boolean)
-    .join('. ')
+  const pickerId = useId()
+  const pickerRef = useRef<HTMLDivElement>(null)
+  const actions = useRef<AccountPickerHandle>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const [selectedProvider, setSelectedProvider] = useState<Provider>()
+  const title = t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')
+  function focusPicker(): void {
+    if (!window.matchMedia('(pointer: coarse)').matches && actions.current?.focusSearch()) {
+      return
+    }
+    pickerRef.current?.focus({ preventScroll: true })
+  }
+  const triggerProps = (provider?: Provider): React.ComponentProps<'button'> => ({
+    type: 'button',
+    'aria-haspopup': 'dialog',
+    'aria-controls': usageMenuOpen ? pickerId : undefined,
+    'aria-expanded': usageMenuOpen && selectedProvider === provider,
+    className:
+      'inline-flex items-center rounded -mx-1 px-1 py-0.5 hover:bg-accent aria-expanded:bg-accent focus-visible:outline-1 focus-visible:outline-ring',
+    onClick(event) {
+      const cleared = actions.current?.clearSearch()
+      triggerRef.current = event.currentTarget
+      if (usageMenuOpen && (provider === undefined || selectedProvider === provider) && !cleared) {
+        handleUsageMenuOpenChange(false)
+        return
+      }
+      setSelectedProvider(provider ?? rosterProviders[0]?.provider)
+      if (usageMenuOpen) {
+        focusPicker()
+      } else {
+        handleUsageMenuOpenChange(true)
+      }
+    }
+  })
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
 
@@ -117,153 +138,121 @@ export function StatusBarUsageArea({
           ) : null
         ) : usageSurface === 'menu' ? (
           <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
-            <DropdownMenu
-              open={usageMenuOpen}
-              onOpenChange={handleUsageMenuOpenChange}
-              modal={false}
-            >
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
+            <Popover open={usageMenuOpen} onOpenChange={handleUsageMenuOpenChange}>
+              <PopoverAnchor asChild>
+                <div
                   data-usage-trigger=""
-                  className={cn(
-                    'inline-flex items-center rounded px-1 py-0.5',
-                    compactBar ? 'gap-3.5' : 'gap-3'
-                  )}
-                  aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-                  aria-describedby={alertDescription ? alertDescriptionId : undefined}
+                  role="group"
+                  className={cn('inline-flex items-center px-1', compactBar ? 'gap-3.5' : 'gap-3')}
+                  aria-label={title}
                   title={remoteOwner?.label}
                 >
-                  {alertDescription ? (
-                    <span id={alertDescriptionId} className="sr-only">
-                      {alertDescription}
-                    </span>
-                  ) : null}
-                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
-                  {/* A picked machine with no usage still needs something to click. */}
-                  {rosterProviders.length === 0 ? (
-                    <span className="text-muted-foreground">
-                      {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-                    </span>
+                  {showUnitLabel || rosterProviders.length === 0 ? (
+                    <button {...triggerProps()} aria-label={title}>
+                      {showUnitLabel ? (
+                        <UsageUnitLabel display={usagePercentageDisplay} />
+                      ) : (
+                        <span className="text-muted-foreground">{title}</span>
+                      )}
+                    </button>
                   ) : null}
                   {shownProviders.map((p) => (
-                    <ClippedRowProviderSegment
+                    <button
                       key={p.provider}
-                      p={p}
-                      compact={usageCompact}
-                      display={usagePercentageDisplay}
-                      mode={usageMode}
-                      barMode={statusBarUsageMode}
-                      hostLabel={remoteOwner?.label}
-                    />
+                      {...triggerProps(p.provider)}
+                      data-usage-provider={p.provider}
+                      aria-label={getUsageChipDescription(p, t) ?? undefined}
+                    >
+                      <span className="sr-only">{getUsageRowProviderName(p)}</span>
+                      <ClippedRowProviderSegment
+                        p={p}
+                        compact={usageCompact}
+                        display={usagePercentageDisplay}
+                        mode={usageMode}
+                        barMode={statusBarUsageMode}
+                        hostLabel={remoteOwner?.label}
+                      />
+                    </button>
                   ))}
                   {hiddenProviders.length > 0 ? (
-                    <UsageOverflowChip
-                      hidden={hiddenProviders}
-                      providerCount={rosterProviders.length}
-                      display={usagePercentageDisplay}
-                      hostLabel={remoteOwner?.label}
-                    />
+                    <button
+                      {...triggerProps(hiddenProviders[0]?.provider)}
+                      aria-label={t(
+                        'auto.components.status.bar.StatusBar.hiddenUsageProviders',
+                        'Also: {{value0}}',
+                        {
+                          value0: hiddenProviders
+                            .map((p) => getUsageChipDescription(p, t) ?? getUsageRowProviderName(p))
+                            .join(', ')
+                        }
+                      )}
+                    >
+                      <UsageOverflowChip
+                        hidden={hiddenProviders}
+                        providerCount={rosterProviders.length}
+                        display={usagePercentageDisplay}
+                        hostLabel={remoteOwner?.label}
+                      />
+                    </button>
                   ) : null}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
+                </div>
+              </PopoverAnchor>
+              <PopoverContent
                 {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+                id={pickerId}
+                ref={pickerRef}
+                aria-label={title}
                 side="top"
                 align="start"
                 sideOffset={8}
-                // Reserve footer height so the popover and drill-in submenus stay above the status bar.
                 collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
-                variant="picker"
-                className="w-[440px] max-w-[calc(100vw-1rem)]"
+                tone="panel"
+                className="@container/picker flex w-[480px] max-w-[calc(100vw-1rem)] max-h-(--radix-popover-content-available-height) flex-col"
+                onOpenAutoFocus={(event) => {
+                  event.preventDefault()
+                  focusPicker()
+                }}
+                onEscapeKeyDown={(event) => {
+                  if (actions.current?.clearSearch()) {
+                    event.preventDefault()
+                    focusPicker()
+                  }
+                }}
                 onInteractOutside={(event) => {
-                  if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
+                  if (isPickerInteraction(event.target)) {
                     event.preventDefault()
                   }
                 }}
                 onPointerDownOutside={(event) => {
-                  if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
+                  if (isPickerInteraction(event.target)) {
                     event.preventDefault()
                     return
                   }
                   usageMenuFocusHandoff.onPointerDownOutside()
                 }}
-                onCloseAutoFocus={usageMenuFocusHandoff.onCloseAutoFocus}
-              >
-                <UsageRosterPanel
-                  // Why: a WSL distro's accounts are managed on this device, so its rows stay actionable.
-                  actionsAvailable={
-                    remoteOwner === null ||
-                    remoteOwner.environmentId !== null ||
-                    remoteOwner.wslDistro !== undefined
+                onCloseAutoFocus={(event) => {
+                  usageMenuFocusHandoff.onCloseAutoFocus(event)
+                  if (
+                    !event.defaultPrevented &&
+                    triggerRef.current?.isConnected &&
+                    (document.activeElement === document.body ||
+                      (event.target instanceof Node &&
+                        event.target.contains(document.activeElement)))
+                  ) {
+                    event.preventDefault()
+                    triggerRef.current.focus({ preventScroll: true })
                   }
-                  providers={rosterProviders}
-                  display={usagePercentageDisplay}
-                  machine={usageMachine}
-                  statusBarUsageMode={statusBarUsageMode}
-                  onStatusBarUsageModeChange={setStatusBarUsageMode}
-                  isRefreshing={isRefreshing || anyFetching}
-                  onRefresh={handleRefresh}
-                  isProviderRefreshing={isProviderRefreshing}
-                  onRefreshProvider={(provider) => void handleRefreshProvider(provider)}
-                  onOpenProvider={handleOpenProviderAccounts}
-                  onSignIn={handleOpenProviderAccounts}
-                  canSignIn={canSignInFromUsageRow}
-                  onManageAccounts={handleManageAccounts}
-                  onUsageDetails={handleUsageDetails}
-                  renderRow={(p, rowNode, renderRowWithAction) => {
-                    // Why: a placeholder has nothing to drill into; its row opens the host's accounts.
-                    if (isOwnerNotSetUpPlaceholder(p)) {
-                      return null
-                    }
-                    // Claude/Codex detail panels also expose account switching and runtime controls.
-                    if (p.provider === 'claude') {
-                      return (
-                        <ClaudeSwitcherMenu
-                          claude={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                          renderTriggerContent={renderRowWithAction}
-                        />
-                      )
-                    }
-                    if (p.provider === 'codex') {
-                      return (
-                        <CodexSwitcherMenu
-                          codex={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                          renderTriggerContent={renderRowWithAction}
-                        />
-                      )
-                    }
-                    if (p.provider === 'antigravity') {
-                      return (
-                        <AntigravitySwitcherMenu
-                          antigravity={p}
-                          ownerUsage={ownerUsage}
-                          asSubmenu
-                          triggerContent={rowNode}
-                        />
-                      )
-                    }
-                    return (
-                      <ProviderDetailsMenu
-                        provider={p}
-                        asSubmenu
-                        triggerContent={rowNode}
-                        ariaLabel={t(
-                          'auto.components.status.bar.UsageRosterPanel.openDetails',
-                          'Open usage details'
-                        )}
-                      />
-                    )
-                  }}
+                }}
+              >
+                <AccountPicker
+                  ref={actions}
+                  key={controller.usageMachine.shownHostId}
+                  controller={controller}
+                  provider={selectedProvider}
+                  onProviderChange={setSelectedProvider}
                 />
-              </DropdownMenuContent>
-            </DropdownMenu>
+              </PopoverContent>
+            </Popover>
           </StatusBarUsageChangeNotices>
         ) : null}
         {anyVisible && !isEmptyUsageState && (
@@ -315,6 +304,7 @@ export function StatusBarUsageArea({
                   display={usagePercentageDisplay}
                   mode={levelMode(index)}
                   barMode={statusBarUsageMode}
+                  hostLabel={remoteOwner?.label}
                   countdownActive={false}
                   measuring
                 />
