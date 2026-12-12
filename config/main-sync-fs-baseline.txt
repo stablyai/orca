@@ -3,6 +3,7 @@
 # Startup-only or one-shot uses are fine to keep; per-RPC, per-spawn, per-focus or per-poll uses are the target.
 # This is a RATCHET: counts may only go DOWN.
 # Prune after removing calls: pnpm check:main-sync-fs-ratchet --prune
+1 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read: lstat of the rolling .bak only when a crash NUL-filled the hook config (#53927)
 2 src/main/agent-hooks/installation/configuration/hook-config-write-path.ts
 5 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
 2 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
@@ -189,10 +190,10 @@
 1 src/main/daemon/shell-readiness/shell-ready.ts
 1 src/main/daemon/transport/client/daemon-client-token.ts
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
-4 src/main/devin/hook-config-json.ts
+2 src/main/devin/hook-config-json.ts
 3 src/main/dsh/hook-service.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
-7 src/main/emulator/android/scrcpy-server-download.ts
+6 src/main/emulator/android/scrcpy-server-download.ts
 1 src/main/emulator/emulator-probe.ts
 2 src/main/emulator/serve-sim-detached-session.ts
 7 src/main/emulator/serve-sim-execution.ts

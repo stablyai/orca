@@ -4,6 +4,7 @@ import {
   parseGitRemoteFetchUrls
 } from '../../../shared/git/remotes/git-remote-url-index'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
+import { probeExactRefs } from '../refs/resolution/exact-ref-probe'
 import { sameGitHubRemoteUrl, type GitRemoteExec } from './worktree-push-target-cleanup'
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
 import {
@@ -209,9 +210,23 @@ export async function configureCreatedWorktreePushTargetWithExec(
   branchName: string,
   target: GitPushTarget
 ): Promise<GitPushTarget> {
-  await execGit(
-    ['branch', '--set-upstream-to', `${target.remoteName}/${target.branchName}`, branchName],
-    worktreePath
-  )
+  try {
+    await execGit(
+      ['branch', '--set-upstream-to', `${target.remoteName}/${target.branchName}`, branchName],
+      worktreePath
+    )
+  } catch (error) {
+    // Fork targets were just fetched, so a missing tracking ref means the fork branch is gone.
+    if (target.remoteUrl) {
+      throw error
+    }
+    // A pull head can exist without a local tracking ref. Push and pull already use the explicit
+    // target, and the first push sets the upstream with --set-upstream.
+    const ref = `refs/remotes/${target.remoteName}/${target.branchName}`
+    const { absentRefs } = await probeExactRefs((args) => execGit(args, worktreePath), [ref])
+    if (absentRefs.length === 0) {
+      throw error
+    }
+  }
   return target
 }

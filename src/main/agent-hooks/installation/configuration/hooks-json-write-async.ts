@@ -22,6 +22,7 @@ import {
 import { observeFilePublication } from '../../../filesystem/file-content-observation'
 import { fileIdentityKey } from '../../../filesystem/file-identity-key'
 import { isReplaceableReadOnlyBackup } from '../../../filesystem/rolling-file-backup'
+import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
 
 const WINDOWS_RENAME_ATTEMPTS = 6
 const pathWriteQueues = new Map<string, Promise<void>>()
@@ -202,6 +203,8 @@ async function writeHooksJsonAtomically(
       throw error
     }
   }
+  // Any blank file (0-byte, whitespace or a crash's NULs, #18766) never replaces the last good backup.
+  const backupSource = original !== null && isBlankFileContent(original) ? null : originalBuffer
   const tmp = `${writePath}.${randomUUID()}.tmp`
   const backup = `${writePath}.bak`
   const backupTmp = `${backup}.${randomUUID()}.tmp`
@@ -213,7 +216,7 @@ async function writeHooksJsonAtomically(
       await chmod(tmp, mode)
     }
     const backupLink =
-      originalBuffer !== null
+      backupSource !== null
         ? await lstat(backup).catch((error: unknown) => {
             if (isErrorCode(error, 'ENOENT')) {
               return null
@@ -229,8 +232,8 @@ async function writeHooksJsonAtomically(
         code: 'EISDIR'
       })
     }
-    if (originalBuffer !== null) {
-      await writeFile(backupTmp, originalBuffer, { mode: tmpMode, flag: 'wx' })
+    if (backupSource !== null) {
+      await writeFile(backupTmp, backupSource, { mode: tmpMode, flag: 'wx' })
       if (process.platform !== 'win32') {
         await chmod(backupTmp, mode)
       }
@@ -252,7 +255,7 @@ async function writeHooksJsonAtomically(
     }
     observeFilePublication(writePath, serialized)
     // Promote .bak only after hooks.json publishes; backup errors must not report a failed live write.
-    if (originalBuffer !== null) {
+    if (backupSource !== null) {
       try {
         if (process.platform === 'win32' && isReplaceableReadOnlyBackup(backupLink)) {
           await chmod(backup, 0o666)

@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { isMentionTriggerAt } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
-
-function isMentionTriggerAt(value: string, at: number): boolean {
-  return value[at] === '@' && (at === 0 || /\s/.test(value[at - 1]))
-}
 
 export function useNativeChatPickerDismissal(
   context: string,
