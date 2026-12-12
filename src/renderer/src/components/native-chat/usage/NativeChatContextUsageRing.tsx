@@ -100,7 +100,7 @@ export function NativeChatContextUsageRing({
 }): React.JSX.Element {
   const t = useTranslate()
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
-  const percent = String(usage.percentage)
+  const percent = String(Math.round(usage.percentage * 10) / 10)
   const label = tokens
     ? t(
         'components.native-chat.contextUsage.label',
