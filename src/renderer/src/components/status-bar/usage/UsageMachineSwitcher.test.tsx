@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { TooltipProvider } from '../../ui/tooltip'
@@ -170,7 +170,18 @@ it('shows inline filter search for 20+ machines and narrows matching options', (
   expect(filtered.length).toBe(1)
   expect(filtered[0].textContent).toContain('long-production-linux-workstation-us-west-2')
 
+  // Closing and reopening a 7+ machine picker resets the prior search query.
+  const trigger = document.querySelector<HTMLElement>('[data-usage-machine-trigger]')!
+  fireEvent.keyDown(document.querySelector<HTMLElement>('[data-usage-machine-picker]')!, {
+    key: 'Escape'
+  })
+  fireEvent.click(trigger)
+  const reopenedSearch = screen.getByLabelText<HTMLInputElement>('Filter machines…')
+  expect(reopenedSearch.value).toBe('')
+  expect(screen.getAllByRole('option').length).toBe(23)
+
   // When machine count drops to <= 6, the search bar hides and stale query no longer filters options.
+  fireEvent.change(reopenedSearch, { target: { value: 'us-west-2' } })
   act(() => {
     seedStore([
       { id: 'env-m4-air', name: 'm4-air' },
@@ -249,7 +260,7 @@ it('offers a recovery option to clear a pin when the active workspace owner is u
   }
 })
 
-it('supports Arrow/End/Home + Space/Enter selection, Escape focus restore, and resets stale query on reopen', () => {
+it('supports Arrow/End/Home + Space/Enter selection, Escape focus restore, and resets stale query on reopen', async () => {
   const originalSetUsageMachine = useAppStore.getState().setUsageMachine
   const setUsageMachine = vi.fn()
   seedStore([
@@ -297,7 +308,9 @@ it('supports Arrow/End/Home + Space/Enter selection, Escape focus restore, and r
       key: 'Escape'
     })
     expect(document.querySelector('[data-usage-machine-picker]')).toBeNull()
-    expect(document.activeElement).toBe(trigger)
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger)
+    })
   } finally {
     useAppStore.setState({ setUsageMachine: originalSetUsageMachine })
   }
