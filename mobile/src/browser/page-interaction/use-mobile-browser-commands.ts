@@ -249,9 +249,12 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   const pageInput = useMobileBrowserPageInputQueue({ sendText, sendKeypress, mountedRef })
 
   const sendPointerClick = useCallback(
-    (point: BrowserPoint, button: 'left' | 'right') =>
-      pageInput.queue([{ run: () => clickPage(point, button) }]),
-    [clickPage, pageInput]
+    (point: BrowserPoint, button: 'left' | 'right') => {
+      // Typing can hold the tap in the queue while earlier wheels finish.
+      retireWheels()
+      return pageInput.queue([{ run: () => clickPage(point, button) }])
+    },
+    [clickPage, pageInput, retireWheels]
   )
 
   // Card represents page’s actual block; only host dialogClosed proves answer applied, not button press.

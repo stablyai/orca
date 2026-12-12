@@ -31,7 +31,7 @@ function mountBrowser() {
       setError,
       onToast: vi.fn(),
       setDialog: vi.fn(),
-      sendBrowserRequest: vi.fn()
+      sendBrowserRequest: (send) => send(client, pageParams(), {})
     })
   })
   hook.mount()
@@ -245,6 +245,22 @@ describe('mobile browser wheel delivery', () => {
     expect(h.deltas()).toMatchObject([{ dy: 10 }, { dy: 15 }, { dy: 25 }, { dy: 30 }])
     await h.reply(2)
     expect(h.deltas()[4]).toMatchObject({ dy: 35 })
+  })
+
+  it('retires unsent scroll when a tap queues behind typing', async () => {
+    const h = mountBrowser()
+    await h.warm()
+    const typing = h.commands.pageInput.queue([{ text: 'a' }])
+    h.wheel(10)
+    h.wheel(20, 0, 2)
+    const tap = h.commands.sendPointerClick(point, 'left')
+    await h.reply(1)
+    expect(h.methods()).toEqual(['browser.keyboardInsertText', 'browser.mouseWheel'])
+    await h.reply(0)
+    await typing
+    expect(h.methods()[2]).toBe('browser.mouseClick')
+    await h.reply(2)
+    await tap
   })
 
   it('retires pending legacy wheels before a tap and repositions the next wheel', async () => {
