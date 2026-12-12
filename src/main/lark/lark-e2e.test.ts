@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connector-prompt-contract'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import type { Bot } from '../../shared/bot-types'
 import { makeTestBot } from '../bots/bot.test-fixture'
@@ -648,40 +649,64 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     await vi.waitFor(() => expect(starts.some((s) => s.prompt === 'run temp script')).toBe(true))
     const externalId = starts.find((s) => s.prompt === 'run temp script')!.externalId
 
-    const approvalBody = claudeApprovalItem({
-      requestId: 'req-bash-1',
-      promptKey: 'bash-1',
-      toolUseId: 'tu-bash-1',
-      toolName: 'Bash',
-      kind: 'approval',
-      displayName: 'Bash',
-      description: 'Write test string to a temp file and print it',
-      input: {
-        command: 'python3 -c "print(\'hello_world\')"',
-        description: 'Write test string to a temp file and print it'
-      },
-      suggestions: [],
-      questionIds: [],
-      settle: () => undefined
-    })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal ConversationChat stub supplying publishedWork for pendingChatPrompt.
-    const fakeChat = {
-      publishedWork: () => ({
-        actionablePrompts: [
-          { itemId: 'item_bash_1', revision: 1, observedAt: 1, body: approvalBody }
-        ]
+    const projectBash = (promptKey: string, description: string, command: string) => {
+      const body = claudeApprovalItem({
+        requestId: `req-${promptKey}`,
+        promptKey,
+        toolUseId: `tu-${promptKey}`,
+        toolName: 'Bash',
+        kind: 'approval',
+        displayName: 'Bash',
+        description,
+        input: { command, description },
+        suggestions: [],
+        questionIds: [],
+        settle: () => undefined
       })
-    } as unknown as ConversationChat
-    const projectedPrompt = pendingChatPrompt(fakeChat, {
-      source: 'lark',
-      externalId,
-      sessionId: 'sess_bash',
-      agent: 'claude',
-      paneKey: 'pane:1',
-      bot: { kind: 'bot-chat', botId: 'bot-scout' },
-      createdAt: 1_700_000_050_000
-    })
-    expect(projectedPrompt).not.toBeNull()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal ConversationChat stub supplying publishedWork for pendingChatPrompt.
+      const fakeChat = {
+        publishedWork: () => ({
+          actionablePrompts: [{ itemId: `item_${promptKey}`, revision: 1, observedAt: 1, body }]
+        })
+      } as unknown as ConversationChat
+      return pendingChatPrompt(fakeChat, {
+        source: 'lark',
+        externalId,
+        sessionId: 'sess_bash',
+        agent: 'claude',
+        paneKey: 'pane:1',
+        bot: { kind: 'bot-chat', botId: 'bot-scout' },
+        createdAt: 1_700_000_050_000
+      })
+    }
+
+    const projectedPrompt = projectBash(
+      'bash_1',
+      'Write test string to a temp file and print it',
+      'python3 -c "print(\'hello_world\')"'
+    )
+    expect(projectedPrompt?.kind).toBe('approval')
+    if (projectedPrompt?.kind === 'approval') {
+      // Plain text with no markdown backticks so Telegram does not show literal backticks.
+      expect(projectedPrompt.summary).not.toContain('```')
+      expect(projectedPrompt.summary).toContain('python3 -c "print(\'hello_world\')"')
+    }
+
+    // Long shell commands are clipped to CONNECTOR_PROMPT_LIMITS.maxTextBytes so neither Lark nor Telegram overflows.
+    const projectedHuge = projectBash(
+      'bash_big',
+      'Run long migration script',
+      `python3 -c "${'x'.repeat(40_000)}"`
+    )
+    expect(projectedHuge?.kind).toBe('approval')
+    if (projectedHuge?.kind === 'approval') {
+      expect(Buffer.byteLength(projectedHuge.summary ?? '', 'utf-8')).toBeLessThanOrEqual(
+        CONNECTOR_PROMPT_LIMITS.maxTextBytes
+      )
+      expect(projectedHuge.summary).toContain('Run long migration script')
+      expect(projectedHuge.summary).toContain('python3 -c')
+      expect(projectedHuge.summary).not.toContain('```')
+    }
 
     emit({
       kind: 'prompt',
@@ -796,5 +821,46 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     expect(secondPatched.content).not.toContain('ou_owner_nameless')
     expect(secondPatched.content).toContain('the owner')
     expect(secondPatched.content).toContain('**Deny**')
+
+    // If posting an interactive prompt card fails, log a warning and fall back to a short text prompt.
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const origSend = LarkRestClient.prototype.sendMessage
+    vi.spyOn(LarkRestClient.prototype, 'sendMessage').mockImplementation(async function (
+      this: LarkRestClient,
+      input
+    ) {
+      if (input.msgType === 'interactive') {
+        throw new Error('card_payload_rejected')
+      }
+      return origSend.call(this, input)
+    })
+    emit({
+      kind: 'prompt',
+      conversation: { source: 'lark', externalId: pipExternalId },
+      worktreeId: 'ws-pip',
+      paneKey: 'pane:2',
+      prompt: {
+        promptId: 'item_bash_fallback',
+        kind: 'approval',
+        tool: 'Bash',
+        summary: 'echo fallback',
+        options: [{ id: 'allow', label: 'Allow' }],
+        raisedBy: 'conversation'
+      }
+    })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some(
+          (op) =>
+            op.kind === 'send' &&
+            op.msgType === 'text' &&
+            op.content?.includes('Approve Bash: please approve or deny in Orca.')
+        )
+      ).toBe(true)
+    )
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('failed to post prompt card'),
+      expect.objectContaining({ appId: APP_PIP, promptId: 'item_bash_fallback' })
+    )
   })
 })

@@ -187,10 +187,15 @@ export const BOT_LARK_METHODS = [
             ...(tenantName ? { tenantName } : {}),
             ...(ownerName ? { ownerName } : {})
           })
+          const savedEntry = ctx.runtime.bots
+            .list()
+            .find((b) => b.id === cred.botId)
+            ?.larkApps?.find((entry) => entry.appId === appId)
+          const nextBotName = probe.botName ?? cred.botName
           if (
-            (tenantName && tenantName !== cred.tenantName) ||
-            (ownerName && ownerName !== cred.ownerName) ||
-            (probe.botName && probe.botName !== cred.botName)
+            (tenantName && tenantName !== savedEntry?.tenantName) ||
+            (ownerName && ownerName !== savedEntry?.ownerName) ||
+            (nextBotName && nextBotName !== savedEntry?.botName)
           ) {
             await ctx.runtime.bots
               .update(cred.botId, (saved) => ({
@@ -198,7 +203,7 @@ export const BOT_LARK_METHODS = [
                   entry.appId === appId
                     ? {
                         ...entry,
-                        ...(probe.botName ? { botName: probe.botName } : {}),
+                        ...(nextBotName ? { botName: nextBotName } : {}),
                         ...(tenantName ? { tenantName } : {}),
                         ...(ownerName ? { ownerName } : {})
                       }

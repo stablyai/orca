@@ -14,15 +14,15 @@ export async function recheckLarkApproval(
     ) => Promise<LarkAppCredential | null>
   },
   app: LarkAppCredential,
-  options: { lastCheckedAt: Map<string, number>; now?: number; force?: boolean }
+  options: { lastCheckedAt: Map<string, number>; now?: number }
 ): Promise<void> {
   const { appId } = app
-  if (!options.force && app.groupMsgStatus !== 'pending_admin') {
+  if (app.groupMsgStatus !== 'pending_admin') {
     return
   }
   const now = options.now ?? Date.now()
   const last = options.lastCheckedAt.get(appId)
-  if (!options.force && last !== undefined && now - last < RECHECK_EVERY_MS) {
+  if (last !== undefined && now - last < RECHECK_EVERY_MS) {
     return
   }
   options.lastCheckedAt.set(appId, now)

@@ -207,7 +207,7 @@ export function BotTelegramCard({
           exportFailed: t('bots.telegram.card.diagnosticsFailed', 'Could not export diagnostics.'),
           copied: t('bots.telegram.card.diagnosticsCopied', 'Diagnostics copied to clipboard'),
           copyFailed: t(
-            'bots.lark.connection.diagnosticsCopyFailed',
+            'bots.telegram.card.diagnosticsCopyFailed',
             'Could not copy diagnostics to clipboard'
           )
         }

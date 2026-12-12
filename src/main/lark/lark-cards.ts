@@ -70,29 +70,42 @@ export function buildPromptCard(input: {
   options: readonly LarkCardButtonOption[]
   footerText?: string
 }): LarkCard2 {
-  const elements: Record<string, unknown>[] = input.body.trim()
-    ? [{ tag: 'markdown', content: input.body }]
-    : []
-  for (const option of input.options) {
-    elements.push({
-      tag: 'button',
-      type: option.style ?? 'default',
-      text: { tag: 'plain_text', content: option.label },
-      behaviors: [
-        {
-          type: 'callback',
-          value: { action: 'answer', promptId: input.promptId, optionId: option.id }
-        }
-      ]
+  const make = (bodyText: string): LarkCard2 => {
+    const elements: Record<string, unknown>[] = bodyText.trim()
+      ? [{ tag: 'markdown', content: bodyText }]
+      : []
+    for (const option of input.options) {
+      elements.push({
+        tag: 'button',
+        type: option.style ?? 'default',
+        text: { tag: 'plain_text', content: option.label },
+        behaviors: [
+          {
+            type: 'callback',
+            value: { action: 'answer', promptId: input.promptId, optionId: option.id }
+          }
+        ]
+      })
+    }
+    if (input.footerText) {
+      elements.push(footerElement(input.footerText))
+    }
+    return makeCard(elements, {
+      title: { tag: 'plain_text', content: input.title },
+      template: input.kind === 'approval' ? 'orange' : 'blue'
     })
   }
-  if (input.footerText) {
-    elements.push(footerElement(input.footerText))
+  let card = make(input.body)
+  if (serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES) {
+    return card
   }
-  return makeCard(elements, {
-    title: { tag: 'plain_text', content: input.title },
-    template: input.kind === 'approval' ? 'orange' : 'blue'
-  })
+  let budget = Math.max(256, LARK_CARD_MAX_BYTES - 2048)
+  card = make(truncateUtf8(input.body, budget))
+  while (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES && budget > 128) {
+    budget = Math.floor(budget * 0.75)
+    card = make(truncateUtf8(input.body, budget))
+  }
+  return serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES ? card : make('')
 }
 
 export function buildResolvedPromptCard(input: {

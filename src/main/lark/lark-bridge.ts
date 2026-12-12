@@ -11,10 +11,9 @@ import {
   deliverLarkAnswer,
   notifyLarkDispatchFailed,
   openLarkGroupThread,
-  patchResolvedLarkPromptCard,
-  postLarkPromptCard,
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
+import { patchResolvedLarkPromptCard, postLarkPromptCard } from './lark-prompt-delivery'
 import { buildStatusCard } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkReplyDrainer, larkReplyAccount } from './lark-reply-drainer'

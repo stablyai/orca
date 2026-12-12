@@ -84,10 +84,23 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
-function fenceCodeBlock(text: string): string {
-  const ticks = text.match(/`+/g)
-  const fence = '`'.repeat(Math.max(3, ...(ticks?.map((run) => run.length + 1) ?? [])))
-  return `${fence}\n${text}\n${fence}`
+function clipUtf8(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text, 'utf-8') <= maxBytes) {
+    return text
+  }
+  const ellipsisBytes = Buffer.byteLength('…', 'utf-8')
+  const budget = Math.max(0, maxBytes - ellipsisBytes)
+  let out = ''
+  let bytes = 0
+  for (const char of text) {
+    const next = Buffer.byteLength(char, 'utf-8')
+    if (bytes + next > budget) {
+      break
+    }
+    bytes += next
+    out += char
+  }
+  return `${out.trimEnd()}…`
 }
 
 function approvalSummary(
@@ -101,14 +114,29 @@ function approvalSummary(
     : null
   const detail = shell
     ? shell.otherArguments
-      ? `${fenceCodeBlock(shell.command)}\n${shell.otherArguments}`
-      : fenceCodeBlock(shell.command)
+      ? `${shell.command}\n${shell.otherArguments}`
+      : shell.command
     : rawDetail
+  const limit = CONNECTOR_PROMPT_LIMITS.maxTextBytes
   if (description && detail) {
-    const rawIncluded = shell ? description.includes(shell.command) : description.includes(detail)
-    return rawIncluded ? description : `${description}\n\n${detail}`
+    if (description.includes(detail)) {
+      return clipUtf8(description, limit)
+    }
+    const separator = '\n\n'
+    const sepBytes = Buffer.byteLength(separator, 'utf-8')
+    if (
+      Buffer.byteLength(description, 'utf-8') + sepBytes + Buffer.byteLength(detail, 'utf-8') <=
+      limit
+    ) {
+      return `${description}${separator}${detail}`
+    }
+    // Cap verbose prose first so the shell command / detail is never pushed out.
+    const clippedDesc = clipUtf8(description, Math.floor(limit / 3))
+    const remaining = Math.max(0, limit - Buffer.byteLength(clippedDesc, 'utf-8') - sepBytes)
+    return `${clippedDesc}${separator}${clipUtf8(detail, remaining)}`
   }
-  return detail ?? description
+  const single = detail ?? description
+  return single ? clipUtf8(single, limit) : undefined
 }
 
 /** Approvals and one-pick questions are answerable here; anything else only Orca's chat view can answer. */

@@ -93,7 +93,7 @@ export async function completeLarkOwnerPairing(
         : Promise.resolve(undefined),
     client ? fetchLarkUserName(client, ownerOpenId) : Promise.resolve(undefined)
   ])
-  await host.updateAppMetadata(app.appId, {
+  const updated = await host.updateAppMetadata(app.appId, {
     ownerOpenId,
     ...(ownerName ? { ownerName } : {}),
     ...(tenantName ? { tenantName } : {}),
@@ -105,6 +105,10 @@ export async function completeLarkOwnerPairing(
         }
       : {})
   })
+  // App was disconnected/deleted while probes were in flight: do not restore seen state or confirm.
+  if (!updated) {
+    return
+  }
   if (ownerName) {
     host.stateStore.recordSeenPerson(app.appId, ownerOpenId, ownerName, now)
   }
@@ -114,7 +118,8 @@ export async function completeLarkOwnerPairing(
     ...(tenantName ? { tenantName } : {}),
     ...(botName ? { botName } : {})
   })
-  await client
+  await host
+    .getRestClient(app.appId)
     ?.sendMessage({
       receiveIdType: 'chat_id',
       receiveId: chatId,

@@ -71,7 +71,10 @@ export async function pollManualFinish(
           : undefined
       dispatch({
         type: 'connected',
-        app: live ?? { ...step.app, ownerOpenId: paired.value.ownerOpenId }
+        app: {
+          ...(live?.ownerOpenId ? live : step.app),
+          ownerOpenId: live?.ownerOpenId ?? paired.value.ownerOpenId
+        }
       })
       return
     }

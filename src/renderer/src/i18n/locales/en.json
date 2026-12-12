@@ -33968,7 +33968,8 @@
         "tokenRejected": "Token rejected",
         "privacyOn": "Group privacy is on",
         "finishSetup": "Finish setup",
-        "waitingForPairCode": "Waiting for the pair code"
+        "waitingForPairCode": "Waiting for the pair code",
+        "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard"
       },
       "whoCanAsk": {
         "loadFailed": "Could not load people from Telegram. Try again.",
