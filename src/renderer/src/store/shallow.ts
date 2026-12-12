@@ -1,27 +1,29 @@
 import { useCallback, useRef } from 'react'
 import { shallow as zustandShallow } from 'zustand/vanilla/shallow'
 
+const propertyIsEnumerable = Object.prototype.propertyIsEnumerable
+
 function shallowPlainObjects(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   let countA = 0
   for (const key in a) {
-    if (!Object.hasOwn(a, key)) {
+    if (!propertyIsEnumerable.call(a, key)) {
       continue
     }
     countA += 1
-    if (!Object.hasOwn(b, key) || !Object.is(a[key], b[key])) {
+    if (!propertyIsEnumerable.call(b, key) || !Object.is(a[key], b[key])) {
       return false
     }
   }
   let countB = 0
   for (const key in b) {
-    if (Object.hasOwn(b, key)) {
+    if (propertyIsEnumerable.call(b, key)) {
       countB += 1
     }
   }
   return countA === countB
 }
 
-/** Zero-allocation shallow equality for plain objects, arrays, Maps and Sets (avoids zustand/vanilla/shallow's per-call Map allocations). */
+/** Zero-allocation shallow equality for plain objects, standard arrays, Maps and Sets (avoids zustand/vanilla/shallow's per-call Map allocations while preserving exact parity). */
 export function shallow<T>(valueA: T, valueB: T): boolean {
   if (Object.is(valueA, valueB)) {
     return true
@@ -38,43 +40,64 @@ export function shallow<T>(valueA: T, valueB: T): boolean {
   if (protoA !== Object.getPrototypeOf(valueB)) {
     return false
   }
+  if (Symbol.iterator in valueA && Symbol.iterator in valueB) {
+    if (
+      protoA === Array.prototype &&
+      Array.isArray(valueA) &&
+      Array.isArray(valueB) &&
+      valueA.entries === Array.prototype.entries &&
+      valueB.entries === Array.prototype.entries
+    ) {
+      const len = valueA.length
+      if (len !== valueB.length) {
+        return false
+      }
+      for (let i = 0; i < len; i += 1) {
+        if (!Object.is(valueA[i], valueB[i])) {
+          return false
+        }
+      }
+      return true
+    }
+    if (
+      protoA === Map.prototype &&
+      valueA instanceof Map &&
+      valueB instanceof Map &&
+      valueA.entries === Map.prototype.entries &&
+      valueB.entries === Map.prototype.entries
+    ) {
+      if (valueA.size !== valueB.size) {
+        return false
+      }
+      for (const [key, val] of valueA) {
+        if (!valueB.has(key) || !Object.is(val, valueB.get(key))) {
+          return false
+        }
+      }
+      return true
+    }
+    if (
+      protoA === Set.prototype &&
+      valueA instanceof Set &&
+      valueB instanceof Set &&
+      valueA.entries === Set.prototype.entries &&
+      valueB.entries === Set.prototype.entries
+    ) {
+      if (valueA.size !== valueB.size) {
+        return false
+      }
+      for (const val of valueA) {
+        if (!valueB.has(val)) {
+          return false
+        }
+      }
+      return true
+    }
+    return zustandShallow(valueA, valueB)
+  }
   if (protoA === Object.prototype || protoA === null) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null/Object.prototype guard guarantees plain records.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null/Object.prototype non-iterable guard guarantees plain records.
     return shallowPlainObjects(valueA as Record<string, unknown>, valueB as Record<string, unknown>)
-  }
-  if (Array.isArray(valueA) && Array.isArray(valueB)) {
-    const len = valueA.length
-    if (len !== valueB.length) {
-      return false
-    }
-    for (let i = 0; i < len; i += 1) {
-      if (!Object.is(valueA[i], valueB[i])) {
-        return false
-      }
-    }
-    return true
-  }
-  if (valueA instanceof Map && valueB instanceof Map) {
-    if (valueA.size !== valueB.size) {
-      return false
-    }
-    for (const [key, val] of valueA) {
-      if (!valueB.has(key) || !Object.is(val, valueB.get(key))) {
-        return false
-      }
-    }
-    return true
-  }
-  if (valueA instanceof Set && valueB instanceof Set) {
-    if (valueA.size !== valueB.size) {
-      return false
-    }
-    for (const val of valueA) {
-      if (!valueB.has(val)) {
-        return false
-      }
-    }
-    return true
   }
   return zustandShallow(valueA, valueB)
 }

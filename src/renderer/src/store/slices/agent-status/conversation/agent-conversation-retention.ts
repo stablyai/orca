@@ -81,17 +81,23 @@ export function withAgentConversationRetention(
             ) {
               return requested
             }
+            const ownPatch = { ...requested }
+            const hasConversations = Object.hasOwn(ownPatch, 'agentConversationsByPaneKey')
+            const hasLayouts = Object.hasOwn(ownPatch, 'terminalLayoutsByTabId')
+            if (!hasConversations && !hasLayouts) {
+              return requested
+            }
             const current = get()
-            const conversations = Object.hasOwn(requested, 'agentConversationsByPaneKey')
-              ? requested.agentConversationsByPaneKey!
+            const conversations = hasConversations
+              ? ownPatch.agentConversationsByPaneKey!
               : current.agentConversationsByPaneKey
-            const layouts = Object.hasOwn(requested, 'terminalLayoutsByTabId')
-              ? requested.terminalLayoutsByTabId!
+            const layouts = hasLayouts
+              ? ownPatch.terminalLayoutsByTabId!
               : current.terminalLayoutsByTabId
             const entries = cap(conversations, layouts, current)
             return entries === conversations
-              ? requested
-              : { ...requested, agentConversationsByPaneKey: entries }
+              ? ownPatch
+              : { ...ownPatch, agentConversationsByPaneKey: entries }
           })
         }
       }

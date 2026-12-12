@@ -11,23 +11,53 @@ type StorePartial =
   | Partial<AppState>
   | ((state: AppState) => AppState | Partial<AppState>)
 
-function isNoopPartialWrite(current: AppState, partial: Partial<AppState>): boolean {
+const propertyIsEnumerable = Object.prototype.propertyIsEnumerable
+
+/** Read each own enumerable string and symbol key of a partial write once, returning null when every entry already matches `current` by `Object.is`. */
+function readChangedPartial(
+  current: AppState,
+  partial: Partial<AppState>
+): Partial<AppState> | null {
   if (partial === null || typeof partial !== 'object') {
-    return false
+    return partial
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both current and partial are non-null objects checked above.
-  const currentRecord = current as Record<string, unknown>
+  const currentRecord = current as Record<string | symbol, unknown>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both current and partial are non-null objects checked above.
-  const partialRecord = partial as Record<string, unknown>
+  const partialRecord = partial as Record<string | symbol, unknown>
+  let materialized: Record<string | symbol, unknown> | null = null
   for (const key in partialRecord) {
-    if (!Object.hasOwn(partialRecord, key)) {
+    if (!propertyIsEnumerable.call(partialRecord, key)) {
       continue
     }
-    if (!Object.hasOwn(currentRecord, key) || !Object.is(currentRecord[key], partialRecord[key])) {
-      return false
+    const value = partialRecord[key]
+    if (materialized !== null) {
+      materialized[key] = value
+    } else if (
+      !propertyIsEnumerable.call(currentRecord, key) ||
+      !Object.is(currentRecord[key], value)
+    ) {
+      materialized = { [key]: value }
     }
   }
-  return true
+  const symbols = Object.getOwnPropertySymbols(partialRecord)
+  for (let i = 0; i < symbols.length; i += 1) {
+    const sym = symbols[i]
+    if (!propertyIsEnumerable.call(partialRecord, sym)) {
+      continue
+    }
+    const value = partialRecord[sym]
+    if (materialized !== null) {
+      materialized[sym] = value
+    } else if (
+      !propertyIsEnumerable.call(currentRecord, sym) ||
+      !Object.is(currentRecord[sym], value)
+    ) {
+      materialized = { [sym]: value }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: materialized contains a subset of keys and values read from partial.
+  return materialized as Partial<AppState> | null
 }
 
 /**
@@ -71,13 +101,6 @@ export function withStatusTransaction(
           if (requested === current && transaction.hostStatuses === undefined) {
             return
           }
-          if (
-            replace !== true &&
-            transaction.hostStatuses === undefined &&
-            isNoopPartialWrite(get(), requested)
-          ) {
-            return
-          }
           if (replace === true) {
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Zustand's replace overload requires a complete state.
             const fullRequested = requested as AppState
@@ -86,8 +109,13 @@ export function withStatusTransaction(
               !fullRequested.agentStatusByPaneKey.sharesOwner(current.agentStatusByPaneKey)
             next = needsMutateCopy ? { ...fullRequested } : fullRequested
           } else {
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merged writes inherit all other fields from current state.
-            next = { ...get(), ...requested } as AppState
+            const base = get()
+            const changed = readChangedPartial(base, requested)
+            if (changed === null && transaction.hostStatuses === undefined) {
+              return
+            }
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merged writes inherit all other fields from base state.
+            next = (changed === null ? { ...base } : { ...base, ...changed }) as AppState
           }
           // Host statuses stage first: agent projection preparation reads the composed root write.
           stageHostStatusDraft(transaction, current, next)
