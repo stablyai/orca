@@ -39,13 +39,46 @@ function messageSnapshots(message: NativeChatMessage): DockEntry[] {
   return entries
 }
 
-/** The plan docked above the composer: the latest active snapshot, gone once emptied or removed. */
+const finished = (list: NativeChatTaskList): boolean =>
+  list.tasks.every(({ status }) => status !== 'pending' && status !== 'in_progress')
+
+/** A send that starts its own turn: not a steer, a queued follow-up or a send that never went. */
+function opensLaterTurn(
+  message: NativeChatMessage,
+  index: number,
+  turnKeys: readonly (string | undefined)[] | undefined
+): boolean {
+  if (
+    message.role !== 'user' ||
+    message.steers ||
+    message.queued ||
+    message.pendingSend === 'queued' ||
+    message.unsent ||
+    message.stoppedBeforeStart ||
+    message.awaitsRetry
+  ) {
+    return false
+  }
+  // Turn membership keys an opener to itself and a steer the running turn took in to that turn.
+  return turnKeys === undefined || turnKeys[index] === message.id
+}
+
+/** The plan docked above the composer: the latest snapshot, gone once emptied or removed, and a
+ *  finished one gone once a later turn starts. `turnKeys` (by index, when known) tells taken-in
+ *  steers from new turns. */
 export function nativeChatDockedTaskList(
-  messages: readonly NativeChatMessage[]
+  messages: readonly NativeChatMessage[],
+  turnKeys?: readonly (string | undefined)[]
 ): NativeChatTaskList | null {
+  const keys = turnKeys?.length === messages.length ? turnKeys : undefined
   const removed = new Set<string>()
+  let laterTurn = false
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!
+    if (!laterTurn && opensLaterTurn(message, index, keys)) {
+      laterTurn = true
+      continue
+    }
     const clearedPlanId = removedTaskListPlanId(message)
     if (clearedPlanId) {
       removed.add(clearedPlanId)
@@ -61,7 +94,7 @@ export function nativeChatDockedTaskList(
       if (running && list.tasks.length === 0) {
         continue
       }
-      return list.tasks.length > 0 ? list : null
+      return list.tasks.length > 0 && !(laterTurn && finished(list)) ? list : null
     }
   }
   return null

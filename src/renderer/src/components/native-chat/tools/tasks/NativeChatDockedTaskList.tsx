@@ -5,13 +5,16 @@ import { nativeChatDockedTaskList } from '../../../../../../shared/native-chat/i
 import { NativeChatTaskList } from './NativeChatTaskList'
 
 export function NativeChatDockedTaskList({
-  messages
+  messages,
+  turnKeys
 }: {
   messages: readonly NativeChatMessage[]
+  /** Each row's turn, by index into `messages`. */
+  turnKeys: readonly (string | undefined)[]
 }): React.JSX.Element | null {
   // Task lists come from tool calls, never reply text, so the list holds while a reply streams.
   const structure = projectionBesideStreamedText(messages)
-  const list = useMemo(() => nativeChatDockedTaskList(structure), [structure])
+  const list = useMemo(() => nativeChatDockedTaskList(structure, turnKeys), [structure, turnKeys])
   if (!list) {
     return null
   }
