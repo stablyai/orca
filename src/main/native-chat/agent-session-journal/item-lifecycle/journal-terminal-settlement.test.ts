@@ -5,6 +5,7 @@ import type {
   AgentJournalQuestionItem,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { backgroundTaskJournalBody } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { providerTimelineSettlement } from '../../agent-session-timeline/provider-timeline-settlement'
 import {
   providerTimelineRequestRows,
@@ -96,5 +97,81 @@ describe('cancel cause on settled prompts', () => {
         resolveProviderTimelineSettlement(view, { kind: 'request-withdrawn', request, cause })
       ).toMatchObject([{ body: { resolution: { state: 'cancelled', cancelCause: cause } } }])
     }
+  })
+
+  it('settles a shell background task from a later-turn background-result', () => {
+    const bgItem: AgentJournalRenderItem = {
+      itemId: agentJournalItemKey({
+        provider: 'legacy',
+        agent: 'opencode2',
+        sessionId: 's',
+        recordId: 'background-task:sh_1'
+      }),
+      revision: 1,
+      sequence: 1,
+      observedAt: 1,
+      turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+      body: backgroundTaskJournalBody({
+        type: 'background-task',
+        taskId: 'sh_1',
+        kind: 'command',
+        label: 'grep publish-hub',
+        state: 'working'
+      })
+    }
+    const resultItem: AgentJournalRenderItem = {
+      itemId: agentJournalItemKey({
+        provider: 'legacy',
+        agent: 'opencode2',
+        sessionId: 's',
+        recordId: 'msg-bg-result'
+      }),
+      revision: 1,
+      sequence: 2,
+      observedAt: 2,
+      turnScope: { kind: 'turn', turnItemId: 'turn-2' },
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [
+          {
+            type: 'text',
+            text: '<background-result kind="shell" id="sh_1" state="completed">done</background-result>'
+          }
+        ]
+      }
+    }
+    const items = [bgItem, resultItem]
+    const byId = new Map(items.map((item) => [item.itemId, item]))
+    const view: JournalTimelineView = {
+      item: (itemId) => byId.get(itemId) ?? null,
+      itemBody: (itemId) => byId.get(itemId)?.body ?? null,
+      hasVisibleProviderItemKey: () => false,
+      newestTurn: () => null,
+      newestWithKeyPrefix: () => null,
+      withKeyPrefix: () => [],
+      contextWindowHeld: () => false,
+      unsettled: (turnItemId) =>
+        turnItemId === null
+          ? items
+          : items.filter(
+              (item) => item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === turnItemId
+            ),
+      stopDecidesTurn: () => false,
+      stopDecidesFailure: () => false
+    }
+
+    const mutations = providerTimelineSettlement(view, { turnItemId: 'turn-2' })
+    expect(mutations).toHaveLength(1)
+    expect(mutations[0]).toMatchObject({
+      kind: 'item',
+      body: {
+        kind: 'message',
+        blocks: [
+          { type: 'text', text: expect.stringContaining('finished') },
+          { type: 'background-task', taskId: 'sh_1', state: 'done' }
+        ]
+      }
+    })
   })
 })
