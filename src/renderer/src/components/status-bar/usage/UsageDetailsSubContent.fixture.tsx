@@ -214,20 +214,20 @@ function buildSeededSections(
 }
 
 function SeededUsageDetailsDialog({
-  oldestUpdatedAt,
+  lastUpdatedAt,
   view: initialView = 'ring',
   ...props
 }: Omit<
   ComponentProps<typeof UsageDetailsSubContentView>,
   'canSignIn' | 'onSignIn' | 'onManageAccounts'
-> & { oldestUpdatedAt: number }) {
+> & { lastUpdatedAt: number }) {
   const [view, setView] = useState(initialView)
   return (
     <UsageDetailsDialogFrame
       view={view}
       onViewChange={setView}
       hasCharts={props.sections.some((section) => !section.balanceLabel)}
-      oldestUpdatedAt={oldestUpdatedAt}
+      lastUpdatedAt={lastUpdatedAt}
     >
       <UsageDetailsSubContentView
         {...props}
@@ -264,7 +264,7 @@ export const usageDetailsAtLimitReset = defineFixture({
           sections={buildSeededSections('remaining', 'atlimit')}
           display="remaining"
           now={NOW}
-          oldestUpdatedAt={NOW - 2 * MIN}
+          lastUpdatedAt={NOW - 2 * MIN}
           resetActionByProvider={{ codex: resetAction(2), claude: resetAction(1) }}
         />
       </Dialog>
@@ -281,7 +281,7 @@ export const usageDetailsUsedMode = defineFixture({
           sections={buildSeededSections('used', 'stale-missing')}
           display="used"
           now={NOW}
-          oldestUpdatedAt={NOW - 190 * MIN}
+          lastUpdatedAt={NOW - 190 * MIN}
         />
       </Dialog>
     </TooltipProvider>
@@ -381,7 +381,7 @@ function chartFixture(view: 'ring' | 'trend' | 'pace', readings: UsageReadingsSn
           view={view}
           readings={readings}
           now={NOW}
-          oldestUpdatedAt={NOW - 2 * MIN}
+          lastUpdatedAt={NOW - 2 * MIN}
         />
       </Dialog>
     </TooltipProvider>
