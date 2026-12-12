@@ -35,7 +35,11 @@ export class SessionSearchPostings {
   }
 
   *matching(expression: string, scopedFilter?: string): Generator<MessageRow> {
-    const key = scopedFilter === undefined ? expression : `${expression}\0${scopedFilter}`
+    const filter =
+      this.scope === 'conversation'
+        ? (scopedFilter ?? scopedExpression(this.scope, expression))
+        : undefined
+    const key = filter === undefined ? expression : `${expression}\0${filter}`
     let window = this.windows.get(key)
     if (!window) {
       window = { rows: [], after: null, complete: false }
@@ -56,9 +60,15 @@ export class SessionSearchPostings {
        ORDER BY messages_fts.rowid DESC`
     )
     const values = window.after === null ? [expression] : [expression, window.after]
-    const scoped = this.db.prepare(
-      'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
-    )
+    const scoped =
+      filter === undefined
+        ? undefined
+        : {
+            filter,
+            statement: this.db.prepare(
+              'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
+            )
+          }
     for (const posting of statement.iterate(...values)) {
       if (!this.examinePosting()) {
         return
@@ -67,10 +77,7 @@ export class SessionSearchPostings {
       if (posting.session_row_id === null || !this.acceptsSession(Number(posting.session_row_id))) {
         continue
       }
-      if (
-        this.scope === 'conversation' &&
-        !scoped.get(scopedFilter ?? scopedExpression(this.scope, expression), window.after)
-      ) {
+      if (scoped && !scoped.statement.get(scoped.filter, window.after)) {
         continue
       }
       const match: MessageRow = {

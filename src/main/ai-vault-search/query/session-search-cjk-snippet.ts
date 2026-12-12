@@ -67,36 +67,23 @@ function matchesAt(
   return true
 }
 
-function findMatchSpans(
+function* orderedMatchSpans(
   folded: readonly string[],
   rawPoints: readonly string[],
-  targets: readonly SearchTarget[]
-): MatchSpan[] {
-  const candidates: MatchSpan[] = []
-  for (const target of targets) {
-    const len = target.points.length
-    if (len === 0 || len > folded.length) {
+  longestFirst: readonly SearchTarget[]
+): Generator<MatchSpan> {
+  // Visit positions in source order and skip over the longest match at each position.
+  let start = 0
+  while (start < folded.length) {
+    const match = longestFirst.find((target) => matchesAt(folded, rawPoints, start, target))
+    if (!match) {
+      start += 1
       continue
     }
-    const limit = folded.length - len
-    for (let start = 0; start <= limit; start += 1) {
-      if (matchesAt(folded, rawPoints, start, target)) {
-        candidates.push({ start, end: start + len, cjk: target.cjk })
-      }
-    }
+    const end = start + match.points.length
+    yield { start, end, cjk: match.cjk }
+    start = end
   }
-  candidates.sort(
-    (left, right) => left.start - right.start || right.end - right.start - (left.end - left.start)
-  )
-  const merged: MatchSpan[] = []
-  let lastEnd = -1
-  for (const span of candidates) {
-    if (span.start >= lastEnd) {
-      merged.push(span)
-      lastEnd = span.end
-    }
-  }
-  return merged
 }
 
 /** Render a bounded prose snippet highlighting exact CJK and mixed query matches without bigram artifacts. */
@@ -114,25 +101,40 @@ export function buildCjkProseSnippet(
   }
   const rawPoints = Array.from(text.normalize('NFC'))
   const folded = rawPoints.map(foldPoint)
-  const spans = findMatchSpans(folded, rawPoints, targets)
-  if (spans.length === 0) {
+  const spans = () => orderedMatchSpans(folded, rawPoints, targets)
+  let first: MatchSpan | undefined
+  let anchor: MatchSpan | undefined
+  for (const span of spans()) {
+    first ??= span
+    if (span.cjk) {
+      anchor = span
+      break
+    }
+  }
+  if (!first) {
     return null
   }
-  const anchor = spans.find((span) => span.cjk) ?? spans[0]!
+  anchor ??= first
   let windowStart = Math.max(0, anchor.start - CONTEXT_BEFORE_POINTS)
-  if (spans[0]!.start < windowStart && anchor.end - spans[0]!.start <= SNIPPET_TARGET_POINTS) {
-    windowStart = spans[0]!.start
+  if (first.start < windowStart && anchor.end - first.start <= SNIPPET_TARGET_POINTS) {
+    windowStart = first.start
+  }
+  const contextBudget = maxChars - (anchor.end - anchor.start)
+  const contextTruncated =
+    contextBudget >= 0 && anchor.start - windowStart + Number(windowStart > 0) > contextBudget
+  if (contextTruncated) {
+    windowStart = anchor.start - Math.max(0, contextBudget - 1)
   }
   const windowEnd = Math.min(
     rawPoints.length,
     Math.max(windowStart + SNIPPET_TARGET_POINTS, anchor.end + CONTEXT_BEFORE_POINTS)
   )
   const pieces: { kind: 'text' | 'mark'; value: string }[] = []
-  if (windowStart > 0) {
+  if (windowStart > 0 && contextBudget !== 0) {
     pieces.push({ kind: 'text', value: ELLIPSIS })
   }
   let cursor = windowStart
-  for (const span of spans) {
+  for (const span of spans()) {
     if (span.end <= windowStart) {
       continue
     }
@@ -155,7 +157,8 @@ export function buildCjkProseSnippet(
   if (windowEnd < rawPoints.length) {
     pieces.push({ kind: 'text', value: ELLIPSIS })
   }
-  return renderWindow(pieces, maxChars)
+  const { text: snippet, truncated } = renderWindow(pieces, maxChars)
+  return { text: snippet, truncated: contextTruncated || truncated }
 }
 
 function renderWindow(

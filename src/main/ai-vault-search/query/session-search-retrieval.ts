@@ -276,7 +276,9 @@ export class SessionSearchRetrieval {
     postings: SessionSearchPostings
   ): MessageRow[] {
     const rows: MessageRow[] = []
-    for (const row of postings.matching(expression.match, expression.scoped)) {
+    // Share the default column filter with spelling probes; only CJK expands it.
+    const filter = expression.cjk ? expression.scoped : undefined
+    for (const row of postings.matching(expression.match, filter)) {
       rows.push(row)
       if (rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES) {
         break
