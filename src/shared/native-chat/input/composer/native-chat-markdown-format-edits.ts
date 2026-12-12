@@ -1,7 +1,7 @@
 import { lineAt, mapOffset, type MarkdownTextChange } from './native-chat-markdown-lines'
 import { codeBlockEdit, selectedLines } from './native-chat-markdown-code-block-edit'
 import { linkEdit } from './native-chat-markdown-link-edit'
-import { ticksAfter, unwrapCode } from './native-chat-markdown-code-span-edit'
+import { codeSpanRanges, unwrapCode } from './native-chat-markdown-code-span-edit'
 import type { MarkdownTextEdit } from './native-chat-markdown-line-edits'
 
 export type MarkdownInlineFormat = 'bold' | 'italic' | 'strike' | 'code'
@@ -143,19 +143,10 @@ function unwrapSpan(text: string, from: number, to: number, mark: string): Markd
   if (open === -1 || close < open + size) {
     return null
   }
-  for (let at = open + size; at < close; at++) {
-    if (text[at] === '`') {
-      const ticks = ticksAfter(text, at, close)
-      const closing = text.indexOf('`'.repeat(ticks), at + ticks)
-      if (
-        closing !== -1 &&
-        closing + ticks <= close &&
-        ticksAfter(text, closing, close) === ticks
-      ) {
-        at = closing + ticks - 1
-        continue
-      }
-      at += ticks - 1
+  const code = codeSpanRanges(text, open + size, close)
+  for (let at = open + size, span = 0; at < close; at++) {
+    if (span < code.length && at === code[span][0]) {
+      at = code[span++][1] - 1
     } else if (markAt(text, at, mark) && !intraword(text, at, mark)) {
       return null
     }
