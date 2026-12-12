@@ -5,7 +5,10 @@ import { SortableTabContextMenu } from './SortableTabContextMenu'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { ClaudeRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
+import type {
+  ClaudeManagedAccountSummary,
+  ClaudeRateLimitAccountsState
+} from '../../../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeSessionAccount } from '../../../../../shared/agent-accounts/claude/claude-session-move'
 
 const noop = (): void => {}
@@ -97,6 +100,24 @@ const CLAUDE_ACCOUNTS: ClaudeRateLimitAccountsState = {
   systemDefaultHome: '/home/me/.claude'
 }
 
+const teamAccount = (index: number): ClaudeManagedAccountSummary => ({
+  id: `team-${index}`,
+  email: `team-${index}@example.com`,
+  authMethod: 'subscription-oauth',
+  createdAt: 1,
+  updatedAt: 1,
+  lastAuthenticatedAt: 1,
+  home: `/home/me/.orca/claude-profiles/team-${index}`
+})
+
+const MANY_CLAUDE_ACCOUNTS: ClaudeRateLimitAccountsState = {
+  ...CLAUDE_ACCOUNTS,
+  accounts: [
+    ...CLAUDE_ACCOUNTS.accounts,
+    ...Array.from({ length: 37 }, (_, index) => teamAccount(index + 1))
+  ]
+}
+
 // Main's answer for the pane: Work, with Personal in another organization.
 function stubClaudeSessionAccount(): void {
   const runtime = window.api.runtime
@@ -114,7 +135,7 @@ function stubClaudeSessionAccount(): void {
 }
 
 /** The tab's one terminal, running Claude on the Work account when `claude` is set. */
-function terminalTabFixture(claude: boolean) {
+function terminalTabFixture(claude: boolean, accounts = CLAUDE_ACCOUNTS) {
   return defineFixture({
     width: 680,
     store: {
@@ -154,7 +175,7 @@ function terminalTabFixture(claude: boolean) {
       )
     },
     setup: () => {
-      Reflect.set(window.api.claudeAccounts, 'list', async () => CLAUDE_ACCOUNTS)
+      Reflect.set(window.api.claudeAccounts, 'list', async () => accounts)
       stubClaudeSessionAccount()
     },
     render: () => (
@@ -215,3 +236,6 @@ export const claudeTerminal = terminalTabFixture(true)
 
 /** A terminal that never ran Claude has no Claude account row. */
 export const plainTerminal = terminalTabFixture(false)
+
+/** 40 accounts, taller than the window: the submenu stops at its edge and scrolls the rest. */
+export const claudeTerminalManyAccounts = terminalTabFixture(true, MANY_CLAUDE_ACCOUNTS)

@@ -87,11 +87,14 @@ function ContextMenuSubContent({
   style,
   alignOffset = -5,
   density,
+  scrollable = false,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent> &
   VariantProps<typeof contentAnimationVariants> & {
     /** Defaults to the parent menu's density. */
     density?: MenuDensity
+    /** Caps the submenu at the room left in the window and scrolls what does not fit. */
+    scrollable?: boolean
   }) {
   const pointerHighlight = useMenuPointerHighlight(props)
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(pointerHighlight.ref)
@@ -108,6 +111,8 @@ function ContextMenuSubContent({
               'z-[70] min-w-[11rem] origin-(--radix-context-menu-content-transform-origin) overflow-hidden',
               MENU_SURFACE_CLASS,
               contentAnimationVariants({ animation }),
+              scrollable &&
+                'max-h-(--radix-context-menu-content-available-height) overflow-x-hidden overflow-y-auto scrollbar-sleek',
               className
             )}
             // Portal submenus outside the scrollable parent to prevent overflow clipping.
