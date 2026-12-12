@@ -31,7 +31,7 @@ function statusPillForDotState(dotState: string | null): PaneHeaderStatusPill | 
   return null
 }
 
-/** A split pane's identity: status/agent glyphs when present, title, muted sub-label, and top-right attention pill. */
+/** A terminal pane's identity: status/agent glyphs when present, title, muted sub-label, and top-right attention pill. */
 export const PaneHeaderTitle = memo(function PaneHeaderTitle({
   tabId,
   leafId,
