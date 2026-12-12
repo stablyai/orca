@@ -187,11 +187,17 @@ export async function runSlicedProjectionPass(
   return { projected, changeSequence: passSequence }
 }
 
+export type CollectedSessionTabsFrames = {
+  snapshots: RuntimeMobileSessionTabsResult[]
+  changeSequence: number
+  provenCurrent: boolean
+}
+
 export async function finishWithBoundedSyncTail(
   deps: SlicedFrameCollectionDeps,
   initialPass: SlicedBasePassResult,
   projectedByWorktree: Map<string, CachedSessionTabsFrame>
-): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
+): Promise<CollectedSessionTabsFrames> {
   const tokensEqual = deps.tokensEqual ?? Object.is
   let pass = initialPass
   let redoPass = 0
@@ -214,18 +220,17 @@ export async function finishWithBoundedSyncTail(
   deps.signal?.addEventListener('abort', releaseProjected, { once: true })
   try {
     while (true) {
-      type TailOutcome =
-        | { retry: true }
-        | {
-            retry: false
-            result: { snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }
-          }
+      type TailOutcome = { retry: true } | { retry: false; result: CollectedSessionTabsFrames }
       const finish = (
         frames: RuntimeMobileSessionTabsResult[],
-        changeSequence: number
+        changeSequence: number,
+        provenCurrent = true
       ): TailOutcome => {
         deps.signal?.removeEventListener('abort', releaseProjected)
-        return { retry: false, result: { snapshots: deps.finalize(frames), changeSequence } }
+        return {
+          retry: false,
+          result: { snapshots: deps.finalize(frames), changeSequence, provenCurrent }
+        }
       }
       const outcome = await deps.withSyncTail<TailOutcome>(() => {
         assertActive(deps.signal)
@@ -257,10 +262,16 @@ export async function finishWithBoundedSyncTail(
           }
         }
         if (missIndices.length > MAX_SYNC_TAIL_REPROJECTS) {
-          // Under sustained churn, keep the sync tail bounded and return the latest sliced pass.
-          return redoPass < MAX_SLICED_REDO_PASSES
-            ? { retry: true }
-            : finish(pass.projected, pass.changeSequence)
+          if (redoPass < MAX_SLICED_REDO_PASSES) {
+            return { retry: true }
+          }
+          // Under sustained churn, keep the sync tail bounded, drop removed worktrees, and do not certify current.
+          const priorByWorktree = new Map(pass.projected.map((frame) => [frame.worktree, frame]))
+          const boundedFrames = currentSnapshots.flatMap((s, i) => {
+            const frame = baseFrames[i] ?? priorByWorktree.get(s.worktree)
+            return frame ? [frame] : []
+          })
+          return finish(boundedFrames, pass.changeSequence, false)
         }
         for (const missIndex of missIndices) {
           const snapshot = currentSnapshots[missIndex]!
@@ -299,7 +310,7 @@ export async function finishWithBoundedSyncTail(
 
 export async function collectSlicedMobileSessionTabsFrames(
   deps: SlicedFrameCollectionDeps
-): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
+): Promise<CollectedSessionTabsFrames> {
   assertActive(deps.signal)
   if (deps.waitBeforeCollect) {
     await waitUnlessAborted(deps.waitBeforeCollect(), deps.signal)

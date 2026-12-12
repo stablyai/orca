@@ -18,6 +18,7 @@ import {
   runSlicedProjectionPass,
   waitUnlessAborted,
   type CachedSessionTabsFrame,
+  type CollectedSessionTabsFrames,
   type SlicedBasePassResult,
   type SlicedFrameCollectionDeps
 } from './collect-session-tabs-frames'
@@ -158,7 +159,7 @@ export async function collectRuntimeSessionTabsFrames(
   includeAgentSenders: boolean,
   clientNavigationId: string | undefined,
   options?: { signal?: AbortSignal; redoOnChange?: boolean; coalesce?: boolean }
-): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
+): Promise<CollectedSessionTabsFrames> {
   let sliceHost: RuntimeMobileSessionProjectionHost | undefined
   let sliceContext: SessionTabsFrameSliceContext | undefined
   const freshnessDeps = createFreshnessDeps(host)
@@ -231,7 +232,7 @@ export class SessionTabsInventoryFrameCoalescer {
 
   async collect(
     deps: Omit<SlicedFrameCollectionDeps, 'frameCache' | 'pruneFrameCache'>
-  ): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
+  ): Promise<CollectedSessionTabsFrames> {
     assertActive(deps.signal)
     if (deps.waitBeforeCollect) {
       await waitUnlessAborted(deps.waitBeforeCollect(), deps.signal)
@@ -240,11 +241,7 @@ export class SessionTabsInventoryFrameCoalescer {
     const callerStartSequence = deps.readChangeSequence()
     const { result: shared, joinedExisting } = await this.joinOrStartSharedPass(deps)
     assertActive(deps.signal)
-    const fullDeps: SlicedFrameCollectionDeps = {
-      ...deps,
-      frameCache: this.frameCache,
-      pruneFrameCache: true
-    }
+    const fullDeps = { ...deps, frameCache: this.frameCache, pruneFrameCache: true }
     const projectedByWorktree = new Map<string, CachedSessionTabsFrame>()
     // Revalidate already-projected workspaces for late joiners (owed versions and uncacheable live frames).
     const pass: SlicedBasePassResult =

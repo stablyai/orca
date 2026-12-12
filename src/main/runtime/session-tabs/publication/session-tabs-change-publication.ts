@@ -136,7 +136,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
     includeAgentSenders = true,
     clientNavigationId?: string,
     options?: { signal?: AbortSignal; redoOnChange?: boolean; coalesce?: boolean }
-  ): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
+  ) {
     return await collectRuntimeSessionTabsFrames(
       this.sessionTabsFrameCoalescer,
       {
