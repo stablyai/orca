@@ -3,6 +3,7 @@
 // (no quote/backslash/control characters). file is required; title optional; reject duplicate keys, ignore unknown keys for newer agents.
 
 import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-id-pattern'
+import { fencedLines } from '../input/composer/native-chat-markdown-lines'
 
 export const NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER = '::orca-visual{'
 // ::orca-webhook{hook="wh_…"}: the webhook card. Only the hook id is in the line; the card reads the rest from the host.
@@ -178,19 +179,11 @@ export function withoutPendingNativeChatVisualDirectiveTail(text: string): strin
     : text
 }
 
-// CommonMark fences: a backtick opener's info string has no backtick; a closer has no info string.
-const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/
-const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
-
-/** The fence state after a line, and whether the line is fenced code (its fences included). */
-function fenceStep(fence: string | null, bare: string): { fence: string | null; code: boolean } {
-  if (fence) {
-    const closer = FENCE_CLOSE.exec(bare)?.[1]
-    const closes = closer !== undefined && closer[0] === fence[0] && closer.length >= fence.length
-    return { fence: closes ? null : fence, code: true }
+function* directiveLines(text: string) {
+  // Give the fence scanner LF-style input without changing source offsets or line endings.
+  for (const { line, block } of fencedLines(text.replace(/\r(?=\n|$)/g, ' '))) {
+    yield { line: text.slice(line.start, line.end), inFence: block !== null }
   }
-  const opener = FENCE_OPEN.exec(bare)?.[1]
-  return opener ? { fence: opener, code: true } : { fence: null, code: false }
 }
 
 // Bots wrote ::orca-idea{text="…"} lines in their first message until 2026-11-09; old transcripts still hold them.
@@ -201,18 +194,12 @@ export function withLegacyNativeChatIdeasAsList(text: string): string {
   if (!text.includes(LEGACY_IDEA_DIRECTIVE_MARKER)) {
     return text
   }
-  let fence: string | null = null
-  return text
-    .split('\n')
-    .map((line) => {
-      const step = fenceStep(fence, line.replace(/\r$/, ''))
-      fence = step.fence
-      const idea = step.code
-        ? undefined
-        : directiveAttributes(line, LEGACY_IDEA_DIRECTIVE_MARKER)?.get('text')?.trim()
-      return idea ? `- ${idea}` : line
-    })
-    .join('\n')
+  return Array.from(directiveLines(text), ({ line, inFence }) => {
+    const idea = inFence
+      ? undefined
+      : directiveAttributes(line, LEGACY_IDEA_DIRECTIVE_MARKER)?.get('text')?.trim()
+    return idea ? `- ${idea}` : line
+  }).join('\n')
 }
 
 /** Remove visual and webhook directives for plain-text previews/copy/notifications. Preserve fenced code and surrounding indentation/spacing. */
@@ -220,21 +207,17 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
   if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
     return text
   }
-  let fence: string | null = null
   let skipBlank = false
   const kept: string[] = []
-  for (const line of text.split('\n')) {
-    const bare = line.replace(/\r$/, '')
-    const blank = bare.trim().length === 0
+  for (const { line, inFence } of directiveLines(text)) {
+    const blank = line.trim().length === 0
     if (skipBlank && blank) {
       // The blank line that separated a removed visual from what follows.
       skipBlank = false
       continue
     }
     skipBlank = false
-    const step = fenceStep(fence, bare)
-    fence = step.fence
-    if (step.code) {
+    if (inFence) {
       kept.push(line)
       continue
     }
@@ -259,11 +242,8 @@ export function collectNativeChatVisualFiles(text: string, out: Set<string>): vo
   if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
     return
   }
-  let fence: string | null = null
-  for (const line of text.split('\n')) {
-    const step = fenceStep(fence, line.replace(/\r$/, ''))
-    fence = step.fence
-    const parsed = step.code ? null : parseNativeChatVisualDirectiveLine(line)
+  for (const { line, inFence } of directiveLines(text)) {
+    const parsed = inFence ? null : parseNativeChatVisualDirectiveLine(line)
     if (parsed) {
       out.add(parsed.file)
     }

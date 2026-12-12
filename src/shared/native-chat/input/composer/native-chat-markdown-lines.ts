@@ -150,11 +150,15 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
       items.push(item)
     }
     const fence = openingFence(line.text)
-    block = fence && { fence, open: line, container: items.at(-1)?.contentColumn ?? 0 }
+    const container = items.at(-1)?.contentColumn ?? 0
+    block =
+      fence && fence.column <= container + 3 && (item || fence.column === indent)
+        ? { fence, open: line, container }
+        : null
     paragraph =
       !blank &&
       !item &&
-      !fence &&
+      !block &&
       !THEMATIC_BREAK.test(line.text) &&
       !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)
     yield { line, index, block, closes: false }
