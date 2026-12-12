@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { selectAppRailWidth } from '../../app-rail/app-rail-layout'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { cn } from '@/lib/class-names'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import {
@@ -68,7 +69,7 @@ export function SettingsShellLayout({
   const [settleTick, setSettleTick] = useState(0)
   const [searchFocusRequest, setSearchFocusRequest] = useState(0)
   const railWidth = useAppStore(selectAppRailWidth)
-  const setSearchQuery = useAppStore((state) => state.setSettingsSearchQuery)
+  const setSearchQuery = appStoreActions.setSettingsSearchQuery
   const activeSectionRef = useRef(activeSectionId)
   useLayoutEffect(() => {
     activeSectionRef.current = activeSectionId

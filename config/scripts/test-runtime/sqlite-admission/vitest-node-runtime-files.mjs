@@ -10,6 +10,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/bots/tool-relay/bot-tool-relay.test.ts',
   // Electron main's undici Request ties its signal to the caller's by WeakRef; Bun's reuses it.
   'src/main/bots/tool-relay/bot-tool-relay-upstream.test.ts',
+  // Its Windows held-file case needs Node's no-sharing open, which Bun ignores.
+  'src/main/filesystem/open-file-check.test.ts',
   // The stand-in Relay cell pauses its sockets' TCP reads as the real cell does, which needs Node's net.
   'src/main/runtime/rpc/server/runtime-one-link-relay-fault.test.ts',
   'src/main/runtime/rpc/server/runtime-one-link-stream-lifecycle.test.ts',
@@ -60,6 +62,10 @@ const NODE_RUNTIME_INCLUDE = [
   // Bun on macOS fails its read-only directory case with ENOTEMPTY; Node passes it.
   ...(process.platform === 'darwin'
     ? ['config/scripts/worktree-storage/reclaim-worktree-generated-files.test.mjs']
+    : []),
+  // Bun on Windows turns `file:////host/share` into `\host\share`; Electron main's Node rejects it.
+  ...(process.platform === 'win32'
+    ? ['src/main/ipc/filesystem/access/local-file-access-resolution-network-path.test.ts']
     : [])
 ]
 

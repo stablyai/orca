@@ -26,6 +26,7 @@ import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
 import type { SettingsProjectTreeNode } from './settings-project-tree'
 import type { SettingsProjectHostSelection } from './settings-project-list'
 import { useSettingsProjectGroupCollapse } from './SettingsProjectGroupNav'
+import { appStoreActions } from '@/store/actions'
 
 type SettingsSidebarProps = {
   activeSectionId: string
@@ -108,7 +109,7 @@ export function SettingsSidebar({
   const selectSection = (sectionId: string, checkout?: SettingsProjectHostSelection): void =>
     runPick((authority) => onSelectSection(sectionId, checkout, authority))
   const searchQuery = useAppStore((state) => state.settingsSearchInputQuery)
-  const setSearchQuery = useAppStore((state) => state.setSettingsSearchQuery)
+  const setSearchQuery = appStoreActions.setSettingsSearchQuery
   const listboxId = useId()
   // Ranking follows the deferred query so a large catalog never blocks typing.
   const deferredSearchQuery = useDeferredValue(searchQuery)

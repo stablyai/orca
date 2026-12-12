@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +25,7 @@ import type {
   KeybindingInput,
   KeybindingOverrides
 } from '../../../../../shared/keybindings/types'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
 
@@ -35,8 +36,8 @@ export function ShortcutsPane(): React.JSX.Element {
   const terminalShortcutPolicy = useAppStore(
     (state) => state.settings?.terminalShortcutPolicy ?? 'orca-first'
   )
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const disableKeybindingAction = useAppStore((state) => state.disableKeybindingAction)
+  const updateSettings = appStoreActions.updateSettings
+  const disableKeybindingAction = appStoreActions.disableKeybindingAction
   const {
     platform,
     catalog,
