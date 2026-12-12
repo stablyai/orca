@@ -42,8 +42,8 @@ export async function sendBotGroupAutomationRun(
     groups.queues,
     groupOf(groups, bot, sessionId),
     async () => {
-      const found = groups.store.memberOf(sessionId)
-      if (found?.member.botId !== bot.id) {
+      const found = groups.store.automationMemberOf(bot.id, sessionId)
+      if (!found) {
         throw new Error(botLeftGroupRoom(bot.name))
       }
       if (bot.paused) {
@@ -91,12 +91,12 @@ export async function sendBotGroupAutomationRun(
   if (!turn || fingerprint === undefined) {
     throw new Error(turnError(groups, message) ?? botLeftGroupRoom(bot.name))
   }
-  return { sessionId, clientMessageId: turn.operationId, fingerprint }
+  return { sessionId: turn.sessionId, clientMessageId: turn.operationId, fingerprint }
 }
 
 function groupOf(groups: BotGroupRuntime, bot: Bot, sessionId: string): string {
-  const found = groups.store.memberOf(sessionId)
-  if (found?.member.botId !== bot.id) {
+  const found = groups.store.automationMemberOf(bot.id, sessionId)
+  if (!found) {
     throw new Error(botLeftGroupRoom(bot.name))
   }
   return found.group.id

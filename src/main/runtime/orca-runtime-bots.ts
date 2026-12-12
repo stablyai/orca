@@ -10,6 +10,8 @@ import type { LarkHostService } from '../lark/lark-host-service'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents } from '../bots/bot-automation-agent-sync'
+import { runtimeBotGroups } from '../bots/bot-group-runtime'
+import type { OrcaRuntimeService } from './orca-runtime'
 import { BotController } from '../bots/bot-controller'
 import {
   BotLookAroundStore,
@@ -110,12 +112,15 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       deleteAutomationsOfBot(this.store?.listAutomations?.() ?? [], botId, (id) =>
         this.deleteAutomation(id)
       ),
-    botAgentChanged: (bot) =>
+    botAgentChanged: (bot) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
+      void runtimeBotGroups(this as unknown as OrcaRuntimeService).refreshMemberAgentSoon(bot)
       void syncBotAutomationAgents(this.store?.listAutomations?.() ?? [], bot, (id, agentId) =>
         this.updateAutomation(id, { agentId })
-      ).catch((error: unknown) => {
+      ).catch((error: unknown) =>
         console.warn("[bots] could not move the bot's automations to its new agent", error)
-      }),
+      )
+    },
     leaveBotGroups: (botId) => this.leaveBotGroups(botId),
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),

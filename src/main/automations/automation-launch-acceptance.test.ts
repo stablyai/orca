@@ -209,7 +209,16 @@ function groupRoom(): BotGroupRuntime {
       ensureStructuredAgentSessionHost: async () => {}
     },
     store: {
-      memberOf: () => ({ member: { botId: bot.id }, group: { id: 'room-1' }, threadId: null }),
+      memberOf: () => ({
+        member: { botId: bot.id, sessionId: ROOM },
+        group: { id: 'room-1' },
+        threadId: null
+      }),
+      automationMemberOf: (_botId: string) => ({
+        member: { botId: bot.id, sessionId: ROOM },
+        group: { id: 'room-1' },
+        threadId: null
+      }),
       room: () => ({ members: [{ sessionId: ROOM }] }),
       get: () => ({ name: 'Room' }),
       append: (message: BotGroupMessage) => (posted = { ...message, sequence: 1 }),

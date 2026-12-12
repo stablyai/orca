@@ -1,12 +1,8 @@
 import type { LegacyBotGroup } from '../../shared/bots/bot-group-schema'
 import Database from '../sqlite/sync-database'
 import { botGroupRoom } from '../../shared/bots/bot-group'
-import type {
-  BotGroup,
-  BotGroupLatest,
-  BotGroupMember,
-  BotGroupMessage
-} from '../../shared/bots/bot-group'
+import { findBotGroupMember, type StoredMember } from './bot-group-member-lookup'
+import type { BotGroup, BotGroupLatest, BotGroupMessage } from '../../shared/bots/bot-group'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
   deleteBotGroup,
@@ -211,19 +207,18 @@ export class BotGroupStore {
   }
 
   /** The group room whose current member owns this native session, as `botGroupRoom` sees it. */
-  memberOf(
-    sessionId: string
-  ): { group: BotGroup; member: BotGroupMember; threadId: string | undefined } | null {
-    for (const group of this.list()) {
-      for (const threadId of [undefined, ...(group.threads ?? []).map((thread) => thread.id)]) {
-        const room = botGroupRoom(group, threadId)
-        const member = room.members.find((member) => member.sessionId === sessionId)
-        if (member) {
-          return { group: room, member, threadId }
-        }
-      }
-    }
-    return null
+  memberOf(sessionId: string): StoredMember | null {
+    return findBotGroupMember(this.list(), (member) => member.sessionId === sessionId)
+  }
+
+  automationMemberOf(botId: string, sessionId: string): StoredMember | null {
+    return findBotGroupMember(
+      this.list(),
+      (member) =>
+        member.botId === botId &&
+        (member.sessionId === sessionId ||
+          member.automationSessionIds?.includes(sessionId) === true)
+    )
   }
 
   room(groupId: string, threadId: string | undefined): BotGroup {

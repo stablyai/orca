@@ -154,6 +154,11 @@ describe('a launch step that timed out is withdrawn', () => {
       runtime: { bots: { list: () => [bot] } },
       store: {
         memberOf: () => ({ member: { botId: bot.id }, group: { id: 'room-1' }, threadId: null }),
+        automationMemberOf: () => ({
+          member: { botId: bot.id, sessionId: room },
+          group: { id: 'room-1' },
+          threadId: null
+        }),
         append: () => appended.push('post')
       }
     } as unknown as BotGroupRuntime
