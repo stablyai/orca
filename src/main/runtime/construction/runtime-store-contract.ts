@@ -152,6 +152,7 @@ export type RuntimeStore = {
     codexShareHistoryAcrossAccounts?: GlobalSettings['codexShareHistoryAcrossAccounts']
     providerAccountOrder?: GlobalSettings['providerAccountOrder']
     accountCapacityRouting?: boolean
+    accountCapacityGemini?: boolean
     accountBudgets?: GlobalSettings['accountBudgets']
     automaticAccountSwitching?: GlobalSettings['automaticAccountSwitching']
     pausedAccounts?: GlobalSettings['pausedAccounts']

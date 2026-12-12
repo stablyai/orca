@@ -119,7 +119,9 @@ export function createProviderAccountServices(
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
       'codexManagedAccounts' in updates ||
-      'geminiCliOAuthEnabled' in updates
+      'geminiCliOAuthEnabled' in updates ||
+      'accountCapacityGemini' in updates ||
+      'accountCapacityRouting' in updates
     ) {
       rateLimits.reconcileProviderUsage()
     }

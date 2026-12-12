@@ -13,6 +13,8 @@ type UsagePolicySettings = {
   claudeManagedAccounts: readonly unknown[]
   codexManagedAccounts: readonly unknown[]
   geminiCliOAuthEnabled?: boolean
+  accountCapacityRouting?: boolean
+  accountCapacityGemini?: boolean
 }
 
 type UsagePolicyUI = {
@@ -69,7 +71,8 @@ export function resolveProviderUsagePolicy(
     case 'gemini':
       return settings.geminiCliOAuthEnabled === true &&
         isTuiAgentEnabled('gemini', disabled) &&
-        usageSurfaceShown
+        (usageSurfaceShown ||
+          (settings.accountCapacityRouting === true && settings.accountCapacityGemini === true))
         ? 'enabled'
         : 'disabled'
     case 'muse':

@@ -28,6 +28,7 @@ export type CapacityRoutingSettings = Partial<
   Pick<
     GlobalSettings,
     | 'accountCapacityRouting'
+    | 'accountCapacityGemini'
     | 'accountBudgets'
     | 'providerAccountOrder'
     | 'pausedAccounts'
@@ -44,8 +45,9 @@ export function capacityRoutingEnabled(
 ): boolean {
   return (
     settings.accountCapacityRouting === true &&
-    (provider === 'claude' || provider === 'codex') &&
-    Object.keys(settings.accountBudgets?.[provider] ?? {}).length > 0
+    ((provider === 'gemini' && settings.accountCapacityGemini === true) ||
+      ((provider === 'claude' || provider === 'codex') &&
+        Object.keys(settings.accountBudgets?.[provider] ?? {}).length > 0))
   )
 }
 

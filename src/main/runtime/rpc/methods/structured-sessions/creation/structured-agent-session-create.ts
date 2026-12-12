@@ -39,6 +39,7 @@ import { resolveUncommittedStructuredCreate } from './structured-agent-session-p
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
+import { allowsCapacityFallback } from '../../../../../providers/accounts/capacity-chat-create-input'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -98,6 +99,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     envelope: args.envelope,
     worktree: args.worktree,
     agent: args.agent,
+    allowCapacityFallback: allowsCapacityFallback(args),
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
@@ -126,14 +128,14 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   if (atRest && args.options) {
     const refusal = structuredAgentSessionOptionOverridesRefusal(
       host.deps.agents,
-      args.agent,
+      resolved.agent,
       args.options
     )
     if (refusal) {
       throw new AgentSessionRefusalError(refusal)
     }
   }
-  const { agent: _agent, provider: _provider, hostLaunchDirectory, ...resolvedAttach } = resolved
+  const { hostLaunchDirectory, ...resolvedAttach } = resolved
   // Fingerprint explicit picks, never replay-varying defaults; explicit options replace saved seeds, while permission default stays chat-owned.
   const overlays = atRest
     ? args.optionsMode !== 'replace-model-selection'
@@ -150,8 +152,6 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ...resolvedAttach,
       ...(picked ? { options: picked } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
-      provider: resolved.provider,
-      agent: resolved.agent,
       envelope: { ...args.envelope, payloadFingerprint: hostFingerprint }
     },
     ...(atRest

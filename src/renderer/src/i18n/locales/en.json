@@ -27979,7 +27979,9 @@
       "checked": "Usage checked: {{time}}",
       "system": "{{email}} (System default)",
       "enforcementScope": "Routing checks verified capacity before chat launches and new turns. Running turns can still consume capacity. Terminal launches are blocked for configured providers while routing is on.",
-      "routing": "Route chats by available capacity"
+      "routing": "Route chats by available capacity",
+      "geminiFallback": "Include Gemini in automatic routing",
+      "geminiScope": "Use 100% of the Google login’s available quota; keep no reserve. Enables quota monitoring. New chats without an explicit model may use Gemini when Claude or Codex has no usable capacity. Existing conversations keep their provider."
     }
   },
   "fileSearch": {

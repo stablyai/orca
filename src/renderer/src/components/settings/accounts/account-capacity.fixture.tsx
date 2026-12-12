@@ -1,3 +1,4 @@
+import { GeminiCapacityRoutingControl } from './GeminiCapacityRoutingOption'
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { AccountCapacityDashboard, type CapacityDashboardRow } from './AccountCapacityDashboard'
@@ -49,18 +50,25 @@ const rows: CapacityDashboardRow[] = [
 function Dashboard() {
   const [accounts, setAccounts] = useState(rows)
   const [routing, setRouting] = useState(true)
+  const [gemini, setGemini] = useState(true)
   return (
-    <AccountCapacityDashboard
-      now={now}
-      rows={accounts}
-      routingEnabled={routing}
-      setRouting={async (enabled) => setRouting(enabled)}
-      save={async (row, budget) => {
-        setAccounts((previous) =>
-          previous.map((entry) => (entry.id === row.id ? { ...entry, budget } : entry))
-        )
-      }}
-    />
+    <div className="space-y-3">
+      <AccountCapacityDashboard
+        now={now}
+        rows={accounts}
+        routingEnabled={routing}
+        setRouting={async (enabled) => setRouting(enabled)}
+        save={async (row, budget) => {
+          setAccounts((previous) =>
+            previous.map((entry) => (entry.id === row.id ? { ...entry, budget } : entry))
+          )
+        }}
+      />
+      <GeminiCapacityRoutingControl
+        enabled={gemini}
+        onChange={async (enabled) => setGemini(enabled)}
+      />
+    </div>
   )
 }
 export const desktop = defineFixture({ width: 640, render: () => <Dashboard /> })

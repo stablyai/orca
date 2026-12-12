@@ -7,6 +7,7 @@ import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trus
 import { OrcaRuntimeWithStructuredSessionCliWriterHost } from './structured-session-cli-writer-host'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { assertGeminiCapacityLaunchEnvironment } from '../../../providers/accounts/capacity-gemini-routing'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { getCompatibleSelectedCodexHomePath } from '../../../ipc/pty/host-env/codex-home'
@@ -79,6 +80,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     purpose: 'read' | 'identity' = 'read'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
+    await assertGeminiCapacityLaunchEnvironment(provider, this.requireStore().getSettings())
     const capacityHome = await this.accounts.resolveCapacityAccount({
       provider,
       record,

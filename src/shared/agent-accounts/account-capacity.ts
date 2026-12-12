@@ -43,11 +43,13 @@ export type AccountBudget = z.infer<typeof AccountBudgetSchema>
 export type AccountBudgets = z.infer<typeof AccountBudgetsSchema>
 export const ACCOUNT_CAPACITY_SETTING_SHAPE = {
   accountBudgets: AccountBudgetsSchema,
-  accountCapacityRouting: lazyZodSchema(() => z.boolean())
+  accountCapacityRouting: lazyZodSchema(() => z.boolean()),
+  accountCapacityGemini: lazyZodSchema(() => z.boolean())
 }
 export const ACCOUNT_CAPACITY_SETTING_DEFAULTS = {
   accountBudgets: {},
-  accountCapacityRouting: false
+  accountCapacityRouting: false,
+  accountCapacityGemini: false
 }
 export type AccountWindowBudget = z.infer<typeof AccountWindowBudgetSchema>
 export type CapacityWindow = keyof AccountBudget['windows']

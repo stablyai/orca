@@ -5,6 +5,17 @@ import type { AgentCliInstallationProblem } from '../../../../shared/agent-launc
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveHostStructuredAgentCreateSupport } from './structured-agent-launch-support'
 import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+
+export function requireRegisteredStructuredAgent(agent: StructuredAgentId) {
+  const definition = structuredAgentRuntimeMetadata(agent)?.definition
+  if (!definition) {
+    throw agentSessionRefusalError('structured_agent_session_unsupported', {
+      reason: 'hostUnsupported'
+    })
+  }
+  return definition
+}
 
 /** Whether a new chat of `agent` can start at `location`, in the folder `workspacePath` names.
  *  `requireInstalledChatProgram` is for launches with no chat tab to offer Orca's install;

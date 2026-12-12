@@ -39,7 +39,7 @@ export function buildRateLimitBucket(b: {
   resetTime: string
   modelId: string
 }): RateLimitBucket {
-  const usedPercent = Math.min(100, Math.max(0, Math.round((1 - b.remainingFraction) * 100)))
+  const usedPercent = Math.min(100, Math.max(0, (1 - b.remainingFraction) * 100))
   const resetsAtTime = new Date(b.resetTime).getTime()
   return {
     name: getBucketName(b.modelId),

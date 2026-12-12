@@ -1,4 +1,5 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { resolveGeminiCapacityHome } from './capacity-gemini-routing'
 import type { RuntimeAccountServices } from '../../runtime/agent-session/environment/runtime-account-services'
 import {
   type CapacityRoutingSettings,
@@ -21,7 +22,7 @@ export class CapacityRoutingController {
     const settings = input.settings()
     if (
       !capacityRoutingEnabled(settings, provider) ||
-      (provider !== 'claude' && provider !== 'codex')
+      (provider !== 'claude' && provider !== 'codex' && provider !== 'gemini')
     ) {
       return null
     }
@@ -32,6 +33,7 @@ export class CapacityRoutingController {
       const current = input.settings()
       if (
         current.accountCapacityRouting !== settings.accountCapacityRouting ||
+        current.accountCapacityGemini !== settings.accountCapacityGemini ||
         current.accountBudgets !== settings.accountBudgets ||
         current.providerAccountOrder !== settings.providerAccountOrder ||
         current.pausedAccounts !== settings.pausedAccounts ||
@@ -44,14 +46,16 @@ export class CapacityRoutingController {
       }
     }
     const resolve = () =>
-      resolveCapacityAccount({
-        services,
-        settings,
-        provider,
-        ...(input.record ? { record: input.record } : {}),
-        prepare: input.prepare === true,
-        assertCurrent
-      })
+      provider === 'gemini'
+        ? resolveGeminiCapacityHome(services, input.record, assertCurrent)
+        : resolveCapacityAccount({
+            services,
+            settings,
+            provider,
+            ...(input.record ? { record: input.record } : {}),
+            prepare: input.prepare === true,
+            assertCurrent
+          })
     try {
       return await resolve()
     } catch (error) {
@@ -65,9 +69,11 @@ export class CapacityRoutingController {
         at: Date.now(),
         promise: Promise.allSettled([
           services.rateLimits.refresh(),
-          provider === 'claude'
-            ? services.rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
-            : services.rateLimits.fetchInactiveCodexAccountsOnOpen(true)
+          provider === 'gemini'
+            ? Promise.resolve()
+            : provider === 'claude'
+              ? services.rateLimits.fetchInactiveClaudeAccountsOnOpen(false, true)
+              : services.rateLimits.fetchInactiveCodexAccountsOnOpen(true)
         ])
       }
       this.refreshes.set(provider, refresh)

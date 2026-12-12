@@ -1,4 +1,5 @@
 import { AccountCapacityDashboard, type CapacityDashboardRow } from './AccountCapacityDashboard'
+import { GeminiCapacityRoutingOption } from './GeminiCapacityRoutingOption'
 import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -85,35 +86,35 @@ export function AccountCapacitySection({
       })
     }
   }
-  if (!rows.length) {
-    return null
-  }
   return (
-    <AccountCapacityDashboard
-      rows={rows}
-      routingEnabled={
-        environmentId && remote.setting.state === 'ready'
-          ? remote.setting.value.routing
-          : model.settings.accountCapacityRouting
-      }
-      setRouting={async (enabled) => {
-        const patch = { accountCapacityRouting: enabled }
-        await (environmentId
-          ? remote.update(patch, { budgets: budgets ?? {}, routing: enabled })
-          : model.updateSettingsOrThrow(patch))
-      }}
-      save={async (row, budget) => {
-        const patch = { accountBudgets: { [row.provider]: { [row.id]: budget } } }
-        await (environmentId
-          ? remote.update(patch, {
-              routing: remote.setting.state === 'ready' && remote.setting.value.routing,
-              budgets: {
-                ...budgets,
-                [row.provider]: { ...budgets?.[row.provider], [row.id]: budget }
-              }
-            })
-          : model.updateSettingsOrThrow(patch))
-      }}
-    />
+    <div className="space-y-3">
+      <AccountCapacityDashboard
+        rows={rows}
+        routingEnabled={
+          environmentId && remote.setting.state === 'ready'
+            ? remote.setting.value.routing
+            : model.settings.accountCapacityRouting
+        }
+        setRouting={async (enabled) => {
+          const patch = { accountCapacityRouting: enabled }
+          await (environmentId
+            ? remote.update(patch, { budgets: budgets ?? {}, routing: enabled })
+            : model.updateSettingsOrThrow(patch))
+        }}
+        save={async (row, budget) => {
+          const patch = { accountBudgets: { [row.provider]: { [row.id]: budget } } }
+          await (environmentId
+            ? remote.update(patch, {
+                routing: remote.setting.state === 'ready' && remote.setting.value.routing,
+                budgets: {
+                  ...budgets,
+                  [row.provider]: { ...budgets?.[row.provider], [row.id]: budget }
+                }
+              })
+            : model.updateSettingsOrThrow(patch))
+        }}
+      />
+      <GeminiCapacityRoutingOption model={model} environmentId={environmentId} />
+    </div>
   )
 }
