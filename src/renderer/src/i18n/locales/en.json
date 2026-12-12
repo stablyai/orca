@@ -34789,5 +34789,9 @@
     "runtime": {
       "pairServerFirst": "Pair this web client with an Orca server first."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Open pull request",
+    "title": "Pull Request"
   }
 }
