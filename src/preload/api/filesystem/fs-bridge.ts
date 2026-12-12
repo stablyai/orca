@@ -237,6 +237,7 @@ export const fsApi = {
     includePattern?: string
     excludePattern?: string
     maxResults?: number
+    searchLane?: 'sidebar' | 'navigation' | 'quick-open'
     connectionId?: string
   }): Promise<SearchResult> => ipcRenderer.invoke('fs:search', args),
   importExternalPaths: (

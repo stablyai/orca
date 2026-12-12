@@ -36,6 +36,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     clientRef,
     connStateRef,
     liveInputRef,
+    liveInputHiddenRef,
     ptyModesRef,
     liveInputFocusTimerRef,
     sendLiveTerminalInputRef,
@@ -93,7 +94,8 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       void handleAccessoryKey(input)
       return true
     },
-    handleLiveInputCompositionEnd
+    handleLiveInputCompositionEnd,
+    () => liveInputHiddenRef?.current === true
   )
 
   async function handleAccessoryKey(

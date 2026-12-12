@@ -52,6 +52,8 @@ export type RuntimeBrowserCommandHost = {
   }): BrowserNetworkExecutionHost | Promise<BrowserNetworkExecutionHost>
   getBrowserHostLeaseRegistry(): BrowserHostLeaseRegistry
   getBrowserHostRequestRegistry(): BrowserHostRequestRegistry
+  /** True when the workspace is shared with teammates so agent tabs must stream from the host. */
+  isSharedBrowserWorkspace?(worktreeId: string): boolean | Promise<boolean>
   /** The name a paired desktop registered with, for errors that must say which one. */
   getPairedDeviceName?(pairedDeviceId: string): string | null
   getRuntimeBrowserPageRegistry(): RuntimeBrowserPageRegistry

@@ -7,8 +7,8 @@ import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-lim
 import { parseAntigravityNativeCredential } from '../../../antigravity/native-credential-codec'
 import {
   ANTIGRAVITY_PROBE_ENV,
-  ANTIGRAVITY_USAGE_ARGS,
-  ANTIGRAVITY_USAGE_TIMEOUT_MS
+  ANTIGRAVITY_USAGE_TIMEOUT_MS,
+  antigravityUsageArgsForVersion
 } from './antigravity-usage-command'
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
 import {
@@ -159,7 +159,7 @@ async function readRefreshedTokenFile(tokenPath: string, original: string): Prom
 
 export async function fetchInactiveAntigravityAccountUsage(
   account: { id: string; credentials: string },
-  runner: HostAntigravityRunner,
+  runner: HostAntigravityRunner & { verifiedVersion: string },
   options: {
     signal?: AbortSignal
     usageRootDir?: string
@@ -198,7 +198,8 @@ export async function fetchInactiveAntigravityAccountUsage(
     }
 
     const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome)
-    const result = await runner.run(ANTIGRAVITY_USAGE_ARGS, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
+    const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
+    const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
       env: privateEnv,
       cwd: privateHome
     })
