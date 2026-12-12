@@ -1,4 +1,7 @@
-import { withoutGitGraph } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import {
+  withoutGitGraph,
+  type LayoutClientVisibility
+} from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { BrowserTabClientHost } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
 import {
   readsGitGraph,
@@ -36,7 +39,8 @@ export const WORKSPACE_LAYOUT_METHODS = [
     share: 'not-shared',
     params: LayoutSubscribeParams,
     handler: async (params, context, emitFrame) => {
-      const { runtime, connectionId, windowKey, signal, clientCapabilities } = context
+      const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
+        context
       // Main's and secondary windows' first snapshot waits for the restore reserve (§6.5 step 4).
       if (windowKey !== undefined) {
         await runtime.windowOwnership.ready
@@ -46,9 +50,16 @@ export const WORKSPACE_LAYOUT_METHODS = [
         }
       }
       // Keep emitted frames checked against the client contract.
-      const project = createGitGraphFrameProjection()
+      const hiddenKinds = new Set<'git-graph' | 'pull-request'>()
+      if (!readsGitGraph(clientCapabilities)) {
+        hiddenKinds.add('git-graph')
+      }
+      if (pairedDeviceId != null) {
+        hiddenKinds.add('pull-request')
+      }
+      const project = hiddenKinds.size > 0 ? createGitGraphFrameProjection(hiddenKinds) : null
       const emit = (frame: WorkspaceLayoutStreamFrame): void =>
-        emitFrame(readsGitGraph(clientCapabilities) ? frame : project(frame))
+        emitFrame(project ? project(frame) : frame)
       const keys = params?.workspaces
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
       const remoteEnvId = params?.environmentId
@@ -229,10 +240,20 @@ export const LAYOUT_APPLY_METHODS = [
     share: 'not-shared',
     params: LayoutApplyParams,
     handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
+      const hidesGraph = !readsGitGraph(clientCapabilities)
+      const hidesPr = pairedDeviceId != null
+      const visibility: LayoutClientVisibility | undefined =
+        hidesGraph && hidesPr
+          ? { tab: (tab) => tab.kind !== 'git-graph' && tab.kind !== 'pull-request' }
+          : hidesGraph
+            ? withoutGitGraph
+            : hidesPr
+              ? { tab: (tab) => tab.kind !== 'pull-request' }
+              : undefined
       return runtime.splitWorkspaces.applyClient(
         withCallerClientHost(params.command, pairedDeviceId),
         windowKey,
-        readsGitGraph(clientCapabilities) ? undefined : withoutGitGraph,
+        visibility,
         params.durable === true
       )
     }

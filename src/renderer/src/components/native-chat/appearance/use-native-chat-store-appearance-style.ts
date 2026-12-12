@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { shallow } from 'zustand/shallow'
@@ -7,13 +8,39 @@ import {
   useNativeChatAppearanceStyle
 } from './native-chat-appearance-style'
 
+type Appearance = ReturnType<typeof selectNativeChatAppearanceSettings>
+const appearanceBySettings = new WeakMap<GlobalSettings, Map<number | null, Appearance>>()
+
+// Share the projection across chat panes and the always-mounted visual theme publisher.
+function readStoreAppearance(
+  settings: GlobalSettings | null,
+  windowNativeChatFontSize?: number | null
+): Appearance {
+  const fontSize = windowNativeChatFontSize ?? null
+  if (!settings) {
+    return selectNativeChatAppearanceSettings(null, fontSize)
+  }
+  let byFontSize = appearanceBySettings.get(settings)
+  if (!byFontSize) {
+    byFontSize = new Map()
+    appearanceBySettings.set(settings, byFontSize)
+  }
+  const cached = byFontSize.get(fontSize)
+  if (cached) {
+    return cached
+  }
+  const appearance = selectNativeChatAppearanceSettings(settings, fontSize)
+  byFontSize.set(fontSize, appearance)
+  return appearance
+}
+
 export function useNativeChatStoreAppearanceStyle(
   measuredColumnWidthPx?: number | null,
   enabled = true
 ) {
   const live = useAppStore(
     useShallow((state) =>
-      enabled ? selectNativeChatAppearanceSettings(state.settings, state.nativeChatFontSize) : null
+      enabled ? readStoreAppearance(state.settings, state.nativeChatFontSize) : null
     )
   )
   // Keep the last visible snapshot while hidden so hide/resume does not flip typography to defaults.

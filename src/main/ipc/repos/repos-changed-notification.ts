@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { sendToAllFullWindowsOrFallback } from '../../window/app-window-routing'
+import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
 import { wakeFolderRepoGitUpgradeWatch } from '../worktrees/listing/folder-repo-git-upgrade-wake'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 
@@ -19,7 +19,7 @@ export function setRepoRemoteClientNotifier(notifier: RepoRemoteClientNotifier):
 
 export function notifyReposChanged(mainWindow: BrowserWindow | null): void {
   wakeFolderRepoGitUpgradeWatch()
-  sendToAllFullWindowsOrFallback(mainWindow, 'repos:changed')
+  broadcastToFullWindowsOrFallback(mainWindow, 'repos:changed')
   // Paired clients refetch only on this event, including host-side deletes and renames (#11994).
   broadcast('repo', () => repoRemoteClientNotifier?.notifyReposChangedForRemoteClients())
   // Automation owners are projected from projects, so open lists must re-read them (STA-12812).

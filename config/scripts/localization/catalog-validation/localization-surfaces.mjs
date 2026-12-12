@@ -53,6 +53,14 @@ export const LOCALIZATION_SURFACES = {
       ),
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
+      path.join(
+        'src',
+        'shared',
+        'native-chat',
+        'transcript',
+        'bot-chat',
+        'native-chat-bot-update-line.ts'
+      ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY
     ],
@@ -107,6 +115,14 @@ export const LOCALIZATION_SURFACES = {
       ),
       path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       REPORTED_SKILL_COPY,
+      path.join(
+        'src',
+        'shared',
+        'native-chat',
+        'transcript',
+        'bot-chat',
+        'native-chat-bot-update-line.ts'
+      ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY
     ],

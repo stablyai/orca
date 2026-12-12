@@ -971,7 +971,7 @@ export async function configureCreatedWorktreePushTarget(
   )
 }
 
-export function notifyWorktreesChanged(mainWindow: BrowserWindow, repoId: string): void {
+export function notifyWorktreesChanged(mainWindow: BrowserWindow | null, repoId: string): void {
   // Invalidate before notifying so observer list requests see the changed catalog.
   runWorktreeChangeInvalidators(repoId)
   broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', { repoId })

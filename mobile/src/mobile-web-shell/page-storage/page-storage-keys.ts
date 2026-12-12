@@ -25,6 +25,8 @@ export const TERMINAL_SHORTCUT_STORAGE_KEYS = [
 
 export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   ...TERMINAL_SHORTCUT_STORAGE_KEYS,
+  'orca:defaultSessionView',
+  'orca:newAgentSurface',
   'orca:terminalTextScale',
   'orca:terminalFontStyle',
   'orca:terminalAutocompleteEnabled',

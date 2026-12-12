@@ -199,6 +199,7 @@ function projectTab(tab: LayoutTab, scope: Scope): RuntimeMobileSessionSnapshotT
     }
     case 'conflict-review':
     case 'git-graph':
+    case 'pull-request':
     case 'check-details':
       // Virtual views have no file to read and no compatible session.tabs kind.
       return []

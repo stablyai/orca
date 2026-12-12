@@ -25,6 +25,7 @@ import {
   focusExistingMainWindow,
   safelyRevealWindow
 } from '../../window/activation/focus-existing-window'
+import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { mainProcessState as state } from '../main-process-state'
 import { appWindows, mainWindow } from '../../window/app-window-registry'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
@@ -166,7 +167,7 @@ export function quitFromUserCommand(): void {
     }
     return
   }
-  state.isQuitting = true
+  // Let before-quit mark isQuitting so prevented macOS deferred-install quits cannot latch suppression.
   app.quit()
 }
 
@@ -186,8 +187,10 @@ let stoppingAllSessionsWebContentsId: number | null = null
 export function showMessageBoxOnMainWindow(
   options: MessageBoxOptions
 ): Promise<MessageBoxReturnValue> {
-  const window = mainWindow() ?? undefined
-  return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options)
+  const window = mainWindow()
+  return isWindowShownAndVisible(window)
+    ? dialog.showMessageBox(window, options)
+    : dialog.showMessageBox(options)
 }
 
 /**

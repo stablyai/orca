@@ -1,3 +1,4 @@
+import { useRuntimeProjectViewport } from '@/hooks/ipc-events/workspace-catalog/runtime-project-viewport'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
@@ -34,8 +35,7 @@ import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 import { EMPTY_PROJECT_GROUPS, type VirtualizedWorktreeViewportProps } from './viewport-props'
 import { useWorktreeDropCommitContext } from '../drag/use-drop-commit-context'
 import { buildWorktreeVirtualRowContext } from './virtual-row-context'
-import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
-import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
+import { useRepoHeaderProjectActions } from './use-repo-header-project-actions'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
@@ -74,7 +74,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const settings = useAppStore((s) => s.settings)
   const ownershipIndex = useWindowOwnershipIndex()
-  const worktreeVisibilityDefaultsByHost = useAppStore((s) => s.worktreeVisibilityDefaultsByHost)
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const projectHeaderHostContexts = useProjectHeaderHostContexts({
     rows,
@@ -86,31 +85,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const cardStyle = useAppStore(selectDrawnWorktreeCardStyle)
   const newCardStyle = cardStyle !== 'classic'
   const newCardStyleV2 = cardStyle === 'v2'
-  // Why stable: a new object re-renders every project header's menu tree on each workspace switch.
-  const projectActions = useMemo<RepoHeaderProjectActions>(
-    () => ({
-      getWorktreeVisibilityDefaults: (repo) =>
-        getRepoOwnerWorktreeVisibilityDefaults(repo, settings, worktreeVisibilityDefaultsByHost),
-      onOpenRepoSettings: props.handleOpenRepoSettings,
-      onOpenWorktreeVisibility: props.handleOpenWorktreeVisibility,
-      onCreateGroupFromRepo: props.handleCreateGroupFromRepo,
-      onMoveProjectToGroup: props.handleMoveProjectToGroup,
-      onRemoveProjectFromGroup: props.handleRemoveProjectFromGroup,
-      onRemoveProject: props.handleRemoveProject,
-      onCreateForRepo: props.handleCreateForRepo
-    }),
-    [
-      settings,
-      worktreeVisibilityDefaultsByHost,
-      props.handleOpenRepoSettings,
-      props.handleOpenWorktreeVisibility,
-      props.handleCreateGroupFromRepo,
-      props.handleMoveProjectToGroup,
-      props.handleRemoveProjectFromGroup,
-      props.handleRemoveProject,
-      props.handleCreateForRepo
-    ]
-  )
+  const projectActions = useRepoHeaderProjectActions(props, settings)
 
   const reveal = useSidebarRevealHighlight()
   const scrollSuppression = useWorktreeSidebarScrollSuppression(scrollRef)
@@ -235,6 +210,12 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     scrollAnchorRef,
     shouldSkipScrollAnchorRestore: scrollSuppression.shouldSkipScrollAnchorRestore
   })
+
+  useRuntimeProjectViewport(
+    renderRows,
+    virtualization.virtualizer.range,
+    virtualization.activeStickyRef.current.groupIndex
+  )
 
   const { toggleGroupWithScrollAnchor, getLineageToggleHandler } = useGroupToggleWithScrollAnchor({
     scrollRef,

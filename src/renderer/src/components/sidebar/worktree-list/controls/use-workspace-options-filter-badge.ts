@@ -17,12 +17,11 @@ export function useWorkspaceOptionsFilterBadge(): {
   const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
   const canHide = canHidePoppedOut()
   const filterState = useAppStore(selectSidebarFilterState)
-  const repos = useAppStore((s) => s.repos)
-  const hasProjectSelection = !projectScoped && filterState.filterRepoIds.length > 0
+  const repos = useAppStore((s) => (!projectScoped && s.filterRepoIds.length > 0 ? s.repos : null))
   const { listedRepoIds, hiddenRepoIds } = useMemo(() => {
     const listedRepoIds: string[] = []
     const hiddenRepoIds = new Set<string>()
-    if (hasProjectSelection) {
+    if (repos) {
       for (const repo of repos) {
         if (isRepoHidden(repo)) {
           hiddenRepoIds.add(repo.id)
@@ -38,7 +37,7 @@ export function useWorkspaceOptionsFilterBadge(): {
       }
     }
     return { listedRepoIds, hiddenRepoIds }
-  }, [hasProjectSelection, repos])
+  }, [repos])
   return useMemo(() => {
     const { activeFilterCount, showClearProjectFilter } = summarizeActiveWorkspaceFilters(
       sidebarWorkspaceRowFilters(filterState, { ignoreProjectAndHost: projectScoped }),

@@ -1,11 +1,7 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../../../store/index'
-import {
-  useLiveRuntimePaneTitles,
-  useLiveTabLabel,
-  useLiveTerminalTabTitle
-} from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
+import { useTerminalPaneTitleAgents } from '../titles/use-terminal-pane-title-agents'
 import { getCachedTerminalTabForWorktree } from './tab-state/terminal-tab-lookup'
 import { useTerminalTabAgentTypes } from '../titles/use-terminal-tab-agent-types'
 import '../layout/terminal-layout-leaf-traversal'
@@ -17,8 +13,9 @@ import type { TerminalPaneTitleController } from '../titles/use-terminal-pane-ti
 
 export function useTerminalPaneTabState({
   tabId,
-  worktreeId
-}: Pick<TerminalPaneTitleController, 'tabId' | 'worktreeId'>) {
+  worktreeId,
+  paneTitles
+}: Pick<TerminalPaneTitleController, 'tabId' | 'worktreeId' | 'paneTitles'>) {
   // Bundle unified-tab reads to reduce lookups and subscriptions per mounted tab.
   const {
     unifiedTabId,
@@ -30,25 +27,29 @@ export function useTerminalPaneTabState({
       selectUnifiedTerminalTabFields(store.unifiedTabsByWorktree, worktreeId, tabId)
     )
   )
-  const unifiedTabLabel = useLiveTabLabel(unifiedTabId, baselineUnifiedTabLabel ?? '') || undefined
   const effectiveChatViewMode = isChatViewMode
   const baselineRuntimePaneTitles = useAppStore((store) => store.runtimePaneTitlesByTabId[tabId])
-  const runtimePaneTitlesByPaneId = useLiveRuntimePaneTitles(tabId, baselineRuntimePaneTitles)
   const tabAgentTypeByLeaf = useTerminalTabAgentTypes(tabId)
   const savedLayout = useAppStore((store) => store.terminalLayoutsByTabId[tabId] ?? EMPTY_LAYOUT)
   const baselineTerminalTab = useAppStore((store) =>
     getCachedTerminalTabForWorktree(store.tabsByWorktree, worktreeId, tabId)
   )
-  const liveTerminalTitle = useLiveTerminalTabTitle(
-    baselineTerminalTab ? tabId : null,
-    baselineTerminalTab?.title ?? ''
-  )
+  const { paneAgents, tabAgent, pruningTitle } = useTerminalPaneTitleAgents({
+    tabId,
+    unifiedTabId,
+    label: baselineUnifiedTabLabel,
+    terminalTitle: baselineTerminalTab?.title,
+    runtimeTitles: baselineRuntimePaneTitles,
+    hasPaneTitles: !!savedLayout.titlesByLeafId || Object.keys(paneTitles).length > 0
+  })
   const terminalTab = useMemo(
     () =>
-      baselineTerminalTab && liveTerminalTitle !== baselineTerminalTab.title
-        ? { ...baselineTerminalTab, title: liveTerminalTitle }
+      baselineTerminalTab &&
+      pruningTitle !== undefined &&
+      pruningTitle !== baselineTerminalTab.title
+        ? { ...baselineTerminalTab, title: pruningTitle }
         : baselineTerminalTab,
-    [baselineTerminalTab, liveTerminalTitle]
+    [baselineTerminalTab, pruningTitle]
   )
   const restoredLayout = useMemo(
     () => (terminalTab ? sanitizeTerminalLayoutPaneTitles(savedLayout, terminalTab) : savedLayout),
@@ -61,10 +62,10 @@ export function useTerminalPaneTabState({
   return {
     unifiedTabId,
     isChatViewMode,
-    unifiedTabLabel,
+    tabAgent,
     isTabPinned,
     effectiveChatViewMode,
-    runtimePaneTitlesByPaneId,
+    paneAgents,
     tabAgentTypeByLeaf,
     savedLayout,
     terminalTab,

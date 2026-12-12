@@ -9,7 +9,10 @@ import { invalidateAuthorizedRootsCache } from '../removal/registered-worktree-r
 import { notifyReposChanged } from '../../repos/repos-changed-notification'
 import { notifyWorktreesChanged } from '../worktree-remote'
 import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
-import { isFolderRepoGitUpgradeCandidate } from './lazy-folder-repo-git-upgrade'
+import {
+  isFolderRepoGitUpgradeCandidate,
+  isParkedOnClosedWindow
+} from './lazy-folder-repo-git-upgrade'
 import {
   createWorktreePollerWindowVisibility,
   WORKTREE_BASE_POLL_INTERVAL_MS,
@@ -24,7 +27,10 @@ const IDLE_POLL_INTERVAL_MS = WORKTREE_BASE_POLL_INTERVAL_MS * WORKTREE_BASE_BAC
 
 type UpgradeWatch = {
   store: Store
-  mainWindow: BrowserWindow
+  /** Null on a headless serve host, which has no window to notify or park on. */
+  mainWindow: BrowserWindow | null
+  /** Started by a headless serve host: a closed desktop window must not stop polling. */
+  headless: boolean
   hasCandidates: boolean
   visibility: WorktreePollerWindowVisibility
   unsubscribeVisibility: () => void
@@ -117,8 +123,8 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<Upgra
 }
 
 async function pollOnce(watch: UpgradeWatch): Promise<void> {
-  // Closed macOS windows leave the app running; keep polling while any full window stays open (F6).
-  const candidates = !hasLiveFullWindowOrFallback(watch.mainWindow)
+  // Closed macOS windows leave the app running; keep polling while headless or any full window stays open (F6).
+  const candidates = isParkedOnClosedWindow(watch)
     ? []
     : watch.store.getRepos().filter(isUpgradeCandidate)
   watch.hasCandidates = candidates.length > 0
@@ -189,11 +195,14 @@ function wakeWatch(watch: UpgradeWatch): void {
     return
   }
   watch.hasCandidates = true
-  if (!watch.timer) {
+  if (watch.timer) {
+    clearTimeout(watch.timer)
+    watch.timer = null
+  } else if (!(watch.headless && watch.parkedWhileHidden)) {
+    // Only resume a missing timer when headless mode takes over a watch parked on a hidden window.
     return
   }
-  clearTimeout(watch.timer)
-  watch.timer = null
+  watch.parkedWhileHidden = false
   scheduleTick(watch)
 }
 
@@ -202,7 +211,8 @@ async function runTick(watch: UpgradeWatch): Promise<void> {
   if (watch.disposed) {
     return
   }
-  if (!watch.visibility.isWindowVisible()) {
+  // A headless host keeps polling: its window may close while hidden, and nothing would wake it.
+  if (!watch.headless && !watch.visibility.isWindowVisible()) {
     watch.parkedWhileHidden = true
     return
   }
@@ -219,21 +229,25 @@ async function runTick(watch: UpgradeWatch): Promise<void> {
 /** Poll one .git stat per local folder project, park when hidden, and replace window ownership on reattachment. */
 export function startFolderRepoGitUpgradeWatch(
   store: Store,
-  mainWindow: BrowserWindow,
-  options: { pollIntervalMs?: number; idlePollIntervalMs?: number } = {}
+  mainWindow: BrowserWindow | null,
+  options: { pollIntervalMs?: number; idlePollIntervalMs?: number; headless?: boolean } = {}
 ): void {
-  if (!hasLiveFullWindowOrFallback(mainWindow)) {
+  if (mainWindow !== null && !hasLiveFullWindowOrFallback(mainWindow)) {
     return
   }
+  const headless = mainWindow === null || options.headless === true
   if (activeWatch) {
     activeWatch.store = store
-    activeWatch.mainWindow = mainWindow
+    activeWatch.headless ||= headless
+    // A headless start must not drop the window a desktop activation attached.
+    activeWatch.mainWindow = mainWindow ?? activeWatch.mainWindow
     wakeWatch(activeWatch)
     return
   }
   const watch: UpgradeWatch = {
     store,
     mainWindow,
+    headless,
     // Avoid store reads on attach; the first tick resolves the appropriate cadence.
     hasCandidates: true,
     visibility: createWorktreePollerWindowVisibility(() => watch.mainWindow),

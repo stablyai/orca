@@ -1,22 +1,19 @@
 // One background update as a fold row says it: who sent it and its first line ("Quill: Copy pass
 // done"). Read from the row alone, so a fold row never mounts its members to word them.
-import type { Translate } from '@/i18n/use-translate'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { agentMessagePrimarySender } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
-import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
-import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
-import { isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
-import {
-  BOT_REQUEST_CARD_COPY,
-  sentRequestHeading
-} from '../../../../../../shared/bots/bot-request-card-view'
+import type { CopyTranslate as Translate } from '../../../i18n/english-translate'
+import type { NativeChatMessage } from '../../native-chat-types'
+import { agentMessagePrimarySender } from '../../../agent-session/view/messages/agent-message-presentation'
+import { agentMessageTranscriptText } from '../../../agent-session/view/messages/agent-message-display-text'
+import { agentMessagePreviewLine } from '../../../agent-session/view/messages/agent-message-preview-line'
+import { isBotItemMailSource } from '../../../bots/bot-item-owner'
+import { BOT_REQUEST_CARD_COPY, sentRequestHeading } from '../../../bots/bot-request-card-view'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf,
   type NativeChatBotCardKind
-} from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
-import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+} from '../../bot-cards/native-chat-bot-card-kind'
+import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
+import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
 
 export type NativeChatBotUpdateMark =
   | 'agent'

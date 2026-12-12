@@ -1985,6 +1985,13 @@
       "keywordEndOfFile": "Dateiende",
       "62aa3336d9": "Abschließenden Zeilenumbruch einfügen"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim-Modus",
+      "title": "Tastenbelegung im Editor",
+      "description": "Vim-Navigation und -Befehle in bearbeitbaren Dateien und Diffs verwenden.",
+      "default": "Standard"
+    },
     "editorEndOfLine": {
       "title": "Zeilenende",
       "description": "Zeilenende für neue Dateien und Dateien ohne Zeilenumbrüche. „Automatisch“ folgt dem System, auf dem der Arbeitsbereich der Datei läuft: LF für Linux, macOS und WSL, CRLF für Windows. Dateien mit Zeilenumbrüchen behalten ihr bisheriges Zeilenende.",

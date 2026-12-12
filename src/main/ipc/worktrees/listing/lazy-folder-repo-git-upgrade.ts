@@ -17,7 +17,8 @@ const IDLE_BACKSTOP_MS = 30_000
 
 let loadedModule: typeof FolderRepoGitUpgradeModule | null = null
 let pendingLoad: Promise<typeof FolderRepoGitUpgradeModule> | null = null
-let activeContext: { store: Store; mainWindow: BrowserWindow } | null = null
+let activeContext: { store: Store; mainWindow: BrowserWindow | null; headless: boolean } | null =
+  null
 let probeTimer: ReturnType<typeof setTimeout> | null = null
 
 // Local stat cannot observe SSH roots; WSL UNC roots follow their existing runtime watch policy.
@@ -46,12 +47,26 @@ function scheduleProbe(delayMs: number): void {
   probeTimer.unref?.()
 }
 
+/** A closed window parks the desktop watch unless another full window is live (F6); a headless host drops it and keeps going. */
+export function isParkedOnClosedWindow(context: {
+  mainWindow: BrowserWindow | null
+  headless: boolean
+}): boolean {
+  if (context.headless) {
+    if (context.mainWindow?.isDestroyed()) {
+      context.mainWindow = null
+    }
+    return false
+  }
+  return !hasLiveFullWindowOrFallback(context.mainWindow)
+}
+
 function probeForCandidates(): void {
   clearProbeTimer()
   if (loadedModule || pendingLoad || !activeContext) {
     return
   }
-  if (!hasLiveFullWindowOrFallback(activeContext.mainWindow)) {
+  if (isParkedOnClosedWindow(activeContext)) {
     return
   }
   if (!activeContext.store.getRepos().some(isFolderRepoGitUpgradeCandidate)) {
@@ -63,27 +78,42 @@ function probeForCandidates(): void {
     .then((mod) => {
       loadedModule = mod
       pendingLoad = null
-      if (!activeContext || !hasLiveFullWindowOrFallback(activeContext.mainWindow)) {
+      if (!activeContext || isParkedOnClosedWindow(activeContext)) {
         return
       }
-      mod.startFolderRepoGitUpgradeWatch(activeContext.store, activeContext.mainWindow)
+      mod.startFolderRepoGitUpgradeWatch(activeContext.store, activeContext.mainWindow, {
+        headless: activeContext.headless
+      })
     })
     .catch((error) => {
       pendingLoad = null
       console.warn('[folder-repo-git-upgrade] failed to load watch:', error)
-      if (activeContext && hasLiveFullWindowOrFallback(activeContext.mainWindow)) {
+      if (activeContext && !isParkedOnClosedWindow(activeContext)) {
         scheduleProbe(IDLE_BACKSTOP_MS)
       }
     })
 }
 
-export function startLazyFolderRepoGitUpgradeWatch(store: Store, mainWindow: BrowserWindow): void {
-  if (!hasLiveFullWindowOrFallback(mainWindow)) {
+/** `mainWindow` is null on a headless serve host: the watch still upgrades and notifies paired clients. */
+export function startLazyFolderRepoGitUpgradeWatch(
+  store: Store,
+  mainWindow: BrowserWindow | null
+): void {
+  if (mainWindow !== null && !hasLiveFullWindowOrFallback(mainWindow)) {
     return
   }
-  activeContext = { store, mainWindow }
+  activeContext = {
+    store,
+    // A window that closed before this start would make the watch refuse it; keep only a live one.
+    mainWindow:
+      mainWindow ??
+      (activeContext?.mainWindow?.isDestroyed() ? null : (activeContext?.mainWindow ?? null)),
+    headless: mainWindow === null || activeContext?.headless === true
+  }
   if (loadedModule) {
-    loadedModule.startFolderRepoGitUpgradeWatch(store, mainWindow)
+    loadedModule.startFolderRepoGitUpgradeWatch(store, activeContext.mainWindow, {
+      headless: activeContext.headless
+    })
     return
   }
   setFolderRepoGitUpgradeWakeListener(() => {

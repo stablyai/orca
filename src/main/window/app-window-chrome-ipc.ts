@@ -2,6 +2,7 @@ import { ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'elect
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
+import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
 
 let installed = false
 let openSettingsHandler: (() => void) | null = null
@@ -42,12 +43,16 @@ export function ensureAppWindowChromeIpcInstalled(): void {
   }
   installed = true
 
-  ipcMain.on('ui:sync-window-chrome', (event, zoomFactor: number) => {
-    const entry = fullSenderWindow(event)
-    if (entry) {
-      syncWindowChrome(entry.window, zoomFactor)
+  ipcMain.on(
+    'ui:sync-window-chrome',
+    (event, zoomFactor: number, colors?: TitleBarOverlayColors) => {
+      const entry = fullSenderWindow(event)
+      if (entry) {
+        const validColors = colors && typeof colors === 'object' ? colors : undefined
+        syncWindowChrome(entry.window, zoomFactor, validColors)
+      }
     }
-  })
+  )
 
   ipcMain.on('window:minimize', (event) => {
     fullSenderWindow(event)?.window.minimize()

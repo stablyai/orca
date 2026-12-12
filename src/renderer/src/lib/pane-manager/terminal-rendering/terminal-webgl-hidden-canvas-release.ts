@@ -4,6 +4,7 @@ export const HIDDEN_WEBGL_CANVAS_RELEASE_DELAY_MS = 30_000
 export const CHAT_COVER_WEBGL_CANVAS_RELEASE_DELAY_MS = 5_000
 
 type CanvasRelease = {
+  terminalKey?: object
   view: Window & typeof globalThis
   resize: ResizeObserver
   mutation: MutationObserver
@@ -153,6 +154,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     }
   }
   const release: CanvasRelease = {
+    terminalKey,
     view,
     resize: new view.ResizeObserver((entries) => {
       const entry = entries.at(-1)
@@ -227,6 +229,9 @@ export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void
   }
   release.resize.disconnect()
   release.mutation.disconnect()
+  if (release.terminalKey && canvasByTerminal.get(release.terminalKey) === canvas) {
+    canvasByTerminal.delete(release.terminalKey)
+  }
   releasesByCanvas.delete(canvas)
 }
 

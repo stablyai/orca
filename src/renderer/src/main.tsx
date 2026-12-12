@@ -1,7 +1,7 @@
 // Install the import-free hook before react-dom reads it during evaluation; the observer below wraps a per-commit property and can load later.
 import './diagnostics/react-commits/react-devtools-commit-hook-shim'
 import './diagnostics/react-commits/react-commit-cascade-observer'
-import './assets/main.css'
+import './assets/renderer.css'
 
 import { StrictMode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -98,9 +98,9 @@ recordRendererCrashBreadcrumb('renderer_bootstrap_rendered')
 
 // Defer pane-webgl-renderer and the 243KB WebGL addon until after first render; keeps pane-manager off boot’s import graph (matches web/main.tsx).
 const primeWebgl = (): void => {
-  void import('./lib/pane-manager/terminal-rendering/pane-webgl-renderer')
-    .then(() => import('./lib/pane-manager/terminal-rendering/terminal-webgl-addon-loader'))
-    .then(({ primeTerminalWebglAddon }) => primeTerminalWebglAddon())
+  void import('./lib/pane-manager/terminal-rendering/pane-webgl-renderer').then(
+    ({ primeTerminalWebglAddon }) => primeTerminalWebglAddon()
+  )
 }
 if (isBotWindow()) {
   // Bot windows open straight to Home Chat; warm the lazy chat chunk in parallel with IPC hydration before WebGL.
