@@ -5,15 +5,9 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { StatsCollector } from '../../stats/collector'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerGitHubPRRefreshHandlers } from './github-pr-refresh-handlers'
 import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
 import { registerLazyGitHubSecondaryHandlers } from './lazy-github-secondary-handlers'
-
-const GITHUB_PR_REFRESH_CHANNELS = [
-  'gh:prForBranch',
-  'gh:refreshPRNow',
-  'gh:enqueuePRRefresh',
-  'gh:reportVisiblePRRefreshCandidates'
-] as const
 
 const GITHUB_WORK_ITEM_CHANNELS = [
   'gh:issue',
@@ -50,11 +44,7 @@ export function registerGitHubHandlers(
   runtime: Pick<OrcaRuntimeService, 'notifyPullRequestChangedForRemoteClients'>
 ): void {
   setGitHubWorkItemMutationPort(broadcastGitHubWorkItemMutation)
-  clearChannels(GITHUB_PR_REFRESH_CHANNELS)
-  registerLazyIpcHandleGroup(GITHUB_PR_REFRESH_CHANNELS, async (ipc) => {
-    const { registerGitHubPRRefreshHandlers } = await import('./github-pr-refresh-handlers')
-    registerGitHubPRRefreshHandlers(store, stats, runtime, ipc, electronPRRefreshRenderer)
-  })
+  registerGitHubPRRefreshHandlers(store, stats, runtime, ipcMain, electronPRRefreshRenderer)
 
   clearChannels(GITHUB_WORK_ITEM_CHANNELS)
   registerLazyIpcHandleGroup(GITHUB_WORK_ITEM_CHANNELS, async (ipc) => {
