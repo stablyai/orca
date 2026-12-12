@@ -14,6 +14,8 @@ export type MobileNewTabAgentOption = {
   cliOnly?: boolean
   /** Whether a tap asks for a chat; absent leaves it to the host. */
   nativeChatDefault?: boolean
+  /** CLI was picked, so the terminal opens as one even where this device shows chats. */
+  terminalView?: boolean
 }
 
 export function orderMobileNewTabAgents(

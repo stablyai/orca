@@ -1,7 +1,6 @@
 import { useRef } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { FileText, Globe, SquareTerminal, UserRound } from 'lucide-react-native'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
   ActionSheetContent,
   type ActionSheetAction
@@ -48,7 +47,7 @@ type Props = {
   browserProfileLabel: string | null
   canCreateMarkdownNote: boolean
   onClose: () => void
-  onCreateAgent: (agent: TuiAgent, nativeChatDefault: boolean | undefined) => void
+  onCreateAgent: (option: MobileNewTabAgentOption) => void
   /** Desktop's Windows shell entries the host would start, its default first; empty keeps one Terminal row. */
   terminalShells: readonly BuiltInWindowsTerminalShell[]
   onCreateTerminal: (shell?: BuiltInWindowsTerminalShell) => void
@@ -189,9 +188,7 @@ export function MobileNewTabSheet({
                 {...(surfaceChoice?.selected === 'chat' && option.cliOnly
                   ? { value: t('session.sheets.cliOnly', 'CLI only') }
                   : {})}
-                onPress={() =>
-                  closeAndRun(() => onCreateAgent(option.agent, option.nativeChatDefault))
-                }
+                onPress={() => closeAndRun(() => onCreateAgent(option))}
               />
             ))
           : null}
