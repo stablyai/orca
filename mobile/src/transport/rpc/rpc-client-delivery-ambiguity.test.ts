@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { connect } from './direct-rpc-connect'
 import { isRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
+import { createStableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
+import { FakeSession } from '../connection/mobile-endpoint-supervisor-test-fakes'
 
 vi.mock(
   '../encryption/direct-e2ee-framing-policy',
@@ -291,6 +293,8 @@ describe('mobile rpc-client socket recovery', () => {
 
   it('delivers a late reply on the original socket after a stalled dial and network change', async () => {
     const client = connect('ws://100.64.0.2:6768', 'token', 'server-key')
+    const logical = createStableLogicalRpcClient(new FakeSession('connected'), 'lan')
+    const migration = expect(logical.migrateTo(client, 'tailscale')).resolves.toBeUndefined()
     const socket = mockSockets[0]!
     await vi.advanceTimersByTimeAsync(40_000)
     socket.open()
@@ -298,7 +302,8 @@ describe('mobile rpc-client socket recovery', () => {
     socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
     socket.receive('encrypted:{"type":"e2ee_authenticated"}')
 
-    const pending = client.sendRequest('status.get')
+    await migration
+    const pending = logical.sendRequest('status.get')
     await vi.advanceTimersByTimeAsync(0)
     const request = socket.sent.map(readRequest).find((frame) => frame?.method === 'status.get')
     expect(request).toBeDefined()
@@ -308,7 +313,7 @@ describe('mobile rpc-client socket recovery', () => {
     await expect(pending).resolves.toMatchObject({ ok: true })
     expect(client.getState()).toBe('connected')
     expect(mockSockets).toHaveLength(1)
-    client.close()
+    logical.close()
   })
 
   it('gives connected Tailscale sockets two network-change probes while keeping LAN at one', async () => {
