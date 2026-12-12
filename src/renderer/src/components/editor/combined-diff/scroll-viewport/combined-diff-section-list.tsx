@@ -1,6 +1,6 @@
 import { combinedDiffViewportAttributes, combinedDiffRowAttributes } from './combined-diff-viewport'
 import type React from 'react'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -11,7 +11,6 @@ import type { DiffSectionItemProps } from '../../diff/sections/diff-section-item
 import { DiffNotesSendMenu } from '../../diff/review/DiffNotesSendMenu'
 import { diffSectionPreviewTarget } from '../../diff/sections/diff-section-preview'
 import { isEditableDiffSection, type DiffSection } from '../../diff/sections/diff-section-types'
-import type { CombinedDiffScrollThumb } from './use-combined-diff-scrollbar'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 
@@ -34,7 +33,8 @@ export function CombinedDiffSectionList({
   openSection,
   openSectionPreview,
   retrySection,
-  scrollThumb,
+  scrollbarTrackRef,
+  scrollbarThumbRef,
   sectionHeights,
   sections,
   setScrollContainerRef,
@@ -63,7 +63,8 @@ export function CombinedDiffSectionList({
   openSection: (index: number) => void
   openSectionPreview: (section: DiffSection) => void
   retrySection: (index: number) => void
-  scrollThumb: CombinedDiffScrollThumb
+  scrollbarTrackRef: React.RefObject<HTMLDivElement | null>
+  scrollbarThumbRef: React.RefObject<HTMLDivElement | null>
   sectionHeights: Record<number, number>
   sections: DiffSection[]
   setScrollContainerRef: (node: HTMLDivElement | null) => void
@@ -85,6 +86,36 @@ export function CombinedDiffSectionList({
     }
     return counts
   }, [diffCommentsForWorktree])
+  const previewTarget = useCallback(
+    (section: DiffSection) =>
+      diffSectionPreviewTarget({
+        path: section.path,
+        status: section.status,
+        isCommitSurface: isCommitMode,
+        canOpenWorkspaceFileBrowser: canOpenWorkspaceFileBrowserForPath(
+          joinGitFilePath(file.filePath, section.path)
+        )
+      }),
+    [canOpenWorkspaceFileBrowserForPath, file.filePath, isCommitMode]
+  )
+  const renderHeaderTrailingContent = useCallback(
+    (section: DiffSection) => {
+      const fileNoteCount = commentCountByFilePath.get(section.path) ?? 0
+      return fileNoteCount > 0 ? (
+        <DiffNotesSendMenu
+          owner={commentOwner}
+          worktreeId={file.worktreeId}
+          groupId={activeGroupId ?? file.worktreeId}
+          comments={diffCommentsForWorktree}
+          filePath={section.path}
+          showFileScope
+          triggerClassName="p-0.5 can-hover:opacity-0 group-hover:opacity-100"
+        />
+      ) : null
+    },
+    [activeGroupId, commentCountByFilePath, commentOwner, diffCommentsForWorktree, file.worktreeId]
+  )
+
   return (
     <div className="relative min-w-0 flex-1">
       <div
@@ -137,53 +168,31 @@ export function CombinedDiffSectionList({
                         )
                   }
                   onOpenPreview={openSectionPreview}
-                  previewTarget={(section) =>
-                    diffSectionPreviewTarget({
-                      path: section.path,
-                      status: section.status,
-                      isCommitSurface: isCommitMode,
-                      canOpenWorkspaceFileBrowser: canOpenWorkspaceFileBrowserForPath(
-                        joinGitFilePath(file.filePath, section.path)
-                      )
-                    })
-                  }
+                  previewTarget={previewTarget}
                   setSectionHeights={setSectionHeights}
                   setSections={setSections}
                   modifiedEditorsRef={modifiedEditorsRef}
                   handleSectionSaveRef={handleSectionSaveRef}
-                  renderHeaderTrailingContent={(section) => {
-                    const fileNoteCount = commentCountByFilePath.get(section.path) ?? 0
-                    return fileNoteCount > 0 ? (
-                      <DiffNotesSendMenu
-                        owner={commentOwner}
-                        worktreeId={file.worktreeId}
-                        groupId={activeGroupId ?? file.worktreeId}
-                        comments={diffCommentsForWorktree}
-                        filePath={section.path}
-                        showFileScope
-                        triggerClassName="p-0.5 can-hover:opacity-0 group-hover:opacity-100"
-                      />
-                    ) : null
-                  }}
+                  renderHeaderTrailingContent={renderHeaderTrailingContent}
                 />
               </div>
             )
           })}
         </div>
       </div>
-      {scrollThumb.visible && (
+      <div
+        ref={scrollbarTrackRef}
+        aria-hidden="true"
+        className="absolute inset-y-1 right-1 z-20 w-4 cursor-default rounded bg-muted/15 pl-1"
+        style={{ display: 'none' }}
+        onPointerDown={onScrollbarPointerDown}
+      >
         <div
-          aria-hidden="true"
-          className="absolute inset-y-1 right-1 z-20 w-4 cursor-default rounded bg-muted/15 pl-1"
-          onPointerDown={onScrollbarPointerDown}
-        >
-          <div
-            data-combined-diff-scrollbar-thumb
-            className="absolute left-1 right-0 rounded bg-muted-foreground/30"
-            style={{ top: scrollThumb.top, height: scrollThumb.height }}
-          />
-        </div>
-      )}
+          ref={scrollbarThumbRef}
+          data-combined-diff-scrollbar-thumb
+          className="absolute left-1 right-0 rounded bg-muted-foreground/30"
+        />
+      </div>
     </div>
   )
 }

@@ -6,6 +6,7 @@
 // A server is known by its host key's fingerprint, which outlives a re-pair and no other server can
 // claim; `environment_id` is only the pairing to reach it by, rewritten when it answers under another.
 import type { OrchestrationDb } from '../orchestration-db'
+import { PAIRED_SERVER_ASK_COLUMNS } from '../remote-row-column-lists'
 
 export const PAIRED_SERVER_ASKS_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS paired_server_introductions (
@@ -32,7 +33,7 @@ CREATE INDEX IF NOT EXISTS idx_paired_server_allowances_environment
 CREATE TABLE IF NOT EXISTS paired_server_access (
   server_key             TEXT PRIMARY KEY,
   environment_id         TEXT NOT NULL,
-  -- 'dismissed': a person chose Not now or turned it off; no row: the first ask asks once.
+  -- 'dismissed': switch turned off (ask each time); no row also asks each time.
   state                  TEXT NOT NULL CHECK(state IN ('allowed', 'dismissed')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -81,7 +82,7 @@ export type PairedServerAccessState = 'allowed' | 'dismissed'
 
 export type PairedServerAccess = { state: PairedServerAccessState; environmentId: string }
 
-/** A person's choice about one server: allowed, dismissed, or none yet (a first ask asks once). */
+/** A person's choice about one server: allowed (always allow), or dismissed/null (ask each time). */
 export function getPairedServerAccess(
   db: OrchestrationDb,
   serverKey: string
@@ -153,20 +154,20 @@ export function getPairedServerAsk(
   db: OrchestrationDb,
   messageId: string
 ): PairedServerAskRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db.prepare('SELECT * FROM paired_server_asks WHERE message_id = ?').get(messageId) as
-    | PairedServerAskRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches PairedServerAskRow.
+  return db.db
+    .prepare(`SELECT ${PAIRED_SERVER_ASK_COLUMNS} FROM paired_server_asks WHERE message_id = ?`)
+    .get(messageId) as PairedServerAskRow | undefined
 }
 
 export function listPairedServerAsks(
   db: OrchestrationDb,
   filter: { state: 'card' | 'admit'; environmentId?: string; serverKey?: string }
 ): PairedServerAskRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches PairedServerAskRow.
   return db.db
     .prepare(
-      `SELECT * FROM paired_server_asks WHERE state = ?1 AND (?2 IS NULL OR environment_id = ?2)
+      `SELECT ${PAIRED_SERVER_ASK_COLUMNS} FROM paired_server_asks WHERE state = ?1 AND (?2 IS NULL OR environment_id = ?2)
          AND (?3 IS NULL OR server_key = ?3)
        ORDER BY created_at, rowid`
     )
@@ -197,10 +198,21 @@ export function admitPairedServerCard(db: OrchestrationDb, messageId: string): b
   )
 }
 
+/** Switch turned off: an undelivered auto-admitted ask returns to waiting behind a prompt. */
+export function reholdPairedServerAsk(db: OrchestrationDb, messageId: string): boolean {
+  return (
+    db.db
+      .prepare(
+        `UPDATE paired_server_asks SET state = 'card' WHERE message_id = ? AND state = 'admit'`
+      )
+      .run(messageId).changes > 0
+  )
+}
+
 export function dropPairedServerAsk(
   db: OrchestrationDb,
   messageId: string,
-  onlyState?: 'card'
+  onlyState?: 'card' | 'admit'
 ): boolean {
   return (
     db.db
@@ -240,9 +252,9 @@ export function getAnnouncedPairing(
   db: OrchestrationDb,
   serverKey: string
 ): AnnouncedPairing | undefined {
-  const row = db.db
-    .prepare('SELECT * FROM paired_server_announced WHERE server_key = ?')
-    .get(serverKey)
+  const sql =
+    'SELECT environment_id, pairing_fingerprint, server_seen_fingerprint FROM paired_server_announced WHERE server_key = ?'
+  const row = db.db.prepare(sql).get(serverKey)
   return row
     ? {
         environmentId: String(row.environment_id),
@@ -315,10 +327,10 @@ WHERE a.state = 'card' AND a.rowid = (
 
 /** Each server's prompt: its oldest waiting ask, which names the agent that shows it. */
 export function listPairedServerPrompts(db: OrchestrationDb): PairedServerAskRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches PairedServerAskRow.
   return db.db
     .prepare(
-      `SELECT * FROM paired_server_asks WHERE message_id IN (SELECT message_id FROM (${PROMPT_ANCHORS_SQL}))
+      `SELECT ${PAIRED_SERVER_ASK_COLUMNS} FROM paired_server_asks WHERE message_id IN (SELECT message_id FROM (${PROMPT_ANCHORS_SQL}))
        ORDER BY created_at, rowid`
     )
     .all() as PairedServerAskRow[]

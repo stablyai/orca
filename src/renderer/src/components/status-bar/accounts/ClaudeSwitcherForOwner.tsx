@@ -298,7 +298,8 @@ export function ClaudeSwitcherForOwner({
         claudeInactiveUsageId(target) &&
         !hasActiveRuntimeEnvironment &&
         !inactiveUsage?.isFetching &&
-        isClaudeAccountNotChecked(inactiveUsage?.rateLimits)
+        inactiveUsage?.rateLimits &&
+        isClaudeAccountNotChecked(inactiveUsage.rateLimits)
           ? notCheckedDescription
           : undefined
       }

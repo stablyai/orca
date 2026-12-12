@@ -277,7 +277,7 @@ describe('BOT_LARK_METHODS', () => {
     expect(await store.listApps()).toEqual([])
   })
 
-  it('connects manually with owner/org names, retries failed WS connect, protects auth_error approval, and scopes disconnect', async () => {
+  it('connects manually without extra tenant/contact scopes, retries failed WS connect, protects auth_error approval, and scopes disconnect', async () => {
     process.env.ORCA_TEST_LARK_CONNECTOR = '1'
     await host.start()
 
@@ -290,15 +290,7 @@ describe('BOT_LARK_METHODS', () => {
     vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue({
       creatorId: 'ou_owner_maya'
     })
-    vi.spyOn(LarkRestClient.prototype, 'authedGet').mockImplementation(async (path) => {
-      if (path.includes('/tenant/v2/tenant/query')) {
-        return { data: { tenant: { name: 'Northstar Labs' } } }
-      }
-      if (path.includes('/contact/v3/users/ou_owner_maya')) {
-        return { data: { user: { name: 'Maya Lin' } } }
-      }
-      return {}
-    })
+    const authedGetSpy = vi.spyOn(LarkRestClient.prototype, 'authedGet')
 
     // A3: initial WS connect error does not abort setup and retries with backoff.
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -317,12 +309,11 @@ describe('BOT_LARK_METHODS', () => {
         app: {
           appId: APP_ID,
           region: 'feishu',
-          ownerOpenId: 'ou_owner_maya',
-          ownerName: 'Maya Lin',
-          tenantName: 'Northstar Labs'
+          ownerOpenId: 'ou_owner_maya'
         }
       }
     })
+    expect(authedGetSpy).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(wsSpy).toHaveBeenCalledTimes(2))
 
     stateStore.recordSeenPerson(APP_ID, 'ou_daniel', 'Daniel Cho', 1_700_000_000_000)

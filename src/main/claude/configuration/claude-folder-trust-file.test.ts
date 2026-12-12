@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  claudeGlobalConfigCandidates,
   grantClaudeFolderTrust,
   grantClaudeWorkspaceTrust,
   resolveClaudeGlobalConfigFile,
@@ -210,5 +211,30 @@ describe('resolveClaudeGlobalConfigFile', () => {
     writeConfig(primary, { theme: 'primary' })
     writeConfig(join(profile, '.CONFIG.JSON'), { theme: 'wrong-case' })
     expect(await resolveAsync({ CLAUDE_CONFIG_DIR: profile })).toBe(primary)
+  })
+
+  it('resolves a relative CLAUDE_CONFIG_DIR from cwd rather than process.cwd()', () => {
+    expect(
+      claudeGlobalConfigCandidates({
+        env: { CLAUDE_CONFIG_DIR: '../profile' },
+        homeDir: '/home/dev',
+        style: 'posix',
+        cwd: '/work/repos/app'
+      })
+    ).toEqual({
+      legacyFile: '/work/repos/profile/.config.json',
+      primaryFile: '/work/repos/profile/.claude.json'
+    })
+    expect(
+      claudeGlobalConfigCandidates({
+        env: { CLAUDE_CONFIG_DIR: '..\\profile' },
+        homeDir: 'C:\\Users\\dev',
+        style: 'win32',
+        cwd: 'C:\\work\\repos\\app'
+      })
+    ).toEqual({
+      legacyFile: 'C:\\work\\repos\\profile\\.config.json',
+      primaryFile: 'C:\\work\\repos\\profile\\.claude.json'
+    })
   })
 })

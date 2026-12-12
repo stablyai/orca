@@ -10,7 +10,7 @@ import {
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
-  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -208,7 +208,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'bot tools add': async ({ flags, client, json }) => {
-    const name = getOptionalStringFlag(flags, 'name')
+    const name = getPresentNonBlankStringFlag(flags, 'name')
     const result = await callBots<{ tool: BotOwnTool }>(client, 'bots.tools.add', {
       ...(await target({ flags, client })),
       source: getRequiredStringFlag(flags, 'source'),
@@ -230,7 +230,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
   'bot tools connect': async (ctx) => {
     const { flags, client, json } = ctx
     const name = getRequiredStringFlag(flags, 'name')
-    const finish = getOptionalStringFlag(flags, 'finish')
+    const finish = getPresentNonBlankStringFlag(flags, 'finish')
     // A paired server signs in for this device; its page's address is pasted back while this waits.
     if (client.isRemote) {
       const bot = await target({ flags, client })
