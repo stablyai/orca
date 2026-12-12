@@ -228,27 +228,41 @@ export function withStatusTransaction(
           transaction.hostStatuses = outerHostStatuses
         }
         agentDraft.commit()
-        // If a getter invoked during projection publication re-entered the store, reconcile derived pairings against the latest state before root write.
-        const postCommitBase = get()
-        if (postCommitBase !== committedBase) {
+        // If a getter invoked during projection publication re-entered the store, reconcile pairings and agent projection against the latest state before root write.
+        let postCommitBase = get()
+        for (
+          let reconcile = 0;
+          postCommitBase !== committedBase && reconcile < MAX_STAGING_RETRIES;
+          reconcile += 1
+        ) {
+          committedBase = postCommitBase
           if (replaceNext !== null) {
             const reconcilePatch = clonePatch(null)
-            stagePairedDeviceIds(
-              postCommitBase,
-              createDraftOverlay(replaceNext, reconcilePatch),
-              undefined
-            )
+            const reconcileView = createDraftOverlay(replaceNext, reconcilePatch)
+            stagePairedDeviceIds(postCommitBase, reconcileView, undefined)
+            const reconciledAgent = agentStatuses.stage(postCommitBase, reconcileView)
+            reconciledAgent.commit()
+            agentDraft = {
+              statuses: reconciledAgent.statuses,
+              projectionChanged: agentDraft.projectionChanged || reconciledAgent.projectionChanged,
+              commit: reconciledAgent.commit
+            }
             if (hasChangedEntry(replaceNext, reconcilePatch)) {
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging reconciled pairings onto replaceNext yields a complete AppState.
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging reconciled fields onto replaceNext yields a complete AppState.
               replaceNext = { ...replaceNext, ...reconcilePatch } as AppState
             }
           } else if (mergePatch !== null) {
-            stagePairedDeviceIds(
-              postCommitBase,
-              createDraftOverlay(postCommitBase, mergePatch),
-              undefined
-            )
+            const reconcileView = createDraftOverlay(postCommitBase, mergePatch)
+            stagePairedDeviceIds(postCommitBase, reconcileView, undefined)
+            const reconciledAgent = agentStatuses.stage(postCommitBase, reconcileView)
+            reconciledAgent.commit()
+            agentDraft = {
+              statuses: reconciledAgent.statuses,
+              projectionChanged: agentDraft.projectionChanged || reconciledAgent.projectionChanged,
+              commit: reconciledAgent.commit
+            }
           }
+          postCommitBase = get()
         }
         const commitRootWrite = (): void => {
           if (replaceNext !== null) {

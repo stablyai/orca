@@ -378,6 +378,65 @@ describe('createChunkedStore invariants', () => {
     })
     expect(useAppStore.getState().agentStatusByPaneKey.sessionRevision).toBe(revBeforeStale + 1)
 
+    // Re-entrant layout switch inside a getter during projection publication reconciles tab-bar agent projection
+    useAppStore.setState((s) => ({
+      terminalLayoutsByTabId: {
+        ...s.terminalLayoutsByTabId,
+        'tab-reconcile': {
+          root: {
+            type: 'split',
+            direction: 'vertical',
+            ratio: 0.5,
+            first: { type: 'leaf', leafId: 'leaf-a' },
+            second: { type: 'leaf', leafId: 'leaf-b' }
+          },
+          activeLeafId: 'leaf-a',
+          expandedLeafId: null
+        }
+      }
+    }))
+    useAppStore.getState().setAgentStatus('tab-reconcile:leaf-b', {
+      state: 'working',
+      prompt: 'b',
+      agentType: 'codex'
+    })
+    let agentTypeReads = 0
+    let getterReentered = false
+    const entryWithReentrantGetter = {
+      ...entry,
+      paneKey: 'tab-reconcile:leaf-a',
+      get agentType(): 'claude' {
+        agentTypeReads += 1
+        // Trigger during publishProjectionArrangement inside agentDraft.commit() (after staging read).
+        if (!getterReentered && agentTypeReads >= 2) {
+          getterReentered = true
+          useAppStore.setState((s) => ({
+            terminalLayoutsByTabId: {
+              ...s.terminalLayoutsByTabId,
+              'tab-reconcile': {
+                ...s.terminalLayoutsByTabId['tab-reconcile'],
+                activeLeafId: 'leaf-b'
+              }
+            }
+          }))
+        }
+        return 'claude'
+      }
+    }
+    const reconcileDraft = useAppStore
+      .getState()
+      .agentStatusByPaneKey.replace([['tab-reconcile:leaf-a', entryWithReentrantGetter]])
+    useAppStore.setState({ agentStatusByPaneKey: reconcileDraft })
+    expect(getterReentered).toBe(true)
+    expect(useAppStore.getState().terminalLayoutsByTabId['tab-reconcile']?.activeLeafId).toBe(
+      'leaf-b'
+    )
+    expect(
+      useAppStore.getState().agentStatusByPaneKey.projection.tabBar().tabAgentTypesByTabId[
+        'tab-reconcile'
+      ]
+    ).toBe('codex')
+
     // Throwing subscribeKeys observer must be isolated so later keyed observers still run
     let secondKeyedCalls = 0
     const unsubThrow = useAppStore.subscribeKeys(['sortEpoch'], () => {
