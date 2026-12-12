@@ -13,12 +13,7 @@ import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import { type ClosedEditorTabSnapshot, MAX_RECENT_CLOSED_EDITOR_TABS } from '../types/open-file'
 import { removeMarkdownVisibilityKeys } from '../tabs/workspace-editor-item'
-import {
-  deleteUntouchedUntitledFile,
-  shouldDeleteUntouchedUntitledFile
-} from '../tabs/untitled-file-cleanup'
 import { unifiedTabsKeepWorktreeSelected } from '../tabs/unified-tabs-keep-worktree-selected'
-import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
 import { isSameOwnedDocument } from '../file-ids/same-owned-editor-document'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { closeFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
@@ -30,7 +25,6 @@ export function createCloseFileAction(
 ): Pick<EditorSlice, 'closeFile'> {
   return {
     closeFile: (fileId, opts) => {
-      // Why: capture untitled+dirty state before set() mutates the store, so cleanup of throwaway untitled files can decide after removal.
       const preClose = get().openFiles.find((f) => f.id === fileId)
       const state = get()
       const owners = editorPlacementIndex(state.unifiedTabsByWorktree).workspacesByEntityId.get(
@@ -89,15 +83,6 @@ export function createCloseFileAction(
       ])
       const closedTabOrderIds = new Set([...fileIdsToClose, ...unifiedTabIdsToClose])
       const preCloseFiles = get().openFiles.filter((file) => fileIdsToClose.has(file.id))
-      // Debounced isDirty can lag real edits; any editorDrafts entry also prevents empty-untitled cleanup.
-      const hasDraft = fileId in get().editorDrafts
-      const shouldDeleteFromDisk =
-        preClose !== undefined &&
-        shouldDeleteUntouchedUntitledFile(preClose, hasDraft) &&
-        !get().openFiles.some(
-          (file) => !fileIdsToClose.has(file.id) && mayShareEditorBackingFile(file, preClose)
-        )
-
       // Notify mirrored host closes or its next snapshot reopens the tab.
       for (const file of preCloseFiles) {
         notifyHostOfMirroredEditorClose(get(), file.worktreeId, file.id)
@@ -232,12 +217,11 @@ export function createCloseFileAction(
           let nextRecentlyClosed = s.recentlyClosedEditorTabsByWorktree
           let nextRecentlyClosedKinds = s.recentlyClosedTabKindsByWorktree
           const wtRecent = placementId ?? closedFile?.worktreeId
-          // Exclude deleted empty placeholders, ephemeral previews and chat visuals from undo; they have no useful reopen target.
+          // Untitled files stay on disk: a concurrent writer can change them after any emptiness check.
           if (
             closedFile &&
             wtRecent &&
             opts?.captureRecentlyClosed !== false &&
-            !shouldDeleteFromDisk &&
             closedFile.mode !== 'markdown-preview'
           ) {
             const snap = closedEditorFileSnapshot(closedFile)
@@ -297,11 +281,6 @@ export function createCloseFileAction(
             editorBufferKeepRequest: opts?.keepEditorBuffer
           }
         })
-
-        // Eagerly created empty untitled paths are bindable placeholders; delete them after close to avoid disk clutter.
-        if (shouldDeleteFromDisk && preClose && typeof window !== 'undefined') {
-          deleteUntouchedUntitledFile(get, preClose)
-        }
       }
 
       // Switch point: the file's content goes once main's frame dropped its tabs; a refusal keeps both.

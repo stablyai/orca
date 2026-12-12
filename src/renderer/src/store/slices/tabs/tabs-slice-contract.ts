@@ -103,7 +103,15 @@ export type TabsSlice = {
     /** recordFocus false skips the focus-time stamp (not a user visit); the group history still updates. */
     opts?: { preservePreview?: boolean; worktreeId?: string; recordFocus?: boolean }
   ) => void
-  closeUnifiedTabs: (tabIds: readonly string[]) => void
+  closeUnifiedTabs: (
+    tabIds: readonly string[],
+    options?: {
+      selectEditors?: (tabs: readonly Tab[]) => readonly Tab[]
+      /** The tab bar routes terminal and browser closes to their owning host. */
+      closeNonEditor: (tabId: string) => void
+      settled: () => void
+    }
+  ) => void
   closeUnifiedTab: (
     tabId: string,
     opts?: {

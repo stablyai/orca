@@ -13,7 +13,7 @@ import {
   openFileIndex
 } from './workspace-editor-files'
 
-/** Capture placements before their groups disappear; a bulk close publishes history once. */
+/** Capture placements before their groups disappear; a bulk close can retire consecutive editor placements together. */
 export function editorTabsRetirement(
   set: EditorSet,
   get: EditorGet,
@@ -22,22 +22,29 @@ export function editorTabsRetirement(
 ) {
   const files = openFileIndex(before.openFiles)
   const positions = new Map<string, ReturnType<typeof createRecentlyClosedTabPositionIndex>>()
-  const views = tabs.flatMap((tab) => {
+  const viewFor = (tab: Tab) => {
     const file = isEditorTabContentType(tab.contentType) ? files.get(tab.entityId) : undefined
     if (!file) {
-      return []
+      return undefined
     }
     let index = positions.get(tab.worktreeId)
     if (!index) {
       index = createRecentlyClosedTabPositionIndex(before, tab.worktreeId)
       positions.set(tab.worktreeId, index)
     }
-    return [{ tab, file, position: index.positionFor(file.id, tab.id) }]
-  })
-  return () => {
+    return { tab, file, position: index.positionFor(file.id, tab.id) }
+  }
+  const views = new Map(tabs.map((tab) => [tab.id, viewFor(tab)]))
+  return (closedTabs: readonly Tab[] = tabs) => {
+    if (!closedTabs.length) {
+      return
+    }
     const current = get()
     const placements = editorPlacementIndex(current.unifiedTabsByWorktree)
-    const closed = views.filter(({ tab }) => !placements.workspaceByTabId.has(tab.id))
+    const closed = closedTabs.flatMap((tab) => {
+      const view = views.get(tab.id)
+      return view && !placements.workspaceByTabId.has(tab.id) ? [view] : []
+    })
     if (closed.length === 0) {
       return
     }
@@ -46,10 +53,7 @@ export function editorTabsRetirement(
       let kinds = state.recentlyClosedTabKindsByWorktree
       const counts = new Map<string, number>()
       for (const { tab, file, position } of closed) {
-        if (
-          file.mode === 'markdown-preview' ||
-          (file.isUntitled && !file.isDirty && !before.editorDrafts[file.id])
-        ) {
+        if (file.mode === 'markdown-preview') {
           continue
         }
         const { id, isDirty: _dirty, mirroredFromRuntimeSession: _mirrored, ...snapshot } = file
@@ -81,9 +85,13 @@ export function editorTabsRetirement(
       }
     })
     // The tabs already left the strip, so closeFile can no longer name the host's tabs. The last view
-    // of a file dirty when the close began (Save with only the host's draft) keeps its host tab.
+    // of a file dirty when the close began (Save with only the host's draft) keeps its host tab; a file
+    // edited while an earlier segment waited settles before this segment retires, so read its dirtiness
+    // now rather than from the capture taken before any close ran.
+    const openNow = openFileIndex(get().openFiles)
     for (const { file, tab } of closed) {
-      if (!file.isDirty || placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)) {
+      const isDirty = openNow.get(file.id)?.isDirty ?? file.isDirty
+      if (!isDirty || placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)) {
         notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id)
       }
     }

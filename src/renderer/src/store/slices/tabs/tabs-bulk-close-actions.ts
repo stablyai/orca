@@ -4,42 +4,90 @@ import {
   isTabClosePending
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { editorTabsRetirement } from '../editor/tabs/editor-tab-retirement'
-import { editorTabWorkspace } from '../editor/tabs/workspace-editor-files'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
+import { editorPlacementIndex } from '../editor/tabs/workspace-editor-files'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { findGroupForTab, findTabAndWorktree } from './tab-group-state'
+
+// A pending open may hand off to a pending close before the owner answers.
+function waitForCloseAnswers(ids: readonly string[], resume: () => void): boolean {
+  const pending = ids.filter(isPendingTab)
+  if (pending.length === 0) {
+    return false
+  }
+  afterPendingTabs(pending, () => {
+    // Main signals the pending tab before its close handler records browser history and selection.
+    queueMicrotask(() => {
+      if (!waitForCloseAnswers(ids, resume)) {
+        resume()
+      }
+    })
+  })
+  return true
+}
 
 export function createTabsBulkCloseActions(
   set: TabsSliceSet,
   get: TabsSliceGet
 ): Pick<TabsSlice, 'closeUnifiedTabs' | 'closeOtherTabs' | 'closeTabsToRight' | 'closeTabsToLeft'> {
   return {
-    closeUnifiedTabs: (tabIds) => {
+    closeUnifiedTabs: (tabIds, options) => {
       const before = get()
-      const selected = new Set(tabIds)
-      const workspaceIds = new Set(
-        tabIds.flatMap((id) => {
-          const workspaceId = editorTabWorkspace(before.unifiedTabsByWorktree, id)
-          return workspaceId ? [workspaceId] : []
-        })
-      )
-      const tabs = [...workspaceIds].flatMap((id) =>
-        (before.unifiedTabsByWorktree[id] ?? []).filter(
-          (tab) => selected.has(tab.id) && !isTabClosePending(tab.id)
-        )
-      )
-      const retire = editorTabsRetirement(set, get, before, tabs)
-      for (const tab of tabs) {
-        get().closeUnifiedTab(tab.id, { editorRetirementHandled: true })
-      }
-      const retireAfterAnswers = (): void => {
-        const pending = tabs.filter((tab) => isPendingTab(tab.id)).map((tab) => tab.id)
-        if (pending.length > 0) {
-          afterPendingTabs(pending, retireAfterAnswers)
-        } else {
-          retire()
+      const ids = [...new Set(tabIds)].filter((id) => !isTabClosePending(id))
+      const byId = editorPlacementIndex(before.unifiedTabsByWorktree).tabById
+      const editors = new Map<string, Tab>()
+      for (const id of ids) {
+        const tab = byId.get(id)
+        if (tab && isEditorTabContentType(tab.contentType)) {
+          editors.set(id, tab)
         }
       }
-      retireAfterAnswers()
+      const retire = editorTabsRetirement(set, get, before, [...editors.values()])
+      let offset = 0
+      const advance = (): void => {
+        while (offset < ids.length) {
+          const start = offset
+          const adjacent: Tab[] = []
+          while (offset < ids.length && editors.has(ids[offset])) {
+            adjacent.push(editors.get(ids[offset++])!)
+          }
+          const closing = (options?.selectEditors?.(adjacent) ?? adjacent).filter(
+            (tab) =>
+              !isTabClosePending(tab.id) &&
+              get().closeUnifiedTab(tab.id, { editorRetirementHandled: true })
+          )
+          if (start === offset) {
+            const id = ids[offset++]
+            if (options) {
+              options.closeNonEditor(id)
+            } else {
+              const tab = byId.get(id)
+              if (
+                tab?.contentType === 'browser' &&
+                get().browserTabsByWorktree[tab.worktreeId]?.some(
+                  (item) => item.id === tab.entityId
+                )
+              ) {
+                get().closeBrowserTab(tab.entityId)
+              } else {
+                get().closeUnifiedTab(id)
+              }
+            }
+          }
+          if (
+            waitForCloseAnswers(ids.slice(start, offset), () => {
+              retire(closing)
+              advance()
+            })
+          ) {
+            return
+          }
+          retire(closing)
+        }
+        options?.settled()
+      }
+      advance()
     },
     closeOtherTabs: (tabId) => {
       const state = get()
