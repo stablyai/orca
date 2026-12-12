@@ -1,5 +1,4 @@
 import { statSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
 import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
@@ -8,8 +7,8 @@ import { watchFileAcrossReplacement, type RebindingFileWatch } from './rebinding
 
 // Rebind missed replacements; Git metadata polling provides the shorter staleness backstop.
 const REBIND_SWEEP_INTERVAL_MS = 30_000
-// Sibling file writes trigger immediate refreshAll(true); this timer is only an idle backstop for missing paths.
-export const MISSING_FILE_SWEEP_INTERVAL_MS = 10_000
+// Newly created files may have no sibling event; check only missing paths at the Git poll cadence.
+export const MISSING_FILE_SWEEP_INTERVAL_MS = 2_000
 
 /** Watch files individually on macOS to avoid recursive .git object/ref/worktree churn. */
 export function startShallowFileWatcher(
@@ -74,63 +73,34 @@ export function startShallowFileWatcher(
     )
   }
 
-  const hasUnboundWatches = (): boolean => {
-    for (const fileWatch of watches.values()) {
-      if (!fileWatch.isBound()) {
+  const checkRootExists = (): boolean => {
+    try {
+      if (statSync(rootPath).isDirectory()) {
         return true
       }
-    }
-    return false
-  }
-
-  let rootCheckInFlight: Promise<boolean> | null = null
-  const checkRootExists = (): Promise<boolean> => {
-    if (rootCheckInFlight) {
-      return rootCheckInFlight
-    }
-    rootCheckInFlight = stat(rootPath)
-      .then((stats) => {
-        if (stats.isDirectory()) {
-          return true
-        }
+      reportError(new Error(WATCHER_ROOT_DELETED))
+      return false
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
         reportError(new Error(WATCHER_ROOT_DELETED))
         return false
-      })
-      .catch((error: unknown) => {
-        const code =
-          typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-        if (code === 'ENOENT' || code === 'ENOTDIR') {
-          reportError(new Error(WATCHER_ROOT_DELETED))
-          return false
-        }
-        return true
-      })
-      .finally(() => {
-        rootCheckInFlight = null
-      })
-    return rootCheckInFlight
+      }
+      return true
+    }
   }
 
   const sweepTimer = setInterval(() => {
-    if (disposed) {
-      return
+    if (!disposed && checkRootExists()) {
+      refreshAll(false)
     }
-    void checkRootExists().then((exists) => {
-      if (!disposed && exists) {
-        refreshAll(false)
-      }
-    })
   }, REBIND_SWEEP_INTERVAL_MS)
   sweepTimer.unref?.()
   const missingFileTimer = setInterval(() => {
-    if (disposed || !hasUnboundWatches()) {
-      return
+    if (!disposed && checkRootExists()) {
+      refreshAll(true)
     }
-    void checkRootExists().then((exists) => {
-      if (!disposed && exists) {
-        refreshAll(true)
-      }
-    })
   }, MISSING_FILE_SWEEP_INTERVAL_MS)
   missingFileTimer.unref?.()
 
