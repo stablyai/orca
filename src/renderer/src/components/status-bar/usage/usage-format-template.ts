@@ -44,7 +44,7 @@ export function renderUsageFormatTemplate(template: string, values: UsageFormatV
 
 export type UsageFormatValueOptions = {
   display: UsagePercentageDisplay
-  now: number
+  now?: number
   t: Translate
   /** Test hook; production uses the viewer's zone. */
   timeZone?: string
@@ -117,6 +117,7 @@ export function buildUsageFormatValues(
   p: ProviderRateLimits,
   options: UsageFormatValueOptions
 ): UsageFormatValues {
+  const now = options.now ?? Date.now()
   const values: UsageFormatValues = {
     provider: getProviderDisplayName(p.provider),
     plan: formatPlanLabel(p.planType, p.provider) ?? ''
@@ -127,7 +128,7 @@ export function buildUsageFormatValues(
     // Why: Intl date formatting throws on an unrepresentable time; treat it as a missing reset.
     const resetsAt = window ? validResetAt(window.resetsAt) : null
     values[`${key}.reset`] =
-      resetsAt != null ? formatCompactResetDuration(resetsAt - options.now, options.t) : ''
+      resetsAt != null ? formatCompactResetDuration(resetsAt - now, options.t) : ''
     values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
   }
   values.buckets = (p.buckets ?? [])

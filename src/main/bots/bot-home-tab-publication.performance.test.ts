@@ -31,7 +31,8 @@ function makeFleetHeadlessRig(workspaceCount: number) {
     name: 'Server Bot',
     folderWorkspaceId: FOLDER_ID,
     agent: 'codex',
-    chatSessionId: HOME
+    chatSessionId: HOME,
+    chatAgent: 'codex'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Bot fields read by bots.chat.open and botHomeMailSession.
   const bot = botFields as unknown as Bot

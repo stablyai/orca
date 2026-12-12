@@ -134,16 +134,16 @@ export class RpcSessionLivenessWatchdog {
       return
     }
     const now = this.now()
-    const lastProbeAt = decisive ? this.lastDecisiveProbeAt : this.lastVoluntaryProbeAt
     const minIntervalMs = decisive
       ? Math.min(this.voluntaryProbeMinIntervalMs, decisiveTimeoutMs)
       : this.voluntaryProbeMinIntervalMs
-    if (
-      !afterBackground &&
-      this.probeId === null &&
-      lastProbeAt !== null &&
-      now - lastProbeAt < minIntervalMs
-    ) {
+    const lastProbeAt = decisive ? this.lastDecisiveProbeAt : this.lastVoluntaryProbeAt
+    const recentAt =
+      !decisive && this.lastInboundAt > 0
+        ? Math.max(this.lastInboundAt, lastProbeAt ?? 0)
+        : lastProbeAt
+    const recent = recentAt !== null && now >= recentAt && now - recentAt < minIntervalMs
+    if (!afterBackground && this.probeId === null && recent) {
       if (decisive) {
         this.clearActiveTimer()
         this.timer = this.setTimer(
@@ -151,7 +151,7 @@ export class RpcSessionLivenessWatchdog {
             this.timer = null
             this.requestProbe(identity, decisiveTimeoutMs, false, decisiveMissedLimit)
           },
-          minIntervalMs - (now - lastProbeAt)
+          minIntervalMs - (now - recentAt)
         )
       }
       return

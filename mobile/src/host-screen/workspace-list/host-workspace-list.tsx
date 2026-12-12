@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react'
-import { AccessibilityInfo, Animated, Platform, RefreshControl, View } from 'react-native'
+import { Animated, Platform, RefreshControl, View } from 'react-native'
 import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
-import { TransientToast } from '../../components/feedback/TransientToast'
+import type { MobileBotGroupEditor } from '../../bots/use-mobile-bot-group-editor'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
 import type { CollapsingTitle } from '../../components/nav-bar/PageTitle'
@@ -41,10 +41,12 @@ import { useThemedStyles } from '../../theme/themed-styles'
 
 export function HostWorkspaceList({
   controller,
+  botGroupEditor,
   bottomBarHeight,
   pageTitle
 }: {
   controller: HostScreenController
+  botGroupEditor: MobileBotGroupEditor
   /** The bottom bar floats over the list's end; rows pad by it so the last one stays reachable. */
   bottomBarHeight: number
   /** The host name at the top of the list, folding into the bar as it scrolls. */
@@ -67,17 +69,14 @@ export function HostWorkspaceList({
     insets,
     isReadOnly,
     isWideLayout,
-    noticeParam,
-    routeNotice,
     router,
     sectionsResult,
-    setDismissedNotice,
     settings,
     state
   } = controller
   const { rawSections, sections, repoById } = sectionsResult
   const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
-  const bots = useMobileBotsListParts(controller)
+  const bots = useMobileBotsListParts(controller, botGroupEditor)
   const { pending } = settings.pendingViewChanges
   // A collapse the desktop has not answered within SLOW_PENDING_MS spins on its header.
   const pendingCollapseKeys = useSlowPendingKeys(
@@ -90,37 +89,6 @@ export function HostWorkspaceList({
   const hasRows = sections.length > 0 && !refused
   // Offline, the rows stay readable from the last read, quieter than live ones.
   const offline = isConnectionOutage(controller.connectionVerdict)
-  // Notices and action errors are one-line toasts, not banners stacked over the title. A sheet
-  // over the list would hide one, so it shows once the sheets close, then clears itself.
-  const { actionError, serverNotice, setActionError, setServerNotice } = state
-  const sheetOpen =
-    state.showWorkspaceOptions || state.actionTarget !== null || state.showNewWorktree
-  const notice = sheetOpen ? null : actionError || serverNotice || routeNotice || null
-  // Keyed to the notice alone, so other updates to the page don't restart its three seconds.
-  useEffect(() => {
-    if (!notice) {
-      return
-    }
-    AccessibilityInfo.announceForAccessibility(notice)
-    const timer = setTimeout(() => {
-      if (actionError) {
-        setActionError('')
-      } else if (serverNotice) {
-        setServerNotice(null)
-      } else {
-        setDismissedNotice(noticeParam ?? null)
-      }
-    }, NOTICE_TOAST_MS)
-    return () => clearTimeout(timer)
-  }, [
-    notice,
-    actionError,
-    serverNotice,
-    setActionError,
-    setServerNotice,
-    noticeParam,
-    setDismissedNotice
-  ])
   const renameDrafts = useHostMutationDrafts()
   const resetTitle = pageTitle?.collapsing.reset
   useEffect(() => {
@@ -235,7 +203,14 @@ export function HostWorkspaceList({
               // A bot's home goes through the bot's own delete, not the workspace menu.
               onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
               onToggleLineage={
-                isSearching && !view.botFacts ? ignoreSearchToggle : toggleWorktreeLineage
+                view.botFacts
+                  ? // A search lists every bot's matches open.
+                    isSearching
+                    ? undefined
+                    : bots.toggleBot
+                  : isSearching
+                    ? ignoreSearchToggle
+                    : toggleWorktreeLineage
               }
               unsavedName={unsavedRename(renameDrafts, hostId, item)}
               pairedHostId={hostId ?? null}
@@ -338,7 +313,8 @@ export function HostWorkspaceList({
           initialNumToRender={16}
           maxToRenderPerBatch={12}
           windowSize={7}
-          removeClippedSubviews={Platform.OS === 'android'}
+          // Avoid Android blanking clipped subviews inside a display:none embedded sidebar on re-show.
+          removeClippedSubviews={Platform.OS === 'android' && !embedded}
           keyExtractor={({ row, view }) => view.sectionListKey ?? getWorktreeRowIdentity(row)}
           stickySectionHeadersEnabled={false}
           // Why: keep the search IME up while tapping clear.
@@ -368,8 +344,6 @@ export function HostWorkspaceList({
           renderItem={renderItem}
         />
       )}
-      {bots.sheets}
-      <TransientToast message={notice} bottomInset={bottomBarHeight} />
     </>
   )
 }
@@ -383,8 +357,6 @@ function swipeable(row: Worktree, view: WorkspaceListItem['view']): boolean {
   )
 }
 
-// As long as the app's other transient toasts stay up.
-const NOTICE_TOAST_MS = 3_000
 const ignoreSearchToggle = (): void => {}
 
 // The row keeps its real name; a rename the desktop never took is shown under it.

@@ -49,6 +49,12 @@ vi.mock('node:fs', async (importOriginal) => {
       }
       return actual.statSync(...args)
     },
+    lstatSync: (...args: Parameters<typeof actual.lstatSync>) => {
+      if (matchesWatch(args[0])) {
+        probe.syncCalls.push(`lstatSync:${String(args[0])}`)
+      }
+      return actual.lstatSync(...args)
+    },
     readFileSync: (...args: Parameters<typeof actual.readFileSync>) => {
       if (matchesWatch(args[0])) {
         probe.syncCalls.push(`readFileSync:${String(args[0])}`)
@@ -593,6 +599,93 @@ it('replays spooled Antigravity hooks on AgentHookServer without sync fs calls o
       prompt: 'Fix Windows hook freeze',
       lastAssistantMessage: 'Done fixing hooks.'
     })
+  })
+  expect(probe.syncCalls).toEqual([])
+})
+
+function createPresenceSession(conversationId: string, prompt: string) {
+  const dir = join(transcriptsDir, 'agy-btw-session')
+  const transcriptPath = join(
+    dir,
+    'brain',
+    conversationId,
+    '.system_generated',
+    'logs',
+    'transcript.jsonl'
+  )
+  const lock = join(dir, 'presence', `${conversationId}.lock`)
+  mkdirSync(dirname(transcriptPath), { recursive: true })
+  mkdirSync(dirname(lock), { recursive: true })
+  writeFileSync(
+    transcriptPath,
+    `${JSON.stringify({ source: 'USER_EXPLICIT', type: 'USER_INPUT', content: `<USER_REQUEST>${prompt}</USER_REQUEST>` })}\n`
+  )
+  return { payload: { conversationId, transcriptPath }, lock }
+}
+
+function createPresenceSessions() {
+  const main = createPresenceSession('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Fix the flaky build')
+  const side = createPresenceSession('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Quick side question')
+  writeFileSync(main.lock, '')
+  return { main: main.payload, side: side.payload }
+}
+
+it('relay still ignores /btw Stop after root omits transcript path without sync fs', async () => {
+  const { main, side } = createPresenceSessions()
+  const previous = createPresenceSession('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'Previous session')
+  writeFileSync(previous.lock, '')
+  const forwarded: AgentHookRelayEnvelope[] = []
+  const relay = new RelayAgentHookServer({
+    endpointDir: join(root, 'relay-endpoint'),
+    forward: (event) => forwarded.push(event),
+    readHookRootEvidence: async () => ({ verdict: 'root' })
+  })
+  await relay.start({ publishEndpoint: false })
+  try {
+    const { port, token } = relay.getCoordinates()
+    const agentProcess = JSON.stringify({ platform: 'linux', pid: 4242, startTime: 'birth-4242' })
+    const post = async (hookEventName: string, payload: Record<string, unknown>) => {
+      const response = await fetch(`http://127.0.0.1:${port}/hook/antigravity`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Orca-Agent-Hook-Token': token },
+        body: JSON.stringify(buildBody(payload, { hookEventName, env: 'remote', agentProcess }))
+      })
+      expect(response.status).toBe(204)
+    }
+    await post('PreInvocation', previous.payload)
+    await post('PreInvocation', main)
+    await post('PostInvocation', { conversationId: main.conversationId })
+    expect(forwarded.at(-1)?.payload.state).toBe('working')
+    const mainEvents = forwarded.length
+    await post('PreInvocation', side)
+    await post('Stop', { ...side, fullyIdle: true, last_assistant_message: 'Side reply' })
+    expect(forwarded).toHaveLength(mainEvents)
+    expect(probe.syncCalls).toEqual([])
+  } finally {
+    relay.stop()
+  }
+})
+
+it('ignores side PostInvocation and an ended root lock without sync fs', async () => {
+  const { main, side } = createPresenceSessions()
+  const paneRow = () => server.getStatusSnapshot().find((entry) => entry.paneKey === PANE)
+
+  // A side conversation's PostInvocation must not mark the root as waiting on a subagent.
+  await postAntigravity('PreInvocation', main)
+  await postAntigravity('PostInvocation', side)
+  await postAntigravity('Stop', { ...main, fullyIdle: false })
+  expect(paneRow()?.state).toBe('working')
+  expect(paneRow()?.mainAgent).toBeUndefined()
+
+  // An ended root's lock file does not block a new conversation without process identity.
+  server.reconcileEndedProcessForPaneKeys([PANE], {
+    preserveResumeIdentity: true,
+    endedPresence: { agent: 'antigravity', ended: true }
+  })
+  await postAntigravity('PreInvocation', { ...side, lastUserInput: 'New task' })
+  expect(paneRow()).toMatchObject({
+    state: 'working',
+    providerSession: { id: side.conversationId }
   })
   expect(probe.syncCalls).toEqual([])
 })
