@@ -280,6 +280,7 @@ export async function acquireCodexStructuredSession(input: {
             primaryThreadId = threadId
           },
           forceCloseUnexpected: input.forceCloseUnexpected,
+          processStartedAt: process.processStartTimeMs,
           ...(unbindReadingControl ? { unbindReadingControl } : {})
         },
         openInput

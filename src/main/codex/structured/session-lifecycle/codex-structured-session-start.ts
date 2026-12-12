@@ -49,6 +49,7 @@ import {
   type CodexStructuredSessionAdapterDeps
 } from './codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
+import { codexExternalLoginCheck } from './codex-external-login-changed'
 
 type CodexOpenContext = {
   input: StructuredAgentSessionAcquireInput
@@ -59,6 +60,7 @@ type CodexOpenContext = {
   acquisitions: CodexAcquisitionRegistry
   attempt: CodexAcquisitionAttempt
   connection: CodexAppServerConnection
+  processStartedAt: number | null
   translator: CodexJournalTranslator | null
   dispatchEchoes: CodexDispatchEchoes
   subagentExecutions: CodexSubagentExecutions
@@ -211,6 +213,7 @@ export async function openCodexStructuredSession(
   )
   current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
+  const externalLoginChanged = codexExternalLoginCheck(start)
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     ...(opened.ephemeral ? { ephemeral: true as const } : {}),
@@ -218,6 +221,7 @@ export async function openCodexStructuredSession(
     account: start.account,
     codexHome: launch.codexHome,
     connection,
+    ...(externalLoginChanged ? { externalLoginChanged } : {}),
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,
     historyMode: opened.historyMode,
