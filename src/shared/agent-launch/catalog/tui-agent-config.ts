@@ -185,10 +185,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     suppressOscColorQueryReplies: true
   },
   aider: { detectCmd: 'aider', promptInjectionMode: 'stdin-after-start' },
-  goose: {
-    detectCmd: 'goose',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  // prettier-ignore
+  goose: { detectCmd: 'goose', promptInjectionMode: 'stdin-after-start' },
   amp: {
     detectCmd: 'amp',
     promptInjectionMode: 'stdin-after-start'
@@ -341,7 +339,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // `doubao -p` is one-shot; inject the prompt into the interactive TUI after start.
+  // prettier-ignore
+  doubao: { detectCmd: 'doubao', promptInjectionMode: 'stdin-after-start' }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
