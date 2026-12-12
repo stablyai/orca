@@ -157,7 +157,6 @@ export function renderTabBarSurface(
         sortableIds={sortableIds}
         activeVisibleTabId={activeVisibleTabId}
         renderStrip={(segments) => (
-          // Why pills own no-drag instead of this full-height wrapper: the gaps above and below the pills stay window-draggable.
           <div
             // Why: tabs are the only drag source, so a narrow pane clips the "+" before the last tab sliver.
             className={`group/tab-strip relative flex min-h-0 w-max max-w-full ${stripSizeClassName(strip)}`}
@@ -166,9 +165,12 @@ export function renderTabBarSurface(
               ref={tabStripRef}
               // Tab drags clip drop targets to this box (tab-drag-collision.ts).
               data-tab-strip-scroller=""
-              className={`terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-center gap-tab-strip-gap overflow-x-auto overflow-y-hidden ${
-                strip.stripHasTabs ? 'px-tab-strip-inset' : ''
-              }`}
+              // Keep wheel input between overflowing pills while leaving the bands above and below draggable.
+              className={`terminal-tab-strip flex min-w-0 max-w-full flex-1 items-center gap-tab-strip-gap overflow-x-auto overflow-y-hidden ${
+                tabStripOverflowState.hasOverflow
+                  ? 'h-pill self-center [-webkit-app-region:no-drag]'
+                  : 'h-full'
+              } ${strip.stripHasTabs ? 'px-tab-strip-inset' : ''}`}
             >
               <TabStripTooltipProvider>
                 {renderItems(segments)}
