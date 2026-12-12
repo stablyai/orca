@@ -5,16 +5,23 @@ export class DaemonSessionAttachments {
   private readonly clientIdBySessionId = new Map<string, string>()
   private readonly tokenBySessionId = new Map<string, symbol>()
   private readonly lastInputAtBySessionId = new Map<string, number>()
+  private readonly lastAttachAtBySessionId = new Map<string, number>()
 
   constructor(private readonly host: TerminalHost) {}
 
   attach(sessionId: string, clientId: string, token: symbol): void {
     this.clientIdBySessionId.set(sessionId, clientId)
     this.tokenBySessionId.set(sessionId, token)
+    this.lastAttachAtBySessionId.set(sessionId, performance.now())
   }
 
   clientIdForSession(sessionId: string): string | undefined {
     return this.clientIdBySessionId.get(sessionId)
+  }
+
+  /** Wall-clock attach time of the latest client, kept past detach: proof a session was watched. */
+  lastAttachAt(sessionId: string): number | undefined {
+    return this.lastAttachAtBySessionId.get(sessionId)
   }
 
   recordInput(sessionId: string): void {
@@ -33,6 +40,7 @@ export class DaemonSessionAttachments {
     this.clientIdBySessionId.delete(sessionId)
     this.tokenBySessionId.delete(sessionId)
     this.lastInputAtBySessionId.delete(sessionId)
+    this.lastAttachAtBySessionId.delete(sessionId)
   }
 
   detachSessionForClient(sessionId: string, clientId: string): void {
