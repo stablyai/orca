@@ -1,19 +1,24 @@
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
-import { isUndialableLinkLocal } from '../transport/connection/connection-health'
-import {
-  relayHostReachabilityForCloseCode,
-  type RelayHostReachabilityFromCloseCode
-} from '../transport/relay/relay-host-reachability'
+import { translate, type Translate } from '../i18n/mobile-i18n'
 import type {
   ConnectionLogEntry,
   MobileConnectionDiagnosticPath
 } from './connection/connection-log-types'
 import type { ConnectionState } from '../transport/connection/connection-state'
+import { refusedCredentialNextStep, relayDialFailure } from './connection-diagnostics-relay-dial'
 
 export type ConnectionDiagnosis = {
   likelyCause: string
   nextStep: string
   reportability: 'none' | 'orca-relay'
+}
+
+function makeDiagnosis(
+  likelyCause: string,
+  nextStep: string,
+  reportability: ConnectionDiagnosis['reportability'] = 'none'
+): ConnectionDiagnosis {
+  return { likelyCause, nextStep, reportability }
 }
 
 type DiagnoseConnectionArgs = {
@@ -24,65 +29,88 @@ type DiagnoseConnectionArgs = {
   entries: readonly ConnectionLogEntry[]
 }
 
-export function diagnoseConnection(args: DiagnoseConnectionArgs): ConnectionDiagnosis {
+export function diagnoseConnection(
+  args: DiagnoseConnectionArgs,
+  t: Translate = translate
+): ConnectionDiagnosis {
   if (args.state === 'connected') {
-    return {
-      likelyCause: `Connection is healthy${args.activePath ? ` via ${formatPath(args.activePath)}` : ''}.`,
-      nextStep: 'No action needed.',
-      reportability: 'none'
-    }
+    return makeDiagnosis(
+      args.activePath
+        ? t('diagnostics.analysis.healthyViaPath', 'Connection is healthy via {{path}}.', {
+            path: formatPath(args.activePath, t)
+          })
+        : t('diagnostics.analysis.healthy', 'Connection is healthy.'),
+      t('diagnostics.analysis.noActionNeeded', 'No action needed.')
+    )
   }
   const selected = selectDiagnosticFailure(args.entries)
   const failure = selected?.entry
   const evidence = failure ? diagnosticEvidence(failure) : ''
-  const diagnosis = diagnoseFailure(args, failure, evidence)
+  const diagnosis = diagnoseFailure(args, failure, evidence, t)
   if (!selected?.staleSince) {
     return diagnosis
   }
   // Pre-resume/network-change evidence can explain an unanswered host, but cannot be submitted as a current incident.
   const boundary =
-    selected.staleSince === 'network-changed' ? 'the last network change' : 'the app last resumed'
-  return {
-    likelyCause: `Before ${boundary}: ${diagnosis.likelyCause}`,
-    nextStep: diagnosis.nextStep,
-    reportability: 'none'
-  }
+    selected.staleSince === 'network-changed'
+      ? t('diagnostics.analysis.boundaryNetworkChanged', 'the last network change')
+      : t('diagnostics.analysis.boundaryAppResumed', 'the app last resumed')
+  return makeDiagnosis(
+    t('diagnostics.analysis.beforeBoundary', 'Before {{boundary}}: {{likelyCause}}', {
+      boundary,
+      likelyCause: diagnosis.likelyCause
+    }),
+    diagnosis.nextStep
+  )
 }
 
 function diagnoseFailure(
   args: DiagnoseConnectionArgs,
   failure: ConnectionLogEntry | undefined,
-  evidence: string
+  evidence: string,
+  t: Translate
 ): ConnectionDiagnosis {
   if (/relay director resolve failed \(401\)/i.test(evidence)) {
-    return {
-      likelyCause: 'Relay rejected the saved resume credential.',
-      nextStep: refusedCredentialNextStep(args.endpoint),
-      reportability: 'none'
-    }
+    return makeDiagnosis(
+      t('diagnostics.analysis.relayResumeRejected', 'Relay rejected the saved resume credential.'),
+      refusedCredentialNextStep(args.endpoint, t)
+    )
   }
 
   if (/relay director resolve failed \(503\)/i.test(evidence)) {
     const retryMs = parseRetryDelayMs(evidence)
-    return {
-      likelyCause: `Relay service was temporarily unavailable${retryMs == null ? '.' : ` and asked Orca to retry in ${formatDelay(retryMs)}.`}`,
-      nextStep: 'Keep Orca open; recovery should retry automatically.',
-      reportability: 'none'
-    }
+    return makeDiagnosis(
+      retryMs == null
+        ? t('diagnostics.analysis.relayUnavailable', 'Relay service was temporarily unavailable.')
+        : t(
+            'diagnostics.analysis.relayUnavailableRetry',
+            'Relay service was temporarily unavailable and asked Orca to retry in {{delay}}.',
+            { delay: formatDelay(retryMs) }
+          ),
+      t(
+        'diagnostics.analysis.keepOpenRetryAuto',
+        'Keep Orca open; recovery should retry automatically.'
+      )
+    )
   }
 
   // After the director branches: a director error also arrives as a relay dial failure.
-  const relayDial = relayDialFailure(failure, args.endpoint)
+  const relayDial = relayDialFailure(failure, args.endpoint, t)
   if (relayDial) {
     return relayDial
   }
 
   if (failure?.code === 'suspended-dial') {
-    return {
-      likelyCause: 'Connection deadline delivery was delayed; the app may have been suspended.',
-      nextStep: 'Orca is re-dialing to check the connection. Keep the app open while it retries.',
-      reportability: 'none'
-    }
+    return makeDiagnosis(
+      t(
+        'diagnostics.analysis.suspendedDial',
+        'Connection deadline delivery was delayed; the app may have been suspended.'
+      ),
+      t(
+        'diagnostics.analysis.suspendedDialNextStep',
+        'Orca is re-dialing to check the connection. Keep the app open while it retries.'
+      )
+    )
   }
 
   if (/liveness-timeout|liveness timeout|connection health check failed/i.test(evidence)) {
@@ -93,133 +121,117 @@ function diagnoseFailure(
     const path =
       relayLiveness || (!structuredDirectLiveness && args.activePath === 'relay')
         ? 'Relay'
-        : 'The connected host'
-    return {
-      likelyCause: `${path} stopped answering authenticated health checks.`,
-      nextStep: 'Orca closed the stale session and started recovery.',
-      reportability: relayLiveness ? 'orca-relay' : 'none'
-    }
+        : t('diagnostics.analysis.connectedHost', 'The connected host')
+    return makeDiagnosis(
+      t(
+        'diagnostics.analysis.livenessTimeout',
+        '{{path}} stopped answering authenticated health checks.',
+        { path }
+      ),
+      t(
+        'diagnostics.analysis.livenessTimeoutNextStep',
+        'Orca closed the stale session and started recovery.'
+      ),
+      relayLiveness ? 'orca-relay' : 'none'
+    )
   }
 
   if (/relay-session-failed|active relay session failed/i.test(evidence)) {
-    return {
-      likelyCause: 'The active Relay session closed unexpectedly.',
-      nextStep: 'Orca started Relay recovery; the event history includes the cell close reason.',
-      reportability:
-        failure?.code === 'relay-session-failed' && failure.path === 'relay' ? 'orca-relay' : 'none'
-    }
+    return makeDiagnosis(
+      t('diagnostics.analysis.relaySessionFailed', 'The active Relay session closed unexpectedly.'),
+      t(
+        'diagnostics.analysis.relaySessionFailedNextStep',
+        'Orca started Relay recovery; the event history includes the cell close reason.'
+      ),
+      failure?.code === 'relay-session-failed' && failure.path === 'relay' ? 'orca-relay' : 'none'
+    )
   }
 
   if (/authentication-rejected|unauthorized|pairing may be revoked/i.test(evidence)) {
-    return {
-      likelyCause: 'The desktop rejected this device during authentication.',
-      nextStep: 'Confirm the device is still paired; pair it again if the rejection repeats.',
-      reportability: 'none'
-    }
+    return makeDiagnosis(
+      t(
+        'diagnostics.analysis.authRejected',
+        'The desktop rejected this device during authentication.'
+      ),
+      t(
+        'diagnostics.analysis.authRejectedNextStep',
+        'Confirm the device is still paired; pair it again if the rejection repeats.'
+      )
+    )
   }
 
   if (/connect-timeout|websocket connect timeout/i.test(evidence)) {
-    return {
-      likelyCause: isTailscaleEndpoint(args.endpoint)
-        ? 'The saved Tailscale endpoint did not answer before the connection timeout.'
-        : 'The saved direct endpoint did not answer before the connection timeout.',
-      nextStep:
-        args.pendingPath === 'relay'
-          ? 'Relay recovery is in progress; keep Orca open while it retries.'
-          : 'Check the local/VPN network and confirm the desktop is awake.',
-      reportability: 'none'
-    }
+    return makeDiagnosis(
+      isTailscaleEndpoint(args.endpoint)
+        ? t(
+            'diagnostics.analysis.tailscaleTimeout',
+            'The saved Tailscale endpoint did not answer before the connection timeout.'
+          )
+        : t(
+            'diagnostics.analysis.directTimeout',
+            'The saved direct endpoint did not answer before the connection timeout.'
+          ),
+      args.pendingPath === 'relay'
+        ? t(
+            'diagnostics.analysis.relayRecoveryInProgress',
+            'Relay recovery is in progress; keep Orca open while it retries.'
+          )
+        : t(
+            'diagnostics.analysis.checkNetworkAndDesktop',
+            'Check the local/VPN network and confirm the desktop is awake.'
+          )
+    )
   }
 
   if (/handshake-timeout|handshake timeout/i.test(evidence)) {
-    return {
-      likelyCause: 'The endpoint opened, but the encrypted Orca handshake did not finish.',
-      nextStep: 'Confirm the desktop is running a compatible Orca version and retry.',
-      reportability: 'none'
-    }
+    return makeDiagnosis(
+      t(
+        'diagnostics.analysis.handshakeTimeout',
+        'The endpoint opened, but the encrypted Orca handshake did not finish.'
+      ),
+      t(
+        'diagnostics.analysis.handshakeTimeoutNextStep',
+        'Confirm the desktop is running a compatible Orca version and retry.'
+      )
+    )
   }
 
   if (args.pendingPath === 'relay') {
-    return {
-      likelyCause: 'Relay recovery is selected, but no more specific failure is recorded yet.',
-      nextStep: 'Keep this page open while the next recovery event is recorded.',
-      reportability: 'none'
-    }
+    return makeDiagnosis(
+      t(
+        'diagnostics.analysis.relayPending',
+        'Relay recovery is selected, but no more specific failure is recorded yet.'
+      ),
+      t(
+        'diagnostics.analysis.relayPendingNextStep',
+        'Keep this page open while the next recovery event is recorded.'
+      )
+    )
   }
 
-  return {
-    likelyCause: 'No single failure cause can be determined from the recorded events.',
-    nextStep: 'Run diagnostics and copy the report again after the next connection attempt.',
-    reportability: 'none'
-  }
+  return makeDiagnosis(
+    t(
+      'diagnostics.analysis.unknown',
+      'No single failure cause can be determined from the recorded events.'
+    ),
+    t(
+      'diagnostics.analysis.unknownNextStep',
+      'Run diagnostics and copy the report again after the next connection attempt.'
+    )
+  )
 }
+
+const noopTranslate: Translate = (_key, fallback) => fallback
 
 export function getReportableConnectionIncidentId(args: DiagnoseConnectionArgs): string | null {
   const selected = selectDiagnosticFailure(args.entries)
   if (!selected || selected.staleSince) {
     return null
   }
-  return diagnoseFailure(args, selected.entry, diagnosticEvidence(selected.entry)).reportability ===
-    'orca-relay'
+  return diagnoseFailure(args, selected.entry, diagnosticEvidence(selected.entry), noopTranslate)
+    .reportability === 'orca-relay'
     ? selected.entry.id
     : null
-}
-
-// Include the relay close code in the longer copy users paste into bug reports.
-const RELAY_DIAL_ADVICE: Record<
-  RelayHostReachabilityFromCloseCode,
-  { likelyCause: (code: number) => string; nextStep: string }
-> = {
-  'host-offline': {
-    likelyCause: (code) =>
-      `Relay answered, but the desktop is not connected to it (close code ${code}, host offline).`,
-    nextStep: 'Check the desktop is awake, Orca is running, and it is signed in to Orca Cloud.'
-  },
-  'credential-refused': {
-    likelyCause: (code) => `Relay refused this device’s relay credential (close code ${code}).`,
-    nextStep: "Connect once on the desktop's network to refresh Relay access, or re-pair."
-  },
-  unreachable: {
-    likelyCause: (code) => `The phone could not reach the Relay cell (transport close ${code}).`,
-    nextStep: 'Check this phone’s network connection; Relay recovery retries automatically.'
-  },
-  connecting: {
-    likelyCause: (code) => `Relay closed the dial with code ${code}; recovery will retry.`,
-    nextStep: 'Keep Orca open while Relay recovery retries.'
-  }
-}
-
-// The relay code names desktop state; a direct timeout may only mean the phone is off LAN. Neither cause is reportable as a relay fault.
-function relayDialFailure(
-  failure: ConnectionLogEntry | undefined,
-  endpoint: string
-): ConnectionDiagnosis | null {
-  if (failure?.code !== 'relay-dial-failed') {
-    return null
-  }
-  const code = failure.relayCloseCode
-  if (code == null) {
-    return {
-      likelyCause: 'The Relay dial failed before the cell answered.',
-      nextStep: RELAY_DIAL_ADVICE.unreachable.nextStep,
-      reportability: 'none'
-    }
-  }
-  const reachability = relayHostReachabilityForCloseCode(
-    code,
-    failure.relayCredentialRejected === true
-  )
-  const advice = RELAY_DIAL_ADVICE[reachability]
-  const nextStep =
-    reachability === 'credential-refused' ? refusedCredentialNextStep(endpoint) : advice.nextStep
-  return { likelyCause: advice.likelyCause(code), nextStep, reportability: 'none' }
-}
-
-// A link-local host is never dialed directly, so only re-pairing can refresh its Relay access.
-function refusedCredentialNextStep(endpoint: string): string {
-  return isUndialableLinkLocal(endpoint)
-    ? 'Re-pair this phone.'
-    : RELAY_DIAL_ADVICE['credential-refused'].nextStep
 }
 
 // Prefer current-window failures, then mark older evidence stale; frequent iOS resumes must not erase the only known cause.
@@ -287,9 +299,11 @@ function formatDelay(ms: number): string {
   return ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.round(ms / 60_000)}m`
 }
 
-function formatPath(path: MobileConnectionDiagnosticPath): string {
+function formatPath(path: MobileConnectionDiagnosticPath, t: Translate): string {
   if (path === 'relay') {
     return 'Relay'
   }
-  return path === 'tailscale' ? 'Tailscale/direct' : 'LAN/direct'
+  return path === 'tailscale'
+    ? t('diagnostics.analysis.pathTailscaleDirect', 'Tailscale/direct')
+    : t('diagnostics.analysis.pathLanDirect', 'LAN/direct')
 }
