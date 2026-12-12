@@ -130,20 +130,19 @@ describe('worker answers name the Task and where its worker runs', () => {
     ).resolves.toMatchObject({ workers: [placed] })
   })
 
-  it("names a folder project TaskFolder's own directory, not the project folder in its id", async () => {
+  it("names a local TaskFolder's own directory even when its repo is also on an SSH host", async () => {
     const taskFolder = 'repo::/projects/root::workspace:4f6c2a1e-8d3b-4c5a-9e7f-1b2c3d4e5f60'
     const meta = mergeWorktreeMetaForWrite(undefined, { taskFolderRoot: '/workspaces/job' })
+    const repo = {
+      id: 'repo',
+      path: '/projects/root',
+      kind: 'folder' as const,
+      displayName: 'root',
+      badgeColor: '',
+      addedAt: 1
+    }
     const store = partialRuntimeStore({
-      getRepos: () => [
-        {
-          id: 'repo',
-          path: '/projects/root',
-          kind: 'folder',
-          displayName: 'root',
-          badgeColor: '',
-          addedAt: 1
-        }
-      ],
+      getRepos: () => [repo, { ...repo, connectionId: 'build-box' }],
       getWorktreeMeta: (id) => (id === taskFolder ? meta : undefined),
       getWorktreeMetaForHost: (id, hostId) =>
         id === taskFolder && hostId === 'local' ? meta : undefined

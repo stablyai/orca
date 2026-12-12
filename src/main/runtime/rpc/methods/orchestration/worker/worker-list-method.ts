@@ -21,7 +21,7 @@ import {
 import { projectWorkerListFleet, type WorkerListPageParams } from './fleet/worker-list-projection'
 import { exposeWorkerTerminalResource } from './release/worker-terminal-resource-presentation'
 import { withRemoteWorkerRows } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
-import { workerWorkspacePath } from './observation/worker-task-and-workspace'
+import { indexWorkerListRows, workerWorkspacePath } from './observation/worker-task-and-workspace'
 import {
   WORKER_TERMINAL_LIST_STATES,
   WorkerListParams
@@ -266,7 +266,7 @@ async function projectWorkerListPageWithFilteredSnapshot(
             )
         : null
   }
-  const rowsByDispatchId = new Map(pageRows.map((row) => [row.dispatchId, row]))
+  const rowsByDispatchId = indexWorkerListRows(db, pageRows)
   const workers = fleet.workers.map((projection) => {
     const row = rowsByDispatchId.get(projection.dispatchId)!
     return {
@@ -280,7 +280,7 @@ async function projectWorkerListPageWithFilteredSnapshot(
       terminalState: row.terminalState,
       coordinatedFrom: row.coordinatedFrom,
       resource: row.resource ? exposeWorkerTerminalResource(row.resource) : null,
-      worktreePath: workerWorkspacePath(runtime, projection.workspace?.id),
+      worktreePath: workerWorkspacePath(runtime, projection.workspace?.id, row.workspaceHostId),
       // Emit only derived ownership; resource identity/release fields already live on the row.
       projection: {
         ...projection,

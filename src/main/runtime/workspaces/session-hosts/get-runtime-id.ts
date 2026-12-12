@@ -130,11 +130,15 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends TerminalListHostScope 
     return this.store?.getFolderWorkspace?.(folderWorkspaceId)?.folderPath
   }
 
-  /** The TaskFolder directory a workspace's terminals start in, from its owner host's metadata. */
-  getWorkspaceTaskFolderRoot(worktreeId: string): string | undefined {
-    const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId)
-    return owner && this.store
-      ? readWorktreeMetaForHost(this.store, worktreeId, owner.hostId)?.taskFolderRoot
+  /** The TaskFolder directory a workspace's terminals start in, from the given host's metadata, else
+   *  from its owner host's: a repo registered on two hosts has no single owner. */
+  getWorkspaceTaskFolderRoot(worktreeId: string, hostId?: ExecutionHostId): string | undefined {
+    if (!this.store) {
+      return undefined
+    }
+    const owner = hostId ?? resolveWorktreeMetaOwner(this.store, worktreeId)?.hostId
+    return owner
+      ? readWorktreeMetaForHost(this.store, worktreeId, owner)?.taskFolderRoot
       : undefined
   }
 
