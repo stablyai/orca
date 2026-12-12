@@ -20,7 +20,12 @@ export type HostBotChatTree = {
 /** By `hostBotTreeKey`; `loading` until a bot's first read lands. */
 export type HostBotChatTrees = ReadonlyMap<string, HostBotChatTree | 'loading'>
 
-export type WantedBotChatTree = { hostId: ExecutionHostId; botId: string; client: RpcClient }
+export type WantedBotChatTree = {
+  hostId: ExecutionHostId
+  botId: string
+  client: RpcClient
+  folded: boolean
+}
 
 /** The shortest gap between two reads of one bot's chats; a read asked sooner waits for it. */
 export const BOT_CHAT_TREE_READ_GAP_MS = 1000
@@ -102,7 +107,8 @@ export function startBotChatTreeReads(
         }
       }
       for (const [key, bot] of next) {
-        if (!wanted.has(key)) {
+        const prior = wanted.get(key)
+        if (!prior || (prior.folded && !bot.folded)) {
           added.push(key)
         }
         wanted.set(key, bot)

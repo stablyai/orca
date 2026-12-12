@@ -64,13 +64,20 @@ it('projects only the assigned folder instance and keeps a later assignment when
     )
   const read = async () =>
     (await readSharedBotChatTreeParts(runtime, { botId: bot.id })).tree.workspaceLinks ?? []
+  const list = BOT_RPC_METHODS.find((entry) => entry.name === 'bots.list')!
+  const listedBot = async () =>
+    (await list.handler(undefined, { runtime, caller: { kind: 'local-cli' } })).bots.find(
+      (entry) => entry.id === bot.id
+    )
   await change(first)
   expect(await read()).toEqual([{ chatId: first, workspaceId, instanceId }])
+  expect(await listedBot()).toMatchObject({ hasChatWorkspaceLinks: true })
   await change(second)
   await change(first, true)
   expect(await read()).toEqual([{ chatId: second, workspaceId, instanceId }])
   await change(second, true)
   expect(await read()).toEqual([])
+  expect(await listedBot()).toMatchObject({ hasChatWorkspaceLinks: false })
   db.recordBotConversationActsFor(second, {
     actsFor: [
       { kind: 'person', source: 'orca', role: 'member', userId: 'sample-member', workspaceId: null }

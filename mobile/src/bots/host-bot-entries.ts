@@ -103,7 +103,12 @@ export function drawHostBotEntries(
       continue
     }
     const { bot } = entry
-    const tree = query || offline ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
+    const groupKey = hostBotFoldKey(hostId, home.id)
+    const folded = inputs.collapsedGroups.has(groupKey)
+    const tree =
+      query || offline || (folded && bot.hasChatWorkspaceLinks === false)
+        ? undefined
+        : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
     const placement = placeHostBotChatTree(tree, hostRows, hostId, hostOf)
     // Its fold lists every worker; its status counts the reader's own work alone.
     const othersWork = listing.othersWork?.[bot.id]
@@ -121,7 +126,6 @@ export function drawHostBotEntries(
       projectHiddenLines.forEach((line) => listed.add(identity(line.row)))
     }
 
-    const groupKey = hostBotFoldKey(hostId, home.id)
     // The bot's own workspaces count, as on the desktop; their children only show under them.
     const own = getWorktreeDotStatus(home.row)
     const workspaceStatuses = statusWorkers.map(getWorktreeDotStatus)
@@ -140,7 +144,7 @@ export function drawHostBotEntries(
       : (listing.accessRequests ?? []).filter((request) => request.botId === bot.id)
     // A down host's bot is its row alone, as on the desktop: no client keeps its chats.
     const listsUnder = botListsUnderRow({
-      folded: inputs.collapsedGroups.has(groupKey),
+      folded,
       hostDown: Boolean(offline)
     })
     // The row's own dot and words are its own turn; its workspaces' work shows on the fold, as on the desktop.
