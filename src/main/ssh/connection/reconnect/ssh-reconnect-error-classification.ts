@@ -69,14 +69,72 @@ export function isSsh2AlgorithmNegotiationError(err: Error): boolean {
   return err.message.startsWith('Handshake failed: no matching ')
 }
 
+export function isGssapiOnlyMethodList(methods: readonly string[]): boolean {
+  return methods.length > 0 && methods.every((method) => method.startsWith('gssapi'))
+}
+
+const PERMISSION_DENIED_PREFIX = 'permission denied ('
+
+// Scans linearly: the message carries server-controlled stderr, which a backtracking regex could stall on.
+function terminalPermissionDeniedMethods(message: string): string[] | null {
+  const text = message.trimEnd().toLowerCase()
+  const listEnd = text.endsWith(').') ? text.length - 2 : text.endsWith(')') ? text.length - 1 : -1
+  const prefixStart = text.lastIndexOf(PERMISSION_DENIED_PREFIX)
+  if (listEnd === -1 || prefixStart === -1) {
+    return null
+  }
+  let separator = prefixStart - 1
+  while (separator >= 0 && (text[separator] === ' ' || text[separator] === '\t')) {
+    separator -= 1
+  }
+  if (
+    separator >= 0 &&
+    text[separator] !== '\n' &&
+    text[separator] !== '\r' &&
+    text[separator] !== ':'
+  ) {
+    return null
+  }
+  const methodList = text.slice(prefixStart + PERMISSION_DENIED_PREFIX.length, listEnd)
+  return methodList.length > 0 && !methodList.includes(')') ? methodList.split(',') : null
+}
+
+export function isGssapiOnlyPermissionDenied(err: unknown): boolean {
+  if (!(err instanceof Error)) {
+    return false
+  }
+  const methods = terminalPermissionDeniedMethods(err.message)
+  return methods !== null && isGssapiOnlyMethodList(methods)
+}
+
+export function isGssapiAuthError(err: unknown): boolean {
+  if (!(err instanceof Error)) {
+    return false
+  }
+  return isGssapiOnlyPermissionDenied(err) || ('gssapiOnly' in err && err.gssapiOnly === true)
+}
+
+export function isGssapiDisabledAuthError(err: unknown): boolean {
+  return err instanceof Error && 'gssapiDisabled' in err && err.gssapiDisabled === true
+}
+
+export function tagGssapiAuthError(err: Error, options?: { gssapiDisabled?: boolean }): Error {
+  return Object.assign(err, {
+    level: 'client-authentication',
+    gssapiOnly: true,
+    ...(options?.gssapiDisabled ? { gssapiDisabled: true } : {})
+  })
+}
+
 // ssh2 lacks GSSAPI; use system SSH for config-enabled Kerberos only after auth-shaped failures, preserving network retry semantics.
 export function isGssapiSystemSshFallbackCandidate(
   err: Error,
   target: Pick<SshTarget, 'gssapiAuthentication'>,
-  resolved: Pick<SshResolvedConfig, 'gssapiAuthentication'> | null
+  resolved: Pick<SshResolvedConfig, 'gssapiAuthentication'> | null,
+  options?: { alreadyTriedProactiveGssapi?: boolean }
 ): boolean {
-  // Explicit per-host GSSAPI already tried system SSH; repeating cannot help.
-  if (target.gssapiAuthentication === true) {
+  // Explicit per-host GSSAPI or an earlier proactive probe already tried system SSH; repeating cannot help.
+  if (target.gssapiAuthentication === true || options?.alreadyTriedProactiveGssapi === true) {
     return false
   }
   return (isAuthError(err) || isPassphraseError(err)) && resolved?.gssapiAuthentication === true
