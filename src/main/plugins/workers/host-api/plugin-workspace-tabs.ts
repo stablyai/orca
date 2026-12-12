@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { PLUGIN_WORKSPACE_TAB_KINDS } from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import {
@@ -8,15 +9,9 @@ import {
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
-import type {
-  Tab,
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { orderMobileSessionTabsByGroups } from '../../../runtime/session-lifecycle/projection/mobile-session-tab-merge'
-import { pluginAgentSessionIdSchema } from '../../../../shared/plugins/workers/plugin-host-api-panel-methods'
+import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { PluginWorkspaceTerminal } from './plugin-workspace-projection'
 
 type TerminalMatch = Pick<PluginWorkspaceTerminal, 'id' | 'paneKey' | 'recordedPaneKey'>
@@ -30,9 +25,8 @@ export type PluginTabRow = {
   title: string
   /** `tabId:leafId` of a terminal pane. */
   paneKey?: string
-  /** A terminal tab known only by its tab id: it names a terminal when exactly one pane has it. */
-  terminalTabId?: string
-  sessionId?: string
+  /** The chat's Orca session id (the published record id), never a provider's session id. */
+  orcaSessionId?: string
 }
 
 /** The tab list a runtime publishes for a workspace, local or a paired server's last copy. */
@@ -42,21 +36,11 @@ export type PluginTabSnapshotSource = {
   tabGroupLayout?: TabGroupLayoutNode | null
 }
 
-/** The part of a stored workspace session that orders tabs. */
-export type PluginTabSessionSource = {
-  /** The host the desktop focuses; the focused (local) session names it. */
-  activeWorkspaceExecutionHostId?: string | null
-  unifiedTabs?: Record<string, Tab[]>
-  tabGroups?: Record<string, TabGroup[]>
-  tabGroupLayouts?: Record<string, TabGroupLayoutNode>
-}
-
 export type PluginWorkspaceTabInputs = {
-  /** The execution host the desktop focuses; `runtime:<envId>` for a paired server. */
+  /** The host the context was resolved on; `runtime:<envId>` for a paired server. */
   hostId: string | null | undefined
   localSnapshot(worktreeId: string): PluginTabSnapshotSource | undefined
   remoteSnapshot(environmentId: string, worktreeId: string): PluginTabSnapshotSource | undefined
-  session(hostId: string): PluginTabSessionSource | undefined
 }
 
 const SNAPSHOT_KIND: Record<RuntimeMobileSessionSnapshotTab['type'], PluginWorkspaceTabKind> = {
@@ -67,19 +51,6 @@ const SNAPSHOT_KIND: Record<RuntimeMobileSessionSnapshotTab['type'], PluginWorks
   browser: 'browser'
 }
 
-const SESSION_KIND: Record<Tab['contentType'], PluginWorkspaceTabKind> = {
-  terminal: 'terminal',
-  'agent-session': 'chat',
-  editor: 'editor',
-  diff: 'editor',
-  'conflict-review': 'editor',
-  browser: 'browser',
-  'check-details': 'other',
-  'git-graph': 'other',
-  simulator: 'other',
-  room: 'other'
-}
-
 /** Snapshot tabs in the strip's order: preserved chat rows sit at the snapshot's end but are
  *  placed by their group's tab order, and a split terminal's panes stay consecutive. */
 export function pluginTabRowsFromSnapshot(source: PluginTabSnapshotSource): PluginTabRow[] {
@@ -87,89 +58,36 @@ export function pluginTabRowsFromSnapshot(source: PluginTabSnapshotSource): Plug
     source.tabs,
     source.tabGroups ?? [],
     source.tabGroupLayout
-  ).map((tab): PluginTabRow => {
-    const kind = SNAPSHOT_KIND[tab.type] ?? 'other'
+  ).flatMap((tab): PluginTabRow[] => {
+    const kind = SNAPSHOT_KIND[tab.type]
+    // A row of a kind this host does not know (a newer paired server) is left out.
+    if (!kind) {
+      return []
+    }
     if (tab.type === 'terminal') {
-      return {
+      return [
+        {
+          id: tab.id,
+          kind,
+          title: tab.customTitle?.trim() || tab.title,
+          paneKey: `${tab.parentTabId}:${tab.leafId}`
+        }
+      ]
+    }
+    return [
+      {
         id: tab.id,
         kind,
-        title: tab.customTitle?.trim() || tab.title,
-        paneKey: `${tab.parentTabId}:${tab.leafId}`
+        title: tab.title,
+        ...(tab.type === 'agent-session' ? { orcaSessionId: tab.sessionId } : {})
       }
-    }
-    return {
-      id: tab.id,
-      kind,
-      title: tab.title,
-      ...(tab.type === 'agent-session' ? { sessionId: tab.sessionId } : {})
-    }
+    ]
   })
 }
 
-// Unranked Infinity - Infinity is NaN.
-function compareRanks(a: number, b: number): number {
-  return a === b ? 0 : a < b ? -1 : 1
-}
-
-function forWorkspace<T>(record: Record<string, T> | undefined, worktreeId: string): T | undefined {
-  if (!record) {
-    return undefined
-  }
-  if (Object.hasOwn(record, worktreeId)) {
-    return record[worktreeId]
-  }
-  // Keys may be the scoped workspace key rather than the raw id.
-  const key = Object.keys(record).find((candidate) => {
-    const scope = parseWorkspaceKey(candidate)
-    return scope?.type === 'worktree' && scope.worktreeId === worktreeId
-  })
-  return key === undefined ? undefined : record[key]
-}
-
-/** Stored-session tabs in the strip's order: groups left to right, then each group's tab order. */
-export function pluginTabRowsFromSession(
-  session: PluginTabSessionSource,
-  worktreeId: string
-): PluginTabRow[] | undefined {
-  const tabs = forWorkspace(session.unifiedTabs, worktreeId)
-  if (!tabs) {
-    return undefined
-  }
-  const groups = forWorkspace(session.tabGroups, worktreeId) ?? []
-  const layoutRank = [
-    ...collectTabGroupLayoutGroupIds(forWorkspace(session.tabGroupLayouts, worktreeId))
-  ]
-  const rankOf = (group: TabGroup): number => {
-    const rank = layoutRank.indexOf(group.id)
-    return rank === -1 ? Number.POSITIVE_INFINITY : rank
-  }
-  const byId = new Map(tabs.map((tab) => [tab.id, tab]))
-  const ordered: Tab[] = []
-  const seen = new Set<string>()
-  const place = (tab: Tab | undefined): void => {
-    if (tab && !seen.has(tab.id)) {
-      seen.add(tab.id)
-      ordered.push(tab)
-    }
-  }
-  for (const group of groups.toSorted((a, b) => compareRanks(rankOf(a), rankOf(b)))) {
-    for (const tabId of group.tabOrder) {
-      place(byId.get(tabId))
-    }
-  }
-  for (const tab of tabs) {
-    place(tab)
-  }
-  return ordered.map((tab) => ({
-    id: tab.id,
-    kind: SESSION_KIND[tab.contentType] ?? 'other',
-    title: tab.customLabel?.trim() || tab.label,
-    ...(tab.contentType === 'terminal' ? { terminalTabId: tab.entityId } : {})
-  }))
-}
-
-/** The focused workspace's tab rows from the local runtime, or a paired server's copy; undefined
- *  when no tab list is known. Reads only keyed copies: it never refreshes PTYs or calls a host. */
+/** The workspace's tab rows from the tab list this host already holds, or undefined when none has
+ *  arrived. Reads only keyed copies: it never refreshes PTYs or calls a host. A paired server's
+ *  rows carry no pane keys, so they never join this machine's terminals. */
 export function readPluginWorkspaceTabRows(
   worktreeId: string,
   inputs: PluginWorkspaceTabInputs
@@ -180,43 +98,58 @@ export function readPluginWorkspaceTabRows(
     return local ? pluginTabRowsFromSnapshot(local) : undefined
   }
   const remote = inputs.remoteSnapshot(host.environmentId, worktreeId)
-  if (remote) {
-    return pluginTabRowsFromSnapshot(remote)
-  }
-  const session = inputs.session(host.id)
-  return session ? pluginTabRowsFromSession(session, worktreeId) : undefined
+  return remote
+    ? pluginTabRowsFromSnapshot(remote).map(({ paneKey: _paneKey, ...row }) => row)
+    : undefined
 }
 
 function terminalIdForRow(terminals: readonly TerminalMatch[], row: PluginTabRow): string | null {
-  if (row.paneKey) {
-    const direct = terminals.find((terminal) => terminal.paneKey === row.paneKey)
-    const claimants = terminals.filter((terminal) => terminal.recordedPaneKey === row.paneKey)
-    return direct?.id ?? (claimants.length === 1 ? claimants[0].id : null)
+  if (!row.paneKey) {
+    return null
   }
-  if (row.terminalTabId) {
-    const prefix = `${row.terminalTabId}:`
-    const panes = terminals.filter((terminal) => terminal.paneKey?.startsWith(prefix))
-    return panes.length === 1 ? panes[0].id : null
-  }
-  return null
+  const direct = terminals.find((terminal) => terminal.paneKey === row.paneKey)
+  const claimants = terminals.filter((terminal) => terminal.recordedPaneKey === row.paneKey)
+  return direct?.id ?? (claimants.length === 1 ? claimants[0].id : null)
 }
 
-/** The public `tabs` of a workspace context; `terminals` are the ones the context lists. */
+// A browser tab with no page title is named by its URL, which frames must not learn.
+const URL_SHAPED_TITLE =
+  /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:about|data|blob|javascript|view-source|mailto):)/i
+// Editor tabs are keyed by their file path; a path, `file:` URL or drive letter names the file.
+const PATH_SHAPED_ID = /[\\/]|^[a-z]:|^file:/i
+
+function publicTabId(row: PluginTabRow): string {
+  return row.kind === 'editor' && PATH_SHAPED_ID.test(row.id)
+    ? `editor:${createHash('sha256').update(row.id).digest('hex').slice(0, 16)}`
+    : row.id
+}
+
+function publicTabTitle(row: PluginTabRow): string {
+  const title = typeof row.title === 'string' ? row.title.trim() : ''
+  return row.kind === 'browser' && URL_SHAPED_TITLE.test(title)
+    ? ''
+    : sliceAtCodeUnitLimit(title, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH)
+}
+
+/** The public `tabs` of a workspace context; `terminals` are the ones the context lists. Paths
+ *  and URLs never appear: a path-keyed editor tab gets a stable hashed id, a URL title is empty. */
 export function projectPluginWorkspaceTabs(
   rows: readonly PluginTabRow[],
   terminals: readonly TerminalMatch[]
 ) {
   return rows
-    .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TAB_ID_MAX_LENGTH)
+    .filter((row) => typeof row.id === 'string' && row.id.length > 0)
+    .map((row) => ({ row, id: publicTabId(row) }))
+    .filter(({ id }) => id.length <= PLUGIN_TAB_ID_MAX_LENGTH)
     .slice(0, PLUGIN_WORKSPACE_TAB_LIMIT)
-    .map((row) => ({
-      id: row.id,
+    .map(({ row, id }) => ({
+      id,
       kind: row.kind,
-      title: sliceAtCodeUnitLimit(row.title.trim(), PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
+      title: publicTabTitle(row),
       terminalId: terminalIdForRow(terminals, row),
-      sessionId:
-        row.sessionId && pluginAgentSessionIdSchema.safeParse(row.sessionId).success
-          ? row.sessionId
+      orcaSessionId:
+        typeof row.orcaSessionId === 'string' && isOrcaSessionId(row.orcaSessionId)
+          ? row.orcaSessionId
           : null
     }))
 }

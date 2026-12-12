@@ -1,9 +1,14 @@
 import type { RemoteLayoutSnapshotWorkspace } from '../../../../shared/remote-runtime/session-graph/remote-layout-snapshot'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { OrcaRuntimeWithWorkspaceActivityFacts } from './orca-runtime-workspace-activity-facts'
 
-/** `null` means any workspace may have changed. */
-export type WorkspaceTabsChangedListener = (worktreeId: string | null) => void
+/** Which workspace's tab list changed: `null` means any workspace of that host. A local or SSH
+ *  workspace is on the local host. */
+export type WorkspaceTabsChange = { executionHostId: string; worktreeId: string | null }
+export type WorkspaceTabsChangedListener = (change: WorkspaceTabsChange) => void
 
 /** Lets in-process readers (the plugin host) learn that a workspace's tab list changed, without
  *  joining the paired-client delivery that every subscriber to `onMobileSessionTabsChanged` costs. */
@@ -12,8 +17,13 @@ export abstract class OrcaRuntimeWithWorkspaceTabObservers extends OrcaRuntimeWi
 
   onWorkspaceTabsChanged(listener: WorkspaceTabsChangedListener): () => void {
     this.workspaceTabsChangedListeners.add(listener)
+    // A paired server's layout changes in memory as its frames arrive, with or without a save.
+    const stopRemote = this.store?.onRemoteLayoutSnapshotChanged?.((environmentId, worktreeId) =>
+      listener({ executionHostId: toRuntimeExecutionHostId(environmentId), worktreeId })
+    )
     return () => {
       this.workspaceTabsChangedListeners.delete(listener)
+      stopRemote?.()
     }
   }
 
@@ -25,15 +35,10 @@ export abstract class OrcaRuntimeWithWorkspaceTabObservers extends OrcaRuntimeWi
     return this.store?.getRemoteLayoutSnapshotWorkspace?.(environmentId, worktreeId)
   }
 
-  /** The stored session of one execution host, or the focused (local) one when none is named. */
-  readStoredWorkspaceSession(hostId?: string): WorkspaceSessionState | undefined {
-    return this.store?.getWorkspaceSession?.(hostId)
-  }
-
   private notifyWorkspaceTabsChanged(worktreeId: string | null): void {
     for (const listener of this.workspaceTabsChangedListeners) {
       try {
-        listener(worktreeId)
+        listener({ executionHostId: LOCAL_EXECUTION_HOST_ID, worktreeId })
       } catch {
         // One observer's failure must not stop publication or the others.
       }

@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
+  pluginFrameEventPayload,
   pluginFrameWorkspaceContext,
   pluginWorkspaceTerminal,
   projectPluginWorkspaceContext
 } from './plugin-workspace-projection'
 import {
   pluginTabRowsFromSnapshot,
+  projectPluginWorkspaceTabs,
   readPluginWorkspaceTabRows,
   type PluginTabSnapshotSource
 } from './plugin-workspace-tabs'
 
 type SnapshotTab = RuntimeMobileSessionSnapshotTab
+const ORCA_CHAT_ID = '3f2b8c1e-5a47-4c0e-9d11-7a6f2b9c0d34'
 
 const term = (id: string, parentTabId: string, leafId: string): SnapshotTab => ({
   type: 'terminal',
@@ -40,10 +42,10 @@ const file = (id: string): SnapshotTab => ({
   isDirty: false,
   isActive: false
 })
-const browser = (id: string): SnapshotTab => ({
+const browser = (id: string, title = 'Docs'): SnapshotTab => ({
   type: 'browser',
   id,
-  title: 'Docs',
+  title,
   url: 'https://example.com/private?token=1',
   browserWorkspaceId: id,
   browserPageId: null,
@@ -61,7 +63,7 @@ const snapshot: PluginTabSnapshotSource = {
     file('f1'),
     term('p2:a', 'p2', 'a'),
     browser('b1'),
-    chat('c1', 'sess-1')
+    chat('c1', ORCA_CHAT_ID)
   ],
   tabGroups: [
     { id: 'g-right', activeTabId: null, tabOrder: ['p2', 'b1'] },
@@ -101,65 +103,69 @@ describe('plugin workspace tabs', () => {
 
     expect(framed?.tabs).toEqual(context?.tabs)
     expect(context?.tabs).toEqual([
-      { id: 'c1', kind: 'chat', title: 'chat c1', terminalId: null, sessionId: 'sess-1' },
-      { id: 'p1:a', kind: 'terminal', title: 'p1:a', terminalId: 'h-a', sessionId: null },
-      { id: 'p1:b', kind: 'terminal', title: 'p1:b', terminalId: 'h-b', sessionId: null },
-      { id: 'f1', kind: 'editor', title: 'a.ts', terminalId: null, sessionId: null },
-      { id: 'p2:a', kind: 'terminal', title: 'p2:a', terminalId: null, sessionId: null },
-      { id: 'b1', kind: 'browser', title: 'Docs', terminalId: null, sessionId: null }
+      { id: 'c1', kind: 'chat', title: 'chat c1', terminalId: null, orcaSessionId: ORCA_CHAT_ID },
+      { id: 'p1:a', kind: 'terminal', title: 'p1:a', terminalId: 'h-a', orcaSessionId: null },
+      { id: 'p1:b', kind: 'terminal', title: 'p1:b', terminalId: 'h-b', orcaSessionId: null },
+      { id: 'f1', kind: 'editor', title: 'a.ts', terminalId: null, orcaSessionId: null },
+      { id: 'p2:a', kind: 'terminal', title: 'p2:a', terminalId: null, orcaSessionId: null },
+      { id: 'b1', kind: 'browser', title: 'Docs', terminalId: null, orcaSessionId: null }
     ])
     expect(JSON.stringify(framed)).not.toMatch(/secret|example\.com|filePath|url/)
   })
 
-  it('reads a paired server workspace from its recorded layout, else its stored session', () => {
-    const remoteTab = (id: string, entityId: string): Tab => ({
-      id,
-      entityId,
-      groupId: 'g',
-      worktreeId: 'wt',
-      contentType: 'terminal',
-      label: id,
-      customLabel: null,
-      color: null,
-      sortOrder: 0,
-      createdAt: 0
-    })
-    const session = {
-      unifiedTabs: { wt: [remoteTab('t1', 'tab1'), remoteTab('t2', 'tab2')] },
-      tabGroups: {
-        wt: [
-          { id: 'g2', worktreeId: 'wt', activeTabId: null, tabOrder: ['t2'] },
-          { id: 'g1', worktreeId: 'wt', activeTabId: null, tabOrder: ['t1'] }
-        ]
-      },
-      tabGroupLayouts: {
-        wt: {
-          type: 'split' as const,
-          direction: 'horizontal' as const,
-          first: { type: 'leaf' as const, groupId: 'g1' },
-          second: { type: 'leaf' as const, groupId: 'g2' }
-        }
-      }
+  it('keeps URLs and file paths out of tabs, for workers and frames alike', () => {
+    const windowsFile = file('C:\\Users\\me\\secret.ts')
+    const posixFile = file('/Users/me/secret.ts')
+    const urlBrowser = browser('b1', 'https://internal.example/secret')
+    const rows = pluginTabRowsFromSnapshot({ tabs: [windowsFile, posixFile, urlBrowser] })
+    const context = projectPluginWorkspaceContext(
+      { worktreeId: 'repo::/work/tree', branch: 'main', displayName: 'tree' },
+      [],
+      rows
+    )
+    const framed = pluginFrameWorkspaceContext(context)
+    const event = pluginFrameEventPayload('workspace.changed', { context })
+
+    const ids = context?.tabs?.map((tab) => tab.id) ?? []
+    expect(ids).toHaveLength(3)
+    expect(ids[0]).toMatch(/^editor:[0-9a-f]{16}$/)
+    expect(ids[1]).toMatch(/^editor:[0-9a-f]{16}$/)
+    expect(ids[0]).not.toBe(ids[1])
+    expect(ids[2]).toBe('b1')
+    expect(context?.tabs?.[2].title).toBe('')
+    const again = projectPluginWorkspaceContext(
+      { worktreeId: 'repo::/work/tree', branch: 'main', displayName: 'tree' },
+      [],
+      rows
+    )
+    expect(again?.tabs?.map((tab) => tab.id)).toEqual(ids)
+    for (const exposed of [context, framed, event]) {
+      expect(JSON.stringify(exposed)).not.toMatch(/secret|internal\.example|Users|C:/)
     }
+  })
+
+  it('names only Orca chat ids, and reads a paired server from its recorded layout alone', () => {
+    const orcaId = '3f2b8c1e-5a47-4c0e-9d11-7a6f2b9c0d34'
+    const rows = pluginTabRowsFromSnapshot({ tabs: [chat('c1', orcaId), chat('c2', '--bad id')] })
+    expect(projectPluginWorkspaceTabs(rows, []).map((tab) => tab.orcaSessionId)).toEqual([
+      orcaId,
+      null
+    ])
+
     const inputs = {
       hostId: 'runtime:env-1',
-      localSnapshot: () => undefined,
-      remoteSnapshot: (env: string) => (env === 'env-1' ? snapshot : undefined),
-      session: () => session
+      localSnapshot: () => ({ tabs: [term('local', 'p0', 'a')] }),
+      remoteSnapshot: (env: string) => (env === 'env-1' ? snapshot : undefined)
     }
-
-    expect(readPluginWorkspaceTabRows('wt', inputs)?.map((row) => row.id)[0]).toBe('c1')
+    const remote = readPluginWorkspaceTabRows('wt', inputs)
+    expect(remote?.map((row) => row.id)).toEqual(['c1', 'p1:a', 'p1:b', 'f1', 'p2:a', 'b1'])
+    // Pane keys of another machine never join this machine's terminals.
+    expect(remote?.some((row) => row.paneKey)).toBe(false)
     expect(
-      readPluginWorkspaceTabRows('wt', { ...inputs, remoteSnapshot: () => undefined })?.map(
-        (row) => row.id
-      )
-    ).toEqual(['t1', 't2'])
-    expect(
-      readPluginWorkspaceTabRows('wt', {
-        ...inputs,
-        remoteSnapshot: () => undefined,
-        session: () => undefined
-      })
+      readPluginWorkspaceTabRows('wt', { ...inputs, remoteSnapshot: () => undefined })
     ).toBeUndefined()
+    expect(
+      readPluginWorkspaceTabRows('wt', { ...inputs, hostId: 'local' })?.map((row) => row.id)
+    ).toEqual(['local'])
   })
 })

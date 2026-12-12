@@ -28,10 +28,12 @@ import {
 } from '../workers/host-api/plugin-workspace-projection'
 import {
   readPluginWorkspaceTabRows,
-  type PluginTabSessionSource,
   type PluginTabSnapshotSource
 } from '../workers/host-api/plugin-workspace-tabs'
-import { worktreeIdsEqual } from '../../../shared/worktree/id'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 
 type PluginEvents = {
   emitEvent(event: PluginEventName, payload: unknown): void
@@ -54,8 +56,7 @@ type RuntimeDelegateSource = Omit<
     environmentId: string,
     worktreeId: string
   ): PluginTabSnapshotSource | undefined
-  readStoredWorkspaceSession?(hostId?: string): PluginTabSessionSource | undefined
-  onWorkspaceTabsChanged?(listener: (worktreeId: string | null) => void): () => void
+  onWorkspaceTabsChanged?: PluginRuntimeDelegate['onWorkspaceTabsChanged']
 }
 
 type PluginAgentTask = Pick<AgentStatusOrchestrationContext, 'taskTitle' | 'dispatchStatus'>
@@ -94,6 +95,12 @@ function pluginAgentTaskTitles(
 
 const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
 
+/** Local and SSH workspaces share the local tab list; each paired server has its own. */
+function tabListHostKey(executionHostId: string | null | undefined): string {
+  const host = parseExecutionHostId(executionHostId)
+  return host?.kind === 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID
+}
+
 /** Main's runtime, plus the hook server's agent rows, as the plugin host's delegate. */
 export function pluginRuntimeDelegate(
   runtime: RuntimeDelegateSource,
@@ -110,15 +117,20 @@ export function pluginRuntimeDelegate(
     listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey()),
     ...(runtime.mobileSessionTabsByWorktree
       ? {
-          readWorkspaceTabRows: (worktreeId: string) =>
-            readPluginWorkspaceTabRows(worktreeId, {
-              hostId: runtime.readStoredWorkspaceSession?.()?.activeWorkspaceExecutionHostId,
-              // Keyed reads only: listing tabs would refresh every PTY provider.
-              localSnapshot: (id) => runtime.mobileSessionTabsByWorktree?.get(id),
-              remoteSnapshot: (environmentId, id) =>
-                runtime.readRemoteLayoutWorkspace?.(environmentId, id),
-              session: (hostId) => runtime.readStoredWorkspaceSession?.(hostId)
-            })
+          readWorkspaceTabRows: (worktreeId: string, executionHostId?: string) => {
+            try {
+              return readPluginWorkspaceTabRows(worktreeId, {
+                hostId: executionHostId,
+                // Keyed reads only: listing tabs would refresh every PTY provider.
+                localSnapshot: (id) => runtime.mobileSessionTabsByWorktree?.get(id),
+                remoteSnapshot: (environmentId, id) =>
+                  runtime.readRemoteLayoutWorkspace?.(environmentId, id)
+              })
+            } catch {
+              // A malformed snapshot row must never break the context's other fields.
+              return undefined
+            }
+          }
         }
       : {}),
     ...(runtime.onWorkspaceTabsChanged
@@ -258,15 +270,20 @@ export function createPluginAgentStatusForwarder(
 export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate): Promise<{
   change: { context: PluginWorkspaceContext }
   worktreeId: string | null
+  executionHostId: string | null
 }> {
   const context = await delegate.resolveActiveWorktreeContext().catch(() => null)
   const terminals = context
     ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
     : []
-  const tabRows = context ? delegate.readWorkspaceTabRows?.(context.worktreeId) : undefined
+  // Tabs are read for the host the context resolved on, even if focus has moved since.
+  const tabRows = context
+    ? delegate.readWorkspaceTabRows?.(context.worktreeId, context.executionHostId)
+    : undefined
   return {
     change: { context: projectPluginWorkspaceContext(context, terminals, tabRows) },
-    worktreeId: context?.worktreeId ?? null
+    worktreeId: context?.worktreeId ?? null,
+    executionHostId: context?.executionHostId ?? null
   }
 }
 
@@ -284,15 +301,15 @@ export function watchPluginWorkspaceContext(input: {
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: string | null = null
-  let focusedWorktreeId: string | null = null
+  let focused: { hostKey: string; worktreeId: string } | null = null
   const check = async (): Promise<void> => {
     timer = null
     if (!input.events.wantsEvent('workspace.changed')) {
       last = null
       return
     }
-    const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
-    focusedWorktreeId = worktreeId
+    const { change, worktreeId, executionHostId } = await readPluginWorkspaceChange(input.delegate)
+    focused = worktreeId ? { hostKey: tabListHostKey(executionHostId), worktreeId } : null
     const signature = JSON.stringify({ worktreeId, change })
     if (signature !== last) {
       last = signature
@@ -300,23 +317,28 @@ export function watchPluginWorkspaceContext(input: {
     }
   }
   const schedule = (): void => {
+    // Nobody listens: no timer, and the next subscriber is told the current context anyway.
+    if (!input.events.wantsEvent('workspace.changed')) {
+      last = null
+      return
+    }
     timer ??= setTimeout(() => void check(), input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS)
   }
   const stopSession = input.onSessionWritten(schedule)
   // A folder workspace rename reaches the context through the catalog, not the session.
-  // A paired server's tab layout reaches the context through its recorded snapshot.
   const stopCatalog = input.onStateWritten((domains) => {
-    if (savedWorkspaceCatalog(domains) || domains?.includes('remoteLayoutSnapshots')) {
+    if (savedWorkspaceCatalog(domains)) {
       schedule()
     }
   })
   // Tab order, titles and membership change in the tab list, which no session write may follow.
   const stopTabs =
-    input.delegate.onWorkspaceTabsChanged?.((worktreeId) => {
+    input.delegate.onWorkspaceTabsChanged?.((change) => {
+      // Exact keys: the tab list is read by exact host and worktree id.
       if (
-        worktreeId === null ||
-        focusedWorktreeId === null ||
-        worktreeIdsEqual(worktreeId, focusedWorktreeId)
+        focused === null ||
+        (tabListHostKey(change.executionHostId) === focused.hostKey &&
+          (change.worktreeId === null || change.worktreeId === focused.worktreeId))
       ) {
         schedule()
       }
