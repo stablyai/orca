@@ -140,6 +140,8 @@ export function useTerminalPaneChatProjection({
   // The menu switcher gates on the leaf it opened over, so mixed splits show it only where chat can render.
   const contextMenuCanToggleChat = canToggleChatForLeaf(contextMenuLeafId)
   const activeLeafId = activePane?.leafId ?? null
+  const activePaneCanToggleChat =
+    activeLeafId !== null && !activePaneIsChatLeaf && canToggleChatForLeaf(activeLeafId)
   // One subscription for both reads keeps the pane inside its store listener budget.
   const {
     menuAgentSessionId,
@@ -161,6 +163,7 @@ export function useTerminalPaneChatProjection({
       // Cheap stand-in for the tab menu's gate, on this pane's own conversation; the click looks it up.
       activePaneCanResumeInChat:
         !activePaneIsChatLeaf &&
+        !activePaneCanToggleChat &&
         activeLeafId !== null &&
         canPaneOfferResumeInNewChat(state, statuses, {
           worktreeId,
@@ -214,6 +217,7 @@ export function useTerminalPaneChatProjection({
     activePaneCanContinueInNewSession,
     contextMenuCanContinueInNewSession,
     activePaneCanResumeInChat,
+    activePaneCanToggleChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
     handleContextMenuToggleNativeChat,

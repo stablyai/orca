@@ -25033,7 +25033,8 @@
           "switchToChatView": "Continue in chat",
           "allowAutoClose": "Allow Auto-Close",
           "scrollColorsLeft": "Scroll colors left",
-          "scrollColorsRight": "Scroll colors right"
+          "scrollColorsRight": "Scroll colors right",
+          "openTerminalCopy": "Open a copy in terminal"
         },
         "BrowserTab": {
           "closeOthers": "Close Others",

@@ -3,7 +3,7 @@ import { useAppStore } from '@/store'
 import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { CSSProperties, RefObject } from 'react'
-import { MessageSquarePlus, SquareSplitVertical, SquareTerminal, X } from 'lucide-react'
+import { MessageSquarePlus, SquareSplitVertical, X } from 'lucide-react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { Button } from '@/components/ui/button'
@@ -16,7 +16,10 @@ import {
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { TerminalPaneHeaderDropSurface } from '../input/file-drop/TerminalPaneHeaderDropSurface'
-import { TerminalPaneResumeInChatButton } from '../chat/TerminalPaneResumeInChatButton'
+import {
+  TerminalPaneChatToggleButton,
+  TerminalPaneResumeInChatButton
+} from '../chat/TerminalPaneResumeInChatButton'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
 import { PaneHeaderTitle } from './PaneHeaderTitle'
@@ -64,10 +67,10 @@ type TerminalPaneHeaderOverlayProps = {
   hiddenStartupStyle: CSSProperties
   managerRef: RefObject<PaneManager | null>
   paneTransportsRef: RefObject<Map<number, PtyTransport>>
-  /** True for native chat’s return-to-terminal control; entering chat uses the conversation action. */
   canShowTerminal?: boolean
   /** Flip the active pane from the native chat view back to the terminal. */
   onShowTerminal?: () => void
+  onShowChat?: () => void
   /** Offers the tab menu's "Switch to Chat" for the active pane's own conversation. */
   canResumeInNewNativeChat?: boolean
   canContinueAgentSessionInNewSession?: boolean
@@ -111,6 +114,7 @@ export default function TerminalPaneHeaderOverlay({
   paneTransportsRef,
   canShowTerminal,
   onShowTerminal,
+  onShowChat,
   canResumeInNewNativeChat,
   canContinueAgentSessionInNewSession,
   onContinueAgentSessionInNewSession,
@@ -135,6 +139,8 @@ export default function TerminalPaneHeaderOverlay({
     'auto.components.terminal.pane.TerminalContextMenu.20e565d865',
     'Split Terminal Right'
   )
+
+  const toggleChat = canShowTerminal ? onShowTerminal : onShowChat
 
   const renderPaneHeader = (
     pane: ManagedPane,
@@ -280,29 +286,11 @@ export default function TerminalPaneHeaderOverlay({
                     </TooltipContent>
                   </Tooltip>
                 ) : null}
-                {canShowTerminal && isActivePane ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="pane-title"
-                        size="icon-xs"
-                        aria-label={t(
-                          'components.native-chat.toggle.showTerminal',
-                          'Show terminal'
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onShowTerminal?.()
-                        }}
-                      >
-                        <SquareTerminal className="size-3" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={4}>
-                      {t('components.native-chat.toggle.showTerminal', 'Show terminal')}
-                    </TooltipContent>
-                  </Tooltip>
+                {toggleChat && isActivePane ? (
+                  <TerminalPaneChatToggleButton
+                    showingChat={canShowTerminal}
+                    onToggle={toggleChat}
+                  />
                 ) : canResumeInNewNativeChat && isActivePane ? (
                   <TerminalPaneResumeInChatButton
                     tabId={tabId}

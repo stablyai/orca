@@ -77,8 +77,8 @@ export function NativeChatResumeInCliButton({
   )
   const agent = AI_VAULT_AGENTS.find((candidate) => candidate === nativeChat.agent)
   const label = t(
-    'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-    'Continue in terminal'
+    'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
+    'Open a copy in terminal'
   )
   if (!executionHostScope || !agent) {
     return null

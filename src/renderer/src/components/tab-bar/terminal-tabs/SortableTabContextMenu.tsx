@@ -1,4 +1,4 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { CopyX, MessagesSquare, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -87,8 +87,7 @@ export function SortableTabContextMenu({
 
   const closeShortcut = useOptionalShortcutLabel('tab.close')
   const renameShortcut = useOptionalShortcutLabel('tab.rename')
-  // Keep the route back from chat even while switching terminals into chat is disabled.
-  const showTerminalViewSwitch = canToggleViewMode && isChatView && onToggleViewMode !== undefined
+  const showViewSwitch = canToggleViewMode && onToggleViewMode !== undefined
 
   // Shown only on an orchestration worker the user kept open; returns it to auto-close.
   const onAllowAutoClose = useAllowAutoClose({
@@ -110,25 +109,37 @@ export function SortableTabContextMenu({
         splitDownShortcut={splitDownShortcut}
         showTerminalSplit={canSplitTerminal}
       />
-      {showTerminalViewSwitch ? (
+      {showViewSwitch ? (
         <>
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={onToggleViewMode}>
-            <SquareTerminal className="size-3.5 shrink-0" />
-            {t(
-              'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-              'Continue in terminal'
+          <ContextMenuItem
+            onSelect={() => {
+              if (!isActive) {
+                onActivate(tab.id)
+              }
+              onToggleViewMode?.()
+            }}
+          >
+            {isChatView ? (
+              <SquareTerminal className="size-3.5 shrink-0" />
+            ) : (
+              <MessagesSquare className="size-3.5 shrink-0" />
             )}
+            {isChatView
+              ? t(
+                  'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
+                  'Continue in terminal'
+                )
+              : t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')}
           </ContextMenuItem>
         </>
       ) : null}
-      {/* Moving a chat to the terminal retires its tab, so a tab that stays open cannot move. */}
-      {closable && canContinueInTerminal ? (
+      {!showViewSwitch && closable && canContinueInTerminal ? (
         <TabSessionSurfaceSwitchMenuItems
           key={sessionSwitchOpening}
           tab={tab}
           nativeChat={nativeChat}
-          leadingSeparator={!showTerminalViewSwitch}
+          leadingSeparator
           onComplete={onSessionSwitchComplete}
         />
       ) : null}
