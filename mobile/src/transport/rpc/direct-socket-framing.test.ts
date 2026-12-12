@@ -21,6 +21,8 @@ vi.mock('../connection/mobile-runtime-capability-negotiation', () => ({
 }))
 
 import { watchHostRevocation } from '../connection/host-revocation-watch'
+import { routePreferences } from '../../../../src/shared/remote-runtime/routes/route-preferences'
+import { MobileDirectDial } from '../connection/mobile-direct-dial'
 import { createStableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import {
   hydrateE2EEV2HostLatch,
@@ -186,5 +188,36 @@ describe('direct E2EE v2 handshake error routing', () => {
 
     expect(client.getState()).toBe('auth-failed')
     client.close()
+  })
+
+  it('skips a different host without sending credentials, then stops on a sealed refusal', async () => {
+    const paired = 'ws://192.168.3.4:6768'
+    const backup = 'ws://100.88.3.4:6768'
+    const prefs = routePreferences(paired)
+    prefs.routes.push({ id: 'r1-0', source: 'learned', url: backup })
+    const routes = new MobileDirectDial({ paired, prefs, noteAttempt: () => {} })
+    const client = connect(paired, 'device-token', desktopPublicKeyB64, { routes })
+    try {
+      const foreign = sockets[0]!
+      foreign.open()
+      foreign.receive(
+        JSON.stringify(createHostSession(foreign, nacl.box.keyPair().secretKey).ready)
+      )
+      await flush()
+      expect(foreign.sent).toHaveLength(1)
+      for (let i = 0; i < 3; i++) {
+        const socket = sockets[i + 1] ?? (await nextSocket())
+        expect(socket.endpoint).toBe(backup)
+        socket.open()
+        const host = createHostSession(socket)
+        socket.receive(JSON.stringify(host.ready))
+        await flush()
+        socket.receive(host.sealText(JSON.stringify({ type: 'e2ee_error', message: 'revoked' })))
+        await flush()
+      }
+      expect(client.getState()).toBe('auth-failed')
+    } finally {
+      client.close()
+    }
   })
 })

@@ -45,3 +45,15 @@ it('holds Relay during the first direct round, forever when pinned, and on a pai
   expect(dial.begin().endpoint).toBe(vpn)
   expect(dial.holdsRelay).toBe(true)
 })
+
+it('rechecks a blocked host after its last backup is removed', async () => {
+  const paired = 'ws://192.168.5.3:6768'
+  const prefs = routePreferences(paired)
+  prefs.routes.push({ id: 'r1-0', source: 'learned', url: 'ws://100.85.0.6:6768' })
+  const dial = new MobileDirectDial({ paired, prefs, noteAttempt: () => {} })
+  await dial.checkStatus(async () => ({ id: 'a', ok: true, result: { protocolVersion: 1 } }))
+  expect(dial.incompatible).toBe(true)
+  prefs.routes.pop()
+  await dial.checkStatus(async () => ({ id: 'b', ok: true, result: { protocolVersion: 3 } }))
+  expect(dial.incompatible).toBe(false)
+})

@@ -99,6 +99,7 @@ export class DirectRpcClient implements RpcClient {
       emitLog: this.connectionLog.emit,
       onHandshakeStarted: () => this.connectionState.publish('handshaking'),
       onAuthenticated: (session) => this.handleAuthenticated(session),
+      rejectUnverifiedRoute: options.routes?.rejectUnverifiedRoute,
       onAuthRejected: (reason) => this.authenticationRetry.reject(reason),
       onRpcResponse: (session, response) => this.handleRpcResponse(session, response),
       onBinary: (bytes) => this.streams.handleBinary(bytes),

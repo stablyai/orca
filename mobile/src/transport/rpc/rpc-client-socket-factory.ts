@@ -21,6 +21,7 @@ type SocketFactoryOptions = {
   emitLog: ConnectionLogEmitter
   onHandshakeStarted: () => void
   onAuthenticated: (session: RpcClientSocketSession) => void
+  rejectUnverifiedRoute?: () => boolean
   onAuthRejected: (reason: string) => void
   onRpcResponse: (session: RpcClientSocketSession, response: RpcResponse) => void
   onBinary: (bytes: Uint8Array) => void
@@ -81,6 +82,7 @@ export class RpcClientSocketFactory {
       emitLog: this.options.emitLog,
       onHandshakeStarted: this.options.onHandshakeStarted,
       onAuthenticated: this.options.onAuthenticated,
+      rejectUnverifiedRoute: this.options.rejectUnverifiedRoute,
       onAuthRejected: this.options.onAuthRejected,
       onRpcResponse: this.options.onRpcResponse,
       onBinary: this.options.onBinary,

@@ -80,9 +80,13 @@ export class DirectRouteController<T> {
     }
   }
 
-  noteAttempt(id: string | null, failedId?: string): void {
+  noteAttempt(
+    id: string | null,
+    failedId?: string,
+    problem: 'unreachable' | 'trust' = 'unreachable'
+  ): void {
     if (failedId) {
-      this.health.set(failedId, { problem: 'unreachable' })
+      this.health.set(failedId, { problem })
     }
     this.trying = id
     this.deps.changed()

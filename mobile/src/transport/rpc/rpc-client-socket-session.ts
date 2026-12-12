@@ -36,6 +36,7 @@ type SocketSessionOptions = {
   emitLog: ConnectionLogEmitter
   onHandshakeStarted: () => void
   onAuthenticated: (session: RpcClientSocketSession) => void
+  rejectUnverifiedRoute?: () => boolean
   onAuthRejected: (reason: string) => void
   onRpcResponse: (session: RpcClientSocketSession, response: RpcResponse) => void
   onBinary: (bytes: Uint8Array) => void
@@ -53,6 +54,7 @@ export class RpcClientSocketSession {
   private framingKind: PairedE2EEFraming | null = null
   private authenticatedDeviceKeyId: string | null = null
   private readyAccepted = false
+  private unverifiedRoute = false
   private authenticated = false
   private lastInboundAt: number | null = null
   private readonly deadlines: RpcSocketDeadlineTimers
@@ -181,12 +183,22 @@ export class RpcClientSocketSession {
 
   // Before v2 ready, old hosts answer 4001 to an unsupported hello; treat it as auth failure only after prior v2 proof.
   private classifyClose(closeCode: number | undefined): number | undefined {
+    if (this.unverifiedRoute) {
+      return undefined
+    }
     if (this.framingKind !== 'v2' || this.readyAccepted || closeCode !== UNAUTHORIZED_CLOSE_CODE) {
       return closeCode
     }
     const policy = this.options.framingPolicy
     const countsAsAuthFailure = policy.helloRefusalIsAuthFailure()
     policy.noteV2HelloRefused()
+    if (
+      countsAsAuthFailure &&
+      this.options.getCurrentSocket() === this.socket &&
+      this.options.rejectUnverifiedRoute?.()
+    ) {
+      return undefined
+    }
     return countsAsAuthFailure ? closeCode : undefined
   }
 
@@ -242,6 +254,11 @@ export class RpcClientSocketSession {
             return
           }
           this.deadlines.clearHandshake()
+          if (!this.readyAccepted && this.options.rejectUnverifiedRoute?.()) {
+            this.unverifiedRoute = true
+            this.options.onForcedClose(this)
+            return
+          }
           const disposition = keyAuth?.onAuthRejected(error) ?? 'reject'
           if (disposition === 'fallback-to-token') {
             this.options.onDeviceKeyFallbackToToken?.()

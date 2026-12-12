@@ -11,7 +11,7 @@ import type { RpcResponse } from '../rpc/rpc-wire-types'
 type DialSource = {
   paired: string
   prefs: RoutePreferences
-  noteAttempt: (id: string | null, failedId?: string) => void
+  noteAttempt: (id: string | null, failedId?: string, problem?: 'unreachable' | 'trust') => void
 }
 
 /** One cursor per physical client. Only the existing RPC reconnect schedule owns a timer. */
@@ -23,6 +23,7 @@ export class MobileDirectDial {
   private probing = false
   private rejected = false
   incompatible = false
+  unverified = false
 
   constructor(
     private readonly source: DialSource,
@@ -42,6 +43,7 @@ export class MobileDirectDial {
   }
 
   begin(): { endpoint: string; timeoutMs?: number } {
+    this.unverified = false
     if (this.probing && this.initial) {
       return { endpoint: this.initial, timeoutMs: this.initialTimeoutMs }
     }
@@ -67,6 +69,12 @@ export class MobileDirectDial {
     )
   }
 
+  // A different computer at a saved address cannot revoke the original pairing.
+  readonly rejectUnverifiedRoute = (): boolean => {
+    this.unverified = this.probing || this.source.prefs.routes.length > 1
+    return this.unverified
+  }
+
   // An explicit refusal belongs to the pairing. Never move it to a different address or Relay.
   refused(): boolean {
     this.rejected = true
@@ -80,7 +88,7 @@ export class MobileDirectDial {
     send: (method: string, params: unknown) => Promise<RpcResponse>
   ): Promise<void> => {
     // Manual probes check the same full status before cutover. Single-address clients keep their original handshake.
-    if (this.probing || this.source.prefs.routes.length === 1) {
+    if (this.probing || (!this.incompatible && this.source.prefs.routes.length === 1)) {
       return
     }
     const reply = await send(hostStatusProbe.operation.method, {})
@@ -129,7 +137,7 @@ export class MobileDirectDial {
     ) {
       this.tried.add(failed.id)
     }
-    this.source.noteAttempt(null, failed?.id)
+    this.source.noteAttempt(null, failed?.id, this.unverified ? 'trust' : 'unreachable')
     if (candidates.some((r) => !this.tried.has(r.id))) {
       return true
     }

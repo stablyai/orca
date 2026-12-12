@@ -108,7 +108,8 @@ export class MobileHostRoutes implements HostDirectEndpointFollower {
   ): Promise<VerifiedRoute<RpcClient>> => {
     const logical = this.live()
     const generation = logical.getGeneration()
-    const session = this.open(endpoint, new MobileDirectDial(this.controller, endpoint, timeout))
+    const dial = new MobileDirectDial(this.controller, endpoint, timeout)
+    const session = this.open(endpoint, dial)
     let adopted = false
     try {
       await waitForAuthenticatedSession(session, 12_000, signal, true)
@@ -153,6 +154,9 @@ export class MobileHostRoutes implements HostDirectEndpointFollower {
     } catch (error) {
       const refused = session.getState() === 'auth-failed'
       session.close()
+      if (dial.unverified) {
+        throw new RouteError('trust')
+      }
       throw refused ? new RouteError('authorization') : error
     }
   }
