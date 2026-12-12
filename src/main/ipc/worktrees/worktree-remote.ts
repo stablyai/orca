@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
 import { join as joinPath } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { attachExpectedSetupAutoCloseToken } from '../../runtime/workspaces/startup/setup-launch-sequencing'
 import {
   cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
@@ -2105,11 +2106,15 @@ async function performLocalWorktreeCreate(
     ...(provisionedByHost
       ? {}
       : {
-          ...(stagedStartup.activationSetup
-            ? { setup: stagedStartup.activationSetup }
-            : setup && !stagedStartup.didSpawnSetup
-              ? { setup }
-              : {}),
+          ...(stagedStartup.activationSetup || (setup && !stagedStartup.didSpawnSetup)
+            ? {
+                setup: attachExpectedSetupAutoCloseToken(
+                  runtime,
+                  worktree.id,
+                  stagedStartup.activationSetup ?? setup
+                )
+              }
+            : {}),
           ...(defaultTabs ? { defaultTabs } : {})
         }),
     ...(addResult.localBaseRefRefresh

@@ -138,7 +138,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
             : []
         )
       }
-      assertSetupTabMayClose(options, snapshot.tabs, tab.parentTabId, closingWholeParent)
+      assertSetupTabMayClose(options, snapshot.tabs, tab.parentTabId)
       // Non-user lifecycle echoes cannot authorize killing any live parent PTY; refuse and republish for client resync.
       // Missing reason retains user-close behavior for legacy clients.
       if (options.reason !== undefined && options.reason !== 'user') {

@@ -14,12 +14,14 @@ import {
 } from '../../../runtime/workspaces/creation/runtime-folder-worktree-setup'
 import { maybeMaterializePlainFolderTaskFolder } from '../../../runtime/workspaces/task-folder/plain-folder-task-folder-plan'
 import { cleanupCompanionMembersForWorktree } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import { attachExpectedSetupAutoCloseToken } from '../../../runtime/workspaces/startup/setup-launch-sequencing'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 
 export async function createFolderWorkspace(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
-  store: Store
+  store: Store,
+  runtime: Parameters<typeof attachExpectedSetupAutoCloseToken>[0]
 ): Promise<CreateWorktreeResult> {
   const now = Date.now()
   const instanceId = randomUUID()
@@ -127,7 +129,9 @@ export async function createFolderWorkspace(
   const setup = isPreparedFolderSetup(prepared) ? prepared : undefined
   return {
     worktree,
-    ...(setup?.setup ? { setup: setup.setup } : {}),
+    ...(setup?.setup
+      ? { setup: attachExpectedSetupAutoCloseToken(runtime, worktree.id, setup.setup) }
+      : {}),
     ...(setup?.setupTrustMismatch ? { setupTrustMismatch: setup.setupTrustMismatch } : {}),
     ...(prepared?.warning ? { warning: prepared.warning } : {})
   }

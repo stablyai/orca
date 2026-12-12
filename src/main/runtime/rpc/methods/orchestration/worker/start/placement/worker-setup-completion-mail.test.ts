@@ -23,9 +23,9 @@ describe('setup completion mail', () => {
     startupPolicy: 'start-immediately',
     state: 'running'
   })
-  const effects = () => [
-    { kind: 'setup' as const, action: 'run', state: 'running' },
-    { kind: 'terminal' as const, role: 'setup', id: 'term_setup' }
+  const effects = (closedSetupTab = false) => [
+    { kind: 'setup' as const, action: 'run', state: 'running', terminalId: 'term_setup' },
+    ...(closedSetupTab ? [] : [{ kind: 'terminal' as const, role: 'setup', id: 'term_setup' }])
   ]
   const runtime = (exitCode: number) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: setup monitoring reads only these two methods.
@@ -34,7 +34,7 @@ describe('setup completion mail', () => {
       notifyMessageArrived: () => {}
     }) as unknown as OrcaRuntimeService
 
-  function localWorker(exitCode: number) {
+  function localWorker(exitCode: number, closedSetupTab = false) {
     db = new OrchestrationDb(':memory:')
     const runId = db.createRun({
       objective: 'setup',
@@ -66,7 +66,7 @@ describe('setup completion mail', () => {
       runId,
       dispatchId: dispatch.id,
       setupReceipt: setup(),
-      effects: effects()
+      effects: effects(closedSetupTab)
     })
     return { runId, dispatchId: dispatch.id }
   }
@@ -107,6 +107,11 @@ describe('setup completion mail', () => {
     const { runId, dispatchId } = localWorker(0)
     await vi.waitFor(() => expect(db.getWorkerDispatch(dispatchId)?.setup_state).toBe('succeeded'))
     expect(messages(runId)).toEqual([])
+  })
+
+  it('records a succeeded setup whose tab already auto-closed from the receipt handle', async () => {
+    const { dispatchId } = localWorker(0, true)
+    await vi.waitFor(() => expect(db.getWorkerDispatch(dispatchId)?.setup_state).toBe('succeeded'))
   })
 
   it('mails the coordinator once, at high priority, when a local setup fails', async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { setupCompletionMarkerPrefix } from '../../../../shared/agent-launch/startup/setup-completion-marker'
+import { TerminalRunFactsRegister } from '../../terminal/lifecycle/terminal-run-facts'
 import { SetupTabAutoClose, type SetupTabAutoCloseHost } from './setup-tab-auto-close'
 
 const TOKEN = 'token-1'
@@ -7,17 +8,33 @@ const done = (status: number, token = TOKEN): string =>
   `\n${setupCompletionMarkerPrefix(token)}${status}\n`
 
 function fixture(overrides: Partial<SetupTabAutoCloseHost> = {}) {
-  const listeners = new Map<string, (data: string) => void>()
+  const subscribers = new Map<string, Set<(data: string) => void>>()
+  // The `listeners` view: one entry per watched PTY, fanning a chunk out to every subscriber.
+  const listeners = {
+    get: (ptyId: string) => {
+      const group = subscribers.get(ptyId)
+      return group && ((data: string) => [...group].forEach((listener) => listener(data)))
+    },
+    has: (ptyId: string) => subscribers.has(ptyId)
+  }
   const closed: string[] = []
   const inputListeners: ((ptyId: string) => void)[] = []
   const host: SetupTabAutoCloseHost = {
     isEnabled: () => true,
     subscribeToData: (ptyId, listener) => {
-      listeners.set(ptyId, listener)
-      return () => listeners.delete(ptyId)
+      const group = subscribers.get(ptyId) ?? new Set()
+      group.add(listener)
+      subscribers.set(ptyId, group)
+      return () => {
+        group.delete(listener)
+        if (group.size === 0) {
+          subscribers.delete(ptyId)
+        }
+      }
     },
     readRecentOutput: () => undefined,
     hasUserDrivenInput: () => false,
+    isFreshProcess: () => true,
     onUserInput: (listener) => inputListeners.push(listener),
     closeSetupTab: async (ptyId) => {
       closed.push(ptyId)
@@ -94,23 +111,23 @@ describe('SetupTabAutoClose', () => {
   it('closes the fresh PTY that prints a handed-out token, and only that one', () => {
     const { owner, listeners, closed } = fixture()
     owner.expect('wt', TOKEN)
-    owner.adoptFreshPty('shell', 'wt')
-    owner.adoptFreshPty('setup', 'wt')
-    owner.adoptFreshPty('elsewhere', 'other-wt')
+    owner.adoptRegisteredPty('shell', 'wt')
+    owner.adoptRegisteredPty('setup', 'wt')
+    owner.adoptRegisteredPty('elsewhere', 'other-wt')
     expect(listeners.has('elsewhere')).toBe(false)
     listeners.get('shell')?.(done(0, 'someone-elses-token'))
     expect(closed).toEqual([])
     listeners.get('setup')?.(done(0))
     expect(closed).toEqual(['setup'])
     // The token is spent: a later PTY in the workspace is not adopted.
-    owner.adoptFreshPty('later', 'wt')
+    owner.adoptRegisteredPty('later', 'wt')
     expect(listeners.has('later')).toBe(false)
   })
 
   it('adopts nothing when no token was handed out or the setting is off', () => {
     const { owner, listeners } = fixture({ isEnabled: () => false })
     owner.expect('wt', TOKEN)
-    owner.adoptFreshPty('pty', 'wt')
+    owner.adoptRegisteredPty('pty', 'wt')
     expect(listeners.has('pty')).toBe(false)
   })
 
@@ -119,5 +136,31 @@ describe('SetupTabAutoClose', () => {
     owner.arm('pty', TOKEN)
     owner.forget('pty')
     expect(listeners.has('pty')).toBe(false)
+  })
+
+  it('adopts a PTY main started, but not a reattached or cold-restored one', () => {
+    const facts = new TerminalRunFactsRegister()
+    facts.recordSpawnCommit({ id: 'started', incarnationId: 'i1' })
+    facts.recordSpawnCommit({ id: 'reattached', incarnationId: 'i2', isReattach: true })
+    facts.recordSpawnCommit({ id: 'restored', incarnationId: 'i3', coldRestore: {} })
+    const { owner, listeners, closed } = fixture({
+      isFreshProcess: (ptyId) => facts.read(ptyId, undefined).freshSpawn
+    })
+    owner.expect('wt', TOKEN)
+    for (const ptyId of ['reattached', 'restored', 'started']) {
+      owner.adoptRegisteredPty(ptyId, 'wt')
+      listeners.get(ptyId)?.(done(0))
+    }
+    // The token survives the refusals and goes to the process main started.
+    expect(closed).toEqual(['started'])
+  })
+
+  it('closes a PTY watched twice only once', () => {
+    const { owner, listeners, closed } = fixture()
+    owner.expect('wt', TOKEN)
+    owner.adoptRegisteredPty('pty', 'wt')
+    owner.arm('pty', TOKEN)
+    listeners.get('pty')?.(done(0))
+    expect(closed).toEqual(['pty'])
   })
 })

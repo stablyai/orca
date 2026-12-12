@@ -14,18 +14,18 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
     hasUserDrivenInput: (ptyId) =>
       this.terminalRunFacts.read(ptyId, this.ptysById.get(ptyId)?.incarnationId)
         .firstUserInputAt !== null || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null,
+    isFreshProcess: (ptyId) =>
+      this.terminalRunFacts.read(ptyId, this.ptysById.get(ptyId)?.incarnationId).freshSpawn,
     onUserInput: (listener) => {
       this.terminalRunFacts.onInput((ptyId) => listener(ptyId))
     },
     closeSetupTab: (ptyId) => this.closeSetupTabAfterSuccess(ptyId)
   })
 
-  /** A terminal main just started may be a Setup whose token a host handed to the renderer. */
+  /** A terminal in a workspace whose host handed its Setup token to the renderer may be that Setup. */
   override registerPty(...args: Parameters<OrcaRuntimeWithClosedTabReopen['registerPty']>): void {
     super.registerPty(...args)
-    if (args[3]?.freshSpawn === true) {
-      this.setupTabAutoClose.adoptFreshPty(args[0], args[1])
-    }
+    this.setupTabAutoClose.adoptRegisteredPty(args[0], args[1])
   }
 
   override onPtyExit(
@@ -132,7 +132,9 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
             await this.closeHostTerminalTab(`id:${at.worktreeId}`, at.tabId, {
               reason: 'user',
               autoCloseSetup: {
-                isPinned: (tabId) => this.isTabPinnedInAnySession(at.worktreeId, tabId)
+                isPinned: (tabId) => this.isTabPinnedInAnySession(at.worktreeId, tabId),
+                leafId: at.leafId,
+                ptyId
               }
             }).catch(keepWhenRefused)
           }

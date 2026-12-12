@@ -65,3 +65,20 @@ export function sequenceAgentAfterSetup(
     }
   }
 }
+
+/** A Setup handed to the window to start: this host's setting mints (or keeps) the token and expects its marker. */
+export function attachExpectedSetupAutoCloseToken<S extends WorktreeSetupLaunch | undefined>(
+  runtime: {
+    isSetupTabAutoCloseEnabled: () => boolean
+    expectSetupTabAutoClose: (worktreeId: string, token: string) => void
+  },
+  worktreeId: string,
+  setup: S
+): S {
+  if (!setup || !runtime.isSetupTabAutoCloseEnabled()) {
+    return setup
+  }
+  const setupCompletionToken = setup.setupCompletionToken ?? randomUUID()
+  runtime.expectSetupTabAutoClose(worktreeId, setupCompletionToken)
+  return { ...setup, setupCompletionToken }
+}

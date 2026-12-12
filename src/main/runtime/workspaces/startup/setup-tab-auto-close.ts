@@ -7,6 +7,8 @@ export type SetupTabAutoCloseHost = {
   readRecentOutput: (ptyId: string) => string | undefined
   /** The user typed into the terminal, so the tab is theirs now. */
   hasUserDrivenInput: (ptyId: string) => boolean
+  /** main started this process itself (a spawn or split commit), not a reattach, adoption or cold restore. */
+  isFreshProcess: (ptyId: string) => boolean
   /** Calls `listener` on driving input from any client. */
   onUserInput: (listener: (ptyId: string) => void) => void
   /** Applies the tab guards (pinned, split, alone) and closes the tab; it may refuse. */
@@ -18,6 +20,8 @@ type ArmOptions = {
   handle?: string
   /** Called with the handle once its Setup finished with exit 0, before the tab closes. */
   onSucceeded?: (handle: string) => void
+  /** Only a process main started counts: the spawn commit lands after registration, so this is read at the marker. */
+  requireFresh?: boolean
 }
 
 const MAX_EXPECTED_WORKTREES = 32
@@ -67,14 +71,16 @@ export class SetupTabAutoClose {
     }
   }
 
-  /** A newly started process: if it prints an expected token's marker, it is that workspace's Setup. */
-  adoptFreshPty(ptyId: string, worktreeId: string): void {
+  /** A registered PTY: if main started it and it prints an expected token's marker, it is that workspace's Setup. */
+  adoptRegisteredPty(ptyId: string, worktreeId: string): void {
     const tokens = this.expected.get(worktreeId)
-    if (!tokens?.size || !this.host.isEnabled()) {
+    if (!tokens?.size || !this.host.isEnabled() || this.armed.has(ptyId)) {
       return
     }
     for (const token of tokens) {
-      this.watch(ptyId, token, {}, () => this.consumeExpected(worktreeId, token))
+      this.watch(ptyId, token, { requireFresh: true }, () =>
+        this.consumeExpected(worktreeId, token)
+      )
     }
   }
 
@@ -100,6 +106,9 @@ export class SetupTabAutoClose {
     onMatched?: () => void
   ): void {
     const scanner = createSetupCompletionScanner(completionToken, (exitCode) => {
+      if (options.requireFresh && !this.host.isFreshProcess(ptyId)) {
+        return
+      }
       onMatched?.()
       this.settle(ptyId, exitCode, options)
     })
@@ -114,6 +123,10 @@ export class SetupTabAutoClose {
   }
 
   private settle(ptyId: string, exitCode: number | null, options: ArmOptions): void {
+    // Two watchers on one PTY can see the same line; the first one settles.
+    if (!this.armed.has(ptyId)) {
+      return
+    }
     this.forget(ptyId)
     if (exitCode !== 0) {
       return
