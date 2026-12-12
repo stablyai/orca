@@ -1,6 +1,7 @@
 import { lineAt, mapOffset, type MarkdownTextChange } from './native-chat-markdown-lines'
 import { codeBlockEdit, selectedLines } from './native-chat-markdown-code-block-edit'
 import { linkEdit } from './native-chat-markdown-link-edit'
+import { ticksAfter, unwrapCode } from './native-chat-markdown-code-span-edit'
 import type { MarkdownTextEdit } from './native-chat-markdown-line-edits'
 
 export type MarkdownInlineFormat = 'bold' | 'italic' | 'strike' | 'code'
@@ -143,7 +144,19 @@ function unwrapSpan(text: string, from: number, to: number, mark: string): Markd
     return null
   }
   for (let at = open + size; at < close; at++) {
-    if (markAt(text, at, mark)) {
+    if (text[at] === '`') {
+      const ticks = ticksAfter(text, at, close)
+      const closing = text.indexOf('`'.repeat(ticks), at + ticks)
+      if (
+        closing !== -1 &&
+        closing + ticks <= close &&
+        ticksAfter(text, closing, close) === ticks
+      ) {
+        at = closing + ticks - 1
+        continue
+      }
+      at += ticks - 1
+    } else if (markAt(text, at, mark) && !intraword(text, at, mark)) {
       return null
     }
   }
@@ -152,6 +165,14 @@ function unwrapSpan(text: string, from: number, to: number, mark: string): Markd
     { from: close, to: close + size, text: '' }
   ]
   return edit(changes, mapOffset(changes, from), mapOffset(changes, to))
+}
+
+function intraword(text: string, at: number, mark: string): boolean {
+  return (
+    mark.startsWith('_') &&
+    WORD_CHAR.test(text[at - 1] ?? '') &&
+    WORD_CHAR.test(text[at + mark.length] ?? '')
+  )
 }
 
 /** Each selected line's text past its surrounding spaces, as offsets; blank lines are skipped. */
@@ -212,92 +233,6 @@ function codeEdit(text: string, from: number, to: number): MarkdownTextEdit {
     const pad = run.startsWith('`') || run.endsWith('`') ? ' ' : ''
     return [fence + pad, pad + fence]
   })
-}
-
-function ticksBefore(text: string, at: number, stop = 0): number {
-  let count = 0
-  while (at - count > stop && text[at - count - 1] === '`') {
-    count++
-  }
-  return count
-}
-
-function ticksAfter(text: string, at: number, stop = text.length): number {
-  let count = 0
-  while (at + count < stop && text[at + count] === '`') {
-    count++
-  }
-  return count
-}
-
-/** Removes equal backtick fences around the selection, padded or not, as codeEdit writes them. */
-function unwrapCode(text: string, from: number, to: number): MarkdownTextEdit | null {
-  // One span first, since a code span may cross a line break; then the per-line spans codeEdit writes.
-  const multiline = text.slice(from, to).includes('\n')
-  return unwrapCodeSpan(text, from, to) ?? (multiline ? unwrapCodeLines(text, from, to) : null)
-}
-
-function unwrapCodeSpan(text: string, from: number, to: number): MarkdownTextEdit | null {
-  for (const pad of [0, 1]) {
-    if (pad === 1 && (text[from - 1] !== ' ' || text[to] !== ' ')) {
-      continue
-    }
-    const open = ticksBefore(text, from - pad)
-    const close = ticksAfter(text, to + pad)
-    const inner = text.slice(from, to).match(/`+/g) ?? []
-    // A run as long as the fence inside would have closed it, so these ticks are not one span.
-    if (open > 0 && open === close && !inner.some((ticks) => ticks.length === open)) {
-      const size = open + pad
-      const changes = [
-        { from: from - size, to: from, text: '' },
-        { from: to, to: to + size, text: '' }
-      ]
-      return edit(changes, from - size, to - size)
-    }
-  }
-  return null
-}
-
-/** Removes the span codeEdit wrote on each selected line, or nothing unless every line has one. */
-function unwrapCodeLines(text: string, from: number, to: number): MarkdownTextEdit | null {
-  const changes: MarkdownTextChange[] = []
-  for (const line of selectedLines(text, from, to)) {
-    const start = Math.max(line.start, from)
-    const stop = Math.min(line.end, to)
-    // The first and last lines' fences sit outside the selection, just past its ends.
-    const padBefore = text[start - 1] === ' ' && text[start - 2] === '`' ? 1 : 0
-    const padAfter = text[stop] === ' ' && text[stop + 1] === '`' ? 1 : 0
-    const a = start - padBefore - ticksBefore(text, start - padBefore, line.start)
-    const b = stop + padAfter + ticksAfter(text, stop + padAfter, line.end)
-    const run = text.slice(a, b)
-    const lead = run.length - run.trimStart().length
-    const body = run.trim()
-    if (body !== '') {
-      const span = codeSpan(body)
-      if (!span) {
-        return null
-      }
-      const at = a + lead
-      changes.push({ from: at, to: at + span.open, text: '' })
-      changes.push({ from: at + body.length - span.close, to: at + body.length, text: '' })
-    }
-  }
-  return changes.length > 0 ? edit(changes, mapOffset(changes, from), mapOffset(changes, to)) : null
-}
-
-/** The fence lengths, padding included, of a code span that covers all of `body`. */
-function codeSpan(body: string): { open: number; close: number } | null {
-  const ticks = ticksAfter(body, 0)
-  if (ticks === 0 || body.length < ticks * 2 || ticksBefore(body, body.length) !== ticks) {
-    return null
-  }
-  const inner = body.slice(ticks, body.length - ticks)
-  const padded = inner.length >= 2 && inner.startsWith(' ') && inner.endsWith(' ')
-  const pad = padded && /^ `|` $/.test(inner) ? 1 : 0
-  if ((inner.match(/`+/g) ?? []).some((run) => run.length === ticks)) {
-    return null
-  }
-  return { open: ticks + pad, close: ticks + pad }
 }
 
 function lineEdit(

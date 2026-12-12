@@ -31,6 +31,8 @@ describe('composer Markdown format edits', () => {
     expect(format('**«b»**', 'italic')).toBe('**_«b»_**')
     expect(format(format('a|b', 'italic'), 'italic')).toBe('a|b')
     expect(format('**«one\ntwo»**', 'bold')).toBe('«one\ntwo»')
+    expect(format('_«one\nfoo_bar»_', 'italic')).toBe('«one\nfoo_bar»')
+    expect(format('**«one\n`a**b`»**', 'bold')).toBe('«one\n`a**b`»')
     expect(format('**«one**\nplain\n**two»**', 'bold')).toBe(
       '****«one****\n**plain**\n****two»****'
     )
