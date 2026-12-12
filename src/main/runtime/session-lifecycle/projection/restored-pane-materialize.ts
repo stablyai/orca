@@ -6,7 +6,7 @@ import type {
   MobileTerminalCommand,
   MobileTerminalResumeCommand
 } from '../../terminal/launch/mobile-terminal-startup'
-import { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from './build-headless-mobile-session-browser-tabs'
+import { OrcaRuntimeWithParkedScrollback } from './parked-scrollback-runtime'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { markResumedRecordLive } from './sleep-record-pane-claim'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -34,7 +34,7 @@ import type { WorkspaceLayoutStream } from '../../terminal/surface/workspace-lay
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
-export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs {
+export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithParkedScrollback {
   protected abstract resolveAgentLaunchRuntime(
     scope: TerminalWorkspaceLaunchScope,
     agent: TuiAgent | undefined
@@ -183,6 +183,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   /** Main is stopping this terminal to restart its pane: its earlier start no longer stands. */
   forgetRestoredPaneStart(ptyId: string): void {
     this.restoredPanes?.forget(ptyId)
+    this.releaseParkedScrollbackOnPtyExit(ptyId)
   }
 
   /** Whether main's layout binds the pane to this terminal now: a view's ack names its current one. */
@@ -247,6 +248,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         }
       }
     }
+    const parkedSpawn = await this.beginParkedScrollbackSpawn(worktreeId, tab)
     let dispatched = false
     try {
       const startSessionId =
@@ -260,11 +262,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         targetsHost,
         undefined,
         {
-          identity: {
-            tabId: tab.parentTabId,
-            leafId: tab.leafId,
-            sessionId: startSessionId
-          },
+          identity: { tabId: tab.parentTabId, leafId: tab.leafId, sessionId: startSessionId },
           cwd: tab.startupCwd,
           command: agentStartup.command,
           env: agentStartup.env,
@@ -284,6 +282,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           launchRuntime: agentStartup.launchRuntime,
           targetGroupId: trigger.targetGroupId,
           ...(wslUserAct ? { wslUserAct } : {}),
+          ...parkedSpawn?.spawnSeed,
           onPtySpawnDispatched: () => {
             dispatched = true
           },
@@ -318,6 +317,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           ...(resumedRecord ? { resumesSleepingRecord: true as const } : {})
         }
       )
+      parkedSpawn?.finishAfterSpawn(created.tab.ptyId)
       if (created.tab.ptyId && resumedRecord) {
         void markResumedRecordLive(
           (edit) =>
@@ -331,6 +331,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       }
       return created
     } catch (err) {
+      parkedSpawn?.releaseOnFailure()
       resumeClaim?.settleFailure(dispatched, err)
       if (
         !(automatic && isWorktreeTerminalsSleepingError(err)) &&

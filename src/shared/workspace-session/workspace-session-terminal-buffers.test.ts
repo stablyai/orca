@@ -264,6 +264,77 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
     })
   })
 
+  it('preserves pinned bound panes and dormant sibling leaves in split tabs', () => {
+    const session = makeSession({
+      tabsByWorktree: {
+        'local-repo::/local/worktree': [
+          {
+            id: 'split-tab',
+            title: 'split',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1,
+            ptyId: 'pty-leaf-1',
+            worktreeId: 'local-repo::/local/worktree'
+          }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        'split-tab': {
+          root: {
+            type: 'split',
+            direction: 'vertical',
+            ratio: 0.5,
+            first: { type: 'leaf', leafId: 'leaf-1' },
+            second: { type: 'leaf', leafId: 'leaf-2' }
+          },
+          activeLeafId: 'leaf-1',
+          expandedLeafId: null,
+          buffersByLeafId: { 'leaf-1': 'leaf-1-buf', 'leaf-2': 'leaf-2-buf' },
+          scrollbackRefsByLeafId: { 'leaf-1': 'v1-leaf-1', 'leaf-2': 'v1-leaf-2' },
+          ptyIdsByLeafId: { 'leaf-1': 'pty-leaf-1' }
+        }
+      },
+      localOnlyScrollbackByTabId: {
+        'split-tab': { 'leaf-1': 'leaf-1-local', 'leaf-2': 'leaf-2-local' }
+      }
+    })
+
+    // Pinning leaf-1 keeps both leaf-1 (awaiting delivery) and leaf-2 (still dormant).
+    const pinned = pruneLocalTerminalScrollbackBuffers(
+      session,
+      [{ id: 'local-repo', connectionId: null }],
+      new Set(['split-tab:leaf-1'])
+    )
+    expect(pinned.terminalLayoutsByTabId['split-tab'].buffersByLeafId).toEqual({
+      'leaf-1': 'leaf-1-buf',
+      'leaf-2': 'leaf-2-buf'
+    })
+    expect(pinned.terminalLayoutsByTabId['split-tab'].scrollbackRefsByLeafId).toEqual({
+      'leaf-1': 'v1-leaf-1',
+      'leaf-2': 'v1-leaf-2'
+    })
+    expect(pinned.localOnlyScrollbackByTabId?.['split-tab']).toEqual({
+      'leaf-1': 'leaf-1-local',
+      'leaf-2': 'leaf-2-local'
+    })
+
+    // Unpinning leaf-1 prunes only bound leaf-1 while keeping dormant sibling leaf-2.
+    const retired = pruneLocalTerminalScrollbackBuffers(session, [
+      { id: 'local-repo', connectionId: null }
+    ])
+    expect(retired.terminalLayoutsByTabId['split-tab'].buffersByLeafId).toEqual({
+      'leaf-2': 'leaf-2-buf'
+    })
+    expect(retired.terminalLayoutsByTabId['split-tab'].scrollbackRefsByLeafId).toEqual({
+      'leaf-2': 'v1-leaf-2'
+    })
+    expect(retired.localOnlyScrollbackByTabId?.['split-tab']).toEqual({
+      'leaf-2': 'leaf-2-local'
+    })
+  })
+
   // Exercise every persisted home independently; silently omitting one defeats the cap.
 })
 

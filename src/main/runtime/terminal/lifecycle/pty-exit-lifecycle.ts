@@ -331,6 +331,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       )
     }
     this.pruneDisconnectedPtyRecords()
+    this.releaseParkedScrollbackOnPtyExit(ptyId)
     if (pty && endedOnItsOwn && !preservesIntentionallyStoppedSurface) {
       this.notePtyEndedOnItsOwn(pty)
     }

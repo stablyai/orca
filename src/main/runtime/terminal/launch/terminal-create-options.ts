@@ -102,6 +102,7 @@ export type TerminalCreateOptions = {
   sessionId?: string
   isNewSession?: boolean
   historySeed?: PtyHistorySeed
+  onHistorySeeded?: (seeded: boolean) => void
   preAllocatedHandle?: string
   persistHostSessionBinding?: boolean
   /** A teammate's own terminal in a shared agent's Home (teammate-rules.ts, rule 4): no pane in any

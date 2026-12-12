@@ -30,9 +30,12 @@ import {
   settlePendingPaneSerializer
 } from '../pane/serializer-state'
 
+import type { PtyIpcSession } from '../session'
+
 export function installPtyInspectIpcHandlers(deps: {
   getLocalPtyProviderStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   ptyRecordOf?: (ptyId: string) => { worktreeId: string } | undefined
+  session?: Pick<PtyIpcSession, 'ptyWindowHolders' | 'runtime'>
 }): void {
   const ipcMain = getPtyIpc()
   const { getLocalPtyProviderStartupPromise } = deps
@@ -49,7 +52,10 @@ export function installPtyInspectIpcHandlers(deps: {
     await getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(id))
   }
 
-  installPtySessionListingIpcHandler(deps)
+  installPtySessionListingIpcHandler({
+    getLocalPtyProviderStartupPromise,
+    ptyRecordOf: deps.ptyRecordOf ?? ((ptyId) => deps.session?.runtime?.ptyRecordOf(ptyId))
+  })
 
   // Await the local provider only when a local id is present; validation drops empty, oversized and repeated ids.
   const readInspectablePtyIds = async (args: { ids?: unknown }): Promise<string[]> => {
@@ -280,7 +286,7 @@ export function installPtyInspectIpcHandlers(deps: {
 
   ipcMain.handle(
     'pty:settlePaneSerializer',
-    async (_event, args: { paneKey?: unknown; gen?: unknown }): Promise<void> => {
+    async (event, args: { paneKey?: unknown; gen?: unknown }): Promise<void> => {
       if (!isValidPaneKey(args?.paneKey) || typeof args.gen !== 'number') {
         return
       }
@@ -290,6 +296,13 @@ export function installPtyInspectIpcHandlers(deps: {
       deletePendingPtyIdIfUnowned(args.gen)
       if (settledCurrentGeneration && ptyId) {
         rendererSerializerReadiness.markReady(ptyId)
+        if (deps.session?.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, ptyId)) {
+          deps.session.runtime?.confirmParkedScrollbackDelivered?.(
+            args.paneKey,
+            ptyId,
+            event.sender.id
+          )
+        }
       }
     }
   )

@@ -71,6 +71,7 @@ type PtyBindingPersistenceOperationsRuntime = Pick<
   | 'writeGeneration'
   | 'writeTimer'
   | 'ptyBindingGenerations'
+  | 'pendingParkedScrollbackDeliveryRefs'
 >
 
 export type PersistPtyBindingArgs = {
@@ -145,6 +146,8 @@ export class PtyBindingPersistenceOperations {
       const retired = clearReplacedPaneBinding(session, { ...binding, parentTabId: binding.tabId })
       // Publish directly: renderer snapshot repair would revive the retired binding.
       publish(retired)
+      // Once unbound, the leaf is dormant again and preserved by pruning without a delivery hold.
+      runtime.pendingParkedScrollbackDeliveryRefs.delete(makePaneKey(binding.tabId, binding.leafId))
       bumpPtyBindingGeneration(runtime, resolved, binding.leafId)
       return {
         value: true,

@@ -88,6 +88,7 @@ export type OwnedMobileTerminalCreateOptions = {
   resumesSleepingRecord?: true
   reopensPane?: true
   historySeed?: PtyHistorySeed
+  onHistorySeeded?: (seeded: boolean) => void
   /** See TerminalCreateOptions; a create that throws before it proves nothing spawned. */
   onPtySpawnDispatched?: () => void
   /** The PTY this create produced, reported before publication can fail. */

@@ -138,6 +138,8 @@ export class StoreRuntimeState {
   readonly orcadTerminalRestoreHints: OrcadTerminalRestoreHintStore
   /** Retain exported scrollback blobs until their in-flight migrations finish reading. */
   readonly retainedScrollbackRefsByMigrationId = new Map<string, ReadonlySet<string>>()
+  /** Hold parked pane scrollback records and snapshot files until delivered to the showing window. */
+  readonly pendingParkedScrollbackDeliveryRefs = new Map<string, string | null>()
   writeTimer: ReturnType<typeof setTimeout> | null = null
   writeTimerKind: 'layout' | 'default' | null = null
   pendingWrite: Promise<void> | null = null

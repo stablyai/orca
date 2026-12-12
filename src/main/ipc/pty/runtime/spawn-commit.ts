@@ -26,6 +26,9 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
         ctx.result.wslDistro ? 'wsl.exe' : isFreshSpawn ? ctx.daemonShellOverride : undefined
       )
     }
+    if (args.historySeed) {
+      args.onHistorySeeded?.(ctx.result.historySeeded === true)
+    }
     return commitPtySpawn({
       state: ctx,
       nativeWindowsConptySpawn: isNativeWindowsLocalPtySpawn({

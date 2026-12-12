@@ -33,6 +33,7 @@ import {
   type WrittenWorkspaceScope
 } from './workspace-session-write-listeners'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
+import { preservePendingParkedScrollback } from './parked-scrollback-delivery-preservation'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
@@ -48,7 +49,15 @@ export function setLocalWorkspaceSession(
   // A prune can strip scrollback from workspaces the caller never named.
   let pruned = false
   const pruneScrollback = (next: WorkspaceSessionState): WorkspaceSessionState => {
-    const kept = pruneLocalTerminalScrollbackBuffers(next, context.runtime.state.repos)
+    const heldPaneKeys =
+      context.runtime.pendingParkedScrollbackDeliveryRefs.size > 0
+        ? new Set(context.runtime.pendingParkedScrollbackDeliveryRefs.keys())
+        : undefined
+    const kept = pruneLocalTerminalScrollbackBuffers(
+      next,
+      context.runtime.state.repos,
+      heldPaneKeys
+    )
     pruned ||= kept !== next
     return kept
   }
@@ -60,6 +69,11 @@ export function setLocalWorkspaceSession(
     rewrites?.worktreeIds
   )
   session = sanitizeWorkspaceSessionTerminalRetirements(session, prior, rewrites)
+  session = preservePendingParkedScrollback(
+    session,
+    prior,
+    context.runtime.pendingParkedScrollbackDeliveryRefs
+  )
   const afterFirstPrune = pruneScrollback(session)
   const tabsAfterFirstPrune = afterFirstPrune.tabsByWorktree
   const layoutsAfterFirstPrune = afterFirstPrune.terminalLayoutsByTabId
@@ -237,8 +251,15 @@ export function deleteRetiredTerminalScrollbackSnapshots(
 
 function retainedScrollbackRefs(runtime: {
   retainedScrollbackRefsByMigrationId: ReadonlyMap<string, ReadonlySet<string>>
+  pendingParkedScrollbackDeliveryRefs: ReadonlyMap<string, string | null>
 }): ReadonlySet<string> {
-  return new Set(
-    [...runtime.retainedScrollbackRefsByMigrationId.values()].flatMap((refs) => [...refs])
+  const refs = new Set(
+    [...runtime.retainedScrollbackRefsByMigrationId.values()].flatMap((entries) => [...entries])
   )
+  for (const ref of runtime.pendingParkedScrollbackDeliveryRefs.values()) {
+    if (ref) {
+      refs.add(ref)
+    }
+  }
+  return refs
 }

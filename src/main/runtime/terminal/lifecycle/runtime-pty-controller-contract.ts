@@ -116,6 +116,7 @@ export type RuntimePtyController = {
     launchRuntime?: AgentLaunchRuntime
     isNewSession?: boolean
     historySeed?: PtyHistorySeed
+    onHistorySeeded?: (seeded: boolean) => void
     /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
     initiallyHidden?: boolean
     /** The grid is a default nothing measured; the pane must not save it. */

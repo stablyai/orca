@@ -14,6 +14,7 @@ import {
   deleteRetiredTerminalScrollbackSnapshots,
   setLocalWorkspaceSession
 } from './workspace-session-snapshot-publication'
+import { stripDeliveredParkedScrollbackForLeaf } from './parked-scrollback-delivery-preservation'
 import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
 import {
   sessionSnapshotOperationsContext,
@@ -36,7 +37,7 @@ import {
   withStoreRewrites,
   type WrittenWorkspaceScope
 } from './workspace-session-write-listeners'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
@@ -192,6 +193,51 @@ export class SessionSnapshotOperations {
         }
       : undefined
     this.publishSession(next, resolved, written, undefined, false, session)
+    return true
+  }
+
+  /** Hold a parked pane's scrollback record and file until delivered to the showing window. */
+  holdParkedScrollbackForDelivery(paneKey: string, snapshotRef?: string): void {
+    const { pendingParkedScrollbackDeliveryRefs } = this[sessionSnapshotOperationsContext].runtime
+    pendingParkedScrollbackDeliveryRefs.set(paneKey, snapshotRef ?? null)
+  }
+
+  /** Release a delivery hold without retiring the parked record (e.g. failed start or early exit). */
+  releaseParkedScrollbackDeliveryHold(paneKey: string): void {
+    const { pendingParkedScrollbackDeliveryRefs } = this[sessionSnapshotOperationsContext].runtime
+    pendingParkedScrollbackDeliveryRefs.delete(paneKey)
+  }
+
+  /** Consume a pane's parked scrollback and retire its snapshot file once delivered to the showing window. */
+  retireParkedScrollbackForPane(pane: {
+    worktreeId: string
+    tabId: string
+    leafId: string
+    hostId?: WorkspaceSessionPartitionId | null
+  }): boolean {
+    const resolved = resolveHostId(pane.hostId)
+    const { runtime, sessions } = this[sessionSnapshotOperationsContext]
+    runtime.pendingParkedScrollbackDeliveryRefs.delete(makePaneKey(pane.tabId, pane.leafId))
+    const previous = sessions.getWorkspaceSession(resolved)
+    const stripped = stripDeliveredParkedScrollbackForLeaf(previous, pane.tabId, pane.leafId)
+    if (
+      stripped === previous ||
+      runtime.writesFrozen ||
+      runtime.profileMaintenancePending ||
+      runtime.quitFlushStarted
+    ) {
+      return false
+    }
+    const local = resolved === LOCAL_EXECUTION_HOST_ID
+    const next = local ? keepWslMoveFrozenSessionsForStore(stripped, previous) : stripped
+    if (local) {
+      deleteRetiredTerminalScrollbackSnapshots(this, previous, next)
+    }
+    const scope = {
+      workspaces: new Set([pane.worktreeId]),
+      refs: new Set([rowShareRef(pane.tabId)])
+    }
+    this.publishSession(next, resolved, scope, undefined, false, previous)
     return true
   }
 

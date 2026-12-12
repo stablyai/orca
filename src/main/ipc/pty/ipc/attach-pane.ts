@@ -68,9 +68,16 @@ export async function attachPaneView(
             attach
           )
       // It exited while the view registered: the same answer as a terminal already gone.
-      return deps.runtime.isAttachedTerminalLive(terminal.id)
-        ? { state: 'attached', terminal }
-        : { state: 'exited' }
+      if (!deps.runtime.isAttachedTerminalLive(terminal.id)) {
+        return { state: 'exited' }
+      }
+      const delivered =
+        deps.runtime.prepareParkedScrollbackForPaneAttach?.(
+          terminal.id,
+          terminal,
+          event?.sender.id ?? 0
+        ) ?? terminal
+      return { state: 'attached', terminal: delivered }
     } catch (error) {
       const miss = attachRaceMiss(error)
       if (miss) {

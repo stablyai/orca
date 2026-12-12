@@ -130,17 +130,12 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
         ...(opts.targetGroupId ? { targetGroupId: opts.targetGroupId } : {}),
         startupCommandDelivery: opts.startupCommandDelivery,
-        ...(opts.identity
-          ? {
-              tabId: opts.identity.tabId,
-              leafId: opts.identity.leafId,
-              ...(stableSessionId ? { sessionId: stableSessionId } : {})
-            }
-          : stableSessionId
-            ? { sessionId: stableSessionId }
-            : {}),
+        ...(opts.identity ? { tabId: opts.identity.tabId, leafId: opts.identity.leafId } : {}),
+        ...(stableSessionId ? { sessionId: stableSessionId } : {}),
         ...(isNewSession ? { isNewSession: true } : {}),
-        ...(opts.historySeed ? { historySeed: opts.historySeed } : {}),
+        ...(opts.historySeed
+          ? { historySeed: opts.historySeed, onHistorySeeded: opts.onHistorySeeded }
+          : {}),
         persistHostSessionBinding: true,
         // Publish only the authoritative snapshot below to avoid a temporary wrong-group placement.
         deferMobileSessionPublish: true,
