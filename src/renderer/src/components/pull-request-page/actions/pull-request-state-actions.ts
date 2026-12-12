@@ -14,6 +14,7 @@ import { markPullRequestReadyForReview } from './ready-for-review'
 import { submitPullRequestReview } from './submit-review'
 import type { GitHubPRReviewEvent } from '../../../../../shared/github/pull-requests/pr-review-submission'
 import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
+import { appStoreActions } from '@/store/actions'
 
 export type PullRequestStateActions = {
   /** Close/reopen is possible here (not merged, and a repo or project routes the write). */
@@ -59,8 +60,8 @@ export function usePullRequestStateActions({
   const [mergePending, setMergePending] = useState(false)
   const [readyPending, setReadyPending] = useState(false)
   const [reviewPending, setReviewPending] = useState(false)
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const confirm = useConfirmationDialog()
   const mergeMethods = resolveGitHubPRMergeMethods(item.mergeMethodSettings)
   const mergeTarget = useAppStore(

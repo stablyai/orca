@@ -22,6 +22,7 @@ import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-
 import { PRReviewersPickerList } from './pr-reviewers-picker-row'
 import { PRReviewersRequestedList } from './pr-reviewers-requested-list'
 import { removePRReviewers, requestPRReviewers } from './pr-reviewers-request-actions'
+import { appStoreActions } from '@/store/actions'
 
 export function PRReviewersPanel({
   item,
@@ -56,7 +57,7 @@ export function PRReviewersPanel({
     repoId: item.repoId,
     reviewRequests: item.reviewRequests
   }))
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
+  const patchWorkItem = appStoreActions.patchWorkItem
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )

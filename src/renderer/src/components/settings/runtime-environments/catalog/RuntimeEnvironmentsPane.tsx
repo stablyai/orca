@@ -29,6 +29,7 @@ import { useRuntimeEnvironmentCatalog } from './use-runtime-environment-catalog'
 import { useRuntimeEnvironmentConnectionActions } from './use-runtime-environment-connection-actions'
 import { useRuntimeEnvironmentMutationActions } from './use-runtime-environment-mutation-actions'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
+import { appStoreActions } from '@/store/actions'
 
 type RuntimeEnvironmentsPaneProps = {
   settings: GlobalSettings
@@ -52,7 +53,7 @@ export function RuntimeEnvironmentsPane({
   const [pendingRemove, setPendingRemove] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const remoteServerUpdates = useRemoteServerUpdates()
   const remoteServerUpdatesRunning = useAppStore((state) => state.remoteServerUpdatesRunning)
-  const refreshRemoteServerUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
+  const refreshRemoteServerUpdates = appStoreActions.refreshRemoteServerUpdates
   const consumedAddServerIntentSignalRef = useRef(0)
   const {
     environments,
@@ -122,9 +123,7 @@ export function RuntimeEnvironmentsPane({
   }, [environmentIdsKey, refreshRemoteServerUpdates])
   // A managed update leaves the server's update entry describing the old build. The store owes the
   // re-check until a running check or update settles, even if Settings closes first.
-  const requestRemoteServerUpdatesRecheck = useAppStore(
-    (state) => state.requestRemoteServerUpdatesRecheck
-  )
+  const requestRemoteServerUpdatesRecheck = appStoreActions.requestRemoteServerUpdatesRecheck
   useEffect(() => {
     if (
       !addServerIntentSignal ||

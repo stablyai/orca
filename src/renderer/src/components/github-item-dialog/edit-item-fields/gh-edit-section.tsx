@@ -34,6 +34,7 @@ import {
 import { GHEditSectionTopColumns } from './gh-edit-section-top-columns'
 import { GHEditSectionHorizontal } from './gh-edit-section-horizontal'
 import { useGitHubDuplicateIssueCandidates } from '@/components/github/github-duplicate-issue-candidates'
+import { appStoreActions } from '@/store/actions'
 
 function sameLogins(a: string[] | undefined, b: string[]): boolean {
   const key = (list: string[]) =>
@@ -89,7 +90,7 @@ function GHEditSectionItem({
     acceptedRefresh: number
   } | null>(null)
   const mountedRef = useMountedRef()
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const duplicateIssueCandidates = useGitHubDuplicateIssueCandidates(item, duplicatePickerOpen)
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
