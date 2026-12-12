@@ -13,6 +13,12 @@ import { useNativeChatTabOwnerWorktreeId } from '@/components/native-chat/pane/o
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import type { NativeChatRewindSurface } from '@/components/native-chat/messages/actions/use-native-chat-rewind-host'
 import type { NativeChatPaneForks } from '@/components/native-chat/messages/actions/use-native-chat-fork'
+import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
+import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
+import {
+  CodexCompactionRecapContext,
+  useCodexCompactionRecap
+} from '../notices/CodexCompactionRecap'
 import {
   NativeChatWaitingAgentMailContext,
   NativeChatWaitingAgentMailRowsContext,
@@ -25,6 +31,10 @@ export function NativeChatRowActionsProvider({
   pane,
   chat,
   forks,
+  session,
+  transport,
+  controller,
+  composerShown,
   children
 }: {
   pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'>
@@ -35,10 +45,21 @@ export function NativeChatRowActionsProvider({
   }
   /** The session's fork, shared with its `/fork` and `/btw` commands. */
   forks: NativeChatPaneForks
+  session: NativeChatLiveSession
+  transport: NativeChatStructuredComposerTransport
+  controller: { stopPressed: boolean; contextClear: { clearing: boolean } }
+  composerShown: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const worktreeId = useNativeChatTabOwnerWorktreeId(pane.tabId)
   const { agent, target } = pane
+  const recap = useCodexCompactionRecap(
+    session,
+    target,
+    composerShown && !controller.stopPressed && !controller.contextClear.clearing
+      ? transport
+      : undefined
+  )
   // An unreachable host cannot open the source, so its divider shows plain words until it returns.
   const sourceOpenable = useAppStoreWithHostStatuses(
     (state, statuses) =>
@@ -67,7 +88,9 @@ export function NativeChatRowActionsProvider({
           <NativeChatForkedFromContext.Provider value={openSource}>
             <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
               <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
-                {children}
+                <CodexCompactionRecapContext.Provider value={recap}>
+                  {children}
+                </CodexCompactionRecapContext.Provider>
               </NativeChatWaitingAgentMailRowsContext.Provider>
             </NativeChatWaitingAgentMailContext.Provider>
           </NativeChatForkedFromContext.Provider>

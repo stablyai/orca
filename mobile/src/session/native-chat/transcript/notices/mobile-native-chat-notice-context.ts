@@ -3,10 +3,12 @@ import type { ChatAccountSignIn } from '../../../../accounts/sign-in/use-chat-ac
 import { createContext } from 'react'
 import type { MobileStructuredInterruptedContinue } from '../../composer/delivery/use-mobile-structured-interrupted-continue'
 import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-chat-usage-limit'
+import type { CodexRecapSource } from '../../../../../../src/shared/native-chat/transcript/notices/codex-compaction-recap'
 
 /** What a notice row needs: the Orca host behind the chat (null when unnamed), the agent, and Continue for an Orca-stopped turn. */
 export type MobileNativeChatNoticeView = {
   hostName: string | null
+  recap?: CodexRecapSource | null
   agentName?: string
   continuation?: Pick<
     MobileStructuredInterruptedContinue,

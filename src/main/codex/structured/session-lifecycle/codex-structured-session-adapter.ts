@@ -2,6 +2,7 @@ import * as codexGoneRun from '../threads/codex-gone-run-catch-up'
 import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
 import { copyCodexConversation } from '../../codex-conversation-copy'
 import { readCodexSessionAccountUsage } from './codex-session-account-usage'
+import { createCodexCompactionRecap } from './codex-compaction-recap'
 import { manageCodexSessionMcp } from './codex-session-mcp'
 import * as permission from '../turns/codex-structured-turn-permission'
 import { projectCodexSessionOptions } from '../catalog/codex-structured-service-tier'
@@ -79,6 +80,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   copyConversation: NonNullable<SessionAdapter['copyConversation']> = (input) =>
     copyCodexConversation(input, this.deps.providerInvocation)
   readAccountUsage = readCodexSessionAccountUsage(this.sessions, () => this.deps.providerInvocation)
+  recapCompaction = createCodexCompactionRecap(() => this.deps.providerInvocation)
   manageMcp = manageCodexSessionMcp(
     this.sessions,
     () => this.deps.providerInvocation,
@@ -118,16 +120,14 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       sessions: this.sessions,
       acquisitions: this.acquisitions,
       notificationRetries: this.notificationRetries,
-      deliver: (acquisition, sessionId, event, retainedBytes) =>
-        this.deliver(acquisition, sessionId, event, retainedBytes),
+      deliver: this.deliver.bind(this),
       handleServerRequest: (id, req) =>
         ev.deliverCodexServerRequest(id, this.sessions.get(id), req, (s, e) => this.emit(s, e)),
       handleUnhandledFrame: (id, kind, payload) =>
         ev.deliverCodexUnhandledFrame(id, this.sessions.get(id), kind, payload, (s, e) =>
           this.emit(s, e)
         ),
-      forceCloseUnexpected: (sessionId, fence, acquisitionGeneration, reason) =>
-        this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason)
+      forceCloseUnexpected: this.teardown.forceCloseUnexpected.bind(this.teardown)
     }).catch((error: unknown) => {
       throw codexAcquireFailure(error)
     })

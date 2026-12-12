@@ -6,6 +6,18 @@ export type CodexLaunchAccountBinding = {
   codexHome: string | null
 }
 
+export type CodexAppServerRpc = {
+  signal?: AbortSignal
+  readonly initializeResult?: unknown
+  /** Per-call deadline within the session deadline; absent/null uses only the session deadline. */
+  request: (
+    method: string,
+    params?: Record<string, unknown>,
+    options?: { timeoutMs?: number | null }
+  ) => Promise<unknown>
+  notify: (method: string, params?: Record<string, unknown>) => void
+}
+
 export type CodexAppServerServerRequest = {
   id: number | string
   method: string
