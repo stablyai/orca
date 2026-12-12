@@ -2,7 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
 import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
-import { listTaskSourceRepos } from '../repositories/hosted-repo-selection'
+import {
+  listTaskSourceRepos,
+  selectGitLabTodoSourceRepo
+} from '../repositories/hosted-repo-selection'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { readTaskListRows } from './task-list-read'
 import { readTaskList, taskListParams } from '../screen-state/task-queries'
@@ -54,8 +57,11 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
   const unsettledLoadRef = useRef(0)
   const { begin, shown, settle, rememberPageCount, cancelRead, revalidating, rowsReadAt } =
     useTaskListCache(model)
+  const gitlabTodos = provider === 'gitlab' && gitlabView === 'todos'
+  const selectedGitLabTodoRepoId = gitlabTodos ? model.selectedGitLabTodoRepoId : null
+  const readRepoIds = gitlabTodos ? undefined : effectiveRepoIds
   // By content, so re-picking the same repos (a new Set) does not re-read.
-  const savedRepoKey = [...selectedRepoIds].sort().join('\n')
+  const savedRepoKey = gitlabTodos ? '' : [...selectedRepoIds].sort().join('\n')
   const loadTasks = useMemo(
     () =>
       recomputeOn(
@@ -85,12 +91,11 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
             const isCurrent = () =>
               loadGenerationRef.current === generation && clientRef.current === requestClient
             // Reads only inputs in this callback's dependencies.
-            const params = taskListParams(model, savedRepoKey)
-            const listKey = params && taskListKey(hostId, params)
+            let params = taskListParams(model, savedRepoKey)
             setError('')
             if (options.silent) {
               setRefreshing(true)
-            } else {
+            } else if (!gitlabTodos) {
               begin(params, provider)
             }
             try {
@@ -101,11 +106,24 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
               const repoListRequest = repoListEnsureLoaded()
               void repoListRequest.catch(() => {})
               const hosted = provider === 'github' || provider === 'gitlab'
-              const repos = hosted
-                ? listTaskSourceRepos(await repoListRequest, effectiveRepoIds)
-                : []
+              const hostedRepos = hosted ? await repoListRequest : []
               if (!isCurrent()) {
                 return
+              }
+              const todoSource = gitlabTodos
+                ? selectGitLabTodoSourceRepo(hostedRepos, selectedGitLabTodoRepoId)
+                : undefined
+              const repos = todoSource
+                ? [todoSource]
+                : readRepoIds
+                  ? listTaskSourceRepos(hostedRepos, readRepoIds)
+                  : []
+              if (gitlabTodos) {
+                // Use the resolved route so cached rows never stand in for another inbox.
+                params = taskListParams(model, savedRepoKey, todoSource?.id)
+                if (!options.silent) {
+                  begin(params, provider)
+                }
               }
               // Project rows match against repos without listing work items; a hosted filter with no repos has nothing to read.
               if (!params || (hosted && repos.length === 0)) {
@@ -130,7 +148,8 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
                 setGithubSourceErrors(snapshot.github.sourceErrors)
                 setGithubSourceFallbacks(snapshot.github.sourceFallbacks)
                 setGithubPages([snapshot.items])
-                if (effectiveRepoIds.size > 0) {
+                if (readRepoIds?.size) {
+                  const listKey = taskListKey(hostId, params)
                   void countGitHubItemPages(requestClient, repos, isCurrent).then((totalPages) => {
                     if (isCurrent()) {
                       setGithubCountedTotalPages(totalPages)
@@ -175,6 +194,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       countGitHubItemPages,
       fetchGitHubItemsPage,
       gitlabFilter,
+      gitlabTodos,
       gitlabView,
       githubKind,
       githubMode,
@@ -191,10 +211,11 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       shown,
       repoListEnsureLoaded,
       provider,
+      selectedGitLabTodoRepoId,
       selectedLinearTeamIds,
       selectedLinearWorkspaceId,
       savedRepoKey,
-      effectiveRepoIds,
+      readRepoIds,
       taskStateHydrated,
       tasksSupported
     ]
@@ -242,14 +263,22 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
     if (
       prev.serverRepoList !== serverRepoList &&
       prev.loadTasks === loadTasks &&
-      effectiveRepoIds.size === 0 &&
+      (gitlabTodos || readRepoIds?.size === 0) &&
       (provider === 'github' || provider === 'gitlab') &&
       connState === 'connected' &&
       taskStateHydrated
     ) {
-      void loadTasks({ silent: true })
+      void loadTasks({ silent: !gitlabTodos })
     }
-  }, [serverRepoList, loadTasks, effectiveRepoIds.size, provider, connState, taskStateHydrated])
+  }, [
+    serverRepoList,
+    loadTasks,
+    gitlabTodos,
+    readRepoIds?.size,
+    provider,
+    connState,
+    taskStateHydrated
+  ])
   return { ...model, loadTasks, captureTaskListRefresh, revalidating, rowsReadAt }
 }
 
