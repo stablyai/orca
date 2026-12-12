@@ -1,4 +1,6 @@
 import { readFile, realpath } from 'node:fs/promises'
+import * as host from '@orca/process-host'
+import { codexSettingsOverrideAccount } from './codex-settings-account-access'
 import type * as NodeFs from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -15,6 +17,28 @@ vi.mock('node:fs/promises', async (original) => {
   return { ...fs, realpath: vi.fn(fs.realpath) }
 })
 const { realpath: resolvePath } = await vi.importActual<typeof NodeFs>('node:fs/promises')
+
+it('uses the Windows system credential store even when launch variables point elsewhere', async () => {
+  try {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const result = { stdout: 'D:\\System Data', stderr: '', code: 0, timedOut: false, signal: null }
+    const lookup = vi.spyOn(host, 'runProcess').mockResolvedValue(result)
+    vi.mocked(readAgentAccessFile).mockImplementation(async (file) =>
+      file === 'D:\\System Data\\OpenAI\\Codex\\config.toml'
+        ? 'cli_auth_credentials_store = "keyring"'
+        : ''
+    )
+    const env = { ProgramData: 'C:\\unrelated', CODEX_HOME: 'C:\\synthetic\\account' }
+    await expect(codexSettingsOverrideAccount(env)).resolves.toBe(true)
+    await expect(
+      codexSettingsOverrideAccount(env, ['-c', 'cli_auth_credentials_store=file'])
+    ).resolves.toBe(false)
+    lookup.mockResolvedValue({ ...result, timedOut: true })
+    await expect(codexSettingsOverrideAccount(env)).resolves.toBe(true)
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
 
 it('keeps verified Windows home aliases through canonical projection and both provider deletions', async () => {
   const f = await accountAccessConfigFixture()

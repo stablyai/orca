@@ -1,4 +1,5 @@
 import { readAgentAccessFile } from './agent-access-settings-reader'
+import { claudePlatformManagedSettings } from './claude-platform-managed-settings'
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -212,6 +213,10 @@ export async function claudeLaunchLogin(
 ): Promise<ClaudeFolderLogin | null> {
   const sources = await checkedClaudeSettingSources(args, cwd, additional)
   if (!sources) {
+    return null
+  }
+  const platform = await claudePlatformManagedSettings()
+  if (!platform || platform.some(settingsOverrideAccount)) {
     return null
   }
   const home = env.CLAUDE_CONFIG_DIR || join(env.HOME ?? homedir(), '.claude')

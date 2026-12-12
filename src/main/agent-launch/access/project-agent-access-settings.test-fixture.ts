@@ -4,6 +4,8 @@ import { vi } from 'vitest'
 import { readAgentAccessFile } from './agent-access-settings-reader'
 import type * as Reader from './agent-access-settings-reader'
 import * as managed from '../../claude/configuration/claude-managed-settings-file'
+import * as platform from './claude-platform-managed-settings'
+import * as codex from './codex-system-config-path'
 
 /** Keep real fixture files while hiding machine and ancestor settings outside the fixture. */
 export async function isolateAccessSettings(
@@ -11,6 +13,8 @@ export async function isolateAccessSettings(
   systemCodexConfig: string | null = null
 ): Promise<void> {
   const actual = await vi.importActual<typeof Reader>('./agent-access-settings-reader')
+  vi.spyOn(platform, 'claudePlatformManagedSettings').mockResolvedValue([])
+  vi.spyOn(codex, 'codexSystemConfigPath').mockResolvedValue('/etc/codex/config.toml')
   vi.spyOn(managed, 'claudeManagedSettingsFile').mockReturnValue(
     join(root, 'managed-settings.json')
   )

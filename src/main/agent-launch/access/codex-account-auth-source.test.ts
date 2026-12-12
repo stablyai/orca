@@ -54,17 +54,19 @@ it('checks project credential stores up to the project root and honors a stronge
     verifiedLaunchAccount(f.store, 'codex', f.env, nested, args)
   try {
     await mkdir(nested)
-    await mkdir(join(f.cwd, '.git'))
-    await mkdir(join(f.cwd, '.codex'))
-    await writeFile(join(f.cwd, '.codex', 'config.toml'), 'cli_auth_credentials_store="keyring"')
-    await expect(verify()).resolves.toBe('codex-saved')
-    await writeFile(join(f.cwd, '.git', 'HEAD'), 'ref: refs/heads/main\n')
-    await expect(verify()).resolves.toBeUndefined()
-    await expect(verify(['-c', 'cli_auth_credentials_store=file'])).resolves.toBe('codex-saved')
-    await writeFile(join(f.cwd, '.codex', 'config.toml'), '')
+    // Bound discovery even when the test runner's temporary directory is itself in a checkout.
+    await mkdir(join(f.root, '.git'))
+    await writeFile(join(f.root, '.git', 'HEAD'), 'ref: refs/heads/main\n')
     await mkdir(join(f.root, '.codex'))
     await writeFile(join(f.root, '.codex', 'config.toml'), 'cli_auth_credentials_store="auto"')
+    await mkdir(join(f.cwd, '.git'))
+    await mkdir(join(f.cwd, '.codex'))
+    await expect(verify()).resolves.toBeUndefined()
+    await writeFile(join(f.cwd, '.git', 'HEAD'), 'ref: refs/heads/main\n')
     await expect(verify()).resolves.toBe('codex-saved')
+    await writeFile(join(f.cwd, '.codex', 'config.toml'), 'cli_auth_credentials_store="keyring"')
+    await expect(verify()).resolves.toBeUndefined()
+    await expect(verify(['-c', 'cli_auth_credentials_store=file'])).resolves.toBe('codex-saved')
   } finally {
     await f.dispose()
   }

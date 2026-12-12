@@ -1,5 +1,6 @@
 import { realpath, stat } from 'node:fs/promises'
 import { readAgentAccessFile } from './agent-access-settings-reader'
+import { codexSystemConfigPath } from './codex-system-config-path'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
@@ -210,8 +211,7 @@ export async function codexSettingsOverrideAccount(
   }
   try {
     const home = env.CODEX_HOME ?? join(env.HOME ?? homedir(), '.codex')
-    const system =
-      process.platform === 'win32' ? {} : ((await readConfig('/etc/codex/config.toml')) ?? {})
+    const system = (await readConfig(await codexSystemConfigPath())) ?? {}
     const base = mergeConfig(system, (await readConfig(join(home, 'config.toml'))) ?? {})
     let overlay: Record<string, unknown> = {}
     for (let index = 0; index < args.length; index += 1) {
