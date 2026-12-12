@@ -87,14 +87,12 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
               ? // DOM activation drops modifiers; let CDP dispatch modifier clicks.
                 await resolveMobileTouchClickPoint(wc.debugger, x, y, radius, cdpModifiers === 0)
               : { x, y, adjusted: false, handled: false }
-          // Mobile-emulated guests can ignore CDP clicks, so hit testing may already activate the control.
-          await this.browserManager.showAgentPointer(wc, {
-            type: 'mousePressed',
-            x: point.x,
-            y: point.y
-          })
-          if (!point.handled) {
-            // Pointer display awaits a viewport read; recheck the URL before sending the initial move.
+          const pressPointer = { type: 'mousePressed', x: point.x, y: point.y }
+          if (point.handled) {
+            // Mobile-emulated guests can ignore CDP clicks, so hit testing already activated the control.
+            await this.browserManager.showAgentPointer(wc, pressPointer)
+          } else {
+            // Hit testing awaits the page; recheck the URL before sending the initial move.
             assertExpectedPageUrlForStep()
             await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
               type: 'mouseMoved',
@@ -104,12 +102,17 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
               buttons: heldButtons,
               modifiers: cdpModifiers
             })
+            // The page's pointer is here now, even if the guard refuses the press.
+            state.x = point.x
+            state.y = point.y
             if (!hitTestCanFocus) {
               // Guard at the press: a hidden page answers the move slowly, and a guard taken before
               // it misses an IME composition the user starts meanwhile (#60396).
               releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
               assertRemoteCliBrowserAccess(target.webContentsId)
             }
+            // Not awaited: its viewport read would reopen the gap between the guard and the press.
+            void this.browserManager.showAgentPointer(wc, pressPointer).catch(() => {})
             assertExpectedPageUrlForStep()
             if (cdpButton === 'right') {
               noteInjectedRightPress(wc, 'mousePressed')
