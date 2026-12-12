@@ -1,3 +1,4 @@
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Server } from 'lucide-react'
 import { toast } from 'sonner'
@@ -59,6 +60,8 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   const [menuOpen, setMenuOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
+  const hasOpenedMenu = useLatchedOpen(menuOpen)
+  const hasOpenedFind = useLatchedOpen(findOpen)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [repairTarget, setRepairTarget] = useState<{ id: string; label: string } | null>(null)
 
@@ -156,7 +159,7 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
   )
   // Host health is independent of active runtime selection; available remote servers remain online.
   const menuRows = useMemo(() => {
-    if (!menuOpen) {
+    if (!hasOpenedMenu) {
       return null
     }
     const connectedRuntimeHosts = runtimeHostRows.filter((host) =>
@@ -177,7 +180,7 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
       disconnectedTargets,
       hiddenIdleCount
     }
-  }, [menuOpen, projectHostIds, runtimeHostRows, targets])
+  }, [hasOpenedMenu, projectHostIds, runtimeHostRows, targets])
   const connectRuntimeHost = useCallback(
     async (environmentId: string): Promise<void> => {
       if (await connectRuntimeHostAndReloadProjects(environmentId)) {
@@ -338,7 +341,7 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
           </DropdownMenuItem>
         </DropdownMenuContent>
       ) : null}
-      {findOpen ? (
+      {hasOpenedFind ? (
         <SshHostFindPopover
           open={findOpen}
           onOpenChange={setFindOpen}

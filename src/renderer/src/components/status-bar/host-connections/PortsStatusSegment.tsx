@@ -1,3 +1,4 @@
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import React, { useCallback, useMemo, useState } from 'react'
 import { Plug, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -25,7 +26,8 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   const scan = useAppStore((s) => s.workspacePortScan?.result ?? null)
   const refreshing = useAppStore((s) => s.workspacePortScanRefreshing)
   const [open, setOpen] = useState(false)
-  const activeWorktreeId = useAppStore((s) => (open ? s.activeWorktreeId : null))
+  const hasOpened = useLatchedOpen(open)
+  const activeWorktreeId = useAppStore((s) => (hasOpened ? s.activeWorktreeId : null))
   const scansByKey = useAppStore((s) => s.workspacePortScansByKey)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
@@ -135,7 +137,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
         </TooltipContent>
       </Tooltip>
 
-      {open ? (
+      {hasOpened ? (
         <PopoverContent
           side="top"
           align="end"

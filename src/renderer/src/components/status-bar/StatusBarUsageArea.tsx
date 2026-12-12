@@ -284,7 +284,6 @@ export function StatusBarUsageArea({
       {hasVisibleUsageMeters ? (
         // Why: every chip in every form, never shown and never changed by the layout choice.
         <div
-          data-usage-measure=""
           aria-hidden="true"
           inert
           className="pointer-events-none invisible absolute left-0 top-0 flex w-max items-center"

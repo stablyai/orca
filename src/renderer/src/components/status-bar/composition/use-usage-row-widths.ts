@@ -18,17 +18,12 @@ function horizontalChrome(element: Element | null): number {
   )
 }
 
-function readAvailableUsageWidth(area: HTMLElement): number {
+/** Reads only the area's width, constant chrome and the hidden measuring row: never what the layout choice renders. */
+export function readUsageRowWidths(area: HTMLElement): UsageRowWidths {
   const trigger = area.querySelector('[data-usage-trigger]')
   const refresh = area.querySelector('[data-usage-refresh]')
   const row = area.querySelector('[data-usage-row]')
   const rowGap = row ? Number.parseFloat(getComputedStyle(row).columnGap) || 0 : 0
-  return widthOf(area) - horizontalChrome(trigger) - (refresh ? widthOf(refresh) + rowGap : 0)
-}
-
-/** Reads only the area's width, constant chrome and the hidden measuring row: never what the layout choice renders. */
-export function readUsageRowWidths(area: HTMLElement): UsageRowWidths {
-  const trigger = area.querySelector('[data-usage-trigger]')
   const chipGap = trigger ? Number.parseFloat(getComputedStyle(trigger).columnGap) || 0 : 0
   const chips: Record<string, [number, number, number]> = {}
   for (const element of area.querySelectorAll<HTMLElement>('[data-measure-chip]')) {
@@ -41,7 +36,8 @@ export function readUsageRowWidths(area: HTMLElement): UsageRowWidths {
     }
   }
   return {
-    available: readAvailableUsageWidth(area),
+    available:
+      widthOf(area) - horizontalChrome(trigger) - (refresh ? widthOf(refresh) + rowGap : 0),
     chipGap,
     unitLabelWidth: widthOf(area.querySelector('[data-measure-unit]')),
     moreChipWidth: widthOf(area.querySelector('[data-measure-more]')),
@@ -70,96 +66,6 @@ function sameWidths(a: UsageRowWidths | null, b: UsageRowWidths): boolean {
 /** The elements whose natural widths the row's form is chosen from. */
 const MEASURED_ELEMENTS = '[data-measure-chip],[data-measure-unit],[data-measure-more]'
 
-function attachUsageRowWidthObservers(
-  area: HTMLElement,
-  setWidths: React.Dispatch<React.SetStateAction<UsageRowWidths | null>>
-): () => void {
-  let frameId: number | null = null
-  let chipsDirty = true
-  let observedMeasureRoot: Element | null = null
-
-  const flushRead = (): void => {
-    if (chipsDirty) {
-      chipsDirty = false
-      const next = readUsageRowWidths(area)
-      setWidths((previous) => (sameWidths(previous, next) ? previous : next))
-      return
-    }
-    const available = readAvailableUsageWidth(area)
-    setWidths((previous) => {
-      if (!previous) {
-        return readUsageRowWidths(area)
-      }
-      if (Math.abs(previous.available - available) < 0.5) {
-        return previous
-      }
-      return { ...previous, available }
-    })
-  }
-
-  const scheduleRead = (markChipsDirty: boolean): void => {
-    if (markChipsDirty) {
-      chipsDirty = true
-    }
-    if (frameId !== null) {
-      return
-    }
-    frameId = requestAnimationFrame(() => {
-      frameId = null
-      flushRead()
-    })
-  }
-
-  const resize = new ResizeObserver((entries) => {
-    const onlyAreaResized = entries.length > 0 && entries.every((entry) => entry.target === area)
-    scheduleRead(!onlyAreaResized)
-  })
-  resize.observe(area)
-
-  const observeMeasuredElements = (): void => {
-    for (const element of area.querySelectorAll(MEASURED_ELEMENTS)) {
-      resize.observe(element)
-    }
-  }
-
-  // Why: scope subtree observation to the hidden measuring container so visible chip/countdown updates never re-measure.
-  const measureMutations = new MutationObserver(() => {
-    observeMeasuredElements()
-    scheduleRead(true)
-  })
-
-  const syncMeasureRoot = (): void => {
-    const nextMeasureRoot = area.querySelector('[data-usage-measure]')
-    if (nextMeasureRoot !== observedMeasureRoot) {
-      measureMutations.disconnect()
-      observedMeasureRoot = nextMeasureRoot
-      if (observedMeasureRoot) {
-        measureMutations.observe(observedMeasureRoot, { childList: true, subtree: true })
-      }
-    }
-    observeMeasuredElements()
-    scheduleRead(true)
-  }
-
-  const areaChildrenMutations = new MutationObserver(syncMeasureRoot)
-  areaChildrenMutations.observe(area, { childList: true })
-  syncMeasureRoot()
-  if (frameId !== null) {
-    cancelAnimationFrame(frameId)
-    frameId = null
-  }
-  flushRead()
-
-  return () => {
-    resize.disconnect()
-    measureMutations.disconnect()
-    areaChildrenMutations.disconnect()
-    if (frameId !== null) {
-      cancelAnimationFrame(frameId)
-    }
-  }
-}
-
 /**
  * Natural widths for choosing the usage row's form. Why not measure the shown row: a choice that
  * changes what it measures feeds back into the next choice and can loop (React #185).
@@ -172,7 +78,28 @@ export function useUsageRowWidths(): [RefCallback<HTMLElement>, UsageRowWidths |
     if (!area || typeof ResizeObserver !== 'function') {
       return
     }
-    return attachUsageRowWidthObservers(area, setWidths)
+    const read = (): void => {
+      const next = readUsageRowWidths(area)
+      setWidths((previous) => (sameWidths(previous, next) ? previous : next))
+    }
+    const resize = new ResizeObserver(read)
+    resize.observe(area)
+    for (const element of area.querySelectorAll(MEASURED_ELEMENTS)) {
+      resize.observe(element)
+    }
+    // Why: providers joining or leaving add measuring elements the resize observer hasn't seen.
+    const mutations = new MutationObserver(() => {
+      for (const element of area.querySelectorAll(MEASURED_ELEMENTS)) {
+        resize.observe(element)
+      }
+      read()
+    })
+    mutations.observe(area, { childList: true, subtree: true })
+    read()
+    return () => {
+      resize.disconnect()
+      mutations.disconnect()
+    }
   }, [area])
   return [setArea, widths]
 }
