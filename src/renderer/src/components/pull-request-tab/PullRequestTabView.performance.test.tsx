@@ -135,7 +135,8 @@ const makeReview = (): HostedReviewInfo => ({
   status: 'success',
   updatedAt: '2026-01-05T09:00:00Z',
   baseRefName: 'main',
-  headSha: 'abc123'
+  headSha: 'abc123',
+  mergeable: 'MERGEABLE'
 })
 
 describe('PullRequestTabView details fetch bounds', () => {
