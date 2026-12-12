@@ -106,6 +106,19 @@ You can also add it from the sidebar: in the add-project menu, open the project 
 
 Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote Orca Servers** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
 
+### Choose connection addresses
+
+In **Settings → Remote Orca Servers**, choose **⋯ → Details** on a directly paired server. Under **Connection addresses**, put the addresses in the order you want Orca to try them. For example, put your home LAN address first and your Tailscale address second. If the LAN address is unreachable when you connect, Orca tries Tailscale. Each client keeps its own order.
+
+Existing pairings keep their original address. While connected, Orca learns and saves other addresses reported by the server. You can also choose **Refresh addresses**. If your server is offline or runs an older version without discovery, choose **Add address** to enter a hostname, IP, or WebSocket address such as `ws://office.local:6768`. Save a backup before leaving your network so Orca can try it even when the first address is offline.
+
+- Drag a row or use **Move up** and **Move down**. **Preferred** is the first choice for a new connection. **In use** marks the current connection. Reordering leaves it running.
+- Use **Test connection** to check an address without switching. **Connect now** selects it until you disconnect or the connection drops.
+- **Use only this address** persists across restarts and prevents fallback. Choose **Resume automatic selection** to try the list in order again.
+- Removing a discovered address hides it from future refreshes on this client. **Restore hidden addresses** allows the server to report it again. Keep at least one address.
+
+Orca checks each address against the paired server’s identity. Changing addresses cannot restore revoked access. The standalone CLI, SSH tunnels, managed servers, and shared hosts keep their existing connection settings.
+
 ## Use the remote server
 
 Once the server shows **Connected**, select it or one of its projects and use Orca normally. Terminals, agent processes, files, worktrees, and session state live on the server computer.

@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState } from 'react'
+import type { RouteCommand } from '../../../../../../shared/remote-runtime/routes/route-commands'
+import type {
+  RouteProblem,
+  RouteSnapshot
+} from '../../../../../../shared/remote-runtime/routes/route-preferences'
+
+import {
+  getOrcadSshDeployment,
+  type PublicKnownRuntimeEnvironment
+} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { useTranslate } from '@/i18n/use-translate'
+import { ServerRoutes } from './server-routes'
+
+export type RouteAction = (command: RouteCommand) => Promise<RouteProblem | undefined>
+
+export function useServerRoutes(
+  environment: PublicKnownRuntimeEnvironment,
+  managed: boolean,
+  actionBusy: boolean
+) {
+  const t = useTranslate()
+  const { id } = environment
+  const enabled =
+    !managed &&
+    !getOrcadSshDeployment(environment) &&
+    !environment.sshAccess &&
+    !environment.pendingSshAccessOperation &&
+    environment.source !== 'ephemeral-vm'
+  const [data, setData] = useState<{ id: string; snapshot: RouteSnapshot }>()
+  const [busy, setBusy] = useState(false)
+  const sequence = useRef(0)
+
+  useEffect(() => {
+    const api = window.api.runtimeEnvironments
+    if (!enabled || !api.routes) {
+      return
+    }
+    let disposed = false
+    const read = (): void => {
+      const current = ++sequence.current
+      void api
+        .routes?.(id, { kind: 'listRoutes' })
+        .then((reply) => {
+          if (!disposed && current === sequence.current) {
+            setData(reply.ok ? { id, snapshot: reply.snapshot } : undefined)
+          }
+        })
+        .catch(() => {})
+    }
+    const stop = api.onRoutesChanged?.((changed) => {
+      if (changed === id) {
+        read()
+      }
+    })
+    read()
+    return () => {
+      disposed = true
+      stop?.()
+    }
+  }, [id, enabled])
+
+  const run: RouteAction = async (command) => {
+    const api = window.api.runtimeEnvironments
+    if (!api.routes) {
+      return 'unsupported'
+    }
+    setBusy(true)
+    try {
+      const reply = await api.routes(id, command)
+      if (reply.ok) {
+        sequence.current++
+        setData({ id, snapshot: reply.snapshot })
+        return
+      }
+      if (reply.problem === 'conflict') {
+        const latest = await api.routes(id, { kind: 'listRoutes' })
+        if (latest.ok) {
+          setData({ id, snapshot: latest.snapshot })
+        }
+      }
+      return reply.problem
+    } catch {
+      return 'unreachable'
+    } finally {
+      setBusy(false)
+    }
+  }
+  const snapshot = enabled && data?.id === id ? data.snapshot : undefined
+  const current = snapshot?.activeId ?? snapshot?.pinnedId
+  const endpoint =
+    snapshot?.routes.find((route) => route.id === current)?.address ??
+    snapshot?.routes[0]?.address ??
+    environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId)?.endpoint ??
+    environment.endpoints[0]?.endpoint ??
+    null
+  const total = snapshot?.routes.length ?? 0
+  return {
+    endpoint,
+    countText: total > 1 && t('directRoutes.count', '{{total}} addresses', { total }),
+    panel: snapshot ? (
+      <ServerRoutes snapshot={snapshot} busy={busy || actionBusy} run={run} />
+    ) : null
+  }
+}

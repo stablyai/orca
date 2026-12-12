@@ -2,6 +2,13 @@ import path from 'node:path'
 
 // Copy both surfaces render; each resolves it in its own catalog through an injected translator.
 const USAGE_STATUS_COPY_ROOT = path.join('src', 'shared', 'agent-usage', 'status-copy')
+const DIRECT_ROUTE_COPY = path.join(
+  'src',
+  'shared',
+  'remote-runtime',
+  'routes',
+  'direct-route-copy.ts'
+)
 const QUEUE_BATCH_COPY = path.join(
   'src',
   'shared',
@@ -61,6 +68,7 @@ export const LOCALIZATION_SURFACES = {
         'bot-chat',
         'native-chat-bot-update-line.ts'
       ),
+      DIRECT_ROUTE_COPY,
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY
     ],
@@ -123,6 +131,7 @@ export const LOCALIZATION_SURFACES = {
         'bot-chat',
         'native-chat-bot-update-line.ts'
       ),
+      DIRECT_ROUTE_COPY,
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY
     ],

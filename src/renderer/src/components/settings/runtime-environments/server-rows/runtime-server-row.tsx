@@ -23,6 +23,7 @@ import {
 } from './runtime-server-row-presentation'
 import { RuntimeRepairDialog } from '../../../runtime-access/RuntimeRepairDialog'
 import { RuntimeServerRowDetails } from './runtime-server-row-details'
+import { useServerRoutes } from './use-server-routes'
 import { RuntimeServerRowMenuItems } from './runtime-server-row-menu'
 import { useRuntimeServerRowState } from './runtime-server-row-state'
 import {
@@ -163,10 +164,7 @@ export function RuntimeServerRow({
     t
   )
 
-  const endpoint =
-    environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId)?.endpoint ??
-    environment.endpoints[0]?.endpoint ??
-    null
+  const { endpoint, countText, panel } = useServerRoutes(environment, !!managed, actionBusy)
   const sshRoute = getRuntimeServerRoute(environment, sshTargets, t)
   const address = formatRuntimeEndpointAddress(endpoint ?? undefined)
   const problemLine = getRuntimeServerProblemLine(
@@ -200,7 +198,7 @@ export function RuntimeServerRow({
     remoteUpdate?.phase === 'available'
       ? getRuntimeServerVersionText(undefined, remoteUpdate.targetVersion, t)
       : null
-  const infoParts = [sshRoute ?? address, versionText].filter(Boolean)
+  const infoParts = [sshRoute ?? address, countText, versionText].filter(Boolean)
   const newerThanAppText = getRuntimeServerNewerThanAppText(remoteUpdate, t)
 
   // Narrow rows that already spell out the status leave the full problem to Details.
@@ -313,6 +311,7 @@ export function RuntimeServerRow({
             unreachable={row.probeFailed}
           >
             {managed ? <ManagedServerDetailLines lifecycle={managed} /> : null}
+            {panel}
           </RuntimeServerRowDetails>
         ) : null}
       </>

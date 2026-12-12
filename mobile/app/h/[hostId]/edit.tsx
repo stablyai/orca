@@ -36,6 +36,7 @@ import {
   settingsScreenStylesSheet
 } from '../../../src/settings/settings-screen-frame'
 import { HostUpdatesSection } from '../../../src/host-screen/identity/updates/HostUpdatesSection'
+import { HostConnectionAddresses } from '../../../src/host-screen/identity/routes/HostConnectionAddresses'
 import { TransientToast, useTransientToast } from '../../../src/components/feedback/TransientToast'
 
 export default function EditHostScreen() {
@@ -119,9 +120,17 @@ export default function EditHostScreen() {
     }
   }, [load])
 
+  const routes = hostConnection.client?.directRoutes
   const endpointEdit = useMemo(
-    () => (host ? resolveHostEndpointEdit(host.endpoint, address, t) : null),
-    [address, host, t]
+    () =>
+      host
+        ? resolveHostEndpointEdit(
+            host.endpoint,
+            routes ? displayHostEndpoint(host.endpoint) : address,
+            t
+          )
+        : null,
+    [address, host, routes, t]
   )
 
   const nameTrimmed = name.trim()
@@ -276,30 +285,42 @@ export default function EditHostScreen() {
                 placeholder={host.lastKnownMachineName ?? t('host.edit.name', 'Name')}
                 autoCapitalize="words"
                 autoCorrect={false}
-                returnKeyType="next"
+                returnKeyType={routes ? 'done' : 'next'}
                 style={groupFieldStyles.line}
               />
-              <TextField
-                key="address"
-                label={t('host.edit.address', 'Address')}
-                value={address}
-                onChangeText={(value) => {
-                  setAddress(value)
-                  setSaveError(null)
-                }}
-                placeholder="192.168.1.10:6768"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-                keyboardType="url"
-                returnKeyType="done"
-                onSubmitEditing={() => {
-                  if (canSave) {
-                    void handleSave()
+              {routes ? (
+                <HostConnectionAddresses
+                  key="routes"
+                  routes={routes}
+                  hasRelay={!!host.relay}
+                  relay={
+                    hostConnection.state === 'connected' &&
+                    hostConnection.client?.getActivePath?.() === 'relay'
                   }
-                }}
-                style={groupFieldStyles.line}
-              />
+                />
+              ) : (
+                <TextField
+                  key="address"
+                  label={t('host.edit.address', 'Address')}
+                  value={address}
+                  onChangeText={(value) => {
+                    setAddress(value)
+                    setSaveError(null)
+                  }}
+                  placeholder="192.168.1.10:6768"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  keyboardType="url"
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (canSave) {
+                      void handleSave()
+                    }
+                  }}
+                  style={groupFieldStyles.line}
+                />
+              )}
             </SettingsSection>
 
             <HostUpdatesSection

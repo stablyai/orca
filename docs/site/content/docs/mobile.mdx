@@ -131,12 +131,17 @@ To create a folder workspace over a folder-backed project group, choose the grou
 
 ## Edit a paired host
 
-On the hosts list, tap the host card's **⋯** button (or long-press the card) and choose **Edit host**.
+On the hosts list, tap the host card's **⋯** button (or long-press the card) and choose **Edit computer**.
 
 - **Name** — display name on this phone only. This overrides the desktop's machine name; clear it to use the desktop name again.
-- **Address** — IP, `host:port`, or `ws://` / `wss://`. Missing port keeps the current port (or defaults to `6768`). Address edits only change where this phone connects; they do **not** re-pair. Use this when the same desktop is reachable at a different path (for example home LAN vs Tailscale).
+- **Connection addresses** — for a direct pairing, manage the addresses this phone can use to reach the same computer. Drag the handles to set priority or tap a row to move, test, edit, or remove it. You can add an IP, hostname, `host:port`, or `ws://` or `wss://` address. A bare hostname or IP keeps the paired port.
+- **Address** — if you see a single field, saving a new address reconnects this phone using its existing pairing.
 
-Saving an address change reconnects to the new endpoint. Pairing token stays the same.
+For example, put your home LAN first and Tailscale second. The phone tries saved direct addresses in order and can fall back to Orca Relay when configured. **Connect now** switches for this connection. **Use only this address** disables all fallback, including Relay, until you choose **Resume automatic selection**.
+
+You can keep your existing pairing. While connected, the phone saves other addresses reported by the computer. Use **Refresh addresses** to check again. If the computer is offline or its version of Orca lacks discovery, use **Add address**. Without Relay, the phone needs at least one reachable address already saved to learn any others.
+
+Removing a discovered address hides it on this phone until you choose **Restore hidden addresses**. Your desktop keeps its own [address order](/docs/remote-servers#choose-connection-addresses).
 
 On supported computers, **Edit computer** also offers updates for Orca and agent command-line tools. When an Orca update is available, choose **Update** to download it and review what the restart will stop. The computer restarts only after you confirm. Hosts that cannot update this way show manual update instructions instead. See [Install → Updates](/docs/install#updates).
 
