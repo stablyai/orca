@@ -80,7 +80,11 @@ export function resolveBareAgentLaunchCommand(args: {
     const defaultLaunchCommand = getTuiAgentLaunchCommand(TUI_AGENT_CONFIG[agent], args.platform, {
       isRemote: args.isRemote
     })
-    const launchCommands = override ? [defaultLaunchCommand, override] : [defaultLaunchCommand]
+    const launchCommands = [
+      defaultLaunchCommand,
+      ...linuxOrcaCliAliases(defaultLaunchCommand, args.platform),
+      ...(override ? [override] : [])
+    ]
     if (
       launchCommands.some((candidate) => command === normalizeAgentLaunchCommandForMatch(candidate))
     ) {
@@ -89,6 +93,26 @@ export function resolveBareAgentLaunchCommand(args: {
   }
 
   return null
+}
+
+// Why: a Linux server publishes the CLI as both names, so older clients still launch with orca-ide.
+function linuxOrcaCliAliases(command: string, platform: NodeJS.Platform): string[] {
+  if (platform !== 'linux') {
+    return []
+  }
+  const separator = command.indexOf(' ')
+  if (separator === -1) {
+    return []
+  }
+  const name = command.slice(0, separator)
+  const tail = command.slice(separator + 1)
+  if (name === 'orca') {
+    return [`orca-ide ${tail}`]
+  }
+  if (name === 'orca-ide') {
+    return [`orca ${tail}`]
+  }
+  return []
 }
 
 /** Why: flags keep `omp --model x` unmanaged, but the pane is still omp's for tui-idle and identity. */
