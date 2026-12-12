@@ -88,18 +88,17 @@ function attributePortToNormalizedWorkspaces(
   index: WorkspacePortPathIndex
 ): WorkspacePortOwner | undefined {
   const cwd = port.cwd ? normalizeComparablePath(port.cwd) : null
-  const commandLine = port.commandLine ? normalizeComparableText(port.commandLine) : null
 
   const cwdMatch = cwd ? index.findCwd(cwd) : undefined
   if (cwdMatch) {
     return toOwner(cwdMatch.worktree, 'cwd')
   }
 
-  if (!commandLine) {
+  if (!port.commandLine) {
     return undefined
   }
 
-  const commandMatch = index.findCommand(commandLine)
+  const commandMatch = index.findCommand(normalizeComparableText(port.commandLine))
   return commandMatch ? toOwner(commandMatch.worktree, 'command') : undefined
 }
 type AttributedListeningPort = { port: RawListeningPort; owner: WorkspacePortOwner | undefined }
@@ -122,7 +121,7 @@ export function attributePortsToWorkspaces(
   return ports.map((port) => ({
     port,
     owner:
-      port.cwd || port.commandLine
+      worktrees.length > 0 && (port.cwd || port.commandLine)
         ? attributePortToNormalizedWorkspaces(port, getIndex())
         : undefined
   }))

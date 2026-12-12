@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import { LarkApiError, LarkRestClient } from './lark-rest-client'
 
 type RouteHandler = (req: IncomingMessage, body: string, res: ServerResponse) => void
@@ -41,6 +42,7 @@ describe('LarkRestClient', () => {
   const closers: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    setMainHttpClient(null)
     for (const close of closers.splice(0)) {
       await close()
     }
@@ -342,5 +344,38 @@ describe('LarkRestClient', () => {
     await expect(client.deleteMessage('om_missing')).rejects.toBeInstanceOf(LarkApiError)
     expect(calls).toContain('PATCH /open-apis/im/v1/messages/om_reply_1')
     expect(calls).toContain('DELETE /open-apis/im/v1/messages/om_reply_1')
+  })
+
+  it('routes default REST calls through the proxy-aware main HTTP client', async () => {
+    const paths: string[] = []
+    setMainHttpClient({
+      proxySession: () => null,
+      fetch: async (url) => {
+        paths.push(new URL(url).pathname)
+        const body = url.endsWith('/tenant_access_token/internal')
+          ? { code: 0, tenant_access_token: 'tok_proxy', expire: 7200 }
+          : { code: 0, bot: { open_id: 'ou_bot_proxy', app_name: 'ProxyBot', activate_status: 2 } }
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      }
+    })
+    const client = new LarkRestClient({
+      appId: 'cli_testapp00000099',
+      appSecret: 'sec_test_99',
+      region: 'lark',
+      baseUrl: 'https://lark-api.invalid'
+    })
+
+    expect(await client.getBotInfo()).toEqual({
+      openId: 'ou_bot_proxy',
+      appName: 'ProxyBot',
+      activateStatus: 2
+    })
+    expect(paths).toEqual([
+      '/open-apis/auth/v3/tenant_access_token/internal',
+      '/open-apis/bot/v3/info'
+    ])
   })
 })

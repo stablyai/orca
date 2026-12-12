@@ -95,6 +95,7 @@ export class RuntimeBrowserScreencasts {
       pairedDeviceId?: string
       // The caller is an agent's CLI, not a person's viewer.
       agent?: boolean
+      isBotShare?: boolean
     }
   ): Promise<BrowserScreencastStartResult> {
     if (await this.catalog.resolveClientHostedBrowserPage(params)) {

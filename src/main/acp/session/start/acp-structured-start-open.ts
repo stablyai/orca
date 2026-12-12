@@ -28,18 +28,20 @@ export async function openAcpStart(
         new Error('ACP child changed before it opened')
       )
     }
-    return await child.open(input.signal).catch((error: unknown) => {
-      const failure = acpStartupFailure(child, error)
-      if (!failure) {
-        throw error
-      }
-      const refusal = new AgentSessionAcquisitionRefusal(
-        `${acpAgentName(child.spec.agent)} requires sign-in`,
-        'notSignedIn',
-        failure.account
-      )
-      throw failure.detail ? withProviderDiagnostic(refusal, failure.detail) : refusal
-    })
+    return await child
+      .open(input.signal, { allowAutoFallback: input.allowAutoFallback })
+      .catch((error: unknown) => {
+        const failure = acpStartupFailure(child, error)
+        if (!failure) {
+          throw error
+        }
+        const refusal = new AgentSessionAcquisitionRefusal(
+          `${acpAgentName(child.spec.agent)} requires sign-in`,
+          'notSignedIn',
+          failure.account
+        )
+        throw failure.detail ? withProviderDiagnostic(refusal, failure.detail) : refusal
+      })
   } catch (error) {
     if (child) {
       withAcpStartupDiagnostic(error, child.connection, child.spec.dialect)
