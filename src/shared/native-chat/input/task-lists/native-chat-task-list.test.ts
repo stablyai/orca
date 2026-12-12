@@ -238,4 +238,46 @@ it('moves a turn task list from the composer dock to its originating turn when a
     { content: 'Turn 1 plan', status: 'completed' }
   ])
   expect(sharedPlanAnchored.has('turn-3')).toBe(false)
+
+  // Queued follow-ups waiting behind a running turn must not undock the active turn's task list.
+  const queuedSelfKeyed: NativeChatMessage = {
+    ...msg('q1', 'user', [{ type: 'text', text: 'queued next' }]),
+    queued: true
+  }
+  const queuedPendingSend: NativeChatMessage = {
+    ...msg('q2', 'user', [{ type: 'text', text: 'queued echo' }]),
+    pendingSend: 'queued'
+  }
+  expect(
+    nativeChatDockedTaskList([u1, step1a, queuedSelfKeyed], ['turn-1', 'turn-1', 'q1'])?.tasks
+  ).toEqual([
+    { content: 'Step 1', status: 'in_progress' },
+    { content: 'Step 2', status: 'pending' }
+  ])
+  expect(
+    nativeChatTurnTaskLists([u1, step1a, queuedSelfKeyed], ['turn-1', 'turn-1', 'q1']).size
+  ).toBe(0)
+  expect(
+    nativeChatDockedTaskList([u1, step1a, queuedPendingSend], ['turn-1', 'turn-1', undefined])
+      ?.tasks
+  ).toEqual([
+    { content: 'Step 1', status: 'in_progress' },
+    { content: 'Step 2', status: 'pending' }
+  ])
+
+  // Thread-scoped idle plan_removed (turnKey: undefined) excludes that plan from earlier inline turn lists too.
+  const namedPlan = stepCall('np1', {
+    planId: 'acp-plan:named',
+    steps: [{ title: 'Named step', status: 'in_progress' }]
+  }).msg
+  const idleRemoval = frameMsg('rm-idle', 'plan_removed', {
+    sessionUpdate: 'plan_removed',
+    planId: 'named'
+  })
+  expect(
+    nativeChatDockedTaskList([u1, namedPlan, idleRemoval], ['turn-1', 'turn-1', undefined])
+  ).toBeNull()
+  expect(
+    nativeChatTurnTaskLists([u1, namedPlan, idleRemoval], ['turn-1', 'turn-1', undefined]).size
+  ).toBe(0)
 })
