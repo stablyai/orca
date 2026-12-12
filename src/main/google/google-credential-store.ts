@@ -33,8 +33,12 @@ export const GoogleAccountRecordSchema = lazyZodSchema(() =>
     email: z.string().min(1),
     /** Google's stable id for the account, which outlives an address change. */
     sub: z.string().min(1).optional(),
-    /** The client this grant belongs to: a refresh must use it, whatever client is saved now. */
-    client: z.object({ clientId: z.string().min(1), clientSecret: z.string().min(1) }),
+    /** The client this grant belongs to: a refresh must use it, whatever client is saved now. A
+     *  public client (created without a secret) has none. */
+    client: z.object({
+      clientId: z.string().min(1),
+      clientSecret: z.string().min(1).optional()
+    }),
     projectId: z.string().optional(),
     /** Null once Google ended the grant; the account stays listed for Reconnect. */
     refreshToken: z.string().min(1).nullable(),

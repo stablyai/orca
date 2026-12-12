@@ -15,7 +15,8 @@ export const GOOGLE_CLIENT_SOURCES = ['imported', 'team'] as const
 export const GoogleClientConfigSchema = lazyZodSchema(() =>
   z.object({
     clientId: z.string().min(1).max(512),
-    clientSecret: z.string().min(1).max(512),
+    /** Absent for a Desktop client created after Google stopped issuing secrets; PKCE stands in. */
+    clientSecret: z.string().min(1).max(512).optional(),
     projectId: z.string().min(1).max(256).optional(),
     source: z.enum(GOOGLE_CLIENT_SOURCES),
     savedAt: z.number()

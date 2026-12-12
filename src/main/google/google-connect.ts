@@ -146,7 +146,7 @@ export class GoogleConnect {
     const { clientId, clientSecret, projectId } = parsed
     const config = {
       clientId,
-      clientSecret,
+      ...(clientSecret ? { clientSecret } : {}),
       ...(projectId ? { projectId } : {}),
       source: 'imported' as const,
       savedAt: this.deps.now()

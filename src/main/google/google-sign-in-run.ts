@@ -300,7 +300,10 @@ async function finishGoogleSignIn(
   const record: GoogleAccountRecord = {
     email: account.email,
     sub: account.sub,
-    client: { clientId: client.clientId, clientSecret: client.clientSecret },
+    client: {
+      clientId: client.clientId,
+      ...(client.clientSecret ? { clientSecret: client.clientSecret } : {})
+    },
     ...(client.projectId ? { projectId: client.projectId } : {}),
     refreshToken: tokens.refreshToken,
     accessToken: tokens.accessToken,

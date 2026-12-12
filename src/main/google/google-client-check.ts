@@ -23,7 +23,8 @@ export async function checkGoogleClientKey(
         code: 'orca-key-check',
         redirect_uri: 'http://127.0.0.1',
         client_id: client.clientId,
-        client_secret: client.clientSecret
+        // Public clients have no secret; an empty one would be refused as invalid_client.
+        ...(client.clientSecret ? { client_secret: client.clientSecret } : {})
       }).toString(),
       signal: signal
         ? AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)])

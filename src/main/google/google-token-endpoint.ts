@@ -14,7 +14,8 @@ const REQUEST_TIMEOUT_MS = 15_000
 export type GoogleHttp = MainHttpClient['fetch']
 export const defaultGoogleHttp: GoogleHttp = mainSessionFetch
 
-export type GoogleClientSecret = { clientId: string; clientSecret: string }
+/** `clientSecret` is absent for a public client (no secret issued); PKCE authorizes the exchange. */
+export type GoogleClientSecret = { clientId: string; clientSecret?: string }
 
 export type GoogleTokens = {
   accessToken: string
@@ -109,7 +110,8 @@ export async function exchangeGoogleCode(
       code_verifier: args.codeVerifier,
       redirect_uri: args.redirectUri,
       client_id: client.clientId,
-      client_secret: client.clientSecret
+      // A public client has none; sending an empty one is refused, so leave it out entirely.
+      ...(client.clientSecret ? { client_secret: client.clientSecret } : {})
     },
     signal
   )

@@ -16,13 +16,14 @@ const InstalledClient = lazyZodSchema(() =>
       .string()
       .trim()
       .regex(/^[\w.-]+\.apps\.googleusercontent\.com$/, 'bad client id'),
-    client_secret: z.string().trim().min(1).max(512),
+    // Newer Desktop clients ship without a secret: Google treats them as public clients (PKCE).
+    client_secret: z.string().trim().min(1).max(512).optional(),
     project_id: z.string().trim().min(1).max(256).optional()
   })
 )
 
 export type ParsedGoogleClient =
-  | { ok: true; clientId: string; clientSecret: string; projectId?: string }
+  | { ok: true; clientId: string; clientSecret?: string; projectId?: string }
   | { ok: false; message: string }
 
 const refuse = (message: string): ParsedGoogleClient => ({ ok: false, message })
@@ -61,11 +62,16 @@ export function parseGoogleClientFile(text: string): ParsedGoogleClient {
   const installed = InstalledClient.safeParse(json.installed)
   if (!installed.success) {
     return refuse(
-      `This Desktop app client file is missing its client id or secret. Download it again. ${DESKTOP_CLIENT_STEPS}`
+      `This Desktop app client file is missing its client id. Download it again. ${DESKTOP_CLIENT_STEPS}`
     )
   }
   const { client_id: clientId, client_secret: clientSecret, project_id: projectId } = installed.data
-  return { ok: true, clientId, clientSecret, ...(projectId ? { projectId } : {}) }
+  return {
+    ok: true,
+    clientId,
+    ...(clientSecret ? { clientSecret } : {}),
+    ...(projectId ? { projectId } : {})
+  }
 }
 
 /** The client as Google's own Desktop app file, for a teammate to import. */
@@ -79,7 +85,8 @@ export function googleClientFile(
         ...(config.projectId ? { project_id: config.projectId } : {}),
         auth_uri: 'https://accounts.google.com/o/oauth2/auth',
         token_uri: 'https://oauth2.googleapis.com/token',
-        client_secret: config.clientSecret,
+        // Left out for a public client, so importing it again keeps the same kind of client.
+        ...(config.clientSecret ? { client_secret: config.clientSecret } : {}),
         redirect_uris: ['http://localhost']
       }
     },
