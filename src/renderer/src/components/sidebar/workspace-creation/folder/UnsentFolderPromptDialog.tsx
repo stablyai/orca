@@ -10,19 +10,36 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
+import { useUnsentFolderPrompts } from './unsent-folder-prompts'
 
 export default function UnsentFolderPromptDialog({
-  prompt,
-  onClose
+  prompt
 }: {
   prompt: string
-  onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const title = t('auto.hooks.useComposerState.unsentFolderPrompt', 'Unsent prompt')
   return (
-    <Dialog open>
-      <DialogContent showCloseButton={false}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          useUnsentFolderPrompts.setState({ minimized: true })
+          toast(title, {
+            id: 'unsent-folder-prompts',
+            duration: Infinity,
+            dismissible: false,
+            closeButton: false,
+            action: {
+              label: t('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
+              onClick: () => useUnsentFolderPrompts.setState({ minimized: false })
+            }
+          })
+        }
+      }}
+    >
+      <DialogContent closeButtonVariant="minimize">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
@@ -40,7 +57,7 @@ export default function UnsentFolderPromptDialog({
             variant="outline"
             size="icon-sm"
           />
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="ghost" onClick={() => useUnsentFolderPrompts.getState().discardFirst()}>
             {t('auto.hooks.useComposerState.discardFolderPrompt', 'Discard prompt')}
           </Button>
         </DialogFooter>
