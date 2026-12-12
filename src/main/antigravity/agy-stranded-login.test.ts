@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as FsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +10,27 @@ import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { stripAntigravitySessionSlotDir } from './antigravity-session-slot-cleanup'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
+
+// Real file calls, with two places a test can hold one or hear of it.
+const files = vi.hoisted(() => ({
+  beforeReaddir: null as ((path: string) => Promise<void> | undefined) | null,
+  afterStat: null as ((path: string) => void) | null
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const readdir = async (...args: Parameters<typeof actual.readdir>) => {
+    await files.beforeReaddir?.(String(args[0]))
+    return actual.readdir(...args)
+  }
+  const stat = async (...args: Parameters<typeof actual.stat>) => {
+    try {
+      return await actual.stat(...args)
+    } finally {
+      files.afterStat?.(String(args[0]))
+    }
+  }
+  return { ...actual, default: { ...actual, readdir, stat }, readdir, stat }
+})
 
 const LOGIN =
   '{"token":{"access_token":"access","refresh_token":"refresh","expiry":"2026-12-08T21:41:23Z"},"auth_method":"oauth-personal"}'
@@ -62,6 +84,8 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     })
   })
   afterEach(async () => {
+    files.beforeReaddir = null
+    files.afterStat = null
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
     await rm(home, { recursive: true, force: true })
@@ -96,6 +120,29 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
 
     // `agy logout` in a terminal removed the item before that check had read the slots.
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
+    expect(await seen).toBe(false)
+    expect(await present(agyLogin())).toBe(false)
+  })
+
+  it('is not published by its chat ending while an earlier check has yet to read the slots', async () => {
+    await agyStrandsLoginIn('chat-c')
+    // A check that saw the keychain item another chat recreated is held at its read of the
+    // slots until the chat's cleanup has looked at its own slot and asked for its turn.
+    let readSlots = (): void => {}
+    const held = new Promise<void>((resolve) => {
+      readSlots = resolve
+    })
+    files.beforeReaddir = (path) => (path === slots ? held : undefined)
+    files.afterStat = (path) => {
+      if (path === `${slotLogin('chat-c')}.orca-empty`) {
+        files.afterStat = null
+        setImmediate(readSlots)
+      }
+    }
+    const seen = publishStrandedAgyLoginFromSlots(home, home, 'present')
+
+    // `agy logout` in a terminal, then the chat ends.
+    expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
     expect(await seen).toBe(false)
     expect(await present(agyLogin())).toBe(false)
   })
