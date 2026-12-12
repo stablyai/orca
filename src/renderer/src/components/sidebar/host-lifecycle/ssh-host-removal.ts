@@ -1,4 +1,5 @@
 import type { ClearSshHostWorkspacesResult } from './ssh-host-remove-workspaces'
+import { unwrapSshTargetRemovalReply } from '../../../../../shared/remote-runtime/ssh/ssh-target-removal-refusal'
 
 export type SshHostRemovalApi = Pick<typeof window.api.ssh, 'removeTarget' | 'checkRemoveTarget'>
 
@@ -23,7 +24,7 @@ export async function removeSshHostAndWorkspaces(args: {
   const { targetId, clearWorkspaces, isCancelled, api } = args
   if (clearWorkspaces) {
     try {
-      await api.checkRemoveTarget({ id: targetId })
+      unwrapSshTargetRemovalReply(await api.checkRemoveTarget({ id: targetId }))
     } catch (error) {
       // A refusal for a dialog already closed is stale; a live one is shown.
       if (isCancelled()) {
@@ -40,6 +41,6 @@ export async function removeSshHostAndWorkspaces(args: {
       return { removed: false, failedIds }
     }
   }
-  await api.removeTarget({ id: targetId })
+  unwrapSshTargetRemovalReply(await api.removeTarget({ id: targetId }))
   return { removed: true }
 }

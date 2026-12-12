@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type * as SshTargetRegistry from '../../ssh/targets/ssh-target-registry'
+import type { SshTargetRemovalReply } from '../../../shared/remote-runtime/ssh/ssh-target-removal-refusal'
+import { mapRuntimeError } from '../../runtime/rpc/responses/rpc-response'
 
 const mocks = vi.hoisted(() => ({
   targets: new Map<string, SshTarget>(),
@@ -44,7 +46,10 @@ import { getRegisteredSshTargetMutations } from '../../ssh/targets/ssh-target-re
 import { registerSshTargetCrudHandlers } from './ssh-target-crud-handlers'
 import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
 
-const MANAGED_HOST_REFUSAL = /Orca runs on this host/
+const MANAGED_HOST_REFUSAL = {
+  code: 'ssh-remove-managed-active',
+  data: { code: 'ssh-remove-managed-active', requiredActions: ['stop', 'forget'] }
+}
 
 function seedClaimedTarget(environmentId: string): void {
   mocks.targets.set('ssh-1', {
@@ -84,7 +89,7 @@ describe('removing an SSH host that a managed server claim names', () => {
     seedClaimedTarget('gone-env')
     mocks.savedIds.mockResolvedValue(saved)
 
-    await expect(remove()).rejects.toThrow(MANAGED_HOST_REFUSAL)
+    await expect(remove()).rejects.toMatchObject(MANAGED_HOST_REFUSAL)
     expect(mocks.targets.has('ssh-1')).toBe(true)
   })
 
@@ -101,7 +106,7 @@ describe('removing an SSH host that a managed server claim names', () => {
     mocks.savedIds.mockResolvedValue(new Set())
     mocks.pendingMigrations.mockImplementation(pending)
 
-    await expect(remove()).rejects.toThrow(MANAGED_HOST_REFUSAL)
+    await expect(remove()).rejects.toMatchObject(MANAGED_HOST_REFUSAL)
     expect(mocks.targets.has('ssh-1')).toBe(true)
   })
 
@@ -117,7 +122,7 @@ describe('removing an SSH host that a managed server claim names', () => {
     const removal = remove()
     finishDeploy()
     await deploy
-    await expect(removal).rejects.toThrow(MANAGED_HOST_REFUSAL)
+    await expect(removal).rejects.toMatchObject(MANAGED_HOST_REFUSAL)
     expect(mocks.targets.has('ssh-1')).toBe(true)
   })
 
@@ -129,7 +134,7 @@ describe('removing an SSH host that a managed server claim names', () => {
       await new Promise<void>((resolve) => (finishDeploy = resolve))
     })
 
-    await expect(remove()).rejects.toThrow(MANAGED_HOST_REFUSAL)
+    await expect(remove()).rejects.toMatchObject(MANAGED_HOST_REFUSAL)
     expect(mocks.savedIds).not.toHaveBeenCalled()
     finishDeploy()
     await deploy
@@ -140,7 +145,8 @@ describe('removing an SSH host that a managed server claim names', () => {
 describe('checking an SSH host removal before workspace cleanup', () => {
   // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: SshOperation's untyped renderer boundary.
   const handlers = new Map<string, (args: any) => any>()
-  const check = (): Promise<void> => handlers.get('ssh:checkRemoveTarget')!({ id: 'ssh-1' })
+  const check = (): Promise<SshTargetRemovalReply> =>
+    handlers.get('ssh:checkRemoveTarget')!({ id: 'ssh-1' })
   const seedDirectTarget = (): void => {
     mocks.targets.set('ssh-1', { id: 'ssh-1', label: 'box', host: 'box', port: 22, username: '' })
   }
@@ -156,7 +162,7 @@ describe('checking an SSH host removal before workspace cleanup', () => {
   it('refuses a managed server host with the removal refusal, keeping it', async () => {
     seedClaimedTarget('new-env')
 
-    await expect(check()).rejects.toThrow(MANAGED_HOST_REFUSAL)
+    await expect(check()).resolves.toEqual({ refused: MANAGED_HOST_REFUSAL.data })
     expect(mocks.targets.has('ssh-1')).toBe(true)
   })
 
@@ -169,7 +175,7 @@ describe('checking an SSH host removal before workspace cleanup', () => {
       await new Promise<void>((resolve) => (finishDeploy = resolve))
     })
 
-    await expect(check()).rejects.toThrow(MANAGED_HOST_REFUSAL)
+    await expect(check()).resolves.toEqual({ refused: MANAGED_HOST_REFUSAL.data })
     expect(mocks.savedIds).not.toHaveBeenCalled()
     finishDeploy()
     await deploy
@@ -194,7 +200,27 @@ describe('checking an SSH host removal before workspace cleanup', () => {
     // A managed deploy claims the host while the renderer forgets its workspaces.
     seedClaimedTarget('new-env')
 
-    await expect(remove()).rejects.toThrow(MANAGED_HOST_REFUSAL)
+    await expect(remove()).rejects.toMatchObject(MANAGED_HOST_REFUSAL)
+    expect(mocks.targets.has('ssh-1')).toBe(true)
+  })
+
+  it('preserves the same refusal and actions through IPC values and RPC errors', async () => {
+    seedClaimedTarget('new-env')
+
+    const reply = await handlers.get('ssh:removeTarget')!({ id: 'ssh-1' })
+    expect(structuredClone(reply)).toEqual({ refused: MANAGED_HOST_REFUSAL.data })
+    const error = await remove().catch((error: unknown) => error)
+    expect(mapRuntimeError('remove', { runtimeId: 'runtime' }, error)).toEqual({
+      id: 'remove',
+      ok: false,
+      error: {
+        code: 'ssh-remove-managed-active',
+        message:
+          'Orca runs on this host. In Settings › Remote Orca Servers, choose Stop…, or Forget… if the host is gone.',
+        data: { code: 'ssh-remove-managed-active', requiredActions: ['stop', 'forget'] }
+      },
+      _meta: { runtimeId: 'runtime' }
+    })
     expect(mocks.targets.has('ssh-1')).toBe(true)
   })
 })
