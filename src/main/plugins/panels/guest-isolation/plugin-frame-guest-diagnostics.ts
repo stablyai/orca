@@ -40,6 +40,7 @@ const guestsByPlugin = new Map<string, Set<WebContents>>()
 const limiters = new Map<string, () => 'log' | 'notice' | 'drop'>()
 const blockedTallies = new Map<string, PluginFrameBlockedTally>()
 const pluginKeyByFrameKey = new Map<string, string>()
+const frameKeyRefCounts = new Map<string, number>()
 
 export function setPluginFrameGuestLogSink(next: PluginFrameLogSink | null): void {
   logSink = next
@@ -173,14 +174,22 @@ export function installPluginFrameGuestDiagnostics(
   }
   guests.add(guest)
   pluginKeyByFrameKey.set(frameKey, pluginKey)
+  frameKeyRefCounts.set(frameKey, (frameKeyRefCounts.get(frameKey) ?? 0) + 1)
   guest.once('destroyed', () => {
     blockedTallies.get(pluginKey)?.flush()
+    const remainingForFrame = (frameKeyRefCounts.get(frameKey) ?? 1) - 1
+    if (remainingForFrame <= 0) {
+      frameKeyRefCounts.delete(frameKey)
+      pluginKeyByFrameKey.delete(frameKey)
+    } else {
+      frameKeyRefCounts.set(frameKey, remainingForFrame)
+    }
     const live = guestsByPlugin.get(pluginKey)
     live?.delete(guest)
     if (live?.size === 0) {
       guestsByPlugin.delete(pluginKey)
       blockedTallies.delete(pluginKey)
-      pluginKeyByFrameKey.delete(frameKey)
+      limiters.delete(pluginKey)
     }
   })
   const log = logSink?.(pluginKey)

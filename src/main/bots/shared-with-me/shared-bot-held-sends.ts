@@ -101,6 +101,11 @@ export class SharedBotHeldSends {
    * first read. No clock is compared.
    */
   settle(held: readonly SharedBotHeldMessage[], read: number): SharedBotHeldMessage[] {
+    for (const [id, heldRead] of this.heldAtRead) {
+      if (read > heldRead && !this.states.has(id)) {
+        this.heldAtRead.delete(id)
+      }
+    }
     return held.filter(
       (message) =>
         this.states.has(message.clientMessageId) ||

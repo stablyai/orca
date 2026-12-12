@@ -14,6 +14,7 @@ export class LazyPluginPanelBridge {
   private pending: Promise<PluginPanelBridge> | null = null
   private disposed = false
   private closeEpoch = 0
+  private pendingPreLoadCalls = 0
   private readonly closedBeforeLoad = new Map<string, number>()
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
@@ -46,12 +47,23 @@ export class LazyPluginPanelBridge {
   async open(
     ...args: Parameters<PluginPanelBridge['open']>
   ): Promise<ReturnType<PluginPanelBridge['open']>> {
-    const epoch = this.closeEpoch
-    const bridge = await this.load()
-    if (this.disposed || (this.closedBeforeLoad.get(args[0].id) ?? 0) > epoch) {
-      return () => {}
+    if (this.bridge) {
+      return this.disposed ? () => {} : this.bridge.open(...args)
     }
-    return bridge.open(...args)
+    const epoch = this.closeEpoch
+    this.pendingPreLoadCalls += 1
+    try {
+      const bridge = await this.load()
+      if (this.disposed || (this.closedBeforeLoad.get(args[0].id) ?? 0) > epoch) {
+        return () => {}
+      }
+      return bridge.open(...args)
+    } finally {
+      this.pendingPreLoadCalls -= 1
+      if (this.bridge && this.pendingPreLoadCalls === 0) {
+        this.closedBeforeLoad.clear()
+      }
+    }
   }
 
   close(panelId: string): void {
@@ -63,13 +75,27 @@ export class LazyPluginPanelBridge {
   }
 
   async subscribe(...args: Parameters<PluginPanelBridge['subscribe']>): Promise<void> {
-    const epoch = this.closeEpoch
-    const bridge = await this.load()
-    // args[1] is the panel id; close() keys the pre-load tombstones by it.
-    if (this.disposed || (this.closedBeforeLoad.get(args[1]) ?? 0) > epoch) {
+    if (this.bridge) {
+      if (!this.disposed) {
+        this.bridge.subscribe(...args)
+      }
       return
     }
-    bridge.subscribe(...args)
+    const epoch = this.closeEpoch
+    this.pendingPreLoadCalls += 1
+    try {
+      const bridge = await this.load()
+      // args[1] is the panel id; close() keys the pre-load tombstones by it.
+      if (this.disposed || (this.closedBeforeLoad.get(args[1]) ?? 0) > epoch) {
+        return
+      }
+      bridge.subscribe(...args)
+    } finally {
+      this.pendingPreLoadCalls -= 1
+      if (this.bridge && this.pendingPreLoadCalls === 0) {
+        this.closedBeforeLoad.clear()
+      }
+    }
   }
 
   hasSubscribers(event: PluginEventName): boolean {
@@ -98,6 +124,7 @@ export class LazyPluginPanelBridge {
 
   dispose(): void {
     this.disposed = true
+    this.closedBeforeLoad.clear()
     this.bridge?.dispose()
   }
 }
