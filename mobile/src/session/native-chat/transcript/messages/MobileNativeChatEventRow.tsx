@@ -12,6 +12,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 import {
+  PREVIEW_MAX_SCALE,
   chatMetaType,
   chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
@@ -84,7 +85,7 @@ export function MobileNativeChatEventRow({
   badge?: MobileNativeChatEventBadge | null
   /** The row's words: the name in primary text, the rest muted; given whether its details are open. */
   children: ReactNode | ((open: boolean) => ReactNode)
-  /** Muted words after the chevron, cut first; given whether the details are open. */
+  /** Muted words after the chevron, cut first and dropped at large text; given whether the details are open. */
   preview?: string | null | ((open: boolean) => string | null)
   /** The words as plain text: the row button's name, with the time. */
   label: string
@@ -118,7 +119,12 @@ export function MobileNativeChatEventRow({
   const toggles = details !== undefined && details !== null && details !== false
   const type = chatRowType(fontScale)
   const line = { height: type.lineHeight }
-  const after = typeof preview === 'function' ? preview(toggles && open) : preview
+  const after =
+    fontScale >= PREVIEW_MAX_SCALE
+      ? null
+      : typeof preview === 'function'
+        ? preview(toggles && open)
+        : preview
   const chevron = toggles ? (
     <View
       pointerEvents="none"
@@ -221,12 +227,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  // Indented under the words, on the transcript's text column.
+  // Its words sit on the transcript's text column; the fill bleeds past it.
   details: {
-    marginLeft: TRANSCRIPT_TEXT_INDENT,
+    marginLeft: TRANSCRIPT_TEXT_INDENT - spacing.md,
     marginTop: spacing.xxs,
     marginBottom: spacing.xs,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.md,
     paddingTop: 6,
     paddingBottom: spacing.sm,
     gap: spacing.xs,

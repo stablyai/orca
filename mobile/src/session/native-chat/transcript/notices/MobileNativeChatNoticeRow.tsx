@@ -40,6 +40,7 @@ import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
+import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
@@ -387,12 +388,11 @@ export function MobileNativeChatNoticeRow({
             ? AlertCircle
             : Info
       return (
-        <View style={muted ? styles.toneCard : [styles.card, styles.toneCard]}>
-          <Icon
-            size={16 * fontScale}
+        <View style={muted ? styles.toneCard : [styles.card, styles.toneCard, styles.toneFill]}>
+          <MobileNativeChatToneIcon
+            icon={Icon}
             color={toneColor(colors, muted ? 'notice' : look.tone)}
-            strokeWidth={2}
-            style={styles.toneIcon}
+            fontScale={fontScale}
           />
           {content}
         </View>

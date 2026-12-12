@@ -24,7 +24,7 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
-import { PREVIEW_MAX_SCALE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { mobileBotRequestSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { botRequestOutcomeRead } from './mobile-bot-card-operations'
@@ -120,7 +120,7 @@ export function MobileSentSessionRequest({
       label={[`${heading} ${recipient}`, subject].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       fontScale={fontScale}
-      preview={fontScale < PREVIEW_MAX_SCALE ? subject : null}
+      preview={subject}
     >
       <MobileNativeChatEventName>{`${heading} ${recipient}`}</MobileNativeChatEventName>
     </MobileNativeChatEventRow>
@@ -177,11 +177,7 @@ function ClientAskRequestRow({
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       fontScale={fontScale}
-      preview={
-        fontScale < PREVIEW_MAX_SCALE
-          ? [computer, card.subject, state].filter(Boolean).join(' · ')
-          : state
-      }
+      preview={[computer, card.subject, state].filter(Boolean).join(' · ')}
       details={
         view.answer ? (
           <Text selectable style={[styles.answer, text]}>
@@ -261,7 +257,7 @@ function HostBotRequestRow({
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       fontScale={fontScale}
-      preview={fontScale < PREVIEW_MAX_SCALE ? subject : null}
+      preview={subject}
       details={
         view.sent ? (
           view.answer || openChat ? (

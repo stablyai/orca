@@ -43,7 +43,6 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
-import { PREVIEW_MAX_SCALE } from '../messages/mobile-native-chat-message-styles'
 import { MobileFoldedMailCard } from './MobileFoldedMailCard'
 import {
   mobileAgentMessageKind,
@@ -175,7 +174,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
       }`}
       preview={(open) =>
         // The open message shows its first line itself.
-        open || fontScale >= PREVIEW_MAX_SCALE ? null : preview
+        open ? null : preview
       }
       timestamp={waiting ? null : message.timestamp}
       disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
@@ -243,6 +242,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
             {canCopy ? (
               <View style={styles.copy}>
                 <MobileSourceCopyButton
+                  chatAction
                   text={text}
                   accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
                 />
@@ -342,7 +342,7 @@ function OpenSender({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  copy: { alignSelf: 'flex-start' },
+  copy: { alignSelf: 'flex-start', marginTop: spacing.xs },
   waiting: { opacity: 0.7 },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

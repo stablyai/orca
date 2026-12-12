@@ -1,6 +1,9 @@
 import { StyleSheet } from 'react-native'
 import { radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { TRANSCRIPT_TEXT_INDENT } from '../messages/mobile-native-chat-message-styles'
+import {
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT
+} from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
 export const mobileNativeChatNoticeStylesSheet = themedStyleSheet((colors) => ({
@@ -27,10 +30,17 @@ export const mobileNativeChatNoticeStylesSheet = themedStyleSheet((colors) => ({
   toneCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: spacing.sm
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
+  },
+  // The fill bleeds left so the icon and words stay on the transcript's columns.
+  toneFill: {
+    marginLeft: -spacing.sm,
+    paddingLeft: spacing.sm - StyleSheet.hairlineWidth
   },
   toneIcon: {
-    marginTop: 2
+    width: TRANSCRIPT_GLYPH_SLOT,
+    alignItems: 'center',
+    marginTop: 3
   },
   line: {
     color: colors.textPrimary
@@ -41,5 +51,8 @@ export const mobileNativeChatNoticeStylesSheet = themedStyleSheet((colors) => ({
   action: {
     alignSelf: 'flex-start',
     marginTop: spacing.sm
+  },
+  statusLine: {
+    marginTop: spacing.xs
   }
 }))
