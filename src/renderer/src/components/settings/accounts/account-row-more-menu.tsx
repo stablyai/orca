@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
-import { Link, Loader2, LogIn, MoreHorizontal, Pause, Pencil, Play, Trash2 } from 'lucide-react'
+import { Link, LogIn, MoreHorizontal, Pause, Pencil, Play, Trash2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
+import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -80,16 +81,15 @@ export function AccountRowMoreMenu({
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
-              variant="ghost-muted"
-              size="icon-xs"
+              variant="ghost-muted-inset"
+              size="icon-toolbar"
               disabled={allDisabled}
               aria-label={t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
                 label: accountLabel
               })}
               onClick={(event) => event.stopPropagation()}
-              className="size-[26px]"
             >
-              <MoreHorizontal className="size-3.5" />
+              <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -126,7 +126,7 @@ export function AccountRowMoreMenu({
             onSelect={signInAgain.onSignInAgain}
           >
             {signInAgain.pending ? (
-              <Loader2 className="size-3.5 animate-spin" />
+              <LoadingSpinner className="size-3.5" />
             ) : (
               <LogIn className="size-3.5" />
             )}

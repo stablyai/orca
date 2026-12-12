@@ -4,6 +4,8 @@ import type { AntigravityAccountSummary } from '../../../../../../shared/agent-a
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { Button } from '../../../ui/button'
 import { AccountCard } from '../account-card'
+import { AccountUsageSummary, AccountUsageDetails } from '../account-card-usage'
+import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
@@ -20,6 +22,9 @@ export function AntigravitySavedAccountCard({
   account,
   orderHandle,
   active,
+  drifted,
+  selecting,
+  limits,
   paused = false,
   adc,
   expiredTag,
@@ -39,6 +44,9 @@ export function AntigravitySavedAccountCard({
   account: AntigravityAccountSummary
   orderHandle?: React.ReactNode
   active: boolean
+  drifted: boolean
+  selecting: boolean
+  limits?: ProviderRateLimits
   paused?: boolean
   adc: boolean
   expiredTag: string
@@ -58,6 +66,11 @@ export function AntigravitySavedAccountCard({
   const title = getOptionalEmailAccountPrimaryLabel(account, savedAccountFallback)
   const fallbackLabel = account.email ?? savedAccountFallback
   const namedEmail = account.email && title !== account.email ? account.email : null
+  const label = joinAccountDetails([
+    t('accounts.antigravity.title', 'Antigravity'),
+    title,
+    namedEmail
+  ])
   const subtitle = joinAccountDetails([namedEmail, note])
   const canRemove = !expired && !active
   const isEditing = rename?.editingId === account.id
@@ -67,7 +80,7 @@ export function AntigravitySavedAccountCard({
   const moreMenu =
     rename || menuSignInAgain || onTogglePause || canRemove ? (
       <AccountRowMoreMenu
-        accountLabel={title}
+        accountLabel={label}
         t={t}
         rename={
           rename
@@ -111,7 +124,10 @@ export function AntigravitySavedAccountCard({
           title
         )
       }
-      active={active && !adc && !expired}
+      active={active && !drifted && !adc && !expired}
+      label={label}
+      usage={limits && <AccountUsageSummary limits={limits} />}
+      info={limits && <AccountUsageDetails limits={limits} />}
       paused={paused}
       editing={isEditing}
       renaming={renaming}
@@ -128,7 +144,8 @@ export function AntigravitySavedAccountCard({
           </span>
         ) : undefined
       }
-      onSelect={onSelect}
+      onSelect={expired && signInAgain ? undefined : onSelect}
+      selecting={selecting}
       selectDisabled={busy}
       actions={
         (expired && signInAgain) || moreMenu ? (

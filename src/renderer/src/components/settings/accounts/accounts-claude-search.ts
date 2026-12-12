@@ -23,10 +23,7 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate(
-      'accounts.claude.switchSessions.settingTitle',
-      'When you switch accounts while Claude is running in terminals'
-    ),
+    title: translate('accounts.claude.switchSessions.settingTitle', 'Running Claude terminals'),
     description: translate(
       'accounts.claude.switchSessions.settingDescription',
       'Idle sessions resume automatically on the new account. Busy sessions stay running with an option to restart.'

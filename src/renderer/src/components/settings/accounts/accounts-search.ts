@@ -18,6 +18,7 @@ export { getAccountsDeepSeekSearchEntries }
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
   minimax: 'accounts-minimax',
+  zcode: 'accounts-zcode',
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
   cursor: 'accounts-cursor',
@@ -244,6 +245,7 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
 
 export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
   {
+    targetSectionId: ACCOUNTS_SECTION_IDS.zcode,
     title: translate(
       'auto.components.settings.accounts.search.zcodePlan.0db9d0465f',
       'GLM coding plan'
