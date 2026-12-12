@@ -235,17 +235,14 @@ export async function startWorkerFollowUp(args: {
     delivery: freshInstead ? 'started_fresh' : delivery,
     followUpOf: latest.id
   }
-  if (
-    resource &&
-    'dispatchId' in started &&
-    typeof started.dispatchId === 'string' &&
-    reopening &&
-    !freshInstead
-  ) {
-    carryWorkerResumeSession(db, started.dispatchId, resource)
-    // Keep open belongs to the conversation, not its closed terminal. Read the snapshot taken before
-    // placement, because closing the leftover shell clears it on the live row.
-    const keptOpen = workerKeepOpenReason(resource)
+  if (resource && 'dispatchId' in started && typeof started.dispatchId === 'string') {
+    if (reopening && !freshInstead) {
+      carryWorkerResumeSession(db, started.dispatchId, resource)
+    }
+    // Keep open belongs to the worker, not its closed terminal, whether it reopened or started fresh.
+    // Read the snapshot taken before placement, because closing the leftover shell clears it on the live row.
+    const keptOpen =
+      reopening || started.delivery === 'started_fresh' ? workerKeepOpenReason(resource) : null
     if (keptOpen) {
       db.retainWorkerTerminalResource(started.dispatchId, keptOpen)
     }
