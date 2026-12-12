@@ -13,8 +13,13 @@ import {
   resolveAutomationRunNoticeRecipient,
   type AutomationRunOwnerNoticeDeps
 } from './automation-run-owner-notice'
+import type { ChatApprovalHost } from '../../runtime/orchestration/workers/approvals/chat-worker-approval-prompt'
+import {
+  settleUnattendedRunPrompts,
+  type UnattendedBlockedPrompt
+} from './automation-run-unattended-prompts'
 
-export type ChatRunNoticeHost = {
+export type ChatRunNoticeHost = Partial<ChatApprovalHost> & {
   currentWork(sessionId: string): Promise<{
     working(): boolean
     actionablePrompts?(): readonly AgentJournalRenderItem[]
@@ -52,9 +57,11 @@ export function createAutomationChatRunNoticeWatcher(input: {
   deps: AutomationRunOwnerNoticeDeps
   getTurnItemId: () => string | null
   quietMs?: number
+  unattended?: boolean
+  onBlocked?: (blocked: UnattendedBlockedPrompt) => void
 }): ChatRunNoticeWatcher | null {
   const recipient = resolveAutomationRunNoticeRecipient(input.run, input.automation, input.bots)
-  if (!recipient) {
+  if (!recipient && !input.unattended) {
     return null
   }
   const automationName = input.automation?.name ?? input.run.title
@@ -70,6 +77,20 @@ export function createAutomationChatRunNoticeWatcher(input: {
   let dirty = false
   let quietPending = false
 
+  const sendPromptNotice = (prompt: AgentJournalRenderItem): void => {
+    if (!recipient || sentPromptIds.has(prompt.itemId)) {
+      return
+    }
+    const described = describeAutomationPrompt(prompt)
+    if (
+      described &&
+      notifyAutomationRunPrompt(input.deps, recipient, input.run, automationName, described) !==
+        'failed'
+    ) {
+      sentPromptIds.add(prompt.itemId)
+    }
+  }
+
   const clearQuiet = (resetRetries = true): void => {
     quietGeneration++
     quietPending = false
@@ -83,7 +104,7 @@ export function createAutomationChatRunNoticeWatcher(input: {
   }
   const armQuiet = (delayMs: number, resetArmedAt: boolean): void => {
     clearQuiet(resetArmedAt)
-    if (disposed || hasPendingPrompt) {
+    if (disposed || hasPendingPrompt || !recipient) {
       return
     }
     if (resetArmedAt) {
@@ -128,29 +149,41 @@ export function createAutomationChatRunNoticeWatcher(input: {
             isPendingInRunTurn(item)
         )
         if (prompts.length > 0) {
-          hasPendingPrompt = true
-          clearQuiet()
-          for (const prompt of prompts) {
-            if (sentPromptIds.has(prompt.itemId)) {
+          if (input.unattended) {
+            const { blocked } = await settleUnattendedRunPrompts(
+              input.host,
+              input.sessionId,
+              input.run.id,
+              runTurnId,
+              prompts
+            )
+            if (disposed) {
+              return
+            }
+            if (blocked) {
+              hasPendingPrompt = true
+              clearQuiet()
+              sendPromptNotice(blocked.prompt)
+              if (input.onBlocked) {
+                input.onBlocked(blocked)
+                return
+              }
               continue
             }
-            const described = describeAutomationPrompt(prompt)
-            if (
-              described &&
-              notifyAutomationRunPrompt(
-                input.deps,
-                recipient,
-                input.run,
-                automationName,
-                described
-              ) !== 'failed'
-            ) {
-              sentPromptIds.add(prompt.itemId)
+            // Refused prompts are not a wait; fall through to quiet tracking when a recipient exists.
+          } else {
+            hasPendingPrompt = true
+            clearQuiet()
+            for (const prompt of prompts) {
+              sendPromptNotice(prompt)
             }
+            continue
           }
-          continue
         }
         hasPendingPrompt = false
+        if (!recipient) {
+          continue
+        }
         const summary = input.host.readStatusSummary?.(input.sessionId)
         const currentScope = work.turnScope?.()
         const activeTurnItemId = currentScope?.kind === 'turn' ? currentScope.turnItemId : null

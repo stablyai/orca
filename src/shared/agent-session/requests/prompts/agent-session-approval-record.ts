@@ -4,6 +4,7 @@ import type { AgentJournalApprovalItem } from '../../journal/agent-session-journ
 import type { WorkerApprovalRecordTone } from '../../../orchestration/approvals/worker-approval-record'
 import {
   ORCHESTRATION_APPROVAL_CALLER_PREFIX,
+  ORCHESTRATION_AUTOMATION_RUN_APPROVAL_CALLER_PREFIX,
   ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX,
   ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX
 } from '../../../orchestration/approvals/worker-approval-payload'
@@ -15,6 +16,7 @@ export type OwnApprovalRecordSentence =
   | 'coordinatorDenied'
   | 'allowedUnnamed'
   | 'deniedUnnamed'
+  | 'deniedUnattended'
   | 'youAllowed'
   | 'youAllowedForSession'
   | 'youDenied'
@@ -43,6 +45,9 @@ export function ownApprovalRecord(body: AgentJournalApprovalItem): OwnApprovalRe
   if (allows || option?.intent === 'reject_once') {
     if (resolvedBy.startsWith(ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX)) {
       return { tone, sentence: allows ? 'coordinatorAllowed' : 'coordinatorDenied', tool }
+    }
+    if (!allows && resolvedBy.startsWith(ORCHESTRATION_AUTOMATION_RUN_APPROVAL_CALLER_PREFIX)) {
+      return { tone: 'denied', sentence: 'deniedUnattended', tool }
     }
     // Older builds named no one: the coordinator or a person in its chat.
     if (

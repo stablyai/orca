@@ -8,6 +8,12 @@ export const ORCHESTRATION_APPROVAL_CALLER_PREFIX = 'trusted-local:orchestration
 export const ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX = `${ORCHESTRATION_APPROVAL_CALLER_PREFIX}coordinator:`
 /** Answered by a person in the coordinator's chat. */
 export const ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX = `${ORCHESTRATION_APPROVAL_CALLER_PREFIX}person:`
+/** Refused automatically during an unattended automation run. */
+export const ORCHESTRATION_AUTOMATION_RUN_APPROVAL_CALLER_PREFIX = `${ORCHESTRATION_APPROVAL_CALLER_PREFIX}automation-run:`
+
+export function automationRunApprovalCallerKey(runId: string): string {
+  return `${ORCHESTRATION_AUTOMATION_RUN_APPROVAL_CALLER_PREFIX}${runId}`
+}
 
 /** A worker's permission prompt as its escalation and closing message carry it; the coordinator's
  *  card is drawn from this alone. Versioned: a reader skips a version it does not know. */

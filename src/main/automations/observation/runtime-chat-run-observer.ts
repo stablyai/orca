@@ -19,6 +19,7 @@ import type { AutomationRunCompletionObservation } from './run-completion-watche
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
 import { runtimeNoticeDeps } from './automation-run-owner-notice'
+import { unattendedRunBlockedError } from './automation-run-unattended-prompts'
 
 export type ObserveAutomationChatRunOptions = {
   automation?: Automation
@@ -86,7 +87,13 @@ export async function observeAutomationChatRun(
       host,
       deps: runtimeNoticeDeps(runtime),
       getTurnItemId: () => turnItemId,
-      quietMs: options?.quietMs
+      quietMs: options?.quietMs,
+      unattended: !sentByRun,
+      onBlocked: (blocked) =>
+        finish({
+          status: 'dispatch_failed',
+          error: unattendedRunBlockedError(agent, blocked)
+        })
     })
     const finish = (result?: AutomationRunCompletionObservation, error?: unknown): void => {
       if (settled) {
@@ -166,7 +173,8 @@ export async function observeAutomationChatRun(
             snapshot,
             messageId,
             agent,
-            queued
+            queued,
+            run.id
           )
           // A dispatched run's prompt was already taken, so a chat without it holds a run sent before
           // prompts had derived ids. Decide only once the chat is idle, so a running turn can finish.

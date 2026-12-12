@@ -92,6 +92,15 @@ export function ownApprovalRecordLine(
         ),
         values: { tool }
       }
+    case 'deniedUnattended':
+      return {
+        ...line,
+        sentence: t(
+          'components.native-chat.approval.record.deniedUnattended',
+          '<tool>{{tool}}</tool> denied automatically: nobody was here to approve it during this automation run'
+        ),
+        values: { tool }
+      }
     case 'youAllowed':
       return {
         ...line,
