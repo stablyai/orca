@@ -143,6 +143,7 @@ export class PiRpcDialogCallbacks {
     const callback: Callback = { presentation, claimed: false, bytes }
     const resetTimer = () => {
       if (presentation.timeoutMs !== undefined && Number.isFinite(presentation.timeoutMs)) {
+        const ms = Math.min(2_147_483_647, Math.max(1, presentation.timeoutMs))
         callback.timer = setTimeout(
           () => {
             if (this.pending.get(key) !== callback || callback.claimed) {
@@ -152,7 +153,7 @@ export class PiRpcDialogCallbacks {
             this.pendingBytes -= callback.bytes
             this.lane.apply([{ type: 'request.withdrawn', request: key }])
           },
-          Math.max(1, presentation.timeoutMs)
+          ms
         )
         callback.timer.unref()
       }
@@ -228,6 +229,7 @@ export class PiRpcDialogCallbacks {
     } catch (error) {
       callback.claimed = false
       if (this.pending.get(key) === callback && callback.presentation.timeoutMs !== undefined && Number.isFinite(callback.presentation.timeoutMs)) {
+        const ms = Math.min(2_147_483_647, Math.max(1, callback.presentation.timeoutMs))
         callback.timer = setTimeout(
           () => {
             if (this.pending.get(key) !== callback || callback.claimed) {
@@ -237,7 +239,7 @@ export class PiRpcDialogCallbacks {
             this.pendingBytes -= callback.bytes
             this.lane.apply([{ type: 'request.withdrawn', request: key }])
           },
-          Math.max(1, callback.presentation.timeoutMs)
+          ms
         )
         callback.timer.unref()
       }
