@@ -12,6 +12,7 @@ import {
 } from './worker-turn-stop-report'
 import { redactFailure } from './worker-turn-stop-wording'
 import { recordWorkerModelWaitStall } from './worker-model-wait-stalls'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 /** A worker's turn is still open. These notices leave it running. */
 export type WorkerModelWaitNotice = {
@@ -188,7 +189,7 @@ function modelWaitRetryProgressNote(lastSeen?: string): string {
 export function modelWaitLastSeenLine(text: string): string {
   const line = redactFailure(text).replace(/\s+/g, ' ').trim()
   return line.length > LAST_SEEN_MAX_CHARS
-    ? `${line.slice(0, LAST_SEEN_MAX_CHARS - 1)}\u2026`
+    ? `${sliceAtCodeUnitLimit(line, LAST_SEEN_MAX_CHARS - 1)}\u2026`
     : line
 }
 
