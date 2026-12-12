@@ -22,6 +22,7 @@ import {
 } from '../../parsing/session-scanner-text-normalization'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
+import { isDroidHiddenVisibility } from './droid-message-visibility'
 
 type ParserSessionOptions = {
   executionHostId?: ExecutionHostId
@@ -99,20 +100,23 @@ function consumeDroidMessage(
   accumulator: SessionAccumulator,
   record: Record<string, unknown>
 ): void {
-  const role = extractString(record.role) ?? extractString(asRecord(record.message)?.role)
+  const message = asRecord(record.message)
+  if (isDroidHiddenVisibility(message?.visibility)) {
+    return
+  }
+  const role = extractString(record.role) ?? extractString(message?.role)
   if (role !== 'user' && role !== 'assistant') {
     return
   }
   accumulator.messageCount++
   if (role === 'user') {
     accumulator.title ??=
-      normalizeTitleText(extractString(record.text) ?? '') ||
-      extractMessageText(asRecord(record.message))
+      normalizeTitleText(extractString(record.text) ?? '') || extractMessageText(message)
   }
   addSessionContent(
     accumulator,
     role,
-    extractString(record.text) ?? asRecord(record.message)?.content,
+    extractString(record.text) ?? message?.content,
     record.timestamp
   )
 }

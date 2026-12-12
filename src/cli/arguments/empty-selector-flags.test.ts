@@ -10,6 +10,8 @@ import { REPEATED_FLAG_SEPARATOR } from './args'
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
 // orchestration check --run/--types widened what it read and --ack skipped the acknowledgment,
+// orchestration worker-start --task started a new task, --deps dropped a dependency edge and --run
+// used the caller's Run,
 // slack find --workspace / --search and slack read --before / --download / --out were dropped,
 // drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root,
 // computer --window-id / --window-index acted on the app's last window, bot tools add --name used the
@@ -80,6 +82,16 @@ describe('empty selector flags', () => {
     // A whitespace-only --question passed the server's presence check and delivered a blank question.
     ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']]],
     ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']], '   '],
+    ['orchestration worker-start', 'task', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['orchestration worker-start', 'deps', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['orchestration worker-start', 'run', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    [
+      'orchestration worker-start',
+      'run',
+      ['orchestration', 'worker-start'],
+      [['spec', 'x']],
+      '   '
+    ],
     ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],
@@ -128,6 +140,24 @@ describe('empty selector flags', () => {
     [
       'cookie set',
       'domain',
+      ['cookie', 'set'],
+      [
+        ['name', 'n'],
+        ['value', 'v']
+      ]
+    ],
+    [
+      'cookie set',
+      'path',
+      ['cookie', 'set'],
+      [
+        ['name', 'n'],
+        ['value', 'v']
+      ]
+    ],
+    [
+      'cookie set',
+      'sameSite',
       ['cookie', 'set'],
       [
         ['name', 'n'],
@@ -227,6 +257,35 @@ describe('empty selector flags', () => {
         ['worktree', 'name:api']
       ]
     ],
+    // mcp --workspace started the server for the cwd's workspace instead of the one named.
+    [
+      'mcp exec',
+      'workspace',
+      ['mcp', 'exec'],
+      [
+        ['id', 'pg'],
+        ['agent', 'claude']
+      ]
+    ],
+    [
+      'mcp env',
+      'workspace',
+      ['mcp', 'env'],
+      [
+        ['id', 'pg'],
+        ['agent', 'claude']
+      ],
+      '   '
+    ],
+    [
+      'mcp connect',
+      'workspace',
+      ['mcp', 'connect'],
+      [
+        ['id', 'pg'],
+        ['agent', 'claude']
+      ]
+    ],
     ['terminal create', 'command', ['terminal', 'create'], []],
     ['terminal create', 'shell', ['terminal', 'create'], []],
     ['terminal split', 'command', ['terminal', 'split'], []],
@@ -239,6 +298,13 @@ describe('empty selector flags', () => {
         ['text', 'hi']
       ]
     ],
+    // google connect --account signed in whichever account Google offered, --services asked for
+    // every service, and gmail/drive read --out saved the download beside the cwd.
+    ['google connect', 'account', ['google', 'connect'], []],
+    ['google connect', 'account', ['google', 'connect'], [], '   '],
+    ['google connect', 'services', ['google', 'connect'], []],
+    ['gmail read', 'out', ['gmail', 'read'], [['download', 'gmail:att:1']]],
+    ['drive read', 'out', ['drive', 'read'], [['download', 'f1']]],
     ['sheets read', 'tab', ['sheets', 'read'], [['ref', 's1']]],
     [
       'sheets append',

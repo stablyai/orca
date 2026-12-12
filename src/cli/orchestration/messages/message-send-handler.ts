@@ -15,6 +15,7 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   INTERRUPT_UNAVAILABLE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
@@ -137,7 +138,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       senderPaneKey:
         from === undefined || readInjectedAgentSessionId()
           ? undefined
-          : process.env.ORCA_PANE_KEY || undefined,
+          : readCallerPaneKey(process.env),
       waitForLifecycleSettlement: type === 'worker_done' ? true : undefined,
       ...(interrupt ? { interrupt: true } : {}),
       ...(delivery ? { delivery } : {}),
