@@ -13,7 +13,11 @@ describe('toolCallHasSideEffects', () => {
       ['Bash', { command: 'gh pr view 12 --json state 2>&1' }],
       ['Bash', { command: '"${ORCA_CLI_COMMAND:-orca}" bot item show 4' }],
       ['shell', { command: "/bin/zsh -lc 'cat a.txt'" }],
+      ['exec_command', { cmd: 'git status' }],
+      ['exec_command', { cmd: "/bin/zsh -lc 'cat a.txt'" }],
+      ['shell_command', { cmd: 'rg -n foo src | head' }],
       ['read', { command: "bash -lc 'sed -n 1,20p a.ts'" }],
+      ['read', { cmd: "bash -lc 'sed -n 1,20p a.ts'" }],
       ['read_file', { path: 'a.ts' }],
       ['Bash', { command: 'git -C /repo --no-pager status && cat "a b" && ls *.ts' }]
     ]
@@ -30,7 +34,11 @@ describe('toolCallHasSideEffects', () => {
       ['Bash', { command: 'git -c core.pager=x log' }],
       ['Bash', { command: 'git push' }],
       ['Bash', { command: '"${ORCA_CLI_COMMAND:-orca}" bot reply --text hi' }],
+      ['exec_command', { cmd: 'rm -rf build' }],
+      ['exec_command', {}],
       ['read', { command: "bash -lc 'cat a; npm install'" }],
+      ['read', { cmd: "bash -lc 'cat a; npm install'" }],
+      ['Bash', { command: 'git status', cmd: 'rm -rf build' }],
       ['Bash', { command: 'cat $(make)' }],
       ['Bash', {}],
       ['Bash', { command: 'diff <(rm -rf x) a' }],

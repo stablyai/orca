@@ -298,15 +298,26 @@ export function journalItemHasSideEffects(body: AgentJournalItemBody): boolean {
   )
 }
 
+function toolCommandInputs(input: unknown): string[] {
+  if (typeof input !== 'object' || input === null) {
+    return []
+  }
+  const commands: string[] = []
+  if ('command' in input && typeof input.command === 'string') {
+    commands.push(input.command)
+  }
+  if ('cmd' in input && typeof input.cmd === 'string') {
+    commands.push(input.cmd)
+  }
+  return commands
+}
+
 /** Whether a tool call may have changed something: false only for a call known to only read. */
 export function toolCallHasSideEffects(name: string, input: unknown): boolean {
-  const command =
-    typeof input === 'object' && input !== null && 'command' in input ? input.command : undefined
-  if (
-    typeof command === 'string' &&
-    (isCommandToolName(name) || READ_TOOLS.has(name.toLowerCase()))
-  ) {
-    return !shellCommandOnlyReads(command)
+  const lower = name.trim().toLowerCase()
+  const commands = toolCommandInputs(input)
+  if (commands.length > 0 && (isCommandToolName(name) || READ_TOOLS.has(lower))) {
+    return !commands.every(shellCommandOnlyReads)
   }
-  return !READ_TOOLS.has(name.toLowerCase())
+  return !READ_TOOLS.has(lower)
 }
