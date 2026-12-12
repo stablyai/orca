@@ -5,19 +5,21 @@ import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-
 export function getUsageWorktreeFingerprint(
   worktreesByRepo: Map<string, UsageWorktreeRef[]>
 ): string {
-  const rows = [...worktreesByRepo.entries()]
-    .flatMap(([repoId, worktrees]) =>
-      worktrees.map((worktree) =>
-        JSON.stringify({
-          repoId,
-          worktreeId: worktree.worktreeId,
-          path: worktree.path,
-          displayName: worktree.displayName
-        })
+  return getUsageScanWorktreeFingerprint(
+    [...worktreesByRepo].flatMap(([repoId, rows]) => rows.map((row) => ({ ...row, repoId })))
+  )
+}
+
+export function getUsageScanWorktreeFingerprint(
+  worktrees: readonly UsageScanWorktreeRef[]
+): string {
+  return JSON.stringify(
+    worktrees
+      .map(({ repoId, worktreeId, path, displayName, canonicalPath }) =>
+        JSON.stringify({ repoId, worktreeId, path, displayName, canonicalPath })
       )
-    )
-    .sort()
-  return JSON.stringify(rows)
+      .sort()
+  )
 }
 
 export function createWorktreeRefs(

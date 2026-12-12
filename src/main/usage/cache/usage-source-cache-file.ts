@@ -1,3 +1,4 @@
+import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join, parse } from 'node:path'
 import { threadId } from 'node:worker_threads'
@@ -11,7 +12,8 @@ import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from '.
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
 import {
   invalidateUsageSourceAttribution,
-  reattributeUsageSourcesForWorktrees
+  reattributeUsageSourcesForWorktrees,
+  restoreMissingWorktreeTargets
 } from '../worktree-attribution/usage-attribution-invalidation'
 
 const ATTRIBUTION_VERSION = 1
@@ -38,7 +40,10 @@ export function usageSourceCachePath(cacheFile: string): string {
 }
 
 /** The last scan's records still attributed correctly; none when unreadable or from another schema. */
-export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise<T[]> {
+export async function readUsageSourceCache<T>(
+  ref: UsageSourceCacheRef,
+  worktrees?: UsageScanWorktreeRef[]
+): Promise<T[]> {
   try {
     const parsed = await parseUsageCacheJson<{
       schemaVersion: number
@@ -50,9 +55,12 @@ export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise
       return []
     }
     // The sidecar can commit before its report, so validate attribution against its own fingerprint.
+    const cachedFingerprint =
+      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null
+    restoreMissingWorktreeTargets(worktrees, ref, cachedFingerprint)
     const sources = await reattributeUsageSourcesForWorktrees(
       parsed.sources.filter(isSourceRecord),
-      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
+      cachedFingerprint,
       ref.worktreeFingerprint
     )
     return ref.worktreeFingerprint !== null && parsed.attributionVersion !== ATTRIBUTION_VERSION

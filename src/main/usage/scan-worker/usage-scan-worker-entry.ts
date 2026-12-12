@@ -32,6 +32,8 @@ import {
   writeUsageSourceCache,
   type UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
+import { getUsageScanWorktreeFingerprint } from '../worktree-attribution/usage-worktree-refs'
+import { resolveUsageWorktreePaths } from '../worktree-attribution/usage-worktree-resolver'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 
 installWorkerSendLedger('orca-usage-scan')
@@ -77,7 +79,16 @@ async function runRequest(
         : splitUsageCacheFile(request)))
     }
   }
-  return runScan(request, onFilesScanned)
+  // The cache and resolver must see the same targets, even if a junction changes mid-scan.
+  const worktrees = await resolveUsageWorktreePaths(request.worktrees)
+  const sourceCache = {
+    ...request.sourceCache,
+    worktreeFingerprint:
+      request.sourceCache.worktreeFingerprint === null
+        ? null
+        : getUsageScanWorktreeFingerprint(worktrees)
+  }
+  return runScan({ ...request, worktrees, sourceCache }, onFilesScanned)
 }
 
 async function runScan(
@@ -87,7 +98,7 @@ async function runScan(
   // The switch narrows each provider's cache type without assertions.
   switch (request.providerId) {
     case 'claude': {
-      const previous = await readClaudeUsageSourceCache(request.sourceCache)
+      const previous = await readClaudeUsageSourceCache(request.sourceCache, request.worktrees)
       const result = await scanClaudeUsageFiles(
         request.worktrees,
         previous.sources,
@@ -112,7 +123,7 @@ async function runScan(
     case 'codex': {
       const result = await scanCodexUsageFiles(
         request.worktrees,
-        await readUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache),
+        await readUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache, request.worktrees),
         onFilesScanned,
         (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
@@ -128,7 +139,10 @@ async function runScan(
       const result = await scanOpenCodeUsageDatabases(
         request.worktrees,
         normalizeOpenCodeUsagePersistedDatabases(
-          await readUsageSourceCache<OpenCodeUsagePersistedDatabase>(request.sourceCache)
+          await readUsageSourceCache<OpenCodeUsagePersistedDatabase>(
+            request.sourceCache,
+            request.worktrees
+          )
         ),
         onFilesScanned,
         request.accountDataDirs
@@ -146,7 +160,7 @@ async function runScan(
         request.worktrees,
         request.homes ?? [],
         onFilesScanned,
-        await readUsageSourceCache<VibeSessionRollup>(request.sourceCache),
+        await readUsageSourceCache<VibeSessionRollup>(request.sourceCache, request.worktrees),
         dirname(request.sourceCache.path)
       )
       if (result.ledgerChanged && !result.preserveSourceCache) {
@@ -164,7 +178,7 @@ async function runScan(
       const result = await scanMuseUsageFiles(
         request.worktrees,
         normalizeMuseUsagePersistedFiles(
-          await readUsageSourceCache<MuseUsagePersistedFile>(request.sourceCache)
+          await readUsageSourceCache<MuseUsagePersistedFile>(request.sourceCache, request.worktrees)
         ),
         onFilesScanned
       )

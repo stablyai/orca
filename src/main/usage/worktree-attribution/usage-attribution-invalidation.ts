@@ -2,6 +2,8 @@ import { realpath } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
+import { getUsageScanWorktreeFingerprint } from './usage-worktree-refs'
+import type { UsageSourceCacheRef } from '../cache/usage-source-cache-file'
 import { normalizeComparablePath, normalizeFsPath } from './usage-path-comparison'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
@@ -10,6 +12,7 @@ const worktreeRowSchema = lazyZodSchema(() =>
     repoId: z.string(),
     worktreeId: z.string(),
     path: z.string(),
+    canonicalPath: z.string().nullish(),
     displayName: z.string()
   })
 )
@@ -38,6 +41,38 @@ function parseFingerprintRows(
   } catch {
     return null
   }
+}
+
+// A missing historical worktree cannot report its former junction target. Keep the last observed target for that same registration.
+export function restoreMissingWorktreeTargets(
+  worktrees: UsageScanWorktreeRef[] | undefined,
+  ref: UsageSourceCacheRef,
+  cachedFingerprint: string | null
+): void {
+  if (
+    ref.worktreeFingerprint === cachedFingerprint ||
+    ref.worktreeFingerprint === null ||
+    !worktrees?.some((row) => row.canonicalPath === null)
+  ) {
+    return
+  }
+  const previous = parseFingerprintRows(cachedFingerprint)
+  if (!previous) {
+    return
+  }
+  const targets = new Map([...previous.values()].map((row) => [row.worktreeId, row]))
+  for (const row of worktrees) {
+    const saved = targets.get(row.worktreeId)
+    if (
+      row.canonicalPath === null &&
+      saved?.repoId === row.repoId &&
+      saved.path === row.path &&
+      saved.canonicalPath
+    ) {
+      row.canonicalPath = saved.canonicalPath
+    }
+  }
+  ref.worktreeFingerprint = getUsageScanWorktreeFingerprint(worktrees)
 }
 
 function comparable(pathValue: string): string {
@@ -184,15 +219,23 @@ export async function reattributeUsageSourcesForWorktrees<T>(
     }
     return probed
   }
-  // A symlinked worktree's target may have moved since the cache was written; re-check it on every
-  // catalog change, as the full rescan this replaces did. Attribution already resolves these paths per scan.
-  const unchanged = [...after.values()].filter((w) => !changed.includes(w))
+  const worktreeForms = (worktree: UsageScanWorktreeRef) =>
+    worktree.canonicalPath === undefined
+      ? probe(worktree.path)
+      : Promise.resolve({
+          forms: spelledForms([worktree.path, worktree.canonicalPath ?? worktree.path]),
+          resolvesElsewhere: false
+        })
+  // Legacy fingerprints lack targets, so recheck their unchanged aliases on a catalog change.
+  const unchanged = [...after.values()].filter(
+    (w) => w.canonicalPath === undefined && !changed.includes(w)
+  )
   const unchangedProbes = await Promise.all(unchanged.map((w) => probe(w.path)))
   if (unchangedProbes.some((probed) => probed === null)) {
     return sources.map(markForReread)
   }
   const moved = unchanged.filter((_, index) => unchangedProbes[index]?.resolvesElsewhere)
-  const changedProbes = await Promise.all(changed.map((w) => probe(w.path)))
+  const changedProbes = await Promise.all(changed.map(worktreeForms))
   if (changedProbes.some((probed) => probed === null)) {
     // A changed worktree on an unresponsive mount: re-read everything, as a full rescan would.
     return sources.map(markForReread)
@@ -202,6 +245,13 @@ export async function reattributeUsageSourcesForWorktrees<T>(
     ...changedProbes,
     ...unchangedProbes.filter((p) => p?.resolvesElsewhere)
   ].flatMap((probed) => probed?.forms ?? [])
+  // A nested worktree may lose its spelling under a moved alias even if its own target is unchanged.
+  const changedAliases = changed.flatMap((w) =>
+    w.canonicalPath != null &&
+    canonicalWorktreePath(w.path) !== canonicalWorktreePath(w.canonicalPath)
+      ? spelledForms([w.path, w.canonicalPath])
+      : []
+  )
   const rowsById = new Map<string, UsageScanWorktreeRef[]>()
   for (const worktree of [...before.values(), ...after.values()]) {
     rowsById.set(worktree.worktreeId, [...(rowsById.get(worktree.worktreeId) ?? []), worktree])
@@ -211,13 +261,17 @@ export async function reattributeUsageSourcesForWorktrees<T>(
     let verdict = worktreeVerdicts.get(worktreeId)
     if (verdict === undefined) {
       // A new worktree nested inside an unchanged one takes over that subtree's usage.
-      const parents = await Promise.all((rowsById.get(worktreeId) ?? []).map((w) => probe(w.path)))
+      const parents = await Promise.all((rowsById.get(worktreeId) ?? []).map(worktreeForms))
       verdict =
         changedIds.has(worktreeId) ||
         parents.some(
           (probed) =>
             probed === null ||
-            probed.forms.some((parent) => changedPaths.some((child) => contains(parent, child)))
+            probed.forms.some(
+              (parent) =>
+                changedPaths.some((child) => contains(parent, child)) ||
+                changedAliases.some((alias) => contains(alias, parent))
+            )
         )
       worktreeVerdicts.set(worktreeId, verdict)
     }

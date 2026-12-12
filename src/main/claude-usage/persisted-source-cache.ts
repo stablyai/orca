@@ -17,7 +17,11 @@ import {
   type UsageCacheSplitResult,
   type UsageSourceCacheRef
 } from '../usage/cache/usage-source-cache-file'
-import { reattributeUsageSourcesForWorktrees } from '../usage/worktree-attribution/usage-attribution-invalidation'
+import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
+import {
+  reattributeUsageSourcesForWorktrees,
+  restoreMissingWorktreeTargets
+} from '../usage/worktree-attribution/usage-attribution-invalidation'
 
 const SOURCE_DOMAIN = 'claude-usage-sources-v1'
 
@@ -31,29 +35,33 @@ export type ClaudeUsageLoadedSourceCache = {
 }
 
 export async function readClaudeUsageSourceCache(
-  ref: UsageSourceCacheRef
+  ref: UsageSourceCacheRef,
+  worktrees?: UsageScanWorktreeRef[]
 ): Promise<ClaudeUsageLoadedSourceCache> {
-  const cacheRef = { ...ref }
   try {
     const { parsed, verified } = await readClaudeUsageJson<{
       usageIntegrity?: string
       schemaVersion: number
       worktreeFingerprint: string | null
       sources: ClaudeUsagePersistedFile[]
-    }>(cacheRef.path, SOURCE_DOMAIN)
+    }>(ref.path, SOURCE_DOMAIN)
     if (
-      (parsed?.schemaVersion !== cacheRef.schemaVersion &&
-        !(cacheRef.schemaVersion === 7 && parsed?.schemaVersion === 6)) ||
+      (parsed?.schemaVersion !== ref.schemaVersion &&
+        !(ref.schemaVersion === 7 && parsed?.schemaVersion === 6)) ||
       !Array.isArray(parsed.sources) ||
       (parsed.schemaVersion === 7 && !verified) ||
       (parsed.schemaVersion === 6 && verified)
     ) {
       return { sources: [] }
     }
+    const cachedFingerprint =
+      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null
+    restoreMissingWorktreeTargets(worktrees, ref, cachedFingerprint)
+    const cacheRef = { ...ref }
     const sameWorktrees = parsed.worktreeFingerprint === cacheRef.worktreeFingerprint
     const sources = await reattributeUsageSourcesForWorktrees(
       parsed.sources,
-      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
+      cachedFingerprint,
       cacheRef.worktreeFingerprint,
       // Claude attribution resolves transcript cwds through realpath.
       { attributionResolvesCwd: true }

@@ -32,11 +32,11 @@ function isContainingPath(candidatePath: string, targetPath: string): boolean {
   )
 }
 
-async function canonicalizePath(pathValue: string): Promise<string> {
+async function canonicalizePath(pathValue: string): Promise<string | null> {
   try {
     return normalizeFsPath(await realpath(pathValue))
   } catch {
-    return normalizeFsPath(pathValue)
+    return null
   }
 }
 
@@ -56,11 +56,19 @@ function findContainingWorktree(
   return null
 }
 
+export function resolveUsageWorktreePaths(worktrees: readonly UsageScanWorktreeRef[]) {
+  return canonicalizeUsageWorktreePaths(worktrees, canonicalizePath)
+}
+
 /** Memoize per cwd within one scan to avoid events × worktrees attribution cost (STA-7724). */
 export async function createUsageWorktreeResolver(
   worktrees: readonly UsageScanWorktreeRef[]
 ): Promise<UsageWorktreeResolver> {
-  const canonicalized = await canonicalizeUsageWorktreePaths(worktrees, canonicalizePath)
+  const canonicalized = (await resolveUsageWorktreePaths(worktrees)).map((row) => ({
+    ...row,
+    canonicalPath: row.canonicalPath ?? normalizeFsPath(row.path)
+  }))
+  canonicalized.sort((left, right) => right.canonicalPath.length - left.canonicalPath.length)
   // Providers can report the registered path as typed, including a symlinked workspace root.
   const aliases = canonicalized.flatMap((worktree) => {
     const registered = normalizeFsPath(worktree.path)

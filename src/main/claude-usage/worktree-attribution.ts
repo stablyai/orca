@@ -1,12 +1,9 @@
 import { realpath } from 'node:fs/promises'
 import type { ClaudeUsageAttributedTurn, ClaudeUsageParsedTurn } from './types'
 
-export type ClaudeUsageWorktreeRef = {
-  repoId: string
-  worktreeId: string
-  path: string
-  displayName: string
-}
+import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
+
+export type ClaudeUsageWorktreeRef = UsageScanWorktreeRef
 
 type ClaudeUsageWorktreeEntry = [string, ClaudeUsageWorktreeRef]
 
@@ -95,7 +92,11 @@ export async function buildWorktreeLookup(
 ): Promise<Map<string, ClaudeUsageWorktreeRef>> {
   const lookup = new Map<string, ClaudeUsageWorktreeRef>()
   for (const worktree of worktrees) {
-    lookup.set(await canonicalizePath(worktree.path), worktree)
+    const target =
+      worktree.canonicalPath === undefined
+        ? await canonicalizePath(worktree.path)
+        : normalizeComparablePath(worktree.canonicalPath ?? worktree.path)
+    lookup.set(target, worktree)
   }
   return lookup
 }

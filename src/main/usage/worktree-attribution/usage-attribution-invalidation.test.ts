@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { reattributeUsageSourcesForWorktrees } from './usage-attribution-invalidation'
-import { getUsageWorktreeFingerprint } from './usage-worktree-refs'
+import { resolveUsageWorktreePaths } from './usage-worktree-resolver'
+import { getUsageScanWorktreeFingerprint, getUsageWorktreeFingerprint } from './usage-worktree-refs'
 
 const fingerprint = (worktrees: { worktreeId: string; path: string; displayName: string }[]) =>
   getUsageWorktreeFingerprint(new Map([['repo', worktrees]]))
@@ -36,6 +37,42 @@ describe('reattributeUsageSourcesForWorktrees', () => {
     expect(retained.map((s) => s.path)).toEqual(sources.map((s) => s.path))
     return retained.filter((s) => !('mtimeMs' in s && s.mtimeMs === -1)).map((s) => s.path)
   }
+
+  it('refreshes nested and physical usage when only a registered junction target changes', async () => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'usage-target-')))
+    const old = join(dir, 'old')
+    const child = join(old, 'nested')
+    const next = join(dir, 'next')
+    const alias = join(dir, 'alias')
+    try {
+      await mkdir(child, { recursive: true })
+      await mkdir(next)
+      await symlink(old, alias, 'junction')
+      const refs = [alias, child].map((path, i) => ({
+        path,
+        repoId: 'repo',
+        worktreeId: String(i),
+        displayName: String(i)
+      }))
+      const snapshot = async () =>
+        getUsageScanWorktreeFingerprint(await resolveUsageWorktreePaths(refs))
+      const before = await snapshot()
+      const rows = [
+        source('via-nested-alias', 'worktree:1', '1'),
+        source('old-target', 'worktree:0', '0'),
+        source('new-target', `cwd:${next}`),
+        source('unrelated', `cwd:${join(dir, 'other')}`)
+      ]
+      await rm(alias)
+      await symlink(next, alias, 'junction')
+      const after = await snapshot()
+      const moved = await reattributeUsageSourcesForWorktrees(rows, before, after)
+      expect(moved.map((row) => 'mtimeMs' in row)).toEqual([true, true, true, false])
+      expect(await reattributeUsageSourcesForWorktrees(rows, after, await snapshot())).toEqual(rows)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 
   it('re-reads only sources a worktree change can re-attribute', async () => {
     const before = fingerprint([main, feature])
