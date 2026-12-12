@@ -213,13 +213,12 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     store.getSettings().telemetry?.installId ?? null
   )
   // Renderers fork from zygotes that exist already, so this must land before the first window.
-  const realtimeGuardReady =
-    process.platform === 'linux'
-      ? import('./linux-runtime/linux-realtime-scheduling-guard').then(
-          ({ refuseRealtimeSchedulingUnderZeroRtTime }) => refuseRealtimeSchedulingUnderZeroRtTime()
-        )
-      : Promise.resolve()
-  await Promise.all([codexRolloutReady, realtimeGuardReady])
+  if (process.platform === 'linux') {
+    const { refuseRealtimeSchedulingUnderZeroRtTime } =
+      await import('./linux-runtime/linux-realtime-scheduling-guard')
+    await refuseRealtimeSchedulingUnderZeroRtTime()
+  }
+  await codexRolloutReady
   await composeDesktopCore(state.core, {
     store,
     paths: {

@@ -35,7 +35,7 @@ import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
   initializeBrowserSessionsForApp,
-  prepareBrowserSessionsForRestoredTabs
+  whenBrowserSessionsReadyForRestoredTabs
 } from '../browser/sessions/browser-session-startup'
 import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
@@ -142,12 +142,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
-  // Overlap team capability init with profile store / writer-worker startup.
-  const teamCapabilitiesReady = initializeTeamCapabilities(
-    getProfileUserDataPath(),
-    profile.profile
-  )
-  teamCapabilitiesReady.catch(() => {})
+  await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
   initializeBrowserClientHostId(profile.profileDirectory)
   // Before the profile store and the fence: a conversion that rewrites the profile here leaves
@@ -180,7 +175,6 @@ export async function initializeReadyFoundation(): Promise<void> {
     onPersistenceFailure: reportProfileStateWriteFailure,
     onPersistenceSaveDelayChanged: reportProfileStateSaveDelay
   })
-  await teamCapabilitiesReady
   state.profileStateStartup = {
     backend: profileState.backend,
     classification: profileState.classification,
@@ -242,16 +236,22 @@ export async function initializeReadyFoundation(): Promise<void> {
   neutralizeLegacyTerminalShimDir(app.getPath('userData'))
   const applyWindowsShellPath = (settings: ReturnType<typeof store.getSettings>): void => {
     const hydration = state.windowsShellPathHydration
-    if (hydration) {
-      const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
-      void (app.isPackaged ? hydration.hydrate(shell, ps) : hydration.configure(shell, ps))
+    if (!hydration) {
+      return
+    }
+    const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
+    if (app.isPackaged) {
+      void hydration.hydrate(shell, ps)
+    } else {
+      hydration.configure(shell, ps)
     }
   }
   if (process.platform === 'win32') {
     const { createWindowsShellPathHydration } =
       await import('./shell-environment/windows-shell-path-hydration')
-    state.windowsShellPathHydration = createWindowsShellPathHydration()
-    configureWindowsHostGitEnvironmentReadiness(state.windowsShellPathHydration.whenReady)
+    const windowsShellPathHydration = createWindowsShellPathHydration()
+    state.windowsShellPathHydration = windowsShellPathHydration
+    configureWindowsHostGitEnvironmentReadiness(windowsShellPathHydration.whenReady)
     applyWindowsShellPath(store.getSettings())
   } else {
     state.windowsShellPathHydration = null
@@ -324,5 +324,5 @@ export async function initializeReadyFoundation(): Promise<void> {
   })
   browserSiteDisplayController.followZoomSettings(nativeSettings)
   browserManager.setSiteDisplayController(browserSiteDisplayController)
-  await prepareBrowserSessionsForRestoredTabs(store.getWorkspaceSession())
+  await whenBrowserSessionsReadyForRestoredTabs()
 }

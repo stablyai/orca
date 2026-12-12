@@ -100,22 +100,3 @@ export async function whenBrowserSessionsReadyForRestoredTabs(): Promise<void> {
   }
   await cookiesRestored
 }
-
-/** Awaits cookie/proxy readiness before launch only when saved browser tabs exist; otherwise warms in background. */
-export async function prepareBrowserSessionsForRestoredTabs(session: {
-  browserTabsByWorktree?: Record<string, readonly unknown[]>
-  clientHostedBrowserPagesByWorktree?: Record<string, readonly unknown[]>
-}): Promise<void> {
-  const hasSavedBrowserTabs =
-    Object.values(session.browserTabsByWorktree ?? {}).some((tabs) => tabs.length > 0) ||
-    Object.values(session.clientHostedBrowserPagesByWorktree ?? {}).some(
-      (pages) => pages.length > 0
-    )
-  if (hasSavedBrowserTabs) {
-    await whenBrowserSessionsReadyForRestoredTabs()
-  } else {
-    void whenBrowserSessionsReadyForRestoredTabs().catch((error) => {
-      console.warn('[browser] background session readiness failed:', error)
-    })
-  }
-}

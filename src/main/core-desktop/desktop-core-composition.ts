@@ -212,13 +212,11 @@ export async function composeDesktopCore(
   deps: DesktopCoreComposition
 ): Promise<void> {
   const { store, paths, native } = deps
-  // Load interrupted deletion records before runtime listings; overlap with observer and account init.
-  const removalsReady = prepareWorktreeRemovalsForStore(store)
-  removalsReady.catch(() => {})
   native.startObservers()
   startCoreObservers(core, store, deps)
-  await Promise.all([
-    removalsReady,
+  // Settle both before listings or startup-failure cleanup can use the store.
+  const results = await Promise.allSettled([
+    prepareWorktreeRemovalsForStore(store),
     initializeMainProcessAccountServices(core, {
       store,
       homePath: paths.home,
@@ -226,6 +224,11 @@ export async function composeDesktopCore(
       openExternal: native.openExternal
     })
   ])
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      throw result.reason
+    }
+  }
   const runtime = initializeMainProcessRuntime(core, {
     store,
     stats: core.stats!,
