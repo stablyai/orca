@@ -22369,8 +22369,8 @@
         "stateStopped": "Angehalten",
         "resumingOne": "Wird fortgesetzt: {{name}}…",
         "failedOne": "Nicht fortgesetzt: {{name}}",
-        "failedSome_one": "Fehler: {{count}} von {{total}}",
-        "failedSome_other": "Fehler: {{count}} von {{total}}",
+        "failedSome_one": "Fortsetzen fehlgeschlagen: {{count}}/{{total}}",
+        "failedSome_other": "Fortsetzen fehlgeschlagen: {{count}}/{{total}}",
         "resumedOne": "Fortgesetzt: {{name}}",
         "resumedMany_one": "Fortgesetzt: {{count}} Agent",
         "resumedMany_other": "Fortgesetzt: {{count}} Agenten",
@@ -22383,7 +22383,9 @@
         "groupResuming_one": "Wird fortgesetzt · {{count}}",
         "groupResuming_other": "Werden fortgesetzt · {{count}}",
         "groupStopped_one": "Angehalten · {{count}}",
-        "groupStopped_other": "Angehalten · {{count}}"
+        "groupStopped_other": "Angehalten · {{count}}",
+        "waitingApproval_one": "{{count}} wartet auf Genehmigung",
+        "waitingApproval_other": "{{count}} warten auf Genehmigung"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Keine WSL-Distributionen gefunden",

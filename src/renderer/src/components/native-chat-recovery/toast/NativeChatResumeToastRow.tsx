@@ -121,17 +121,18 @@ export function NativeChatResumeToastRow({
         ? resumeActivityLabel(row.candidate.activity, t)?.summary
         : undefined
   const fullName = bot ? `${name} · ${bot.name}` : name
+  const multiAction = actions.length > 1
   return (
     <li className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent/40">
       <StateMark row={row} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="@container flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate text-xs text-foreground/90" title={name}>
             {name}
           </span>
           {bot && (
             <span
-              className="flex max-w-24 shrink-0 items-center gap-1 text-2xs text-muted-foreground"
+              className="flex max-w-[clamp(6rem,42cqi,12rem)] shrink-0 items-center gap-1 text-2xs text-muted-foreground"
               title={bot.name}
             >
               <BotAvatar bot={bot} className="size-3 rounded-sm border-0 text-[8px]" />
@@ -142,18 +143,24 @@ export function NativeChatResumeToastRow({
         </div>
         {(reason || actions.length > 0) && (
           <div
-            className={`mt-0.5 flex min-w-0 flex-wrap items-center gap-y-0.5 ${actions.length > 1 ? 'gap-x-3' : 'gap-x-1'}`}
+            className={`mt-0.5 flex min-w-0 items-center gap-y-0.5 ${multiAction ? 'flex-wrap gap-x-3' : 'gap-x-1'}`}
           >
             {reason && (
               <p
-                className="min-w-24 basis-24 shrink grow-[9999] truncate text-[11px] leading-snug text-muted-foreground"
+                className={`${multiAction ? 'max-w-full min-w-0 shrink-0 grow-[9999] basis-auto' : 'min-w-0 flex-1'} truncate text-[11px] leading-snug text-muted-foreground`}
                 title={reason}
               >
                 {reason}
               </p>
             )}
             {actions.length > 0 && (
-              <div className="flex max-w-full min-w-0 grow flex-wrap items-center gap-1">
+              <div
+                className={
+                  multiAction
+                    ? 'flex max-w-full min-w-0 grow flex-wrap items-center gap-1'
+                    : 'ml-auto flex shrink-0 items-center gap-1'
+                }
+              >
                 {actions.map((action, index) => (
                   <Button
                     key={action}
@@ -166,7 +173,13 @@ export function NativeChatResumeToastRow({
                     }
                     size="xs"
                     className={
-                      index === actions.length - 1 ? 'ml-auto' : index === 0 ? '-ml-2' : undefined
+                      multiAction
+                        ? index === actions.length - 1
+                          ? 'ml-auto'
+                          : index === 0
+                            ? '-ml-2'
+                            : undefined
+                        : undefined
                     }
                     // Open is read-only, so it stays available. Another chat's Resume runs beside
                     // a resume in flight; a dismissal waits for it, and a chat in it waits for its

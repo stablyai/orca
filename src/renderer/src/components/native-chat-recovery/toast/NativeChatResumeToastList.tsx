@@ -116,6 +116,7 @@ export function NativeChatResumeToastList({
               return [
                 <li
                   key={`heading:${row.state}`}
+                  lang={intlLocale}
                   aria-hidden="true"
                   className={`px-2 pb-0.5 text-2xs font-medium tracking-wide text-muted-foreground uppercase tabular-nums ${index === 0 ? 'pt-1' : 'pt-2'}`}
                 >

@@ -23690,9 +23690,9 @@
         "stateStopped": "Parado",
         "resumingOne": "Retomando {{name}}…",
         "failedOne": "Não foi possível retomar {{name}}",
-        "failedSome_one": "Falha: {{count}}/{{total}}",
-        "failedSome_other": "Falha: {{count}}/{{total}}",
-        "failedSome_many": "Falha: {{count}}/{{total}}",
+        "failedSome_one": "Falha ao retomar: {{count}}/{{total}}",
+        "failedSome_other": "Falha ao retomar: {{count}}/{{total}}",
+        "failedSome_many": "Falha ao retomar: {{count}}/{{total}}",
         "resumedOne": "Retomado: {{name}}",
         "resumedMany_one": "Retomado: {{count}} agente",
         "resumedMany_other": "Retomados: {{count}} agentes",
@@ -23711,7 +23711,10 @@
         "groupResuming_other": "Retomando · {{count}}",
         "groupStopped_one": "Parado · {{count}}",
         "groupStopped_many": "Parados · {{count}}",
-        "groupStopped_other": "Parados · {{count}}"
+        "groupStopped_other": "Parados · {{count}}",
+        "waitingApproval_one": "{{count}} aguardando aprovação",
+        "waitingApproval_many": "{{count}} aguardando aprovação",
+        "waitingApproval_other": "{{count}} aguardando aprovação"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Nenhuma distribuição WSL encontrada",

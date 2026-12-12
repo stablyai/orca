@@ -151,7 +151,9 @@
         "stoppedRestart_one": "{{count}} agent stopped when Orca closed.",
         "stoppedRestart_other": "{{count}} agents stopped when Orca closed.",
         "stoppedUpdate_one": "{{count}} agent stopped when Orca updated.",
-        "stoppedUpdate_other": "{{count}} agents stopped when Orca updated."
+        "stoppedUpdate_other": "{{count}} agents stopped when Orca updated.",
+        "waitingApproval_one": "{{count}} waiting for approval",
+        "waitingApproval_other": "{{count}} waiting for approval"
       },
       "PullRequestPage": {
         "statusChecksFailing_one": "{{count}} check failing",

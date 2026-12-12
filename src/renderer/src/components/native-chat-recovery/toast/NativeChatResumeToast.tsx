@@ -37,16 +37,16 @@ function headline(
   view: ResumeToastView,
   t: Translate,
   machine: string | undefined,
-  onlyName: string | undefined
+  onlyName: string | undefined,
+  waiting: string | undefined
 ): string {
   const { phase, counts } = view
   if (phase === 'offer') {
     return stoppedHeadline(view, t, machine)
   }
-  if (leftForPerson(view)) {
-    // Beside "M need you", a bare count keeps both outcomes whole at the narrowest width.
+  if (waiting !== undefined && counts.failed === 0) {
     return counts.resumed === 0
-      ? needYouLine(view, t)
+      ? waiting
       : t('auto.components.NativeChatResumeToast.resumedCount', 'Resumed {{count}}', {
           count: counts.resumed,
           defaultValue_one: 'Resumed {{count}}'
@@ -55,16 +55,29 @@ function headline(
   return progressLine(view, t, onlyName)
 }
 
-function needYouLine(view: ResumeToastView, t: Translate): string {
+/** Non-failed chats left for the person in a finished run: never tried, so nothing failed. */
+function waitingLabel(view: ResumeToastView, t: Translate): string | undefined {
+  if (view.phase !== 'finished') {
+    return undefined
+  }
+  const count = view.counts.needsYou - view.counts.failed
+  if (count <= 0) {
+    return undefined
+  }
+  if (view.counts.waitingApproval === count) {
+    return t(
+      'auto.components.NativeChatResumeToast.waitingApproval',
+      '{{count}} waiting for approval',
+      {
+        count,
+        defaultValue_one: '{{count}} waiting for approval'
+      }
+    )
+  }
   return t('auto.components.NativeChatResumeToast.needYou', '{{count}} need you', {
-    count: view.counts.needsYou,
+    count,
     defaultValue_one: '{{count}} needs you'
   })
-}
-
-/** Agents left for the person (waiting on an approval) were never tried, so nothing failed. */
-function leftForPerson({ phase, counts }: ResumeToastView): boolean {
-  return phase === 'finished' && counts.failed === 0 && counts.needsYou > 0
 }
 
 function progressLine(view: ResumeToastView, t: Translate, onlyName: string | undefined): string {
@@ -164,6 +177,7 @@ export function NativeChatResumeToast({
   const t = useTranslate()
   const [expanded, setExpanded] = useState(defaultExpanded)
   const titleId = useId()
+  const subtitleId = useId()
   const listId = useId()
   const rowCount = view.rows.length
   const showDetails = resumeToastShowsDetails(view)
@@ -174,11 +188,15 @@ export function NativeChatResumeToast({
         t('auto.components.NativeChatResumeToast.untitled', 'Untitled agent')
     )
   const offering = view.phase === 'offer'
+  const waiting = waitingLabel(view, t)
   const onlyRow = rowCount === 1 ? view.rows[0] : undefined
-  const namesAgent = onlyRow !== undefined && !offering && !leftForPerson(view)
-  const title = headline(view, t, machineName, namesAgent ? rowName(onlyRow) : undefined)
+  const namesAgent = onlyRow !== undefined && !offering && waiting === undefined
+  const title = headline(view, t, machineName, namesAgent ? rowName(onlyRow) : undefined, waiting)
   const showResume = offering && view.resumable.length > 0
-  const needYou = leftForPerson(view) && view.counts.resumed > 0 ? needYouLine(view, t) : undefined
+  const onlyWaiting = waiting !== undefined && view.counts.failed === 0 && view.counts.resumed === 0
+  const subtitleWaiting = onlyWaiting ? undefined : waiting
+  const subtitleHost = offering ? undefined : machineName || undefined
+  const subtitle = [subtitleHost, subtitleWaiting].filter(Boolean).join(' · ') || undefined
   const showRetry = view.phase === 'finished' && view.retryable.length > 0
   const showDismissAll = onDismissAll !== undefined && offering
   const detailsButton = showDetails && (
@@ -201,6 +219,7 @@ export function NativeChatResumeToast({
   return (
     <section
       aria-labelledby={titleId}
+      aria-describedby={subtitle ? subtitleId : undefined}
       className="relative w-full rounded-lg border border-border bg-popover text-popover-foreground shadow-floating"
     >
       <NoticeCloseButton
@@ -208,14 +227,23 @@ export function NativeChatResumeToast({
         onClick={onClose}
       />
       <div
-        className={`flex min-w-0 py-2 pl-3 ${!offering && showDetails ? 'pr-5' : 'pr-3'} ${offering ? 'items-start gap-2' : 'items-center gap-1.5'}`}
+        className={`flex min-w-0 items-start py-2 pl-3 ${!offering && showDetails ? 'pr-5' : 'pr-3'} ${offering ? 'gap-2' : 'gap-1.5'}`}
       >
-        <span className={`inline-flex shrink-0 ${offering ? 'mt-0.5' : 'mr-0.5'}`}>
+        <span className={`inline-flex shrink-0 ${offering ? 'mt-0.5' : 'mt-px mr-0.5'}`}>
           <HeadlineIcon view={view} />
         </span>
-        <div className="min-w-0 flex-1">
+        <div
+          className={
+            offering
+              ? 'min-w-0 flex-1'
+              : 'flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5'
+          }
+        >
           {/* The status line is what changes, so it alone is announced; it stays mounted across phases. */}
-          <div role="status">
+          <div
+            role="status"
+            className={offering ? undefined : 'max-w-full min-w-0 shrink-0 grow-[9999] basis-auto'}
+          >
             {offering ? (
               <p
                 id={titleId}
@@ -226,47 +254,40 @@ export function NativeChatResumeToast({
             ) : (
               <p
                 id={titleId}
-                className="@container flex min-w-0 items-baseline gap-1.5 text-[13px] leading-snug font-medium"
+                className="truncate text-[13px] leading-snug font-medium"
+                title={title}
               >
-                <span
-                  className={
-                    namesAgent || needYou ? 'min-w-0 truncate' : 'max-w-full shrink-0 truncate'
-                  }
-                  title={machineName ? `${title} · ${machineName}` : title}
-                >
-                  {title}
-                </span>
-                {/* Who still needs the person matters most, so it never gives way. */}
-                {needYou && (
-                  <span className="shrink-0 font-normal whitespace-nowrap text-muted-foreground">
-                    {needYou}
-                  </span>
-                )}
-                {/* A server's name yields first: capped beside a name, only announced where it can't be read. */}
-                {machineName && (
-                  <span
-                    className={
-                      needYou
-                        ? 'sr-only'
-                        : `sr-only min-w-0 truncate font-normal text-muted-foreground @[13rem]:not-sr-only @[13rem]:overflow-hidden @[13rem]:whitespace-nowrap ${namesAgent ? 'max-w-[40%] shrink-0' : ''}`
-                    }
-                    title={machineName}
-                  >
-                    {machineName}
-                  </span>
-                )}
+                {title}
               </p>
             )}
-            {offering && (
+            {offering ? (
               <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
                 {t(
                   'auto.components.NativeChatResumeToast.promptsNotResent',
                   'Resuming won’t send your prompts again.'
                 )}
               </p>
+            ) : (
+              subtitle && (
+                <p
+                  id={subtitleId}
+                  className="mt-0.5 flex min-w-0 items-baseline gap-1 text-2xs leading-tight text-muted-foreground"
+                  title={subtitle}
+                >
+                  {subtitleHost && <span className="min-w-0 truncate">{subtitleHost}</span>}
+                  {subtitleHost && subtitleWaiting && (
+                    <span aria-hidden="true" className="shrink-0">
+                      ·
+                    </span>
+                  )}
+                  {subtitleWaiting && (
+                    <span className="max-w-full shrink-0 truncate">{subtitleWaiting}</span>
+                  )}
+                </p>
+              )
             )}
           </div>
-          {offering && (
+          {offering ? (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {showResume && (
                 <Button variant="theme-accent" size="xs" onClick={() => onResume(view.resumable)}>
@@ -275,14 +296,23 @@ export function NativeChatResumeToast({
               )}
               {detailsButton}
             </div>
+          ) : (
+            (showRetry || showDetails) && (
+              <div className="inline-flex shrink-0 items-center gap-1.5">
+                {showRetry && (
+                  <Button
+                    variant="theme-accent"
+                    size="xs-compact"
+                    onClick={() => onResume(view.retryable)}
+                  >
+                    {t('auto.components.NativeChatResumeToast.retry', 'Retry')}
+                  </Button>
+                )}
+                {detailsButton}
+              </div>
+            )
           )}
         </div>
-        {showRetry && (
-          <Button variant="theme-accent" size="xs-compact" onClick={() => onResume(view.retryable)}>
-            {t('auto.components.NativeChatResumeToast.retry', 'Retry')}
-          </Button>
-        )}
-        {!offering && detailsButton}
       </div>
       {showDetails && (
         <div

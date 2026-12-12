@@ -22446,7 +22446,9 @@
         "groupResuming_one": "Resuming · {{count}}",
         "groupResuming_other": "Resuming · {{count}}",
         "groupStopped_one": "Stopped · {{count}}",
-        "groupStopped_other": "Stopped · {{count}}"
+        "groupStopped_other": "Stopped · {{count}}",
+        "waitingApproval_one": "{{count}} waiting for approval",
+        "waitingApproval_other": "{{count}} waiting for approval"
       },
       "RunTargetCombobox": {
         "noWslDistros": "No WSL distros found",

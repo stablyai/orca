@@ -22361,8 +22361,8 @@
         "stateStopped": "Durdu",
         "resumingOne": "Devam ettiriliyor: {{name}}…",
         "failedOne": "Devam ettirilemedi: {{name}}",
-        "failedSome_one": "Hata: {{count}}/{{total}}",
-        "failedSome_other": "Hata: {{count}}/{{total}}",
+        "failedSome_one": "Devam ettirilemedi: {{count}}/{{total}}",
+        "failedSome_other": "Devam ettirilemedi: {{count}}/{{total}}",
         "resumedOne": "Devam ettirildi: {{name}}",
         "resumedMany_one": "Devam ettirildi: {{count}} ajan",
         "resumedMany_other": "Devam ettirildi: {{count}} ajan",
@@ -22375,7 +22375,9 @@
         "groupResuming_one": "Devam ettiriliyor · {{count}}",
         "groupResuming_other": "Devam ettiriliyor · {{count}}",
         "groupStopped_one": "Durdu · {{count}}",
-        "groupStopped_other": "Durdu · {{count}}"
+        "groupStopped_other": "Durdu · {{count}}",
+        "waitingApproval_one": "{{count}} onay bekliyor",
+        "waitingApproval_other": "{{count}} onay bekliyor"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL dağıtımı bulunamadı",

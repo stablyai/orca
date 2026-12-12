@@ -23077,10 +23077,10 @@
         "stateStopped": "Остановлен",
         "resumingOne": "Возобновление: {{name}}…",
         "failedOne": "Не удалось возобновить {{name}}",
-        "failedSome_one": "Сбой: {{count}}/{{total}}",
-        "failedSome_other": "Сбой: {{count}}/{{total}}",
-        "failedSome_few": "Сбой: {{count}}/{{total}}",
-        "failedSome_many": "Сбой: {{count}}/{{total}}",
+        "failedSome_one": "Не удалось продолжить: {{count}}/{{total}}",
+        "failedSome_other": "Не удалось продолжить: {{count}}/{{total}}",
+        "failedSome_few": "Не удалось продолжить: {{count}}/{{total}}",
+        "failedSome_many": "Не удалось продолжить: {{count}}/{{total}}",
         "resumedOne": "Возобновлено: {{name}}",
         "resumedMany_one": "Возобновлён {{count}} агент",
         "resumedMany_other": "Возобновлено {{count}} агента",
@@ -23105,7 +23105,11 @@
         "groupStopped_one": "Остановлен · {{count}}",
         "groupStopped_few": "Остановлены · {{count}}",
         "groupStopped_many": "Остановлены · {{count}}",
-        "groupStopped_other": "Остановлены · {{count}}"
+        "groupStopped_other": "Остановлены · {{count}}",
+        "waitingApproval_one": "{{count}} ждёт одобрения",
+        "waitingApproval_few": "{{count}} ждут одобрения",
+        "waitingApproval_many": "{{count}} ждут одобрения",
+        "waitingApproval_other": "{{count}} ждут одобрения"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Дистрибутивы WSL не найдены",

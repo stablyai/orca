@@ -21711,9 +21711,9 @@
         "stateStopped": "Detenido",
         "resumingOne": "Reanudando {{name}}…",
         "failedOne": "No se pudo reanudar {{name}}",
-        "failedSome_one": "Error: {{count}} de {{total}}",
-        "failedSome_other": "Error: {{count}} de {{total}}",
-        "failedSome_many": "Error: {{count}} de {{total}}",
+        "failedSome_one": "Error al reanudar: {{count}}/{{total}}",
+        "failedSome_other": "Error al reanudar: {{count}}/{{total}}",
+        "failedSome_many": "Error al reanudar: {{count}}/{{total}}",
         "resumedOne": "Se reanudó {{name}}",
         "resumedMany_one": "Reanudado: {{count}} agente",
         "resumedMany_other": "Reanudados: {{count}} agentes",
@@ -21732,7 +21732,10 @@
         "groupResuming_other": "Reanudando · {{count}}",
         "groupStopped_one": "Detenido · {{count}}",
         "groupStopped_many": "Detenidos · {{count}}",
-        "groupStopped_other": "Detenidos · {{count}}"
+        "groupStopped_other": "Detenidos · {{count}}",
+        "waitingApproval_one": "{{count}} esperando aprobación",
+        "waitingApproval_many": "{{count}} esperando aprobación",
+        "waitingApproval_other": "{{count}} esperando aprobación"
       },
       "RunTargetCombobox": {
         "noWslDistros": "No se encontraron distribuciones WSL",

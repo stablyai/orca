@@ -28,12 +28,13 @@ export type ResumeToastView = Readonly<{
   /** offer: nothing sent yet; resuming: an action is in flight; finished: its reply settled. */
   phase: 'offer' | 'resuming' | 'finished'
   rows: readonly ResumeToastRow[]
-  /** failed: needs the person because resuming it went wrong, not because it was left for them. */
+  /** failed: needs the person because resuming it went wrong; waitingApproval: left for an approval prompt. */
   counts: Readonly<{
     resumed: number
     resuming: number
     needsYou: number
     failed: number
+    waitingApproval: number
     total: number
   }>
   /** What the toast's one Resume button sends: every chat a retry could still help. */
@@ -134,17 +135,37 @@ export function resumeToastView(
     }
   }
   rows.sort((a, b) => ORDER[a.state] - ORDER[b.state])
-  const count = (state: ResumeToastRowState) => rows.filter((row) => row.state === state).length
-  const needsYou = count('needs-you')
+  let resumed = 0
+  let resuming = 0
+  let needsYou = 0
+  let failed = 0
+  let waitingApproval = 0
+  for (const row of rows) {
+    if (row.state === 'resumed') {
+      resumed += 1
+    } else if (row.state === 'resuming') {
+      resuming += 1
+    } else if (row.state === 'needs-you') {
+      needsYou += 1
+      if (row.failure || row.openOnly) {
+        failed += 1
+      } else if (
+        row.candidate.activity?.state === 'blocked' &&
+        row.candidate.activity.prompts[0]?.kind === 'approval'
+      ) {
+        waitingApproval += 1
+      }
+    }
+  }
   return {
     phase,
     rows,
     counts: {
-      resumed: count('resumed'),
-      resuming: count('resuming'),
+      resumed,
+      resuming,
       needsYou,
-      failed: rows.filter((row) => row.state === 'needs-you' && (row.failure || row.openOnly))
-        .length,
+      failed,
+      waitingApproval,
       total: rows.length
     },
     resumable: rows

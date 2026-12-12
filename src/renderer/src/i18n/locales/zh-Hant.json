@@ -22392,7 +22392,9 @@
         "resumedCount_one": "已恢復 {{count}} 個",
         "groupNeedsYou_one": "需要你 · {{count}}",
         "groupResuming_one": "正在恢復 · {{count}}",
-        "groupStopped_one": "已停止 · {{count}}"
+        "groupStopped_one": "已停止 · {{count}}",
+        "waitingApproval_one": "{{count}} 個等待核准",
+        "waitingApproval_other": "{{count}} 個等待核准"
       },
       "RunTargetCombobox": {
         "noWslDistros": "找不到 WSL 發行版",

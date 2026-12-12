@@ -21405,7 +21405,9 @@
         "resumedCount_one": "{{count}} 件を再開",
         "groupNeedsYou_one": "要確認 · {{count}}",
         "groupResuming_one": "再開中 · {{count}}",
-        "groupStopped_one": "停止 · {{count}}"
+        "groupStopped_one": "停止 · {{count}}",
+        "waitingApproval_one": "{{count}}件が承認待ち",
+        "waitingApproval_other": "{{count}}件が承認待ち"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL ディストリビューションが見つかりません",
