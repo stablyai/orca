@@ -6,7 +6,7 @@ import { readRuntimeMetadataAsync } from './runtime-metadata'
 
 /** Reclaim dead runtime metadata so CLI can find this still-serving process (#7848); macOS may purge Chromium's lock socket from TMPDIR after 3 days.
  * Reclaim dead pids only: two live profile-sharing runtimes must not fight over the file. */
-export const RUNTIME_METADATA_OWNERSHIP_POLL_MS = 60_000
+export const RUNTIME_METADATA_OWNERSHIP_POLL_MS = 10_000
 
 export type RuntimeMetadataOwnershipWatch = {
   /** Runs one ownership check immediately; exposed for tests and eager repair. */

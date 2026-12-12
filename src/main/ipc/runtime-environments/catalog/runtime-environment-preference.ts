@@ -74,7 +74,6 @@ type SharedRegistryWatch = {
   watch: ReturnType<typeof watchFileAcrossReplacement>
   sweep: ReturnType<typeof setInterval>
   listeners: Set<() => void>
-  deferredInitialBind: boolean
 }
 
 const sharedRegistryWatches = new Map<string, SharedRegistryWatch>()
@@ -87,10 +86,10 @@ export function watchRuntimeEnvironmentRegistry(
   options?: { deferInitialBind?: boolean }
 ): () => void {
   const storePath = getEnvironmentStorePath(userDataPath)
-  let shared = sharedRegistryWatches.get(storePath)
+  const key = `${options?.deferInitialBind ? 'deferred' : 'immediate'}:${storePath}`
+  let shared = sharedRegistryWatches.get(key)
   if (!shared) {
     const listeners = new Set<() => void>()
-    // Watch the file once per userDataPath so multiple subscribers share one fs.watch + 30s sweep.
     const watch = watchFileAcrossReplacement(
       storePath,
       () => {
@@ -103,27 +102,26 @@ export function watchRuntimeEnvironmentRegistry(
     )
     const sweep = setInterval(() => void watch.refresh(), REGISTRY_REBIND_SWEEP_MS)
     sweep.unref?.()
-    shared = {
-      watch,
-      sweep,
-      listeners,
-      deferredInitialBind: options?.deferInitialBind === true
-    }
-    sharedRegistryWatches.set(storePath, shared)
-  } else if (shared.deferredInitialBind && options?.deferInitialBind !== true) {
-    shared.deferredInitialBind = false
-    void shared.watch.refresh()
+    shared = { watch, sweep, listeners }
+    sharedRegistryWatches.set(key, shared)
   }
-  shared.listeners.add(onChanged)
+  const listener = (): void => {
+    try {
+      onChanged()
+    } catch (error) {
+      console.warn(`[runtime-environments] ${owner} registry listener failed:`, error)
+    }
+  }
+  shared.listeners.add(listener)
   let closed = false
   return () => {
     if (closed) {
       return
     }
     closed = true
-    shared.listeners.delete(onChanged)
-    if (shared.listeners.size === 0 && sharedRegistryWatches.get(storePath) === shared) {
-      sharedRegistryWatches.delete(storePath)
+    shared.listeners.delete(listener)
+    if (shared.listeners.size === 0 && sharedRegistryWatches.get(key) === shared) {
+      sharedRegistryWatches.delete(key)
       clearInterval(shared.sweep)
       void shared.watch.close()
     }
