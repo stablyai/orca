@@ -1,9 +1,12 @@
 import { AiVaultScanIssueError } from '../ai-vault/parsing/session-scan-issues'
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { configuredVibeSessionRoot, readVibeHomeConfig } from '../mistral-vibe/vibe-session-paths'
+import {
+  configuredVibeSessionSaveDir,
+  readVibeHomeConfig
+} from '../mistral-vibe/vibe-session-paths'
 import { isVibeSourceFileError } from '../mistral-vibe/vibe-stored-session-error'
 import { isUnreadableVibeStore } from '../mistral-vibe/vibe-stored-projection'
 import { vibeStoreRevision } from '../mistral-vibe/vibe-store-revision'
@@ -157,8 +160,9 @@ export async function readVibeSessionReadings(
     const config = await readVibeHomeConfig(home)
     const prices = vibeModelPricing(config.models)
     pricing.set(home, prices)
-    const root = configuredVibeSessionRoot(home, home, config)
-    for (const path of await sessionDirectories(home, dirname(root))) {
+    const saveDir = configuredVibeSessionSaveDir(home, home, config)
+    const root = join(saveDir, 'unified')
+    for (const path of await sessionDirectories(home, saveDir)) {
       if (!sessionLoggerDirectory.test(basename(path))) {
         continue
       }

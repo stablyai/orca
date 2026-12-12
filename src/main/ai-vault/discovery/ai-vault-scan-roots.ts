@@ -37,6 +37,7 @@ type LocalAiVaultScanRoots = Required<
     | 'opencodeAccountDataDirs'
     | 'devinAccountCliDirs'
     | 'mistralVibeSessionDirs'
+    | 'mistralVibeLegacySessionDirs'
     | 'antigravityChatBrainDir'
     | 'orcaJournalDbPath'
     | 'folderWorkspacePathsById'
@@ -73,6 +74,7 @@ export async function resolveLocalAiVaultScanRoots(options?: {
     scanWslHomeDirs()
   ])
   const devinAccountCliDirs = managedDevinCliDirectories()
+  const vibeStores = await resolveVibeHistoryStores()
   const antigravityOrigins =
     options?.includeAntigravitySummaryReaders === true
       ? options.includeAntigravityIdeSessions === true
@@ -93,7 +95,8 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       claudeProfileProjectsDirs: claudeProfileHistoryDirs('projects'),
       opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
       devinAccountCliDirs,
-      mistralVibeSessionDirs: (await resolveVibeHistoryStores()).map((store) => store.rootDir),
+      mistralVibeSessionDirs: vibeStores.map((store) => store.rootDir),
+      mistralVibeLegacySessionDirs: vibeStores.map((store) => store.legacyRootDir),
       // The chat host's state root, as structured-session-account-home resolves it.
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
       orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),

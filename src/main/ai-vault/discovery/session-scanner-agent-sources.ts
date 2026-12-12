@@ -2,6 +2,8 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { pathSegments } from './session-file-discovery'
 import { vibeStoreRevision } from '../../mistral-vibe/vibe-store-revision'
+import { isVibeLegacyMetaPath } from '../../mistral-vibe/vibe-legacy-session'
+import { vibeLegacyStoreRevision } from '../../mistral-vibe/vibe-legacy-duplicates'
 import type { SessionContentRevision } from './session-file-observation'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -83,15 +85,22 @@ type AiVaultAgentSourceTable = Record<
 // OpenCode and Antigravity use dedicated discovery for their storage layouts.
 export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   'mistral-vibe': {
-    rootDirs: (options, wslHomes) => [
-      ...(options.mistralVibeSessionDirs ?? [
-        join(process.env.VIBE_HOME || join(homedir(), '.vibe'), 'logs', 'session', 'unified')
-      ]),
-      ...wslHomes.map((home) => join(home, '.vibe', 'logs', 'session', 'unified'))
-    ],
-    extensions: [''],
-    filePredicate: (path) => basename(path) === 'CURRENT',
-    contentRevision: (path, signal) => vibeStoreRevision(dirname(path), signal),
+    rootDirs: (options, wslHomes) => {
+      const saveDir = join(process.env.VIBE_HOME || join(homedir(), '.vibe'), 'logs', 'session')
+      return [
+        ...(options.mistralVibeSessionDirs ?? [join(saveDir, 'unified')]),
+        ...wslHomes.map((home) => join(home, '.vibe', 'logs', 'session', 'unified')),
+        // Earlier `session_*` folders sit one level up; `unified` there holds no meta.json.
+        ...(options.mistralVibeLegacySessionDirs ?? [saveDir]),
+        ...wslHomes.map((home) => join(home, '.vibe', 'logs', 'session'))
+      ]
+    },
+    extensions: ['', '.json'],
+    filePredicate: (path) => basename(path) === 'CURRENT' || isVibeLegacyMetaPath(path),
+    contentRevision: (path, signal) =>
+      isVibeLegacyMetaPath(path)
+        ? vibeLegacyStoreRevision(path, signal)
+        : vibeStoreRevision(dirname(path), signal),
     directoryPredicate: (_name, depth) => depth === 0,
     dedupeRealRootDirs: true
   },

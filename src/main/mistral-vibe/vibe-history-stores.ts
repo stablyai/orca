@@ -1,17 +1,24 @@
-import { basename, dirname, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import {
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
   SYSTEM_DATA_ACCOUNT_RESUME_ID,
   VIBE_RESUME_FILE_ENV
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
 import { vibeHistoryHomes } from './vibe-transcript'
-import { vibeSessionRoot } from './vibe-session-paths'
+import { vibeSessionSaveDir } from './vibe-session-paths'
+import { isVibeLegacyMetaPath } from './vibe-legacy-session'
 import { VibeTerminalStartupRefusal } from './vibe-worktree-startup'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 
-export async function resolveVibeHistoryStores(): Promise<{ home: string; rootDir: string }[]> {
+/** `legacyRootDir` holds the `session_*` folders Vibe wrote before its unified store. */
+export async function resolveVibeHistoryStores(): Promise<
+  { home: string; rootDir: string; legacyRootDir: string }[]
+> {
   const stores = await Promise.allSettled(
-    vibeHistoryHomes().map(async (home) => ({ home, rootDir: await vibeSessionRoot(home) }))
+    vibeHistoryHomes().map(async (home) => {
+      const legacyRootDir = await vibeSessionSaveDir(home)
+      return { home, rootDir: join(legacyRootDir, 'unified'), legacyRootDir }
+    })
   )
   return stores.flatMap((store) => (store.status === 'fulfilled' ? [store.value] : []))
 }
@@ -26,8 +33,9 @@ export async function resolveVibeHistoryResumeEnv(
     return launchEnv
   }
   const root = dirname(dirname(filePath))
+  const legacy = isVibeLegacyMetaPath(filePath)
   const owners = (await resolveVibeHistoryStores()).filter(
-    (store) => relative(store.rootDir, root) === ''
+    (store) => relative(legacy ? store.legacyRootDir : store.rootDir, root) === ''
   )
   if (owners.length !== 1) {
     throw new VibeTerminalStartupRefusal(

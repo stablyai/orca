@@ -17,7 +17,7 @@ export async function readVibeHomeConfig(home: string) {
   }
 }
 
-export function configuredVibeSessionRoot(
+export function configuredVibeSessionSaveDir(
   home: string,
   cwd: string,
   config: Awaited<ReturnType<typeof readVibeHomeConfig>>
@@ -32,21 +32,18 @@ export function configuredVibeSessionRoot(
     logging.save_dir.trim()
   ) {
     const saved = logging.save_dir
-    return join(
-      saved === '~'
-        ? homedir()
-        : saved.startsWith('~/')
-          ? join(homedir(), saved.slice(2))
-          : resolve(cwd, saved),
-      'unified'
-    )
+    return saved === '~'
+      ? homedir()
+      : saved.startsWith('~/')
+        ? join(homedir(), saved.slice(2))
+        : resolve(cwd, saved)
   }
-  return join(home, 'logs', 'session', 'unified')
+  return join(home, 'logs', 'session')
 }
 
-export async function vibeSessionRoot(home: string, cwd = home): Promise<string> {
+export async function vibeSessionSaveDir(home: string, cwd = home): Promise<string> {
   try {
-    return configuredVibeSessionRoot(
+    return configuredVibeSessionSaveDir(
       home,
       cwd,
       parse(await readFile(join(home, 'config.toml'), 'utf8'))
@@ -58,6 +55,10 @@ export async function vibeSessionRoot(home: string, cwd = home): Promise<string>
     ) {
       throw error
     }
-    return configuredVibeSessionRoot(home, cwd, {})
+    return configuredVibeSessionSaveDir(home, cwd, {})
   }
+}
+
+export async function vibeSessionRoot(home: string, cwd = home): Promise<string> {
+  return join(await vibeSessionSaveDir(home, cwd), 'unified')
 }

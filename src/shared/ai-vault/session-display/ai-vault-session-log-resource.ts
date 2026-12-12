@@ -76,7 +76,11 @@ const logFileResolvers = {
     kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null,
   // Compressed .jsonl.zstd DSH logs cannot open as plain text in Monaco; match Codex's .jsonl-only policy.
   dsh: jsonlLog,
-  'mistral-vibe': () => null
+  // Only sessions saved before Vibe's unified store keep a plain-text log.
+  'mistral-vibe': (filePath) =>
+    getRuntimePathBasename(filePath) === 'meta.json'
+      ? replaceSessionFileName(filePath, 'messages.jsonl')
+      : null
 } satisfies Record<AiVaultAgent, LogFileResolver>
 
 export function aiVaultSessionLogFilePath(

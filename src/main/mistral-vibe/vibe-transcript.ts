@@ -2,7 +2,8 @@ import { isVibeSourceFileError } from './vibe-stored-session-error'
 import { TranscriptCandidateReadError } from '../native-chat/transcript-discovery/readable-transcript-candidate'
 import { dirname, join, basename } from 'node:path'
 import { homedir } from 'node:os'
-import { vibeSessionRoot } from './vibe-session-paths'
+import { vibeSessionRoot, vibeSessionSaveDir } from './vibe-session-paths'
+import { isVibeLegacyMetaPath, VIBE_LEGACY_CHAT_REFUSAL } from './vibe-legacy-session'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { admitTranscriptPath } from '../native-chat/transcript-discovery/transcript-path-admission'
@@ -48,7 +49,9 @@ export async function findVibeTranscript(
       error.code === 'ENOENT' &&
       (error.path === directory || error.path === join(directory, 'CURRENT'))
     ) {
-      return null
+      // Sessions saved before the unified store keep their own folder beside it.
+      const { findVibeLegacyTranscript } = await import('./vibe-legacy-duplicates')
+      return findVibeLegacyTranscript(await vibeSessionSaveDir(home, cwd), sessionId, signal)
     }
     throw new TranscriptCandidateReadError(error.message, { cause: error })
   }
@@ -74,6 +77,15 @@ export const VIBE_TRANSCRIPT_IMPORT = {
     transcriptPath: string
     workspaceCwd?: string
   }) => {
+    if (isVibeLegacyMetaPath(transcriptPath)) {
+      // Readable in History, but Vibe resumes it under a new ID that Chat could not follow.
+      if (
+        await admitTranscriptPath(await vibeSessionSaveDir(store, workspaceCwd), transcriptPath)
+      ) {
+        throw new Error(VIBE_LEGACY_CHAT_REFUSAL)
+      }
+      return null
+    }
     if (!['CURRENT', 'listing-summary.json'].includes(basename(transcriptPath))) {
       return null
     }

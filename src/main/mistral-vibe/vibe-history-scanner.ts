@@ -12,6 +12,8 @@ import { readVibeProjection } from './vibe-stored-projection'
 import { readVibeTranscript } from './vibe-transcript-reader'
 import { vibeHistoryMessages } from './vibe-history-messages'
 import { vibeObject, vibeNumber } from './vibe-wire-values'
+import { scanVibeLegacyHistory } from './vibe-legacy-history'
+import { isVibeLegacyMetaPath } from './vibe-legacy-session'
 
 export async function scanVibeHistory(
   file: FileWithMtime,
@@ -20,6 +22,9 @@ export async function scanVibeHistory(
   signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
   signal?.throwIfAborted()
+  if (isVibeLegacyMetaPath(file.path)) {
+    return scanVibeLegacyHistory(file, platform, messages, signal)
+  }
   const { projection, sessionId, entries } = await readVibeProjection(
     dirname(file.path),
     signal,

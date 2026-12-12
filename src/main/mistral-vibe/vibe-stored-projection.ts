@@ -3,6 +3,7 @@ import { VibeStoredSessionError, isVibeSourceFileError } from './vibe-stored-ses
 import { basename, dirname, join, resolve } from 'node:path'
 import { vibeObject, vibeString, type VibeObject } from './vibe-wire-values'
 import { checkVibeStoreDirectory, readVibePointer, readVibeStoreJson } from './vibe-store-json'
+import { isVibeLegacyMetaPath, VIBE_LEGACY_CHAT_REFUSAL } from './vibe-legacy-session'
 
 export async function readVibeProjection(
   directory: string,
@@ -64,6 +65,9 @@ export async function readVibeStoredIdentity(
   signal?: AbortSignal,
   withEntries = false
 ) {
+  if (isVibeLegacyMetaPath(path)) {
+    throw new Error(VIBE_LEGACY_CHAT_REFUSAL)
+  }
   if (!['CURRENT', 'listing-summary.json'].includes(basename(path))) {
     throw new Error('Invalid Vibe transcript locator')
   }
