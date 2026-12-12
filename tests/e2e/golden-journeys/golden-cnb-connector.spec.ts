@@ -381,7 +381,24 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
     await expect(page.getByText('merged', { exact: true })).toBeVisible()
 
     fixtureGit(mergedWorktree, 'commit', '--allow-empty', '-m', 'Move past the merged head')
-    await activateGoldenWorktree(page, seededRepoPath, mergedWorktree)
+    const nextHead = fixtureGit(mergedWorktree, 'rev-parse', 'HEAD').toString().trim()
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const store = window.__store!
+          const { activeRepoId, activeWorktreeId } = store.getState()
+          if (!activeRepoId || !activeWorktreeId) {
+            return null
+          }
+          await store.getState().fetchWorktrees(activeRepoId, { forceFresh: true })
+          const state = store.getState()
+          return state.getKnownWorktreeById(
+            activeWorktreeId,
+            state.activeWorkspaceExecutionHostId ?? undefined
+          )?.head
+        })
+      )
+      .toBe(nextHead)
     await page.getByRole('button', { name: 'Refresh', exact: true }).click()
     await expect(mergedTitle).toHaveCount(0)
     await sourceControl.click()
