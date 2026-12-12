@@ -65,16 +65,15 @@ export function structuredAgentSessionStatusSummary({
   const { openAsyncQuestion, ...projected } = state.summary
   const skippedThrough = record?.asyncQuestionsSkippedThrough
   const providerSession = structuredAgentSessionProviderSessionMetadata(record)
-  // Acknowledged record options remain authoritative across model switches.
-  const model = normalizeOptionalField(record?.options?.model, AGENT_MODEL_MAX_LENGTH)
-  // Display-only: a saved selection wins, so the report never shadows it.
-  const reportedModel =
-    !model && session.child
-      ? normalizeOptionalField(
-          structuredAgentSessionRuntimeReportedModel(session.child),
-          AGENT_MODEL_MAX_LENGTH
-        )
-      : undefined
+  // Display-only: the model the session reports wins; sends still read the saved selection.
+  const reportedModel = session.child
+    ? normalizeOptionalField(
+        structuredAgentSessionRuntimeReportedModel(session.child),
+        AGENT_MODEL_MAX_LENGTH
+      )
+    : undefined
+  const savedModel = normalizeOptionalField(record?.options?.model, AGENT_MODEL_MAX_LENGTH)
+  const model = reportedModel ?? savedModel
   const permissionMode = record?.permissionMode
   // Published so another device's pick moves the client's option stamp.
   const effort = record?.options?.effort
