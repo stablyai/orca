@@ -94,3 +94,29 @@ describe('worker-start missing-agent hint', () => {
     }
   })
 })
+
+describe('worker-start creation flags on an existing worktree', () => {
+  it('names each creation flag the caller passed', async () => {
+    await expect(
+      prepareLocalWorkerStart({
+        params: {
+          from: 'coordinator',
+          spec: 'test',
+          worktree: 'id:repo::feature',
+          baseBranch: 'main',
+          setup: 'run',
+          agent: 'claude'
+        },
+        createsWorktree: false,
+        runtime: fakeRuntime()
+      })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      data: {
+        offendingFlags: ['--base-branch', '--setup'],
+        worktree: 'id:repo::feature',
+        nextSteps: expect.arrayContaining([expect.stringContaining('Omit --base-branch, --setup')])
+      }
+    })
+  })
+})

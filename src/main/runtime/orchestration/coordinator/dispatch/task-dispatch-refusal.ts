@@ -6,7 +6,8 @@ import {
   taskNotFoundRefusal,
   taskNotStartableRefusal,
   type DispatchRefusalReceipt,
-  type InjectRejectionReason
+  type InjectRejectionReason,
+  type RetryRefusal
 } from '../../../../../shared/orchestration/orchestration-dispatch-refusal-contract'
 
 // Callers retain their published wording while code and structured error data are shared.
@@ -22,16 +23,14 @@ export function taskNotStartableError(
   db: OrchestrationDb,
   message: string,
   task: TaskRow,
-  retryOf?: string,
-  failureCount?: number
+  retry?: { retryOf: string } & RetryRefusal
 ): OrchestrationError {
   return toError(
     taskNotStartableRefusal(message, {
       taskId: task.id,
       status: task.status,
       unmetDependencies: unmetTaskDependencies(db, task),
-      ...(retryOf ? { retryOf } : {}),
-      ...(failureCount !== undefined ? { failureCount } : {})
+      ...retry
     })
   )
 }

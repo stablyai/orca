@@ -52,6 +52,37 @@ function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] 
   return probe
 }
 
+const CREATION_FLAGS = [
+  ['name', '--name'],
+  ['repo', '--repo'],
+  ['baseBranch', '--base-branch'],
+  ['setup', '--setup']
+] as const
+
+function refuseCreationFlags(
+  params: Partial<Record<(typeof CREATION_FLAGS)[number][0], string>> & { worktree?: string },
+  creates: readonly string[],
+  host: 'local' | 'remote' = 'local'
+): void {
+  const offendingFlags = CREATION_FLAGS.filter(([key]) => params[key]).map(([, flag]) => flag)
+  if (offendingFlags.length === 0) {
+    return
+  }
+  const flags = offendingFlags.join(', ')
+  throw new OrchestrationError(
+    'invalid_argument',
+    `Creation and setup options (${flags}) apply only to ${host === 'remote' ? 'remote ' : ''}${creates.join(' or ')} worktrees, not to an existing worktree.`,
+    {
+      offendingFlags,
+      ...(params.worktree ? { worktree: params.worktree } : {}),
+      nextSteps: [
+        `Omit ${flags} to start in the existing worktree.`,
+        `Or pass --worktree ${creates.join(' or --worktree ')} to create a new worktree with them.`
+      ]
+    }
+  )
+}
+
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
 
@@ -71,11 +102,8 @@ export function validateFederatedWorkerStartPlacement(
       '--terminal cannot combine with remote new-worktree creation.'
     )
   }
-  if (!createsWorktree && (params.name || params.repo || params.baseBranch || params.setup)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to remote new-child or new-top-level worktrees.'
-    )
+  if (!createsWorktree) {
+    refuseCreationFlags(params, ['new-child', 'new-top-level'], 'remote')
   }
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
@@ -105,11 +133,8 @@ export async function prepareLocalWorkerStart(args: {
       '--terminal cannot combine with new-worktree creation.'
     )
   }
-  if (!createsWorktree && (params.name || params.repo || params.baseBranch || params.setup)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to new-child or new-top-level worktrees.'
-    )
+  if (!createsWorktree) {
+    refuseCreationFlags(params, ['new-child', 'new-top-level'])
   }
   return resolveWorkerStartAgent({
     runtime,
@@ -144,13 +169,11 @@ export async function prepareFederationAttachmentWorkerStart(args: {
       '--terminal cannot combine with remote new-worktree creation.'
     )
   }
-  if (
-    !createsWorktree &&
-    (params.name || params.repo || params.baseBranch || params.setup || params.setupSource)
-  ) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to remote new-top-level worktrees.'
+  if (!createsWorktree) {
+    refuseCreationFlags(
+      { ...params, setup: params.setup ?? params.setupSource },
+      ['new-top-level'],
+      'remote'
     )
   }
   if (params.terminal && params.agent) {
