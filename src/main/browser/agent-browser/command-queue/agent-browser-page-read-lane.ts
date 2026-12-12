@@ -15,6 +15,7 @@ let lastRead: { browserPageId: string; restUntil: number } | null = null
 
 /** Runs page reads one at a time across all pages; another page's read first rests as long as the last one took. */
 export async function runPageRead<T>(browserPageId: string, read: () => Promise<T>): Promise<T> {
+  const arrivedAt = performance.now()
   const release = await lane.acquire(0, AbortSignal.timeout(MAX_WAIT_MS)).catch(() => null)
   if (!release) {
     return read()
@@ -22,7 +23,8 @@ export async function runPageRead<T>(browserPageId: string, read: () => Promise<
   const hold = setTimeout(release, MAX_HOLD_MS)
   // A page's own reads follow each other as before, so a lone agent never waits on itself.
   if (lastRead && lastRead.browserPageId !== browserPageId) {
-    const rest = lastRead.restUntil - performance.now()
+    // Resting counts toward the wait bound.
+    const rest = Math.min(lastRead.restUntil, arrivedAt + MAX_WAIT_MS) - performance.now()
     if (rest > 0) {
       await new Promise<void>((resolve) => {
         setTimeout(resolve, rest)

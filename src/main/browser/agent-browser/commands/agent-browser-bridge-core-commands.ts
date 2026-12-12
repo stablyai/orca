@@ -46,15 +46,19 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
       }
       const beforeUrl = wc.getURL()
       wc.on('did-navigate', onDocNavigate)
+      let liveTarget = target
       try {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's snapshot --json answers the snapshot and refs of BrowserSnapshotResult; page fields are set below.
-        const result = (await runPageRead(target.browserPageId, () =>
-          this.execAgentBrowser(sessionName, agentBrowserSnapshotArgs(options))
-        )) as BrowserSnapshotResult
+        const result = (await runPageRead(target.browserPageId, async () => {
+          // A process swap while the read waited its turn replaces the guest and drops its session.
+          liveTarget = this.resolveCommandTarget(worktreeId, target.browserPageId)
+          await this.ensureSession(sessionName, liveTarget.browserPageId, liveTarget.webContentsId)
+          return this.execAgentBrowser(sessionName, agentBrowserSnapshotArgs(options))
+        })) as BrowserSnapshotResult
         // The agent now holds this tree, so its next action diffs against a fresh baseline.
         this.forgetDeltaBaseline(sessionName)
         // Re-check liveness and admission: the page may have closed or navigated to an unpermitted document while the snapshot ran.
-        const liveWc = this.requireTargetWebContents(target)
+        const liveWc = this.requireTargetWebContents(liveTarget)
         assertRemoteCliPageAccess(liveWc.id)
         const currentUrl = liveWc.getURL()
         const currentTitle = liveWc.getTitle()
