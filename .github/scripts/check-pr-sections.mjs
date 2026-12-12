@@ -22,7 +22,6 @@ function inlineCodeIndex(line) {
     runs.push(start)
     endAt[start] = i
   }
-  // Index once: searching each unmatched run's suffix would be quadratic.
   for (let i = runs.length - 1; i >= 0; i -= 1) {
     const start = runs[i]
     const length = endAt[start] - start
@@ -152,7 +151,7 @@ function normalizeAnswerLine(line) {
   return text.slice(start, end)
 }
 
-export function checkPerformanceSection(body) {
+function checkSection(body, sectionName) {
   const text = body ?? ''
   if (text.length > MAX_BODY_LENGTH) {
     return { ok: false, reason: 'too-large' }
@@ -165,7 +164,7 @@ export function checkPerformanceSection(body) {
       if (level !== undefined && heading.level <= level) {
         break
       }
-      if (level === undefined && heading.label.toLowerCase() === 'performance') {
+      if (level === undefined && heading.label.toLowerCase() === sectionName.toLowerCase()) {
         level = heading.level
       }
     } else if (level !== undefined) {
@@ -182,28 +181,35 @@ export function checkPerformanceSection(body) {
   if (!plain) {
     return { ok: false, reason: 'empty' }
   }
-  if (/^none,?\s*because[\s.:…_-]*$/i.test(plain)) {
+  return { ok: true, reason: 'ok', plain, answers }
+}
+
+export function checkPerformanceSection(body) {
+  const res = checkSection(body, 'performance')
+  if (!res.ok) {
+    return res
+  }
+  if (/^none,?\s*because[\s.:…_-]*$/i.test(res.plain)) {
     return { ok: false, reason: 'placeholder' }
   }
-  if (answers.every((answer) => /^(?:n\/?a|none|no|nothing|tbd|todo|-+)$/i.test(answer))) {
+  if (res.answers.every((answer) => /^(?:n\/?a|none|no|nothing|tbd|todo|-+)$/i.test(answer))) {
+    return { ok: false, reason: 'no-reason' }
+  }
+  return { ok: true, reason: 'ok' }
+}
+
+export function checkProblemSection(body) {
+  const res = checkSection(body, 'problem')
+  if (!res.ok) {
+    return res
+  }
+  if (res.answers.every((answer) => /^(?:n\/?a|none|no|nothing|tbd|todo|-+)$/i.test(answer))) {
     return { ok: false, reason: 'no-reason' }
   }
   return { ok: true, reason: 'ok' }
 }
 
 function main() {
-  const result = checkPerformanceSection(process.env.PR_BODY)
-  const diagnostics = {
-    missing: 'The PR description has no Performance heading outside code or comments.',
-    empty: 'The Performance section has no answer outside code, comments or subheadings.',
-    placeholder: 'Finish the Performance section’s “None, because” sentence with a reason.',
-    'no-reason': 'Explain the performance impact; a bare N/A, None or TODO is not an assessment.',
-    'too-large': 'The description exceeds this checker’s 65,536 UTF-16 code unit limit.'
-  }
-  const fix =
-    'Use a ## Performance section with a completed answer, such as None, because <reason>. Editing the description runs this check again when workflows are permitted.'
-  const snapshot =
-    'This advisory result checks the event’s body snapshot. Review the current Performance answer after automated body updates finish; a green result does not assess the reasoning.'
   const action = ['opened', 'edited', 'reopened', 'synchronize'].includes(
     process.env.PR_EVENT_ACTION
   )
@@ -212,19 +218,63 @@ function main() {
   const head = /^[a-f\d]{40}$/i.test(process.env.PR_HEAD_SHA ?? '')
     ? process.env.PR_HEAD_SHA
     : 'unknown'
-  const message = result.ok
+  const snapshot =
+    'This advisory result checks the event’s body snapshot. Review the current answer after automated body updates finish; a green result does not assess the reasoning.'
+
+  let allOk = true
+
+  // Performance Section
+  const perfResult = checkPerformanceSection(process.env.PR_BODY)
+  const perfDiagnostics = {
+    missing: 'The PR description has no Performance heading outside code or comments.',
+    empty: 'The Performance section has no answer outside code, comments or subheadings.',
+    placeholder: 'Finish the Performance section’s “None, because” sentence with a reason.',
+    'no-reason': 'Explain the performance impact; a bare N/A, None or TODO is not an assessment.',
+    'too-large': 'The description exceeds this checker’s 65,536 UTF-16 code unit limit.'
+  }
+  const perfFix =
+    'Use a ## Performance section with a completed answer, such as None, because <reason>. Editing the description runs this check again when workflows are permitted.'
+  const perfMessage = perfResult.ok
     ? 'The event snapshot has a completed Performance answer.'
-    : diagnostics[result.reason]
-  if (!result.ok) {
-    console.log(`::error::${message} ${fix}`)
+    : perfDiagnostics[perfResult.reason]
+
+  if (!perfResult.ok) {
+    console.log(`::error::${perfMessage} ${perfFix}`)
+    allOk = false
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      `## Performance section\n\n${message}\n\n${result.ok ? '' : `${fix}\n\n`}${snapshot}\n\nEvent: ${action}; head: ${head}.\n`
+      `## Performance section\n\n${perfMessage}\n\n${perfResult.ok ? '' : `${perfFix}\n\n`}${snapshot}\n\nEvent: ${action}; head: ${head}.\n`
     )
   }
-  process.exitCode = result.ok ? 0 : 1
+
+  // Problem Section
+  const probResult = checkProblemSection(process.env.PR_BODY)
+  const probDiagnostics = {
+    missing: 'The PR description has no Problem heading outside code or comments.',
+    empty: 'The Problem section has no answer outside code, comments or subheadings.',
+    'no-reason': 'Explain the problem; a bare N/A, None or TODO is not an assessment.',
+    'too-large': 'The description exceeds this checker’s 65,536 UTF-16 code unit limit.'
+  }
+  const probFix =
+    'Use a ## Problem section with a completed answer explaining what goes wrong and for whom. Editing the description runs this check again when workflows are permitted.'
+  const probMessage = probResult.ok
+    ? 'The event snapshot has a completed Problem answer.'
+    : probDiagnostics[probResult.reason]
+
+  if (!probResult.ok) {
+    console.log(`::error::${probMessage} ${probFix}`)
+    allOk = false
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      `## Problem section\n\n${probMessage}\n\n${probResult.ok ? '' : `${probFix}\n\n`}${snapshot}\n\nEvent: ${action}; head: ${head}.\n`
+    )
+  }
+
+  process.exitCode = allOk ? 0 : 1
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
