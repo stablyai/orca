@@ -91,16 +91,23 @@ export class CodexComposerPredictions {
    * A reply that came during a send is shown only if the provider rejected it: an accepted send
    * can settle before its `turn/started` is read, and that turn makes the reply stale.
    */
-  readonly dispatchSettled = (sessionId: string, startedNoTurn: boolean): void => {
-    const session = this.sessions.get(sessionId)
-    const state = session && this.states.get(session)
+  readonly dispatchSettled = (
+    sessionId: string,
+    session: CodexSession,
+    startedNoTurn: boolean
+  ): void => {
+    const state = this.states.get(session)
     const held = state?.held
     if (state) {
       state.held = undefined
     }
+    // A send from a process since replaced leaves the replacement's state alone.
+    if (this.sessions.get(sessionId) !== session) {
+      return
+    }
     // A turn that finished after the held one is sampled next instead.
     const latest = state?.sourceTurnId === held?.turnId && state?.unreadTurnId === undefined
-    if (session && held && startedNoTurn && latest && isIdle(session)) {
+    if (held && startedNoTurn && latest && isIdle(session)) {
       session.events?.setPromptSuggestion?.(held.suggestion)
     }
     if (this.readers.has(sessionId)) {

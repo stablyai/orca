@@ -47,7 +47,7 @@ import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-st
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
-import { settleCodexDispatch } from './codex-structured-dispatch-settlement'
+import { runCodexDispatch } from './codex-structured-dispatch-settlement'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -229,10 +229,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     input: Parameters<SessionAdapter['dispatch']>[0]
   ): Promise<AgentSessionDispatchOutcome> {
     const session = this.session(input.sessionId)
-    session.dispatchPending = true
-    let outcome: AgentSessionDispatchOutcome | undefined
-    try {
-      outcome = await dispatchCodexTurn(
+    return runCodexDispatch(session, input.sessionId, this.predictions, async () => {
+      const outcome = await dispatchCodexTurn(
         session,
         await messageOptions.prepareCodexMessageDispatch(
           session,
@@ -252,9 +250,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
         }
       })
       return outcome
-    } finally {
-      settleCodexDispatch(session, input.sessionId, outcome, this.predictions)
-    }
+    })
   }
 
   cancelTurn: SessionAdapter['cancelTurn'] = (request) =>
