@@ -1,4 +1,3 @@
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import {
@@ -21,34 +20,11 @@ import { isMaxBufferOverflowError } from '../../../git/command-runner/process-ca
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 
 const GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES = 8 * 1024 * 1024
-const PR_FILE_CACHE_IDLE_EVICT_MS = 10 * 60_000
 const IMMUTABLE_SHA_RE = /^[0-9a-f]{40}$/i
 
 type PRFileRefContent = { content: string; isBinary: boolean; tooLarge?: boolean }
 
-const prFileContentCache = new BoundedMap<string, PRFileRefContent>({
-  maxEntries: 256,
-  maxBytes: 16 * 1024 * 1024,
-  maxEntryBytes: 2 * 1024 * 1024,
-  sizeOf: (value, key) => Buffer.byteLength(key) + Buffer.byteLength(value.content)
-})
 const prFileContentInFlight = new InFlightPromiseDedupe<PRFileRefContent>(60_000)
-let prFileCacheIdleTimer: NodeJS.Timeout | null = null
-
-function touchPrFileCacheIdleTimer(): void {
-  if (prFileCacheIdleTimer) {
-    clearTimeout(prFileCacheIdleTimer)
-    prFileCacheIdleTimer = null
-  }
-  if (prFileContentCache.size === 0) {
-    return
-  }
-  prFileCacheIdleTimer = setTimeout(() => {
-    prFileCacheIdleTimer = null
-    prFileContentCache.clear()
-  }, PR_FILE_CACHE_IDLE_EVICT_MS)
-  prFileCacheIdleTimer.unref()
-}
 
 function encodeGitHubContentPath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/')
@@ -67,23 +43,7 @@ async function fetchContentAtRef(args: {
     ...githubHostExecOptions(args.ownerRepo),
     maxBuffer: GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES
   }
-  const cacheable = IMMUTABLE_SHA_RE.test(args.ref)
-  const cacheKey = JSON.stringify([
-    codeHostReadExecutionScope(ghOptions),
-    args.ownerRepo.host ?? '',
-    args.ownerRepo.owner,
-    args.ownerRepo.repo,
-    args.ref,
-    args.path
-  ])
-  if (cacheable) {
-    const cached = prFileContentCache.get(cacheKey)
-    if (cached !== undefined) {
-      touchPrFileCacheIdleTimer()
-      return cached
-    }
-  }
-  return prFileContentInFlight.run(cacheKey, async () => {
+  const load = async (): Promise<PRFileRefContent> => {
     if (repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions).blocked) {
       return { content: '', isBinary: false }
     }
@@ -101,26 +61,32 @@ async function fetchContentAtRef(args: {
         ghOptions
       )
       const sample = stdout.slice(0, 2048)
-      const result: PRFileRefContent = sample.includes('\u0000')
+      return sample.includes('\u0000')
         ? { content: '', isBinary: true }
         : { content: stdout, isBinary: false }
-      if (cacheable) {
-        prFileContentCache.set(cacheKey, result)
-        touchPrFileCacheIdleTimer()
-      }
-      return result
     } catch (error) {
       if (isMaxBufferOverflowError(error)) {
-        const result: PRFileRefContent = { content: '', isBinary: false, tooLarge: true }
-        if (cacheable) {
-          prFileContentCache.set(cacheKey, result)
-          touchPrFileCacheIdleTimer()
-        }
-        return result
+        return { content: '', isBinary: false, tooLarge: true }
       }
       return { content: '', isBinary: false }
     }
-  })
+  }
+  // An unbound CLI can switch accounts without changing the execution environment.
+  if (!ghOptions.ghAccount || !IMMUTABLE_SHA_RE.test(args.ref)) {
+    return load()
+  }
+  const key = JSON.stringify([
+    codeHostReadExecutionScope(ghOptions),
+    args.connectionId,
+    args.repoPath,
+    args.localGitOptions?.admissionTier,
+    args.ownerRepo.host,
+    args.ownerRepo.owner,
+    args.ownerRepo.repo,
+    args.ref,
+    args.path
+  ])
+  return prFileContentInFlight.run(key, load)
 }
 
 export async function getPRFileContents(args: {
