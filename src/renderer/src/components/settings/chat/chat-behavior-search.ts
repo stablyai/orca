@@ -84,6 +84,31 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword('components.settings.nativeChat.idleCompactionSearchUsage', 'usage')
     ]
   },
+  claudeArtifactTool: {
+    targetSectionId: 'chat-claude-artifact-tool',
+    title: translate(
+      'components.settings.nativeChat.claudeArtifactToolTitle',
+      "Claude's Artifact tool"
+    ),
+    description: translate(
+      'components.settings.nativeChat.claudeArtifactToolCopy',
+      'Lets Claude publish pages to claude.ai from a chat. The tool adds context to every request, which counts toward your Claude usage. Applies to newly started chats.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.claudeArtifactToolSearchArtifacts',
+        'artifacts'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.claudeArtifactToolSearchPublish',
+        'publish'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.claudeArtifactToolSearchTokens',
+        'tokens'
+      )
+    ]
+  },
   queueFollowUps: {
     targetSectionId: 'chat-queue-follow-ups',
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),
