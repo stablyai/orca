@@ -219,3 +219,69 @@ it('skips future retryAtMs inactive Codex accounts even with force=true and resu
     clock.mockRestore()
   }
 })
+
+it('queues one coalesced forced inactive Codex pass when manual refresh runs during an open pass', async () => {
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver(() => 'enabled')
+  service.setInactiveCodexAccountsResolver(() => [
+    {
+      id: 'codex-1',
+      resolveHome: async () => ({
+        kind: 'ready',
+        managedHomePath: '/tmp/codex-1',
+        backendUsageOnly: true
+      })
+    }
+  ])
+  const firstStarted = Promise.withResolvers<void>()
+  const firstReading = Promise.withResolvers<ProviderRateLimits>()
+  const secondReading = Promise.withResolvers<ProviderRateLimits>()
+  vi.mocked(fetchCodexRateLimits)
+    .mockReset()
+    .mockImplementationOnce(() => {
+      firstStarted.resolve()
+      return firstReading.promise
+    })
+    .mockImplementationOnce(() => secondReading.promise)
+
+  try {
+    const openPass = service.fetchInactiveCodexAccountsOnOpen(false)
+    await firstStarted.promise
+
+    // Two concurrent manual refreshes during the open pass coalesce into a single forced follow-up.
+    const manualA = service.fetchInactiveCodexAccountsOnOpen(true)
+    const manualB = service.fetchInactiveCodexAccountsOnOpen(true)
+    let manualASettled = false
+    void manualA.then(() => {
+      manualASettled = true
+    })
+
+    firstReading.resolve({
+      provider: 'codex',
+      session: { usedPercent: 20, windowMinutes: 300, resetsAt: null, resetDescription: null },
+      weekly: null,
+      updatedAt: 100,
+      error: null,
+      status: 'ok'
+    })
+    await openPass
+    await vi.waitFor(() => expect(fetchCodexRateLimits).toHaveBeenCalledTimes(2))
+    expect(manualASettled).toBe(false)
+
+    secondReading.resolve({
+      provider: 'codex',
+      session: { usedPercent: 55, windowMinutes: 300, resetsAt: null, resetDescription: null },
+      weekly: null,
+      updatedAt: 200,
+      error: null,
+      status: 'ok'
+    })
+    await Promise.all([manualA, manualB])
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(2)
+    expect((await service.getState()).inactiveCodexAccounts).toMatchObject([
+      { accountId: 'codex-1', rateLimits: { session: { usedPercent: 55 }, updatedAt: 200 } }
+    ])
+  } finally {
+    service.stop()
+  }
+})

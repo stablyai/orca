@@ -35,6 +35,7 @@ import type { NetworkProxySettings } from '../../../shared/network/network-proxy
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import { UsagePollScheduler } from './service-poll-scheduler'
+import { InactiveCodexFetchQueue } from './service-inactive-codex-queue'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -201,7 +202,7 @@ export abstract class RateLimitServiceState {
   } | null = null
   protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
   protected inactiveCodexFetching = new Set<string>()
-  protected inactiveCodexFetchInFlight = false
+  protected readonly inactiveCodexQueue = new InactiveCodexFetchQueue()
   protected lastInactiveClaudeFetchAt = 0
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0

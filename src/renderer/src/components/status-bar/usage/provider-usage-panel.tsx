@@ -226,6 +226,7 @@ export function ProviderPanel({
   embedded = false,
   headerAction,
   refreshButton,
+  isRefreshing = false,
   usageSignInHint
 }: {
   p: ProviderRateLimits | null
@@ -238,6 +239,7 @@ export function ProviderPanel({
   /** Rendered at the right of the provider name line, e.g. the Used/Left column toggle. */
   headerAction?: React.ReactNode
   refreshButton?: React.ReactNode
+  isRefreshing?: boolean
   usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -264,9 +266,12 @@ export function ProviderPanel({
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
-          <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-            <ProviderIcon provider={p.provider} />
-            {name}
+          <div className="flex items-center justify-between gap-2">
+            <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
+              <ProviderIcon provider={p.provider} />
+              {name}
+            </div>
+            {refreshButton}
           </div>
         )}
         <div className={mutedClass}>
@@ -335,7 +340,9 @@ export function ProviderPanel({
             {headerAction}
           </div>
           <div className={`flex items-center gap-1 ${faintClass}`}>
-            {updatedAgo}
+            {isRefreshing
+              ? t('auto.components.status.bar.UsageRosterPanel.refreshing', 'Refreshing…')
+              : updatedAgo}
             {refreshButton}
           </div>
           {resetCreditCount !== null ? (

@@ -22,6 +22,7 @@ type SettingsSegmentedControlProps<T extends string | number> = {
   equalWidth?: boolean
   wrap?: boolean
   overlayTooltip?: boolean
+  tooltipSide?: 'top' | 'bottom'
 }
 
 function findNextEnabledIndex<T extends string | number>(
@@ -63,7 +64,8 @@ export function SettingsSegmentedControl<T extends string | number>({
   size = 'md',
   equalWidth = false,
   wrap = false,
-  overlayTooltip = false
+  overlayTooltip = false,
+  tooltipSide = 'top'
 }: SettingsSegmentedControlProps<T>): React.JSX.Element {
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([])
   const activeIndex = options.findIndex((opt) => opt.value === value && !opt.disabled)
@@ -155,7 +157,7 @@ export function SettingsSegmentedControl<T extends string | number>({
           <Tooltip key={String(opt.value)}>
             <TooltipTrigger asChild>{button}</TooltipTrigger>
             <TooltipContent
-              side="top"
+              side={tooltipSide}
               sideOffset={4}
               style={overlayTooltip ? { zIndex: 110 } : undefined}
             >

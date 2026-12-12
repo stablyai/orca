@@ -772,4 +772,35 @@ describe('WSL host owner usage', () => {
     await act(async () => window.dispatchEvent(new Event('focus')))
     expect(copilotCalls()).toBe(5)
   })
+
+  it('awaits single-provider WSL Antigravity manual refresh until settled', async () => {
+    mocks.distro = 'Ubuntu-Agy-Wait'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({})
+    const refreshDeferred = Promise.withResolvers<void>()
+    const refreshAntigravity = vi.fn(() => refreshDeferred.promise)
+    Object.assign(window.api.rateLimits, { refreshAntigravity })
+    const desktopLocal = createEmptyRateLimitState({
+      antigravity: provider('antigravity', 25),
+      antigravityTarget: { runtime: 'wsl', wslDistro: 'Ubuntu-Agy-Wait' }
+    })
+
+    const { result } = renderHook(() => useOwnerUsageRateLimits(desktopLocal))
+    let settled = false
+    let pending!: Promise<void>
+    act(() => {
+      pending = result.current.refreshRemote?.(undefined, 'antigravity') ?? Promise.resolve()
+      void pending.then(() => {
+        settled = true
+      })
+    })
+    await act(async () => {})
+    expect(refreshAntigravity).toHaveBeenCalledTimes(1)
+    expect(settled).toBe(false)
+
+    refreshDeferred.resolve()
+    await act(async () => {
+      await pending
+    })
+    expect(settled).toBe(true)
+  })
 })

@@ -168,3 +168,60 @@ it('still reports a held signed-out account as rejected to automatic switching',
     service.stop()
   }
 })
+
+it('lets forced inactive and explicit target Codex refreshes retry a held login once, then holds again', async () => {
+  const inactiveHome = newHome()
+  const targetHome = newHome()
+  spawn.mockImplementation(() => failingUsageRpcChild(SIGN_IN_AGAIN))
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver(() => 'enabled')
+  service.setInactiveCodexAccountsResolver(() => [
+    { id: 'acct-held', resolveHome: () => ({ kind: 'ready', managedHomePath: inactiveHome }) }
+  ])
+  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: targetHome }))
+
+  try {
+    for (let i = 0; i < 3; i++) {
+      await fetchCodexRateLimits({ codexHomePath: inactiveHome })
+      await fetchCodexRateLimits({ codexHomePath: targetHome })
+    }
+    expect(spawn).toHaveBeenCalledTimes(6)
+
+    // Non-forced inactive open must not bypass the hold.
+    await service.fetchInactiveCodexAccountsOnOpen(false)
+    expect(spawn).toHaveBeenCalledTimes(6)
+
+    // Forced manual inactive refresh gets one bounded retry, then holds again.
+    await service.fetchInactiveCodexAccountsOnOpen(true)
+    expect(spawn).toHaveBeenCalledTimes(7)
+    vi.setSystemTime((NOW_SECONDS + 120) * 1000)
+    await service.fetchInactiveCodexAccountsOnOpen(false)
+    expect(spawn).toHaveBeenCalledTimes(7)
+
+    // Explicit target read (manual refresh) gets one bounded retry; non-explicit stays held.
+    const hostTarget = { runtime: 'host' as const, wslDistro: null }
+    await service.readUsageForRuntimeTarget(
+      hostTarget,
+      ['codex'],
+      () => ({ claude: null, codex: null }),
+      false
+    )
+    expect(spawn).toHaveBeenCalledTimes(7)
+    await service.readUsageForRuntimeTarget(
+      hostTarget,
+      ['codex'],
+      () => ({ claude: null, codex: null }),
+      true
+    )
+    expect(spawn).toHaveBeenCalledTimes(8)
+    await service.readUsageForRuntimeTarget(
+      hostTarget,
+      ['codex'],
+      () => ({ claude: null, codex: null }),
+      false
+    )
+    expect(spawn).toHaveBeenCalledTimes(8)
+  } finally {
+    service.stop()
+  }
+})

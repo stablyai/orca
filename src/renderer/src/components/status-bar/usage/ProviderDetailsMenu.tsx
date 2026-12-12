@@ -120,6 +120,7 @@ export function ProviderDetailsMenu({
               p={provider}
               usagePercentageDisplay={usagePercentageDisplay}
               headerAction={<UsageDisplayToggle asMenuItem />}
+              isRefreshing={isRefreshing}
               refreshButton={
                 providerRefresh ? (
                   <UsageRefreshButton

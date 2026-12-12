@@ -24,6 +24,7 @@ import {
   resolveNormalizedAntigravityTargetKey
 } from './antigravity-target-usage-read'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
 import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 
 // Why: a hung WSL probe must not pin the renderer's owner usage read forever.
@@ -177,7 +178,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       : this.readCodexUsageForTarget(
           normalizeCodexAccountSelectionTarget(target),
           signal,
-          isBlocked
+          isBlocked,
+          explicit
         )
   }
 
@@ -221,7 +223,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   private async readCodexUsageForTarget(
     target: NormalizedCodexAccountSelectionTarget,
     signal: AbortSignal,
-    isBlocked: () => boolean
+    isBlocked: () => boolean,
+    explicit: boolean
   ): Promise<ProviderRead> {
     const providerSignal = this.providerUsageAbortSignal('codex')
     const combinedSignal = AbortSignal.any([signal, providerSignal])
@@ -235,15 +238,11 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       }
       throw error
     }
-    if (isBlocked()) {
+    if (isBlocked() || home?.skip) {
       return { reading: null }
     }
     if (!home) {
       throw new Error('Codex home probe timed out')
-    }
-    // Why null: a stopped distro must not be booted by an owner usage read.
-    if (home.skip) {
-      return { reading: null }
     }
     const readingAccountId = home.readingAccount?.accountId
     const missingWslHome = home.homePath ? null : this.getMissingWslCodexHomeResult(target)
@@ -254,16 +253,15 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     if (isBlocked()) {
       return { reading: null }
     }
-    const reading = await fetchCodexRateLimits({
-      codexHomePath: home.homePath,
-      readingAccount: home.readingAccount,
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      signal: combinedSignal
-    })
-    if (isBlocked()) {
-      return { reading: null }
-    }
-    return { reading, readingAccountId }
+    const readCodex = () =>
+      fetchCodexRateLimits({
+        codexHomePath: home.homePath,
+        readingAccount: home.readingAccount,
+        networkProxySettings: this.networkProxySettingsResolver?.(),
+        signal: combinedSignal
+      })
+    const reading = await (explicit ? withCodexUsageRetry(readCodex) : readCodex())
+    return isBlocked() ? { reading: null } : { reading, readingAccountId }
   }
 
   /** A WSL distro's Antigravity reading on its own lane; never switches this desktop's fetch target or publishes state. */

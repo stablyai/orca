@@ -70,31 +70,38 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     )
   }
 
-  async fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
-    if (!this.isProviderUsageEnabled('codex')) {
-      return
-    }
+  fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
+    return this.inactiveCodexQueue.run({
+      force,
+      isStopped: () => this.publicationStopped || !this.isProviderUsageEnabled('codex'),
+      getGeneration: () => this.inactiveCodexAccountsGeneration,
+      runPass: (passForce, setSignal) => this.runInactiveCodexAccountsPass(passForce, setSignal)
+    })
+  }
+
+  private async runInactiveCodexAccountsPass(
+    force: boolean,
+    setSignal: (signal: AbortSignal) => void
+  ): Promise<void> {
     if (!force && Date.now() - this.lastInactiveCodexFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
     this.pruneInactiveCodexState()
-    if (this.inactiveCodexFetchInFlight) {
-      return
-    }
     const accounts = (this.inactiveCodexAccountsResolver?.() ?? []).filter(
       (account) => !this.isRetryAfterActive(this.inactiveCodexCache.get(account.id) ?? null)
     )
     if (accounts.length === 0) {
       return
     }
-    // Switching can activate a previewed account mid-fetch; ignore its stale preview result.
     const fetchGeneration = this.inactiveCodexAccountsGeneration
     const controller = this.beginFetchCycle()
     const signal = this.providerUsageFetchSignal('codex', controller.signal)
+    setSignal(signal)
     const isCancelled = (): boolean =>
-      signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration
-    this.inactiveCodexFetchInFlight = true
-
+      signal.aborted ||
+      this.publicationStopped ||
+      fetchGeneration !== this.inactiveCodexAccountsGeneration ||
+      !this.isProviderUsageEnabled('codex')
     let staggerNextProbe = false
     const concurrentReads: Promise<void>[] = []
     try {
@@ -124,14 +131,13 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         // HTTP-only reads start no app-server, so they run beside the probes instead of delaying them.
         if (home.backendUsageOnly) {
           concurrentReads.push(read)
-          continue
+        } else {
+          staggerNextProbe = true
+          await read
         }
-        staggerNextProbe = true
-        await read
       }
     } finally {
       await Promise.all(concurrentReads)
-      this.inactiveCodexFetchInFlight = false
       this.finishFetchCycle(controller)
     }
     if (!isCancelled()) {

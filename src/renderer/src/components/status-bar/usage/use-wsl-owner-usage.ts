@@ -253,8 +253,12 @@ export function useWslOwnerUsage(
       const showCodex = all ? displayedAccounts.includes('codex') : refreshProvider === 'codex'
       const showCopilot = (all || refreshProvider === 'copilot') && copilotKey !== null
       // Antigravity runs on its own slow CLI lane; never block Claude/Codex/GLM refresh behind it.
-      if (all || refreshProvider === 'antigravity') {
-        refreshAntigravity()
+      if (refreshProvider === 'antigravity') {
+        await refreshAntigravity()
+        return
+      }
+      if (all) {
+        void refreshAntigravity()
       }
       await Promise.all([
         (showClaude && claudeKey) || (showCodex && codexKey) || showCopilot

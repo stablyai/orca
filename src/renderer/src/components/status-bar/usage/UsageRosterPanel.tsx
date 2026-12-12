@@ -292,6 +292,7 @@ export function UsageRosterPanel({
           )}
           size="sm"
           equalWidth
+          tooltipSide="bottom"
           options={[
             {
               value: 'verbose',

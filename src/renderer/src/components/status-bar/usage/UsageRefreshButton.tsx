@@ -72,6 +72,7 @@ export function useProviderUsageRefresh({
   refreshLocal: (provider: ProviderId) => Promise<void>
 }) {
   const mountedRef = useRef(true)
+  const inFlightRef = useRef<Set<ProviderId>>(new Set())
   const [refreshingProviders, setRefreshingProviders] = useState<ReadonlySet<ProviderId>>(
     () => new Set()
   )
@@ -82,9 +83,15 @@ export function useProviderUsageRefresh({
     }
   }, [])
   const handleRefreshProvider = async (provider: ProviderId): Promise<void> => {
-    if (!canRefresh || refreshingProviders.has(provider) || !canRefreshProviderUsage(provider)) {
+    if (
+      !canRefresh ||
+      isAllRefreshing ||
+      inFlightRef.current.has(provider) ||
+      !canRefreshProviderUsage(provider)
+    ) {
       return
     }
+    inFlightRef.current.add(provider)
     setRefreshingProviders((current) => new Set(current).add(provider))
     const accounts = provider === 'claude' || provider === 'codex' ? [provider] : undefined
     const run = () => (refreshRemote ? refreshRemote(accounts, provider) : refreshLocal(provider))
@@ -94,6 +101,7 @@ export function useProviderUsageRefresh({
           console.error(`Failed to refresh ${provider} usage:`, error)
         }),
       () => {
+        inFlightRef.current.delete(provider)
         if (mountedRef.current) {
           setRefreshingProviders((current) => {
             const next = new Set(current)

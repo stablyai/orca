@@ -61,7 +61,7 @@ export function useWslAntigravityOwnerUsage(
 ): {
   provider: WslProviderState
   accounts: AntigravityAccountUsage[]
-  triggerRefresh: () => void
+  triggerRefresh: () => Promise<void>
 } {
   const enabled = useAppStore(
     (s) =>
@@ -142,15 +142,19 @@ export function useWslAntigravityOwnerUsage(
     [live, local.antigravityAccounts, enabled, entry]
   )
 
-  const triggerRefresh = useCallback((): void => {
+  const triggerRefresh = useCallback((): Promise<void> => {
     if (!distro || !enabled) {
-      return
+      return Promise.resolve()
     }
     if (live) {
-      void window.api.rateLimits.refreshAntigravity?.().catch(() => {})
-    } else if (key) {
-      void requestWslAntigravityOwnerUsage(distro, true).catch(() => {})
+      return Promise.resolve(window.api.rateLimits.refreshAntigravity?.())
+        .then(() => undefined)
+        .catch(() => {})
     }
+    if (key) {
+      return requestWslAntigravityOwnerUsage(distro, true).catch(() => {})
+    }
+    return Promise.resolve()
   }, [distro, live, enabled, key])
 
   return { provider, accounts, triggerRefresh }

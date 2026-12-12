@@ -155,61 +155,59 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
 
   refreshClaudeRateLimitsForTarget: async (target) => {
     const current = get().rateLimits
+    const previousTarget = current.claudeTarget
+    const previous = current.claude
     const targetChanged =
-      current.claudeTarget.runtime !== target.runtime ||
-      current.claudeTarget.wslDistro !== target.wslDistro
-    set({
-      rateLimits: {
-        ...current,
-        claudeTarget: target,
-        claude:
-          current.claude && !targetChanged
-            ? { ...current.claude, status: 'fetching' }
-            : {
-                provider: 'claude',
-                session: null,
-                weekly: null,
-                updatedAt: 0,
-                error: null,
-                status: 'fetching'
-              }
-      }
-    })
+      previousTarget.runtime !== target.runtime || previousTarget.wslDistro !== target.wslDistro
+    const pending: ProviderRateLimits =
+      previous && !targetChanged
+        ? { ...previous, status: 'fetching' }
+        : {
+            provider: 'claude',
+            session: null,
+            weekly: null,
+            updatedAt: 0,
+            error: null,
+            status: 'fetching'
+          }
+    set({ rateLimits: { ...current, claudeTarget: target, claude: pending } })
     try {
-      const state = await window.api.rateLimits.refreshClaudeForTarget(target)
-      set({ rateLimits: state })
+      set({ rateLimits: await window.api.rateLimits.refreshClaudeForTarget(target) })
     } catch (error) {
       console.error('Failed to refresh Claude usage for runtime:', error)
+      const latest = get().rateLimits
+      if (latest.claude === pending) {
+        set({ rateLimits: { ...latest, claudeTarget: previousTarget, claude: previous } })
+      }
     }
   },
 
   refreshCodexRateLimitsForTarget: async (target) => {
     const current = get().rateLimits
+    const previousTarget = current.codexTarget
+    const previous = current.codex
     const targetChanged =
-      current.codexTarget.runtime !== target.runtime ||
-      current.codexTarget.wslDistro !== target.wslDistro
-    set({
-      rateLimits: {
-        ...current,
-        codexTarget: target,
-        codex:
-          current.codex && !targetChanged
-            ? { ...current.codex, status: 'fetching' }
-            : {
-                provider: 'codex',
-                session: null,
-                weekly: null,
-                updatedAt: 0,
-                error: null,
-                status: 'fetching'
-              }
-      }
-    })
+      previousTarget.runtime !== target.runtime || previousTarget.wslDistro !== target.wslDistro
+    const pending: ProviderRateLimits =
+      previous && !targetChanged
+        ? { ...previous, status: 'fetching' }
+        : {
+            provider: 'codex',
+            session: null,
+            weekly: null,
+            updatedAt: 0,
+            error: null,
+            status: 'fetching'
+          }
+    set({ rateLimits: { ...current, codexTarget: target, codex: pending } })
     try {
-      const state = await window.api.rateLimits.refreshCodexForTarget(target)
-      set({ rateLimits: state })
+      set({ rateLimits: await window.api.rateLimits.refreshCodexForTarget(target) })
     } catch (error) {
       console.error('Failed to refresh Codex usage for runtime:', error)
+      const latest = get().rateLimits
+      if (latest.codex === pending) {
+        set({ rateLimits: { ...latest, codexTarget: previousTarget, codex: previous } })
+      }
     }
   },
 
