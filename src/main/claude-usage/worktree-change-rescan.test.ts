@@ -37,51 +37,60 @@ const turn = (sessionId: string, id: number, inputTokens: number, outputTokens =
     }
   })}\n`
 
-it('preserves canonical ownership and repairs new literal alias attribution when the alias returns', async () => {
-  const target = join(directory, 'target')
-  await mkdir(target)
-  const registrations = ['wt', 'twin'].map((id) => ({
-    repoId: 'repo',
-    worktreeId: id,
-    path: join(directory, id),
-    displayName: id
-  }))
-  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
-  for (const row of registrations) {
-    await symlink(target, row.path, linkType)
-  }
-  const original = join(directory, 'original.jsonl')
-  await writeFile(original, turn('original', 1, 100))
-  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([original])
-  async function scan() {
-    const rows = await resolveUsageWorktreePaths(registrations)
-    const ref = {
-      path: join(directory, 'sources.json'),
-      schemaVersion: 7,
-      worktreeFingerprint: getUsageScanWorktreeFingerprint(rows)
+it.each([3, 4])(
+  'preserves canonical ownership from projection v%i and repairs new literal alias attribution when the alias returns',
+  async (version) => {
+    const target = join(directory, 'target')
+    await mkdir(target)
+    const registrations = ['wt', 'twin'].map((id) => ({
+      repoId: 'repo',
+      worktreeId: id,
+      path: join(directory, id),
+      displayName: id
+    }))
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    for (const row of registrations) {
+      await symlink(target, row.path, linkType)
     }
-    const cached = await readClaudeUsageSourceCache(ref, rows)
-    const result = await scanClaudeUsageFiles(
-      rows,
-      cached.sources,
-      undefined,
-      [],
-      cached.verifiedSources
-    )
-    await writeClaudeUsageSourceCache(ref, result.processedFiles)
-    return Object.fromEntries(
-      result.sessions.map((session) => [session.sessionId, session.primaryWorktreeId])
-    )
+    const original = join(directory, 'original.jsonl')
+    await writeFile(original, turn('original', 1, 100))
+    vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([original])
+    async function scan(seedVersion?: number) {
+      const rows = await resolveUsageWorktreePaths(registrations)
+      const ref = {
+        path: join(directory, 'sources.json'),
+        schemaVersion: 7,
+        worktreeFingerprint: getUsageScanWorktreeFingerprint(rows)
+      }
+      const cached = await readClaudeUsageSourceCache(ref, rows)
+      const result = await scanClaudeUsageFiles(
+        rows,
+        cached.sources,
+        undefined,
+        [],
+        cached.verifiedSources
+      )
+      // A reachable alias had the same canonical projection in v3.
+      await writeClaudeUsageSourceCache(
+        ref,
+        seedVersion
+          ? result.processedFiles.map((file) => ({ ...file, projectionVersion: seedVersion }))
+          : result.processedFiles
+      )
+      return Object.fromEntries(
+        result.sessions.map((session) => [session.sessionId, session.primaryWorktreeId])
+      )
+    }
+    expect(await scan(version)).toEqual({ original: 'twin' })
+    await unlink(registrations[0].path)
+    const offline = join(directory, 'offline.jsonl')
+    await writeFile(offline, turn('offline', 2, 100))
+    vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([original, offline])
+    expect(await scan()).toEqual({ original: 'twin', offline: 'wt' })
+    await symlink(target, registrations[0].path, linkType)
+    expect(await scan()).toEqual({ original: 'twin', offline: 'twin' })
   }
-  expect(await scan()).toEqual({ original: 'twin' })
-  await unlink(registrations[0].path)
-  const offline = join(directory, 'offline.jsonl')
-  await writeFile(offline, turn('offline', 2, 100))
-  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([original, offline])
-  expect(await scan()).toEqual({ original: 'twin', offline: 'wt' })
-  await symlink(target, registrations[0].path, linkType)
-  expect(await scan()).toEqual({ original: 'twin', offline: 'twin' })
-})
+)
 
 class WorkerStopped extends Error {}
 

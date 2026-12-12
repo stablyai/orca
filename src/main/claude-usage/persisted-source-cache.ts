@@ -56,6 +56,7 @@ export async function readClaudeUsageSourceCache(
     }
     const cachedFingerprint =
       typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null
+    const hasMissingWorktrees = worktrees?.some((row) => row.canonicalPath === null)
     const comparisonFingerprint = restoreMissingWorktreeTargets(worktrees, ref, cachedFingerprint, {
       trackTargetReturns: true
     })
@@ -72,7 +73,11 @@ export async function readClaudeUsageSourceCache(
       const normalized = normalizeClaudeUsageSourceFiles(sources, new WeakSet(sources))
       return {
         sources: normalized.processedFiles,
-        verifiedSources: new WeakSet(normalized.processedFiles),
+        verifiedSources: Object.assign(new WeakSet(normalized.processedFiles), {
+          preserveV3Ownership: Boolean(
+            hasMissingWorktrees && comparisonFingerprint && cachedFingerprint
+          )
+        }),
         unchangedSourceCache:
           sameWorktrees &&
           !normalized.invalidated &&
