@@ -16,9 +16,10 @@ import type { GitHubPrMutationOutcome } from '../github-operations/github-pr-mut
 
 const gitlabOkOrErrorSchema = z.union([
   z.looseObject({ ok: z.literal(true) }).transform(() => ({ ok: true as const })),
-  z
-    .looseObject({ ok: z.literal(false), error: prText('error') })
-    .transform((r) => ({ ok: false as const, error: r.error ?? 'Request failed' }))
+  z.looseObject({ ok: z.literal(false), error: prText('error') }).transform((r) => ({
+    ok: false as const,
+    error: r.error ?? translate('sourceControl.reviewErrors.requestFailed', 'Request failed')
+  }))
 ])
 
 const gitlabMergeMrWrite = bindDeferredRpcOperation(

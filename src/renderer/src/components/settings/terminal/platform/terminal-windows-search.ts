@@ -10,7 +10,7 @@ export const getTerminalWindowsAdministratorSearchEntry = createLocalizedCatalog
       'See Orca’s Windows permissions or restart with administrator approval.'
     ),
     keywords: [
-      ...getTerminalWindowsShellSearchEntry()[0].keywords,
+      ...getWindowsShellEntry()[0].keywords,
       ...translateSearchKeyword('settings.terminal.windows.keywordAdmin', 'admin'),
       ...translateSearchKeyword('settings.terminal.windows.keywordAdministrator', 'administrator'),
       ...translateSearchKeyword('settings.terminal.windows.keywordElevated', 'elevated'),
@@ -23,7 +23,7 @@ export const getTerminalWindowsAdministratorSearchEntry = createLocalizedCatalog
   }
 ])
 
-export const getTerminalWindowsShellSearchEntry = createLocalizedCatalog(() => [
+const getWindowsShellEntry = createLocalizedCatalog(() => [
   {
     title: translate(
       'auto.components.settings.terminal.windows.search.94792c10ac',
@@ -77,6 +77,16 @@ export const getTerminalWindowsShellSearchEntry = createLocalizedCatalog(() => [
     ]
   }
 ])
+
+export const getTerminalWindowsShellSearchEntry = createLocalizedCatalog(() => {
+  const [shell] = getWindowsShellEntry()
+  const pwsh = translateSearchKeyword(
+    'auto.components.settings.terminal.windows.search.d414022016',
+    'pwsh',
+    { aliases: ['powershell (pwsh)', 'powershell 7+'] }
+  )
+  return [{ ...shell, keywords: [...shell.keywords, ...pwsh] }]
+})
 
 export const getTerminalWindowsPowershellImplementationSearchEntry = createLocalizedCatalog(() => [
   {

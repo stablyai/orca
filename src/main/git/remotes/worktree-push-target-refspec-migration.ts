@@ -78,21 +78,22 @@ export async function migrateForkRemoteRefspecsWithExec(
     return []
   }
   // Preserved branch config can outlive metadata; retain those existing branches in narrow tracking.
-  const branchRemoteConfig = await listBranchRemoteConfig(execGit, repoPath)
+  for (const { branchName, value } of await listBranchRemoteConfig(execGit, repoPath)) {
+    if (candidateNames.has(value)) {
+      const branches = branchesByRemote.get(value) ?? new Set<string>()
+      branches.add(branchName)
+      branchesByRemote.set(value, branches)
+    }
+  }
   const migrated: string[] = []
   for (const remoteName of candidateNames) {
     if (NEVER_MIGRATE_REMOTE_NAMES.has(remoteName)) {
       continue
     }
-    const branches = new Set(branchesByRemote.get(remoteName) ?? [])
-    for (const { branchName, value } of branchRemoteConfig) {
-      if (value === remoteName) {
-        branches.add(branchName)
-      }
-    }
     if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
       continue
     }
+    const branches = branchesByRemote.get(remoteName) ?? new Set<string>()
     const before = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
     const wasWide = before.includes(wildcardForkFetchRefspec(remoteName))
     if (branches.size === 0) {

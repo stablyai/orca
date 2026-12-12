@@ -7,7 +7,10 @@
  * A run due while this desktop last saw the host ready already ran there, so it never wakes it.
  */
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { nextAutomationOccurrenceAfter } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
+import {
+  latestAutomationOccurrenceAtOrBefore,
+  nextAutomationOccurrenceAfter
+} from '../../../shared/automations/scheduling/automation-schedule-occurrences'
 import { MAX_SCHEDULE_SPREAD_MS } from '../../../shared/automations/scheduling/automation-schedule-spread'
 
 export type WslHostAutomationSchedule = {
@@ -202,7 +205,7 @@ export class WslHostAutomationWake {
       if (!entry || entry.nextRunAt > now) {
         continue
       }
-      const missed = missedRunAfterLastReady(entry, now)
+      const shouldWake = hasEligibleMissedRun(entry, now)
       const lastSeenReadyAt = Math.max(snapshot.lastSeenReadyAt, entry.lastSeenReadyAt)
       // Keep the following run whatever happens to this one; a connect re-learns the truth.
       this.set(environmentId, nextWslHostAutomationDue(entry.schedules, now, lastSeenReadyAt))
@@ -213,7 +216,7 @@ export class WslHostAutomationWake {
         await this.learn(environmentId)
         continue
       }
-      if (!missed || now > missed.wakeUntil) {
+      if (!shouldWake) {
         continue
       }
       await this.deps.wake(environmentId).catch((error: unknown) => {
@@ -225,18 +228,27 @@ export class WslHostAutomationWake {
   }
 }
 
-/** The run that came due after the host was last seen ready, if one has by `now`: only it was missed. */
-function missedRunAfterLastReady(
-  entry: WslHostAutomationDue,
-  now: number
-): WslHostAutomationDue | null {
-  if (entry.nextRunAt > entry.lastSeenReadyAt) {
-    return entry
+function hasEligibleMissedRun(entry: WslHostAutomationDue, now: number): boolean {
+  if (entry.nextRunAt > entry.lastSeenReadyAt && now <= entry.wakeUntil) {
+    return true
   }
-  const later = nextWslHostAutomationDue(
-    entry.schedules,
-    entry.lastSeenReadyAt,
-    entry.lastSeenReadyAt
-  )
-  return later && later.nextRunAt <= now ? later : null
+  // The saved first run may be stale; orcad catches up only the latest slot of each schedule.
+  return entry.schedules.some((schedule) => {
+    try {
+      const latest = latestAutomationOccurrenceAtOrBefore(
+        schedule.rrule,
+        schedule.dtstart,
+        now,
+        schedule.timezone
+      )
+      return (
+        latest !== null &&
+        latest >= entry.nextRunAt &&
+        latest > entry.lastSeenReadyAt &&
+        now <= graceEnd(latest, schedule.missedRunGraceMinutes)
+      )
+    } catch {
+      return false
+    }
+  })
 }

@@ -1,12 +1,15 @@
 import { ipcMain, Menu, Notification, type BrowserWindow } from 'electron'
 import { QUIT_RENDERER_ACK_TIMEOUT_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { translateMain } from '../../i18n/main-i18n'
+import { canHideToSystemTray } from '../../tray/system-tray'
+import { cancelPendingTrayClose, requestTrayClose } from './pending-tray-close'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { resolveWindowCloseAction } from './window-close-decision'
 import type { CreateMainWindowOptions } from './main-window-contracts'
 import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import type { MainWindowStateLifecycle } from './main-window-state-lifecycle'
-import { syncTrafficLightPosition } from './main-window-visual-lifecycle'
+import { syncWindowChrome } from './main-window-visual-lifecycle'
+import type { TitleBarOverlayColors } from '../presentation/window-title-bar-overlay'
 import { consumeUserQuitWindowClose } from './user-quit-window-close'
 import {
   getWindowCloseInFlight,
@@ -100,21 +103,38 @@ export function installMainWindowCloseLifecycle(args: {
     })
   }
 
-  // Windows tray minimization owns close when enabled; callers must skip their normal close path.
+  const canMinimizeOnClose = (): boolean =>
+    !mainWindow.isDestroyed() &&
+    !focus.isRendererProcessGone() &&
+    !(mainWindow.webContents.isCrashed?.() ?? false) &&
+    opts?.getIsQuitting?.() !== true &&
+    nativeSettings?.getSettings().minimizeToTrayOnClose === true
+
   const hideToTrayIfEnabled = (): boolean => {
-    const isRendererCrashed = mainWindow.webContents.isCrashed?.() ?? false
-    if (
-      process.platform !== 'win32' ||
-      focus.isRendererProcessGone() ||
-      isRendererCrashed ||
-      opts?.getIsQuitting?.() === true ||
-      nativeSettings?.getSettings().minimizeToTrayOnClose !== true
-    ) {
+    if (!['win32', 'linux'].includes(process.platform) || !canMinimizeOnClose()) {
+      cancelPendingTrayClose(mainWindow)
       return false
     }
+    if (process.platform === 'linux') {
+      requestTrayClose({
+        window: mainWindow,
+        probe: canHideToSystemTray,
+        isDestroyed: () => mainWindow.isDestroyed(),
+        isEligible: canMinimizeOnClose,
+        close: () => mainWindow.close(),
+        hide: hideWindowToTray,
+        minimize: () => mainWindow.minimize()
+      })
+      return true
+    }
+    hideWindowToTray()
+    return true
+  }
+
+  const hideWindowToTray = (): void => {
     mainWindow.hide()
     // Persist the one-time tray notice so later minimize actions stay quiet.
-    if (nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
+    if (nativeSettings && nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
       try {
         new Notification({
           title: 'Orca',
@@ -131,11 +151,17 @@ export function installMainWindowCloseLifecycle(args: {
         updates: { trayMinimizeNoticeShown: true }
       })
     }
-    return true
   }
+
+  const onReactivate = (): void => cancelPendingTrayClose(mainWindow)
+  mainWindow.on('restore', onReactivate)
+  mainWindow.on('focus', onReactivate)
 
   mainWindow.on('close', (e) => {
     const userQuitClose = consumeUserQuitWindowClose(mainWindow)
+    if (userQuitClose || windowCloseConfirmed || opts?.getIsQuitting?.()) {
+      cancelPendingTrayClose(mainWindow)
+    }
     // Alt+F4/programmatic closes need the same tray guard as the custom X.
     if (!windowCloseConfirmed && !userQuitClose && hideToTrayIfEnabled()) {
       e.preventDefault()
@@ -214,6 +240,7 @@ export function installMainWindowCloseLifecycle(args: {
   }
 
   const onConfirmClose = (): void => {
+    cancelPendingTrayClose(mainWindow)
     setWindowCloseInFlight(rendererWebContents, null)
     clearQuitRendererAckTimer()
     windowCloseConfirmed = true
@@ -221,11 +248,16 @@ export function installMainWindowCloseLifecycle(args: {
       mainWindow.close()
     }
   }
-  const trafficLightChannel = 'ui:sync-traffic-lights'
-  const onSyncTrafficLights = (_event: Electron.IpcMainEvent, zoomFactor: number): void => {
-    syncTrafficLightPosition(mainWindow, zoomFactor)
+  const windowChromeChannel = 'ui:sync-window-chrome'
+  const onSyncWindowChrome = (
+    _event: Electron.IpcMainEvent,
+    zoomFactor: number,
+    colors?: TitleBarOverlayColors
+  ): void => {
+    const validColors = colors && typeof colors === 'object' ? colors : undefined
+    syncWindowChrome(mainWindow, zoomFactor, validColors)
   }
-  ipcMain.on(trafficLightChannel, onSyncTrafficLights)
+  ipcMain.on(windowChromeChannel, onSyncWindowChrome)
 
   // Custom Windows/Linux controls replace hidden native titlebar buttons.
   const minimizeChannel = 'window:minimize'
@@ -281,8 +313,11 @@ export function installMainWindowCloseLifecycle(args: {
   ipcMain.on(closeCancelledChannel, onCloseCancelled)
 
   const dispose = (): void => {
+    cancelPendingTrayClose(mainWindow)
+    mainWindow.removeListener('restore', onReactivate)
+    mainWindow.removeListener('focus', onReactivate)
     clearQuitRendererAckTimer()
-    ipcMain.removeListener(trafficLightChannel, onSyncTrafficLights)
+    ipcMain.removeListener(windowChromeChannel, onSyncWindowChrome)
     ipcMain.removeListener(minimizeChannel, onMinimize)
     ipcMain.removeListener(maximizeChannel, onMaximize)
     ipcMain.removeListener(requestCloseChannel, onRequestClose)

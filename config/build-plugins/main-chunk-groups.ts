@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
+import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import {
@@ -8,6 +9,7 @@ import {
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAIN_CHUNK_TIERS,
+  MAIN_LAZY_DOMAIN_RULES,
   type ModuleInfoLookup,
   normalizeModulePath,
   PACKED_LAZY_CHUNK_PREFIX,
@@ -21,6 +23,7 @@ import {
   ZOD_ISOLATED_WORKER_ENTRY_NAMES,
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 } from './main-chunk-entry-groups'
+import { isMainLocaleCatalog } from './main-locale-subset'
 import { GUARDED_ENTRY_NAMES } from './plain-node-entry-guard'
 
 export {
@@ -37,9 +40,12 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 24
-export const MAX_PRE_WHEN_READY_CHUNKS = 23
-export const MAX_TOTAL_MAIN_CHUNKS = 45
+export const MAX_UNPACKED_MAIN_CHUNKS = 27
+export const MAX_PRE_WHEN_READY_CHUNKS = 26
+// One packed catalog per non-English language. English uses caller fallbacks.
+const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
+// Allow one packed chunk per lazy domain alongside the fixed main chunks.
+export const MAX_TOTAL_MAIN_CHUNKS = 40 + MAIN_LAZY_DOMAIN_RULES.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -164,6 +170,10 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         }
         const isMainStatic = rawMainStaticIds.has(id)
 
+        // Preserve the per-language dynamic imports in main-i18n.
+        if (isMainLocaleCatalog(id)) {
+          continue
+        }
         const normalizedId = normalizeModulePath(id)
         if (
           workerCoreIds.has(id) ||
@@ -199,6 +209,10 @@ export function createMainChunkGrouping(): MainChunkGrouping {
             zodIsolatedWorkerIds.has(id))
         ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-shared`)
+        } else if (sessionScannerIds.has(id) && daemonIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`)
+        } else if (sessionScannerIds.has(id) && zodFreeWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`)
         } else if (sessionScannerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
@@ -206,10 +220,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
               ? `${UNPACKED_CHUNK_PREFIX}scanner-startup`
               : `${UNPACKED_CHUNK_PREFIX}session-scanner`
           )
-        } else if (
-          zodFreeWorkerIds.has(id) &&
-          (daemonIds.has(id) || cliIds.has(id) || unpackedWorkerIds.has(id))
-        ) {
+        } else if (zodFreeWorkerIds.has(id) && daemonIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`)
+        } else if (zodFreeWorkerIds.has(id) && (cliIds.has(id) || unpackedWorkerIds.has(id))) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-zodfree`)
         } else if (zodLightWorkerIds.has(id) && daemonIds.has(id)) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zod-light`)
@@ -277,7 +290,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
                 ? 'packed-backend-usage'
                 : isMainStatic
                   ? 'packed-backend-startup'
-                  : 'packed-backend'
+                  : sharedCount === 1
+                    ? 'packed-backend-runtime'
+                    : 'packed-backend'
           )
         } else if (isMainStatic) {
           chunkNameByModuleId.set(id, 'main-startup')

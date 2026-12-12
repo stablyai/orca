@@ -1,6 +1,6 @@
 import React from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import type { AppState } from '@/store/types'
+import { useAppStore } from '@/store/index'
 
 const WorktreeMetaDialog = lazyWithRetry(
   () => import('./workspace-card/metadata/WorktreeMetaDialog')
@@ -19,11 +19,8 @@ const ForgetSshWorkspaceDialog = lazyWithRetry(
 )
 
 /** Sidebar-owned modal flows mounted outside the clipped sidebar shell only while active. */
-export function SidebarModalHost({
-  activeModal
-}: {
-  activeModal: AppState['activeModal']
-}): React.JSX.Element {
+export function SidebarModalHost(): React.JSX.Element {
+  const activeModal = useAppStore((s) => s.activeModal)
   return (
     <React.Suspense fallback={null}>
       {activeModal === 'edit-meta' ? <WorktreeMetaDialog /> : null}
