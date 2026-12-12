@@ -21880,6 +21880,7 @@
         "changedFiles_one": "{{count}} fichier modifié",
         "changedFiles_other": "{{count}} fichiers modifiés",
         "changedFiles_many": "{{count}} fichiers modifiés",
+        "showLess": "Afficher moins",
         "showMoreFiles": "Afficher {{count}} de plus",
         "hide": "Masquer",
         "hidden": "Orca n’affichera plus les différences des tours"

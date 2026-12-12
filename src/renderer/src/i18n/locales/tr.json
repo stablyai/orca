@@ -21612,6 +21612,7 @@
         "changedFiles_one": "Değiştirilen {{count}} dosya",
         "hide": "Gizle",
         "hidden": "Orca artık tur farklarını göstermeyecek",
+        "showLess": "Daha az göster",
         "showMoreFiles": "{{count}} tane daha göster"
       },
       "receipt": {

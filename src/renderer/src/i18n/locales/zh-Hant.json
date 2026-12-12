@@ -21310,6 +21310,7 @@
       "turnDiff": {
         "partial": "部分差異",
         "changedFiles_other": "{{count}} 個已變更的檔案",
+        "showLess": "收合",
         "showMoreFiles": "再顯示 {{count}} 個",
         "hide": "隱藏",
         "hidden": "Orca 將不再顯示各回合的差異"
