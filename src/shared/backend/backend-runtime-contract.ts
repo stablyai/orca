@@ -266,6 +266,22 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       .strip(),
     z
       .object({
+        op: z.literal('pairedSystemProxy'),
+        origin: z
+          .string()
+          .max(2048)
+          .refine((value) => {
+            const url = URL.parse(value)
+            return (
+              url !== null &&
+              (url.protocol === 'http:' || url.protocol === 'https:') &&
+              url.origin === value
+            )
+          })
+      })
+      .strip(),
+    z
+      .object({
         op: z.literal('proxySettings'),
         httpProxyUrl: z.string().max(2048).nullable().optional(),
         httpProxyBypassRules: z.string().max(16_384).nullable().optional()

@@ -12,6 +12,7 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import { resolvePairedSystemProxy } from '../../network/websocket-proxy-route'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import {
@@ -208,6 +209,9 @@ export function createBackendRuntimeForwarder(
         if (parsed.op === 'jiraGrant') {
           onJiraGrants?.(parsed.grants)
           return null
+        }
+        if (parsed.op === 'pairedSystemProxy') {
+          return resolvePairedSystemProxy(parsed.origin)
         }
         if (parsed.op === 'proxySettings') {
           await applySavedProxySettings(parsed)

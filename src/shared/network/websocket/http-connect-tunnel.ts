@@ -9,6 +9,8 @@ const DEFAULT_PROXY_CONNECT_TIMEOUT_MS = 15_000
 const TARGET_TLS_KEYS = ['ca', 'cert', 'key', 'passphrase', 'pfx', 'checkServerIdentity'] as const
 
 export type ConnectRequestOptions = ClientRequestArgs & {
+  // Node consumes the standard signal before passing request options to the agent.
+  proxyConnectSignal?: AbortSignal
   servername?: string
   rejectUnauthorized?: boolean
   ca?: TlsConnectionOptions['ca']
