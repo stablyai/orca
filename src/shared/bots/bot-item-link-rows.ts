@@ -310,8 +310,13 @@ const WORKER_STATES = {
   missing: 'done'
 } as const satisfies Record<BotItemWorkerState, BotChatTreeWorker['state']>
 
-export function botItemWorkerState(state: BotItemWorkerState) {
-  return WORKER_STATES[state]
+export function botItemWorkerState(
+  link: Pick<Extract<BotItemLinkView, { kind: 'dispatch' }>, 'state' | 'rest'>
+): BotChatTreeWorker['state'] {
+  if (link.state === 'working' && (link.rest === 'needs-you' || link.rest === 'asking-bot')) {
+    return link.rest
+  }
+  return WORKER_STATES[link.state]
 }
 
 /** A linked worker as the chats tree draws its workers. */
@@ -321,7 +326,10 @@ export function botItemWorkerRow(
   return {
     key: link.ref,
     title: link.title ?? link.ref,
-    state: botItemWorkerState(link.state),
+    state: botItemWorkerState(link),
+    ...(link.state === 'working' && link.rest === 'unreported'
+      ? { unreported: true as const }
+      : {}),
     startedAt: link.startedAt ?? 0,
     ...(link.settledAt !== null ? { settledAt: link.settledAt } : {}),
     dispatchId: link.latest ?? link.ref,

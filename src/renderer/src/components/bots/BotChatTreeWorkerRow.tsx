@@ -22,10 +22,15 @@ import { useBotUsageLimitStopIndex } from './use-bot-usage-limit-stops'
 import { UsageLimitStopMark, usageLimitStopMeta } from './BotUsageLimitMark'
 
 export function WorkerStateIcon({
-  state
+  state,
+  unreported
 }: {
   state: BotChatTreeWorker['state']
+  unreported?: boolean
 }): React.JSX.Element {
+  if (unreported) {
+    return <AgentStateDot state="idle" size="md" title={null} />
+  }
   switch (state) {
     case 'running':
       return <StatusIndicator status="working" showTooltip={false} />
@@ -46,7 +51,7 @@ export function WorkerStateIcon({
 }
 
 function Elapsed({ worker }: { worker: BotChatTreeWorker }): React.JSX.Element | null {
-  const counting = worker.state === 'running'
+  const counting = worker.state === 'running' && !worker.unreported
   const now = useNow(1_000, counting)
   const end = counting ? now : worker.settledAt
   return end === undefined ? null : (
@@ -89,6 +94,9 @@ function Meta({
   }
   if (worker.state === 'needs-you') {
     return <span className="text-agent-question-text">{t('bots.chats.needsYou', 'Needs you')}</span>
+  }
+  if (worker.unreported) {
+    return <>{t('bots.chats.unreported', 'Stopped without reporting')}</>
   }
   if (worker.waitsOnBackground) {
     return <>{t('bots.activity.waitsOnBackground', 'Waiting on its background task')}</>
@@ -209,7 +217,7 @@ export function BotChatTreeWorkerRow({
         ) : worker.idle ? (
           <AgentStateDot state="idle" size="md" title={null} />
         ) : (
-          <WorkerStateIcon state={worker.state} />
+          <WorkerStateIcon state={worker.state} unreported={worker.unreported} />
         )
       }
       meta={stop ? usageLimitStopMeta(t, stop) : <Meta bot={bot} worker={worker} host={host} />}

@@ -64,6 +64,7 @@ const workerSchema = lazyZodSchema(() =>
     paneKey: salvagedOptional('paneKey', z.string()),
     note: salvagedOptional('note', z.enum(WORKER_NOTES)),
     waitsOnBackground: salvagedOptional('waitsOnBackground', z.literal(true)),
+    unreported: salvagedOptional('unreported', z.literal(true)),
     idle: salvagedOptional('idle', z.literal(true)),
     dispatchId: salvagedOptional('dispatchId', z.string()),
     hostId: salvagedOptional('hostId', z.string()),

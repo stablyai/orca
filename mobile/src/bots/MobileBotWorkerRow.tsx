@@ -1,12 +1,16 @@
 // A bot worker's row: the Chats tab lists it under its chat, an item's Links and a chat's worker strip list it flat.
 import { View } from 'react-native'
 import { CircleX } from 'lucide-react-native'
-import { AGENT_FAILURE_COLOR, AgentStateDot } from '../agents/presentation/AgentStateDot'
+import {
+  AGENT_FAILURE_COLOR,
+  AGENT_STATE_DOT_SIZE,
+  AgentStateDot
+} from '../agents/presentation/AgentStateDot'
 import { ListRow } from '../components/list/ListGroup'
 import { useNow } from '../hooks/use-now'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
+import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { workerActivityBadgeLabel } from '../../../src/shared/orchestration/workers/worker-activity-badge'
@@ -32,11 +36,48 @@ export function botWorkerStateWord(state: BotChatTreeWorker['state'], t: Transla
   }
 }
 
-function WorkerIcon({ state }: { state: BotChatTreeWorker['state'] }) {
+/** The label a resting or unreachable worker shows in place of its timer. */
+export function botWorkerRestLabel(
+  worker: Pick<BotChatTreeWorker, 'state' | 'unreported'>,
+  botName: string,
+  t: Translate
+): string | null {
+  if (worker.unreported) {
+    return t('bots.chats.unreported', 'Stopped without reporting')
+  }
+  switch (worker.state) {
+    case 'needs-you':
+      return t('bots.chats.needsYou', 'Needs you')
+    case 'asking-bot':
+      return t('bots.chats.askingBot', 'Asking {{name}}', { name: botName })
+    case 'unreachable':
+      return t('bots.chats.statusUnknown', 'Status unknown')
+    case 'running':
+    case 'done':
+    case 'failed':
+      return null
+  }
+}
+
+/** Still and dashed, as on desktop: its turn is over, so it never spins like a running worker. */
+function AskingMark() {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={styles.askingBox} aria-hidden>
+      <View style={styles.askingRing} />
+    </View>
+  )
+}
+
+function WorkerIcon({ state, unreported }: Pick<BotChatTreeWorker, 'state' | 'unreported'>) {
+  if (unreported) {
+    return <AgentStateDot state="idle" decorative />
+  }
   switch (state) {
     case 'running':
-    case 'asking-bot':
       return <AgentStateDot state="working" decorative />
+    case 'asking-bot':
+      return <AskingMark />
     case 'unreachable':
       return <AgentStateDot state="unverifiable" decorative />
     case 'needs-you':
@@ -73,20 +114,22 @@ export function MobileBotWorkerRow({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const idle = worker.idle || worker.waitsOnBackground
-  const counting = worker.state === 'running' && !idle
+  const counting = worker.state === 'running' && !idle && !worker.unreported
   const now = useNow(1_000, counting)
   const end = counting ? now : worker.settledAt
-  const workerState = idle
-    ? workerActivityBadgeLabel('idle', t)
-    : botWorkerStateWord(worker.state, t)
+  // Its rest label already says it, so no second state word.
+  const workerState = worker.unreported
+    ? null
+    : idle
+      ? workerActivityBadgeLabel('idle', t)
+      : botWorkerStateWord(worker.state, t)
   const value =
-    worker.state === 'needs-you' || worker.state === 'unreachable' || idle
+    botWorkerRestLabel(worker, bot.name, t) ??
+    (idle
       ? (workerState ?? undefined)
-      : worker.state === 'asking-bot'
-        ? t('bots.chats.askingBot', 'Asking {{name}}', { name: bot.name })
-        : end === undefined
-          ? undefined
-          : formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000))
+      : end === undefined
+        ? undefined
+        : formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000)))
   const note =
     worker.note === 'handed-over'
       ? t('bots.chats.handedOver', 'Handed over')
@@ -114,7 +157,11 @@ export function MobileBotWorkerRow({
         subtitleLines={subtitle === undefined ? undefined : 1}
         leading={
           leading ??
-          (idle ? <AgentStateDot state="idle" decorative /> : <WorkerIcon state={worker.state} />)
+          (idle ? (
+            <AgentStateDot state="idle" decorative />
+          ) : (
+            <WorkerIcon state={worker.state} unreported={worker.unreported} />
+          ))
         }
         value={value}
         accessible={onOpen === undefined ? true : undefined}
@@ -127,7 +174,22 @@ export function MobileBotWorkerRow({
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   // Indent only, no guide line: a worker sits one step under its chat.
-  nested: { paddingLeft: spacing.xl }
+  nested: { paddingLeft: spacing.xl },
+  askingBox: {
+    width: AGENT_STATE_DOT_SIZE,
+    height: AGENT_STATE_DOT_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  askingRing: {
+    width: 8,
+    height: 8,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.agentWorking,
+    opacity: 0.85
+  }
 }))
