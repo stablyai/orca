@@ -8,10 +8,18 @@ import { PerServerJsonFile } from './per-server-json-file'
 import {
   mergeDesktopOverlayIntoSession,
   projectLastSeenWorkspaceSession,
-  stripLivePaneBindings
+  projectLastSeenWorkspaceSessionResult,
+  stripLivePaneBindings,
+  type LastSeenProjectionResult
 } from './remote-server-last-seen-projection'
 
-export { mergeDesktopOverlayIntoSession, projectLastSeenWorkspaceSession, stripLivePaneBindings }
+export {
+  mergeDesktopOverlayIntoSession,
+  projectLastSeenWorkspaceSession,
+  projectLastSeenWorkspaceSessionResult,
+  stripLivePaneBindings,
+  type LastSeenProjectionResult
+}
 
 export const REMOTE_SERVER_LAST_SEEN_FILE_NAME = 'remote-server-last-seen.json'
 const LAST_SEEN_VERSION = 1

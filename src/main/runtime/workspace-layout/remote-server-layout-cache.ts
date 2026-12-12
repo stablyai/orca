@@ -5,7 +5,10 @@ import {
   LAYOUT_CACHE_ORACLE_ENV,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { serverLayoutForDesktop } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
+import {
+  filterUnknownServerTabKinds,
+  serverLayoutForDesktop
+} from '../../../shared/workspace-layout/published-layout/server-layout-ids'
 import { workspaceLayoutFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
@@ -56,10 +59,16 @@ export type DesktopTranslatedLayout = {
   readonly layout: WorkspaceLayout
 }
 
+type DesktopCacheEntry = {
+  readonly translated: DesktopTranslatedLayout
+  readonly shown: PublishedWorkspaceLayout
+}
+
 export class RemoteServerLayoutCache {
   private readonly layouts = new Map<string, PublishedWorkspaceLayout>()
   private readonly indexed = new Map<string, IndexedLayoutRecords | null>()
-  private readonly desktop = new Map<string, DesktopTranslatedLayout>()
+  private readonly desktop = new Map<string, DesktopCacheEntry>()
+  private readonly warned = new Set<string>()
   private _status: RemoteServerStreamStatus = 'connecting'
   private _epoch: string | undefined
   private _seq: number | undefined
@@ -133,47 +142,67 @@ export class RemoteServerLayoutCache {
   }
 
   desktopLayout(key: string): DesktopTranslatedLayout | undefined {
-    if (!this._hadLiveSnapshot) {
+    const entry = this.desktopEntry(key)
+    if (!entry) {
       return undefined
-    }
-    const raw = this.layouts.get(key)
-    if (!raw) {
-      return undefined
-    }
-    let cached = this.desktop.get(key)
-    if (!cached) {
-      const published = serverLayoutForDesktop(raw, this.environmentId, () => false)
-      cached = { published, layout: workspaceLayoutFromPublished(published) }
-      this.desktop.set(key, cached)
     }
     if (
       (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
       process.env[LAYOUT_CACHE_ORACLE_ENV] === '1' &&
       this.layouts.size <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
     ) {
-      verifyRemoteDesktopTranslation(this, key, cached)
+      verifyRemoteDesktopTranslation(this, key, entry.translated)
     }
-    return cached
+    return entry.translated
   }
 
   serverTabId(key: string, desktopTabId: string): string | null {
-    const raw = this.layouts.get(key)
-    const translated = this.desktopLayout(key)
-    if (!raw || !translated) {
-      return null
-    }
-    const index = translated.published.tabs.findIndex((tab) => tab.id === desktopTabId)
-    return index === -1 ? null : (raw.tabs[index]?.id ?? null)
+    const entry = this.desktopEntry(key)
+    const index = entry?.translated.published.tabs.findIndex((tab) => tab.id === desktopTabId) ?? -1
+    return index === -1 ? null : (entry?.shown.tabs[index]?.id ?? null)
   }
 
   desktopTabId(key: string, serverTabId: string): string {
-    const raw = this.layouts.get(key)
-    const translated = this.desktopLayout(key)
-    if (!raw || !translated) {
-      return serverTabId
+    const entry = this.desktopEntry(key)
+    const index = entry?.shown.tabs.findIndex((tab) => tab.id === serverTabId) ?? -1
+    return index === -1 ? serverTabId : (entry?.translated.published.tabs[index]?.id ?? serverTabId)
+  }
+
+  private desktopEntry(key: string): DesktopCacheEntry | undefined {
+    const raw = this._hadLiveSnapshot ? this.layouts.get(key) : undefined
+    if (!raw) {
+      return undefined
     }
-    const index = raw.tabs.findIndex((tab) => tab.id === serverTabId)
-    return index === -1 ? serverTabId : (translated.published.tabs[index]?.id ?? serverTabId)
+    const existing = this.desktop.get(key)
+    if (existing) {
+      return existing
+    }
+    try {
+      const { layout: shown, droppedKinds } = filterUnknownServerTabKinds(raw)
+      for (const kind of droppedKinds) {
+        const warnKey = `kind\0${key}\0${kind}`
+        if (!this.warned.has(warnKey)) {
+          this.warned.add(warnKey)
+          console.warn(
+            `[remote-layout-cache] dropping unknown tab kind "${kind}" from ${this.environmentId} workspace ${key}`
+          )
+        }
+      }
+      const published = serverLayoutForDesktop(shown, this.environmentId, () => false)
+      const entry: DesktopCacheEntry = {
+        translated: { published, layout: workspaceLayoutFromPublished(published) },
+        shown
+      }
+      this.desktop.set(key, entry)
+      return entry
+    } catch (error) {
+      const warnKey = `fail\0${key}`
+      if (!this.warned.has(warnKey)) {
+        this.warned.add(warnKey)
+        console.warn(`[remote-layout-cache] skipping unprojectable workspace ${key}:`, error)
+      }
+      return undefined
+    }
   }
 
   private applySnapshot(

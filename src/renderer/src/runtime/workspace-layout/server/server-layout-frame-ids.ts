@@ -5,6 +5,7 @@ import { readBrowserClientHostId } from '../../browser/client-hosting/browser-cl
 import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
 import { createServerHandleWaits } from './server-handle-wait'
 import {
+  filterUnknownServerTabKinds,
   serverLayoutForDesktop,
   serverTabIdOf
 } from '../../../../../shared/workspace-layout/published-layout/server-layout-ids'
@@ -53,8 +54,19 @@ export function createServerLayoutFrameTranslator(
   /** The last server frame's stream identity, which a desktop-made frame repeats. */
   let position = { epoch: '', seq: 0 }
 
+  const warnedUnknownKinds = new Set<string>()
   const show = (key: string, layout: PublishedWorkspaceLayout): Translated => {
-    const drawn = withoutOtherDesktopsOwnTabs(layout, readBrowserClientHostId())
+    const ownTabs = withoutOtherDesktopsOwnTabs(layout, readBrowserClientHostId())
+    const { layout: drawn, droppedKinds } = filterUnknownServerTabKinds(ownTabs)
+    for (const kind of droppedKinds) {
+      const warnKey = `${key}\0${kind}`
+      if (!warnedUnknownKinds.has(warnKey)) {
+        warnedUnknownKinds.add(warnKey)
+        console.warn(
+          `[server-layout-frames] dropping unknown tab kind "${kind}" from ${environmentId} workspace ${key}`
+        )
+      }
+    }
     const wait = handleWaits.begin(key)
     const translated = serverLayoutForDesktop(drawn, environmentId, wait.awaitsHandle)
     wait.end()
