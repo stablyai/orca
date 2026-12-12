@@ -215,11 +215,9 @@ describe('daemon command arguments', () => {
       ).toBeNull()
 
       expect(await liveHandoverDeclineReason('same-protocol', { platform: 'win32' })).toMatch(
-        /Windows/
+        /same-protocol/
       )
-      expect(await liveHandoverDeclineReason('cross-protocol', { platform: 'win32' })).toMatch(
-        /Windows/
-      )
+      expect(await liveHandoverDeclineReason('cross-protocol', { platform: 'win32' })).toBeNull()
       expect(await liveHandoverDeclineReason('same-protocol', { platform: 'darwin' })).toMatch(
         /same-protocol/
       )
