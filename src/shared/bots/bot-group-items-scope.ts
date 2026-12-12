@@ -12,7 +12,12 @@ export type BotChatLookup = {
   workerChatOf?: (workerKey: string) => string | null
 }
 export type BotScopeRow =
-  | { kind: 'worker'; key: string; dispatchId?: string | null; origin: { kind: string } }
+  | {
+      kind: 'worker'
+      key: string
+      dispatchId?: string | null
+      origin: { kind: string; label?: string }
+    }
   | { kind: 'run'; sessionId: string | null; automationName?: string }
   | { kind: 'thread'; sessionId: string | null; source: keyof typeof CONNECTOR_SOURCE_NAMES }
 export type BotScopeNeed =
@@ -107,6 +112,10 @@ export function botGroupNeedSource(
     (item
       ? botGroupItemSource(item, gs, lb)
       : botGroupChatSource(chatId, chat, gs, bot.chatSessionId ?? null, lb)) ??
-    (row.origin.kind === 'chat' ? lb.home : null)
+    (row.origin.kind === 'chat'
+      ? lb.home
+      : row.origin.kind === 'session'
+        ? row.origin.label || null
+        : null)
   )
 }

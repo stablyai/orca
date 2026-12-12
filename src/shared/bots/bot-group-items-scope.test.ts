@@ -322,6 +322,16 @@ describe('group Items scope rules', () => {
         'cinder-k'
       )
     ).toBe('Cinder')
+    // Handed workspace agent with no dispatchId and unloaded chat tree falls back to session origin label.
+    expect(
+      sourceOf(
+        {
+          kind: 'session',
+          row: row({ key: 'w-handed', origin: { kind: 'session', label: 'orca-app' } })
+        },
+        null
+      )
+    ).toBe('orca-app')
     expect(sourceOf({ kind: 'chat' }, 'home-k')).toBe('Home Chat')
     expect(sourceOf({ kind: 'side-chat', sessionId: 'unknown-side' }, 'unknown-side')).toBe('Chat')
     expect(sourceOf({ kind: 'connector' }, null)).toBe('Bot settings')
