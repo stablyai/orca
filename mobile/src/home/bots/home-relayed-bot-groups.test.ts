@@ -30,7 +30,7 @@ import {
   homeRelayedBotGroupsQuery,
   type HomeComputerBots
 } from './home-bots-query'
-import { foldComputerRead } from './home-computer-record'
+import { bestHomeRoutes, foldComputerRead, type HomeComputerEntry } from './home-computer-record'
 import { mergeHomeRelayedBotGroups, selectHomeRelayedGroupTargets } from './home-relayed-bot-groups'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only invoke t(key, fallback).
@@ -751,5 +751,86 @@ describe('relayed bot groups across Home and Host lists', () => {
         })
       ])
     )
+  })
+})
+
+describe('copies of one store on Home', () => {
+  const clone = (desk: string, runtimeId: string | undefined, room: string): HomeComputerBots => {
+    const key = hostBotsKey(desk, SERVER)
+    return {
+      answers: [
+        {
+          key,
+          pairedHostId: desk,
+          executionHost: SERVER,
+          serverLabel: `Clone via ${desk}`,
+          installationId: 'inst-clone',
+          ...(runtimeId ? { runtimeId } : {}),
+          answer: botsAnswer([makeBot('b-1', 'Builder', 'fw-b-1')])
+        }
+      ],
+      groupsByKey: { [key]: [makeGroup('g-1', room, 'fw-g-1', ['b-1'])] },
+      accessRequests: {},
+      epoch: `epoch-${desk}`,
+      readAt: { 'desk-a': 1000, 'desk-b': 1001 }[desk] ?? 1002
+    }
+  }
+
+  // Desk C is an older desktop naming no process; its newer rooms could be either copy's.
+  it('lists two running copies apart, each with its own rows and rooms', () => {
+    const desks = ['desk-a', 'desk-b', 'desk-c']
+    const rows = homeBotRows({
+      hosts: desks.map((id) => ({ id, name: id })),
+      hostStates: Object.fromEntries(desks.map((id) => [id, 'connected' as const])),
+      unreachableHosts: new Set(),
+      botsByHost: {
+        'desk-a': clone('desk-a', 'rt-1', 'Room A'),
+        'desk-b': clone('desk-b', 'rt-2', 'Room B'),
+        'desk-c': clone('desk-c', undefined, 'Room C')
+      },
+      freshHosts: new Set(desks),
+      kept: {},
+      hydrated: new Set(desks),
+      worktreeInfo: {},
+      now: 2000,
+      t
+    }).rows
+    expect(rows.filter((row) => row.kind === 'bot')).toHaveLength(2)
+    expect(new Set(rows.map((row) => row.key)).size).toBe(rows.length)
+    expect(
+      rows
+        .filter((row) => row.kind === 'group')
+        .map((row) => [row.pairedHostId, row.title])
+        .sort()
+    ).toEqual([
+      ['desk-a', 'Room A'],
+      ['desk-b', 'Room B']
+    ])
+  })
+
+  it('never lists a restarted copy beside a route still naming its old process', () => {
+    const route = (
+      desk: string,
+      runtimeId: string,
+      mode: HomeComputerEntry['mode'],
+      answer: HomeComputerEntry['answer']
+    ): HomeComputerEntry => ({
+      key: hostBotsKey(desk, SERVER),
+      pairedHostId: desk,
+      executionHost: SERVER,
+      installationId: 'inst-clone',
+      runtimeId,
+      readAt: 1,
+      answer,
+      mode
+    })
+    const live = route('desk-b', 'rt-new', 'live', botsAnswer([]))
+    for (const stale of [
+      route('desk-a', 'rt-old', 'offline', botsAnswer([])),
+      route('desk-a', 'rt-old', 'live', { kind: 'unreadable' })
+    ]) {
+      expect(bestHomeRoutes([stale, live])).toEqual([live])
+      expect(bestHomeRoutes([live, stale])).toEqual([live])
+    }
   })
 })

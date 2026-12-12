@@ -4,6 +4,8 @@ import type { BotGroup } from '../../../../src/shared/bots/bot-group'
 import type { KeptComputerAnswer, KeptComputerBots } from '../../bots/kept-computer-bots'
 import { hostBotsKey } from '../../bots/host-bots-read'
 import type { HomeComputerBots } from './home-bots-query'
+import type { PhoneBot } from '../../bots/host-bots-operations'
+import { bestServerCopies, sameServerCopy } from '../../worktree/execution-hosts/server-copy'
 
 /** How Home holds a computer's answer: read on this connection, kept while it may answer again, or
  *  kept while it (or the route to it) is down. */
@@ -98,9 +100,9 @@ export function keptComputerEntries(
 
 const MODE_RANK: Record<HomeComputerMode, number> = { live: 2, pending: 1, offline: 0 }
 
-/** One route per server install, among routes already eligible: a good answer over a failed one, then a
- *  live one over a kept one, a direct pairing over a relay, one that passes New bot on (a relay only while
- *  its paired computer is live and takes one, as Runs on accepts), and the newest read. */
+/** One route per server copy (`bestServerCopies`), among routes already eligible: a good answer over a
+ *  failed one, then a live one over a kept one, a direct pairing over a relay, one that passes New bot on
+ *  (a relay only while its paired computer is live and takes one, as Runs on accepts), and the newest read. */
 export function bestHomeRoutes(entries: readonly HomeComputerEntry[]): HomeComputerEntry[] {
   const relaysCreate = new Set(
     entries.flatMap((entry) =>
@@ -129,15 +131,39 @@ export function bestHomeRoutes(entries: readonly HomeComputerEntry[]): HomeCompu
     ]
     return (order.find((step) => step !== 0) ?? 0) > 0
   }
-  const chosen = new Map<string, HomeComputerEntry>()
+  // A kept or failed answer may name a process that has since restarted: it counts as unknown.
+  const copyOf = (entry: HomeComputerEntry) =>
+    entry.mode === 'live' && succeeded(entry) ? entry : { installationId: entry.installationId }
+  return bestServerCopies(entries, copyOf, better)
+}
+
+type CopyGroups = { groups: readonly BotGroup[]; bots: readonly PhoneBot[]; readAt: number }
+
+/** The newest rooms read for each copy of a store, through whichever computer read them. */
+export function newestCopyGroups(
+  entries: readonly HomeComputerEntry[],
+  freshGroupsOf: ReadonlyMap<string, readonly BotGroup[]>
+): (entry: HomeComputerEntry) => CopyGroups | undefined {
+  const byInstall = new Map<string, (CopyGroups & { entry: HomeComputerEntry })[]>()
   for (const entry of entries) {
-    const id = entry.installationId
-    const current = id ? chosen.get(id) : undefined
-    if (id && (!current || better(entry, current))) {
-      chosen.set(id, entry)
+    const groups = entry.mode === 'live' ? freshGroupsOf.get(entry.key) : undefined
+    if (entry.installationId && groups !== undefined) {
+      const bots = entry.answer.kind === 'bots' ? entry.answer.bots : []
+      const copies = byInstall.get(entry.installationId) ?? []
+      copies.push({ entry, groups, bots, readAt: entry.readAt })
+      byInstall.set(entry.installationId, copies)
     }
   }
-  return entries.filter(
-    (entry) => !entry.installationId || chosen.get(entry.installationId) === entry
-  )
+  // A named process takes only its own copy's rooms; an unknown one is listed only as its store's one copy.
+  const ofCopy = (copy: HomeComputerEntry, entry: HomeComputerEntry): boolean =>
+    entry.runtimeId ? copy.runtimeId === entry.runtimeId : sameServerCopy(copy, entry)
+  return (entry) => {
+    let newest: CopyGroups | undefined
+    for (const copy of byInstall.get(entry.installationId ?? '') ?? []) {
+      if (ofCopy(copy.entry, entry) && (!newest || copy.readAt > newest.readAt)) {
+        newest = copy
+      }
+    }
+    return newest
+  }
 }
