@@ -11,6 +11,10 @@ import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import {
+  deepSeekApiKeyEnvelopeFile,
+  readSavedDeepSeekApiKey
+} from '../deepseek/deepseek-api-key-store'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
@@ -112,6 +116,23 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   ignoreAgentCommandSetting: true,
   args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
   env: {},
+  async resolveLaunchEnvironment(env) {
+    const hasExplicitKey = Object.entries(env).some(
+      ([key, value]) =>
+        (process.platform === 'win32'
+          ? key.toUpperCase() === 'DEEPSEEK_API_KEY'
+          : key === 'DEEPSEEK_API_KEY') && value.trim().length > 0
+    )
+    if (hasExplicitKey) {
+      return undefined
+    }
+    try {
+      const saved = await readSavedDeepSeekApiKey()
+      return saved ? { DEEPSEEK_API_KEY: saved } : undefined
+    } catch {
+      return undefined
+    }
+  },
   scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
   dialect: DSH_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('dsh')?.loginCommand ?? [],
@@ -133,6 +154,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
       join(dshHome, '.env'),
       join(dshHome, 'cordis.patch.yml'),
       join(dshHome, '.credentials.yaml'),
+      deepSeekApiKeyEnvelopeFile().path,
       join(dshHome, 'settings.yml'),
       join(dshHome, 'settings.yaml'),
       join(dshHome, 'storages', 'settings.json'),
