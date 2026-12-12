@@ -86,6 +86,8 @@ export type ClaudeManagedAccount = {
   updatedAt: number
   lastAuthenticatedAt: number
   signedOutAt?: number
+  /** The email this account was saved under, kept when its folder's real login turned out different. */
+  loginChangedFromEmail?: string
 }
 
 export type ClaudeManagedAccountSummary = {
@@ -101,6 +103,10 @@ export type ClaudeManagedAccountSummary = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  /** The folder's login replaced the saved identity; this is the email it was saved under. */
+  loginChangedFromEmail?: string
+  /** Another saved account holds this same login; remove one of them. */
+  duplicateOfAccountId?: string
   /** Its folder holds no login yet, e.g. an account saved by an older Orca; it needs a sign-in. */
   needsSignIn?: true
   /** Its folder holds no login, so its launches run on System default, signed in to it. */

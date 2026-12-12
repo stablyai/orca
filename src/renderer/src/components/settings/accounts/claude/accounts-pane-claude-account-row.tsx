@@ -132,7 +132,19 @@ export function renderClaudeAccountRow(
           organization,
           t('accounts.claude.signInRequired', 'Sign in again to use this account')
         ]
-      : [organization, plan, namedEmail]
+      : [
+          organization,
+          plan,
+          namedEmail,
+          account.loginChangedFromEmail
+            ? t('accounts.claude.loginChangedFrom', 'Changed from {{value0}}', {
+                value0: account.loginChangedFromEmail
+              })
+            : null,
+          account.duplicateOfAccountId
+            ? t('accounts.claude.duplicateLogin', 'Same login as another account; remove one')
+            : null
+        ]
   )
   const lastSignedInTitle = account.lastAuthenticatedAt
     ? t('accounts.lastSignedInTooltip', 'Last signed in: {{value0}}', {

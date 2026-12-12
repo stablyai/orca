@@ -31,6 +31,7 @@ import {
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
 import {
+  markDuplicateClaudeLogin,
   observedClaudeFolderLogin,
   savedClaudeManagedAccountSummary
 } from './observed-claude-managed-login'
@@ -108,6 +109,7 @@ export class ClaudeAccountSelection {
         }
       })
       .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map(markDuplicateClaudeLogin)
     const userConfigDir = this.runtimeAuth.router.userConfigDir()
     const systemDefault =
       accounts.length > 0 ? readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000) : null
