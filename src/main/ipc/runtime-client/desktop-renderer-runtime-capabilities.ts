@@ -4,6 +4,7 @@ import {
 } from '../../../shared/bot-runtime-capabilities'
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../../shared/git/commands/git-commit-action'
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../../shared/source-control/runtime/git-graph-capabilities'
+import { PULL_REQUEST_TAB_CAPABILITY } from '../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
 import {
   REPO_SEARCH_CANONICAL_REFS_RUNTIME_CAPABILITY,
@@ -23,6 +24,7 @@ import {
 /** Curate one capability set for unary/streaming desktop calls; remote-only gates can alter local semantics even on the same build. */
 export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapability[] = [
   GIT_GRAPH_TAB_CAPABILITY,
+  PULL_REQUEST_TAB_CAPABILITY,
   GIT_REVERT_CONFLICT_CLIENT_CAPABILITY,
   ...STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES,
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,

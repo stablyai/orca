@@ -1,7 +1,11 @@
-import { withoutGitGraph } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import {
+  withoutGitGraph,
+  withoutPullRequest
+} from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { BrowserTabClientHost } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
 import {
   readsGitGraph,
+  readsPullRequestTab,
   createGitGraphFrameProjection
 } from '../../workspace-client-views/git-graph-layout-projection'
 // Paired desktops use layout read/stream/apply only when the server offers layout.intents.v1; mobile is excluded.
@@ -36,13 +40,13 @@ export const WORKSPACE_LAYOUT_METHODS = [
     share: 'not-shared',
     params: LayoutSubscribeParams,
     handler: async (params, context, emitFrame) => {
-      const { runtime, connectionId, signal, clientCapabilities, pairedDeviceId } = context
+      const { runtime, connectionId, signal, clientCapabilities } = context
       // Keep emitted frames checked against the client contract.
       const hiddenKinds = new Set<'git-graph' | 'pull-request'>()
       if (!readsGitGraph(clientCapabilities)) {
         hiddenKinds.add('git-graph')
       }
-      if (pairedDeviceId != null) {
+      if (!readsPullRequestTab(clientCapabilities)) {
         hiddenKinds.add('pull-request')
       }
       const project = hiddenKinds.size > 0 ? createGitGraphFrameProjection(hiddenKinds) : null
@@ -151,14 +155,14 @@ export const LAYOUT_APPLY_METHODS = [
     params: LayoutApplyParams,
     handler: async (params, { runtime, clientCapabilities, pairedDeviceId }) => {
       const hidesGraph = !readsGitGraph(clientCapabilities)
-      const hidesPr = pairedDeviceId != null
+      const hidesPr = !readsPullRequestTab(clientCapabilities)
       const visibility =
         hidesGraph && hidesPr
           ? (tab: { kind: string }) => tab.kind !== 'git-graph' && tab.kind !== 'pull-request'
           : hidesGraph
             ? withoutGitGraph
             : hidesPr
-              ? (tab: { kind: string }) => tab.kind !== 'pull-request'
+              ? withoutPullRequest
               : undefined
       return runtime.applyLayoutCommand(
         withCallerClientHost(params.command, pairedDeviceId),

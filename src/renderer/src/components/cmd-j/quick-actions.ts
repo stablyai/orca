@@ -1,7 +1,7 @@
 import { gitGraphSupport, openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import {
   openPullRequestTab,
-  pullRequestTabScope
+  pullRequestTabSupport
 } from '@/lib/source-control/review/pull-request-tab'
 import {
   GitGraph,
@@ -95,15 +95,18 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     icon: GitPullRequest,
     verbKeywords: ['open pull request', 'pull request', 'pr', 'checks'],
     isAvailable: (ctx) =>
-      ctx.activeWorktreeId && pullRequestTabScope(ctx.activeWorktreeId) !== null
+      ctx.activeWorktreeId && pullRequestTabSupport(ctx.activeWorktreeId) === true
         ? { available: true }
-        : { available: false, reason: 'no-active-workspace' },
+        : {
+            available: false,
+            reason: ctx.activeWorktreeId ? 'loading' : 'no-active-workspace'
+          },
     run: async (ctx) => {
-      if (!ctx.activeWorktreeId || pullRequestTabScope(ctx.activeWorktreeId) === null) {
+      if (!ctx.activeWorktreeId) {
         return { status: 'unavailable', reason: 'no-active-workspace' }
       }
-      openPullRequestTab(ctx.activeWorktreeId)
-      return { status: 'ok' }
+      const opened = await openPullRequestTab(ctx.activeWorktreeId)
+      return opened ? { status: 'ok' } : { status: 'unavailable', reason: 'loading' }
     }
   },
   {
