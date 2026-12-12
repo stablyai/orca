@@ -23,18 +23,15 @@ const pageMethod = (name: string) =>
     params: z.looseObject({ page: z.string(), worktree: z.string().optional() }),
     handler: (params) => handler(params)
   })
+// Sound and site display have no route through the host to this render, so they must stay here.
 const RENDER_CALLS = [
   'browser.screencast',
   'browser.mouseClick',
   'browser.goto',
-  'browser.grab.setMode'
+  'browser.setAudioMuted',
+  'browser.setSiteColorScheme'
 ]
-const RECORD_CALLS = [
-  'browser.tabClose',
-  'browser.tabShow',
-  'browser.tabSetProfile',
-  'browser.setAudioMuted'
-]
+const RECORD_CALLS = ['browser.tabClose', 'browser.tabShow', 'browser.tabSetProfile']
 const methods = [...RENDER_CALLS, ...RECORD_CALLS].map(pageMethod)
 
 function desktop(options: { ownsWslHost?: boolean } = {}) {
@@ -116,7 +113,7 @@ it('refuses a hosted page call that admission refuses, without running it here o
   expect(forward).not.toHaveBeenCalled()
 })
 
-// One per class: the streamed view, input, navigation and in-page picking run on the render here.
+// One per class: the streamed view, input, navigation, sound and site display run on the render here.
 it.each(RENDER_CALLS)('serves %s for a page hosted here', async (method) => {
   handler.mockClear()
   const { forward, call } = desktop()
@@ -126,7 +123,7 @@ it.each(RENDER_CALLS)('serves %s for a page hosted here', async (method) => {
   expect(forward).not.toHaveBeenCalled()
 })
 
-// Close, show, profile and sound change the WSL host's record of the page, so the host gets them.
+// Close, show and profile change the WSL host's record of the page, so the host gets them.
 it.each(RECORD_CALLS)('sends %s for a page hosted here to the WSL host', async (method) => {
   handler.mockClear()
   const { forward, call } = desktop()
