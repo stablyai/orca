@@ -7,39 +7,105 @@ export type SetupTabAutoCloseHost = {
   readRecentOutput: (ptyId: string) => string | undefined
   /** The user typed into the terminal, so the tab is theirs now. */
   hasUserDrivenInput: (ptyId: string) => boolean
+  /** Calls `listener` on driving input from any client. */
+  onUserInput: (listener: (ptyId: string) => void) => void
   /** Applies the tab guards (pinned, split, alone) and closes the tab; it may refuse. */
   closeSetupTab: (ptyId: string) => Promise<unknown>
 }
 
-type Armed = { release: () => void }
+type ArmOptions = {
+  /** The Setup's terminal handle, which a late `waitForSetupTerminalCompletion` may still name. */
+  handle?: string
+  /** Called with the handle once its Setup finished with exit 0, before the tab closes. */
+  onSucceeded?: (handle: string) => void
+}
+
+const MAX_EXPECTED_WORKTREES = 32
+const MAX_EXPECTED_PER_WORKTREE = 8
 
 /**
  * Closes a Setup tab once its observed setup prints exit 0. It never reads or clears the token
  * map a worker's `waitForSetupTerminalCompletion` reads, so it cannot starve that waiter.
  */
 export class SetupTabAutoClose {
-  private readonly armed = new Map<string, Armed>()
+  private readonly armed = new Map<string, (() => void)[]>()
+  // Tokens a host handed a renderer that will spawn the Setup itself, by workspace.
+  private readonly expected = new Map<string, Set<string>>()
 
-  constructor(private readonly host: SetupTabAutoCloseHost) {}
+  constructor(private readonly host: SetupTabAutoCloseHost) {
+    host.onUserInput((ptyId) => this.forget(ptyId))
+  }
 
-  /**
-   * `deferToWaiter`: a caller will `waitForSetupTerminalCompletion` this PTY, so closing waits for
-   * `onWaiterSettled`; closing earlier would make that waiter's handle stale.
-   */
-  arm(ptyId: string, completionToken: string, options: { deferToWaiter?: boolean } = {}): void {
+  /** Watches a Setup terminal the host just spawned. */
+  arm(ptyId: string, completionToken: string, options: ArmOptions = {}): void {
     if (!this.host.isEnabled()) {
       return
     }
-    this.forget(ptyId)
-    if (options.deferToWaiter) {
-      this.armed.set(ptyId, { release: () => {} })
+    this.watch(ptyId, completionToken, options)
+  }
+
+  /** The host handed `completionToken` to a renderer that starts the Setup; its PTY is not known yet. */
+  expect(worktreeId: string, completionToken: string): void {
+    if (!this.host.isEnabled()) {
       return
     }
-    const scanner = createSetupCompletionScanner(completionToken, (exitCode) =>
-      this.settle(ptyId, exitCode)
-    )
-    const unsubscribe = this.host.subscribeToData(ptyId, scanner.scan)
-    this.armed.set(ptyId, { release: unsubscribe })
+    const tokens = this.expected.get(worktreeId) ?? new Set<string>()
+    this.expected.delete(worktreeId)
+    tokens.add(completionToken)
+    for (const oldest of tokens) {
+      if (tokens.size <= MAX_EXPECTED_PER_WORKTREE) {
+        break
+      }
+      tokens.delete(oldest)
+    }
+    this.expected.set(worktreeId, tokens)
+    for (const oldest of this.expected.keys()) {
+      if (this.expected.size <= MAX_EXPECTED_WORKTREES) {
+        break
+      }
+      this.expected.delete(oldest)
+    }
+  }
+
+  /** A newly started process: if it prints an expected token's marker, it is that workspace's Setup. */
+  adoptFreshPty(ptyId: string, worktreeId: string): void {
+    const tokens = this.expected.get(worktreeId)
+    if (!tokens?.size || !this.host.isEnabled()) {
+      return
+    }
+    for (const token of tokens) {
+      this.watch(ptyId, token, {}, () => this.consumeExpected(worktreeId, token))
+    }
+  }
+
+  forget(ptyId: string): void {
+    for (const release of this.armed.get(ptyId) ?? []) {
+      release()
+    }
+    this.armed.delete(ptyId)
+  }
+
+  private consumeExpected(worktreeId: string, token: string): void {
+    const tokens = this.expected.get(worktreeId)
+    tokens?.delete(token)
+    if (tokens?.size === 0) {
+      this.expected.delete(worktreeId)
+    }
+  }
+
+  private watch(
+    ptyId: string,
+    completionToken: string,
+    options: ArmOptions,
+    onMatched?: () => void
+  ): void {
+    const scanner = createSetupCompletionScanner(completionToken, (exitCode) => {
+      onMatched?.()
+      this.settle(ptyId, exitCode, options)
+    })
+    const releases = this.armed.get(ptyId) ?? []
+    releases.push(this.host.subscribeToData(ptyId, scanner.scan))
+    this.armed.set(ptyId, releases)
     // Setup can finish before this subscribes, on fast local worktrees.
     const replay = this.host.readRecentOutput(ptyId)
     if (replay) {
@@ -47,25 +113,19 @@ export class SetupTabAutoClose {
     }
   }
 
-  /** The setup waiter resolved; a null code (the shell exited, no marker) never closes. */
-  onWaiterSettled(ptyId: string, exitCode: number | null): void {
-    if (this.armed.has(ptyId)) {
-      this.settle(ptyId, exitCode)
-    }
-  }
-
-  forget(ptyId: string): void {
-    this.armed.get(ptyId)?.release()
-    this.armed.delete(ptyId)
-  }
-
-  private settle(ptyId: string, exitCode: number | null): void {
+  private settle(ptyId: string, exitCode: number | null, options: ArmOptions): void {
     this.forget(ptyId)
-    if (exitCode !== 0 || !this.host.isEnabled() || this.host.hasUserDrivenInput(ptyId)) {
+    if (exitCode !== 0) {
+      return
+    }
+    if (options.handle) {
+      options.onSucceeded?.(options.handle)
+    }
+    if (!this.host.isEnabled() || this.host.hasUserDrivenInput(ptyId)) {
       return
     }
     void this.host.closeSetupTab(ptyId).catch((error: unknown) => {
-      console.warn('[setup-auto-close] kept the Setup tab open:', error)
+      console.warn('[setup-auto-close] could not close the Setup tab:', error)
     })
   }
 }

@@ -1,26 +1,32 @@
-import { describe, expect, it, vi } from 'vitest'
-import { closeFinishedSetupTab, type SetupTabCloseHost } from './setup-tab-close'
+import { describe, expect, it } from 'vitest'
+import {
+  closeFinishedSetupTab,
+  type SetupTabCloseHost,
+  type SetupTabLocation
+} from './setup-tab-close'
 
 const at = { worktreeId: 'wt', tabId: 'tab', leafId: 'leaf' }
 
 function host(overrides: Partial<SetupTabCloseHost> = {}) {
-  const close = vi.fn(async () => undefined)
+  const closed: SetupTabLocation[] = []
   const value: SetupTabCloseHost = {
     locate: () => at,
     isSinglePane: () => true,
     isPinned: () => false,
     countOtherTabs: () => 1,
-    close,
+    close: async (location) => {
+      closed.push(location)
+    },
     ...overrides
   }
-  return { value, close }
+  return { value, closed }
 }
 
 describe('closeFinishedSetupTab', () => {
   it('closes a single-pane unpinned tab that has company', async () => {
-    const { value, close } = host()
+    const { value, closed } = host()
     await expect(closeFinishedSetupTab(value, 'pty')).resolves.toBe('closed')
-    expect(close).toHaveBeenCalledWith(at)
+    expect(closed).toEqual([at])
   })
 
   it.each([
@@ -29,8 +35,8 @@ describe('closeFinishedSetupTab', () => {
     ['it is pinned', { isPinned: () => true }],
     ['it is the only tab, chats and editors included', { countOtherTabs: () => 0 }]
   ])('keeps it when %s', async (_name, overrides) => {
-    const { value, close } = host(overrides)
+    const { value, closed } = host(overrides)
     await expect(closeFinishedSetupTab(value, 'pty')).resolves.toBe('kept')
-    expect(close).not.toHaveBeenCalled()
+    expect(closed).toEqual([])
   })
 })

@@ -2,7 +2,6 @@ import { OrcaRuntimeWithClosedTabReopen } from '../../session-tabs/reopen/closed
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { closeInMainLayout } from '../../session-tabs/layout/main-layout-close-command'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { takeSetupCompletionToken } from '../../../../shared/agent-launch/startup/setup-completion-marker'
 import { SetupTabAutoClose } from './setup-tab-auto-close'
 import { closeFinishedSetupTab } from './setup-tab-close'
 
@@ -15,38 +14,47 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
     hasUserDrivenInput: (ptyId) =>
       this.terminalRunFacts.read(ptyId, this.ptysById.get(ptyId)?.incarnationId)
         .firstUserInputAt !== null || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null,
+    onUserInput: (listener) => {
+      this.terminalRunFacts.onInput((ptyId) => listener(ptyId))
+    },
     closeSetupTab: (ptyId) => this.closeSetupTabAfterSuccess(ptyId)
   })
 
-  /** A token in the env says this terminal runs an observed Setup; strip it so the shell never sees it. */
-  override async createTerminal(
-    ...args: Parameters<OrcaRuntimeWithClosedTabReopen['createTerminal']>
-  ): ReturnType<OrcaRuntimeWithClosedTabReopen['createTerminal']> {
-    const [selector, opts, ...evidence] = args
-    const taken = takeSetupCompletionToken(opts?.env)
-    if (!taken.token) {
-      return super.createTerminal(...args)
+  /** A terminal main just started may be a Setup whose token a host handed to the renderer. */
+  override registerPty(...args: Parameters<OrcaRuntimeWithClosedTabReopen['registerPty']>): void {
+    super.registerPty(...args)
+    if (args[3]?.freshSpawn === true) {
+      this.setupTabAutoClose.adoptFreshPty(args[0], args[1])
     }
-    const terminal = await super.createTerminal(selector, { ...opts, env: taken.env }, ...evidence)
-    if (terminal.ptyId) {
-      this.armSetupTabAutoClose(terminal.ptyId, taken.token)
-    }
-    return terminal
   }
 
   override onPtyExit(
     ...args: Parameters<OrcaRuntimeWithClosedTabReopen['onPtyExit']>
   ): ReturnType<OrcaRuntimeWithClosedTabReopen['onPtyExit']> {
-    this.setupTabAutoClose.forget(args[0])
+    const [ptyId, , exitIncarnationId] = args
+    const candidate = this.pendingPtyRegistrationIncarnations.has(ptyId)
+      ? this.pendingPtyRegistrationIncarnations.get(ptyId)?.incarnationId
+      : this.ptysById.get(ptyId)?.incarnationId
+    // A late exit of a replaced process must not unwatch its successor.
+    if (!(exitIncarnationId && candidate && exitIncarnationId !== candidate)) {
+      this.setupTabAutoClose.forget(ptyId)
+    }
     return super.onPtyExit(...args)
   }
 
   armSetupTabAutoClose(
     ptyId: string,
     completionToken: string,
-    options?: { deferToWaiter?: boolean }
+    options?: { handle?: string }
   ): void {
-    this.setupTabAutoClose.arm(ptyId, completionToken, options)
+    this.setupTabAutoClose.arm(ptyId, completionToken, {
+      ...options,
+      onSucceeded: (handle) => this.rememberSucceededSetup(handle)
+    })
+  }
+
+  expectSetupTabAutoClose(worktreeId: string, completionToken: string): void {
+    this.setupTabAutoClose.expect(worktreeId, completionToken)
   }
 
   isSetupTabAutoCloseEnabled(): boolean {
@@ -91,6 +99,13 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
           return others.size
         },
         close: async (at) => {
+          const keepWhenRefused = (error: unknown): void => {
+            // The layout commit or the window re-checks pinned, split and last-tab at the moment of closing.
+            const code = error instanceof Error ? error.message : ''
+            if (code !== 'setup_tab_kept' && code !== 'terminal_tab_pinned') {
+              throw error
+            }
+          }
           if (mainSurfaces) {
             await closeInMainLayout(
               {
@@ -104,21 +119,22 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
                 ...at,
                 wholeTab: true,
                 stopEnded: true,
+                autoCloseSetup: true,
                 // Not 'user': Cmd+Shift+T must not offer a tab nobody closed.
                 recordClose: 'cleanup'
               }
-            )
+            ).catch(keepWhenRefused)
           } else if (this.hasAuthoritativeWindow() && this.notifier?.closeTerminalTab) {
             await this.notifier
               .closeTerminalTab(at.tabId, at.worktreeId, { autoCloseSetup: true })
-              // The window keeps a tab it finds pinned, split or alone.
-              .catch((error: unknown) => {
-                if (!(error instanceof Error) || error.message !== 'setup_tab_kept') {
-                  throw error
-                }
-              })
+              .catch(keepWhenRefused)
           } else {
-            await this.closeHostTerminalTab(`id:${at.worktreeId}`, at.tabId, { reason: 'user' })
+            await this.closeHostTerminalTab(`id:${at.worktreeId}`, at.tabId, {
+              reason: 'user',
+              autoCloseSetup: {
+                isPinned: (tabId) => this.isTabPinnedInAnySession(at.worktreeId, tabId)
+              }
+            }).catch(keepWhenRefused)
           }
         }
       },

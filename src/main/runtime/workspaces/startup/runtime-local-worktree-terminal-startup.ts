@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
@@ -10,7 +9,6 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
-import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSetupRunnerCommandPlatformForPath } from '../../../../shared/agent-launch/startup/setup-runner-command'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
@@ -20,12 +18,19 @@ import type {
   WorktreeStartupDraftPaste,
   WorktreeStartupFollowup
 } from './runtime-worktree-agent-startup'
+import {
+  expectAutoCloseSetup,
+  sequenceAgentAfterSetup,
+  withAutoCloseToken
+} from './setup-launch-sequencing'
 import type { WorktreeTerminalProvisioningArgs } from './runtime-worktree-terminal-provisioning'
 
 export type RuntimeLocalWorktreeTerminalPorts = {
   canSpawn: boolean
   /** The host closes a finished Setup tab, so Setup prints its completion line. */
   autoCloses?: () => boolean
+  /** Registers a token the window will start a Setup with, so main can find and close its tab. */
+  expectSetupAutoClose?: (worktreeId: string, token: string) => void
   provisionInBackground?: () => boolean
   createTerminal: (
     selector: string,
@@ -92,26 +97,13 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   let startupTerminalPtyId: string | null = null
   let sequencedStartup = startup
   let wrappedSetup: WorktreeTerminalProvisioningArgs['wrappedSetup']
+  setup = withAutoCloseToken(setup, ports)
   if (startup && setup?.waitForAgentStartup === true) {
-    const platform = setupPlatform(setup, process.platform === 'win32' ? 'windows' : 'posix')
-    const completionToken = (request.observeSetupCompletion || ports.autoCloses?.()) && randomUUID()
-    const sequenced = createSequencedSetupAgentCommands({
-      runnerScriptPath: setup.runnerScriptPath,
-      startupCommand: startup.command,
-      platform,
-      shell: setup.shell,
-      ...(completionToken ? { completionToken } : {})
-    })
-    sequencedStartup = {
-      ...startup,
-      command: sequenced.startupCommand,
-      ...(sequenced.startupEnv ? { env: { ...startup.env, ...sequenced.startupEnv } } : {})
-    }
-    wrappedSetup = {
-      command: sequenced.setupCommand,
-      ...(completionToken ? { completionToken } : {})
-    }
-    setup = { ...setup, envVars: { ...setup.envVars, ...sequenced.setupEnv } }
+    ;({
+      startup: sequencedStartup,
+      setup,
+      wrappedSetup
+    } = sequenceAgentAfterSetup(setup, startup, request.observeSetupCompletion))
   }
 
   // Main owns failed agent startup too, keeping its reason visible without a terminal service.
@@ -201,6 +193,9 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
           }
         }
       }
+      if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+        expectAutoCloseSetup(ports, worktree.id, failedSetup)
+      }
       ports.activate(
         repo.id,
         worktree.id,
@@ -247,6 +242,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
           ...(didSpawnStartup && wrappedSetup ? { command: wrappedSetup.command } : {})
         }
       : undefined
+  expectAutoCloseSetup(ports, worktree.id, returnedSetup)
   return {
     ...(warning ? { warning } : {}),
     ...(returnedSetup ? { returnedSetup } : {}),

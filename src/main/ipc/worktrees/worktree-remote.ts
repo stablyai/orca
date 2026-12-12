@@ -175,7 +175,6 @@ import {
   getSetupRunnerCommandPlatformForPath
 } from '../../../shared/agent-launch/startup/setup-runner-command'
 import { buildObservedSetupCommand } from '../../../shared/agent-launch/startup/observed-setup-command'
-import { SETUP_COMPLETION_TOKEN_ENV } from '../../../shared/agent-launch/startup/setup-completion-marker'
 import { createSequencedSetupAgentCommands } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
   createWorktreeCreateTimingRecorder,
@@ -524,17 +523,12 @@ async function spawnLocalStartupAndSetupTerminals(args: {
         wrappedSetupCommandStr ??
         observed?.command ??
         buildSetupRunnerCommand(setup.runnerScriptPath, setupPlatform, setup.shell)
-      await runtime.createTerminal(
+      const setupTerminal = await runtime.createTerminal(
         `id:${worktree.id}`,
         {
           title: runtime.getSetupTerminalTitle(),
           command: setupCommand,
-          // The runtime strips the token before the shell starts and watches for it.
-          env: {
-            ...setup.envVars,
-            ...observed?.env,
-            ...(setupCompletionToken ? { [SETUP_COMPLETION_TOKEN_ENV]: setupCompletionToken } : {})
-          },
+          env: { ...setup.envVars, ...observed?.env },
           activate: false,
           surfaceOwner: false,
           ...userAct
@@ -542,6 +536,9 @@ async function spawnLocalStartupAndSetupTerminals(args: {
         worktree
       )
       didSpawnSetup = true
+      if (setupCompletionToken && setupTerminal.ptyId) {
+        runtime.armSetupTabAutoClose(setupTerminal.ptyId, setupCompletionToken)
+      }
     } catch (error) {
       const message = readableWslDistroHoldText(
         error instanceof Error ? error.message : String(error)
@@ -552,11 +549,16 @@ async function spawnLocalStartupAndSetupTerminals(args: {
     }
   }
 
+  if (setup && !didSpawnSetup && setupCompletionToken) {
+    // The window starts this Setup; main arms the PTY that prints the token.
+    runtime.expectSetupTabAutoClose(worktree.id, setupCompletionToken)
+  }
   return {
     ...(setup && !didSpawnSetup
       ? {
           activationSetup: {
             ...setup,
+            ...(setupCompletionToken ? { setupCompletionToken } : {}),
             ...(startupTerminalHandle && wrappedSetupCommandStr
               ? { command: wrappedSetupCommandStr }
               : {})

@@ -1,6 +1,9 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildObservedSetupCommand } from './observed-setup-command'
-import { SETUP_COMPLETION_TOKEN_ENV, takeSetupCompletionToken } from './setup-completion-marker'
 
 describe('buildObservedSetupCommand', () => {
   it('encodes the Windows script as PowerShell expects, with the token in its marker', () => {
@@ -9,25 +12,27 @@ describe('buildObservedSetupCommand', () => {
     const script = Buffer.from(encoded, 'base64').toString('utf16le')
     expect(script).toContain('__ORCA_SETUP_COMPLETE__:tok-1:')
     expect(script).toContain('exit $status')
-    expect(env).toEqual({ ORCA_SETUP_RUNNER_PATH: expect.any(String) })
+    expect(env?.ORCA_SETUP_RUNNER_PATH).toBeTypeOf('string')
   })
 
-  it('prints the POSIX status under the token and keeps the shell alive', () => {
-    const { command } = buildObservedSetupCommand('/tmp/setup.sh', 'posix', 'tok-1')
-    expect(command).toMatch(/^bash -c /)
-    expect(command).toContain('__ORCA_SETUP_COMPLETE__:tok-1:%s')
-  })
-})
-
-describe('takeSetupCompletionToken', () => {
-  it('removes the token from the env a shell would inherit', () => {
-    const taken = takeSetupCompletionToken({ A: '1', [SETUP_COMPLETION_TOKEN_ENV]: 'tok' })
-    expect(taken).toEqual({ env: { A: '1' }, token: 'tok' })
-  })
-
-  it('leaves an env without a token as it was', () => {
-    const env = { A: '1' }
-    expect(takeSetupCompletionToken(env)).toEqual({ env, token: undefined })
-    expect(takeSetupCompletionToken(undefined)).toEqual({ env: undefined, token: undefined })
-  })
+  it.skipIf(process.platform === 'win32').each([0, 3])(
+    'a POSIX setup that exits %i prints that status under the token',
+    (status) => {
+      const dir = mkdtempSync(join(tmpdir(), 'observed-setup-'))
+      try {
+        const runner = join(dir, 'setup.sh')
+        writeFileSync(runner, `#!/bin/bash\necho installing\nexit ${status}\n`, { mode: 0o755 })
+        const { command } = buildObservedSetupCommand(runner, 'posix', 'tok-1')
+        let output = ''
+        try {
+          output = execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
+        } catch (error) {
+          output = error instanceof Error && 'stdout' in error ? String(error.stdout) : ''
+        }
+        expect(output).toContain(`\n__ORCA_SETUP_COMPLETE__:tok-1:${status}\n`)
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  )
 })

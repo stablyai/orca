@@ -45,7 +45,7 @@ export type WorktreeTerminalProvisioningHost = {
   recordSetupCompletionToken: (ptyId: string, token: string) => void
   /** The host closes a finished Setup tab itself; absent hosts never wrap Setup for it. */
   isSetupAutoCloseEnabled?: () => boolean
-  armSetupAutoClose?: (ptyId: string, token: string, options: { deferToWaiter: boolean }) => void
+  armSetupAutoClose?: (ptyId: string, token: string, options: { handle: string }) => void
 }
 
 export type WorktreeTerminalProvisioningArgs = TerminalSurfacing & {
@@ -242,11 +242,10 @@ export async function provisionWorktreeTerminals(
     if (args.setup) {
       // A wrapped setup prints the token its wrapper was built with.
       const waitsForSetup = args.observeSetupCompletion === true
-      const completionToken = !(waitsForSetup || host.isSetupAutoCloseEnabled?.() === true)
-        ? null
-        : args.wrappedSetup
-          ? (args.wrappedSetup.completionToken ?? null)
-          : randomUUID()
+      const autoCloses = host.isSetupAutoCloseEnabled?.() === true
+      const completionToken = args.wrappedSetup
+        ? (args.wrappedSetup.completionToken ?? null)
+        : (args.setup.setupCompletionToken ?? (waitsForSetup || autoCloses ? randomUUID() : null))
       const observed =
         completionToken && !args.wrappedSetup
           ? buildObservedSetupCommand(
@@ -281,8 +280,9 @@ export async function provisionWorktreeTerminals(
         if (waitsForSetup) {
           host.recordSetupCompletionToken(ptyId, completionToken)
         }
-        // A waiter owns the exit code, so the close follows its wait rather than racing it.
-        host.armSetupAutoClose?.(ptyId, completionToken, { deferToWaiter: waitsForSetup })
+        if (autoCloses) {
+          host.armSetupAutoClose?.(ptyId, completionToken, { handle: setupTerminal.handle })
+        }
       }
     }
   } catch (error) {

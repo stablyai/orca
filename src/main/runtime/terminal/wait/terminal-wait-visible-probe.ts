@@ -21,20 +21,33 @@ import {
 import { outputClockOf } from './tui-idle-evidence-source'
 import { hasTerminalAgentPainted, isShellInFront } from '../input/terminal-command-paint-record'
 import { createSetupCompletionScanner } from '../../orchestration/workers/launch/setup-completion-signal'
-import type { SetupTabAutoClose } from '../../workspaces/startup/setup-tab-auto-close'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 const TUI_IDLE_VISIBLE_PROBE_SETTLE_MARGIN_MS = 10
+const MAX_AUTO_CLOSED_SETUPS = 100
 
 export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRuntimeWithCreateAgentPromptRenderGate {
-  /** Closes a finished Setup tab on success; the runtime's closing layer owns it. */
-  protected abstract readonly setupTabAutoClose: SetupTabAutoClose
-  /** `deferToWaiter`: a caller awaits this Setup, so the close follows that wait. */
+  /** Setup terminals that finished with exit 0, kept so a waiter arriving after the tab closed still gets the result. */
+  private readonly succeededSetupHandles = new Set<string>()
+
+  /** Provided by the layer that closes finished Setup tabs. */
   abstract armSetupTabAutoClose(
     ptyId: string,
     completionToken: string,
-    options?: { deferToWaiter?: boolean }
+    options?: { handle?: string }
   ): void
+  abstract expectSetupTabAutoClose(worktreeId: string, completionToken: string): void
   abstract isSetupTabAutoCloseEnabled(): boolean
+
+  protected rememberSucceededSetup(handle: string): void {
+    this.succeededSetupHandles.delete(handle)
+    this.succeededSetupHandles.add(handle)
+    for (const oldest of this.succeededSetupHandles) {
+      if (this.succeededSetupHandles.size <= MAX_AUTO_CLOSED_SETUPS) {
+        break
+      }
+      this.succeededSetupHandles.delete(oldest)
+    }
+  }
 
   /** One bounded readiness read for adopted PTYs with lost metadata; later working-to-idle transitions belong to the poll. */
   protected startTuiIdleVisibleReadProbe(
@@ -138,6 +151,9 @@ export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRu
     handle: string,
     signal?: AbortSignal
   ): Promise<{ exitCode: number | null }> {
+    if (this.succeededSetupHandles.has(handle)) {
+      return { exitCode: 0 }
+    }
     // Why: once the window adopts the setup pane, the handle names its leaf, not a pty: record.
     const ptyId = this.getTerminalPtyIdForHandle(handle)
     if (!ptyId) {
@@ -156,7 +172,7 @@ export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRu
         exitAbort.abort()
         signal?.removeEventListener('abort', onAbort)
       }
-      const finish = (exitCode: number | null, markerSeen = false): void => {
+      const finish = (exitCode: number | null): void => {
         if (settled) {
           return
         }
@@ -164,10 +180,6 @@ export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRu
         cleanup()
         this.setupCompletionTokenByPtyId.delete(ptyId)
         resolve({ exitCode })
-        // Only the setup's own marker says it finished; a PTY exit leaves its tab to the exit path.
-        if (markerSeen) {
-          this.setupTabAutoClose.onWaiterSettled(ptyId, exitCode)
-        }
       }
       const fail = (error: unknown): void => {
         if (settled) {
@@ -182,9 +194,7 @@ export abstract class OrcaRuntimeWithStartTuiIdleVisibleReadProbe extends OrcaRu
         return
       }
       signal?.addEventListener('abort', onAbort, { once: true })
-      const scanner = completionToken
-        ? createSetupCompletionScanner(completionToken, (code) => finish(code, true))
-        : null
+      const scanner = completionToken ? createSetupCompletionScanner(completionToken, finish) : null
 
       if (scanner) {
         unsubscribe = this.subscribeToTerminalData(ptyId, scanner.scan)

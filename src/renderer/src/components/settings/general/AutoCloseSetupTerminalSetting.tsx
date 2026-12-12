@@ -24,8 +24,9 @@ export function AutoCloseSetupTerminalSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const hostLabel = useSettingsHostLabel(hostScope.target)
-  const { setting, update } = useHostSetting({
+  const { setting, readOnly, update } = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'autoCloseSetupTerminalOnSuccess',
     localSettings: settings,
     updateLocalSettings: updateSettings,
@@ -47,12 +48,12 @@ export function AutoCloseSetupTerminalSetting({
       <SettingsSwitchRow
         label={title}
         description={
-          setting.state === 'unsupported'
+          setting.state === 'unsupported' || readOnly
             ? getHostSettingUnsupportedNote(hostLabel, t)
             : description
         }
         checked={checked}
-        disabled={setting.state !== 'ready' || !hostScope.available}
+        disabled={setting.state !== 'ready' || readOnly || !hostScope.available}
         onChange={() => void update(!checked)}
       />
     </SearchableSetting>

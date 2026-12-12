@@ -78,6 +78,8 @@ export type LayoutCommand =
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
       recordClose?: 'user' | 'cleanup'
+      /** A finished Setup tab: kept unless it is still one pane and the workspace has another tab. */
+      autoCloseSetup?: true
       /** A browser tab's shown page, which only a desktop that runs it knows; main keeps it for reopen.
        *  At most MAX_CLOSED_PAGE_URL_LENGTH: a longer one is not sent, so the close never fails on it. */
       closedPageUrl?: string
@@ -341,7 +343,10 @@ export type LayoutCommandResult = {
   tabClosed?: boolean
   alreadyClosed?: boolean
   closed?: string[]
-  refused?: { tabId: string; code: 'tab_pinned' | 'editor_tab_has_unsaved_draft' }[]
+  refused?: {
+    tabId: string
+    code: 'tab_pinned' | 'editor_tab_has_unsaved_draft' | 'setup_tab_kept'
+  }[]
   slept?: string[]
   woken?: string[]
   /** Old tab-bar id → new, for tabs a file rename re-ided; views move their selection with it. */

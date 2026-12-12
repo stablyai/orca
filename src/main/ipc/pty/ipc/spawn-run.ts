@@ -8,7 +8,6 @@ import { planPaneAgentLaunch } from './spawn-agent-launch'
 import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
 import { endPaneAgentLaunch } from './spawn-agent-launch-end'
 import { preparePtyIpcSpawnPreflight } from './spawn-preflight'
-import { takeSetupCompletionToken } from '../../../../shared/agent-launch/startup/setup-completion-marker'
 import { assemblePtyIpcSpawnEnv } from './spawn-env'
 import { preparePtyIpcQoderCommand } from './spawn-qoder-command'
 import { buildPtyIpcSpawnOptions } from './spawn-options'
@@ -61,13 +60,7 @@ async function replacePty(
 }
 
 export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
-  // The token only tells main to watch this Setup; the shell must not inherit it.
-  const setupToken = takeSetupCompletionToken(request.env)
-  const args = {
-    ...request,
-    env: setupToken.env,
-    sessionId: normalizePtySpawnSessionId(request.sessionId)
-  }
+  const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createPtyIpcSpawnState(deps, args)
   const admit = () => {
     triggerPtySpawnPushTargetMaterialization(deps, args)
@@ -162,9 +155,6 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
         }
       : {})
   })
-  if (setupToken.token && outcome.result.id) {
-    deps.runtime?.armSetupTabAutoClose(outcome.result.id, setupToken.token)
-  }
   if (ctx.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount && outcome.result.id) {
     rememberWindowsFallbackLockProvenPty(outcome.result.id)
   }

@@ -1,5 +1,4 @@
 import type { WorktreeSetupLaunch } from '../../../../../../shared/worktree/creation/launch-types'
-import { SETUP_COMPLETION_TOKEN_ENV } from '../../../../../../shared/agent-launch/startup/setup-completion-marker'
 import {
   buildObservedSetupRunnerCommand,
   buildSetupRunnerCommand
@@ -26,8 +25,8 @@ export function queueSetupAndIssueCommands(
   opts: InitialTerminalOptions | undefined
 ): void {
   if (setup) {
-    // Set when the host closes a finished Setup tab: Setup must print the line it watches for.
-    const completionToken = setup.envVars[SETUP_COMPLETION_TOKEN_ENV]
+    // The host that closes a finished Setup tab handed this token; an already wrapped command carries it.
+    const completionToken = setup.setupCompletionToken
     const observed =
       completionToken && !wrappedSetupCommandStr && !setup.command
         ? buildObservedSetupRunnerCommand(setup.runnerScriptPath, completionToken, setup.shell)

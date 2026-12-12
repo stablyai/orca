@@ -18,6 +18,8 @@ export type MobileSessionTabCloseOptions = {
   localPtyTeardownOwnedExternally?: boolean
   expectedPtyCloseAuthority?: RuntimePtyTabCloseAuthority
   force?: boolean
+  /** A finished Setup tab: refuse (`setup_tab_kept`) at the close decision unless it is still alone-in-tab, unpinned, and not the last tab. */
+  autoCloseSetup?: { isPinned: (parentTabId: string) => boolean }
 }
 
 // Tombstones hide tabs until activation; only proven host retirement may hide a still-published tab.

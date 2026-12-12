@@ -27,8 +27,6 @@ import {
 import { applyDefaultTerminalTabs } from '@/lib/workspace/activation/initial-surface/worktree-default-terminal-tabs'
 import { openDefaultAgentChatInEmptyWorkspace } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-agent-chat'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
-import { SETUP_COMPLETION_TOKEN_ENV } from '../../../../../../shared/agent-launch/startup/setup-completion-marker'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { findPendingWorktreeCreationId } from '../../creation/pending-worktree-creation'
 
 function getSetupRunnerCommandPlatformForLaunch(setup: WorktreeSetupLaunch): 'windows' | 'posix' {
@@ -92,11 +90,6 @@ export function ensureWorktreeHasInitialTerminal(
       : useAppStore.getState()
   let sequencedStartup = startup
   let wrappedSetupCommandStr: string | undefined
-  // Opt-in: main watches this token to close a Setup tab that finishes with exit 0.
-  const setupCompletionToken =
-    setup && useAppStore.getState().settings?.autoCloseSetupTerminalOnSuccess === true
-      ? createNonSecureContextUuid()
-      : undefined
 
   if (startup && setup?.waitForAgentStartup === true) {
     const platform = getSetupRunnerCommandPlatformForLaunch(setup)
@@ -105,7 +98,7 @@ export function ensureWorktreeHasInitialTerminal(
       startupCommand: startup.command,
       platform,
       shell: setup.shell,
-      ...(setupCompletionToken ? { completionToken: setupCompletionToken } : {})
+      ...(setup.setupCompletionToken ? { completionToken: setup.setupCompletionToken } : {})
     })
     sequencedStartup = {
       ...startup,
@@ -114,12 +107,6 @@ export function ensureWorktreeHasInitialTerminal(
     }
     wrappedSetupCommandStr = sequenced.setupCommand
     setup = { ...setup, envVars: { ...setup.envVars, ...sequenced.setupEnv } }
-  }
-  if (setup && setupCompletionToken) {
-    setup = {
-      ...setup,
-      envVars: { ...setup.envVars, [SETUP_COMPLETION_TOKEN_ENV]: setupCompletionToken }
-    }
   }
 
   const backendStartupTerminalSpawned = opts?.backendStartupTerminalSpawned === true
