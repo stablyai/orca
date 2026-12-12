@@ -8,8 +8,10 @@ import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-l
 export const LAYOUT_WRITE_BEHIND_DEBOUNCE_MS = 150
 /** Upper bound on deferring continuous layout edits (e.g. pane resize drags). */
 export const LAYOUT_WRITE_BEHIND_MAX_WAIT_MS = 1_000
-/** Retry delay after a failed write-behind flush (matches terminal-close retry debounce). */
+/** Initial retry delay after a failed write-behind flush (doubles on consecutive failures up to cap). */
 export const LAYOUT_WRITE_BEHIND_RETRY_MS = 1_000
+/** Upper bound on retry backoff for consecutive failed persistence flushes. */
+export const LAYOUT_WRITE_BEHIND_RETRY_MAX_MS = 30_000
 
 /**
  * Exhaustive classification of LayoutCommand types.

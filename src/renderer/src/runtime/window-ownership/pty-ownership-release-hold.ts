@@ -20,16 +20,19 @@ type PostReplyDrainHandler = (
 
 const heldByPtyId = new Map<string, ActiveHoldEntry>()
 const ptyIdsByTransferId = new Map<string, Set<string>>()
+const detachedFromWindowPtys = new Set<string>()
 const pendingAckResolvers = new Map<string, (accepted: boolean) => void>()
 let postReplyDrainHandler: PostReplyDrainHandler | null = null
 let nextHeldAckSeq = 0
 
+function toHeldSegment(segment: BufferedHeldSegment): HeldPtyInputSegment {
+  return segment.ackId !== undefined
+    ? { data: segment.data, inputKind: segment.inputKind, ackId: segment.ackId }
+    : { data: segment.data, inputKind: segment.inputKind }
+}
+
 function snapshotSegments(segments: readonly BufferedHeldSegment[]): HeldPtyInputSegment[] {
-  return segments.map((segment) =>
-    segment.ackId !== undefined
-      ? { data: segment.data, inputKind: segment.inputKind, ackId: segment.ackId }
-      : { data: segment.data, inputKind: segment.inputKind }
-  )
+  return segments.map(toHeldSegment)
 }
 
 function settleSegmentAcks(segments: readonly BufferedHeldSegment[], accepted: boolean): void {
@@ -37,6 +40,18 @@ function settleSegmentAcks(segments: readonly BufferedHeldSegment[], accepted: b
     if (segment.ackId !== undefined) {
       settleOwnershipHeldInputAck(segment.ackId, accepted)
     }
+  }
+}
+
+function deleteHoldEntry(ptyId: string, entry: ActiveHoldEntry): void {
+  if (heldByPtyId.get(ptyId) !== entry) {
+    return
+  }
+  heldByPtyId.delete(ptyId)
+  const set = ptyIdsByTransferId.get(entry.transferId)
+  set?.delete(ptyId)
+  if (set && set.size === 0) {
+    ptyIdsByTransferId.delete(entry.transferId)
   }
 }
 
@@ -59,6 +74,18 @@ export function clearPendingOwnershipHeldInputAcks(): void {
   }
 }
 
+export const markPtyDetachedFromWindow = (ptyId: string): void => {
+  if (ptyId) {
+    detachedFromWindowPtys.add(ptyId)
+  }
+}
+
+export const clearPtyDetachedFromWindow = (ptyId: string): void => {
+  detachedFromWindowPtys.delete(ptyId)
+}
+
+export const isPtyDetachedFromWindow = (ptyId: string): boolean => detachedFromWindowPtys.has(ptyId)
+
 /** Register the IPC sender used to flush keys typed between ownership:released and detach/move (R1). */
 export function setOwnershipReleasePostReplyDrain(handler: PostReplyDrainHandler | null): void {
   postReplyDrainHandler = handler
@@ -80,6 +107,7 @@ export function beginOwnershipReleaseHold(
     if (!ptyId) {
       continue
     }
+    detachedFromWindowPtys.delete(ptyId)
     const existing = heldByPtyId.get(ptyId)
     if (existing && existing.transferId !== transferId) {
       ptyIdsByTransferId.get(existing.transferId)?.delete(ptyId)
@@ -134,7 +162,7 @@ export function takeOwnershipHeldInput(transferId: string): Record<string, HeldP
   return heldInput
 }
 
-/** Release the hold after an aborted transfer and replay any remaining buffered segments locally in order. */
+/** Replay buffered segments in order after an aborted transfer, keeping the hold until replay finishes. */
 export function abortOwnershipReleaseHold(
   transferId: string,
   replay: (ptyId: string, segment: HeldPtyInputSegment) => boolean | Promise<boolean> | void
@@ -143,57 +171,54 @@ export function abortOwnershipReleaseHold(
   if (!ptyIds) {
     return
   }
-  ptyIdsByTransferId.delete(transferId)
-  for (const ptyId of ptyIds) {
+  const finishReplay = (segment: HeldPtyInputSegment, outcome: boolean | void): void => {
+    if (segment.ackId !== undefined) {
+      settleOwnershipHeldInputAck(segment.ackId, outcome === true)
+    }
+  }
+  for (const ptyId of Array.from(ptyIds)) {
     const entry = heldByPtyId.get(ptyId)
     if (!entry || entry.transferId !== transferId) {
       continue
     }
-    heldByPtyId.delete(ptyId)
-    if (entry.segments.length === 0) {
-      continue
-    }
-    const segments = snapshotSegments(entry.segments)
-    const runReplay = (segment: HeldPtyInputSegment): boolean | Promise<boolean> | void =>
-      replay(ptyId, segment)
-    const finishReplay = (segment: HeldPtyInputSegment, outcome: boolean | void): void => {
-      if (segment.ackId !== undefined) {
-        settleOwnershipHeldInputAck(segment.ackId, outcome === true)
-      }
-    }
     const drainAsync = async (
       firstPending: Promise<boolean>,
-      firstSegment: HeldPtyInputSegment,
-      nextIndex: number
+      firstSegment: HeldPtyInputSegment
     ): Promise<void> => {
       try {
         finishReplay(firstSegment, await firstPending)
       } catch {
         finishReplay(firstSegment, false)
       }
-      for (let index = nextIndex; index < segments.length; index += 1) {
-        const segment = segments[index]
+      while (heldByPtyId.get(ptyId) === entry && entry.segments.length > 0) {
+        const segment = toHeldSegment(entry.segments.shift()!)
         try {
-          finishReplay(segment, await runReplay(segment))
+          finishReplay(segment, await replay(ptyId, segment))
         } catch {
           finishReplay(segment, false)
         }
       }
+      deleteHoldEntry(ptyId, entry)
     }
-    for (let index = 0; index < segments.length; index += 1) {
-      const segment = segments[index]
+    let wentAsync = false
+    while (heldByPtyId.get(ptyId) === entry && entry.segments.length > 0) {
+      const segment = toHeldSegment(entry.segments.shift()!)
       let result: boolean | Promise<boolean> | void
       try {
-        result = runReplay(segment)
+        result = replay(ptyId, segment)
       } catch {
         finishReplay(segment, false)
         continue
       }
       if (result instanceof Promise) {
-        void drainAsync(result, segment, index + 1)
+        wentAsync = true
+        void drainAsync(result, segment)
         break
       }
       finishReplay(segment, result)
+    }
+    if (!wentAsync) {
+      deleteHoldEntry(ptyId, entry)
     }
   }
 }
@@ -210,6 +235,21 @@ export function writePtyOrHoldDuringRelease(
   window.api.pty.write(ptyId, data, inputKind)
 }
 
+function queueAcceptedHeldSegment(
+  entry: ActiveHoldEntry,
+  data: string,
+  inputKind: TerminalInputKind
+): Promise<boolean> {
+  if (data.length === 0) {
+    return Promise.resolve(true)
+  }
+  const ackId = `held-${++nextHeldAckSeq}`
+  return new Promise<boolean>((resolve) => {
+    pendingAckResolvers.set(ackId, resolve)
+    entry.segments.push({ data, inputKind, ackId })
+  })
+}
+
 /** Write with acceptance to PTY IPC; while held during a release, settle only after real delivery. */
 export function writeAcceptedPtyOrHoldDuringRelease(
   ptyId: string,
@@ -220,14 +260,28 @@ export function writeAcceptedPtyOrHoldDuringRelease(
   if (!entry) {
     return window.api.pty.writeAccepted(ptyId, data, inputKind)
   }
-  if (data.length === 0) {
-    return Promise.resolve(true)
+  return queueAcceptedHeldSegment(entry, data, inputKind)
+}
+
+/** Queue every chunk of an accepted multi-chunk transaction synchronously while held so detach cannot split it. */
+export function writeAcceptedPtyBatchOrHoldDuringRelease(
+  ptyId: string,
+  chunks: readonly string[],
+  inputKind: TerminalInputKind
+): Promise<boolean> {
+  const entry = heldByPtyId.get(ptyId)
+  if (!entry) {
+    return (async () => {
+      for (const chunk of chunks) {
+        if (!(await window.api.pty.writeAccepted(ptyId, chunk, inputKind))) {
+          return false
+        }
+      }
+      return true
+    })()
   }
-  const ackId = `held-${++nextHeldAckSeq}`
-  return new Promise<boolean>((resolve) => {
-    pendingAckResolvers.set(ackId, resolve)
-    entry.segments.push({ data, inputKind, ackId })
-  })
+  const pending = chunks.map((chunk) => queueAcceptedHeldSegment(entry, chunk, inputKind))
+  return Promise.all(pending).then((results) => results.every(Boolean))
 }
 
 /** Clear hold state once the PTY detaches or exits; optionally drain keys typed after reply (R1). */
@@ -239,12 +293,7 @@ export function clearOwnershipReleaseHoldForPty(
   if (!entry) {
     return
   }
-  heldByPtyId.delete(ptyId)
-  const set = ptyIdsByTransferId.get(entry.transferId)
-  set?.delete(ptyId)
-  if (set && set.size === 0) {
-    ptyIdsByTransferId.delete(entry.transferId)
-  }
+  deleteHoldEntry(ptyId, entry)
   if (entry.segments.length === 0) {
     return
   }
@@ -263,33 +312,19 @@ export function clearOwnershipReleaseHoldsForWorkspaces(
   if (workspaceKeys.size === 0 || heldByPtyId.size === 0) {
     return
   }
-  const matched: { ptyId: string; entry: ActiveHoldEntry }[] = []
-  for (const [ptyId, entry] of heldByPtyId) {
-    if (entry.workspaceKey !== undefined && workspaceKeys.has(entry.workspaceKey)) {
-      matched.push({ ptyId, entry })
-    }
-  }
-  if (matched.length === 0) {
-    return
-  }
   const drainedByTransfer = new Map<string, Record<string, HeldPtyInputSegment[]>>()
-  for (const { ptyId, entry } of matched) {
-    heldByPtyId.delete(ptyId)
-    const set = ptyIdsByTransferId.get(entry.transferId)
-    set?.delete(ptyId)
-    if (set && set.size === 0) {
-      ptyIdsByTransferId.delete(entry.transferId)
+  for (const [ptyId, entry] of Array.from(heldByPtyId)) {
+    if (entry.workspaceKey === undefined || !workspaceKeys.has(entry.workspaceKey)) {
+      continue
     }
+    deleteHoldEntry(ptyId, entry)
     if (entry.segments.length === 0) {
       continue
     }
     if (options?.drainRemaining && postReplyDrainHandler) {
-      let bucket = drainedByTransfer.get(entry.transferId)
-      if (!bucket) {
-        bucket = {}
-        drainedByTransfer.set(entry.transferId, bucket)
-      }
+      const bucket = drainedByTransfer.get(entry.transferId) ?? {}
       bucket[ptyId] = snapshotSegments(entry.segments)
+      drainedByTransfer.set(entry.transferId, bucket)
     } else {
       settleSegmentAcks(entry.segments, false)
     }

@@ -70,6 +70,20 @@ export class RemoteServerUpstreamSession {
     this.openUpstream()
   }
 
+  /** Resync a live or connecting upstream stream (or reopen immediately if backed off) to recover stalls. */
+  refreshUpstream(reason = 'downstream resync requested'): boolean {
+    if (!this.deps.isActive() || !this.deps.getTransport()) {
+      return false
+    }
+    if (this.upstream || this.upstreamAbort) {
+      this.resync(this.upstreamGen, reason)
+      return true
+    }
+    this.clearReopenTimer()
+    this.openUpstream()
+    return true
+  }
+
   reconnectNowIfIdle(): void {
     if (!this.upstream && !this.upstreamAbort && this.deps.isActive()) {
       this.clearReopenTimer()

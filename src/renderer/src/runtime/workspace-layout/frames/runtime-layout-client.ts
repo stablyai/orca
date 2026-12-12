@@ -106,7 +106,7 @@ export function subscribeRuntimeLayout(
     resyncs += 1
     console.warn('[workspace-layout] layout stream resubscribes:', reason)
     release()
-    void open()
+    void open(true)
   }
 
   const receive = (streamGeneration: number, value: unknown): void => {
@@ -181,11 +181,12 @@ export function subscribeRuntimeLayout(
     onFrame(frame)
   }
 
-  const open = async (): Promise<void> => {
+  const open = async (refresh = false): Promise<void> => {
     const streamGeneration = ++generation
     setStatus({ state: 'connecting' })
+    const subscribeParams = refresh && params.environmentId ? { ...params, refresh: true } : params
     try {
-      const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', params, {
+      const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', subscribeParams, {
         onEvent: (result) => receive(streamGeneration, result),
         onError: (error) => lose(streamGeneration, error),
         onClose: () => lose(streamGeneration)

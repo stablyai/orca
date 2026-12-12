@@ -23,7 +23,9 @@ export const LayoutSubscribeParams = lazyZodSchema(() =>
       /** Workspace keys to receive; every workspace when absent or 'all'. */
       workspaces: z.union([z.literal('all'), z.array(z.string().min(1))]).optional(),
       /** Paired server environment to fan out from desktop main's single upstream stream. */
-      environmentId: z.string().min(1).optional()
+      environmentId: z.string().min(1).optional(),
+      /** Refresh a live paired upstream before emitting the initial snapshot (stall recovery). */
+      refresh: z.literal(true).optional()
     })
     .nullish()
 )

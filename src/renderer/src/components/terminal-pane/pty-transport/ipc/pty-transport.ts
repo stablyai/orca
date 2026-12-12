@@ -9,6 +9,7 @@ import { createPtyInputWriteQueue } from '../input/pty-input-write-queue'
 import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { createPtyPreconnectInputBuffer } from '../input/pty-preconnect-input-buffer'
 import {
+  clearPtyDetachedFromWindow,
   writeAcceptedPtyOrHoldDuringRelease,
   writePtyOrHoldDuringRelease
 } from '../../../../runtime/window-ownership/pty-ownership-release-hold'
@@ -82,6 +83,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
   const bind = (id: string): void => {
     ptyId = id
     connected = true
+    clearPtyDetachedFromWindow(id)
     localMetadata.onBind(id)
     markTerminalProviderSessionLive(id)
   }

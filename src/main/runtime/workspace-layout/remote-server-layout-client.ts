@@ -143,8 +143,12 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       return NOOP_UNSUB
     }
     const session = this.getOrCreateSession(environmentId, active.pairingRevision, active.identity)
-    const sub = session.fanout.subscribe(options)
-    session.ensureUpstream()
+    const sub = session.fanout.subscribe({ ...options, deferInitialSnapshot: options.refresh })
+    if (options.refresh && !session.refreshUpstream('window layout stream resync')) {
+      sub.sendCachedSnapshot()
+    } else if (!options.refresh) {
+      session.ensureUpstream()
+    }
     return sub
   }
 

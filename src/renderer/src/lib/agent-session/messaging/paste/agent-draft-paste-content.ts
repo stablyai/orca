@@ -15,7 +15,12 @@ import {
   measureSanitizedUtf8ByteLength
 } from '../../../../../../shared/terminal/input/agent-draft-paste-chunks'
 import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input/paste/terminal-pty-input-transaction'
-import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import {
+  sendRuntimePtyInputBatchVerified,
+  sendRuntimePtyInputVerified
+} from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
 
 // Bracketed paste keeps generated prompts together without triggering per-character TUI edits.
@@ -65,7 +70,12 @@ export async function sendAgentDraftPasteContentNow(
   }
 
   let bracketedPasteOpen = false
-  for (const chunk of iterateAgentDraftPasteContentChunks(terminalContent)) {
+  const chunks = iterateAgentDraftPasteContentChunks(terminalContent)
+  for (const chunk of chunks) {
+    // Queue the opener, all remaining content chunks, and closer together if held during a window move.
+    if (!writePty && !getRemoteRuntimePtyOwner(ptyId) && isOwnershipReleaseHeld(ptyId)) {
+      return await sendRuntimePtyInputBatchVerified(ptyId, [chunk, ...chunks], inputKind)
+    }
     let accepted = false
     try {
       accepted = await writeAgentDraftPtyInput(ptyId, chunk, inputKind, writePty)

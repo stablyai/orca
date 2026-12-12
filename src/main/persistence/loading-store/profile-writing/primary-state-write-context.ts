@@ -46,4 +46,6 @@ export type PrimaryStateWriteOperationsContext = {
   queuedMutationBatch?: QueuedDurableMutationBatch
   /** FIFO memory-admission tail serializing save-first and write-behind mutations without blocking on background snapshot flushes. */
   admissionTail?: Promise<void>
+  /** Current exponential backoff delay after consecutive failed scheduled writes; reset to 0 on success. */
+  writeRetryDelayMs?: number
 }

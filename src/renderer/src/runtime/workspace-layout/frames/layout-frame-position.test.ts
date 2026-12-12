@@ -16,14 +16,19 @@ type SubCallbacks = {
 }
 
 const subscriptions: {
+  params: unknown
   callbacks: SubCallbacks
   unsubscribed: boolean
 }[] = []
 
 vi.mock('../../rpc/subscriptions/runtime-rpc-subscribe', () => ({
   subscribeRuntimeRpc: vi.fn(
-    async (_target: unknown, _method: string, _params: unknown, callbacks: SubCallbacks) => {
-      const record = { callbacks, unsubscribed: false }
+    async (_target: unknown, _method: string, params: unknown, callbacks: SubCallbacks) => {
+      const record = {
+        params,
+        callbacks,
+        unsubscribed: false
+      }
       subscriptions.push(record)
       return {
         unsubscribe: () => {
@@ -149,5 +154,55 @@ describe('layout-frame-position progress-based stall recovery', () => {
     expect(settled).toEqual([])
     vi.advanceTimersByTime(1_000)
     expect(settled).toEqual(['after-6'])
+  })
+
+  it('passes refresh: true when resyncing a stalled paired fanout stream so desktop main refreshes upstream', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const stream = openLayoutFrameStream(
+      {
+        target: { kind: 'local' },
+        positionKey: 'env-paired-1',
+        subscribeParams: { environmentId: 'env-paired-1' },
+        draws: () => () => true
+      },
+      () => {},
+      () => {}
+    )
+    try {
+      await Promise.resolve()
+      expect(subscriptions).toHaveLength(1)
+      expect(subscriptions[0].params).toEqual({ environmentId: 'env-paired-1' })
+
+      subscriptions[0].callbacks.onEvent({
+        type: 'snapshot',
+        epoch: 'e-remote',
+        seq: 0,
+        sourceSeq: 5,
+        workspaces: []
+      })
+      await Promise.resolve()
+
+      const settled: string[] = []
+      afterLayoutFrame(6, () => settled.push('after-6'), 'env-paired-1')
+
+      vi.advanceTimersByTime(REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS)
+      await Promise.resolve()
+      expect(subscriptions).toHaveLength(2)
+      expect(subscriptions[1].params).toEqual({ environmentId: 'env-paired-1', refresh: true })
+      expect(settled).toEqual([])
+
+      subscriptions[1].callbacks.onEvent({
+        type: 'snapshot',
+        epoch: 'e-remote',
+        seq: 0,
+        sourceSeq: 6,
+        workspaces: []
+      })
+      await Promise.resolve()
+      expect(settled).toEqual(['after-6'])
+    } finally {
+      stream.close()
+      warnSpy.mockRestore()
+    }
   })
 })

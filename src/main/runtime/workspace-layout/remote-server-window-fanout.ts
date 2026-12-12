@@ -65,7 +65,8 @@ export class RemoteServerWindowFanout {
     readonly wanted?: (key: string) => boolean
     readonly emit: (frame: WorkspaceLayoutStreamFrame) => void
     readonly onRefused?: (code: string) => void
-  }): { unsubscribe: () => void } {
+    readonly deferInitialSnapshot?: boolean
+  }): { unsubscribe: () => void; sendCachedSnapshot: () => void } {
     const wanted = options.wanted ?? (() => true)
     const shareOf = (key: string): WorkspaceShare =>
       wanted(key)
@@ -93,14 +94,15 @@ export class RemoteServerWindowFanout {
       onRefused: options.onRefused
     }
     this.subscriptions.add(sub)
-    if (this.cache.hadLiveSnapshot) {
-      this.sendSnapshot(sub)
-    }
-    return {
-      unsubscribe: () => {
-        this.subscriptions.delete(sub)
+    const sendCachedSnapshot = (): void => {
+      if (this.subscriptions.has(sub) && !sub.sentSnapshot && this.cache.hadLiveSnapshot) {
+        this.sendSnapshot(sub)
       }
     }
+    if (!options.deferInitialSnapshot) {
+      sendCachedSnapshot()
+    }
+    return { unsubscribe: () => void this.subscriptions.delete(sub), sendCachedSnapshot }
   }
 
   /** Hold fanout for `workspaceKey` while an ownership commit is in flight so windows never see pre-commit shares. */

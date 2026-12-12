@@ -260,6 +260,7 @@ export function enqueueWrite(
       runtime.dirtyProfileStateDomains = null
     }
     await writePrimaryStateToDiskAsync(context, { wholeSessions: options.fullCheckpoint === true })
+    context.writeRetryDelayMs = 0
   })
   if (batchable) {
     context.queuedSnapshot = { completion, capture }
