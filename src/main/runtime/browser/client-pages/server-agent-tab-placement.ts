@@ -1,7 +1,10 @@
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import { botShareUsable } from '../../../../shared/bots/bot-team-shares'
-import { workspaceKeyOfRow } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  workspaceKeyOfRow
+} from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
 import { botOwnerOf, type BotWorkspacePlaceStore } from '../../../bots/bot-workspace-place'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
@@ -29,27 +32,30 @@ export async function isSharedBotWorkspace(
   store: SharedBotStore | null,
   readWorkspace: ReadBrowserWorkspace
 ): Promise<boolean> {
-  const sharedBotIds = new Set(
-    (store?.getBots?.() ?? []).flatMap((bot) =>
-      bot.shares?.some((share) => share.kind === 'account' && botShareUsable(share)) ? [bot.id] : []
-    )
+  const sharedBots = (store?.getBots?.() ?? []).filter((bot) =>
+    bot.shares?.some((share) => share.kind === 'account' && botShareUsable(share))
   )
-  if (sharedBotIds.size === 0) {
+  if (sharedBots.length === 0) {
     return false
   }
   const workspace = await readWorkspace()
   if (!workspace) {
     return false
   }
+  const key = workspaceKeyOfRow(workspace.id)
+  // A shared bot's Home counts even when bots are disabled or another live stamp wins.
+  if (sharedBots.some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === key)) {
+    return true
+  }
   const ownInstallationId = knownHostInstallationId(getCanonicalUserDataPath())
   const owner = botOwnerOf(
     store,
-    { workspaceId: workspaceKeyOfRow(workspace.id), executionHostId: workspace.hostId },
+    { workspaceId: key, executionHostId: workspace.hostId },
     { ownInstallationId }
   )
   return (
     owner?.kind === 'bot' &&
-    sharedBotIds.has(owner.botId) &&
+    sharedBots.some((bot) => bot.id === owner.botId) &&
     (!ownInstallationId || !owner.installationId || owner.installationId === ownInstallationId)
   )
 }

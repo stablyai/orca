@@ -71,9 +71,11 @@ export async function createOrcadClientTab(
   const hasExistingPairedHost =
     hasEngine && isAgentDefaultCreate && mismatch === null && hasPairedPageHost(host)
   if (asked || hasExistingPairedHost) {
+    // Resolved at most once: the audience check and paired creation share the row.
+    let workspace: ReturnType<typeof host.resolveBrowserWorkspace> | undefined
     if (streamableEngine) {
       const readWorkspace = () =>
-        params?.worktree ? host.resolveBrowserWorkspace(params.worktree) : undefined
+        params?.worktree ? (workspace ??= host.resolveBrowserWorkspace(params.worktree)) : undefined
       if (await hasSharedBrowserAudience(host, readWorkspace, caller?.signal)) {
         return createOnEngine()
       }
@@ -86,7 +88,8 @@ export async function createOrcadClientTab(
       hasEngine && (asked || streamableEngine)
         ? async () => requireCreatedPage(await fallback())
         : undefined,
-      caller?.signal
+      caller?.signal,
+      workspace
     )
   }
   return engineOr(mismatch)()
