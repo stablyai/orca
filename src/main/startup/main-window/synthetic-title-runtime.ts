@@ -126,6 +126,7 @@ function ensureSyntheticTitleSpinnerTimer(): void {
   }
   // Share one timer to avoid multiplying idle wakeups per working pane.
   syntheticTitleSpinnerTimer = setInterval(tickSyntheticTitleSpinners, SPINNER_INTERVAL_MS)
+  syntheticTitleSpinnerTimer.unref?.()
 }
 
 export function resumeSyntheticTitleSpinnerTimer(): void {

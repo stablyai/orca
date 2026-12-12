@@ -84,6 +84,7 @@ export function waitWhileAgentPromptBlocked(hold: AgentPromptPermissionHold): Pr
     recheck()
     if (!done) {
       const timer = setInterval(recheck, AGENT_PROMPT_PERMISSION_RECHECK_MS)
+      timer.unref?.()
       own(() => clearInterval(timer))
     }
   })

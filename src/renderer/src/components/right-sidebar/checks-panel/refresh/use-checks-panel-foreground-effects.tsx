@@ -36,7 +36,8 @@ export function useChecksPanelForegroundEffects({
         setGitStatusRefreshNonce((value) => value + 1)
       },
       jitterOnVisible: true,
-      intervalMs: RUNTIME_SSH_STATUS_REFRESH_MS
+      intervalMs: RUNTIME_SSH_STATUS_REFRESH_MS,
+      slowWhileUnfocused: true
     })
   }, [isPanelVisible, repoConnectionId, runtimeEnvironmentId, setGitStatusRefreshNonce])
 }

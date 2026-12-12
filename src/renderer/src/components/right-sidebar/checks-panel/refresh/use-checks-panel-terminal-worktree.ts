@@ -104,10 +104,11 @@ export function useChecksPanelTerminalWorktree(args: {
       }
     }
 
-    // Hide lsof-backed polling with the window; visibility recovery immediately picks up cwd changes.
+    // Hide lsof-backed polling with the window; slow 4x while unfocused so background windows do not churn lsof.
     const stopInterval = installWindowVisibilityInterval({
       run: () => void refresh(),
-      intervalMs: TERMINAL_CWD_POLL_MS
+      intervalMs: TERMINAL_CWD_POLL_MS,
+      slowWhileUnfocused: true
     })
     return () => {
       disposed = true

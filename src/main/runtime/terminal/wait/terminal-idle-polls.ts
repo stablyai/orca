@@ -109,7 +109,7 @@ export class RuntimeTerminalIdlePolls {
     entry.waiter.cancelIdlePoll = () => this.stop(entry)
     // Share one sweep timer so idle main wakeups do not scale with waiter count.
     if (!this.sweepTimer) {
-      this.sweepTimer = setInterval(() => this.sweep(), this.deps.intervalMs)
+      this.sweepTimer = setInterval(() => this.sweep(), this.deps.intervalMs).unref?.()
     }
     // Why now, not at the sweep: a reattached pane counts only once it repaints, and a short wait
     // can expire before the first sweep asks (#62190).
@@ -137,7 +137,7 @@ export class RuntimeTerminalIdlePolls {
         void this.tick(entry)
       },
       Math.max(verdict.recheckAt - Date.now(), 0)
-    )
+    ).unref?.()
   }
 
   private sweep(): void {
