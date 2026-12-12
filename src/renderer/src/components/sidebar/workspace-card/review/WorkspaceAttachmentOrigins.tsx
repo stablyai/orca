@@ -7,6 +7,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { resolveNotificationTabOwner } from '@/attention/notification-subject-owner'
 import { terminalLayoutContainsLeaf } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
+import { signalExplicitTerminalSelection } from '@/lib/workspace/activation/workspace-activation-signal'
+import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -33,7 +35,11 @@ function focusOrigin(workspace: Worktree, tab: Tab, paneKey: string | undefined)
   if (!state.setActiveWorktree(workspace.id, workspace.hostId)) {
     return
   }
+  cancelPendingChatOpen()
   state.activateTab(tab.id, { worktreeId: workspace.id })
+  if (tab.contentType === 'terminal') {
+    signalExplicitTerminalSelection(workspace.id, tab.entityId)
+  }
   const pane = paneKey ? parsePaneKey(paneKey) : null
   if (
     tab.contentType === 'terminal' &&

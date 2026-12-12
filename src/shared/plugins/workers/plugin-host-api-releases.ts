@@ -6,12 +6,13 @@ import {
 import { PLUGIN_HOST_API_1_8_SINCE } from './plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from './plugin-host-api-1-9'
 import { PLUGIN_HOST_API_1_10_SINCE } from './plugin-host-api-1-10'
+import { PLUGIN_HOST_API_1_11_SINCE } from './plugin-host-api-1-11'
 import { PLUGIN_HOST_API_1_7_SINCE } from './plugin-host-api-workspace-methods'
 import { pluginHostMethodSinceFor, type PluginHostMethodSpec } from './plugin-host-method-spec'
 
 /**
- * The first Orca release offering each Host API minor, indexed by minor. Why a table: authors
- * declare `engines.orca`, not a minor, so the validator needs the release a method arrived in.
+ * The Orca version floor for each Host API minor, indexed by minor. Authors declare `engines.orca`,
+ * so the validator needs a version floor even for minors with a provisional release version.
  * Method floors use `since`/`framesSince`; `paramsSince` is ignored, as a param cannot be seen statically.
  * Minors 0–6 come from the release tags: the first `v1.4.*` whose method table had that minor.
  */
@@ -26,7 +27,8 @@ export const PLUGIN_HOST_API_MINOR_SINCE: readonly string[] = [
   PLUGIN_HOST_API_1_7_SINCE,
   PLUGIN_HOST_API_1_8_SINCE,
   PLUGIN_HOST_API_1_9_SINCE,
-  PLUGIN_HOST_API_1_10_SINCE
+  PLUGIN_HOST_API_1_10_SINCE,
+  PLUGIN_HOST_API_1_11_SINCE
 ]
 
 /** `orca.host.has` arrived with manifest format 2; on older Orca a guard throws instead of answering. */

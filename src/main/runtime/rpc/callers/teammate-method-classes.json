@@ -707,6 +707,7 @@
     "agentCliUpdate.run",
     "agentCliUpdate.subscribe",
     "agentHooks.prepareCodexForWslPane",
+    "agentSession.checkScopedReveal",
     "agentSession.restartContinue",
     "agentSession.restartLaunchSettled",
     "agentSession.restartResumable",

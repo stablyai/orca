@@ -131,7 +131,7 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     )
   }
 
-  protected async resolveStructuredAgentSessionLocation(
+  async resolveStructuredAgentSessionLocation(
     worktreeSelector: string
   ): Promise<AgentSessionExecutionLocation> {
     let target: Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveRuntimeFileTarget']>>

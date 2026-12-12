@@ -9,8 +9,11 @@ import {
 } from '../execution-host/execution-host'
 
 export function getFolderWorkspaceHostId(
-  workspace: FolderWorkspace,
-  projectGroups: readonly ProjectGroup[]
+  workspace: Pick<FolderWorkspace, 'projectGroupId'> & {
+    executionHostId?: string | null
+    connectionId?: string | null
+  },
+  projectGroups: readonly Pick<ProjectGroup, 'id' | 'executionHostId' | 'connectionId'>[]
 ): ExecutionHostId {
   const explicitHostId = parseExecutionHostId(workspace.executionHostId)?.id
   if (explicitHostId) {

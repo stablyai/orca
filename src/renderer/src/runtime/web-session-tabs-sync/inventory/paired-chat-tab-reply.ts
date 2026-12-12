@@ -36,6 +36,7 @@ export async function readPairedChatTab(args: {
   sessionId: string
   timeoutMs: number
   minimumReceivedFrame?: number
+  wake?: boolean
   signal: AbortSignal
   current: () => boolean
 }): Promise<void> {
@@ -64,6 +65,7 @@ export async function readPairedChatTab(args: {
         { worktree: toRuntimeWorktreeSelector(worktreeId) },
         {
           timeoutMs: args.timeoutMs,
+          wake: args.wake,
           admissionSignal: admission.signal,
           beforeSend: () => {
             if (!isSameConnection()) {

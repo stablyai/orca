@@ -55,6 +55,7 @@ export function acknowledgesByDefault(spec: {
 
 // What a desktop Orca answers when a test configures nothing for these.
 const DEFAULT_RESULTS: Record<string, unknown> = {
+  'agent.openChat': { focused: true, restored: false },
   'workspace.readContext': null,
   'notifications.show': { delivered: true },
   'shell.openExternal': { opened: true },

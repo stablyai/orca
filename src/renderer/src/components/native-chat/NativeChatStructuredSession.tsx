@@ -170,6 +170,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
+  const { colorScheme } = surface.appearance
   const hostFind = useStructuredNativeChatHostFind(
     props.target,
     props.sessionId,
@@ -254,15 +255,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
         <NativeChatSurface
           surface={surface}
           working={controller.isWorking}
+          data-native-chat-tab-id={props.tabId}
           className="relative [container-type:size]"
         >
           <NativeChatSubagentSheetLayer {...subagents.layer}>
-            {nativeChatPaneHeader(
-              activeProps,
-              ownerWorktreeId,
-              surface.appearance.colorScheme,
-              handOff
-            )}
+            {nativeChatPaneHeader(activeProps, ownerWorktreeId, colorScheme, handOff)}
             <NativeChatWorkerAutoCloseBanner pane={activeProps} />
             <NativeChatDockTranscript>
               <NativeChatWorkerChipHost chip={subagents.chip}>

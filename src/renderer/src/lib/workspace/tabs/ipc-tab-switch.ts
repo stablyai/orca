@@ -12,6 +12,7 @@ import {
 import { activateCycledTabOnOwner } from '@/lib/workspace/tabs/cycled-tab-owner-activation'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
+import { signalExplicitTerminalSelection } from '@/lib/workspace/activation/workspace-activation-signal'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -58,6 +59,9 @@ export function activateCyclableTab(store: AppStoreState, next: TypeCyclableTab)
       store.activateTab?.(next.tabId)
     }
     store.setActiveTabType('terminal', worktreeId)
+    if (worktreeId) {
+      signalExplicitTerminalSelection(worktreeId, next.id)
+    }
   } else if (next.type === 'browser') {
     store.setActiveBrowserTab(next.id)
     if (next.tabId) {

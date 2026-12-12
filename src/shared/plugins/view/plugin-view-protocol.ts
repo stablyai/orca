@@ -1,3 +1,4 @@
+import type { PluginChatOpenResult } from '../workers/plugin-host-api-chat-navigation'
 /**
  * Main asks the desktop renderer to show a plugin panel or editor (`orca plugin open`) and, for
  * `orca plugin shot`, to report where the drawn panel sits so main can capture that rect. Only
@@ -9,6 +10,7 @@ import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
 import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
 
+export const PLUGIN_CHAT_OPEN_AUTHORIZE_CHANNEL = 'plugins:authorizeChatOpen'
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
 /** A consented http(s) URL from a click on a plugin's Link or Markdown link control, for the
@@ -86,6 +88,8 @@ export type PluginViewRequestBody =
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
   | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  | { kind: 'open-chat-session'; workspaceId: string; orcaSessionId: string; restore: boolean }
+  | { kind: 'cancel-chat-open' }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -122,7 +126,13 @@ export type PluginViewDrawnPanel = {
 
 export type PluginViewReply =
   /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
-  | { requestId: string; ok: true; panel?: PluginViewDrawnPanel; restored?: boolean }
+  | {
+      requestId: string
+      ok: true
+      panel?: PluginViewDrawnPanel
+      restored?: boolean
+      chatOpen?: PluginChatOpenResult
+    }
   | { requestId: string; ok: false; code: string; message: string }
 
 /** The renderer could not show the view; `code` is a stable reason callers may branch on. */
