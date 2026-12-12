@@ -29,7 +29,13 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     },
     state: search
   })
-  const { value, selectedSource, disabled = false, onActiveSourceModeChange } = props
+  const {
+    value,
+    selectedSource,
+    disabled = false,
+    onActiveSourceModeChange,
+    onClearSelectedSource
+  } = props
   const { mode: sourceMode } = search
   // Why: the composer's value handler changes identity per keystroke; a stable wrapper lets the memoized emoji button skip re-renders.
   const handleEmojiPickerValueChange = useLatestHandler(props.onValueChange)
@@ -62,8 +68,11 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     onActiveSourceModeChange?.(sourceMode)
   }, [sourceMode, onActiveSourceModeChange])
   const handleModeChange = (mode: typeof search.mode): void => {
+    if (selectedSource !== null) {
+      onClearSelectedSource()
+    }
     search.setMode(mode)
-    if (!search.disabled && mode !== 'text' && selectedSource === null) {
+    if (!search.disabled && mode !== 'text') {
       focus.markSourcePopoverUserEngaged()
       focus.setOpen(true)
     } else {

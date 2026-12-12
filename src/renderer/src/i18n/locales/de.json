@@ -1735,7 +1735,13 @@
         "title": "Befehlszeile",
         "otherTerminals": "{{command}} in anderen Terminals",
         "skillTitle": "Orca-Skill für Agenten",
-        "description": "Orcas eigene Terminals haben es bereits."
+        "description": "Orcas eigene Terminals haben es bereits.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Die Windows-Benutzer-PATH-Registrierung ist nur unter Windows verfügbar.",
+          "readKeyFailed": "Orca konnte den Registrierungsschlüssel für den Windows-Benutzer-PATH nicht lesen.",
+          "unsupportedFormat": "Der Registrierungswert für den Windows-Benutzer-PATH hat ein nicht unterstütztes Format.",
+          "readValueFailed": "Orca konnte den Registrierungswert für den Windows-Benutzer-PATH nicht lesen."
+        }
       },
       "previewTabs": {
         "title": "Vorschau-Tabs",
@@ -3128,7 +3134,8 @@
       "upgradeUnavailable": "Diese Gruppe enthält keine lokalen Repositorys zum Hochstufen.",
       "upgradeBannerTitle": "Auf Multi-Repo-Projekt hochstufen",
       "upgradeBannerDescription": "Wandle diese Ordnergruppe in ein einzelnes Multi-Repo-Projekt mit koordinierten Worktrees und einheitlicher Quellcodeverwaltung um. Deine benutzerdefinierten Hooks und Arbeitsbereiche bleiben erhalten.",
-      "upgradeButton": "Auf Multi-Repo-Projekt hochstufen"
+      "upgradeButton": "Auf Multi-Repo-Projekt hochstufen",
+      "upgradedToMultiRepoSessionRekeyWarning": "„{{name}}“ wurde zu einem Multi-Repo-Projekt hochgestuft, aber bestehende Chats konnten noch nicht neu verknüpft werden. Starte Orca neu, um sie fertig zu verknüpfen."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -3574,6 +3581,9 @@
           "removeProjectFailed": "Projekt konnte nicht entfernt werden",
           "wslFilesystemBoundaryTitle": "Dieses Projekt ist auf einem Windows-Laufwerk gespeichert",
           "wslFilesystemBoundaryDescription": "Git für dieses Projekt wird in {{distro}} ausgeführt, das über die WSL-Dateisystembrücke auf Windows-Laufwerke zugreift. Git ist dabei etwa 20-mal langsamer als bei einer in {{distro}} gespeicherten Kopie.",
+          "wslMappedDriveBoundaryTitle": "{{name}} sind die eigenen Dateien von {{distro}}, geöffnet über einen Laufwerksbuchstaben",
+          "wslMappedDriveBoundaryDescription": "{{drive}} ist über eine Netzwerkfreigabe mit {{distro}} verbunden. Git für dieses Projekt läuft in {{gitDistro}} über /mnt/{{letter}}, was langsam ist und fehlschlägt, wenn dieses Laufwerk dort nicht eingehängt ist.",
+          "wslMappedDriveBoundaryNoHost": "Füge es stattdessen über \\\\wsl.localhost\\{{distro}} hinzu, damit Git auf seinem eigenen Pfad läuft.",
           "moveProjectFailed": "Projekt konnte nicht verschoben werden",
           "moveToGroupOtherHost": "Projekt konnte nicht in die Gruppe verschoben werden",
           "moveToGroupOtherHostDesc": "Auf dem Computer, auf dem dieses Projekt ausgeführt wird, gibt es diese Gruppe nicht. Ein Projekt kann nur Gruppen zugeordnet werden, die auf demselben Computer gespeichert sind.",
@@ -4123,7 +4133,9 @@
         "chatOpenHideDetails": "Details ausblenden"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Rezepte mit bereitgestelltem Stammverzeichnis unterstützen keinen Sparse-Checkout."
+        "sparseCheckoutUnsupported": "Rezepte mit bereitgestelltem Stammverzeichnis unterstützen keinen Sparse-Checkout.",
+        "hostLocalProjectUnsupported": "Temporäre VMs erfordern ein Projekt mit einem Netzwerk-Git-Remote, wie z. B. GitHub. Füge diesem Repository eines hinzu und versuche es erneut, nachdem Orca es erneut geprüft hat, was einige Minuten dauern kann.",
+        "remoteIdentityPending": "Orca prüft noch das Git-Remote dieses Repositorys. Versuche es gleich noch einmal."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "Dieser Worktree wird durch Seitenleistenfilter ausgeblendet. Der Arbeitsbereich wurde geöffnet, wird aber unter „Arbeitsbereiche“ nicht angezeigt."
@@ -16339,7 +16351,8 @@
         },
         "PluginSettingsSection": {
           "reset": "Zurücksetzen",
-          "title": "Einstellungen"
+          "title": "Einstellungen",
+          "resetSetting": "{{title}} auf Standard zurücksetzen"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "Installierte Schriftarten konnten nicht aufgelistet werden. Gib den Namen einer installierten Schriftart ein, um sie zu verwenden."
@@ -25652,6 +25665,7 @@
         "models": {
           "retired": "Wird nicht mehr angeboten. Lösche es, um Speicherplatz freizugeben.",
           "sendsToOpenAi": "Sendet deine Audiodaten an OpenAI.",
+          "openAiCompatibleLabel": "OpenAI-kompatibel",
           "delete": "Löschen",
           "inUse": "In Verwendung",
           "use": "Verwenden",
@@ -29461,6 +29475,13 @@
     "updateHost": "Orca in {{distro}} aktualisieren, um dort Agenten in einem Ordner auf einem Windows-Laufwerk auszuführen.",
     "warning": "Nur für Agenten und Terminals. Quellcodeverwaltung, Worktrees und Branches bleiben im Windows-Eintrag. Änderungen aus Windows erscheinen beim Aktualisieren. Suche und Schnellöffnen können bei großen Ordnern langsam sein oder abbrechen. Git, das Agenten dort selbst ausführen, kann falsche Zeilenende-Änderungen melden und langsam sein."
   },
+  "wslRuntimeRetired": {
+    "hint": "Um Agents in WSL auszuführen, füge das Projekt stattdessen auf seinem WSL-Host hinzu.",
+    "addedTitle": "{{name}} läuft unter Windows",
+    "pinnedBody": "Orca führt Projekte, die auf Windows-Laufwerken gespeichert sind, nicht mehr in WSL aus. Daher laufen Git, Terminals und Agents dieses Projekts unter Windows. Um Agents auch in {{distro}} auszuführen, füge den Ordner ebenfalls zu {{distro}} hinzu.",
+    "leaveProject": "WSL kann nicht erneut ausgewählt werden; du kannst das Projekt stattdessen auf seinem WSL-Host hinzufügen.",
+    "leaveDefault": "WSL kann nicht erneut ausgewählt werden; du kannst Projekte stattdessen auf ihrem WSL-Host hinzufügen. Projekte, die den Standard verwenden, verlassen ebenfalls WSL."
+  },
   "wslDriveUnc": {
     "label": "Speicherort",
     "description": "Orca öffnet dieses Projekt über WSL. Öffne es stattdessen unter {{drivePath}}: Git läuft dann unter Windows, was hier deutlich schneller ist, und Terminals und Agenten bleiben in {{distro}}.",
@@ -29745,6 +29766,7 @@
         "prompt": "Der Agent wurde an einer Abfrage angehalten, die deine Antwort braucht."
       },
       "earlierRunQueued": "Ein früherer geplanter Lauf wartete noch auf seinen Start, daher hat Orca diesen übersprungen.",
+      "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
       "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",

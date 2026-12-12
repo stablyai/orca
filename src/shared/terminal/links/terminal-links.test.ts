@@ -126,6 +126,14 @@ describe('terminal path helpers', () => {
       expect(paths).not.toContain('file.ts')
     })
 
+    it('links a grep location whose match text starts with an already-matched path', () => {
+      expect(pathTexts('notes.txt:3:/usr/local/bin/tool.ts:4 /usr/lib/a.ts:9:x')).toEqual([
+        'notes.txt',
+        '/usr/local/bin/tool.ts',
+        '/usr/lib/a.ts'
+      ])
+    })
+
     it('links compiler and test-runner locations that end in a colon', () => {
       const location = (lineText: string) =>
         extractTerminalFileLinks(lineText).map(({ pathText, line, column, displayText }) => ({
@@ -162,6 +170,22 @@ describe('terminal path helpers', () => {
         { pathText: 'src/a.ts', line: null, column: null, displayText: 'src/a.ts:0:0' }
       ])
     })
+  })
+
+  it('hit-tests the location but not the match text in root-level grep output', async () => {
+    const terminal = new Terminal({ cols: 80, rows: 2, allowProposedApi: true })
+    try {
+      await new Promise<void>((resolve) => terminal.write('notes.txt:3:needle', resolve))
+      const linksAt = (x: number) =>
+        findTerminalFileLinksAtBufferPosition(terminal.buffer.active, { x, y: 1 }, terminal.cols)
+      expect(linksAt(11).links).toMatchObject([
+        { pathText: 'notes.txt', line: 3, column: null, displayText: 'notes.txt:3' }
+      ])
+      expect(linksAt(12)).toEqual({ links: [], guesses: [] })
+      expect(linksAt(13)).toEqual({ links: [], guesses: [] })
+    } finally {
+      terminal.dispose()
+    }
   })
 
   it('reads the line from Python traceback frames', () => {
@@ -217,6 +241,18 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    ['[ERROR] /home/u/app/A.kt: (12, 5) Unresolved reference: x', 12, '/home/u/app/A.kt', 12, 5],
+    ['e: C:\\src\\app\\A.kt: (3, 14): Unresolved reference: x', 8, 'C:\\src\\app\\A.kt', 3, 14],
+    ['Changed src/a.ts: (12) files', 9, 'src/a.ts', null, null],
+    ['e: /src/A.kt: (99999999999999999999, 5): x', 5, '/src/A.kt', null, null]
+  ])(
+    'reads the line and column kotlinc prints after %s',
+    (lineText, column, pathText, line, col) => {
+      expect(readingsAt(lineText, column)).toContainEqual({ pathText, line, column: col })
+    }
+  )
+
+  it.each([
     ['boom at a.pl line 3.', 9, 'a.pl', 3],
     ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
     ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
@@ -237,9 +273,13 @@ describe('terminal path helpers', () => {
     ['app/(shop)/page.tsx', 2, 'app/(shop)/page.tsx', null, null],
     ['foo.ts(12) bar', 2, 'foo.ts', null, null],
     ['src/a.cs(12,9007199254740993): x', 3, 'src/a.cs', 12, null],
-    ['src/a.cs(9007199254740993): x', 3, 'src/a.cs(9007199254740993', null, null]
+    ['src/a.cs(9007199254740993): x', 3, 'src/a.cs(9007199254740993', null, null],
+    ['/home/u/app/a.nim(12, 5) Error: undeclared identifier', 3, '/home/u/app/a.nim', 12, 5],
+    ['/home/u/app/a.nim(3, 1) Hint: x is declared but not used', 3, '/home/u/app/a.nim', 3, 1],
+    ['/home/u/app/a.pas(12,5) Error: Identifier not found', 3, '/home/u/app/a.pas', 12, 5],
+    ['see math.ts(12, 5) for details', 5, 'math.ts', null, null]
   ])(
-    'reads the line and column MSVC and dotnet build print after %s',
+    'reads the line and column MSVC, dotnet, Nim and FreePascal print after %s',
     (lineText, column, pathText, line, lineColumn) => {
       const readings = readingsAt(lineText, column).filter((link) => link.pathText === pathText)
       expect(readings).toEqual([{ pathText, line, column: lineColumn }])

@@ -8,6 +8,7 @@ import {
   loadNearestPackageSubpathImports,
   resolvePackageSubpathCandidates
 } from './package-subpath-imports-resolver'
+import type { PackageSubpathMode } from './package-subpath-targets'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 
 export {
@@ -18,6 +19,7 @@ export {
 
 export type ImportSpecifierAtCursor = {
   specifier: string
+  packageMode?: PackageSubpathMode
   /** 1-based start column of the specifier text inside the line. */
   startColumn: number
   /** 1-based end column (exclusive) of the specifier text inside the line. */
@@ -37,7 +39,7 @@ const MAX_IMPORT_LINE_SCAN_CHARS = 4096
 const CPP_INCLUDE_LINE = /^\s*#\s*include\s*"([^"\n]+)"/
 const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
 const ES_NAMED_IMPORT_STATEMENT =
-  /^[^\S\r\n]*(?:import|export)\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?\{[^};]{0,2048}\}|[$\w]+)\s+from\s+['"]([^'"\n]{1,512})['"]/gm
+  /^[^\S\r\n]*import\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?\{[^};]{0,2048}\}|[$\w]+)\s+from\s+['"]([^'"\n]{1,512})['"]/gm
 const PYTHON_FROM_IMPORT_STATEMENT =
   /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
 
@@ -152,11 +154,15 @@ function extractEsImportSpecifierAtColumn(
         return null
       }
       const beforeQuote = lineText.slice(0, openQuoteIdx).trimEnd()
+      const isRequire = /\brequire\s*\($/.test(beforeQuote)
       const isImportContext =
+        isRequire ||
         /\bfrom$/.test(beforeQuote) ||
-        /(?:\bimport|\brequire)\s*\($/.test(beforeQuote) ||
+        /\bimport\s*\($/.test(beforeQuote) ||
         /^\s*import$/.test(beforeQuote)
-      return isImportContext ? { specifier, startColumn, endColumn } : null
+      return isImportContext
+        ? { specifier, startColumn, endColumn, ...(isRequire ? { packageMode: 'require' } : {}) }
+        : null
     }
     i = closeQuoteIdx + 1
   }
@@ -260,7 +266,8 @@ export async function resolveImportTargetPath(
   pathsExist: (filePaths: string[]) => Promise<boolean[]>,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   signal?: AbortSignal,
-  cacheScopeKey = 'local'
+  cacheScopeKey = 'local',
+  packageMode: PackageSubpathMode = 'import'
 ): Promise<{ filePath: string; relativePath: string } | null> {
   let relCandidates: string[] = []
   if (family === 'python' ? specifier.startsWith('.') : isRelativeSpecifier(specifier)) {
@@ -272,7 +279,8 @@ export async function resolveImportTargetPath(
         currentRelativePath,
         pathsExist,
         readFile,
-        cacheScopeKey
+        cacheScopeKey,
+        packageMode
       )
       if (signal?.aborted) {
         return null

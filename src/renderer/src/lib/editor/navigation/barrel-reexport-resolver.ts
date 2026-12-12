@@ -1,3 +1,4 @@
+import type { LocalSymbolImport } from './import-path-resolver'
 import { resolveGrammarForFile, type TreeSitterGrammarId } from './language-grammar-registry'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
@@ -20,6 +21,8 @@ const STAR_REEXPORT_PATTERN = /^[^\S\r\n]*export\s+\*\s+from\s*['"]([^'"\n]{1,51
 const LOCAL_EXPORT_LIST_PATTERN =
   /^[^\S\r\n]*export\s+(?:type\s+)?\{([^};]{0,2048})\}(?!\s*from\b)/gm
 const ALIAS_EXPORT_PATTERN = /^([$\w]+)\s+as\s+([$\w]+)$/
+// Covers realistic re-exports (body capped at 2048, specifier at 512); a longer one is missed and falls back.
+const MAX_REEXPORT_STATEMENT_CHARS = 4096
 
 /** Strips JS/TS `//` and `/* *\/` comments while preserving string literals and newlines. */
 function stripCommentsPreservingStrings(text: string): string {
@@ -100,6 +103,48 @@ function isDeclarationExported(
     }
   }
   return false
+}
+
+/** Finds the `export { ... } from` binding of `symbolName` in the statement spanning the 1-based cursor, scanning a bounded window. */
+export function findNamedReexportAtCursor(
+  sourceText: string,
+  lineNumber: number,
+  column: number,
+  symbolName: string
+): LocalSymbolImport | null {
+  let lineStart = 0
+  for (let line = 1; line < lineNumber; line++) {
+    lineStart = sourceText.indexOf('\n', lineStart) + 1
+    if (lineStart === 0) {
+      return null
+    }
+  }
+  const cursor = lineStart + column - 1
+  const searchFrom = Math.max(0, cursor - MAX_REEXPORT_STATEMENT_CHARS)
+  if (lineStart < searchFrom) {
+    return null
+  }
+  // Statements begin at a line start, so the window opens at the first one in range.
+  const windowStart = searchFrom === 0 ? 0 : sourceText.indexOf('\n', searchFrom - 1) + 1
+  const scanText = sourceText.slice(windowStart, cursor + MAX_REEXPORT_STATEMENT_CHARS)
+  for (const match of scanText.matchAll(NAMED_REEXPORT_PATTERN)) {
+    const start = windowStart + match.index
+    if (start > cursor) {
+      break
+    }
+    // Monaco reports the word at its right edge too, so the statement end counts as inside.
+    if (cursor <= start + match[0].length) {
+      const link = findReexportLinksInText(match[0], symbolName)[0]
+      return link
+        ? {
+            specifier: link.specifier,
+            importedName: link.exportedName,
+            ...(link.isDefault ? { isDefault: true } : {})
+          }
+        : null
+    }
+  }
+  return null
 }
 
 /** Finds explicit `export { ... } from`, `export * as ns from`, and `export * from` links for `symbolName`. */
