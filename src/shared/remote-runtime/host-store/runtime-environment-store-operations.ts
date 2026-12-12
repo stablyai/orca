@@ -15,6 +15,7 @@ import {
   getPreferredPairingOffer,
   type KnownRuntimeEnvironment,
   type PersistedRuntimeEnvironment,
+  type RuntimeEnvironmentStore,
   type RuntimeEnvironmentSource
 } from '../host-catalog/runtime-environments'
 import {
@@ -28,7 +29,7 @@ import {
   remoteServerPairingStoreError
 } from './runtime-environment-store-records'
 import { writeRuntimeEnvironmentSidecarEntry } from './runtime-environment-sidecar'
-import { removeEnvironmentRoutes } from './runtime-environment-route-records'
+import { removeEnvironmentRoutes } from './runtime-environment-route-sidecar'
 import { findCollidingEnvironmentName } from '../host-catalog/runtime-environment-name-collision'
 import {
   findEnvironmentWithHostKey,
@@ -264,20 +265,27 @@ export function markEnvironmentUsed(
       )
     }
   }
-  const next = store.environments.map((entry) =>
-    entry.id === environment.id
-      ? {
-          ...entry,
-          runtimeId: (runtimeIdChanged ? args.runtimeId : null) ?? entry.runtimeId,
-          ...(pairedDeviceIdChanged && args.pairedDeviceId
-            ? { pairedDeviceId: args.pairedDeviceId }
-            : {}),
-          lastUsedAt: now,
-          updatedAt: now
-        }
-      : entry
+  saveEnvironmentEdit(userDataPath, store, {
+    ...environment,
+    runtimeId: (runtimeIdChanged ? args.runtimeId : null) ?? environment.runtimeId,
+    ...(pairedDeviceIdChanged && args.pairedDeviceId
+      ? { pairedDeviceId: args.pairedDeviceId }
+      : {}),
+    lastUsedAt: now,
+    updatedAt: now
+  })
+}
+
+/** Edit a persisted row without reordering the catalog or copying in overlaid fields. */
+export function saveEnvironmentEdit(
+  userDataPath: string,
+  store: RuntimeEnvironmentStore,
+  updated: PersistedRuntimeEnvironment
+): void {
+  const environments = store.environments.map((entry) =>
+    entry.id === updated.id ? updated : entry
   )
-  writeEnvironmentStore(userDataPath, { version: 1, environments: next })
+  writeEnvironmentStore(userDataPath, { version: 1, environments })
 }
 
 function preferredDeviceToken(environment: PersistedRuntimeEnvironment): string | undefined {

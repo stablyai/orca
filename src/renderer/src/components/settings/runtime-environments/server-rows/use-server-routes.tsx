@@ -14,6 +14,33 @@ import { ServerRoutes } from './server-routes'
 
 export type RouteAction = (command: RouteCommand) => Promise<RouteProblem | undefined>
 
+async function applyRouteAction(
+  id: string,
+  command: RouteCommand,
+  accept: (snapshot: RouteSnapshot) => void
+): Promise<RouteProblem | undefined> {
+  const api = window.api.runtimeEnvironments
+  if (!api.routes) {
+    return 'unsupported'
+  }
+  try {
+    const reply = await api.routes(id, command)
+    if (reply.ok) {
+      accept(reply.snapshot)
+      return
+    }
+    if (reply.problem === 'conflict') {
+      const latest = await api.routes(id, { kind: 'listRoutes' })
+      if (latest.ok) {
+        accept(latest.snapshot)
+      }
+    }
+    return reply.problem
+  } catch {
+    return 'unreachable'
+  }
+}
+
 export function useServerRoutes(
   environment: PublicKnownRuntimeEnvironment,
   managed: boolean,
@@ -60,31 +87,12 @@ export function useServerRoutes(
     }
   }, [id, enabled])
 
-  const run: RouteAction = async (command) => {
-    const api = window.api.runtimeEnvironments
-    if (!api.routes) {
-      return 'unsupported'
-    }
+  const run: RouteAction = (command) => {
     setBusy(true)
-    try {
-      const reply = await api.routes(id, command)
-      if (reply.ok) {
-        sequence.current++
-        setData({ id, snapshot: reply.snapshot })
-        return
-      }
-      if (reply.problem === 'conflict') {
-        const latest = await api.routes(id, { kind: 'listRoutes' })
-        if (latest.ok) {
-          setData({ id, snapshot: latest.snapshot })
-        }
-      }
-      return reply.problem
-    } catch {
-      return 'unreachable'
-    } finally {
-      setBusy(false)
-    }
+    return applyRouteAction(id, command, (snapshot) => {
+      sequence.current++
+      setData({ id, snapshot })
+    }).finally(() => setBusy(false))
   }
   const snapshot = enabled && data?.id === id ? data.snapshot : undefined
   const current = snapshot?.activeId ?? snapshot?.pinnedId

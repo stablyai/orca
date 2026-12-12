@@ -101,19 +101,38 @@ export function runtimeEnvironmentSidecarBinding(environment: PersistedRuntimeEn
   }
 }
 
+// The link and route files use the same bounded, versioned envelope. They have independent entry schemas.
+export function readEnvironmentSidecarEntries(
+  path: string,
+  limit: number
+): Record<string, unknown> {
+  const read = readEnvironmentRegistryFile(path, limit)
+  return read ? parseSidecarEntries(read.buffer.toString('utf8')) : {}
+}
+
+function parseSidecarEntries(text: string): Record<string, unknown> {
+  return SidecarEnvelopeSchema.parse(JSON.parse(text)).entries
+}
+
+export function writeEnvironmentSidecarEntries(
+  path: string,
+  limit: number,
+  entries: Record<string, unknown>
+): void {
+  invalidateEnvironmentStoreObservation(path)
+  writeSecureJsonFileWithinLimit(path, { version: 1, entries }, limit, {
+    durable: true,
+    onPublished: noteEnvironmentStoreWrite
+  })
+}
+
 export function readRuntimeEnvironmentSidecar(userDataPath: string): RuntimeEnvironmentSidecar {
   const path = getRuntimeEnvironmentSidecarPath(userDataPath)
-  let text: string
   try {
-    const read = readEnvironmentRegistryFile(path, MAX_SIDECAR_FILE_BYTES)
-    if (!read) {
-      return { version: 1, entries: {}, unreadable: {} }
-    }
-    text = read.buffer.toString('utf8')
+    return decodeLinkEntries(readEnvironmentSidecarEntries(path, MAX_SIDECAR_FILE_BYTES))
   } catch {
     throw new RuntimeEnvironmentSidecarInvalidError(path)
   }
-  return parseRuntimeEnvironmentSidecarText(path, text)
 }
 
 /** Parses bytes already read from `path`; the error matches a failed read of that file. */
@@ -121,12 +140,14 @@ export function parseRuntimeEnvironmentSidecarText(
   path: string,
   text: string
 ): RuntimeEnvironmentSidecar {
-  let raw: Record<string, unknown>
   try {
-    raw = SidecarEnvelopeSchema.parse(JSON.parse(text)).entries
+    return decodeLinkEntries(parseSidecarEntries(text))
   } catch {
     throw new RuntimeEnvironmentSidecarInvalidError(path)
   }
+}
+
+function decodeLinkEntries(raw: Record<string, unknown>): RuntimeEnvironmentSidecar {
   const entries: RuntimeEnvironmentSidecar['entries'] = {}
   const unreadable: RuntimeEnvironmentSidecar['unreadable'] = {}
   for (const [id, value] of Object.entries(raw)) {
@@ -266,16 +287,14 @@ export function writeRuntimeEnvironmentSidecarEntry(
         : {})
     })
   }
-  invalidateEnvironmentStoreObservation(getRuntimeEnvironmentSidecarPath(userDataPath))
-  writeSecureJsonFileWithinLimit(
+  // Preserve unreadable entries. This build cannot tell whether they are stale.
+  writeEnvironmentSidecarEntries(
     getRuntimeEnvironmentSidecarPath(userDataPath),
-    {
-      version: 1,
-      // Unreadable entries are never pruned: this build cannot tell whether they are stale.
-      entries: { ...SidecarSchema.parse({ version: 1, entries }).entries, ...current.unreadable }
-    },
     MAX_SIDECAR_FILE_BYTES,
-    { durable: true, onPublished: noteEnvironmentStoreWrite }
+    {
+      ...SidecarSchema.parse({ version: 1, entries }).entries,
+      ...current.unreadable
+    }
   )
 }
 
