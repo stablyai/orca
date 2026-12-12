@@ -6564,6 +6564,7 @@
       "copyRunId": "Copiar ID de ejecución",
       "copyFailed": "No se pudo copiar",
       "searchRuns": "Buscar ejecuciones",
+      "searchAutomations": "Buscar automatizaciones",
       "filter": "Filtrar",
       "filterActive": "Filtrar, filtros activos: {{count}}",
       "reset": "Restablecer",

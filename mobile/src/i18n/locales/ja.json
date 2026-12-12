@@ -6393,6 +6393,7 @@
       "copyRunId": "実行 ID をコピー",
       "copyFailed": "コピーできませんでした",
       "searchRuns": "実行履歴を検索",
+      "searchAutomations": "自動化を検索",
       "filter": "フィルター",
       "filterActive": "フィルター、{{count}} 件が有効",
       "reset": "リセット",

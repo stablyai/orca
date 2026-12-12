@@ -6393,6 +6393,7 @@
       "copyRunId": "複製執行 ID",
       "copyFailed": "無法複製",
       "searchRuns": "搜尋執行記錄",
+      "searchAutomations": "搜尋自動化",
       "filter": "篩選",
       "filterActive": "篩選，已套用 {{count}} 項",
       "reset": "重設",

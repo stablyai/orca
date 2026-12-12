@@ -6399,6 +6399,7 @@
       "copyRunId": "Çalıştırma kimliğini kopyala",
       "copyFailed": "Kopyalanamadı",
       "searchRuns": "Çalıştırmalarda ara",
+      "searchAutomations": "Otomasyonlarda ara",
       "filter": "Filtre",
       "filterActive": "Filtre, {{count}} etkin",
       "reset": "Sıfırla",

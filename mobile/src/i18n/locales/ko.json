@@ -6401,6 +6401,7 @@
       "copyRunId": "실행 ID 복사",
       "copyFailed": "복사하지 못함",
       "searchRuns": "실행 검색",
+      "searchAutomations": "자동화 검색",
       "filter": "필터",
       "filterActive": "필터, {{count}}개 적용 중",
       "reset": "재설정",

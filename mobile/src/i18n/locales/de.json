@@ -6399,6 +6399,7 @@
       "copyRunId": "Ausführungs-ID kopieren",
       "copyFailed": "Kopieren fehlgeschlagen",
       "searchRuns": "Ausführungen durchsuchen",
+      "searchAutomations": "Automatisierungen durchsuchen",
       "filter": "Filter",
       "filterActive": "Filter, {{count}} aktiv",
       "reset": "Leeren",

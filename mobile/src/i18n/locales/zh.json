@@ -6394,6 +6394,7 @@
       "copyRunId": "复制运行 ID",
       "copyFailed": "无法复制",
       "searchRuns": "搜索运行记录",
+      "searchAutomations": "搜索自动化",
       "filter": "筛选",
       "filterActive": "筛选，已启用 {{count}} 项",
       "reset": "重置",

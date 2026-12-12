@@ -15,7 +15,7 @@ import {
   AutomationTabs,
   type AutomationHeaderBar
 } from './AutomationControls'
-import { AutomationList } from './AutomationList'
+import { AutomationList, AutomationListBar, useAutomationListSearch } from './AutomationList'
 import { AutomationDetail, AutomationRunNowBar, automationDetailBar } from './AutomationDetail'
 import type { AutomationEditorSection } from './AutomationEditor'
 import { AutomationEditorSheet, type AutomationEditorRequest } from './AutomationEditorSheet'
@@ -102,6 +102,7 @@ export function AutomationManager(props: {
     setEditorOpen(true)
   }
   const runFilters = useAutomationRunFilters(catalog.rows)
+  const listSearch = useAutomationListSearch(catalog, tab)
   const toast = useTransientToast()
   const insets = useSafeAreaInsets()
   // A link lands on the automation itself, so it shows without the push.
@@ -268,6 +269,7 @@ export function AutomationManager(props: {
     props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs
   const runsTab = tab === 'runs'
   const loadFailed = !catalog.loaded && catalog.error !== null
+  const barHeight = runsTab ? runFilters.barHeight : listSearch.barHeight
   const notes = (failedLoad: boolean) => (
     <AutomationCatalogNotes
       connected={catalog.connected}
@@ -287,9 +289,10 @@ export function AutomationManager(props: {
         contentContainerStyle={[
           styles.grouped,
           // The bar's height counts the bottom inset the screen already pads.
-          runsTab && { paddingBottom: Math.max(runFilters.barHeight - insets.bottom, 0) }
+          barHeight !== null && { paddingBottom: Math.max(barHeight - insets.bottom, 0) }
         ]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         {notes(loadFailed)}
         {loadFailed ? null : runsTab ? (
@@ -305,6 +308,7 @@ export function AutomationManager(props: {
           <AutomationList
             rows={catalog.rows}
             loaded={catalog.loaded}
+            search={listSearch}
             disabled={disabled}
             projectName={projectName}
             onCreate={create}
@@ -316,6 +320,7 @@ export function AutomationManager(props: {
       {runsTab && !loadFailed ? (
         <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
       ) : null}
+      <AutomationListBar search={listSearch} />
     </View>
   )
   const runPage = openedRun ? (
