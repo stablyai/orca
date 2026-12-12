@@ -102,6 +102,9 @@ export async function importValidatedCookies(
   if (cookieClearStore) {
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
     try {
+      if (options.shouldWrite && !options.shouldWrite()) {
+        return browserCookieImportFailure('noRefreshSource')
+      }
       phase = await writeImportedCookies(cookieClearStore, writable, {
         log: diag,
         protectedSlots

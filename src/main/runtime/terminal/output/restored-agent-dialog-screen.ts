@@ -8,6 +8,8 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   evaluateAntigravityDeliveryScreenHold,
+  hasAntigravityInteractiveSignalHold,
+  isAntigravityConfirmedPermissionScreen,
   isAntigravityMailGuardTarget,
   type AntigravityDeliveryScreenHold
 } from '../wait/antigravity-mail-screen-guard'
@@ -143,9 +145,28 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     )
   }
 
+  protected isAntigravityAwaitingUserInput(ptyId: string): boolean {
+    return (
+      this.isAntigravityMailGuardTarget(ptyId) &&
+      (this.hasAntigravitySignalHold(ptyId) ||
+        isAntigravityConfirmedPermissionScreen(this.readCurrentTrustedScreen(ptyId)))
+    )
+  }
+
+  private hasAntigravitySignalHold(ptyId: string): boolean {
+    return hasAntigravityInteractiveSignalHold({
+      pty: this.ptysById.get(ptyId),
+      getHookJoin: () => this.readHookRowJoinForPty(ptyId),
+      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
+    })
+  }
+
   protected readAntigravityDeliveryScreenHold(ptyId: string): AntigravityDeliveryScreenHold {
     if (!this.isAntigravityMailGuardTarget(ptyId)) {
       return null
+    }
+    if (this.hasAntigravitySignalHold(ptyId)) {
+      return 'prompt'
     }
     return evaluateAntigravityDeliveryScreenHold({
       screen: this.readCurrentTrustedScreen(ptyId),

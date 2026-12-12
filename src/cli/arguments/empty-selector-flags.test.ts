@@ -114,6 +114,15 @@ describe('empty selector flags', () => {
     ],
     ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
     ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
+    // A blank entry among --domain values used to import fewer sites than named.
+    ['cookie import', 'domain', ['cookie', 'import'], [['from', 'chrome']]],
+    [
+      'cookie import (blank among domains)',
+      'domain',
+      ['cookie', 'import'],
+      [['from', 'chrome']],
+      `github.com${REPEATED_FLAG_SEPARATOR}`
+    ],
     ['set offline', 'state', ['set', 'offline'], []],
     [
       'emulator tap',
@@ -257,6 +266,15 @@ describe('empty selector flags', () => {
       ['gmail', 'draft'],
       [['body', 'See the report']],
       MIXED_FILES
+    ],
+    // A blank repeated --note used to post the reply without its line notes.
+    ['bot reply', 'note', ['bot', 'reply'], [['text', 'Notes attached']]],
+    [
+      'bot reply (blank among notes)',
+      'note',
+      ['bot', 'reply'],
+      [['text', 'Notes attached']],
+      `src/a.ts:1:looks good${REPEATED_FLAG_SEPARATOR}`
     ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],

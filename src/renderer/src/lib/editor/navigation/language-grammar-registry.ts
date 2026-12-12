@@ -46,6 +46,13 @@ const TS_COMMON_DEFINITIONS = `
   (abstract_method_signature name: (property_identifier) @name)
   (public_field_definition name: (property_identifier) @name)
   (variable_declarator name: (identifier) @name)
+  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
+  (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
+  (variable_declarator name: (object_pattern (rest_pattern (identifier) @name)))
+  (variable_declarator name: (object_pattern (object_assignment_pattern left: (shorthand_property_identifier_pattern) @name)))
+  (variable_declarator name: (array_pattern (identifier) @name))
+  (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
+  (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
   (ambient_declaration (function_signature name: (identifier) @name))
 `
 
@@ -56,6 +63,13 @@ const JS_DEFINITIONS = `
   (method_definition name: (property_identifier) @name)
   (field_definition property: (property_identifier) @name)
   (variable_declarator name: (identifier) @name)
+  (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
+  (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
+  (variable_declarator name: (object_pattern (rest_pattern (identifier) @name)))
+  (variable_declarator name: (object_pattern (object_assignment_pattern left: (shorthand_property_identifier_pattern) @name)))
+  (variable_declarator name: (array_pattern (identifier) @name))
+  (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
+  (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
 `
 
 const PYTHON_DEFINITIONS = `
@@ -272,6 +286,19 @@ export function getFileExtension(filePath: string): string {
   const fileName = slash >= 0 ? filePath.slice(slash + 1) : filePath
   const dot = fileName.lastIndexOf('.')
   return dot > 0 ? fileName.slice(dot).toLowerCase() : ''
+}
+
+export function getFamilyIncludePattern(family: LanguageFamilyId): string {
+  const globs: string[] = []
+  for (const spec of GRAMMAR_SPECS) {
+    if (spec.family !== family) {
+      continue
+    }
+    for (const ext of spec.extensions) {
+      globs.push(`*${ext}`)
+    }
+  }
+  return globs.join(',')
 }
 
 export function resolveGrammarForFile(

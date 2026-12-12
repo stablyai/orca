@@ -57,6 +57,8 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.profileImportFromBrowser',
   'browser.profileImportSitesFromBrowser',
   'browser.profileListSourceSites',
+  'browser.profileCookieRefreshSource',
+  'browser.profileRefreshCookies',
   'browser.profileClearGoogleCookies',
   'browser.profileClearDefaultCookies',
   'browser.profileClearCookies',
