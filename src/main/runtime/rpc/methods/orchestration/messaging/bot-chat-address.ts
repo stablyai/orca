@@ -96,7 +96,7 @@ export async function routeBotMail(
         newChat,
         chatPicked: mail.params.item !== undefined,
         pairedDevice: !!context.pairedDeviceId,
-        onAdmitted: () => {
+        onAdmissionCommitted: () => {
           admissionCommitted = true
         }
       }))

@@ -84,7 +84,7 @@ it('discards copied files when bot mail refuses before admission', async () => {
 
 it('keeps copied files when post-admission receipt work fails', async () => {
   vi.mocked(sendToBot).mockImplementation(async (_context, input) => {
-    input.onAdmitted?.()
+    input.onAdmissionCommitted?.()
     throw new Error('receipt persistence failed')
   })
   await expect(sendWithLocalFile()).rejects.toThrow('receipt persistence failed')

@@ -48,10 +48,9 @@ import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-deleg
 import { statusNoteInstead } from './bot-status-note'
 import { groupRequestChat } from './bot-group-request-chat'
 import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
+import { blockedBotRequestReceipt, type BotRequestOutcome } from './bot-request-send-receipt'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
-type BotRequestOutcome = { receipt: unknown; sent: boolean }
-
 export async function sendToBot(
   context: RpcContext,
   mail: ActingMail & {
@@ -67,7 +66,13 @@ export async function sendToBot(
     holdNudge?: boolean
   } & Pick<
       SendBotRequestArgs,
-      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
+      | 'senderSnapshot'
+      | 'pairedSender'
+      | 'images'
+      | 'onAdmitted'
+      | 'onAdmissionCommitted'
+      | 'chatPicked'
+      | 'homeOnceClosed'
     >
 ): Promise<{ receipt: unknown; nudge: () => void; sent?: boolean } | null> {
   const { runtime } = context
@@ -204,24 +209,11 @@ async function admitBotRequestMail(
     toBotId: target.id,
     purpose
   }
-  const blockedReceipt = (
-    blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>
-  ): { sent: false; receipt: unknown } => {
-    const earlier = db.getMessageById(blocked.messageId)
-    return {
-      sent: false,
-      receipt: {
-        ...(earlier ? { message: exposeMessage(earlier) } : {}),
-        duplicate: true,
-        next: `${target.name} already has this request, so no second message was sent.`
-      }
-    }
-  }
   const messageId = args.messageId ?? generateId('msg')
   // Checked before a conversation is made for it; the store checks again as it stores.
   const blocked = db.botRequestBlocked(key)
   if (blocked) {
-    return blockedReceipt(blocked)
+    return blockedBotRequestReceipt(db, target.name, blocked)
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
   const questionLinked =
@@ -254,7 +246,7 @@ async function admitBotRequestMail(
       throw new OrchestrationError(recipient.code, recipient.message)
     }
     // The bot may have been paused or removed while the Chat was found.
-    check(groupScope ? landsIn !== acting.sessionId : namesOtherChat)
+    check(groupScope ? landsIn !== acting.sessionId : toOtherChat(receiving, acting.sessionId))
     runtimeBotGroups(runtime).assertPeerScope(groupScope)
     const mail = {
       id: messageId,
@@ -275,8 +267,9 @@ async function admitBotRequestMail(
       ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
       : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
     if (admission.kind !== 'sent') {
-      return blockedReceipt(admission)
+      return blockedBotRequestReceipt(db, target.name, admission)
     }
+    args.onAdmissionCommitted?.()
     const { message } = admission
     runtimeBotGroups(runtime).noteMailed(groupScope?.operationId, target.id)
     card.write({ messageId: message.id })
@@ -300,7 +293,7 @@ async function admitBotRequestMail(
     // Held before the chat is made, so a competing send makes none.
     const reservation = db.reserveBotRequest({ ...request, messageId })
     if (reservation.kind !== 'reserved') {
-      return Promise.resolve(blockedReceipt(reservation).receipt)
+      return Promise.resolve(blockedBotRequestReceipt(db, target.name, reservation).receipt)
     }
     return admitInNewChat(runtime, target, record, args.from, params.subject, teammate, {
       admit: (address) => admit(address, true),
