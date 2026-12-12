@@ -105,6 +105,13 @@ export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
   loginCommand: agentSessionSetupFor('qoder-cn')?.loginCommand ?? [],
   account: directoryAccountBinding('QODERCN_CONFIG_DIR', (homePath) => join(homePath, '.qoder-cn')),
   installDirectories: ({ homePath }) => qoderCnInstallDirectories(homePath),
+  // Qoder enforces its own modes. Below 1.1.109, the oldest build seen offering `auto`, the chat keeps
+  // Orca-answered Ask/Full access.
+  permissionModeConfig: {
+    minimumVersion: '1.1.109',
+    values: { ask: 'default', auto: 'auto', 'full-access': 'yolo' },
+    checkAutoOffered: true
+  },
   modelDiscovery: {
     kind: 'command',
     args: ['--list-models'],
