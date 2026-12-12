@@ -1,3 +1,4 @@
+import { routeStructuredModel } from '../options/structured-model-routing'
 import type { StructuredAgentSessionCreateOptions } from './structured-agent-session-create-options'
 import { settleOpeningThenRegister } from './structured-agent-session-opening-withdrawal'
 import {
@@ -219,6 +220,7 @@ export async function foundConversation(
               logger: deps.logger,
               resolvedBy: callerKey,
               persistedOptions: candidate.record.options,
+              routeModel: (values) => routeStructuredModel(deps, candidate.record, values),
               persistOptions: async () => {},
               publish: () => {},
               operationReceipt: observedReceipt(

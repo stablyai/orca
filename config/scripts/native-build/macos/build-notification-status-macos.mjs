@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { macNativeBuildTriples } from './native-build-architectures.mjs'
 // Embed target CFBundleIdentifier in __TEXT,__info_plist so later release/ad-hoc codesign preserves the identifier macOS uses for notification records (native/notification-status-macos/main.swift).
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -25,7 +26,7 @@ const bundleId = readArg('--bundle-id') ?? 'com.stablyai.orca'
 const outputPath = readArg('--output') ?? defaultOutputPath
 // Why: dev launches only need the host architecture; release builds ship a
 // universal binary matching the app's x64 + arm64 targets.
-const singleArch = args.includes('--single-arch')
+const singleArch = macNativeBuildTriples(args).length === 1
 
 const workDir = path.join(tmpdir(), `orca-notification-status-${process.pid}`)
 mkdirSync(workDir, { recursive: true })

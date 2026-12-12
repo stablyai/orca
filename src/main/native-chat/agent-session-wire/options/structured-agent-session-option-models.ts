@@ -1,3 +1,5 @@
+import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
+import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 // Include unlisted current models without inferred capabilities, for both live and resting reads.
 
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
@@ -88,4 +90,18 @@ export function confirmedCurrentOptions(
       ? current[key] === reported[key]
       : false
   )
+}
+
+export function structuredAgentSessionForkSupport(
+  agent: string,
+  capabilities: ReturnType<StructuredAgentRegistry['capabilities']>,
+  live: AgentSessionOptionsResult['forkSupport']
+): AgentSessionOptionsResult['forkSupport'] {
+  return capabilities?.fork === 'checkpoint' ||
+    capabilities?.fork === 'portable' ||
+    capabilities?.portableFork
+    ? 'supported'
+    : capabilities?.fork === 'tip'
+      ? (live ?? readAcpForkSupport(agent))
+      : 'unsupported'
 }

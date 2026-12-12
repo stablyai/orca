@@ -1,9 +1,15 @@
 // The record store's deletions: a chat at rest the deleted-workspace sweep forgets, and the user's
 // Delete chat, which forgets a whole /clear lineage and keeps its tombstone for good.
 import { setImmediate } from 'node:timers/promises'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { DeletedChats, type DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
 import type { AgentSessionChatForget, AgentSessionIdleForget } from './agent-session-record-forget'
+import {
+  collectWorkspaceRekeySessionIds,
+  hasLocalFolderWorkspaceRecords,
+  type AgentSessionWorkspaceRekey
+} from './agent-session-workspace-rekey'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { AgentSessionRecordTabs } from './agent-session-tab-table'
 
@@ -21,15 +27,23 @@ export async function readDeletedChats(
 export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   /** Deleted chats: their ids are never reused, their conversations never listed or adopted. */
   readonly deletedChats: DeletedChats
+  private readonly loadedLocalFolderWorkspaceIds: Set<string>
 
   constructor(
     transactions: AgentSessionStoreTransactions,
     protected readonly journalDatabase: JournalSqlDatabase,
-    deletedChats: readonly DeletedChat[]
+    deletedChats: readonly DeletedChat[],
+    loadedLocalFolderWorkspaceIds?: ReadonlySet<string>
   ) {
     super(transactions)
     this.deletedChats = new DeletedChats(deletedChats)
+    this.loadedLocalFolderWorkspaceIds = new Set(loadedLocalFolderWorkspaceIds)
   }
+
+  hasLoadedLocalFolderWorkspaces = (): boolean => this.loadedLocalFolderWorkspaceIds.size > 0
+
+  hasLoadedLocalFolderWorkspace = (workspaceId: string): boolean =>
+    this.loadedLocalFolderWorkspaceIds.has(workspaceId)
 
   /** The chats that hold a message by this id: a send Orca lost track of, found again by its id. */
   chatsHoldingMessage = async (messageId: string): Promise<string[]> => {
@@ -110,6 +124,48 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     return (
       tabs !== null && tabs.tabIdFor(sessionId) === undefined && !tabs.isInBackground(sessionId)
     )
+  }
+
+  rekeyWorkspaceLocations = async (
+    rekeys: readonly AgentSessionWorkspaceRekey[]
+  ): Promise<string[]> => {
+    if (rekeys.length === 0) {
+      return []
+    }
+    const applied = await this.transactions.commandIfNeeded(() => {
+      const sessionIds = collectWorkspaceRekeySessionIds(
+        this.transactions.state,
+        this.transactions.keyIndexes,
+        rekeys
+      )
+      return sessionIds.length > 0
+        ? { kind: 'rekey-workspace-locations' as const, sessionIds, rekeys }
+        : null
+    })
+    if (!applied || applied.length === 0) {
+      return []
+    }
+    const localFromIds = new Set(
+      rekeys
+        .filter(
+          (entry) => !entry.executionHostId || entry.executionHostId === LOCAL_EXECUTION_HOST_ID
+        )
+        .map((entry) => entry.fromWorkspaceId)
+    )
+    for (const entry of applied) {
+      if (
+        localFromIds.has(entry.fromWorkspaceId) &&
+        this.loadedLocalFolderWorkspaceIds.has(entry.fromWorkspaceId) &&
+        !hasLocalFolderWorkspaceRecords(
+          this.transactions.state,
+          this.transactions.keyIndexes,
+          entry.fromWorkspaceId
+        )
+      ) {
+        this.loadedLocalFolderWorkspaceIds.delete(entry.fromWorkspaceId)
+      }
+    }
+    return applied.map((entry) => entry.sessionId)
   }
 
   /** Deletes every session of a chat for good with their tabs and its tombstone, in one commit, or

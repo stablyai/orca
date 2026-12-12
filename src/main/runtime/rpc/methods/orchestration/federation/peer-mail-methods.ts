@@ -8,7 +8,11 @@ import { withDeliveryHoldWarning } from '../messaging/send-delivery-hold'
 import { deliverPeerMailToBot } from './peer-mail-bot-delivery'
 import { workspaceTeammateOf } from '../../../../../bots/team-share/agent-workspace-tracker'
 import { storePeerMailForAgent } from './peer-mail-agent-store'
-import { peerMailSenderSnapshot } from '../../../../orchestration/federation/peer-mail/peer-mail-sender-snapshot'
+import {
+  peerMailSenderSnapshot,
+  stripPeerMailSenderBotIdentity
+} from '../../../../orchestration/federation/peer-mail/peer-mail-sender-snapshot'
+import { getPublishedHostDescriptor } from '../../../../hosts/platform-probe/host-descriptor'
 import { waitForPeerMail } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
 import {
   PeerMailAckParams,
@@ -144,13 +148,23 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       if (replayed) {
         return replayed
       }
-      const senderSnapshot = peerMailSenderSnapshot(params.senderLabel, params.sender)
+      const teammate = workspaceTeammateOf(ctx)
+      const senderForSnapshot =
+        teammate !== null ? stripPeerMailSenderBotIdentity(params.sender) : params.sender
+      const runtimeId =
+        typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+      const senderSnapshot = peerMailSenderSnapshot(params.senderLabel, senderForSnapshot, {
+        ownInstallationId: runtimeId
+          ? getPublishedHostDescriptor(runtimeId)?.installationId
+          : undefined,
+        teammate: teammate !== null
+      })
       const routed = await deliverPeerMailToBot(
         runtime,
         params,
         peerFingerprint,
         senderSnapshot,
-        workspaceTeammateOf(ctx)
+        teammate
       )
       if (routed === 'delivered') {
         return { message: { id: params.messageId, to: params.to } }

@@ -12,7 +12,7 @@ export async function prepareCapacityCodexHome(
   service: CapacityCodexHomes,
   account: CodexManagedAccount
 ): Promise<string> {
-  const resolved = service.resolveCodexManagedAccountHomeForInactiveFetch(account)
+  const resolved = await service.resolveCodexManagedAccountHomeForInactiveFetch(account)
   if (resolved.kind !== 'ready') {
     throw new Error('The selected Codex capacity account is unavailable.')
   }

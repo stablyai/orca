@@ -9,6 +9,10 @@ import {
   filterWorkspaceRows,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
@@ -106,8 +110,8 @@ export function filterWorktrees(
     filters,
     phoneRowFacts(worktrees, repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
   )
-  const q = search.trim().toLowerCase()
-  if (!q) {
+  const q = toComposedSearchQuery(search.trim())
+  if (!q.lower) {
     return result
   }
   const extraDescendants = new Set<string>()
@@ -125,9 +129,9 @@ export function filterWorktrees(
   }
   return result.filter(
     (w) =>
-      w.displayName.toLowerCase().includes(q) ||
-      w.branch.toLowerCase().includes(q) ||
-      w.repo.toLowerCase().includes(q) ||
+      includesComposedSearchText(w.displayName.toLowerCase(), q) ||
+      includesComposedSearchText(w.branch.toLowerCase(), q) ||
+      includesComposedSearchText(w.repo.toLowerCase(), q) ||
       extraSearchMatch?.(w) === true ||
       extraDescendants.has(getWorktreeRowIdentity(w))
   )

@@ -20,6 +20,7 @@ export type AgentSessionAcceptedInputSources = Partial<
 /** Provider-reported choices and effective next-turn values. Additive read-only
  *  surface so older hosts can reject it without changing structured v1 writes. */
 export type AgentSessionOptionsResult = {
+  routingTask?: string
   /** This host verified that account selection moves this chat with its history intact. */
   canSwitchAccount?: boolean
   /** Picking another of this host's saved Antigravity accounts moves this usage-limited chat to it.

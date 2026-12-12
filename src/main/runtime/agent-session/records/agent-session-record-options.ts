@@ -72,7 +72,13 @@ export function pickAgentSessionOption(
 ): AgentSessionRecord {
   return replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...record.options, [key]: value }
+    options: {
+      ...record.options,
+      ...(key === 'model' && record.options?.routingTask !== undefined
+        ? { routingTask: 'pinned' }
+        : {}),
+      [key]: value
+    }
   })
 }
 

@@ -1,3 +1,5 @@
+import { ModelRoutingPolicyEditor } from './ModelRoutingPolicySection'
+import type { ModelRoutingPolicy } from '../../../../../shared/agent-accounts/model-routing-policy'
 import { GeminiCapacityRoutingControl } from './GeminiCapacityRoutingOption'
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -51,6 +53,21 @@ function Dashboard() {
   const [accounts, setAccounts] = useState(rows)
   const [routing, setRouting] = useState(true)
   const [gemini, setGemini] = useState(true)
+  const [policy, setPolicy] = useState<ModelRoutingPolicy>({
+    enabled: true,
+    defaultTask: 'complex',
+    candidates: [
+      {
+        id: 'fixture-best',
+        provider: 'codex',
+        model: 'fixture-best',
+        quality: 4,
+        relativeCost: 3,
+        evidence: 'Representative difficult-task checks passed',
+        approved: true
+      }
+    ]
+  })
   return (
     <div className="space-y-3">
       <AccountCapacityDashboard
@@ -64,6 +81,7 @@ function Dashboard() {
           )
         }}
       />
+      <ModelRoutingPolicyEditor policy={policy} save={async (next) => setPolicy(next)} />
       <GeminiCapacityRoutingControl
         enabled={gemini}
         onChange={async (enabled) => setGemini(enabled)}
@@ -81,3 +99,24 @@ export const editWork = defineFixture({
     frame.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')[1]?.click()
   }
 })
+
+function PolicyFixture() {
+  const [policy, setPolicy] = useState<ModelRoutingPolicy>({
+    enabled: true,
+    defaultTask: 'complex',
+    candidates: [
+      {
+        id: 'fixture-best',
+        provider: 'codex',
+        model: 'fixture-best',
+        quality: 4,
+        relativeCost: 3,
+        evidence: 'Difficult-task review passed',
+        approved: true
+      }
+    ]
+  })
+  return <ModelRoutingPolicyEditor policy={policy} save={async (next) => setPolicy(next)} />
+}
+export const modelPolicyDesktop = defineFixture({ width: 640, render: () => <PolicyFixture /> })
+export const modelPolicyMobile = defineFixture({ width: 360, render: () => <PolicyFixture /> })

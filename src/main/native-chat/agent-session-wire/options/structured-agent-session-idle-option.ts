@@ -11,6 +11,9 @@ export async function confirmIdleStructuredAgentSessionOption(
   ctx: AgentSessionTurnContext,
   input: { key: string; value: string }
 ): Promise<void> {
+  if (input.key === 'routingTask') {
+    return
+  }
   const { sessionId, fence } = ctx
   const { adapter, store } = context.deps
   const session = context.sessions.get(sessionId)

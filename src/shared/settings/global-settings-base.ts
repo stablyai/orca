@@ -1,3 +1,7 @@
+import type {
+  ModelRoutingPolicy,
+  ModelRoutingDecision
+} from '../agent-accounts/model-routing-policy'
 import type { AccountBudgets } from '../agent-accounts/account-capacity'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
@@ -54,14 +58,15 @@ import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
 import type { UncHostGlobalSettings } from '../file-access/unc-host'
 import type {
   WslBridgeRemovalNoticeSetting,
-  WslDriveLegacyGitSetting
+  WslDriveLegacyGitSetting,
+  WslRuntimeRetiredNoticeSetting
 } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
 
 type DesktopWindowSettings = {
-  /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
+  /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
   minimizeToTrayOnClose?: boolean
   /** macOS: toggles the additive menu-bar entry (Orca survives last-window close); doesn't change Dock behavior. */
   showMenuBarIcon?: boolean
@@ -128,10 +133,13 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
   } & WslDriveRuntimeAskSetting &
-  WslBridgeRemovalNoticeSetting & {
+  WslBridgeRemovalNoticeSetting &
+  WslRuntimeRetiredNoticeSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     providerAccountOrder?: ProviderAccountOrder
+    modelRoutingPolicy?: ModelRoutingPolicy
+    modelRoutingDecisions?: ModelRoutingDecision[]
     accountCapacityRouting?: boolean
     accountCapacityGemini?: boolean
     accountBudgets?: AccountBudgets

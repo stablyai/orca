@@ -1,3 +1,4 @@
+import { ModelRoutingPolicySection } from './ModelRoutingPolicySection'
 import { AccountCapacityDashboard, type CapacityDashboardRow } from './AccountCapacityDashboard'
 import { GeminiCapacityRoutingOption } from './GeminiCapacityRoutingOption'
 import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
@@ -115,6 +116,7 @@ export function AccountCapacitySection({
         }}
       />
       <GeminiCapacityRoutingOption model={model} environmentId={environmentId} />
+      <ModelRoutingPolicySection model={model} environmentId={environmentId} />
     </div>
   )
 }

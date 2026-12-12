@@ -30,6 +30,8 @@
     "app-store-performance/no-identity-selector": "warn",
     "app-store-performance/no-fresh-selector-result": "warn",
     "app-store-performance/no-nested-fresh-under-shallow": "warn",
+    "app-store-performance/no-zustand-shallow": "warn",
+    "app-store-performance/no-action-selector": "warn",
     "quadratic-buffer-concat/no-loop-carried-concat": "warn",
     "zod-prefer-lazy-schema/prefer-lazy-schema": "warn",
     "eslint/no-await-in-loop": "warn",

@@ -8,7 +8,41 @@ import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-
 import { browserCookieImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookiesIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
+import type {
+  BrowserCookieRefreshSource,
+  BrowserCookieRefreshTarget
+} from '../../../shared/browser/cookies/browser-cookie-refresh'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+
+const optionalString = (v: unknown): string | undefined =>
+  typeof v === 'string' && v ? v : undefined
+
+function refreshTarget(args: unknown): BrowserCookieRefreshTarget | null {
+  if (!args || typeof args !== 'object' || !('profileId' in args)) {
+    return null
+  }
+  const raw: Record<string, unknown> = { ...args }
+  const profileId = optionalString(raw.profileId)
+  const validOpt = (v: unknown) => v === undefined || (typeof v === 'string' && v.length > 0)
+  if (
+    !profileId ||
+    !validOpt(raw.sshTargetId) ||
+    !validOpt(raw.environmentId) ||
+    !validOpt(raw.browserPageId)
+  ) {
+    return null
+  }
+  const sshTargetId = optionalString(raw.sshTargetId)
+  const environmentId = optionalString(raw.environmentId)
+  const browserPageId = optionalString(raw.browserPageId)
+  return {
+    profileId,
+    ...(sshTargetId ? { sshTargetId } : {}),
+    ...(environmentId ? { environmentId } : {}),
+    ...(browserPageId ? { browserPageId } : {}),
+    ...(raw.profile ? { profile: raw.profile } : {})
+  }
+}
 
 async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
   const { getSshConnectionStore } = await import('../ssh/ssh')
@@ -27,7 +61,9 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
   if (ipc === ipcMain) {
     for (const channel of [
       'browser:session:listSourceSites',
-      'browser:session:importFromBrowser'
+      'browser:session:importFromBrowser',
+      'browser:session:cookieRefreshSource',
+      'browser:session:refreshCookies'
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -110,6 +146,40 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
         return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
       }
       return result
+    }
+  )
+
+  ipc.handle(
+    'browser:session:cookieRefreshSource',
+    async (event, args: unknown): Promise<{ source: BrowserCookieRefreshSource | null } | null> => {
+      const target = refreshTarget(args)
+      if (!isTrustedBrowserRenderer(event.sender) || !target) {
+        return { source: null }
+      }
+      const { browserCookieRefreshSource } =
+        await import('../../browser/cookies/refresh/browser-cookie-refresh-targets')
+      const source = await browserCookieRefreshSource(target)
+      return source === undefined ? null : { source }
+    }
+  )
+
+  ipc.handle(
+    'browser:session:refreshCookies',
+    async (event, args: unknown): Promise<BrowserCookieImportResult | null> => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return browserCookieImportFailure('notAuthorized')
+      }
+      const target = refreshTarget(args)
+      if (!target) {
+        return browserCookieImportFailure('profileNotFound')
+      }
+      const includeChanged =
+        typeof args === 'object' && args !== null && 'includeChanged' in args
+          ? args.includeChanged === true
+          : false
+      const { refreshBrowserCookies } =
+        await import('../../browser/cookies/refresh/browser-cookie-refresh-targets')
+      return refreshBrowserCookies(target, includeChanged, isRegisteredSshTarget)
     }
   )
 }

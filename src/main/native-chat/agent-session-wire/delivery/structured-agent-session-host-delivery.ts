@@ -1,5 +1,7 @@
+import { capacityAdmissionCheck } from './structured-agent-session-fresh-input-admission'
 // Open conversations with queued sends always need delivery; opening also wakes leftover recovery.
 
+import { syncStructuredSessionLocationFromStore } from '../host/structured-agent-session-host-tabs'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -151,10 +153,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     startProviderChild: input.startProviderChild,
     stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
     retireOutgrownChild,
-    assertAccountCapacity: async (sessionId) => {
-      const record = deps.store.getRecord(sessionId)
-      return record ? ((await deps.assertAccountCapacity?.(record)) ?? null) : null
-    },
+    assertAccountCapacity: capacityAdmissionCheck(deps),
     childOnOtherAccount: (sessionId) =>
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
     switchForSubmission: switchHooks.switchForSubmission,
@@ -245,6 +244,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     { session }: OpenedStructuredAgentSessionConversation
   ): Promise<void> => {
     sessions.set(sessionId, session)
+    syncStructuredSessionLocationFromStore(deps.store, sessionId, session)
     input.clientDelivery.publishRestored(sessionId)
     keptOpens.adopted(sessionId, session)
     await settleInterruptedStructuredAgentSessionCommands(deps, sessionId, session)

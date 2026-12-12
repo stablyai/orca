@@ -1,3 +1,4 @@
+import { macNativeBuildTriples } from './native-build-architectures.mjs'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -18,7 +19,7 @@ const entitlementsPath = path.join(
 const bundleId = process.env.ORCA_COMPUTER_MACOS_BUNDLE_ID ?? 'com.stablyai.orca.computer-use'
 const displayName = 'Orca Computer Use'
 const signingIdentity = resolveSigningIdentity()
-const universalTriples = ['arm64-apple-macosx', 'x86_64-apple-macosx']
+const universalTriples = macNativeBuildTriples(process.argv.slice(2))
 
 if (process.platform !== 'darwin') {
   process.exit(0)
@@ -61,7 +62,11 @@ function buildUniversalBinary() {
   // Replace SwiftPM's .build/release symlink with a real directory so CI caches archive the universal outputs.
   rmSync(path.dirname(binaryPath), { recursive: true, force: true })
   mkdirSync(path.dirname(binaryPath), { recursive: true })
-  run('lipo', ['-create', ...builtBinaries, '-output', binaryPath])
+  if (builtBinaries.length === 1) {
+    copyFileSync(builtBinaries[0], binaryPath)
+  } else {
+    run('lipo', ['-create', ...builtBinaries, '-output', binaryPath])
+  }
   run('strip', ['-x', binaryPath])
 }
 

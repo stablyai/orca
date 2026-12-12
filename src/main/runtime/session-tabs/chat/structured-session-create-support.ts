@@ -20,7 +20,8 @@ import type { AgentSessionAttachParams } from '../../../native-chat/agent-sessio
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import {
   structuredAgentCreateSupportAt,
-  requireRegisteredStructuredAgent
+  requireRegisteredStructuredAgent,
+  type StructuredAgentCreateSupportOptions
 } from '../../agent-session/launch/structured-agent-create-support-at'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -37,11 +38,6 @@ import {
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
-type CreateSupportOptions = Pick<
-  Parameters<typeof structuredAgentCreateSupportAt>[0],
-  'requireInstalledChatProgram' | 'requireChatToolIdentity'
->
-
 export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithStructuredResumeFolderCheck {
   protected abstract restoreStructuredAgentSessionTabsOnce(
     ...args: Parameters<
@@ -55,7 +51,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   async getStructuredAgentSessionCreateSupport(
     place: string | { repo: string },
     agent: StructuredAgentId,
-    options?: CreateSupportOptions
+    options?: StructuredAgentCreateSupportOptions
   ): ReturnType<typeof structuredAgentCreateSupportAt> {
     const accountHome = () => this.resolveStructuredAgentAccountHome(agent, 'read')
     const at = { ...options, agent, runtime: this, accountHome }
@@ -157,7 +153,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
         ) => AgentSessionAccountHome | Promise<AgentSessionAccountHome>)
       | null
   ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
-    const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent)
+    const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent, {
+      resumesConversation: input.resumeFrom !== undefined
+    })
     // Adopting a conversation reads the agent's own transcript, so only an agent registered with an
     // importer adopts.
     const transcriptImport = structuredAgentRuntimeMetadata(input.agent)?.transcriptImport

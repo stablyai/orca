@@ -1,3 +1,4 @@
+import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { JournalForkInstall } from '../../agent-session-journal/journal-fork-stages'
 // Admission already passed; journal before adapter effects so a crash leaves recoverable unknown work.
 // Calling the adapter first could lose a turn it accepted.
@@ -53,6 +54,7 @@ export type AgentSessionTurnContext = {
   agents: StructuredAgentRegistry
   agent: string
   logger: StructuredAgentSessionLogger
+  routeModel?: (options: AgentSessionExecutionOptions) => Promise<AgentSessionExecutionOptions>
   persistedOptions?: Readonly<Record<string, string>>
   persistOptions: (options: Readonly<Record<string, string>>) => Promise<void>
   resolvedBy: string
@@ -160,6 +162,7 @@ export async function performSend(
     return { ok: false, refusal: captured.refusal }
   }
   try {
+    captured.options = (await ctx.routeModel?.(captured.options)) ?? captured.options
     if (!input.body.command) {
       rememberNativeChatPrompt(
         ctx.journal,

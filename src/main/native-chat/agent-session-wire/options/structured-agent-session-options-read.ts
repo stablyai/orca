@@ -1,4 +1,5 @@
-import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
+import { modelRoutingReadFields } from './structured-model-routing'
+import { structuredAgentSessionForkSupport } from './structured-agent-session-option-models'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
 import { withinAgentModelCatalogRead } from '../../agent-model-catalog/agent-model-catalog-operation'
@@ -255,14 +256,8 @@ export async function readStructuredAgentSessionOptions(
   return {
     ...options,
     ...recovery,
-    forkSupport:
-      capabilities?.fork === 'checkpoint' ||
-      capabilities?.fork === 'portable' ||
-      capabilities?.portableFork
-        ? 'supported'
-        : capabilities?.fork === 'tip'
-          ? (live?.forkSupport ?? readAcpForkSupport(agent))
-          : 'unsupported',
+    ...modelRoutingReadFields(record),
+    forkSupport: structuredAgentSessionForkSupport(agent, capabilities, live?.forkSupport),
     ...(supportsSessionAccountUsage(record) ? { accountUsage: true as const } : {}),
     ...(live?.effortFixed
       ? {

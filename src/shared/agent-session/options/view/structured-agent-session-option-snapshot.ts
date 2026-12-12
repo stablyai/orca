@@ -1,3 +1,4 @@
+import { modelRoutingTaskOption } from '../../../agent-accounts/model-routing-task-option'
 import type {
   AgentSessionOptionCatalog,
   CatalogModel,
@@ -271,7 +272,12 @@ export function structuredAgentSessionOptionSnapshot(
         : option
   )
   const interaction = structuredAgentSessionInteractionDescriptor(state)
-  return [...options, ...(permission ? [permission] : []), ...(interaction ? [interaction] : [])]
+  return [
+    ...options,
+    ...modelRoutingTaskOption(state),
+    ...(permission ? [permission] : []),
+    ...(interaction ? [interaction] : [])
+  ]
 }
 
 /** Presentation only until a launch or fence can carry picks. */
@@ -297,7 +303,7 @@ export function canSetStructuredAgentSessionOption(
   if (!interactionReady || pending || (id === 'fastMode' && state.fastModeRestricted)) {
     return false
   }
-  if (id === 'permissionMode' || id === 'interactionMode') {
+  if (id === 'permissionMode' || id === 'interactionMode' || id === 'routingTask') {
     const descriptor = snapshot.find((entry) => entry.id === id)
     return (
       descriptor?.settable === true &&

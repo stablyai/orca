@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { macNativeBuildTriples } from '../macos/native-build-architectures.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
@@ -33,7 +34,18 @@ if (process.env.ORCA_REUSE_MACOS_NATIVE_HELPERS === '1') {
     'native/process-footprint-macos/.build/release/orca-process-footprint',
     'native/socket-owner-macos/.build/release/orca-socket-owner'
   ]
-  if (cachedOutputs.every((rel) => existsSync(path.join(repoRoot, rel)))) {
+  if (
+    cachedOutputs.every((rel) => {
+      const binary = path.join(repoRoot, rel)
+      const arches = macNativeBuildTriples().map((triple) =>
+        triple.startsWith('arm64') ? 'arm64' : 'x86_64'
+      )
+      return (
+        existsSync(binary) &&
+        spawnSync('lipo', ['-verify_arch', ...arches, binary], { stdio: 'ignore' }).status === 0
+      )
+    })
+  ) {
     console.log('[native-build] reusing cached macOS native helpers')
     process.exit(0)
   }

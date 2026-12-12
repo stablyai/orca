@@ -1,3 +1,5 @@
+import { isRoutingTask } from '../../../../shared/agent-accounts/model-routing-policy'
+import { captureRoutedExecutionOptions } from '../options/structured-model-routing'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -23,7 +25,6 @@ import {
   type TurnOutcome,
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
-import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -180,10 +181,11 @@ export async function admitStructuredAgentSessionSend(
     }
   }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.
-  const captured =
-    staleOptionsAgent || staleSwitchFence
-      ? { options: undefined }
-      : captureStructuredExecutionOptions(ctx, params.options, params.selection)
+  const captured = await captureRoutedExecutionOptions(context.deps, ctx, params, {
+    record,
+    stale: staleOptionsAgent || staleSwitchFence,
+    switchesAgent
+  })
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
@@ -216,7 +218,9 @@ export async function admitStructuredAgentSessionSend(
         fromAgent: !fromPerson && params.body.from !== undefined,
         // Never steer a message meant for a newly selected harness into the old harness's running turn.
         deliveryMode: structuredAgentSessionSendDelivery({
-          requested: params.delivery,
+          requested: isRoutingTask(record?.options?.routingTask)
+            ? 'queue-if-active'
+            : params.delivery,
           targetAgent: targetSelection?.agent,
           currentAgent: record?.provider
         }),

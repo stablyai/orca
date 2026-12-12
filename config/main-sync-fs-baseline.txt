@@ -4,8 +4,8 @@
 # This is a RATCHET: counts may only go DOWN.
 # Prune after removing calls: pnpm check:main-sync-fs-ratchet --prune
 2 src/main/agent-hooks/installation/configuration/hook-config-write-path.ts
-6 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
-6 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
+5 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
+2 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
 7 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts # one-shot stat guards the reinstall fast path against an unconditional chmod (+1, #61848)
 1 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
@@ -143,7 +143,6 @@
 3 src/main/computer/macos-native/macos-native-provider-paths.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts
 1 src/main/copilot/hook-service.ts
-4 src/main/crash-reporting/capture/appimage-crashpad-handler-exit.ts
 1 src/main/daemon/admission/automatic-work-run-marker-store.ts
 5 src/main/daemon/admission/host-terminal-ledger.ts
 1 src/main/daemon/admission/legacy-restore-records.ts
@@ -152,7 +151,7 @@
 1 src/main/daemon/endpoint/identity/daemon-endpoint-incarnation.ts
 3 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 2 src/main/daemon/endpoint/identity/daemon-pid-record-quarantine.ts
-2 src/main/daemon/endpoint/identity/daemon-process-start-time.ts
+3 src/main/daemon/endpoint/identity/daemon-process-start-time.ts # one-shot cached /proc/self/auxv AT_CLKTCK read replacing execFileSync('getconf', ['CLK_TCK'])
 2 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
 3 src/main/daemon/endpoint/publication/daemon-endpoint-lifecycle.ts
 7 src/main/daemon/endpoint/publication/daemon-endpoint-ownership.ts
@@ -182,7 +181,6 @@
 1 src/main/daemon/observability/daemon-file-log.ts
 3 src/main/daemon/permissions/daemon-tcc-attribution.ts
 5 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
-1 src/main/daemon/process-scopes/daemon-user-manager-lifetime.ts
 1 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
 2 src/main/daemon/process-scopes/terminal-scopes.ts
 1 src/main/daemon/providers/adapter/daemon-pty-daemon-recovery.ts
@@ -207,10 +205,8 @@
 2 src/main/filesystem/rolling-file-backup.ts # +1 Windows-only chmod inside the existing sync backup copy: clears the read-only attribute so a later rename over the backup cannot fail (STA-16113)
 2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts
-5 src/main/git/repositories/discovery/repo-detection.ts
+4 src/main/git/repositories/discovery/repo-detection.ts
 13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
-1 src/main/git/source-control/ignores/huge-folder-ignore.ts
-1 src/main/github/client/check/check-job-log-cache-retention-child.mjs
 1 src/main/google/google-pdf-text-client.ts
 3 src/main/google/google-setup-runs.ts
 2 src/main/google/google-trigger-state.ts
@@ -314,7 +310,7 @@
 8 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
 2 src/main/orcad/serve-startup/orcad-cli-launcher.ts
 1 src/main/orcad/serve-startup/orcad-command-arguments.ts
-6 src/main/persistence/atomic-snapshot-writer.ts
+5 src/main/persistence/atomic-snapshot-writer.ts
 5 src/main/persistence/loading-store/user-data-path.ts
 4 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
 3 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-staging.ts
@@ -322,7 +318,7 @@
 9 src/main/persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory.ts
 1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-scrollback-snapshot-transfer.ts
 11 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-shell-history-installer.ts
-7 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
+1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
 1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store.ts
 1 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite.ts
 2 src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts # one read per load (retried on a wake only while unreadable) and one rename setting an unparseable file aside (#49980)
@@ -452,13 +448,14 @@
 2 src/main/startup/configure-process.ts
 1 src/main/startup/diagnostics/startup-diagnostics.ts
 4 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
-6 src/main/startup/linux-display/x-display-artifacts.ts
+7 src/main/startup/linux-display/x-display-artifacts.ts
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
 1 src/main/startup/linux-runtime/linux-rttime-limit.ts
 2 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 5 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
 2 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
+4 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net 0); Node exit hook requires sync /proc & mount stat reads (#18200)
 5 src/main/startup/windows-install-permissions/windows-install-dir-acl-poison-marker.ts
 1 src/main/startup/windows-install-permissions/windows-install-dir-acl-probe.ts
 1 src/main/startup/windows-install-permissions/windows-install-dir-package-acl-grant.ts
@@ -469,7 +466,8 @@
 2 src/main/stats/stats-file-loader.ts
 2 src/main/text-generation/prompts/source-control-prompt-files.ts
 1 src/main/updater/lifecycle/windows-update-install-directory.ts
-9 src/main/updater/linux-package/appimage-runtime-identity.ts
+5 src/main/updater/linux-package/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor open/fstat/read/close split out of appimage-runtime-identity.ts (net 0 sync fs, #17321)
+4 src/main/updater/linux-package/appimage-runtime-identity.ts
 1 src/main/updater/linux-package/linux-package-install-command.ts
 2 src/main/updater/linux-package/linux-update-package-type.ts
 6 src/main/updater/serve-update-handoff.ts
@@ -537,7 +535,7 @@
 7 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts
 1 src/shared/remote-runtime/serve-supervisor/serve-user-data-path.ts
 1 src/shared/secure-storage/secure-file-async-write.ts # one renameSync per publish, in the same turn as the shouldPublish fence so a sign-out clear cannot land between; staging and fsync are async
-14 src/shared/secure-storage/secure-file.ts
+13 src/shared/secure-storage/secure-file.ts
 1 src/shared/secure-storage/secure-path-metadata-snapshot.ts
 2 src/shared/secure-storage/secure-path-windows-acl.ts
 2 src/shared/secure-storage/windows-security-addon.ts

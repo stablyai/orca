@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { isAgentSessionPreSpawnError } from '../providers/structured-agent-session-adapter-errors'
@@ -106,5 +107,14 @@ export function createFreshInputAdmission(
       }
       throw error
     }
+  }
+}
+
+export function capacityAdmissionCheck(
+  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'assertAccountCapacity'>
+) {
+  return async (sessionId: string) => {
+    const record = deps.store.getRecord(sessionId)
+    return record ? ((await deps.assertAccountCapacity?.(record)) ?? null) : null
   }
 }

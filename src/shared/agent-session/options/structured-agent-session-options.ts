@@ -45,6 +45,7 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   /** Live-answer IDs verified by the agent’s listing; extra rows name the chat’s own model, not listed capabilities. Old hosts omit this. */
   verifiedModelIds?: readonly string[]
   record: StructuredAgentSessionOptionRecord
+  routingTask?: string
   optionsAnswerPresent?: true
   /** Accepted inputs were cleared while away and await the next options answer. */
   acceptedInputsStale?: true
@@ -210,6 +211,7 @@ export function applyStructuredAgentSessionOptions(
   return {
     ...state,
     optionsAnswerPresent: true,
+    routingTask: result.routingTask,
     acceptedInputsStale: undefined,
     interactionModeSupported: current.interactionMode !== undefined,
     sessionNeverStarted: result.sessionNeverStarted,
@@ -280,7 +282,8 @@ export function commitStructuredAgentSessionOptionValues(
   values: Readonly<Record<string, string>>,
   origin: 'picked' | 'seeded' = 'picked'
 ): StructuredAgentSessionOptionState {
-  let next = state
+  let next =
+    values.routingTask !== undefined ? { ...state, routingTask: values.routingTask } : state
   for (const id of STRUCTURED_LAUNCH_OPTION_IDS) {
     const value = values[id]
     if (value !== undefined) {

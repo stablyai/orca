@@ -1,3 +1,8 @@
+import {
+  ModelRoutingPolicySchema,
+  ModelRoutingDecisionsSchema,
+  DEFAULT_MODEL_ROUTING_POLICY
+} from './model-routing-policy'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import * as z from 'zod'
 import type {
@@ -43,11 +48,15 @@ export type AccountBudget = z.infer<typeof AccountBudgetSchema>
 export type AccountBudgets = z.infer<typeof AccountBudgetsSchema>
 export const ACCOUNT_CAPACITY_SETTING_SHAPE = {
   accountBudgets: AccountBudgetsSchema,
+  modelRoutingPolicy: ModelRoutingPolicySchema,
+  modelRoutingDecisions: ModelRoutingDecisionsSchema,
   accountCapacityRouting: lazyZodSchema(() => z.boolean()),
   accountCapacityGemini: lazyZodSchema(() => z.boolean())
 }
 export const ACCOUNT_CAPACITY_SETTING_DEFAULTS = {
   accountBudgets: {},
+  modelRoutingPolicy: DEFAULT_MODEL_ROUTING_POLICY,
+  modelRoutingDecisions: [],
   accountCapacityRouting: false,
   accountCapacityGemini: false
 }

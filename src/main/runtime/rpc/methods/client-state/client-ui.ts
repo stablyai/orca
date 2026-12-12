@@ -142,7 +142,9 @@ export const CLIENT_UI_METHODS = [
         throw new Error('Change automatic account switching from Orca Settings on desktop.')
       }
       if (
-        (params.accountBudgets !== undefined ||
+        (params.modelRoutingDecisions !== undefined ||
+          params.modelRoutingPolicy !== undefined ||
+          params.accountBudgets !== undefined ||
           params.accountCapacityRouting !== undefined ||
           params.accountCapacityGemini !== undefined) &&
         (plugin || isAgentRpcCaller(caller))

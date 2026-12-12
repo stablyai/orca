@@ -1,3 +1,4 @@
+import { macNativeBuildTriples } from './native-build-architectures.mjs'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,9 +15,7 @@ export function buildSwiftCliHelper({ nativeDir, executable, argv, minimumMacOSV
   const outputPath =
     readArg(argv, '--output') ??
     path.join(repoRoot, 'native', nativeDir, '.build', 'release', executable)
-  const triples = argv.includes('--single-arch')
-    ? [process.arch === 'arm64' ? 'arm64-apple-macosx' : 'x86_64-apple-macosx']
-    : ['arm64-apple-macosx', 'x86_64-apple-macosx']
+  const triples = macNativeBuildTriples(argv)
   const workDir = mkdtempSync(path.join(tmpdir(), `${executable}-`))
   try {
     const builtBinaries = triples.map((triple) => {

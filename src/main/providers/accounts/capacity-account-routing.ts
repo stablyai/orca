@@ -1,3 +1,4 @@
+import { isRoutingTask } from '../../../shared/agent-accounts/model-routing-policy'
 import { prepareCapacityCodexHome, type CapacityCodexHomes } from './capacity-codex-home'
 import { join } from 'node:path'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -98,7 +99,10 @@ export async function resolveCapacityAccount(input: {
       }
     }
   }
-  const modelWindow = record?.options?.model ? recoveryModelWindow([{ record }]) : 'fableWeekly'
+  const modelWindow =
+    record?.options?.model && !isRoutingTask(record.options.routingTask)
+      ? recoveryModelWindow([{ record }])
+      : 'fableWeekly'
   for (const account of ordered) {
     if (paused.has(account.id)) {
       continue
@@ -151,7 +155,7 @@ export async function resolveCapacityAccount(input: {
           continue
         }
         const resolved =
-          services.codexAccounts.runtimeHomeService.resolveCodexManagedAccountHomeForInactiveFetch(
+          await services.codexAccounts.runtimeHomeService.resolveCodexManagedAccountHomeForInactiveFetch(
             account
           )
         if (resolved.kind !== 'ready') {

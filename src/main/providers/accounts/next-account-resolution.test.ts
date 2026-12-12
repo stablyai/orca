@@ -61,7 +61,7 @@ it('routes personal first, admits only Work surplus, and never changes the defau
               },
               codexAccounts: {
                 runtimeHomeService: {
-                  resolveCodexManagedAccountHomeForInactiveFetch: () => ({ kind: 'skip' }),
+                  resolveCodexManagedAccountHomeForInactiveFetch: async () => ({ kind: 'skip' }),
                   prepareAccountHistory: async () => {
                     throw new Error('wrong provider')
                   }
