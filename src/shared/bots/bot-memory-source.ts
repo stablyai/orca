@@ -3,7 +3,7 @@
 import type { AgentJournalItemBody } from '../agent-session/journal/agent-session-journal-types'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
-import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
+import { clipAtWord } from '../text/surrogate-safe-text-slice'
 
 const MAX_LABEL_LENGTH = 200
 const MAX_URL_LENGTH = 300
@@ -18,9 +18,9 @@ export type BotMemorySources = {
   urls: string[]
 }
 
-/** One line, nothing that reads as Orca's own marks. */
+/** One line, nothing that reads as Orca's own marks. Cut at a word break, never inside a word. */
 export function cleanBotMemoryLabel(text: string): string {
-  return sliceAtCodeUnitLimit(text.replace(SEPARATORS, ' ').trim(), MAX_LABEL_LENGTH)
+  return clipAtWord(text.replace(SEPARATORS, ' ').trim(), MAX_LABEL_LENGTH)
 }
 
 export function withBotMemoryLink(label: string, url: string | undefined): string {
@@ -137,8 +137,9 @@ export function botMemorySourcesOf(bodies: Iterable<AgentJournalItemBody>): BotM
 
 /**
  * The label for facts written in a window with these sources: null when only the owner spoke, else
- * every outside source among them ("Slack, Dana + Bob"). Queued turns can end together, and nothing
- * tells reliably which wrote what, so an outside turn's label covers the whole window.
+ * the first outside source with its people, then " +N" for each other place ("Slack, Dana + Bob +2").
+ * Queued turns can end together, and nothing tells reliably which wrote what, so an outside turn's
+ * label covers the whole window. The count keeps MEMORY.md from growing a list per automation.
  */
 export function botMemorySourceLabel(all: readonly BotMemorySources[]): string | null {
   const gathered = gatherBotMemorySources()
@@ -147,8 +148,13 @@ export function botMemorySourceLabel(all: readonly BotMemorySources[]): string |
   if (places.length === 0) {
     return null
   }
-  const label = places
-    .map(({ place, people }) => (people.length > 0 ? `${place}, ${people.join(' + ')}` : place))
-    .join('; ')
-  return withBotMemoryLink(cleanBotMemoryLabel(label), urls.length === 1 ? urls[0] : undefined)
+  const [primary, ...others] = places
+  const suffix = others.length > 0 ? ` +${others.length}` : ''
+  const head =
+    primary!.people.length > 0
+      ? `${primary!.place}, ${primary!.people.join(' + ')}`
+      : primary!.place
+  // The suffix is reserved first so the count survives when the primary label is clipped.
+  const label = `${clipAtWord(head.replace(SEPARATORS, ' ').trim(), MAX_LABEL_LENGTH - suffix.length)}${suffix}`
+  return withBotMemoryLink(label, urls.length === 1 ? urls[0] : undefined)
 }
