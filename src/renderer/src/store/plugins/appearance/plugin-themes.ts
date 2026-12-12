@@ -7,6 +7,7 @@ import {
   type PluginTerminalThemeRegistration
 } from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
 import { useEffect } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { createPluginContentListStore } from '../catalog/plugin-content-list-store'
 import { refreshedTerminalPluginPalettes } from '../../../lib/terminal/themes/terminal-plugin-palettes'
 import {
@@ -38,14 +39,25 @@ export const usePluginTerminalThemes = terminalThemes.useEntries
 /** Keeps the saved snapshot of selected plugin terminal palettes current as plugins update. */
 export function usePluginTerminalPaletteRefresh(): void {
   const pluginTerminalThemes = usePluginTerminalThemes()
-  const settings = useAppStore((s) => s.settings)
+  const paletteSettings = useAppStore(
+    useShallow((s) =>
+      s.settings
+        ? {
+            terminalThemeDark: s.settings.terminalThemeDark,
+            terminalThemeLight: s.settings.terminalThemeLight,
+            terminalPluginPalettes: s.settings.terminalPluginPalettes
+          }
+        : null
+    )
+  )
   const updateSettings = useAppStore((s) => s.updateSettings)
   useEffect(() => {
-    const update = settings && refreshedTerminalPluginPalettes(settings, pluginTerminalThemes)
+    const update =
+      paletteSettings && refreshedTerminalPluginPalettes(paletteSettings, pluginTerminalThemes)
     if (update) {
       void updateSettings(update)
     }
-  }, [settings, pluginTerminalThemes, updateSettings])
+  }, [paletteSettings, pluginTerminalThemes, updateSettings])
 }
 
 /** Moves a legacy single plugin theme into its mode's slot and drops a startup paint the
@@ -53,21 +65,33 @@ export function usePluginTerminalPaletteRefresh(): void {
 export function usePluginAppThemeSync(): void {
   const pluginThemes = usePluginThemes()
   const loaded = usePluginThemeStore((s) => s.loaded)
-  const settings = useAppStore((s) => s.settings)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const dark = useSettingsDarkTheme()
-  const selected = (dark ? settings?.pluginAppThemeDark : settings?.pluginAppThemeLight) ?? null
-  const disabled = !selected || isPluginContentSwitchedOff(settings ?? undefined, selected)
+  const { hasSettings, selected, disabled, legacyPluginAppThemeId } = useAppStore(
+    useShallow((s) => {
+      const active =
+        (dark ? s.settings?.pluginAppThemeDark : s.settings?.pluginAppThemeLight) ?? null
+      return {
+        hasSettings: s.settings !== null,
+        selected: active,
+        disabled: !active || isPluginContentSwitchedOff(s.settings ?? undefined, active),
+        legacyPluginAppThemeId: s.settings?.pluginAppTheme ?? null
+      }
+    })
+  )
 
   useEffect(() => {
     const cached = readCachedPluginAppTheme()
     // Why before the list loads: the settings already say whether the cached paint still applies.
-    if (settings && !loaded && cached && (cached.id !== selected || disabled)) {
+    if (hasSettings && !loaded && cached && (cached.id !== selected || disabled)) {
       applyPluginAppTheme(null)
     }
-  }, [settings, loaded, selected, disabled])
+  }, [hasSettings, loaded, selected, disabled])
 
-  const legacy = loaded ? pluginThemes.find((theme) => theme.id === settings?.pluginAppTheme) : null
+  const legacy =
+    loaded && legacyPluginAppThemeId
+      ? pluginThemes.find((theme) => theme.id === legacyPluginAppThemeId)
+      : null
   useEffect(() => {
     // Why wait for the theme: only it knows which slot it belongs in; `theme` already holds its base.
     if (legacy) {
