@@ -32,9 +32,7 @@ export function resolveLocalhostLabelRouteForPort(
 export function useLocalhostLabelRouteForPort(
   port: WorkspacePort
 ): LocalhostWorktreeLabelRoute | null {
-  const localhostWorktreeLabelsEnabled = useAppStore(
-    (s) => s.settings?.localhostWorktreeLabelsEnabled
-  )
+  const settings = useAppStore((s) => s.settings)
   const portWorktreeId = port.kind === 'workspace' ? port.owner.worktreeId : null
   const portRepoId = port.kind === 'workspace' ? port.owner.repoId : null
   const repo = useAppStore((s) =>
@@ -48,11 +46,5 @@ export function useLocalhostLabelRouteForPort(
       ? ((s.projects ?? []).find((entry) => entry.id === worktree.projectId) ?? null)
       : null
   )
-  return localhostWorktreeLabelRouteForPort({
-    port,
-    repo,
-    project,
-    settings:
-      localhostWorktreeLabelsEnabled !== undefined ? { localhostWorktreeLabelsEnabled } : null
-  })
+  return localhostWorktreeLabelRouteForPort({ port, repo, project, settings })
 }
