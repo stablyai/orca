@@ -10,6 +10,9 @@ export type GlobalRuleDeps = {
   readonly voicePortableSchema: z.ZodTypeAny
   readonly sourceControlAiPortableSchema: z.ZodTypeAny
   readonly commitMessageAiPortableSchema: z.ZodTypeAny
+  readonly nativeChatAppearancePortableSchema: z.ZodTypeAny
+  readonly nativeChatProvidersPortableSchema: z.ZodTypeAny
+  readonly newTabMenuLayoutSchema: z.ZodTypeAny
   readonly isAllowedUiLanguage: (value: string) => boolean
   readonly appIconIds: ReadonlySet<string>
   readonly taskProviderIds: ReadonlySet<string>
@@ -20,8 +23,8 @@ export type GlobalRuleDeps = {
 
 // Strict allowlist of non-executable, portable GlobalSettings keys.
 // Excluded by design: paths, shells/WSL, accounts/tokens/secrets, proxy, permissions/trust,
-// plugin grants, telemetry, OS-specific fonts/compositing, update/security posture,
-// destructive cleanup/confirmation bypasses, and arbitrary command surfaces.
+// plugin grants, telemetry, hardware/power/compositing, update/security posture,
+// destructive cleanup/confirmation bypasses, consent-gated toggles, and arbitrary command surfaces.
 export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<string, SettingRule> {
   const {
     finiteNumber,
@@ -32,6 +35,9 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
     voicePortableSchema,
     sourceControlAiPortableSchema,
     commitMessageAiPortableSchema,
+    nativeChatAppearancePortableSchema,
+    nativeChatProvidersPortableSchema,
+    newTabMenuLayoutSchema,
     isAllowedUiLanguage,
     appIconIds,
     taskProviderIds,
@@ -43,10 +49,7 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
   return {
     // --- appearance ---
     theme: { category: 'appearance', schema: z.enum(['system', 'dark', 'light']) },
-    uiLanguage: {
-      category: 'appearance',
-      schema: z.string().refine(isAllowedUiLanguage)
-    },
+    uiLanguage: { category: 'appearance', schema: z.string().refine(isAllowedUiLanguage) },
     leftSidebarAppearanceMode: {
       category: 'appearance',
       schema: z.enum(['default', 'match-terminal', 'tinted'])
@@ -65,20 +68,17 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
     compactWorktreeCards: { category: 'appearance', schema: z.boolean() },
     worktreeCardDetailsRow: { category: 'appearance', schema: z.boolean() },
     appRailAutoHide: { category: 'appearance', schema: z.boolean() },
-    ctrlTabOrderMode: { category: 'appearance', schema: z.enum(['mru', 'visual']) },
+    ctrlTabOrderMode: { category: 'appearance', schema: z.enum(['mru', 'sequential']) },
     floatingTerminalEnabled: { category: 'appearance', schema: z.boolean() },
     floatingTerminalTriggerLocation: {
       category: 'appearance',
       schema: z.enum(['floating-button', 'status-bar'])
     },
+    projectGroupingMode: { category: 'appearance', schema: z.enum(['repository', 'separate']) },
 
     // --- terminal ---
     terminalFontSize: { category: 'terminal', schema: finiteNumber(8, 48) },
-    terminalFontWeightBold: { category: 'terminal', schema: finiteNumber(100, 900) },
     terminalLineHeight: { category: 'terminal', schema: finiteNumber(1, 3) },
-    terminalScrollSensitivity: { category: 'terminal', schema: finiteNumber(0.1, 20) },
-    terminalFastScrollSensitivity: { category: 'terminal', schema: finiteNumber(0.1, 30) },
-    terminalTuiScrollSensitivity: { category: 'terminal', schema: finiteNumber(0.1, 20) },
     terminalLigatures: { category: 'terminal', schema: z.enum(['auto', 'on', 'off']) },
     terminalInlineImages: { category: 'terminal', schema: z.boolean() },
     terminalDroppedImagesPreview: { category: 'terminal', schema: z.boolean() },
@@ -101,7 +101,6 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
     terminalInactivePaneOpacity: { category: 'terminal', schema: finiteNumber(0.1, 1) },
     terminalActivePaneOpacity: { category: 'terminal', schema: finiteNumber(0.1, 1) },
     terminalPaneOpacityTransitionMs: { category: 'terminal', schema: finiteNumber(0, 2000) },
-    terminalBackgroundOpacity: { category: 'terminal', schema: finiteNumber(0.1, 1) },
     terminalMinimumContrastRatio: { category: 'terminal', schema: finiteNumber(1, 21) },
     terminalPaddingX: { category: 'terminal', schema: finiteNumber(0, 64) },
     terminalPaddingY: { category: 'terminal', schema: finiteNumber(0, 64) },
@@ -109,7 +108,6 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
     terminalWordSeparator: { category: 'terminal', schema: boundedString(64) },
     terminalFocusFollowsMouse: { category: 'terminal', schema: z.boolean() },
     terminalScrollOnUserInput: { category: 'terminal', schema: z.boolean() },
-    terminalClipboardOnSelect: { category: 'terminal', schema: z.boolean() },
     terminalCopyTrimsGutter: { category: 'terminal', schema: z.boolean() },
     terminalScrollbackRows: {
       category: 'terminal',
@@ -129,6 +127,10 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
       category: 'terminal',
       schema: z.enum(['auto', 'always', 'off'])
     },
+    terminalRemotePredictiveEchoStyle: {
+      category: 'terminal',
+      schema: z.enum(['underline', 'dim', 'none'])
+    },
     tabAutoGenerateTitle: { category: 'terminal', schema: z.boolean() },
 
     // --- editor ---
@@ -136,7 +138,6 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
     editorAutoSaveDelayMs: { category: 'editor', schema: finiteNumber(100, 60_000) },
     editorFormatOnSave: { category: 'editor', schema: z.boolean() },
     editorInsertFinalNewline: { category: 'editor', schema: z.boolean() },
-    editorEndOfLine: { category: 'editor', schema: z.enum(['auto', 'lf', 'crlf']) },
     editorMinimapEnabled: { category: 'editor', schema: z.boolean() },
     editorInlineBlame: { category: 'editor', schema: z.boolean() },
     editorWordWrap: { category: 'editor', schema: z.boolean() },
@@ -144,7 +145,7 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
     editorFontSize: { category: 'editor', schema: finiteNumber(8, 48) },
     editorFontWeight: { category: 'editor', schema: finiteNumber(100, 900) },
     editorLineHeight: { category: 'editor', schema: finiteNumber(1, 3) },
-    editorLigatures: { category: 'editor', schema: z.boolean() },
+    editorLigatures: { category: 'editor', schema: z.enum(['auto', 'on', 'off']) },
     richMarkdownSpellcheckEnabled: { category: 'editor', schema: z.boolean() },
     markdownDefaultViewMode: { category: 'editor', schema: z.enum(['source', 'rich']) },
     markdownReviewToolsEnabled: { category: 'editor', schema: z.boolean() },
@@ -165,18 +166,21 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
       schema: z.enum(['changes-first', 'staged-first', 'untracked-first'])
     },
     sourceControlCompareAgainstUpstream: { category: 'editor', schema: z.boolean() },
+    prAutoRefresh: { category: 'editor', schema: z.enum(['default', 'reduced', 'minimal', 'off']) },
     prBotAuthorOverrides: { category: 'editor', schema: z.array(boundedString(80)).max(200) },
     autoRenameBranchFromWork: { category: 'editor', schema: z.boolean() },
     branchPrefix: { category: 'editor', schema: z.enum(['git-username', 'custom', 'none']) },
     branchPrefixCustom: { category: 'editor', schema: boundedString(64) },
     jiraIssueKeyCasing: { category: 'editor', schema: z.enum(['lowercase', 'preserve']) },
-    nestWorkspaces: { category: 'editor', schema: z.boolean() },
     refreshLocalBaseRefOnWorktreeCreate: { category: 'editor', schema: z.boolean() },
 
     // --- agents ---
     agentDefaultSurface: { category: 'agents', schema: z.enum(['terminal', 'chat']) },
     agentDefaultSurfaceChosen: { category: 'agents', schema: z.boolean() },
+    nativeChatProviders: { category: 'agents', schema: nativeChatProvidersPortableSchema },
+    nativeChatAppearance: { category: 'agents', schema: nativeChatAppearancePortableSchema },
     nativeChatAutoName: { category: 'agents', schema: z.boolean() },
+    antigravityChatNaming: { category: 'agents', schema: z.boolean() },
     nativeChatScrollToLatestOnSend: { category: 'agents', schema: z.boolean() },
     nativeChatTurnDiffSummary: { category: 'agents', schema: z.boolean() },
     nativeChatCiResultLines: { category: 'agents', schema: z.boolean() },
@@ -228,13 +232,10 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
     openLinksInAppInBackground: { category: 'workflows', schema: z.boolean() },
     openLinksInAppModifierInverts: { category: 'workflows', schema: z.boolean() },
     localhostWorktreeLabelsEnabled: { category: 'workflows', schema: z.boolean() },
-    browserProfileScope: { category: 'workflows', schema: z.enum(['shared', 'repo', 'worktree']) },
-    browserMemorySaverHours: { category: 'workflows', schema: finiteNumber(0, 720) },
-    computerAwakeMode: { category: 'workflows', schema: z.enum(['on', 'off', 'auto']) },
-    mobileAutoRestoreFitMs: {
-      category: 'workflows',
-      schema: finiteNumber(5_000, 3_600_000).nullable()
-    },
+    browserMemorySaverHours: { category: 'workflows', schema: finiteNumber(1, 168) },
+    browserGuestWorktreeRetentionBudget: { category: 'workflows', schema: z.boolean() },
+    newTabMenuLayout: { category: 'workflows', schema: newTabMenuLayoutSchema },
+    floatingTerminalNewTabMenuLayout: { category: 'workflows', schema: newTabMenuLayoutSchema },
     notifications: { category: 'workflows', schema: notificationsPortableSchema },
     voice: { category: 'workflows', schema: voicePortableSchema },
     experimentalPet: { category: 'workflows', schema: z.boolean() },
@@ -251,6 +252,35 @@ export function buildPortableGlobalSettingRules(deps: GlobalRuleDeps): Record<st
     experimentalAgentHibernation: { category: 'workflows', schema: z.boolean() },
     agentHibernationIdleMs: { category: 'workflows', schema: finiteNumber(60_000, 86_400_000) },
     experimentalNewWorktreeCardStyle: { category: 'workflows', schema: z.boolean() },
-    experimentalWorktreeCardV2: { category: 'workflows', schema: z.boolean() }
+    experimentalWorktreeCardV2: { category: 'workflows', schema: z.boolean() },
+
+    // --- keybindings ---
+    terminalShortcutPolicy: {
+      category: 'keybindings',
+      schema: z.enum(['orca-first', 'terminal-first'])
+    }
+  }
+}
+
+/**
+ * OS-scoped settings synced inside `platformSettings.<os>` so Mac, Windows, and Linux ergonomics
+ * sync faithfully across same-OS devices without clobbering other platforms.
+ */
+export function buildPlatformSettingRules(
+  finiteNumber: (min: number, max: number) => z.ZodTypeAny
+): Record<string, SettingRule> {
+  return {
+    terminalScrollSensitivity: { category: 'terminal', schema: finiteNumber(0.1, 20) },
+    terminalFastScrollSensitivity: { category: 'terminal', schema: finiteNumber(0.1, 30) },
+    terminalTuiScrollSensitivity: { category: 'terminal', schema: finiteNumber(0.1, 20) },
+    terminalClipboardOnSelect: { category: 'terminal', schema: z.boolean() },
+    terminalMacOptionAsAlt: {
+      category: 'terminal',
+      schema: z.enum(['auto', 'true', 'false', 'left', 'right'])
+    },
+    terminalJISYenToBackslash: { category: 'terminal', schema: z.boolean() },
+    primarySelectionMiddleClickPaste: { category: 'terminal', schema: z.boolean() },
+    terminalFontWeight: { category: 'terminal', schema: finiteNumber(100, 900) },
+    editorEndOfLine: { category: 'editor', schema: z.enum(['auto', 'lf', 'crlf']) }
   }
 }

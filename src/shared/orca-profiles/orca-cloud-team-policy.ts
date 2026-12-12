@@ -16,6 +16,7 @@ export const ORCA_CLOUD_TEAM_POLICY_FLAGS = {
   computerUse: 'desktop.computerUse',
   browserUse: 'desktop.browserUse',
   keepAwake: 'desktop.keepAwake',
+  settingsSync: 'desktop.settingsSync',
   artifactSharing: 'artifacts.share',
   plugins: 'desktop.plugins',
   officialPlugins: 'plugins.official',

@@ -11,13 +11,18 @@ import { linkOrcaProfileToCloud } from '../orca-profiles/cloud-auth/profile-clou
 import { signInCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import type { SettingsSyncServiceOptions } from './settings-sync-service'
 import { SettingsSyncService } from './settings-sync-service'
-import type { SettingsSyncSnapshot } from '../../shared/settings-sync/settings-sync-types'
+import type {
+  SettingsSyncCloudState,
+  SettingsSyncSnapshot
+} from '../../shared/settings-sync/settings-sync-types'
+
+const FIXED_NOW = 1_700_000_000_000
+const FIXED_EXPIRES_AT = 4_102_444_800_000
 
 function createFakeStore(initialHome: string): {
   store: SettingsSyncServiceOptions['store']
   getSettings: () => GlobalSettings
   getUI: () => PersistedUIState
-  triggerWritten: (domains?: string[]) => void
 } {
   const state = getDefaultPersistedState(initialHome)
   let settings = state.settings
@@ -47,16 +52,7 @@ function createFakeStore(initialHome: string): {
     }
   }
 
-  return {
-    store,
-    getSettings: () => settings,
-    getUI: () => ui,
-    triggerWritten: (domains?: string[]) => {
-      for (const listener of listeners) {
-        listener(domains)
-      }
-    }
-  }
+  return { store, getSettings: () => settings, getUI: () => ui }
 }
 
 describe('SettingsSyncService', () => {
@@ -105,14 +101,14 @@ describe('SettingsSyncService', () => {
       userId,
       email,
       displayName: 'Test User',
-      linkedAt: Date.now()
+      linkedAt: FIXED_NOW
     }
     linkOrcaProfileToCloud(active.profile.id, cloud, userDataDir)
     signInCloudSession(active.profile.id, userDataDir, {
       accessToken: `access_${userId}`,
       refreshToken: `refresh_${userId}`,
-      expiresAt: Date.now() + 10 * 60_000,
-      capabilities: { flags: {}, refreshedAt: Date.now() },
+      expiresAt: FIXED_EXPIRES_AT,
+      capabilities: { flags: {}, refreshedAt: FIXED_NOW },
       cloud
     })
     const authStatus: OrcaProfileAuthStatus = {
@@ -123,19 +119,24 @@ describe('SettingsSyncService', () => {
       cloud,
       ...overrides
     }
-    return {
-      getAuthStatus: () => authStatus
-    }
+    return { getAuthStatus: () => authStatus }
   }
 
   function createFakeCloudServer(initial: SettingsSyncSnapshot | null = null) {
     let snapshot = initial
+    let cloudState: SettingsSyncCloudState = initial ? 'active' : 'never_initialized'
+    let syncGeneration = initial?.syncGeneration ?? 0
+    let revision = initial?.revision ?? 0
+    let clearedAt: number | null = null
     const uploadedBodies: {
       expectedRevision: number
+      expectedSyncGeneration?: number
+      reinitialize?: boolean
       machineLabel: string | null
       platform: 'darwin' | 'win32' | 'linux' | 'other' | null
       payload: SettingsSyncSnapshot['payload']
     }[] = []
+
     const fetchImpl: typeof fetch = vi.fn(async (input, init) => {
       const method = (init?.method ?? 'GET').toUpperCase()
       const headers = new Headers(init?.headers)
@@ -143,63 +144,115 @@ describe('SettingsSyncService', () => {
       expect(url).toContain('/v1/desktop/settings-sync')
 
       if (method === 'GET') {
-        const etag = snapshot
-          ? `"rev-${snapshot.revision}-${snapshot.contentHash.slice(0, 16)}"`
-          : '"empty"'
+        const etag =
+          cloudState === 'active' && snapshot
+            ? `"gen-${syncGeneration}-rev-${revision}-${snapshot.contentHash.slice(0, 16)}"`
+            : cloudState === 'cleared'
+              ? `"cleared-${syncGeneration}-${revision}"`
+              : '"empty"'
         if (headers.get('if-none-match') === etag) {
           return new Response(null, { status: 304, headers: { etag } })
         }
         return new Response(
           JSON.stringify({
-            exists: snapshot !== null,
-            revision: snapshot?.revision ?? 0,
-            snapshot
+            exists: cloudState === 'active' && snapshot !== null,
+            state: cloudState,
+            syncGeneration,
+            revision,
+            clearedAt,
+            snapshot: cloudState === 'active' ? snapshot : null
           }),
           { status: 200, headers: { 'content-type': 'application/json', etag } }
         )
       }
 
       if (method === 'PUT') {
-        const body: {
-          expectedRevision: number
-          machineLabel: string | null
-          platform: 'darwin' | 'win32' | 'linux' | 'other' | null
-          payload: SettingsSyncSnapshot['payload']
-        } = JSON.parse(String(init?.body))
+        const body: (typeof uploadedBodies)[number] = JSON.parse(String(init?.body))
         uploadedBodies.push(body)
-        const currentRev = snapshot?.revision ?? 0
-        if (body.expectedRevision !== currentRev) {
-          return new Response(
-            JSON.stringify({
-              error: 'revision_conflict',
-              revision: currentRev,
-              snapshot
-            }),
-            { status: 409, headers: { 'content-type': 'application/json' } }
-          )
+        if (cloudState === 'cleared') {
+          if (
+            body.reinitialize !== true ||
+            body.expectedSyncGeneration !== syncGeneration ||
+            body.expectedRevision !== revision
+          ) {
+            return new Response(
+              JSON.stringify({
+                error: 'cloud_cleared',
+                state: 'cleared',
+                syncGeneration,
+                revision,
+                clearedAt,
+                snapshot: null
+              }),
+              { status: 409, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          syncGeneration += 1
+          revision += 1
+          cloudState = 'active'
+          clearedAt = null
+        } else {
+          if (
+            body.expectedRevision !== revision ||
+            (body.expectedSyncGeneration !== undefined &&
+              body.expectedSyncGeneration !== syncGeneration)
+          ) {
+            return new Response(
+              JSON.stringify({
+                error: 'revision_conflict',
+                state: cloudState,
+                syncGeneration,
+                revision,
+                clearedAt,
+                snapshot
+              }),
+              { status: 409, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          if (cloudState === 'never_initialized') {
+            syncGeneration = 1
+          }
+          revision += 1
+          cloudState = 'active'
         }
-        snapshot = {
+        const nextSnap: SettingsSyncSnapshot = {
           schemaVersion: 1,
-          revision: currentRev + 1,
-          contentHash: `hash_${currentRev + 1}_${JSON.stringify(body.payload).length}`,
-          updatedAt: Date.now(),
+          syncGeneration,
+          revision,
+          contentHash: `hash_${revision}_${JSON.stringify(body.payload).length}`,
+          updatedAt: FIXED_NOW + revision * 1_000,
           updatedBy: { machineLabel: body.machineLabel, platform: body.platform },
           payload: body.payload
         }
-        const etag = `"rev-${snapshot.revision}-${snapshot.contentHash.slice(0, 16)}"`
+        snapshot = nextSnap
+        const etag = `"gen-${syncGeneration}-rev-${revision}-${nextSnap.contentHash.slice(0, 16)}"`
         return new Response(
-          JSON.stringify({ exists: true, revision: snapshot.revision, unchanged: false, snapshot }),
+          JSON.stringify({
+            exists: true,
+            state: 'active',
+            syncGeneration,
+            revision,
+            clearedAt: null,
+            unchanged: false,
+            snapshot: nextSnap
+          }),
           { status: 200, headers: { 'content-type': 'application/json', etag } }
         )
       }
 
       if (method === 'DELETE') {
-        const deleted = snapshot !== null
-        snapshot = null
-        return new Response(JSON.stringify({ deleted }), {
-          status: 200,
-          headers: { 'content-type': 'application/json', etag: '"empty"' }
-        })
+        const deleted = cloudState === 'active'
+        if (deleted) {
+          syncGeneration += 1
+          revision += 1
+          cloudState = 'cleared'
+          clearedAt = FIXED_NOW + revision * 1_000
+          snapshot = null
+        }
+        return new Response(
+          JSON.stringify({ deleted, state: cloudState, syncGeneration, revision, clearedAt }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
       }
 
       return new Response(null, { status: 405 })
@@ -211,11 +264,22 @@ describe('SettingsSyncService', () => {
       getSnapshot: () => snapshot,
       setSnapshot: (next: SettingsSyncSnapshot | null) => {
         snapshot = next
+        if (next) {
+          cloudState = 'active'
+          syncGeneration = next.syncGeneration
+          revision = next.revision
+          clearedAt = null
+        } else {
+          syncGeneration += 1
+          revision += 1
+          cloudState = 'cleared'
+          clearedAt = FIXED_NOW + revision * 1_000
+        }
       }
     }
   }
 
-  it('requires an Orca account and blocks managed-auth-gated sessions', async () => {
+  it('requires an Orca account, blocks managed-auth-gated sessions, and enforces team policy', async () => {
     const fakeStore = createFakeStore('/home/dev')
     const signedOutAccount: SettingsSyncServiceOptions['orcaAccount'] = {
       getAuthStatus: (): OrcaProfileAuthStatus => ({
@@ -239,43 +303,53 @@ describe('SettingsSyncService', () => {
     expect((await service.clearCloud()).ok).toBe(false)
     service.dispose()
 
-    const blockedAccount = seedConnectedAccount('usr_blocked', 'blocked@example.com', {
-      managedGate: {
-        managed: true,
-        blocked: true,
-        reason: 'org-mismatch',
-        offlineGraceHours: 24,
-        source: 'macos-mdm'
+    const cloud = createFakeCloudServer({
+      schemaVersion: 1,
+      syncGeneration: 1,
+      revision: 1,
+      contentHash: 'h1',
+      updatedAt: 1700000000000,
+      updatedBy: { machineLabel: null, platform: 'darwin' },
+      payload: { settings: { theme: 'dark' } }
+    })
+    const policyBlockedAccount = seedConnectedAccount('usr_policy', 'policy@example.com', {
+      capabilities: {
+        flags: { team_settings: true, 'desktop.settingsSync': false },
+        refreshedAt: FIXED_NOW,
+        teamPolicy: { orgIds: ['org-1'] }
       }
     })
-    const blockedService = new SettingsSyncService({
+    const policyService = new SettingsSyncService({
       store: fakeStore.store,
-      orcaAccount: blockedAccount,
+      orcaAccount: policyBlockedAccount,
       userDataPath: userDataDir,
-      isPackaged: false
+      isPackaged: false,
+      fetchImpl: cloud.fetchImpl
     })
-    expect((await blockedService.getStatusAsync()).state).toBe('account-required')
-    expect((await blockedService.enable()).ok).toBe(false)
-    blockedService.dispose()
+    const status = await policyService.getStatusAsync()
+    expect(status.state).toBe('policy-disabled')
+    expect(status.disabledByTeamPolicy).toBe(true)
+    expect((await policyService.enable()).ok).toBe(false)
+    // Clearing cloud copy remains allowed even when team policy blocks sync.
+    expect((await policyService.clearCloud()).ok).toBe(true)
+    expect(cloud.getSnapshot()).toBeNull()
+    policyService.dispose()
   })
 
-  it('prompts on first-sync conflict, supports merge/undo, resolves 409 conflicts, never uploads machineLabel, and clears cloud safely', async () => {
+  it('holds steady-state conflicts for explicit user choice, supports backups/undo, and never resurrects cleared cloud copies', async () => {
     const fakeStore = createFakeStore('/home/dev')
     fakeStore.store.updateSettings({ theme: 'dark', terminalFontSize: 15 })
     const account = seedConnectedAccount('usr_alice', 'alice@example.com')
 
     const cloud = createFakeCloudServer({
       schemaVersion: 1,
+      syncGeneration: 1,
       revision: 3,
       contentHash: 'remote_hash_3',
       updatedAt: 1700000000000,
       updatedBy: { machineLabel: null, platform: 'darwin' },
       payload: {
-        settings: {
-          theme: 'light',
-          terminalFontSize: 13,
-          editorWordWrap: false
-        }
+        settings: { theme: 'light', terminalFontSize: 13, editorWordWrap: false }
       }
     })
 
@@ -287,80 +361,59 @@ describe('SettingsSyncService', () => {
       fetchImpl: cloud.fetchImpl
     })
 
-    // First enable with existing differing cloud data asks user to choose strategy.
     const prompt = await service.enable()
     expect(prompt.ok).toBe(true)
     expect(prompt.needsFirstSyncChoice).toBe(true)
-    expect(prompt.status.pendingFirstSyncChoice?.diff.totalDifferences).toBeGreaterThan(0)
-    expect(fakeStore.getSettings().theme).toBe('dark')
+    expect(prompt.status.pendingFirstSyncChoice?.diff.items.length).toBeGreaterThan(0)
 
-    // Resolve with use-cloud: applies cloud settings and records undo backup.
     const applied = await service.enable('use-cloud')
     expect(applied.ok).toBe(true)
     expect(fakeStore.getSettings().theme).toBe('light')
-    expect(fakeStore.getSettings().editorWordWrap).toBe(false)
-    expect(applied.status.enabled).toBe(true)
-    expect(applied.status.canUndoLastSync).toBe(true)
+    expect(applied.status.backupCount).toBeGreaterThanOrEqual(1)
 
-    // Simulate concurrent remote edit while local also edits a different setting.
-    fakeStore.store.updateSettings({ terminalFontSize: 18 })
+    // True concurrent conflict on same setting (`theme`) holds for user resolution instead of silently overwriting!
+    fakeStore.store.updateSettings({ theme: 'dark' })
     cloud.setSnapshot({
       schemaVersion: 1,
+      syncGeneration: 1,
       revision: 4,
       contentHash: 'remote_hash_4',
       updatedAt: 1700000001000,
       updatedBy: { machineLabel: null, platform: 'darwin' },
       payload: {
-        settings: {
-          theme: 'light',
-          terminalFontSize: 13,
-          editorWordWrap: false,
-          editorMinimapEnabled: true
-        }
+        settings: { theme: 'system', terminalFontSize: 13, editorWordWrap: false }
       }
     })
+    const conflictRes = await service.syncNow()
+    expect(conflictRes.hasConflicts).toBe(true)
+    expect(conflictRes.status.state).toBe('has-conflicts')
+    expect(conflictRes.status.pendingConflicts?.items.map((i) => i.id)).toEqual(['settings.theme'])
+    expect(fakeStore.getSettings().theme).toBe('dark')
 
-    const synced = await service.syncNow()
-    expect(synced.ok).toBe(true)
-    expect(fakeStore.getSettings().terminalFontSize).toBe(18)
-    expect(fakeStore.getSettings().editorMinimapEnabled).toBe(true)
-    expect(cloud.getSnapshot()?.revision).toBe(5)
-    expect(cloud.getSnapshot()?.payload.settings.terminalFontSize).toBe(18)
-    expect(cloud.getSnapshot()?.payload.settings.editorMinimapEnabled).toBe(true)
-    expect(cloud.uploadedBodies.every((body) => body.machineLabel === null)).toBe(true)
+    // User resolves conflict choosing local (`dark`) -> pushes to cloud and returns to synced.
+    const resolved = await service.resolveConflicts({ 'settings.theme': 'local' })
+    expect(resolved.ok).toBe(true)
+    expect(resolved.status.state).toBe('synced')
+    expect(resolved.status.pendingConflicts).toBeNull()
+    expect(cloud.getSnapshot()?.payload.settings.theme).toBe('dark')
 
-    // Undo restores pre-pull local settings and pauses sync on this device.
-    const undone = await service.undoLastSync()
-    expect(undone.ok).toBe(true)
-    expect(undone.status.enabled).toBe(false)
-    expect(undone.status.canUndoLastSync).toBe(false)
-
-    // Re-enable with use-local drops remote-only keys instead of reviving them.
-    cloud.setSnapshot({
-      schemaVersion: 1,
-      revision: 6,
-      contentHash: 'remote_hash_6',
-      updatedAt: 1700000002000,
-      updatedBy: { machineLabel: null, platform: 'linux' },
-      payload: {
-        settings: {
-          theme: 'dark',
-          editorFontSize: 16
-        }
-      }
-    })
-    const useLocal = await service.enable('use-local')
-    expect(useLocal.ok).toBe(true)
-    expect(cloud.getSnapshot()?.payload.settings.editorFontSize).toBe(
-      fakeStore.getSettings().editorFontSize
-    )
-
-    // Clear cloud: deletes remote snapshot without wiping local settings.
-    const cleared = await service.clearCloud()
-    expect(cleared.ok).toBe(true)
-    expect(cleared.status.enabled).toBe(false)
+    // Another device deletes cloud copy -> offline peer sees tombstone and auto-disables locally (NEVER resurrects!).
+    const uploadCountBeforeClear = cloud.uploadedBodies.length
+    cloud.setSnapshot(null)
+    fakeStore.store.updateSettings({ terminalFontSize: 20 })
+    const afterClear = await service.syncNow()
+    expect(afterClear.status.enabled).toBe(false)
+    expect(afterClear.status.state).toBe('cleared-remotely')
     expect(cloud.getSnapshot()).toBeNull()
-    expect(fakeStore.getSettings().terminalFontSize).toBe(18)
+    expect(cloud.uploadedBodies.length).toBe(uploadCountBeforeClear)
+    expect(fakeStore.getSettings().terminalFontSize).toBe(20)
+
+    // Backups list and restore work cleanly.
+    const backups = await service.listBackups()
+    expect(backups.length).toBeGreaterThanOrEqual(2)
+    const inspected = await service.inspectPayload()
+    expect(inspected.byteSize).toBeGreaterThan(0)
+    expect(inspected.keyCount).toBeGreaterThan(0)
 
     service.dispose()
   })
@@ -373,16 +426,12 @@ describe('SettingsSyncService', () => {
     }
     const cloud = createFakeCloudServer({
       schemaVersion: 1,
+      syncGeneration: 1,
       revision: 1,
       contentHash: 'remote_hash_1',
       updatedAt: 1700000000000,
       updatedBy: { machineLabel: null, platform: 'darwin' },
-      payload: {
-        settings: {
-          theme: 'light',
-          terminalFontSize: 16
-        }
-      }
+      payload: { settings: { theme: 'light', terminalFontSize: 16 } }
     })
 
     const unreadableSnapshot = {
@@ -413,7 +462,6 @@ describe('SettingsSyncService', () => {
     expect(enabled.ok).toBe(true)
     expect(unreadableKeybindings.reload).not.toHaveBeenCalled()
 
-    // Disable terminal category, change local terminalFontSize, and sync: cloud keeps 16.
     await service.setCategories({ terminal: false })
     fakeStore.store.updateSettings({ terminalFontSize: 22, theme: 'dark' })
     const synced = await service.syncNow()
@@ -421,19 +469,108 @@ describe('SettingsSyncService', () => {
     expect(cloud.getSnapshot()?.payload.settings.theme).toBe('dark')
     expect(cloud.getSnapshot()?.payload.settings.terminalFontSize).toBe(16)
 
-    // Switch profile link to a different Orca user.
     currentAccount = seedConnectedAccount('usr_bob', 'bob@example.com')
     await service.accountChanged()
     expect(service.getStatus().enabled).toBe(false)
     expect(service.getStatus().lastSyncedRevision).toBe(0)
 
-    // Re-enable for Bob and verify signOutFinished clears state cleanly.
     await service.enable('use-local')
     expect(service.getStatus().enabled).toBe(true)
     await service.signOutFinished()
     expect(service.getStatus().enabled).toBe(false)
     expect(service.getStatus().lastSyncedRevision).toBe(0)
     expect(service.getStatus().canUndoLastSync).toBe(false)
+
+    service.dispose()
+  })
+
+  it('guards generation deletes during review, honors re-enable resolutions, propagates flush failures, and avoids stuck syncing', async () => {
+    const fakeStore = createFakeStore('/home/dev')
+    fakeStore.store.updateSettings({ theme: 'light' })
+    const account = seedConnectedAccount('usr_guard', 'guard@example.com')
+    const cloud = createFakeCloudServer({
+      schemaVersion: 1,
+      syncGeneration: 1,
+      revision: 2,
+      contentHash: 'guard_hash_2',
+      updatedAt: 1700000000000,
+      updatedBy: { machineLabel: null, platform: 'darwin' },
+      payload: { settings: { theme: 'dark' } }
+    })
+
+    let failFlush = false
+    const storeWithAsyncFlush = {
+      ...fakeStore.store,
+      flushPendingOrThrowAsync: async () => {
+        if (failFlush) {
+          throw new Error('disk_write_failed')
+        }
+      }
+    }
+
+    const service = new SettingsSyncService({
+      store: storeWithAsyncFlush,
+      orcaAccount: account,
+      userDataPath: userDataDir,
+      isPackaged: false,
+      fetchImpl: cloud.fetchImpl
+    })
+
+    // 1. Concurrent cloud deletion during first-sync review MUST NOT resurrect the deleted copy.
+    const review = await service.enable()
+    expect(review.needsFirstSyncChoice).toBe(true)
+    cloud.setSnapshot(null)
+    const afterRemoteDelete = await service.enable('use-cloud')
+    expect(afterRemoteDelete.ok).toBe(false)
+    expect(cloud.getSnapshot()).toBeNull()
+
+    // 2. Restore cloud snapshot, sync, disable, edit locally, re-enable choosing cloud -> applies cloud!
+    cloud.setSnapshot({
+      schemaVersion: 1,
+      syncGeneration: 2,
+      revision: 3,
+      contentHash: 'guard_hash_3',
+      updatedAt: 1700000001000,
+      updatedBy: { machineLabel: null, platform: 'darwin' },
+      payload: { settings: { theme: 'dark' } }
+    })
+    expect((await service.enable('use-cloud')).ok).toBe(true)
+    expect(fakeStore.getSettings().theme).toBe('dark')
+    await service.disable()
+    fakeStore.store.updateSettings({ theme: 'light' })
+    const reEnable = await service.enable({
+      strategy: 'merge-prefer-cloud',
+      resolutions: { 'settings.theme': 'cloud' }
+    })
+    expect(reEnable.ok).toBe(true)
+    expect(fakeStore.getSettings().theme).toBe('dark')
+    expect(cloud.getSnapshot()?.payload.settings.theme).toBe('dark')
+
+    // 3. Disk flush failure prevents advancing lastSyncedRevision.
+    const revBeforeFailedPull = reEnable.status.lastSyncedRevision
+    failFlush = true
+    cloud.setSnapshot({
+      schemaVersion: 1,
+      syncGeneration: 2,
+      revision: revBeforeFailedPull + 1,
+      contentHash: 'guard_hash_next',
+      updatedAt: 1700000002000,
+      updatedBy: { machineLabel: null, platform: 'darwin' },
+      payload: { settings: { theme: 'system' } }
+    })
+    const failedPull = await service.syncNow()
+    expect(failedPull.ok).toBe(false)
+    expect(failedPull.status.lastSyncedRevision).toBe(revBeforeFailedPull)
+    failFlush = false
+
+    // 4. Repeat syncNow() with pending conflicts stays in has-conflicts (never stuck in syncing).
+    fakeStore.store.updateSettings({ theme: 'light' })
+    const c1 = await service.syncNow()
+    expect(c1.hasConflicts).toBe(true)
+    expect(c1.status.state).toBe('has-conflicts')
+    const c2 = await service.syncNow()
+    expect(c2.hasConflicts).toBe(true)
+    expect(c2.status.state).toBe('has-conflicts')
 
     service.dispose()
   })

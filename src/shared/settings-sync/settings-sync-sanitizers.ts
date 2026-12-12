@@ -1,35 +1,44 @@
-import type { GlobalSettings } from '../settings/global-settings-types'
 import {
   normalizeTerminalCustomThemes,
   parseCustomTerminalThemeSelection,
   type TerminalCustomTheme
 } from '../terminal-themes/terminal-custom-themes'
+import { isPluginUiLanguage } from '../i18n/ui-language'
 import { isKeybindingActionId } from '../keybindings/definitions'
 import type {
   SettingsSyncKeybindingBucket,
   SettingsSyncKeybindingsPayload
 } from './settings-sync-types'
 import {
-  AI_TEXT_OPERATION_SET,
-  BUILTIN_NOTIFICATION_SOUND_SET,
   BUILTIN_TERMINAL_THEME_IDS,
-  getAllowlistSchemas,
   ISO_TIMESTAMP_RE,
   isPlainObject,
   MAX_CUSTOM_THEMES,
   MAX_KEYBINDINGS_PER_BUCKET,
-  PORTABLE_NOTIFICATION_KEYS,
-  PORTABLE_VOICE_KEYS,
   PROTOTYPE_KEYS
 } from './settings-sync-schemas'
 
-function normalizeBindingValue(raw: unknown): string[] | null {
+export {
+  isLocallyPinnedNotificationSound,
+  projectCommitMessageAi,
+  projectNativeChatAppearance,
+  projectNativeChatProviders,
+  projectNotifications,
+  projectSourceControlAi,
+  projectStatusBarUsageFormat,
+  projectVoice
+} from './settings-sync-composite-projections'
+
+export function normalizeKeybindingValue(raw: unknown): string[] | null {
   if (raw === null) {
     return []
   }
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
-    return trimmed.length > 0 && trimmed.length <= 120 ? [trimmed] : []
+    if (trimmed.length > 120) {
+      return null
+    }
+    return trimmed.length > 0 ? [trimmed] : []
   }
   if (Array.isArray(raw) && raw.length <= 8) {
     const out: string[] = []
@@ -50,20 +59,41 @@ function normalizeBindingValue(raw: unknown): string[] | null {
   return null
 }
 
-function sanitizeKeybindingBucket(raw: unknown): SettingsSyncKeybindingBucket | undefined {
+function hasControlChar(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return true
+    }
+  }
+  return false
+}
+
+function sanitizeKeybindingBucket(
+  raw: unknown,
+  allowUnknownActionIds: boolean
+): SettingsSyncKeybindingBucket | undefined {
   if (!isPlainObject(raw)) {
     return undefined
   }
   const out: SettingsSyncKeybindingBucket = {}
   let count = 0
   for (const [actionId, value] of Object.entries(raw)) {
-    if (PROTOTYPE_KEYS.has(actionId) || !isKeybindingActionId(actionId)) {
+    if (
+      PROTOTYPE_KEYS.has(actionId) ||
+      actionId.length === 0 ||
+      actionId.length > 400 ||
+      hasControlChar(actionId)
+    ) {
+      continue
+    }
+    if (!allowUnknownActionIds && !isKeybindingActionId(actionId)) {
       continue
     }
     if (count >= MAX_KEYBINDINGS_PER_BUCKET) {
       break
     }
-    const normalized = normalizeBindingValue(value)
+    const normalized = normalizeKeybindingValue(value)
     if (normalized !== null) {
       Object.defineProperty(out, actionId, {
         value: normalized,
@@ -78,15 +108,17 @@ function sanitizeKeybindingBucket(raw: unknown): SettingsSyncKeybindingBucket | 
 }
 
 export function sanitizeKeybindingsPayload(
-  raw: unknown
+  raw: unknown,
+  options: { allowUnknownActionIds?: boolean } = {}
 ): SettingsSyncKeybindingsPayload | undefined {
   if (!isPlainObject(raw)) {
     return undefined
   }
-  const common = sanitizeKeybindingBucket(raw.common)
-  const mac = sanitizeKeybindingBucket(raw.mac)
-  const windows = sanitizeKeybindingBucket(raw.windows)
-  const linux = sanitizeKeybindingBucket(raw.linux)
+  const allowUnknown = options.allowUnknownActionIds === true
+  const common = sanitizeKeybindingBucket(raw.common, allowUnknown)
+  const mac = sanitizeKeybindingBucket(raw.mac, allowUnknown)
+  const windows = sanitizeKeybindingBucket(raw.windows, allowUnknown)
+  const linux = sanitizeKeybindingBucket(raw.linux, allowUnknown)
   if (!common && !mac && !windows && !linux) {
     return undefined
   }
@@ -132,83 +164,17 @@ export function sanitizeCustomThemes(raw: unknown): TerminalCustomTheme[] {
   return out
 }
 
-export function projectNotifications(
-  raw: GlobalSettings['notifications'] | undefined
-): Record<string, unknown> | undefined {
-  if (!isPlainObject(raw)) {
-    return undefined
+export function isLocallyPinnedGlobalValue(key: string, value: unknown): boolean {
+  if (key === 'appIcon') {
+    return value === 'custom'
   }
-  const candidate: Record<string, unknown> = {}
-  for (const key of PORTABLE_NOTIFICATION_KEYS) {
-    if (key === 'customSoundId') {
-      const sound = raw.customSoundId
-      if (typeof sound === 'string' && BUILTIN_NOTIFICATION_SOUND_SET.has(sound)) {
-        candidate.customSoundId = sound
-      }
-      continue
-    }
-    if (raw[key] !== undefined) {
-      candidate[key] = raw[key]
-    }
+  if (key === 'uiLanguage') {
+    return typeof value === 'string' && isPluginUiLanguage(value)
   }
-  const parsed = getAllowlistSchemas().notificationsPortableSchema.safeParse(candidate)
-  return parsed.success ? parsed.data : undefined
-}
-
-export function projectVoice(
-  raw: GlobalSettings['voice'] | undefined
-): Record<string, unknown> | undefined {
-  if (!isPlainObject(raw)) {
-    return undefined
+  if (key === 'terminalThemeDark' || key === 'terminalThemeLight') {
+    return typeof value === 'string' && value.startsWith('plugin:')
   }
-  const candidate: Record<string, unknown> = {}
-  for (const key of PORTABLE_VOICE_KEYS) {
-    const value = raw[key]
-    if (value !== undefined) {
-      candidate[key] = value
-    }
-  }
-  const parsed = getAllowlistSchemas().voicePortableSchema.safeParse(candidate)
-  return parsed.success ? parsed.data : undefined
-}
-
-export function projectSourceControlAi(
-  raw: GlobalSettings['sourceControlAi'] | undefined
-): Record<string, unknown> | undefined {
-  if (!isPlainObject(raw)) {
-    return undefined
-  }
-  const candidate: Record<string, unknown> = {}
-  if (raw.enabled !== undefined) {
-    candidate.enabled = raw.enabled
-  }
-  if (isPlainObject(raw.instructionsByOperation)) {
-    const filtered: Record<string, string> = {}
-    for (const [op, text] of Object.entries(raw.instructionsByOperation)) {
-      if (AI_TEXT_OPERATION_SET.has(op) && typeof text === 'string' && text.length <= 2_000) {
-        filtered[op] = text
-      }
-    }
-    candidate.instructionsByOperation = filtered
-  }
-  if (isPlainObject(raw.prCreationDefaults)) {
-    candidate.prCreationDefaults = raw.prCreationDefaults
-  }
-  const parsed = getAllowlistSchemas().sourceControlAiPortableSchema.safeParse(candidate)
-  return parsed.success && Object.keys(parsed.data).length > 0 ? parsed.data : undefined
-}
-
-export function projectCommitMessageAi(
-  raw: GlobalSettings['commitMessageAi'] | undefined
-): Record<string, unknown> | undefined {
-  if (!isPlainObject(raw)) {
-    return undefined
-  }
-  const prompt = typeof raw.customPrompt === 'string' ? raw.customPrompt : ''
-  const parsed = getAllowlistSchemas().commitMessageAiPortableSchema.safeParse({
-    customPrompt: prompt
-  })
-  return parsed.success ? parsed.data : undefined
+  return false
 }
 
 export function isPortableTerminalThemeSelection(

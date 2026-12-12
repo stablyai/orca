@@ -2149,6 +2149,8 @@
     "settings.settingsSync.clearConfirmDescription",
     "settings.settingsSync.clearConfirmTitle",
     "settings.settingsSync.toast.cleared",
+    "settings.settingsSync.toast.conflictsFound",
+    "settings.settingsSync.toast.conflictsResolved",
     "settings.settingsSync.toast.disabled",
     "settings.settingsSync.toast.enabled",
     "settings.settingsSync.toast.synced",

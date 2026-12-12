@@ -18,6 +18,10 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { LinkedAccountsSettings } from './LinkedAccountsSettings'
 import { OrcaConsoleRow } from './OrcaConsoleRow'
+import {
+  getSettingsSyncAmbientDisplay,
+  useSettingsSyncAmbientStatus
+} from '../../settings-sync/use-settings-sync-ambient-status'
 
 export function accountStatusCopy(
   state: 'local' | 'unconfigured' | 'connected' | 'reconnect-required' | undefined,
@@ -118,6 +122,8 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const connected = authStatus?.state === 'connected'
+  const syncStatus = useSettingsSyncAmbientStatus(connected)
+  const syncDisplay = getSettingsSyncAmbientDisplay(syncStatus, t)
   const canConnect = authStatus?.configured === true
   const teamCapabilities = getOrcaCloudTeamCapabilities(authStatus)
   const policy = teamCapabilities?.teamPolicy
@@ -277,27 +283,45 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
                 icon={Cloud}
                 className="md:pl-6"
                 title={t('auto.components.settings.orcaAccount.settingsSyncTitle', 'Settings Sync')}
-                description={t(
-                  'auto.components.settings.orcaAccount.settingsSyncDescription',
-                  'Sync portable preferences, terminal themes, and keyboard shortcuts across computers.'
-                )}
+                description={
+                  connected && syncStatus?.cloudSnapshotAvailable && !syncStatus.enabled
+                    ? t(
+                        'auto.components.settings.orcaAccount.settingsSyncCloudFound',
+                        'Synced settings were found in your Orca account. Review and bring them over to this computer.'
+                      )
+                    : t(
+                        'auto.components.settings.orcaAccount.settingsSyncDescription',
+                        'Sync portable preferences, terminal themes, and keyboard shortcuts across computers.'
+                      )
+                }
                 action={
                   connected ? (
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="inlineText"
-                      onClick={() =>
-                        useAppStore
-                          .getState()
-                          .openSettingsTarget({ pane: 'settings-sync', repoId: null })
-                      }
-                    >
-                      {t(
-                        'auto.components.settings.orcaAccount.openSettingsSync',
-                        'Open Settings Sync'
-                      )}
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {syncDisplay &&
+                      syncStatus?.state !== 'disabled' &&
+                      syncStatus?.state !== 'idle' ? (
+                        <Badge variant={syncDisplay.badgeVariant}>{syncDisplay.label}</Badge>
+                      ) : syncStatus?.cloudSnapshotAvailable ? (
+                        <Badge variant="secondary">
+                          {t('settings.settingsSync.badge.cloudFound', 'Cloud copy found')}
+                        </Badge>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="inlineText"
+                        onClick={() =>
+                          useAppStore
+                            .getState()
+                            .openSettingsTarget({ pane: 'settings-sync', repoId: null })
+                        }
+                      >
+                        {t(
+                          'auto.components.settings.orcaAccount.openSettingsSync',
+                          'Open Settings Sync'
+                        )}
+                      </Button>
+                    </div>
                   ) : null
                 }
               />

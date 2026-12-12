@@ -12,6 +12,7 @@ import {
   SETTINGS_SYNC_CATEGORIES,
   SETTINGS_SYNC_STATUS_CHANGED_CHANNEL,
   type SettingsSyncCategories,
+  type SettingsSyncConflictChoice,
   type SettingsSyncStatus,
   type SettingsSyncStrategy
 } from '../../../shared/settings-sync/settings-sync-types'
@@ -27,6 +28,22 @@ function isValidStrategy(raw: unknown): raw is SettingsSyncStrategy {
 
 function isPlainRecord(raw: unknown): raw is Record<string, unknown> {
   return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+}
+
+function parseResolutions(raw: unknown): Record<string, SettingsSyncConflictChoice> {
+  if (!isPlainRecord(raw)) {
+    throw new Error('Invalid settings sync conflict resolutions')
+  }
+  const out: Record<string, SettingsSyncConflictChoice> = {}
+  for (const [k, v] of Object.entries(raw)) {
+    if (k.length > 450) {
+      continue
+    }
+    if (v === 'local' || v === 'cloud') {
+      out[k] = v
+    }
+  }
+  return out
 }
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
@@ -46,6 +63,7 @@ export function registerSettingsSyncHandlers(args: {
   keybindings?: KeybindingService
 }): SettingsSyncService {
   const { store, orcaAccount, agentAwakeService, keybindings } = args
+  let cleanupListeners: (() => void) | null = null
   const service = new SettingsSyncService({
     store,
     orcaAccount,
@@ -53,6 +71,10 @@ export function registerSettingsSyncHandlers(args: {
     userDataPath: app.getPath('userData'),
     isPackaged: app.isPackaged,
     onStatusChanged: broadcastSettingsSyncStatus,
+    onDispose: () => {
+      cleanupListeners?.()
+      cleanupListeners = null
+    },
     applySideEffects: async ({ patch, before, after, keybindingSnapshot }) => {
       if (patch.theme) {
         nativeTheme.themeSource = patch.theme
@@ -67,9 +89,14 @@ export function registerSettingsSyncHandlers(args: {
         result: after,
         skipExternalCliSideEffects: true
       })
-      if ('appIcon' in patch && before.appIcon !== after.appIcon) {
-        const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
-        applyAppIcon(after.appIcon)
+      if (
+        'appIcon' in patch &&
+        before.appIcon !== after.appIcon &&
+        (after.appIcon === 'classic' || after.appIcon === 'watercolor' || after.appIcon === 'blue')
+      ) {
+        const { applyBuiltInAppIcon } =
+          await import('../../window/desktop-integration/built-in-app-icon')
+        applyBuiltInAppIcon(after.appIcon)
       }
       if (keybindingSnapshot) {
         broadcastKeybindingsChanged(keybindingSnapshot)
@@ -82,30 +109,34 @@ export function registerSettingsSyncHandlers(args: {
   const onFocus = (): void => service.notifyWindowFocused()
   app.on('browser-window-focus', onFocus)
   const unsubscribeInvalidation = onOrcaCloudSessionInvalidated(() => {
-    service.accountChanged()
+    void service.accountChanged()
   })
-  app.once('will-quit', () => {
+  cleanupListeners = () => {
     app.removeListener('browser-window-focus', onFocus)
     unsubscribeInvalidation()
-    service.dispose()
-  })
+  }
 
   ipcMain.handle('settingsSync:getStatus', (event) => {
     assertTrustedSender(event)
     return service.getStatusAsync()
   })
 
-  ipcMain.handle('settingsSync:enable', (event, payload?: { strategy?: unknown }) => {
-    assertTrustedSender(event)
-    const rawStrategy = payload?.strategy
-    if (rawStrategy !== undefined) {
-      if (!isValidStrategy(rawStrategy)) {
+  ipcMain.handle(
+    'settingsSync:enable',
+    (event, payload?: { strategy?: unknown; resolutions?: unknown }) => {
+      assertTrustedSender(event)
+      const rawStrategy = payload?.strategy
+      if (rawStrategy !== undefined && !isValidStrategy(rawStrategy)) {
         throw new Error('Invalid settings sync strategy')
       }
-      return service.enable(rawStrategy)
+      const resolutions =
+        payload?.resolutions !== undefined ? parseResolutions(payload.resolutions) : undefined
+      return service.enable({
+        ...(rawStrategy !== undefined ? { strategy: rawStrategy } : {}),
+        ...(resolutions ? { resolutions } : {})
+      })
     }
-    return service.enable()
-  })
+  )
 
   ipcMain.handle('settingsSync:cancelFirstSync', (event) => {
     assertTrustedSender(event)
@@ -137,9 +168,74 @@ export function registerSettingsSyncHandlers(args: {
     return service.setCategories(patch)
   })
 
+  ipcMain.handle('settingsSync:resolveConflicts', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    return service.resolveConflicts(parseResolutions(payload))
+  })
+
+  ipcMain.handle('settingsSync:setIgnoredKeys', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    if (
+      !Array.isArray(payload) ||
+      !payload.every((item): item is string => typeof item === 'string')
+    ) {
+      throw new Error('Invalid ignored keys list')
+    }
+    return service.setIgnoredKeys(payload)
+  })
+
+  ipcMain.handle('settingsSync:setDeviceLabel', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    if (payload !== null && typeof payload !== 'string') {
+      throw new Error('Invalid device label')
+    }
+    return service.setDeviceLabel(payload)
+  })
+
   ipcMain.handle('settingsSync:undoLastSync', (event) => {
     assertTrustedSender(event)
     return service.undoLastSync()
+  })
+
+  ipcMain.handle('settingsSync:listBackups', (event) => {
+    assertTrustedSender(event)
+    return service.listBackups()
+  })
+
+  ipcMain.handle('settingsSync:restoreBackup', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    if (
+      !isPlainRecord(payload) ||
+      typeof payload.backupId !== 'string' ||
+      (payload.mode !== 'pause' && payload.mode !== 'push')
+    ) {
+      throw new Error('Invalid backup restore request')
+    }
+    return service.restoreBackup({ backupId: payload.backupId, mode: payload.mode })
+  })
+
+  ipcMain.handle('settingsSync:listCloudHistory', (event) => {
+    assertTrustedSender(event)
+    return service.listCloudHistory()
+  })
+
+  ipcMain.handle('settingsSync:restoreCloudRevision', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    if (
+      !isPlainRecord(payload) ||
+      typeof payload.revision !== 'number' ||
+      !Number.isSafeInteger(payload.revision) ||
+      payload.revision < 1 ||
+      (payload.mode !== 'pause' && payload.mode !== 'push')
+    ) {
+      throw new Error('Invalid cloud revision restore request')
+    }
+    return service.restoreCloudRevision({ revision: payload.revision, mode: payload.mode })
+  })
+
+  ipcMain.handle('settingsSync:inspectPayload', (event) => {
+    assertTrustedSender(event)
+    return service.inspectPayload()
   })
 
   ipcMain.handle('settingsSync:clearCloud', (event) => {

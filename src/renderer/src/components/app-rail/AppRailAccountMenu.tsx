@@ -14,6 +14,7 @@ import type {
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-toggle-ref'
+import { useSettingsSyncAttention } from '@/components/settings/settings-sync/use-settings-sync-ambient-status'
 import { APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH, AppRailButton } from './AppRailButton'
 
 const LazyAppRailAccountMenuContent = lazyWithRetry(
@@ -75,7 +76,10 @@ export function AppRailAccountMenu({
     () => (signedIn ? appRailAccount(cloud, fallbackName) : null),
     [signedIn, cloud, fallbackName]
   )
+  const syncAttention = useSettingsSyncAttention(signedIn)
+  const syncNeedsAttention = syncAttention !== 'none'
   const setupDescriptionId = useId()
+  const syncAttentionDescriptionId = useId()
   // The sign-out dialog opens from a menu row, so it has no trigger of its own to hand focus back to.
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const viewAtOpenRef = useRef<string | null>(null)
@@ -106,16 +110,27 @@ export function AppRailAccountMenu({
 
   // The avatar has no tile or ring: its fill strengthens on hover, open and active.
   const face = account ? (
-    <span
-      aria-hidden
-      className={cn(
-        'flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground/15 text-[10px] font-semibold text-foreground transition-colors',
-        'group-hover:bg-foreground/25 group-aria-expanded:bg-foreground/25 group-aria-[current=page]:bg-foreground/25',
-        // Forced colors drop the fill, so outline the circle and mark open/active with the system highlight.
-        'forced-colors:border forced-colors:border-[CanvasText] forced-colors:group-aria-expanded:border-2 forced-colors:group-aria-expanded:border-[Highlight] forced-colors:group-aria-[current=page]:border-2 forced-colors:group-aria-[current=page]:border-[Highlight]'
-      )}
-    >
-      {account.initial}
+    <span className="relative inline-flex">
+      <span
+        aria-hidden
+        className={cn(
+          'flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground/15 text-[10px] font-semibold text-foreground transition-colors',
+          'group-hover:bg-foreground/25 group-aria-expanded:bg-foreground/25 group-aria-[current=page]:bg-foreground/25',
+          // Forced colors drop the fill, so outline the circle and mark open/active with the system highlight.
+          'forced-colors:border forced-colors:border-[CanvasText] forced-colors:group-aria-expanded:border-2 forced-colors:group-aria-expanded:border-[Highlight] forced-colors:group-aria-[current=page]:border-2 forced-colors:group-aria-[current=page]:border-[Highlight]'
+        )}
+      >
+        {account.initial}
+      </span>
+      {syncNeedsAttention ? (
+        <span
+          aria-hidden
+          className={cn(
+            'absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-background',
+            syncAttention === 'error' ? 'bg-destructive' : 'bg-status-warning-text'
+          )}
+        />
+      ) : null}
     </span>
   ) : (
     <Settings size={APP_RAIL_ICON_SIZE} strokeWidth={APP_RAIL_ICON_STROKE_WIDTH} aria-hidden />
@@ -141,8 +156,15 @@ export function AppRailAccountMenu({
                 ref={triggerRef}
                 itemId="account"
                 label={label}
-                // Setup progress shows as the menu's Milestones row; screen readers also hear it on the button.
-                aria-describedby={milestones ? setupDescriptionId : undefined}
+                // Setup progress and sync attention are also announced to screen readers on the button.
+                aria-describedby={
+                  [
+                    milestones ? setupDescriptionId : null,
+                    syncNeedsAttention ? syncAttentionDescriptionId : null
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
                 active={settingsActive}
                 tile={!account}
                 className={account ? 'group' : undefined}
@@ -184,6 +206,13 @@ export function AppRailAccountMenu({
             '{{value0}} of {{value1}} setup steps complete',
             { value0: milestones.done, value1: milestones.total }
           )}
+        </span>
+      ) : null}
+      {syncNeedsAttention ? (
+        <span id={syncAttentionDescriptionId} className="sr-only">
+          {syncAttention === 'error'
+            ? t('settings.settingsSync.badge.error', 'Sync error')
+            : t('settings.settingsSync.railAttentionWarning', 'Settings Sync needs attention')}
         </span>
       ) : null}
       {hasOpenedSignOut ? (
