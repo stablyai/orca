@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand'
 import { resolveAgentCliUpdateMode } from '../../../../../shared/updater/agent-cli-update-mode'
-import { followAgentCliAutoUpdate } from './follow-agent-cli-auto-update'
+import { createAgentCliAutoUpdateFollower } from './follow-agent-cli-auto-update'
 import type { AppState } from '../../types'
 import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
 import {
@@ -257,7 +257,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     checkAgentCliUpdates: (target, onFresh) =>
       checkPastInterval(target, CHECK_INTERVAL_MS, undefined, onFresh),
 
-    followAgentCliAutoUpdate: () => followAgentCliAutoUpdate(writeRun, settleRun),
+    followAgentCliAutoUpdate: createAgentCliAutoUpdateFollower(writeRun, settleRun),
 
     checkAgentCliUpdatesOnOpen: (target, options) =>
       checkPastInterval(target, OPEN_CHECK_INTERVAL_MS, options),

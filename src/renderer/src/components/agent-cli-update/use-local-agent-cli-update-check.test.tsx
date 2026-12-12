@@ -106,6 +106,49 @@ describe('useLocalAgentCliUpdateCheck', () => {
     }
   )
 
+  it('reuses the active follower across auto → remind → auto and settles once', () => {
+    const listeners = new Set<(state: AgentCliAutoUpdateState) => void>()
+    const onChanged = vi.fn((listener: (state: AgentCliAutoUpdateState) => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    })
+    vi.stubGlobal('api', {
+      ...window.api,
+      agentCliAutoUpdate: { onChanged, getState: async () => ({ status: 'idle' }) }
+    })
+    const select = (agentCliUpdateMode: 'auto' | 'remind') =>
+      act(() => {
+        useAppStore.setState({ settings: createGlobalSettingsFixture({ agentCliUpdateMode }) })
+      })
+    select('auto')
+    const { unmount } = renderHook(() => useLocalAgentCliUpdateCheck())
+    const publish = (status: 'running' | 'succeeded') =>
+      act(() => {
+        listeners.forEach((listener) =>
+          listener({ agent: 'claude', targetVersion: '2.0.0', status })
+        )
+      })
+    publish('running')
+    select('remind')
+    select('auto')
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(listeners.size).toBe(1)
+    const settled = vi.fn()
+    const stop = useAppStore.subscribe((state, prev) => {
+      if (
+        state.agentCliUpdates !== prev.agentCliUpdates &&
+        state.agentCliUpdates.get('')?.updated?.claude
+      ) {
+        settled()
+      }
+    })
+    publish('succeeded')
+    stop()
+    expect(settled).toHaveBeenCalledTimes(1)
+    unmount()
+    expect(listeners.size).toBe(0)
+  })
+
   it('reflects automatic runs and failures in the local manual update list', () => {
     let publish: (state: AgentCliAutoUpdateState) => void = () => {}
     const unsubscribe = vi.fn()

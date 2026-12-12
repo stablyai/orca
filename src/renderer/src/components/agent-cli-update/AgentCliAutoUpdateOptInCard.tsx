@@ -58,11 +58,7 @@ export function AgentCliAutoUpdateOptInCard({
             return
           }
           writeAgentCliUpdateCardMemory({ closedAt: Date.now(), seen: [offerKey] })
-          if (document.hasFocus() && document.visibilityState !== 'hidden') {
-            setSaveState('idle')
-          } else {
-            onFinish()
-          }
+          setSaveState('idle')
         })
         .catch(() => {
           claimFailed = true

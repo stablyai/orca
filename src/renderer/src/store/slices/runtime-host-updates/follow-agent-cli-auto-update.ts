@@ -1,44 +1,48 @@
 import type { AgentCliAutoUpdateState } from '../../../../../shared/updater/agent-cli-update-mode'
 import type { AgentCliUpdateRunResult } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 
-export function followAgentCliAutoUpdate(
+export function createAgentCliAutoUpdateFollower(
   write: (key: string, agent: 'claude', run: { phase: 'running' }) => void,
   settle: (key: string, agent: 'claude', result: AgentCliUpdateRunResult) => void
 ) {
-  const bridge = window.api.agentCliAutoUpdate
-  let pending = true
+  let subscribers = 0
   let running = false
-  let stopped = false
-  const apply = (state: AgentCliAutoUpdateState) => {
-    pending = false
-    running = state.status === 'running'
-    if (running) {
-      write('', state.agent, { phase: 'running' })
-    } else if (state.status !== 'idle') {
-      settle(
-        '',
-        state.agent,
-        state.status === 'failed' ? { ok: false, output: state.detail } : { ok: true }
-      )
-      if (stopped) {
-        unsubscribe()
-      }
+  let unsubscribe: (() => void) | undefined
+  let revision = 0
+  function detachIfIdle() {
+    if (!subscribers && !running) {
+      revision++
+      unsubscribe?.()
+      unsubscribe = undefined
     }
   }
-  const unsubscribe = bridge.onChanged(apply)
-  void bridge
-    .getState()
-    .then((state) => {
-      if (pending && state.status === 'running') {
-        apply(state)
-      }
-    })
-    .catch(() => {})
+  const apply = (state: AgentCliAutoUpdateState) => {
+    revision++
+    const { agent, status } = state
+    running = status === 'running'
+    if (running) {
+      write('', agent, { phase: 'running' })
+    } else if (status !== 'idle') {
+      settle('', agent, status === 'failed' ? { ok: false, output: state.detail } : { ok: true })
+      detachIfIdle()
+    }
+  }
   return () => {
-    pending = false
-    stopped = true
-    if (!running) {
-      unsubscribe()
+    subscribers++
+    if (!unsubscribe) {
+      const bridge = window.api.agentCliAutoUpdate
+      const snapshot = revision
+      unsubscribe = bridge.onChanged(apply)
+      const initial = bridge.getState().catch(() => null)
+      void initial.then((state) => {
+        if (snapshot === revision && state?.status === 'running') {
+          apply(state)
+        }
+      })
+    }
+    return () => {
+      subscribers--
+      detachIfIdle()
     }
   }
 }

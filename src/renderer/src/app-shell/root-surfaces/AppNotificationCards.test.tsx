@@ -203,6 +203,29 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     expect(claimPrompt).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('complementary')).toBeNull()
   })
+  it('keeps a won invitation actionable when focus returns after the claim', async () => {
+    const { claimPrompt, save } = invite(false, false)
+    const claim = Promise.withResolvers<{ claimed: boolean }>()
+    claimPrompt.mockReturnValueOnce(claim.promise)
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    fireEvent.focus(window)
+    await waitFor(() => expect(claimPrompt).toHaveBeenCalledTimes(1))
+    focus.mockReturnValue(false)
+    fireEvent.blur(window)
+    await act(async () => {
+      useAppStore.setState({
+        settings: createGlobalSettingsFixture({ agentCliAutoUpdatePromptSeen: true })
+      })
+      claim.resolve({ claimed: true })
+    })
+    focus.mockReturnValue(true)
+    fireEvent.focus(window)
+    fireEvent.click(screen.getByRole('button', { name: 'Keep reminders' }))
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull())
+    expect(save).toHaveBeenCalledWith({ agentCliUpdateMode: 'remind', checkAgentCliUpdates: true })
+    expect(claimPrompt).toHaveBeenCalledTimes(1)
+  })
+
   it('honors another window’s claim', async () => {
     const { claimPrompt } = invite(true)
     await screen.findByRole('button', { name: 'Update 1' })
