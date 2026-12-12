@@ -137,12 +137,16 @@ async function resolveTheme(
   const fileName = normalizeTerminalThemeName(path.basename(themeName.replaceAll('\\', '/')))
   // Ghostty's palette differs from Orca's same-named built-in, so the label tells the two apart.
   let name = builtIn ? `${fileName} (Ghostty)` : fileName
-  let id = `ghostty:${normalizeTerminalThemeId(name)}`
+  // Re-importing a saved theme keeps its id, even one made before ids told non-ASCII names apart.
+  const idFor = (themeLabel: string): string =>
+    existingThemes.find((theme) => theme.source === 'ghostty' && theme.name === themeLabel)?.id ??
+    `ghostty:${normalizeTerminalThemeId(themeLabel)}`
+  let id = idFor(name)
   const claimed = claimedThemes.get(id)
   // Two different files with one basename (light:/a/x,dark:/b/x) must not overwrite each other.
   if (claimed && JSON.stringify(claimed.terminal) !== JSON.stringify(terminal)) {
     name = `${name} (${slot === 'dark' ? 'Dark' : 'Light'})`
-    id = `ghostty:${normalizeTerminalThemeId(name)}`
+    id = idFor(name)
   }
   const existing = existingThemes.find((theme) => theme.id === id)
   // Re-importing an unchanged theme keeps its record so the preview does not report a no-op change.
