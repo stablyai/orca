@@ -11,7 +11,6 @@ const EMPTY_LABEL_ROW_PATTERN = /^[^\s:][^:]*:$/
 const LABEL_WITH_SPACING_ROW_PATTERN = /^[^\s:][^:]*:\s/
 const NON_BLANK_ROW_PATTERN = /\S/
 const SINGLE_TOKEN_ROW_PATTERN = /^ *\S+\s*$/
-const URL_CONTINUATION_PUNCTUATION_PATTERN = /^[/?#&=%]/
 
 function maxEdgeWrappedHttpRows(lineLength: number, padding: number): number {
   // Width-2 cells give at least floor(columns / 2) characters per continued row; add two fragment rows to bound scanning by URL length.
@@ -75,7 +74,8 @@ function isNonUrlContinuationRow(
   nextRow: TrimmedTranslatedLine,
   padding: number,
   rightPadding: number,
-  urlText: string
+  urlText: string,
+  allowFormatListContinuation: boolean
 ): boolean {
   // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
   const nextColumnAfterText: number | undefined = nextRow.columns[nextRow.columns.length - 1]
@@ -83,6 +83,7 @@ function isNonUrlContinuationRow(
   const nextRowReachesEdge =
     nextColumnAfterText !== undefined && nextColumnAfterText >= nextRow.lineLength - rightPadding
   const trimmedNext = nextRowText.trimStart()
+  const isPathContinuation = trimmedNext.startsWith('//') && urlHasStartedItsPath(urlText)
   const isLabelRow =
     LABEL_WITH_SPACING_ROW_PATTERN.test(nextRowText) ||
     ((EMPTY_LABEL_ROW_PATTERN.test(nextRowText) || HTTP_STATUS_ROW_PATTERN.test(nextRowText)) &&
@@ -90,8 +91,7 @@ function isNonUrlContinuationRow(
   return (
     isLabelRow ||
     HTTP_SCHEME_START_PATTERN.test(trimmedNext) ||
-    (isWindowsAbsolutePathLike(trimmedNext) &&
-      !(trimmedNext.startsWith('//') && urlHasStartedItsPath(urlText)))
+    (isWindowsAbsolutePathLike(trimmedNext) && !allowFormatListContinuation && !isPathContinuation)
   )
 }
 
@@ -138,7 +138,6 @@ function isPowerShellFormatListHangingIndent(
     nextRow.padding === padding &&
     remainder.length > 0 &&
     !/\s/.test(remainder) &&
-    !URL_CONTINUATION_PUNCTUATION_PATTERN.test(remainder) &&
     urlHasStartedItsPath(urlText)
   )
 }
@@ -151,33 +150,33 @@ function rowsCanContinueAtTerminalEdge(
   rightPadding: number,
   urlText: string
 ): boolean {
+  // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
+  const columnAfterText: number | undefined = row.columns[row.columns.length - 1]
+  const isNearTerminalEdge =
+    columnAfterText !== undefined && columnAfterText >= row.lineLength - rightPadding - 1
+  const isFormatListContinuation =
+    !row.hasWrittenRightPadding &&
+    isNearTerminalEdge &&
+    isPowerShellFormatListHangingIndent(startRow, nextRow, padding, urlText)
   // A cursor-positioned label is not continuation evidence even after an edge-ending URL.
-  if (isNonUrlContinuationRow(nextRow, padding, rightPadding, urlText)) {
+  if (isNonUrlContinuationRow(nextRow, padding, rightPadding, urlText, isFormatListContinuation)) {
     return false
   }
-  // Format-List alignment plus an unwritten padded cell identifies PowerShell's hard-newline value continuation.
-  if (
-    rightPadding > 0 &&
-    !row.hasWrittenRightPadding &&
-    isPowerShellFormatListHangingIndent(startRow, nextRow, padding, urlText)
-  ) {
+  // Format-List alignment plus an unwritten final cell near the edge identifies wrapped values.
+  if (isFormatListContinuation) {
     return true
   }
   // Other hard-newline continuations need an ended authority and terminal-edge evidence.
-  if (rightPadding > 0 && !row.hasWrittenRightPadding) {
-    return false
-  }
   if (
-    !urlHasStartedItsPath(urlText) &&
-    !isSafeAuthorityContinuation(urlText, nextRow.text.slice(padding))
+    (rightPadding > 0 && !row.hasWrittenRightPadding) ||
+    (!urlHasStartedItsPath(urlText) &&
+      !isSafeAuthorityContinuation(urlText, nextRow.text.slice(padding)))
   ) {
     return false
   }
   if (nextRow.padding !== padding) {
     return false
   }
-  // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
-  const columnAfterText: number | undefined = row.columns[row.columns.length - 1]
   const rightEdge = row.lineLength - rightPadding
   if (
     columnAfterText === undefined ||

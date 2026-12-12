@@ -506,6 +506,55 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
   })
 
+  it.each(['/guide', '?page=2', '%20tail'])(
+    'joins a flush-left Format-List URL remainder starting with %s',
+    (remainder) => {
+      const cols = 80
+      const label = 'DocumentationUri : '
+      const urlPrefix = 'https://example.com/docs'
+      const urlRemainder = 'a'.repeat(cols - 1 - label.length - urlPrefix.length)
+      const firstRow = `${label}${urlPrefix}${urlRemainder}`
+      const continuationRow = `${' '.repeat(label.length)}${remainder}`
+      const expectedUrl = `${urlPrefix}${urlRemainder}${remainder}`
+      const rows = [
+        makeBufferLine(firstRow, cols, false, true),
+        makeBufferLine(continuationRow, cols)
+      ]
+      const buffer = { getLine: (y: number) => rows[y] }
+
+      expect(firstRow).toHaveLength(cols - 1)
+      expect(
+        openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, cols, {
+          worktreeId: 'wt-1',
+          modifierHeld: true
+        })
+      ).toBe(true)
+      expect(openUrlMock).toHaveBeenCalledOnce()
+      expect(openUrlMock).toHaveBeenCalledWith(new URL(expectedUrl).toString())
+    }
+  )
+
+  it('does not join an aligned Format-List row when the URL ended far from the edge', () => {
+    const cols = 80
+    const label = 'DocumentationUri : '
+    const firstRow = `${label}https://example.com/docs/`
+    const continuationRow = `${' '.repeat(label.length)}summary`
+    const rows = [
+      makeBufferLine(firstRow, cols, false, true),
+      makeBufferLine(continuationRow, cols)
+    ]
+    const buffer = { getLine: (y: number) => rows[y] }
+
+    expect(
+      openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, cols, {
+        worktreeId: 'wt-1',
+        modifierHeld: true
+      })
+    ).toBe(true)
+    expect(openUrlMock).toHaveBeenCalledOnce()
+    expect(openUrlMock).toHaveBeenCalledWith(new URL('https://example.com/docs/').toString())
+  })
+
   it.each([
     ['https://example.com/docs/', '  summary available', 'https://example.com/docs/'],
     ['https://example.com/docs', '/usr/bin', 'https://example.com/docs'],
