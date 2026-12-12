@@ -25,7 +25,10 @@ it('blocks windows that reset before a spent longer window, never the longer one
   const weekly = win(100, 10_080, 52 * HOUR)
   const fableWeekly = win(30, 10_080, 20 * HOUR)
   const blocked = getBlockedUsageWindows(limits({ session, weekly, fableWeekly }))
-  expect([...blocked]).toEqual([[session, weekly]])
+  expect([...blocked]).toEqual([
+    [session, weekly],
+    [fableWeekly, weekly]
+  ])
 
   const freshSession = win(0, 300, null)
   expect([...getBlockedUsageWindows(limits({ session: freshSession, weekly }))]).toEqual([
@@ -66,6 +69,19 @@ it('never dims a spent window that frees up last, and lets every spent window bl
     [session, weekly],
     [monthly, session]
   ])
+})
+
+it('blocks Fable under a spent account window, but a spent Fable blocks nothing', () => {
+  const session = win(0, 300, 3 * HOUR)
+  const weekly = win(100, 10_080, 52 * HOUR)
+  const fableWeekly = win(100, 10_080, 20 * HOUR)
+  expect(getBlockedUsageWindows(limits({ weekly, fableWeekly })).get(fableWeekly)).toBe(weekly)
+
+  const openWeekly = win(40, 10_080, 20 * HOUR)
+  const lateFable = win(100, 10_080, 60 * HOUR)
+  expect(
+    getBlockedUsageWindows(limits({ session, weekly: openWeekly, fableWeekly: lateFable })).size
+  ).toBe(0)
 })
 
 it('blocks nothing while overage carries turns', () => {
