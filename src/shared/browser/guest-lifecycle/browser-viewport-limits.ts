@@ -10,10 +10,5 @@ export function isBrowserViewportDimension(n: unknown): n is number {
 }
 
 export function isBrowserViewportScale(n: unknown): n is number {
-  return (
-    typeof n === 'number' &&
-    Number.isFinite(n) &&
-    n >= BROWSER_VIEWPORT_MIN_SCALE &&
-    n <= BROWSER_VIEWPORT_MAX_SCALE
-  )
+  return typeof n === 'number' && n >= BROWSER_VIEWPORT_MIN_SCALE && n <= BROWSER_VIEWPORT_MAX_SCALE
 }

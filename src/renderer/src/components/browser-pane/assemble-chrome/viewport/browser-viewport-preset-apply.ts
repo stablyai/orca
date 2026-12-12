@@ -30,8 +30,8 @@ function applyBrowserAgentViewportEvent({
   browserPageId,
   override
 }: BrowserAgentViewportEvent): void {
-  const exists = findPage(useAppStore.getState().browserPagesByWorkspace, browserPageId) !== null
-  setBrowserPageAgentViewport(browserPageId, override && exists ? override : null)
+  const exists = override && findPage(useAppStore.getState().browserPagesByWorkspace, browserPageId)
+  setBrowserPageAgentViewport(browserPageId, exists ? override : null)
 }
 
 /** Keeps this window's mirror of main's agent sizes; main resends them on each load's reapply. */

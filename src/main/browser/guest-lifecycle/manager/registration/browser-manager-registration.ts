@@ -143,6 +143,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.mutedOffscreenPageIds.delete(browserTabId)
       this.setHeldAgentViewport(browserTabId, null)
       this.paneViewportByTabId.delete(browserTabId)
+      this.transientAgentViewportTabIds.delete(browserTabId)
     }
     const wcId = this.webContentsIdByTabId.get(browserTabId)
     // A freed window page's row drops its live fields once the mapping below is gone.
@@ -294,6 +295,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.viewportScrollStateByTabId.clear()
     this.agentViewportByTabId.clear()
     this.paneViewportByTabId.clear()
+    this.transientAgentViewportTabIds.clear()
     this.cdpUserAgentOverrideStateByGuestId.clear()
     this.pendingNavigationByGuestId.clear()
     this.pendingLoadFailuresByGuestId.clear()

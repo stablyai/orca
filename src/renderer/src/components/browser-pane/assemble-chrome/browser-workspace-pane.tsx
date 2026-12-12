@@ -92,7 +92,6 @@ export default function BrowserPane({
     }
     for (const page of browserPages) {
       if (getBrowserPageRuntimeEnvironmentId(page, activeRuntimeEnvironmentId)) {
-        // A local guest handing its page to a host takes the size main held for it along.
         if (webviewRegistry.has(page.id) && getBrowserPageAgentViewport(page.id)) {
           void window.api.browser.setViewportOverride({ browserPageId: page.id, override: null })
         }

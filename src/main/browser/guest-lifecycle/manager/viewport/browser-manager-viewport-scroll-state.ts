@@ -29,6 +29,7 @@ export abstract class BrowserManagerViewportScrollState {
   protected readonly agentViewportByTabId = new Map<string, HeldAgentViewport>()
   // The pane's own last request, which an agent's reset restores.
   protected readonly paneViewportByTabId = new Map<string, BrowserViewportOverride | null>()
+  protected readonly transientAgentViewportTabIds = new Set<string>() // Unheld; cleared on load.
 
   /** Holds (or with null drops) an agent's size and tells the page's renderer, its mirror. */
   protected setHeldAgentViewport(browserTabId: string, held: HeldAgentViewport | null): void {

@@ -125,9 +125,11 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
         requested: applied ? effective : fallback
       })
     }
-    // A reloaded renderer's mirror catches up here; null heals one left over from a transient size.
+    // A reloaded renderer's mirror catches up here; an older caller's size ends at this load.
     if (source === 'load') {
-      this.sendHeldAgentViewport(browserTabId, held?.override ?? null)
+      if (held || this.transientAgentViewportTabIds.delete(browserTabId)) {
+        this.sendHeldAgentViewport(browserTabId, held?.override ?? null)
+      }
     }
     if (applied && source === 'agent' && requested && guest && !guest.isDestroyed()) {
       this.setHeldAgentViewport(browserTabId, {
@@ -151,6 +153,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       requested: override,
       applied: previous?.guestWebContentsId === guestWebContentsId ? previous.applied : null
     })
+    this.transientAgentViewportTabIds.add(browserTabId)
     this.sendHeldAgentViewport(browserTabId, override)
   }
 
