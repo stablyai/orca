@@ -43,6 +43,8 @@ export type VibeSessionRollup = {
   sessions: MistralVibeUsageSession[]
   dailyAggregates: MistralVibeUsageDailyAggregate[]
   integrity: string
+  ledgerHomes?: string[]
+  readingRoster?: string
   cursor?: { source: string; rowid: number; hash: string; token: string }
   mtimeMs?: number
 }

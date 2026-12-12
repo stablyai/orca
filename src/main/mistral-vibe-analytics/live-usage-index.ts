@@ -1,3 +1,4 @@
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { createHash } from 'node:crypto'
 import { constants, type BigIntStats } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
@@ -9,7 +10,10 @@ import {
   LOCAL_READ_OPEN_FLAGS,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
-import { isVibeSourceFileError } from '../mistral-vibe/vibe-stored-session-error'
+import {
+  isVibeSourceFileError,
+  isVibeSourceAccessDenied
+} from '../mistral-vibe/vibe-stored-session-error'
 import type { MistralVibeUsagePersistedFile } from './types'
 
 const MAX_EVENT_BYTES = 64 * 1024
@@ -73,7 +77,7 @@ async function readVibeUsageLedgerEntry(
   path: string,
   name: string,
   previous: MistralVibeUsagePersistedFile
-): Promise<MistralVibeUsagePersistedFile | null> {
+): Promise<MistralVibeUsagePersistedFile | null | undefined> {
   const expected = await lstat(path, { bigint: true })
   if (
     !expected.isFile() ||
@@ -90,11 +94,11 @@ async function readVibeUsageLedgerEntry(
   try {
     const actual = await file.stat({ bigint: true })
     if (!actual.isFile() || fingerprint(actual) !== stamp) {
-      return null
+      return undefined
     }
     const bytes = await readLocalFileBounded(file, MAX_EVENT_BYTES, Number(actual.size))
     if (fingerprint(await file.stat({ bigint: true })) !== stamp) {
-      return null
+      return undefined
     }
     return { path, fingerprint: stamp, event: decodeEvent(bytes, name) }
   } finally {
@@ -106,7 +110,7 @@ export async function readLegacyObservation(
   root: string,
   name: string,
   previousFingerprint: string
-): Promise<MistralVibeUsagePersistedFile> {
+): Promise<MistralVibeUsagePersistedFile | null> {
   if (!isVibeLedgerName(name)) {
     throw new Error('Invalid filename in the legacy Vibe usage index')
   }
@@ -114,17 +118,15 @@ export async function readLegacyObservation(
   const previous = { path, fingerprint: previousFingerprint, event: null }
   try {
     const row = await readVibeUsageLedgerEntry(path, name, previous)
+    if (row === undefined) {
+      return null
+    }
     if (row) {
       return row
     }
   } catch (error) {
-    if (
-      error instanceof Error &&
-      'code' in error &&
-      (error.code === 'EACCES' || error.code === 'EPERM') &&
-      previous.fingerprint
-    ) {
-      return previous
+    if (isVibeSourceAccessDenied(error) || isDefinitiveAbsence(error)) {
+      return null
     }
     if (!(error instanceof FileTooLargeError) && !isVibeSourceFileError(error)) {
       throw error

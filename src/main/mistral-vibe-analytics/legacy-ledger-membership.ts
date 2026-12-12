@@ -1,10 +1,11 @@
+import { isVibeSourceAccessDenied } from '../mistral-vibe/vibe-stored-session-error'
 import { readdir, stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type SyncDatabase from '../sqlite/sync-database'
 import { isVibeLedgerName, vibeUsageHash } from './live-usage-index'
 
-export async function legacyDirectoryStamp(root: string): Promise<string> {
+export async function legacyDirectoryStamp(root: string): Promise<string | null> {
   try {
     const info = await stat(root, { bigint: true })
     return [info.dev, info.ino, info.mtimeNs, info.ctimeNs].join(':')
@@ -12,31 +13,29 @@ export async function legacyDirectoryStamp(root: string): Promise<string> {
     if (isDefinitiveAbsence(error)) {
       return 'absent'
     }
+    if (isVibeSourceAccessDenied(error)) {
+      return null
+    }
     throw error
   }
 }
 
-export async function readLegacyNames(root: string, stamp: string): Promise<string[]> {
+export async function readLegacyNames(root: string, stamp: string): Promise<string[] | null> {
   if (stamp === 'absent') {
     return []
   }
   try {
     return (await readdir(root)).filter(isVibeLedgerName)
   } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return []
+    if (isDefinitiveAbsence(error) || isVibeSourceAccessDenied(error)) {
+      return null
     }
     throw error
   }
 }
 
 // v1 has no change journal. Compare names once after a rename, loading only changed hash prefixes.
-export function updateLegacyMembership(
-  db: SyncDatabase,
-  root: string,
-  names: string[],
-  first: boolean
-) {
+export function planLegacyMembership(db: SyncDatabase, names: string[], first: boolean) {
   const grouped = new Map<string, string[]>()
   for (const name of names) {
     const prefix = name.slice(0, 2)
@@ -50,11 +49,48 @@ export function updateLegacyMembership(
       .all()
       .map((row) => [String(row.prefix), String(row.digest)])
   )
+  const prefixes = new Set([...grouped.keys(), ...saved.keys()])
+  const buckets: { prefix: string; digest: string | undefined; members: string }[] = []
+  for (const prefix of prefixes) {
+    const group = grouped.get(prefix) ?? []
+    const digest = group.length ? vibeUsageHash(group.sort().join('')) : undefined
+    if (first || digest !== saved.get(prefix)) {
+      buckets.push({ prefix, digest, members: JSON.stringify(group) })
+    }
+  }
+  const orderedNames = [...grouped.keys()].sort().flatMap((prefix) => grouped.get(prefix)!)
+  return { names: new Set(orderedNames), orderedNames, buckets }
+}
+
+export function newLegacyPaths(
+  db: SyncDatabase,
+  plan: ReturnType<typeof planLegacyMembership>,
+  limit: number
+) {
+  const paths: string[] = []
+  const select = db.prepare(`SELECT value FROM json_each(?) AS listed
+    WHERE NOT EXISTS (SELECT 1 FROM legacy WHERE path=listed.value) LIMIT ?`)
+  for (const { members } of plan.buckets) {
+    for (const row of select.all(members, limit - paths.length)) {
+      paths.push(String(row.value))
+    }
+    if (paths.length === limit) {
+      break
+    }
+  }
+  return paths
+}
+
+export function updateLegacyMembership(
+  db: SyncDatabase,
+  root: string,
+  plan: ReturnType<typeof planLegacyMembership>,
+  first: boolean
+) {
   const dirty = new Set<string>()
-  let membershipChanged = false
   // Earlier SQLite mirrors keyed observations by absolute path.
   if (first) {
-    const active = new Set(names)
+    const active = plan.names
     for (const row of db.prepare('SELECT path,session_id FROM legacy').all()) {
       const path = String(row.path)
       const name = basename(path)
@@ -71,14 +107,7 @@ export function updateLegacyMembership(
       }
     }
   }
-  const prefixes = new Set([...grouped.keys(), ...saved.keys()])
-  for (const prefix of prefixes) {
-    const group = grouped.get(prefix) ?? []
-    const digest = group.length ? vibeUsageHash(group.sort().join('')) : undefined
-    if (!first && digest === saved.get(prefix)) {
-      continue
-    }
-    const members = JSON.stringify(group)
+  for (const { prefix, digest, members } of plan.buckets) {
     const removed = db
       .prepare(`DELETE FROM legacy WHERE path>=? AND path<?
       AND path NOT IN (SELECT value FROM json_each(?)) RETURNING session_id`)
@@ -88,21 +117,16 @@ export function updateLegacyMembership(
         dirty.add(row.session_id)
       }
     }
-    const added = db
-      .prepare(`INSERT OR IGNORE INTO legacy(path,fingerprint)
-      SELECT value,'' FROM json_each(?)`)
-      .run(members)
-    if (removed.length || added.changes) {
-      membershipChanged = true
-    }
+    db.prepare(`INSERT OR IGNORE INTO legacy(path,fingerprint)
+      SELECT value,'' FROM json_each(?)`).run(members)
     if (digest) {
       db.prepare('INSERT OR REPLACE INTO legacy_buckets(prefix,digest) VALUES(?,?)').run(
         prefix,
         digest
       )
-    } else if (saved.has(prefix)) {
+    } else {
       db.prepare('DELETE FROM legacy_buckets WHERE prefix=?').run(prefix)
     }
   }
-  return { dirty, membershipChanged }
+  return dirty
 }

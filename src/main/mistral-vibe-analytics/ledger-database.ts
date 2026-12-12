@@ -132,6 +132,7 @@ export async function openVibeLedger(
       );
       CREATE INDEX IF NOT EXISTS legacy_session ON legacy(session_id);
       CREATE INDEX IF NOT EXISTS legacy_pending ON legacy(path) WHERE fingerprint='';
+      CREATE INDEX IF NOT EXISTS legacy_retry ON legacy(fingerprint) WHERE fingerprint='retry';
       CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, revision TEXT NOT NULL, head TEXT, received_at REAL, legacy_head TEXT);
       CREATE TABLE IF NOT EXISTS legacy_buckets (prefix TEXT PRIMARY KEY, digest TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS legacy_refresh (

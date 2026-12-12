@@ -148,12 +148,13 @@ async function runScan(
         await readUsageSourceCache<VibeSessionRollup>(request.sourceCache),
         dirname(request.sourceCache.path)
       )
-      if (result.ledgerChanged) {
+      if (result.ledgerChanged && !result.preserveSourceCache) {
         await persistSourceCache(request.sourceCache, result.processedFiles)
       }
       return {
         operation: 'scan',
         providerId: 'mistral-vibe',
+        scanWarning: result.scanWarning,
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

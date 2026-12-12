@@ -1,20 +1,20 @@
+import {
+  CorruptVibeLedger,
+  ledgerEventRows,
+  openScanSources,
+  readLedger,
+  rollupIntegrity
+} from './ledger-scan-recovery'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
 import { readVibeSessionReadings } from './session-readings'
 import { aggregateVibeSession, mergeVibeRollups } from './session-rollup'
 import { incrementalVibeRollup } from './incremental-rollup'
-import { openLedgerForScan } from './legacy-ledger-import'
-import { commonVibeRates, type VibeRates } from './model-pricing'
+import { commonVibeRates } from './model-pricing'
 import { vibeUsageHash } from './live-usage-index'
 import type SyncDatabase from '../sqlite/sync-database'
 import type { VibeSessionRollup, MistralVibeUsageParsedEvent } from './types'
-
-function integrity(row: Omit<VibeSessionRollup, 'integrity'>) {
-  return vibeUsageHash(
-    JSON.stringify([row.id, row.fingerprint, row.sessions, row.dailyAggregates, row.cursor])
-  )
-}
 
 export async function scanMistralVibeUsage(
   worktrees: UsageScanWorktreeRef[],
@@ -23,44 +23,73 @@ export async function scanMistralVibeUsage(
   previousFiles: VibeSessionRollup[] = [],
   userData = getAppEnvironment().getPath('userData')
 ) {
+  const corrupt = new Set<string>()
+  const issues = new Map<string, string>()
+  for (;;) {
+    try {
+      return await scanReadableHomes(
+        worktrees,
+        homes,
+        onFilesScanned,
+        previousFiles,
+        userData,
+        corrupt,
+        issues
+      )
+    } catch (error) {
+      // A damaged leaf page may first surface after reading the session index.
+      if (!(error instanceof CorruptVibeLedger) || corrupt.has(error.home)) {
+        throw error
+      }
+      corrupt.add(error.home)
+      issues.set(error.home, 'usage database is corrupt')
+    }
+  }
+}
+
+async function scanReadableHomes(
+  worktrees: UsageScanWorktreeRef[],
+  homes: string[],
+  onFilesScanned: ((n: number) => void) | undefined,
+  previousFiles: VibeSessionRollup[],
+  userData: string,
+  corrupt: Set<string>,
+  issues: Map<string, string>
+) {
   const { readings, pricing } = await readVibeSessionReadings(homes, onFilesScanned, userData)
   const resolver = await createUsageWorktreeResolver(worktrees)
   const previous = new Map(
     previousFiles
-      .filter((row) => row && typeof row.integrity === 'string' && row.integrity === integrity(row))
+      .filter(
+        (row) => row && typeof row.integrity === 'string' && row.integrity === rollupIntegrity(row)
+      )
       .map((source) => [source.id, source])
   )
   const processedFiles: VibeSessionRollup[] = []
   const opened: SyncDatabase[] = []
-  const sources = new Map<
-    string,
-    {
-      db: SyncDatabase
-      revision: string
-      prices: Map<string, VibeRates | null>
-      priceKey: string
-    }[]
-  >()
   const attribution = vibeUsageHash(
     JSON.stringify([worktrees, Intl.DateTimeFormat().resolvedOptions().timeZone])
   )
+  let preserveSourceCache = false
   try {
-    for (const home of [...new Set(homes)].sort()) {
-      const db = await openLedgerForScan(userData, home, onFilesScanned)
-      if (!db) {
+    const scanSources = await openScanSources({
+      homes,
+      userData,
+      attribution,
+      pricing,
+      previous,
+      opened,
+      corrupt,
+      issues,
+      onFilesScanned
+    })
+    const { sources, roster, retained } = scanSources
+    preserveSourceCache = scanSources.preserveSourceCache
+    processedFiles.push(...retained.values())
+    for (const id of new Set([...readings.keys(), ...sources.keys()])) {
+      if (retained.has(id)) {
         continue
       }
-      opened.push(db)
-      const prices = pricing.get(home)!
-      const priceKey = vibeUsageHash(JSON.stringify([home, ...prices]))
-      for (const row of db.prepare('SELECT id,revision FROM sessions').iterate()) {
-        const id = String(row.id)
-        const entries = sources.get(id) ?? []
-        entries.push({ db, revision: String(row.revision), prices, priceKey })
-        sources.set(id, entries)
-      }
-    }
-    for (const id of new Set([...readings.keys(), ...sources.keys()])) {
       const reading = readings.get(id)
       const entries = sources.get(id) ?? []
       const sourceKey = vibeUsageHash(
@@ -83,6 +112,10 @@ export async function scanMistralVibeUsage(
           entries.map((source) => source.revision)
         ])
       )
+      const ownership = {
+        ledgerHomes: entries.map((entry) => entry.homeKey),
+        readingRoster: reading ? roster : undefined
+      }
       const cached = previous.get(id)
       if (
         cached?.fingerprint === fingerprint &&
@@ -90,33 +123,36 @@ export async function scanMistralVibeUsage(
         Array.isArray(cached.sessions) &&
         Array.isArray(cached.dailyAggregates)
       ) {
-        processedFiles.push(cached)
+        if (cached.ledgerHomes && cached.readingRoster === ownership.readingRoster) {
+          processedFiles.push(cached)
+        } else {
+          const row = { ...cached, ...ownership }
+          processedFiles.push({ ...row, integrity: rollupIntegrity(row) })
+        }
         continue
       }
       if (entries.length === 1) {
-        const tail = incrementalVibeRollup(
-          entries[0].db,
-          id,
-          sourceKey,
-          reading,
-          cached,
-          resolver,
-          entries[0].prices
+        const tail = readLedger(entries[0].home, () =>
+          incrementalVibeRollup(
+            entries[0].db,
+            id,
+            sourceKey,
+            reading,
+            cached,
+            resolver,
+            entries[0].prices
+          )
         )
         if (tail) {
-          const row = { id, fingerprint, ...tail }
-          processedFiles.push({ ...row, integrity: integrity(row) })
+          const row = { id, fingerprint, ...tail, ...ownership }
+          processedFiles.push({ ...row, integrity: rollupIntegrity(row) })
           onFilesScanned?.(1)
           continue
         }
       }
       const events = new Map<string, MistralVibeUsageParsedEvent>()
-      for (const { db, prices } of entries) {
-        for (const row of db
-          .prepare(
-            'SELECT body FROM legacy WHERE session_id=? UNION ALL SELECT body FROM events WHERE session_id=?'
-          )
-          .iterate(id, id)) {
+      for (const { home, db, prices } of entries) {
+        for (const row of ledgerEventRows(home, db, id)) {
           const event: MistralVibeUsageParsedEvent = JSON.parse(String(row.body))
           event.rates = event.model ? (prices.get(event.model) ?? null) : null
           const other = events.get(event.eventKey)
@@ -132,20 +168,26 @@ export async function scanMistralVibeUsage(
         }
       }
       const rollup = aggregateVibeSession(reading, [...events.values()], resolver)
-      const row = { id, fingerprint, ...rollup }
-      processedFiles.push({ ...row, integrity: integrity(row) })
+      const row = { id, fingerprint, ...rollup, ...ownership }
+      processedFiles.push({ ...row, integrity: rollupIntegrity(row) })
       onFilesScanned?.(1)
     }
   } finally {
     for (const db of opened) {
       try {
-        db.exec('ROLLBACK')
+        if (db.isTransaction) {
+          db.exec('ROLLBACK')
+        }
       } finally {
         db.close()
       }
     }
   }
   return {
+    preserveSourceCache,
+    scanWarning: issues.size
+      ? [...issues].map(([home, reason]) => `Mistral Vibe: ${home}: ${reason}.`).join(' ')
+      : null,
     processedFiles,
     ledgerChanged:
       processedFiles.length !== previousFiles.length ||

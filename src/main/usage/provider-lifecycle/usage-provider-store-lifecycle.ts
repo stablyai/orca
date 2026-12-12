@@ -272,7 +272,7 @@ export abstract class UsageProviderStoreLifecycle<
         this.state.schemaVersion = this.schemaVersion
         this.inlineCache.active = false
         this.state.scanState.lastScanCompletedAt = Date.now()
-        this.state.scanState.lastScanError = null
+        this.state.scanState.lastScanError = result.scanWarning ?? null
         // Persistence failures do not turn a successful source scan into a scan failure.
         await this.writeToDisk().catch(() => {})
         await this.reportTokenUsage()

@@ -1,0 +1,240 @@
+import type * as FsPromises from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdtempSync, renameSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import { scanMistralVibeUsage } from './scanner'
+import { openVibeLedger, vibeLedgerPath } from './ledger-database'
+import { vibeLiveUsageRoot, vibeUsageHash } from './live-usage-index'
+import type { VibeSessionRollup } from './types'
+
+const faults = vi.hoisted(() => ({
+  list: undefined as ((path: string) => Promise<void>) | undefined,
+  stat: undefined as ((path: string) => void) | undefined,
+  open: undefined as ((path: string) => void) | undefined
+}))
+vi.mock('node:fs/promises', async (load) => {
+  const fs = await load<typeof FsPromises>()
+  return {
+    ...fs,
+    readdir: async (...args: Parameters<typeof fs.readdir>) => {
+      await faults.list?.(String(args[0]))
+      return fs.readdir(...args)
+    },
+    stat: (...args: Parameters<typeof fs.stat>) => {
+      faults.stat?.(String(args[0]))
+      return fs.stat(...args)
+    },
+    open: (...args: Parameters<typeof fs.open>) => {
+      faults.open?.(String(args[0]))
+      return fs.open(...args)
+    }
+  }
+})
+
+let root: string
+let a: string
+let b: string
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'vibe-recovery-'))
+  a = join(root, 'account-a')
+  b = join(root, 'account-b')
+  await Promise.all([a, b].map((home) => mkdir(vibeLiveUsageRoot(home), { recursive: true })))
+})
+afterEach(async () => {
+  faults.list = undefined
+  faults.stat = undefined
+  faults.open = undefined
+  await rm(root, { recursive: true, force: true })
+})
+
+async function publish(home: string, id: string, count: number) {
+  const file = join(vibeLiveUsageRoot(home), `${vibeUsageHash(id)}.json`)
+  const temp = `${file}.tmp`
+  await writeFile(
+    temp,
+    JSON.stringify({
+      sessionId: id,
+      turnId: 'one',
+      eventKey: id,
+      timestamp: '2026-02-01T10:00:00Z',
+      cwd: home,
+      model: 'test',
+      inputTokens: count,
+      cachedInputTokens: 0,
+      outputTokens: 0,
+      reasoningOutputTokens: 0,
+      totalTokens: count
+    })
+  )
+  await rename(temp, file)
+  return file
+}
+function scan(
+  previousFiles: VibeSessionRollup[] = [],
+  onProgress?: (n: number) => void,
+  homes = [a, b]
+) {
+  return scanMistralVibeUsage([], homes, onProgress, previousFiles, root)
+}
+function totals(result: Awaited<ReturnType<typeof scan>>) {
+  return Object.fromEntries(result.sessions.map((row) => [row.sessionId, row.totalTokens]))
+}
+function deny() {
+  throw Object.assign(new Error('Access denied'), { code: 'EACCES' })
+}
+
+it('keeps mirrored rows when the directory changes during enumeration or during file reads', async () => {
+  await publish(a, 'old', 2)
+  const removed = await publish(a, 'pending-removal', 1)
+  const original = await scan()
+  await rm(removed)
+  await publish(a, 'old', 5)
+  const directory = vibeLiveUsageRoot(a),
+    moved = `${directory}-away`
+  faults.list = async (path) => {
+    if (path === directory) {
+      await rename(directory, moved)
+      await mkdir(directory)
+    }
+  }
+  const interrupted = await scan(original.processedFiles)
+  expect(totals(interrupted)).toEqual({ old: 2, 'pending-removal': 1 })
+  expect(interrupted.scanWarning).toContain(a)
+  faults.list = undefined
+  await rm(directory, { recursive: true })
+  await rename(moved, directory)
+  // The enumeration now succeeds, but a different directory is visible at the publication fence.
+  let swapped = false
+  const interruptedRead = await scan(interrupted.processedFiles, () => {
+    if (!swapped) {
+      swapped = true
+      renameSync(directory, moved)
+      renameSync(mkdtempSync(join(root, 'empty-')), directory)
+    }
+  })
+  expect(swapped).toBe(true)
+  expect(totals(interruptedRead)).toEqual({ old: 2, 'pending-removal': 1 })
+  expect(interruptedRead.scanWarning).toContain(a)
+  await rm(directory, { recursive: true })
+  await rename(moved, directory)
+  const restored = await scan(interruptedRead.processedFiles)
+  expect(totals(restored)).toEqual({ old: 5 })
+  await rm(directory, { recursive: true })
+  expect(totals(await scan(restored.processedFiles))).toEqual({})
+})
+
+it('recovers mixed atomic replacements and additions, denied membership and denied first observations', async () => {
+  await publish(a, 'old', 2)
+  await publish(b, 'healthy', 1)
+  let r = await scan()
+  await publish(a, 'old', 7)
+  const fresh = await publish(a, 'new', 3)
+  await publish(b, 'healthy', 5)
+  faults.stat = (p) => {
+    if (p === vibeLiveUsageRoot(a)) {
+      deny()
+    }
+  }
+  r = await scan(r.processedFiles)
+  expect(totals(r)).toEqual({ old: 2, healthy: 5 })
+  expect(r.scanWarning).toContain(a)
+  faults.stat = undefined
+  faults.list = async (p) => {
+    if (p === vibeLiveUsageRoot(a)) {
+      deny()
+    }
+  }
+  r = await scan(r.processedFiles)
+  expect(totals(r)).toEqual({ old: 2, healthy: 5 })
+  expect(r.scanWarning).toContain(a)
+  faults.list = undefined
+  faults.open = (p) => {
+    if (p === fresh) {
+      deny()
+    }
+  }
+  r = await scan(r.processedFiles)
+  expect(totals(r)).toEqual({ old: 7, healthy: 5 })
+  expect(r.scanWarning).toContain(a)
+  faults.open = undefined
+  r = await scan(r.processedFiles)
+  expect(totals(r)).toEqual({ old: 7, new: 3, healthy: 5 })
+  expect(r.scanWarning).toBeNull()
+  const oldMirror = (await openVibeLedger(root, a, false))!
+  oldMirror
+    .prepare(
+      "UPDATE legacy SET fingerprint='unread',session_id=NULL,body=NULL WHERE session_id='new'"
+    )
+    .run()
+  oldMirror.prepare("DELETE FROM sessions WHERE id='new'").run()
+  oldMirror.prepare('UPDATE legacy_refresh SET stamp=substr(stamp,4)').run()
+  oldMirror.close()
+  expect(totals(await scan())).toEqual({ old: 7, new: 3, healthy: 5 })
+  const interrupted = new DOMException('cancelled', 'AbortError')
+  faults.stat = () => {
+    throw interrupted
+  }
+  await expect(scan(r.processedFiles)).rejects.toBe(interrupted)
+  const io = Object.assign(new Error('storage I/O failed'), { code: 'EIO' })
+  faults.stat = () => {
+    throw io
+  }
+  await expect(scan(r.processedFiles)).rejects.toBe(io)
+})
+
+it('retains the last verified totals from a corrupt database while another home refreshes, until repair or removal', async () => {
+  await publish(a, 'damaged', 5)
+  await publish(b, 'healthy', 4)
+  const initial = await scan(),
+    path = vibeLedgerPath(root, a),
+    saved = await readFile(path)
+  const broken = Buffer.from('This is not a SQLite database'.repeat(200))
+  await writeFile(path, broken)
+  await publish(b, 'healthy', 7)
+  const retained = await scan(initial.processedFiles)
+  expect(totals(retained)).toEqual({ damaged: 5, healthy: 7 })
+  expect(retained.scanWarning).toContain(a)
+  expect(await readFile(path)).toEqual(broken)
+  const olderCache = initial.processedFiles.map(
+    ({ ledgerHomes: _ledgerHomes, readingRoster: _readingRoster, ...row }) => ({
+      ...row,
+      integrity: vibeUsageHash(
+        JSON.stringify([row.id, row.fingerprint, row.sessions, row.dailyAggregates, row.cursor])
+      )
+    })
+  )
+  const uncertain = await scan(olderCache)
+  expect(uncertain.preserveSourceCache).toBe(true)
+  expect(totals(uncertain)).toEqual({ healthy: 7 })
+  const cold = await scan()
+  expect(totals(cold)).toEqual({ healthy: 7 })
+  expect(cold.scanWarning).toContain(a)
+  expect(totals(await scan(retained.processedFiles, undefined, [b]))).toEqual({ healthy: 7 })
+  await writeFile(path, saved)
+  await publish(a, 'damaged', 8)
+  const repaired = await scan(retained.processedFiles)
+  expect(totals(repaired)).toEqual({ damaged: 8, healthy: 7 })
+  expect(repaired.scanWarning).toBeNull()
+})
+
+it('isolates SQLite corruption encountered after opening the database and enumerating sessions', async () => {
+  await publish(a, 'old', 2)
+  await publish(b, 'healthy', 3)
+  await scan()
+  const path = vibeLedgerPath(root, a)
+  const db = (await openVibeLedger(root, a, false))!
+  const page = Number(
+    db.prepare("SELECT rootpage FROM sqlite_master WHERE name='legacy'").get()?.rootpage
+  )
+  const size = Number(db.pragma('page_size', { simple: true }))
+  db.close()
+  const damaged = await readFile(path)
+  damaged[(page - 1) * size] = 0xff
+  await writeFile(path, damaged)
+  const partial = await scan()
+  expect(totals(partial)).toEqual({ healthy: 3 })
+  expect(partial.scanWarning).toContain(a)
+  expect(await readFile(path)).toEqual(damaged)
+})

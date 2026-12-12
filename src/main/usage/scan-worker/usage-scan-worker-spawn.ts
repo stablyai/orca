@@ -161,6 +161,7 @@ export async function scanMistralVibeUsageFilesViaWorker(
   sourceCache: UsageSourceCacheRef,
   homes: string[]
 ): Promise<{
+  scanWarning?: string | null
   sessions: MistralVibeUsageSession[]
   dailyAggregates: MistralVibeUsageDailyAggregate[]
 }> {
@@ -176,5 +177,9 @@ export async function scanMistralVibeUsageFilesViaWorker(
   if (result.operation !== 'scan' || result.providerId !== 'mistral-vibe') {
     throw new Error('Unexpected Mistral Vibe scan response')
   }
-  return { sessions: result.sessions, dailyAggregates: result.dailyAggregates }
+  return {
+    sessions: result.sessions,
+    dailyAggregates: result.dailyAggregates,
+    scanWarning: result.scanWarning
+  }
 }

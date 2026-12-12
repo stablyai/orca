@@ -91,6 +91,7 @@ export type UsageScanWorkerScanValue =
   | {
       operation: 'scan'
       providerId: 'mistral-vibe'
+      scanWarning?: string | null
       sessions: MistralVibeUsageSession[]
       dailyAggregates: MistralVibeUsageDailyAggregate[]
     }
