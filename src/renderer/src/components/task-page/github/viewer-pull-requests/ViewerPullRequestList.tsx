@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,6 +20,7 @@ export function TaskPageGitHubViewerPullRequestList({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element {
   const t = useTranslate()
+  const scrollRef = useRef<HTMLDivElement>(null)
   const {
     viewerPullRequests: viewer,
     activeGithubTaskKind,
@@ -40,6 +42,7 @@ export function TaskPageGitHubViewerPullRequestList({
   return (
     <div className="@container flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden bg-background">
       <RailPageScroll
+        ref={scrollRef}
         containerGutter
         data-task-list-scroll="github-viewer"
         className="min-h-0 flex-initial overflow-auto scrollbar-sleek scrollbar-sleek-lg"
@@ -159,6 +162,10 @@ export function TaskPageGitHubViewerPullRequestList({
             disabled={viewer.loading && viewer.loadingPage === 0}
             onPageChange={(page) => {
               if (page <= lastLoadedPage + 1) {
+                // As the project pager does: a new page starts at its first row.
+                if (scrollRef.current) {
+                  scrollRef.current.scrollTop = 0
+                }
                 viewer.showPage(page)
               }
             }}
