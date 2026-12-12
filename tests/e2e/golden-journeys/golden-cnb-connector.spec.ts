@@ -317,7 +317,10 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
       .first()
       .click()
   await expect(
-    page.getByRole('button', { name: 'PR #18 · Checks passing', exact: true }).filter({ visible: true }).first()
+    page
+      .getByRole('button', { name: 'PR #18 · Checks passing', exact: true })
+      .filter({ visible: true })
+      .first()
   ).toBeVisible()
   await page.screenshot({ path: info.outputPath('native-source-control.png') })
   await openReview(18)
