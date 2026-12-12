@@ -144,6 +144,8 @@ function runLocalPrecheck(
     const child = spawn(precheck.command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
+      // Nothing writes precheck input; an open stdin pipe hangs commands that read to EOF.
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: process.env,
       shell: true,
       windowsHide: true
