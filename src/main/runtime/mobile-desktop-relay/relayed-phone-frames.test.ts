@@ -17,7 +17,9 @@ import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../shared/remote-runt
 import {
   BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
+  BROWSER_DROP_FILES_RUNTIME_CAPABILITY,
   BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
   BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY
@@ -171,6 +173,9 @@ describe('RelayedPhoneReplies', () => {
     relay.noteForwarded('elsewhere', { method: 'status.get', browserScreencast: () => false })
     const rendered = capabilitiesOf(relay.text(hostStatus('rendered')))
     expect(rendered).toEqual(expect.arrayContaining(['host.own', ...RENDERED_PAGE_CONTROLS]))
+    // A prompt answer names no page (so it reaches the host), and dropped files land as Linux paths.
+    expect(rendered).not.toContain(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY)
+    expect(rendered).not.toContain(BROWSER_DROP_FILES_RUNTIME_CAPABILITY)
     expect(capabilitiesOf(relay.text(hostStatus('elsewhere')))).toEqual(['host.own'])
   })
 
