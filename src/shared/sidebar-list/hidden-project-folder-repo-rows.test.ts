@@ -69,7 +69,8 @@ function rowFacts(hiddenProjects: HiddenProjects): WorkspaceRowFactReader<Worktr
     isCliCreated: () => false,
     isDetachedHead: () => false,
     isMainWorktree: (row) => row.isMainWorktree,
-    isSleeping: () => false
+    isSleeping: () => false,
+    workspaceStatus: () => 'todo'
   }
 }
 
