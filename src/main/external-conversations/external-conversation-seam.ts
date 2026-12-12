@@ -171,6 +171,7 @@ export class ExternalConversationSeam {
       workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
       workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
       promptsAudience: () => this.deps.promptsAudience?.() === true,
+      ...(this.deps.activityShown ? { activityShown: this.deps.activityShown } : {}),
       mirrorTurn: (sessionId) => this.deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
       replyFill: () => this.deps.replyFill?.() ?? null,
       ...chatPromptFacts(host.chat),

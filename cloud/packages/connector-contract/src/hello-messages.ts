@@ -108,7 +108,9 @@ export const ConnectorBotSchema = z.object({
   botPurpose: BotPurposeSchema.optional(),
   // Its mascot and services, for the invite of someone it is shared with (agentCard on
   // `${shares}/mine`). Absent from an older machine, and when it is shared with no one.
-  agentCard: AgentCardSchema
+  agentCard: AgentCardSchema,
+  // False when the owner turned its Slack progress message off; absent from an older machine and while on.
+  progressMessage: z.literal(false).optional()
 })
 
 export const ConnectorHelloRequestSchema = z

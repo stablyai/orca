@@ -26,7 +26,7 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
-  if (u.slackMirror !== undefined) {
+  if (u.slackMirror !== undefined || u.slackProgress !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)
     if (isTeammate) {

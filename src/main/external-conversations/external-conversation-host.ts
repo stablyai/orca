@@ -53,6 +53,8 @@ export type ExternalConversationSeamDeps = {
   /** Whether the cloud routes a bot's prompts by who raised them, so it may see prompts of turns
    *  its conversation didn't ask for; absent or false, it sees none of those. */
   promptsAudience?: () => boolean
+  /** False where a linked conversation's bot turned its Slack progress message off. */
+  activityShown?: ConversationEventsDeps['activityShown']
   /** Fills the reply outbox rows an ended turn answered; null while no journal is open. */
   replyFill?: () => ConversationReplyFill | null
   /** A delivery was admitted to this chat through the reply outbox. */
