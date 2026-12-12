@@ -9,6 +9,7 @@ import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inlin
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
@@ -29,7 +30,6 @@ export function MobileNativeChatHostStatusRow({
   names: MobileNativeChatNoticeView
   onLongPress?: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   if (tone === 'warning') {
     return (
@@ -42,12 +42,9 @@ export function MobileNativeChatHostStatusRow({
     )
   }
   return (
-    <Text
-      selectable={INLINE_TEXT_SELECTION}
-      style={[styles.faint, scaledType(TEXT_SIZE, fontScale)]}
-    >
+    <MobileNativeChatQuietNotice fontScale={fontScale}>
       {nativeChatHostStatusCopy(t)[presentation]}
-    </Text>
+    </MobileNativeChatQuietNotice>
   )
 }
 
@@ -238,7 +235,6 @@ function WarningCardFrame({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  faint: { color: colors.textMuted },
   card: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,

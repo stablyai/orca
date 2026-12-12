@@ -247,6 +247,7 @@ function MobileNativeChatMessageImpl({
     )
   }
   const isChatTurn = message.role === 'user' || message.role === 'assistant'
+  const isReply = message.role === 'assistant' && !agentFrom
   // Paced prose calls this from its own renders too, so the key must not depend on earlier calls.
   const proseRow = (block: Chat.NativeChatBlock, key: number, text: string, revealing = false) => {
     const textKey = `${message.id}:text:${key}`
@@ -271,18 +272,19 @@ function MobileNativeChatMessageImpl({
         />
       </View>
     ) : (
-      <Prose
-        key={key}
-        rowKey={textKey}
-        block={block}
-        userMessage={isUser}
-        fontScale={fontScale}
-        onLongPress={onLongPress}
-        renderVisual={message.role === 'assistant' ? renderVisual : undefined}
-        text={text}
-        growing={block === growingBlock}
-        revealing={revealing}
-      />
+      <View key={key} style={isReply && styles.replyText}>
+        <Prose
+          rowKey={textKey}
+          block={block}
+          userMessage={isUser}
+          fontScale={fontScale}
+          onLongPress={onLongPress}
+          renderVisual={message.role === 'assistant' ? renderVisual : undefined}
+          text={text}
+          growing={block === growingBlock}
+          revealing={revealing}
+        />
+      </View>
     )
   }
   const proseRows = (blocks: Chat.NativeChatBlock[]) =>
@@ -354,7 +356,7 @@ function MobileNativeChatMessageImpl({
                   {(block, index, shown) => proseRow(block, index, shown.text, shown.revealing)}
                 </MobileNativeChatAnswerProse>
               )}
-              {isUser ? null : showFull}
+              {showFull && !isUser ? <View style={styles.replyText}>{showFull}</View> : null}
             </>
           )}
           {(isReasoning ? [] : backgroundTasks).map((task) => (

@@ -3,7 +3,7 @@ import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { typography } from '../../../../theme/mobile-theme'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { scaledType, TRANSCRIPT_TEXT_INDENT } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
@@ -21,7 +21,7 @@ export function MobileNativeChatGoalCheckNotice({
   const [expanded, setExpanded] = useState(false)
   const newline = text.indexOf('\n')
   return (
-    <View>
+    <View style={{ marginLeft: TRANSCRIPT_TEXT_INDENT }}>
       <MobileNativeChatNoticeDisclosure
         summary={t('chat.goal.checks', '{{count}} checks', {
           count: Number(text.slice(0, newline)),

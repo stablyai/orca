@@ -1,11 +1,13 @@
 import { StyleSheet } from 'react-native'
 import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { TRANSCRIPT_TEXT_INDENT } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
 export const mobileNativeChatNoticeStylesSheet = themedStyleSheet((colors) => ({
   dividerLink: { textDecorationLine: 'underline' },
-  faint: { color: colors.textMuted },
+  onTextColumn: { marginLeft: TRANSCRIPT_TEXT_INDENT },
   commandOutput: {
+    marginLeft: TRANSCRIPT_TEXT_INDENT,
     color: colors.textPrimary,
     fontFamily: typography.monoFamily
   },
