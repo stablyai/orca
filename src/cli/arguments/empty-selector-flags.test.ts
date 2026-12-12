@@ -134,6 +134,24 @@ describe('empty selector flags', () => {
         ['value', 'v']
       ]
     ],
+    [
+      'cookie set',
+      'path',
+      ['cookie', 'set'],
+      [
+        ['name', 'n'],
+        ['value', 'v']
+      ]
+    ],
+    [
+      'cookie set',
+      'sameSite',
+      ['cookie', 'set'],
+      [
+        ['name', 'n'],
+        ['value', 'v']
+      ]
+    ],
     ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
     ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
     // A blank entry among --domain values used to import fewer sites than named.
