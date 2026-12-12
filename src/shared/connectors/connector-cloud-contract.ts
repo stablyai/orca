@@ -110,6 +110,8 @@ export type ConnectorBot = {
   botPurpose?: string
   /** Its mascot and services, for the invite of someone it is shared with; absent when not shared. */
   agentCard?: AgentCard
+  /** False when the owner turned its Slack progress message off; absent while on. */
+  progressMessage?: false
 }
 
 /** One event rule of a bot automation here; the cloud sends a match to this machine alone. */

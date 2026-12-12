@@ -177,6 +177,10 @@ export function installExternalConversations(
           .getConnectorCloud?.()
           ?.cloudFeatures()
           ?.has('threads.owner' satisfies ConnectorCloudFeature) === true,
+      activityShown: (link) =>
+        link.source !== 'slack' ||
+        !link.bot ||
+        store.getBots?.().find((bot) => bot.id === link.bot?.botId)?.slackProgress !== false,
       promptsAudience: () =>
         runtime
           .getConnectorCloud?.()
