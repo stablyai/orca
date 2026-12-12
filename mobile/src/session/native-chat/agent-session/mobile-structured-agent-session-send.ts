@@ -44,7 +44,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
 }): Promise<MobileNativeChatSendOutcome> {
   const timeoutMs = timeoutForDeadline(input.deadline)
   if (timeoutMs === null) {
-    input.onError('Message not sent')
+    input.onError(translate('session.structuredSendDelivery.messageNotSent', 'Message not sent'))
     return 'rejected'
   }
   const body = structuredAgentSessionSendBody(input.text, input.attachments, input.skills)

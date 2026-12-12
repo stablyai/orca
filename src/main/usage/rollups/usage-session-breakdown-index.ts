@@ -6,7 +6,7 @@ import type {
 } from './usage-rollup-records'
 
 export function usageLocationModelKey(locationKey: string, modelKey: string): string {
-  return JSON.stringify([locationKey, modelKey])
+  return `${locationKey.length}:${locationKey}:${modelKey}`
 }
 
 export function indexUsageSessionBreakdowns<TMetric>(session: UsageSession<TMetric>) {

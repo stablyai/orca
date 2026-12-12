@@ -43,6 +43,7 @@ import { useWslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-h
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { appStoreActions } from '@/store/actions'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
 function FileExplorerFiles(): React.JSX.Element {
@@ -70,14 +71,13 @@ function FileExplorerFiles(): React.JSX.Element {
   const activeExpandedDirs = useAppStore((s) =>
     activeWorktreeId ? s.expandedDirs[activeWorktreeId] : undefined
   )
-  const collapseAllDirs = useAppStore((s) => s.collapseAllDirs)
+  const collapseAllDirs = appStoreActions.collapseAllDirs
   const activeFileId = useAppStore((s) => s.activeFileId)
-  const openFiles = useAppStore((s) => s.openFiles)
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const showDotfiles = useAppStore((s) =>
     activeWorktreeId ? (s.showDotfilesByWorktree[activeWorktreeId] ?? true) : true
   )
-  const toggleShowDotfilesForWorktree = useAppStore((s) => s.toggleShowDotfilesForWorktree)
+  const toggleShowDotfilesForWorktree = appStoreActions.toggleShowDotfilesForWorktree
 
   const savedRoot = useAppStore((s) =>
     activeWorktreeId ? s.explorerDisplayRootByWorktree[activeWorktreeId] : undefined
@@ -217,7 +217,6 @@ function FileExplorerFiles(): React.JSX.Element {
     effectiveExpanded,
     expanded,
     activeFileId,
-    openFiles,
     hasNameFilterQuery: searchActive,
     clearNameFilter: clearSearch,
     onOpenSearch: openSearch,

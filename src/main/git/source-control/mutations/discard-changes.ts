@@ -19,6 +19,7 @@ import {
   listTrackedIndexEntries,
   removeIntentToAddEntries
 } from './intent-to-add-discard'
+import { guardTrackedRestore } from './tracked-restore-guard'
 
 const DISCARD_WRITE = ['restore', '--worktree'] as const
 
@@ -43,10 +44,17 @@ export async function discardChanges(
     const intentToAdd =
       emptyIndexEntry && (await listIntentToAddPaths(worktreePath, [filePath], options)).size > 0
     if (tracked && !intentToAdd) {
+      const beforeStart = guardTrackedRestore(
+        worktreePath,
+        trackedEntries.nonGitlinkPaths,
+        { requestedPaths: [filePath], untrackedPaths: [] },
+        options
+      )
       await gitExecFileAsync(
         ['restore', '--worktree', '--', literalPathspec(filePath, worktreePath, options)],
         {
-          ...gitOptionsForWorktree(worktreePath, options)
+          ...gitOptionsForWorktree(worktreePath, options),
+          beforeStart
         }
       )
       await redoWriteForDriveCheckoutSuspects(worktreePath, [filePath], DISCARD_WRITE, options)
@@ -117,6 +125,15 @@ export async function bulkDiscardChanges(
         : new Set<string>()
     const restorePaths = trackedPaths.filter((filePath) => !intentToAddPaths.has(filePath))
     const intentToAddList = [...intentToAddPaths]
+    const intentToAddGitPaths = new Set(
+      intentToAddList.map((filePath) => gitReportedPath(filePath, worktreePath, options))
+    )
+    const beforeStart = guardTrackedRestore(
+      worktreePath,
+      [...trackedEntries.nonGitlinkPaths].filter((file) => !intentToAddGitPaths.has(file)),
+      { requestedPaths: filePaths, untrackedPaths },
+      options
+    )
     await removeSafeUntrackedDiscardTargets(
       worktreePath,
       [...untrackedPaths, ...intentToAddList],
@@ -143,6 +160,7 @@ export async function bulkDiscardChanges(
           ['restore', '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'],
           {
             ...gitOptionsForWorktree(worktreePath, options),
+            beforeStart,
             stdin: encodeGitPathspecs(
               restorePaths.map((filePath) => literalPathspec(filePath, worktreePath, options))
             )
