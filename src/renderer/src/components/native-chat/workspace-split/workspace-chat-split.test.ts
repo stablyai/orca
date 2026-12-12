@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { createWorkspaceChatSplitSelector, type WorkspaceChatSplit } from './workspace-chat-split'
+
+const split: WorkspaceChatSplit = {
+  layout: 'horizontal',
+  panes: [
+    { worktreeId: 'first', tabId: 'chat-a', owner: 'local' },
+    { worktreeId: 'folder:second', tabId: 'chat-b', owner: 'local' }
+  ]
+}
+
+function makeState(): AppState {
+  const tabs: Tab[] = split.panes.map((pane) => ({
+    id: pane.tabId,
+    entityId: `session-${pane.tabId}`,
+    worktreeId: pane.worktreeId,
+    groupId: `group-${pane.tabId}`,
+    executionHostId: pane.owner,
+    contentType: 'agent-session',
+    agentSessionAgent: 'codex',
+    label: pane.tabId,
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1
+  }))
+  return {
+    ...useAppStore.getInitialState(),
+    activeView: 'terminal',
+    activeWorktreeId: 'first',
+    activeWorkspaceKey: null,
+    activeWorkspaceExecutionHostId: 'local',
+    unifiedTabsByWorktree: Object.fromEntries(tabs.map((tab) => [tab.worktreeId, [tab]])),
+    groupsByWorktree: Object.fromEntries(
+      tabs.map((tab) => [
+        tab.worktreeId,
+        [
+          {
+            id: tab.groupId,
+            worktreeId: tab.worktreeId,
+            activeTabId: tab.id,
+            tabOrder: [tab.id]
+          }
+        ]
+      ])
+    ),
+    activeGroupIdByWorktree: Object.fromEntries(tabs.map((tab) => [tab.worktreeId, tab.groupId]))
+  }
+}
+
+describe('workspace chat split ownership', () => {
+  it('never replaces a pinned chat with a newly selected tab or a different host', () => {
+    const state = makeState()
+    const select = createWorkspaceChatSplitSelector(split)
+    expect(select(state)?.map((entry) => [entry.tab.entityId, entry.owner])).toEqual([
+      ['session-chat-a', 'local'],
+      ['session-chat-b', 'local']
+    ])
+    const tab = state.unifiedTabsByWorktree['folder:second']![0]!
+    for (const changed of [
+      { ...tab, executionHostId: 'runtime:other' as const },
+      { ...tab, id: 'replacement' },
+      { ...tab, worktreeId: 'different-workspace' },
+      { ...tab, groupId: 'different-group' },
+      { ...tab, contentType: 'terminal' as const }
+    ]) {
+      expect(
+        select({
+          ...state,
+          unifiedTabsByWorktree: { ...state.unifiedTabsByWorktree, 'folder:second': [changed] }
+        })
+      ).toBeNull()
+    }
+    expect(
+      select({
+        ...state,
+        unifiedTabsByWorktree: { ...state.unifiedTabsByWorktree, 'folder:second': [] }
+      })
+    ).toBeNull()
+  })
+
+  it('keeps the two conversation identities while focus moves to a folder workspace', () => {
+    const state = makeState()
+    const select = createWorkspaceChatSplitSelector(split)
+    const before = select(state)!
+    const after = select({ ...state, activeWorktreeId: null, activeWorkspaceKey: 'folder:second' })!
+    expect(after.map((entry) => entry.tab.id)).toEqual(['chat-a', 'chat-b'])
+    expect(after.map((entry) => entry.isFocusedGroup)).toEqual([false, true])
+    expect(after.map((entry) => entry.anchorGroupId)).toEqual(
+      before.map((entry) => entry.anchorGroupId)
+    )
+    expect(select({ ...state, activeWorktreeId: 'unrelated' })).toBeNull()
+    expect(select({ ...state, activePendingCreationId: 'pending' })).toBeNull()
+  })
+
+  it('keeps a remote chat on its recorded host while the other pane is local', () => {
+    const state = makeState()
+    const remote = { ...split.panes[1]!, tabId: 'chat-a', owner: 'runtime:server' as const }
+    const tab = state.unifiedTabsByWorktree[remote.worktreeId]![0]!
+    state.unifiedTabsByWorktree[remote.worktreeId] = [
+      { ...tab, id: remote.tabId, executionHostId: remote.owner }
+    ]
+    state.groupsByWorktree[remote.worktreeId] = [
+      {
+        ...state.groupsByWorktree[remote.worktreeId]![0]!,
+        activeTabId: remote.tabId,
+        tabOrder: [remote.tabId]
+      }
+    ]
+    const select = createWorkspaceChatSplitSelector({ ...split, panes: [split.panes[0]!, remote] })
+    expect(select(state)?.map((entry) => entry.owner)).toEqual(['local', 'runtime:server'])
+    const entries = select(state)!
+    expect(entries[0]!.anchorGroupId).not.toBe(entries[1]!.anchorGroupId)
+    const focused: AppState = {
+      ...state,
+      activeWorktreeId: null,
+      activeWorkspaceKey: 'folder:second',
+      activeWorkspaceExecutionHostId: remote.owner
+    }
+    expect(select(focused)?.map((entry) => [entry.owner, entry.isFocusedGroup])).toEqual([
+      ['local', false],
+      ['runtime:server', true]
+    ])
+    expect(select({ ...focused, activeWorkspaceExecutionHostId: 'runtime:other' })).toBeNull()
+  })
+})

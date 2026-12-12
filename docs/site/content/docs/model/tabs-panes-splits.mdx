@@ -60,3 +60,24 @@ Pane boundaries stay where you put them. Resizing the window doesn't shuffle you
 ## Tab groups across worktrees
 
 Each worktree owns its own tab layout. Switching worktrees swaps the entire pane tree — your browser tab, terminal, and diff reappear exactly as you left them.
+
+## Chats across workspaces
+
+To follow existing native chats from different workspaces in one desktop window:
+
+1. Open each workspace and select its native chat in the focused tab group.
+2. While viewing the first chat, right-click the second workspace in the sidebar and choose **View chats side by side**. The menu item appears when both workspaces have a selected native chat.
+3. Right-click another workspace with a selected native chat and choose **Add chat to split view**. Each workspace contributes one chat; workspaces already in the split cannot be added again.
+4. Adding a third chat switches to a grid. Four chats form a 2×2 grid, and more chats add rows and columns. Use **Arrange chats in a grid**, **Stack chats vertically**, or **Show chats side by side** to change the layout. Conversations and unsent drafts stay in place.
+5. Click a chat or its header to activate that workspace. The sidebar, context panels, and workspace shortcuts follow it.
+6. Choose **Remove chat from split view** in a pane header to remove that view without closing its conversation. Removing the active pane focuses a remaining chat. With one chat left, the split ends. **Close split view** returns directly to the active workspace's usual layout.
+
+Each header identifies the workspace and execution host. Git and folder workspaces can participate; each chat stays on its owning host. Terminal tabs and terminal-backed chats do not qualify for this view.
+
+An **In split** badge beside each participating workspace or bot name shows which chats are currently visible. Narrow sidebar rows show only its split icon to leave room for the name. The sidebar highlight still identifies the active workspace. Badges disappear when their panes are removed or the split is hidden or closed.
+
+For a bot you own, select its native chat, then use the same split actions by right-clicking the bot in the **Bots** section. You can combine bot chats with other bot or workspace chats. Each bot contributes one selected chat from its home workspace.
+
+Switching to an unrelated workspace hides the split. Returning to a participating workspace shows it again if all original chats are still selected on the same hosts. Closing a participating tab, selecting a different tab, or changing its ownership also hides the split instead of substituting a different conversation.
+
+This is a temporary view with equally sized panes and no fixed chat-count limit. Available screen space and the cost of rendering each chat constrain practical use. Its dividers cannot be resized, it does not include other workspace tabs, and the arrangement is not restored after restarting Orca. The saved pane layouts described above remain separate.
