@@ -379,10 +379,27 @@ function selectCachedNested(s: any) {
   return { ids, active: s.activeRepoId }
 }
 
+function selectPrebuiltCachedNested(s: any) {
+  const ids = shallowCache.get(s.repos) ?? s.repos.map((r: any) => r.id)
+  const result = { ids, active: s.activeRepoId }
+  shallowCache.set(s.repos, ids)
+  return result
+}
+
+function selectUncachedSibling(s: any) {
+  const result = {
+    names: s.repos.map((r: any) => r.name),
+    ids: shallowCache.get(s.repos) ?? s.repos.map((r: any) => r.id)
+  }
+  shallowCache.set(s.repos, result.ids)
+  return result
+}
+
 export function R5Edge() {
   const ok1 = useAppStore(selectCachedHelperObj)
   const ok2 = useAppStore(selectCachedHelperMap)
   const ok3 = useAppStore(useShallow(selectCachedNested))
+  const ok4 = useAppStore(useShallow(selectPrebuiltCachedNested))
   const bad1 = useAppStore(selectConditionallyCached)
   const bad2 = useAppStore(selectTernaryCached)
   const bad3 = useAppStoreKey('repos', useShallow((rs) => {
@@ -390,7 +407,9 @@ export function R5Edge() {
     return { ids }
   }))
   const bad4 = useAppStoreKey('repos', useShallow((rs) => rowsOf(rs).sort()))
-  return [ok1, ok2, ok3, bad1, bad2, bad3, bad4]
+  const bad5 = useAppStoreKey('repos', useShallow((rs) => [...rowsOf(rs)].sort()))
+  const bad6 = useAppStore(useShallow(selectUncachedSibling))
+  return [ok1, ok2, ok3, ok4, bad1, bad2, bad3, bad4, bad5, bad6]
 }
 `
     )
@@ -398,6 +417,8 @@ export function R5Edge() {
       [
         'app-store-performance(no-fresh-selector-result)',
         'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
         'app-store-performance(no-nested-fresh-under-shallow)',
         'app-store-performance(no-nested-fresh-under-shallow)'
       ].toSorted()

@@ -522,12 +522,25 @@ function noNestedFreshUnderShallowRule(sourceCode, filename) {
       .filter(
         (expression) => !isCachedModuleBinding(expression, selector, state, cacheMap, variableFor)
       )
-      .flatMap((expression) =>
-        expandThroughNamedHelper(expression, selector, state, ANALYSIS_HELPERS)
-      )
-      .flatMap(({ expr, owner }) => nestedFreshValues(expr, owner, state, ANALYSIS_HELPERS))
-      .filter(
-        ({ expr, owner }) => !isCachedModuleBinding(expr, owner, state, cacheMap, variableFor)
+      .flatMap((returnExpr) =>
+        expandThroughNamedHelper(returnExpr, selector, state, ANALYSIS_HELPERS).flatMap(
+          ({ expr, owner }) =>
+            nestedFreshValues(expr, owner, state, ANALYSIS_HELPERS).filter(
+              (nested) =>
+                !isCachedModuleBinding(
+                  nested.expr,
+                  nested.owner,
+                  state,
+                  cacheMap,
+                  variableFor,
+                  nested.owner === selector
+                    ? returnExpr
+                    : nested.owner === owner
+                      ? expr
+                      : nested.expr
+                )
+            )
+        )
       )
       .flatMap(({ expr, owner }) => expandThroughNamedHelper(expr, owner, state, ANALYSIS_HELPERS))
       .find(({ expr, owner }) => allocates(expr, false, owner, state, ANALYSIS_HELPERS))

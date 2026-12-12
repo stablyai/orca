@@ -1,11 +1,5 @@
 import { unwrapExpression } from './app-store-key-hooks-rules.mjs'
 
-const FUNCTION_NODES = new Set([
-  'ArrowFunctionExpression',
-  'FunctionDeclaration',
-  'FunctionExpression'
-])
-
 const ALLOCATING_METHODS = new Set([
   'filter',
   'flat',
@@ -93,9 +87,10 @@ export function cachedVarWriteIndices(selector, state, variableFor) {
     }
     return out
   }
+  // Only collect local bindings whose exact reference is unconditionally stored in the cache.
   const collectUnconditionalLocalRefs = (rawNode) => {
     const node = unwrapExpression(rawNode)
-    if (!node || typeof node !== 'object' || FUNCTION_NODES.has(node.type)) {
+    if (!node || typeof node !== 'object') {
       return new Set()
     }
     if (node.type === 'Identifier') {
@@ -117,19 +112,29 @@ export function cachedVarWriteIndices(selector, state, variableFor) {
         collectUnconditionalLocalRefs(node.right)
       )
     }
-    const found = new Set()
-    for (const [key, child] of Object.entries(node)) {
-      if (key === 'parent' || (node.type === 'Property' && !node.computed && key === 'key')) {
-        continue
-      }
-      const items = Array.isArray(child) ? child : [child]
-      for (const item of items) {
-        for (const v of collectUnconditionalLocalRefs(item)) {
-          found.add(v)
+    if (node.type === 'ObjectExpression') {
+      const found = new Set()
+      for (const prop of node.properties) {
+        if (prop.type === 'Property') {
+          for (const v of collectUnconditionalLocalRefs(prop.value)) {
+            found.add(v)
+          }
         }
       }
+      return found
     }
-    return found
+    if (node.type === 'ArrayExpression') {
+      const found = new Set()
+      for (const element of node.elements) {
+        if (element && element.type !== 'SpreadElement') {
+          for (const v of collectUnconditionalLocalRefs(element)) {
+            found.add(v)
+          }
+        }
+      }
+      return found
+    }
+    return new Set()
   }
   const recordRefs = (node, stmtIndex) => {
     for (const variable of collectUnconditionalLocalRefs(node)) {
@@ -173,7 +178,8 @@ export function isReturnPrecededByCacheWrite(
   selector,
   cachedWrites,
   state,
-  variableFor
+  variableFor,
+  returnSite = expression
 ) {
   if (!cachedWrites || cachedWrites.size === 0 || selector?.body?.type !== 'BlockStatement') {
     return false
@@ -186,7 +192,7 @@ export function isReturnPrecededByCacheWrite(
   if (writeIndex === undefined) {
     return false
   }
-  let topStmt = unwrapped
+  let topStmt = unwrapExpression(returnSite) ?? unwrapped
   while (topStmt && topStmt.parent !== selector.body) {
     topStmt = topStmt.parent
   }
@@ -209,7 +215,14 @@ function isModuleLevelFunction(fn) {
   )
 }
 
-export function isCachedModuleBinding(expression, owner, state, cacheMap, variableFor) {
+export function isCachedModuleBinding(
+  expression,
+  owner,
+  state,
+  cacheMap,
+  variableFor,
+  returnSite = expression
+) {
   if (!isModuleLevelFunction(owner)) {
     return false
   }
@@ -218,7 +231,14 @@ export function isCachedModuleBinding(expression, owner, state, cacheMap, variab
     cachedWrites = cachedVarWriteIndices(owner, state, variableFor)
     cacheMap.set(owner, cachedWrites)
   }
-  return isReturnPrecededByCacheWrite(expression, owner, cachedWrites, state, variableFor)
+  return isReturnPrecededByCacheWrite(
+    expression,
+    owner,
+    cachedWrites,
+    state,
+    variableFor,
+    returnSite
+  )
 }
 
 export function resolveSelectorLocalConst(id, selector, state, variableFor) {
@@ -349,7 +369,13 @@ function flatMapElementValues(rawExpr, owner, state, helpers, seen) {
     ]
   }
   if (expr.type === 'ArrayExpression') {
-    return expr.elements.filter(Boolean).map((element) => ({ expr: element, owner }))
+    return expr.elements
+      .filter(Boolean)
+      .flatMap((element) =>
+        element.type === 'SpreadElement'
+          ? nestedFreshValues(element.argument, owner, state, helpers, seen)
+          : [{ expr: element, owner }]
+      )
   }
   if (expr.type === 'Identifier') {
     const init = resolveSelectorLocalConst(expr, owner, state, helpers.variableFor)
@@ -411,13 +437,24 @@ export function nestedFreshValues(rawExpression, owner, state, helpers, seen = n
     ]
   }
   if (expression.type === 'ObjectExpression') {
-    return expression.properties
-      .map((property) => (property.type === 'Property' ? property.value : null))
-      .filter(Boolean)
-      .map((expr) => ({ expr, owner }))
+    return expression.properties.flatMap((property) => {
+      if (property.type === 'Property') {
+        return [{ expr: property.value, owner }]
+      }
+      if (property.type === 'SpreadElement') {
+        return nestedFreshValues(property.argument, owner, state, helpers, seen)
+      }
+      return []
+    })
   }
   if (expression.type === 'ArrayExpression') {
-    return expression.elements.filter(Boolean).map((expr) => ({ expr, owner }))
+    return expression.elements
+      .filter(Boolean)
+      .flatMap((element) =>
+        element.type === 'SpreadElement'
+          ? nestedFreshValues(element.argument, owner, state, helpers, seen)
+          : [{ expr: element, owner }]
+      )
   }
   if (expression.type === 'CallExpression') {
     const callee = unwrapExpression(expression.callee)
