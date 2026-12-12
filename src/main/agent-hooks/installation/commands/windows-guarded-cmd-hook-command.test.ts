@@ -27,7 +27,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
 
     const silent = buildWindowsGuardedCmdHookCommand(preToolPath, { env: ENV })
     expect(silent).toBe(
-      `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${preToolPath} (call ${preToolPath} 2>nul || exit /b 0)"`
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${preToolPath} (call ${preToolPath} 2^>nul ^|^| exit /b 0)`
     )
     expect(parseWindowsGuardedCmdHookCommand(silent!)).toBe(preToolPath)
     expect(shouldRepairOrphanedWindowsHookCommand(silent!)).toBe(false)
@@ -38,11 +38,19 @@ describe('Windows guarded cmd.exe batch hook command', () => {
       env: ENV
     })
     expect(withFallback).toBe(
-      `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${stopPath} (call ${stopPath} 2>nul || exit /b 0) else (echo {})"`
+      `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${stopPath} (call ${stopPath} 2^>nul ^|^| exit /b 0) else (echo {})`
     )
     expect(parseWindowsGuardedCmdHookCommand(withFallback!)).toBe(stopPath)
     expect(shouldRepairOrphanedWindowsHookCommand(withFallback!)).toBe(false)
     expect(createManagedCommandMatcher('antigravity-stop.cmd')(withFallback!)).toBe(true)
+
+    // agy's Go `cmd /c` launchers turn the quotes of the #56312 form into \" that cmd.exe cannot
+    // run, so that form stays owned (replaced, never duplicated) but is always repaired.
+    const legacyQuoted = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${stopPath} (call ${stopPath} 2>nul || exit /b 0) else (echo {})"`
+    expect(withFallback).not.toContain('"')
+    expect(parseWindowsGuardedCmdHookCommand(legacyQuoted)).toBe(stopPath)
+    expect(createManagedCommandMatcher('antigravity-stop.cmd')(legacyQuoted)).toBe(true)
+    expect(shouldRepairOrphanedWindowsHookCommand(legacyQuoted)).toBe(true)
 
     // Nonstandard spaced/unsafe SystemRoot refuses cmd fast path rather than hardcoding C:\Windows.
     expect(
@@ -140,40 +148,46 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     const matchesStop = createManagedCommandMatcher('antigravity-stop.cmd')
 
     expect(matchesPreTool(`${valid} & echo user`)).toBe(false)
-    expect(
-      matchesPreTool(
+    const tampered: [(command: string) => boolean, string][] = [
+      [
+        matchesPreTool,
         `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${path} (call C:\\Users\\Alice\\custom.cmd 2>nul || exit /b 0)"`
-      )
-    ).toBe(false)
-    expect(
-      matchesPreTool(
+      ],
+      [
+        matchesPreTool,
         `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${path} (call ${path} 2>nul || exit /b 0) else (echo custom)"`
-      )
-    ).toBe(false)
-    expect(
-      matchesPreTool(
+      ],
+      [
+        matchesPreTool,
         `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist C:\\Users\\a&b\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd (call C:\\Users\\a&b\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd 2>nul || exit /b 0)"`
-      )
-    ).toBe(false)
-    // User-owned relative, non-.orca, or non-System32 launchers must never be matched or deleted.
-    expect(
-      matchesStop(
+      ],
+      // User-owned relative, non-.orca, or non-System32 launchers must never be matched or deleted.
+      [
+        matchesStop,
         'C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist team\\agent-hooks\\antigravity-stop.cmd (call team\\agent-hooks\\antigravity-stop.cmd 2>nul || exit /b 0) else (echo {})"'
-      )
-    ).toBe(false)
-    expect(
-      matchesStop(
+      ],
+      [
+        matchesStop,
         'C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist C:\\Users\\Alice\\team\\agent-hooks\\antigravity-stop.cmd (call C:\\Users\\Alice\\team\\agent-hooks\\antigravity-stop.cmd 2>nul || exit /b 0) else (echo {})"'
-      )
-    ).toBe(false)
-    expect(
-      matchesPreTool(`cmd.exe /d /v:off /c "if exist ${path} (call ${path} 2>nul || exit /b 0)"`)
-    ).toBe(false)
-    expect(
-      matchesPreTool(
+      ],
+      [matchesPreTool, `cmd.exe /d /v:off /c "if exist ${path} (call ${path} 2>nul || exit /b 0)"`],
+      [
+        matchesPreTool,
         `C:\\Tools\\cmd.exe /d /v:off /c "if exist ${path} (call ${path} 2>nul || exit /b 0)"`
+      ]
+    ]
+    // Each tampered case must be rejected in both the legacy quoted and the current caret form.
+    const toCaretForm = (legacy: string) =>
+      legacy.replace(' /c "', ' /c ').replace(/"$/, '').replace('2>nul || ', '2^>nul ^|^| ')
+    expect(
+      toCaretForm(
+        `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${path} (call ${path} 2>nul || exit /b 0)"`
       )
-    ).toBe(false)
+    ).toBe(valid)
+    for (const [matches, legacy] of tampered) {
+      expect(matches(legacy), legacy).toBe(false)
+      expect(matches(toCaretForm(legacy)), toCaretForm(legacy)).toBe(false)
+    }
   })
 
   it.skipIf(process.platform !== 'win32')(
@@ -193,39 +207,63 @@ describe('Windows guarded cmd.exe batch hook command', () => {
           stdinMayStayOpen: true
         })
 
-        // Match Antigravity's Windows cmd /c verbatim command dispatch (no libuv quote escaping).
-        const runViaCmd = (command: string) =>
-          runProcessSync({
-            program: join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'),
-            args: ['/d', '/c', command],
-            windowsVerbatimArguments: true,
-            timeoutMs: 5000
-          })
+        const cmdExe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
+        const launchers = [
+          // agy hooks: SysProcAttr.CmdLine = `cmd /s /c "<command>"`.
+          (command: string) =>
+            runProcessSync({
+              program: cmdExe,
+              args: ['/s', '/c', `"${command}"`],
+              windowsVerbatimArguments: true,
+              timeoutMs: 5000
+            }),
+          // agy statusline and pre-1.5.8 hooks: Go exec.Command("cmd", "/c", command) escaping.
+          (command: string) =>
+            runProcessSync({ program: cmdExe, args: ['/c', command], timeoutMs: 5000 }),
+          // agy run_command tool (cortex escapeOuterCmd), not hooks: `cmd /d /s /c "<command>"`.
+          (command: string) =>
+            runProcessSync({
+              program: cmdExe,
+              args: ['/d', '/s', '/c', `"${command}"`],
+              windowsVerbatimArguments: true,
+              timeoutMs: 5000
+            })
+        ]
 
-        // Missing scripts must fail open with exit 0 and no stderr.
-        const missingPreTool = runViaCmd(preToolCmd)
-        expect(missingPreTool).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
+        for (const runViaCmd of launchers) {
+          rmSync(hooksDir, { recursive: true, force: true })
+          // Missing scripts must fail open with exit 0 and no stderr.
+          const missingPreTool = runViaCmd(preToolCmd)
+          expect(missingPreTool).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
 
-        const missingStop = runViaCmd(stopCmd)
-        expect(missingStop.code).toBe(0)
-        expect(missingStop.stderr).toBe('')
-        expect(missingStop.timedOut).toBe(false)
-        expect(JSON.parse(missingStop.stdout.trim())).toEqual(
-          preToolCmd.includes('-EncodedCommand') ? { decision: '' } : {}
-        )
+          const missingStop = runViaCmd(stopCmd)
+          expect(missingStop.code).toBe(0)
+          expect(missingStop.stderr).toBe('')
+          expect(missingStop.timedOut).toBe(false)
+          expect(JSON.parse(missingStop.stdout.trim())).toEqual(
+            preToolCmd.includes('-EncodedCommand') ? { decision: '' } : {}
+          )
 
-        // Present scripts execute and return their output.
-        mkdirSync(hooksDir, { recursive: true })
-        writeFileSync(preToolPath, '@echo off\r\nexit /b 0\r\n')
-        writeFileSync(stopPath, '@echo off\r\necho {"decision":""}\r\nexit /b 0\r\n')
+          // Present scripts execute and return their output.
+          mkdirSync(hooksDir, { recursive: true })
+          writeFileSync(preToolPath, '@echo off\r\nexit /b 0\r\n')
+          writeFileSync(stopPath, '@echo off\r\necho {"decision":""}\r\nexit /b 0\r\n')
 
-        const presentPreTool = runViaCmd(preToolCmd)
-        expect(presentPreTool).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
+          const presentPreTool = runViaCmd(preToolCmd)
+          expect(presentPreTool).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
 
-        const presentStop = runViaCmd(stopCmd)
-        expect(presentStop.code).toBe(0)
-        expect(presentStop.stderr).toBe('')
-        expect(presentStop.stdout.trim()).toBe('{"decision":""}')
+          const presentStop = runViaCmd(stopCmd)
+          expect(presentStop.code).toBe(0)
+          expect(presentStop.stderr).toBe('')
+          expect(presentStop.stdout.trim()).toBe('{"decision":""}')
+
+          // A failing script fails open only if the carets reach the inner cmd.exe as 2>nul and ||.
+          if (!preToolCmd.includes('-EncodedCommand')) {
+            writeFileSync(preToolPath, '@echo off\r\necho boom 1>&2\r\nexit /b 1\r\n')
+            const failingPreTool = runViaCmd(preToolCmd)
+            expect(failingPreTool).toMatchObject({ code: 0, stderr: '', timedOut: false })
+          }
+        }
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }
