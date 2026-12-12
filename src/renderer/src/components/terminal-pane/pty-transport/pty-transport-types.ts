@@ -171,6 +171,10 @@ export type PtyTransportRecoveryState = {
   cause?: PtyRecoveryCause
   /** A retry is parked for an outside trigger; nothing retries on its own until then. */
   waiting?: true
+  /** Why a parked pane waits; set only for reasons that need their own copy. */
+  waitReason?: 'no-pty'
+  /** The attempt in flight was launched from this park, so it is a check, not an outage. */
+  retryFrom?: 'no-pty'
   phase:
     | 'connecting'
     | 'connected'
@@ -257,8 +261,11 @@ export type PtyTransport = {
   ) => boolean
   isConnected: () => boolean
   getRecoveryState?: () => PtyTransportRecoveryState
-  /** Starts a fresh connection epoch while preserving the authoritative remote PTY identity. */
-  retryRecovery?: () => boolean
+  /**
+   * Starts a fresh connection epoch while preserving the authoritative remote PTY identity.
+   * `userInitiated`: the pane's own Reconnect button, which may wake a host surface the machinery leaves asleep.
+   */
+  retryRecovery?: (options?: { userInitiated?: boolean }) => boolean
   /**
    * The host the pane met stopped is running again: reopen a pane whose connect or attach was
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.

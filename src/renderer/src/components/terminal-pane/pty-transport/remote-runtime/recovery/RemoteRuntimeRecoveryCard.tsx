@@ -65,13 +65,13 @@ export function RemoteRuntimeRecoveryCard({
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <div className="min-w-0 truncate text-sm font-semibold">{title}</div>
+          <div className="flex items-start gap-2">
+            <div className="line-clamp-2 min-w-0 text-sm font-semibold break-words">{title}</div>
             {downSince !== null ? (
               // Why hidden: a per-second tick inside the live region would re-announce the whole card.
               <div
                 aria-hidden="true"
-                className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground"
+                className="ml-auto shrink-0 text-xs leading-5 tabular-nums text-muted-foreground"
               >
                 {remoteRuntimeDownForLabel(now - downSince, t, intlLocale)}
               </div>

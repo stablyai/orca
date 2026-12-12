@@ -6731,6 +6731,8 @@
             "sessionEndedBody": "{{server}} closed this terminal's stream. Orca is reattaching it automatically.",
             "waitingTitle": "Waiting for {{server}}",
             "waitingBody": "Orca reattaches this terminal when the server offers it again or the connection changes. Reconnect to try now.",
+            "terminalNotFoundTitle": "Terminal not found on {{server}}",
+            "terminalNotFoundBody": "Orca reattaches it if it comes back.",
             "downFor": "Down for {{duration}}",
             "tailscaleHint": "Check the Tailscale path:",
             "fallbackServerName": "the server",

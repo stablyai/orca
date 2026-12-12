@@ -9,13 +9,18 @@ export type RemoteRuntimeRecoveryCause =
   | 'stream-stalled'
   | 'session-ended'
   | 'waiting-for-server'
+  | 'terminal-not-found'
   | 'reattaching'
 
 export type RemoteRuntimeRecoveryCopy = { title: string; body: string; retrying: boolean }
 
 export function paneRecoveryCause(
-  state: Pick<VisiblePtyRecoveryState, 'cause' | 'waiting'>
+  state: Pick<VisiblePtyRecoveryState, 'cause' | 'waiting' | 'waitReason'>
 ): RemoteRuntimeRecoveryCause {
+  // Why before waiting: the host answered that this terminal has no process, which says more than "waiting".
+  if (state.waitReason === 'no-pty') {
+    return 'terminal-not-found'
+  }
   // Why first: a parked retry has nothing in flight, so no cause may claim it is retrying.
   if (state.waiting) {
     return 'waiting-for-server'
@@ -113,6 +118,19 @@ export function remoteRuntimeRecoveryCopy(
         body: t(
           'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.waitingBody',
           'Orca reattaches this terminal when the server offers it again or the connection changes. Reconnect to try now.'
+        )
+      }
+    case 'terminal-not-found':
+      return {
+        retrying: false,
+        title: t(
+          'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.terminalNotFoundTitle',
+          'Terminal not found on {{server}}',
+          server
+        ),
+        body: t(
+          'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.terminalNotFoundBody',
+          'Orca reattaches it if it comes back.'
         )
       }
   }

@@ -46,7 +46,7 @@ export function createPaneRecoveryReconnect(
 ): () => void {
   return () => {
     const retry = (): void => {
-      getTransport()?.retryRecovery?.()
+      getTransport()?.retryRecovery?.({ userInitiated: true })
     }
     // Why connect first: it pairs again, or makes the user's connect, which a pane retry alone does not.
     if (connectFirstEnvironmentId) {
@@ -235,6 +235,10 @@ export function TerminalPaneRecoveryPortals({
             pairingRefused={pairingRefusedEnvironmentId !== null}
             onOpenReplacedServerSettings={serverReplaced ? openReplacedServerSettings : null}
             awaitingSignIn={awaitingSignIn}
+            serverOutage={
+              retryingOutageEnvironmentId !== null &&
+              retryingOutageEnvironmentId === paneEnvironmentId
+            }
           />,
           pane.container,
           `remote-runtime-reconnect-${pane.id}`
