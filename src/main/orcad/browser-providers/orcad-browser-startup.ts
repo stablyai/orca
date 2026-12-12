@@ -49,6 +49,7 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
     {
       supportsEngineCapability: (capability) =>
         provider?.supportsEngineCapability?.(capability) === true,
+      listEngineSessionTabs: (worktreeId) => provider?.listEngineSessionTabs?.(worktreeId) ?? [],
       identity: () => provider?.identity?.() ?? null,
       headless: true,
       clientHostingWithoutEngine: true,

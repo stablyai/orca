@@ -27,6 +27,7 @@ export type AgentCliReleaseSource =
   /** npm's dist-tag named after the user's Claude update channel. */
   | { kind: 'claude-npm' }
   | { kind: 'npm'; package: string }
+  | { kind: 'homebrew-cask'; cask: string }
   | { kind: 'github'; repo: string; tagPrefix: string }
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
@@ -46,9 +47,8 @@ const AGY_MANIFESTS =
 export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
-const npmDistTagSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
+const versionFieldSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
 const githubReleaseSchema = lazyZodSchema(() => z.object({ tag_name: z.string() }))
-const agyManifestSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
 // Other entries may change shape; only the agents Orca reads must parse.
 const acpRegistrySchema = lazyZodSchema(() =>
   z.object({
@@ -92,7 +92,13 @@ async function fetchText(url: string): Promise<string> {
 
 async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
   const url = `https://registry.npmjs.org/${pkg.replace('/', '%2f')}/${tag}`
-  return npmDistTagSchema.parse(await fetchJson(url)).version
+  return versionFieldSchema.parse(await fetchJson(url)).version
+}
+
+// The version `brew upgrade` installs, which can trail the release the cask follows.
+async function homebrewCaskVersion(cask: string): Promise<string> {
+  const url = `https://formulae.brew.sh/api/cask/${encodeURIComponent(cask)}.json`
+  return versionFieldSchema.parse(await fetchJson(url)).version
 }
 
 async function githubLatest(repo: string, tagPrefix: string): Promise<string> {
@@ -137,7 +143,7 @@ export function agyManifestPlatform(
 }
 
 async function agyLatest(platform: string): Promise<string> {
-  return agyManifestSchema.parse(await fetchJson(`${AGY_MANIFESTS}/${platform}.json`)).version
+  return versionFieldSchema.parse(await fetchJson(`${AGY_MANIFESTS}/${platform}.json`)).version
 }
 
 async function refreshClaudeLatest(): Promise<string | null> {
@@ -161,6 +167,8 @@ export async function latestAgentCliRelease(source: AgentCliReleaseSource): Prom
       )
     case 'npm':
       return lookUpVersion(`npm ${source.package}`, () => npmDistTagVersion(source.package))
+    case 'homebrew-cask':
+      return lookUpVersion(`Homebrew ${source.cask}`, () => homebrewCaskVersion(source.cask))
     case 'github':
       return lookUpVersion(`GitHub ${source.repo}`, () =>
         githubLatest(source.repo, source.tagPrefix)

@@ -3,12 +3,13 @@ import {
   normalizeMobileSessionTabSelection,
   restoreLegacyMobileSessionNavigation
 } from '../layout/mobile-session-tab-selection'
-import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs as BuildHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as StoredMobileSnapshotHasStalePreservedTabMethods } from './mobile-session-publication-preservation'
+import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs as BrowserTabs } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
+import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as Preservation } from './mobile-session-publication-preservation'
 import type { OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs as ReconcileHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
 import { RuntimeSessionTabsInventoryPublication } from '../inventory/session-tabs-inventory-publication'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { hasRuntimeBrowserEngineSessionTab } from '../../browser/installation/runtime-browser-commands-factory'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { buildHeadlessMobileSessionTerminalTabs } from '../../terminal/surface/mobile-session-terminal-projection'
 import { buildHeadlessMobileSessionEditorTabs } from './headless-editor-tabs'
@@ -35,20 +36,12 @@ import { windowOwns } from '../person/person-workspace-target'
 
 export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession extends RuntimeSessionTabsInventoryPublication {
   protected abstract buildHeadlessMobileSessionBrowserTabs(
-    ...args: Parameters<
-      BuildHeadlessMobileSessionBrowserTabsMethods['buildHeadlessMobileSessionBrowserTabs']
-    >
-  ): ReturnType<
-    BuildHeadlessMobileSessionBrowserTabsMethods['buildHeadlessMobileSessionBrowserTabs']
-  >
+    ...args: Parameters<BrowserTabs['buildHeadlessMobileSessionBrowserTabs']>
+  ): ReturnType<BrowserTabs['buildHeadlessMobileSessionBrowserTabs']>
 
   protected abstract getMergedMobileSessionPublicationEpoch(
-    ...args: Parameters<
-      StoredMobileSnapshotHasStalePreservedTabMethods['getMergedMobileSessionPublicationEpoch']
-    >
-  ): ReturnType<
-    StoredMobileSnapshotHasStalePreservedTabMethods['getMergedMobileSessionPublicationEpoch']
-  >
+    ...args: Parameters<Preservation['getMergedMobileSessionPublicationEpoch']>
+  ): ReturnType<Preservation['getMergedMobileSessionPublicationEpoch']>
 
   protected abstract hasRecentExpiredSshLeasePane(
     ...args: Parameters<
@@ -63,12 +56,8 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
   ): ReturnType<ReconcileHeadlessMobileSessionBrowserTabsMethods['hasServeOrSshOwnedBinding']>
 
   protected abstract isHeadlessBuiltMobileSessionPublicationBase(
-    ...args: Parameters<
-      StoredMobileSnapshotHasStalePreservedTabMethods['isHeadlessBuiltMobileSessionPublicationBase']
-    >
-  ): ReturnType<
-    StoredMobileSnapshotHasStalePreservedTabMethods['isHeadlessBuiltMobileSessionPublicationBase']
-  >
+    ...args: Parameters<Preservation['isHeadlessBuiltMobileSessionPublicationBase']>
+  ): ReturnType<Preservation['isHeadlessBuiltMobileSessionPublicationBase']>
 
   protected abstract reconcileHeadlessMobileSessionBrowserTabs(
     ...args: Parameters<
@@ -139,7 +128,12 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
     if (
       options.onlyRuntimeOwnedTerminals === true &&
       !this.offscreenBrowserBackend &&
-      (worktreeId ? getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId).length : 0) === 0 &&
+      !this.agentBrowserBridge?.hasListedServerPopupPages?.(worktreeId) &&
+      !(
+        worktreeId &&
+        (getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId).length > 0 ||
+          hasRuntimeBrowserEngineSessionTab(worktreeId))
+      ) &&
       options.runtimeOwnedTerminalCandidateKnown !== true &&
       !(worktreeId
         ? this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(

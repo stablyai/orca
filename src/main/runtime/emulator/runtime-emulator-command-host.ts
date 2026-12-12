@@ -26,6 +26,11 @@ export type RuntimeEmulatorCommandHost = {
     openTab?: boolean
   ): boolean
   notifyEmulatorPaneFocus?(worktreeId: string): boolean
+  notifyEmulatorSessionEnded?(
+    worktreeId: string,
+    deviceUdid: string,
+    deviceStopped: boolean
+  ): boolean
   getSettings(): EmulatorHostSettings
   updateEmulatorSettings?(updates: Pick<GlobalSettings, 'mobileEmulatorRecentDevices'>): void
   /** Runs `cleanup` when that socket closes. */
@@ -75,6 +80,14 @@ export function createRuntimeEmulatorCommandHost(
         return false
       }
       notify(worktreeId)
+      return true
+    },
+    notifyEmulatorSessionEnded: (worktreeId, deviceUdid, deviceStopped) => {
+      const notify = deps.getNotifier()?.emulatorSessionEnded
+      if (!notify) {
+        return false
+      }
+      notify(worktreeId, deviceUdid, deviceStopped)
       return true
     },
     getSettings: () => deps.getStore().getSettings(),

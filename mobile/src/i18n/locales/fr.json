@@ -7190,7 +7190,12 @@
         "needsYouCount": "{{count}} ont besoin de vous",
         "workingCount": "{{count}} en cours",
         "needsYouCount_many": "{{count}} ont besoin de vous",
-        "workingCount_many": "{{count}} en cours"
+        "workingCount_many": "{{count}} en cours",
+        "filterShow": "Afficher les éléments de",
+        "filterEverywhere": "Partout",
+        "allClearInGroup": "Rien à traiter dans {{group}}",
+        "showEverywhere": "Afficher partout",
+        "sourceBotSettings": "Paramètres du bot"
       },
       "closeThread": "Fermer le fil",
       "closedThreads": "Fils fermés",

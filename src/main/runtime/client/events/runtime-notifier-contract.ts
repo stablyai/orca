@@ -236,6 +236,11 @@ export type RuntimeNotifier = {
     openTab?: boolean
   ): boolean | void
   emulatorPaneFocus?(worktreeId: string): boolean | void
+  emulatorSessionEnded?(
+    worktreeId: string,
+    deviceUdid: string,
+    deviceStopped: boolean
+  ): boolean | void
   /** The CLI, a phone or another client switched an agent's account on this host. */
   accountSelectedElsewhere?<A extends keyof AccountSelectedElsewhere>(
     agent: A,

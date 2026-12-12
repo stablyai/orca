@@ -1,17 +1,22 @@
 import { describe, expect, it, vi } from 'vitest'
 import { normalizeCommandPositionals, parseArgs } from '../arguments/args'
 import { RuntimeClient } from '../runtime/client'
+import { GOOGLE_READ_COMMAND_SPECS } from '../specs/google-read'
 import { GOOGLE_WRITE_COMMAND_SPECS } from '../specs/google-write'
 import { CalendarUpdateParams } from '../../shared/rpc-contract/google-write-params'
+import { GOOGLE_READ_HANDLERS } from './google-read'
 import { GOOGLE_WRITE_HANDLERS } from './google-write'
 
-function runCalendarWrite(action: 'create' | 'update', args: string[]) {
+const SPECS = [...GOOGLE_READ_COMMAND_SPECS, ...GOOGLE_WRITE_COMMAND_SPECS]
+const HANDLERS = { ...GOOGLE_READ_HANDLERS, ...GOOGLE_WRITE_HANDLERS }
+
+function runCalendar(action: 'list' | 'get' | 'create' | 'update', args: string[]) {
   const parsed = parseArgs(
     ['calendar', action, ...args],
-    GOOGLE_WRITE_COMMAND_SPECS.map((spec) => spec.path),
-    GOOGLE_WRITE_COMMAND_SPECS
+    SPECS.map((spec) => spec.path),
+    SPECS
   )
-  const { flags } = normalizeCommandPositionals(GOOGLE_WRITE_COMMAND_SPECS, parsed)
+  const { flags } = normalizeCommandPositionals(SPECS, parsed)
   const client = new RuntimeClient('/mock/orca', undefined, null, null)
   const call = vi.spyOn(client, 'call').mockResolvedValue({
     id: 'req-1',
@@ -20,7 +25,7 @@ function runCalendarWrite(action: 'create' | 'update', args: string[]) {
     result: { calendar: 'primary', event: { id: 'e1', title: 'T' } }
   })
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  const done = GOOGLE_WRITE_HANDLERS[`calendar ${action}`]!({
+  const done = HANDLERS[`calendar ${action}`]!({
     flags,
     client,
     json: true,
@@ -30,7 +35,7 @@ function runCalendarWrite(action: 'create' | 'update', args: string[]) {
 }
 
 async function sentUpdateWhere(args: string[]): Promise<string | undefined> {
-  const { done, call } = runCalendarWrite('update', ['e1', ...args])
+  const { done, call } = runCalendar('update', ['e1', ...args])
   await done
   return CalendarUpdateParams.parse(call.mock.calls[0]?.[1]).where
 }
@@ -42,14 +47,26 @@ describe('calendar update --where', () => {
   })
 })
 
-// A blank --calendar (an unset shell variable) must fail instead of changing the primary calendar.
+// A blank --calendar (an unset shell variable) must fail instead of using the primary calendar.
+it.each([
+  ['list', []],
+  ['get', ['calendar:primary:event:e1']]
+] as const)(
+  'calendar %s rejects a blank --calendar before calling Google',
+  async (action, args) => {
+    const { done, call } = runCalendar(action, [...args, '--calendar', ' '])
+    await expect(done).rejects.toThrow('Missing value for --calendar')
+    expect(call).not.toHaveBeenCalled()
+  }
+)
+
 it('rejects a blank --calendar before calling Google, and sends a named one', async () => {
   const createArgs = ['--title', 'T', '--start', '2026-11-05T10:00', '--calendar']
-  const blank = runCalendarWrite('create', [...createArgs, ' '])
+  const blank = runCalendar('create', [...createArgs, ' '])
   await expect(blank.done).rejects.toThrow('Missing value for --calendar')
   expect(blank.call).not.toHaveBeenCalled()
 
-  const named = runCalendarWrite('create', [...createArgs, 'team@x.com'])
+  const named = runCalendar('create', [...createArgs, 'team@x.com'])
   await named.done
   expect(named.call).toHaveBeenCalledWith(
     'google.calendar.create',
@@ -58,7 +75,7 @@ it('rejects a blank --calendar before calling Google, and sends a named one', as
 })
 
 it('rejects an empty --without before calling Google', async () => {
-  const { done, call } = runCalendarWrite('update', ['e1', '--without', ''])
+  const { done, call } = runCalendar('update', ['e1', '--without', ''])
   await expect(done).rejects.toMatchObject({
     code: 'invalid_argument',
     message: `--without "" doesn't list anything.`
@@ -74,7 +91,7 @@ it('rejects a blank --title, --start, --end, --duration or --tz before calling G
     ['update', 'tz', ['e1', '--start', '2026-11-05T10:00', '--tz', '']],
     ['create', 'duration', ['--title', 'T', '--start', '2026-11-05T10:00', '--duration', '']]
   ] as const) {
-    const blank = runCalendarWrite(action, [...args])
+    const blank = runCalendar(action, [...args])
     await expect(blank.done).rejects.toThrow(`Missing value for --${flag}`)
     expect(blank.call).not.toHaveBeenCalled()
   }
