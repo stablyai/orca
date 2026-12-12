@@ -1,6 +1,7 @@
 // What a subagent roster entry says under its name, shared by desktop and mobile.
 
 import { formatAgentToolPreviewLine } from '../../../agent-status/presentation/agent-tool-preview'
+import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import { createMarkdownCodeSpanScanner } from '../../../markdown/markdown-code-span-scanner'
 import { claudeListedModelLabel } from '../../../agent-session/options/model-catalog/claude-model-list-probe'
 import {
@@ -91,11 +92,21 @@ export function subagentRoleLabel(agentType: string | undefined): string | null 
 /** `Opus 5.5 · High`, from whichever the provider reported. */
 export function subagentEntryRunsOn(
   entry: NativeChatSubagentEntry,
-  say: NativeChatSessionOptionSay
+  say: NativeChatSessionOptionSay,
+  provider?: AgentType
 ): string | null {
   const model = entry.model?.trim() ? subagentModelLabel(entry.model) : null
-  const effort = entry.effort?.trim()
-    ? nativeChatSessionChoiceShortLabel({ value: entry.effort, label: entry.effort }, say, 'effort')
+  const value = entry.effort
+  // Codex reports Persistent as "disabled" in GPT-6.3 Astra's resolved spawn settings.
+  const persistent =
+    provider === 'codex' &&
+    (value === 'persistent' || (entry.model === 'gpt-6.3-astra' && value === 'disabled'))
+  const effort = value?.trim()
+    ? nativeChatSessionChoiceShortLabel(
+        { value, label: persistent ? 'Persistent' : value },
+        say,
+        'effort'
+      )
     : null
   const parts = [model, effort].filter((part): part is string => part !== null)
   return parts.length > 0 ? parts.join(' · ') : null

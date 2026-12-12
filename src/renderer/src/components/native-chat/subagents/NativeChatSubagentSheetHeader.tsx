@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import { ChevronDown, ChevronLeft, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,6 +30,7 @@ import {
   sayNativeChatSubagentStateHeading
 } from './native-chat-subagent-group-words-text'
 import { nativeChatSubagentSwitcherItems } from './native-chat-subagent-switcher-items'
+import { NativeChatSubagentProvider } from './native-chat-subagent-sheet-context'
 import {
   NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE,
   type NativeChatSubagentSheetControls
@@ -66,7 +67,8 @@ export function NativeChatSubagentSheetHeader({
   const entry = entries.get(agentId)
   const state = entry ? normalizeSubagentState(entry.state) : null
   const role = subagentRoleLabel(entry?.agentType)
-  const runsOn = entry ? subagentEntryRunsOn(entry, sayOption) : null
+  const provider = useContext(NativeChatSubagentProvider)
+  const runsOn = entry ? subagentEntryRunsOn(entry, sayOption, provider) : null
   const { waiting } = controls
   const counting = state === 'working'
   return (

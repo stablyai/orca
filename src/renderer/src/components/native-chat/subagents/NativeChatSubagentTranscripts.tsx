@@ -28,7 +28,10 @@ import {
   type NativeChatSubagentView
 } from './native-chat-open-subagent'
 import { NativeChatSubagentSheet } from './NativeChatSubagentSheet'
-import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
+import {
+  NativeChatInSubagentSheet,
+  NativeChatSubagentProvider
+} from './native-chat-subagent-sheet-context'
 import { NativeChatSubagentSheetHost } from './NativeChatSubagentSheetLayer'
 
 /** Where focus goes once the sheet closes: what opened it, else its roster entry or strip row, else the composer. */
@@ -228,5 +231,11 @@ export function NativeChatSubagentTranscripts({
       ) : null}
     </NativeChatToolRunWindowProvider>
   )
-  return <NativeChatMcpAppChatContext value={mcpAppChat}>{transcripts}</NativeChatMcpAppChatContext>
+  return (
+    <NativeChatMcpAppChatContext value={mcpAppChat}>
+      <NativeChatSubagentProvider value={props.session.agent}>
+        {transcripts}
+      </NativeChatSubagentProvider>
+    </NativeChatMcpAppChatContext>
+  )
 }

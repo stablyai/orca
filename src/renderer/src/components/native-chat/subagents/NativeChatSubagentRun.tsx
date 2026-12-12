@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { Bot } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -23,6 +24,7 @@ import {
   sayNativeChatSubagentGroupWith
 } from './native-chat-subagent-group-words-text'
 import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/options/controls/native-chat-session-option-labels-text'
+import { NativeChatSubagentProvider } from './native-chat-subagent-sheet-context'
 
 /** Leaf so the shared 1s clock re-renders only the digits, never the roster. */
 export function SubagentElapsed({
@@ -40,15 +42,16 @@ export function SubagentElapsed({
 }
 
 /** What it is doing, or once settled its result, then its role, where it runs and its tokens; null when it has none. */
-function subagentDetails(
+function useSubagentDetails(
   agent: NativeChatSubagentEntry
 ): { text: string; result: string; facts: string } | null {
+  const provider = useContext(NativeChatSubagentProvider)
   const working = normalizeSubagentState(agent.state) === 'working'
   const text = working ? (subagentEntryDetail(agent) ?? '') : ''
   const result = working ? '' : (agent.lastMessage?.trim() ?? '')
   const facts = [
     subagentRoleLabel(agent.agentType),
-    subagentEntryRunsOn(agent, sayOption),
+    subagentEntryRunsOn(agent, sayOption, provider),
     typeof agent.tokens === 'number'
       ? say('tokens', { value0: formatContextTokenCount(agent.tokens) })
       : null
@@ -71,7 +74,7 @@ function NativeChatSubagentRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const state = normalizeSubagentState(agent.state)
-  const details = subagentDetails(agent)
+  const details = useSubagentDetails(agent)
   return (
     <NativeChatEventRow
       icon={<Bot aria-hidden className="size-3.5" />}
