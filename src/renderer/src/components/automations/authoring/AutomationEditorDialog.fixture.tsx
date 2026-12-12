@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { Bot } from '../../../../../shared/bot-types'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -39,6 +40,26 @@ const DRAFT: AutomationDraft = {
   bot: null
 }
 
+const BOT: Bot = {
+  id: 'bot-metrics',
+  name: 'Metrics',
+  hostId: 'local',
+  folder: 'metrics',
+  folderWorkspaceId: 'fw-metrics',
+  agent: 'claude',
+  launch: { model: 'opus' },
+  avatar: null,
+  paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  linear: null,
+  github: null,
+  chatSessionId: null,
+  createdAt: 1,
+  updatedAt: 1
+}
+
 const WORKTREE: Worktree = {
   ...makeWorktree({ id: 'wt-main', name: 'main', agents: [] }, 0),
   repoId: REPO.id
@@ -49,11 +70,13 @@ const WORKTREE: Worktree = {
 function Stage({
   windowWidth,
   draft,
-  worktrees
+  worktrees,
+  bots
 }: {
   windowWidth: number
   draft: AutomationDraft
   worktrees: Worktree[]
+  bots: Bot[]
 }): React.JSX.Element {
   const [box, setBox] = useState<HTMLElement | null>(null)
   return (
@@ -77,7 +100,7 @@ function Stage({
             worktrees={worktrees}
             settings={getDefaultSettings('/tmp')}
             draft={draft}
-            bots={[]}
+            bots={bots}
             onProjectChange={() => {}}
             onOpenChange={() => {}}
             onDraftChange={() => {}}
@@ -94,12 +117,15 @@ function Stage({
 function editorFixture(
   windowWidth: number,
   draft: AutomationDraft = DRAFT,
-  worktrees: Worktree[] = []
+  worktrees: Worktree[] = [],
+  bots: Bot[] = []
 ) {
   return defineFixture({
     width: windowWidth,
-    setup: () => stubBots([]),
-    render: () => <Stage windowWidth={windowWidth} draft={draft} worktrees={worktrees} />
+    setup: () => stubBots(bots),
+    render: () => (
+      <Stage windowWidth={windowWidth} draft={draft} worktrees={worktrees} bots={bots} />
+    )
   })
 }
 
@@ -132,4 +158,23 @@ export const projectRetargeted = editorFixture(
   1112,
   { ...DRAFT, workspaceMode: 'existing', workspaceId: WORKTREE.id },
   [WORKTREE]
+)
+
+/** A scheduled bot automation whose precheck was set from the CLI. */
+export const botPrecheck = editorFixture(
+  1112,
+  {
+    ...DRAFT,
+    name: 'Weekly metrics report',
+    prompt: 'Summarize the week of server metric samples.',
+    agentId: BOT.agent,
+    projectId: '',
+    workspaceMode: 'existing',
+    bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'chat' },
+    precheckCommand: './due-for-report.sh',
+    precheckTimeoutSeconds: '120',
+    eventsOnly: false
+  },
+  [],
+  [BOT]
 )

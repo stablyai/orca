@@ -208,6 +208,16 @@ export function AutomationEditorSettingsSidebar({
             }
           />
         ) : null}
+        {draft.eventsOnly ? null : (
+          <div className="mb-4">
+            <AutomationPrecheckFields
+              disabled={false}
+              draft={draft}
+              pickerTriggerClassName={pickerTriggerClassName}
+              onDraftChange={onDraftChange}
+            />
+          </div>
+        )}
         <AutomationBotTargetFields
           target={botTarget}
           bot={targetBot}
