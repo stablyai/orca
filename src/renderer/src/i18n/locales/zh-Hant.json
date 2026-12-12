@@ -2585,6 +2585,9 @@
       }
     },
     "navigation": {
+      "preferences": "偏好設定",
+      "browse": "瀏覽設定",
+      "skip": "跳至設定內容",
       "accounts": {
         "description": "選用的 Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax 與 Grok 帳戶切換及用量設定。"
       }
@@ -2694,6 +2697,7 @@
         "description": "工作區「開啟於」選單中的應用程式"
       },
       "tabs": {
+        "orderHelp": "依最近使用順序或位置切換分頁。",
         "title": "分頁"
       },
       "about": {
@@ -4525,7 +4529,6 @@
         "b35e92364b": "電腦控制",
         "cd50cec5d7": "透過 Orca 協調多個程式開發代理程式。",
         "58a868e8e4": "編排",
-        "7c79d3b7bf": "可選",
         "f70ac54d38": "AI 供應商帳戶",
         "4121f7a0a2": "管理 AI 代理程式、設定預設值並自訂命令。",
         "b49abbd2f7": "代理程式",
@@ -11304,7 +11307,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "分頁列順序",
           "6e6a3fcc61": "最近的",
-          "a867a0889f": "最近或分頁列。",
           "b5cfdc0198": "分頁順序"
         },
         "RepositoryHooksSection": {
@@ -11661,7 +11663,6 @@
           "cfa34f4465": "分支命名、基底參照和 Git AI Author。",
           "b07041697f": "連線 GitHub、GitLab、Linear 和原始碼代管服務。",
           "c9ca101a3b": "整合",
-          "f9b77539fd": "工作區預設值、應用程式設定和維護。",
           "7807c11c4d": "一般",
           "6855b0f77d": "完成核心工作流程，讓 Orca 有效協助代理程式並行工作。",
           "6d119427ef": "入門清單",
@@ -11678,7 +11679,6 @@
           "17bdee4ff1": "放棄未儲存的 AI 設定？",
           "084d8fac5b": "隱私與安全",
           "23931df7e8": "遠端主機",
-          "8bd117d669": "介面",
           "e1578cd4bc": "工作流程",
           "9abb9be3bc": "初始設定",
           "23c6874fdf": "AI 能力",

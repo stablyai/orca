@@ -1769,6 +1769,7 @@
         "description": "Apps im Menü „Öffnen in“ eines Arbeitsbereichs"
       },
       "tabs": {
+        "orderHelp": "Tabs nach letzter Nutzung oder Position durchlaufen.",
         "title": "Tabs"
       },
       "inlineBlameTitle": "Inline-Git-Blame",
@@ -2509,6 +2510,9 @@
       "hostUnsupported": "Auf {{host}} ist das Veröffentlichen von Artefakten nicht verfügbar."
     },
     "navigation": {
+      "preferences": "Persönliche Einstellungen",
+      "browse": "Einstellungen durchsuchen",
+      "skip": "Zum Inhalt der Einstellungen springen",
       "accounts": {
         "description": "Optionaler Kontowechsel und Nutzungseinrichtung für Claude, Codex, Antigravity, OpenCode Go, MiniMax und Grok."
       }
@@ -4525,7 +4529,6 @@
         "b35e92364b": "Computersteuerung",
         "cd50cec5d7": "Mehrere Coding-Agenten über Orca koordinieren.",
         "58a868e8e4": "Orchestrierung",
-        "7c79d3b7bf": "Optional",
         "f70ac54d38": "Konten bei KI-Anbietern",
         "4121f7a0a2": "KI-Agenten verwalten, einen Standard festlegen und Befehle anpassen.",
         "b49abbd2f7": "Agenten",
@@ -11301,7 +11304,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "Reihenfolge in der Tab-Leiste",
           "6e6a3fcc61": "Zuletzt verwendet",
-          "a867a0889f": "Nach letzter Verwendung oder Reihenfolge in der Tab-Leiste.",
           "b5cfdc0198": "Tab-Reihenfolge"
         },
         "RepositoryHooksSection": {
@@ -11658,7 +11660,6 @@
           "cfa34f4465": "Branch-Benennung, Basisreferenzen und Git AI Author.",
           "b07041697f": "GitHub, GitLab, Linear und Dienste zum Hosten von Quellcode verbinden.",
           "c9ca101a3b": "Integrationen",
-          "f9b77539fd": "Standardeinstellungen für Arbeitsbereiche, App-Einrichtung und Wartung.",
           "7807c11c4d": "Allgemein",
           "6855b0f77d": "Die grundlegenden Abläufe abschließen, die Orca für die parallele Arbeit mit Agenten nützlich machen.",
           "6d119427ef": "Checkliste für den Einstieg",
@@ -11675,7 +11676,6 @@
           "17bdee4ff1": "Ungespeicherte KI-Einstellungen verwerfen?",
           "084d8fac5b": "Datenschutz & Sicherheit",
           "23931df7e8": "Remote-Hosts",
-          "8bd117d669": "Oberfläche",
           "e1578cd4bc": "Arbeitsabläufe",
           "9abb9be3bc": "Einrichtung",
           "23c6874fdf": "KI-Funktionen",

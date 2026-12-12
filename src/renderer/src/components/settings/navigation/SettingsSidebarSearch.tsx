@@ -1,6 +1,14 @@
-import { useMemo, useState, type KeyboardEvent, type RefObject } from 'react'
-import { Search, X } from 'lucide-react'
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject
+} from 'react'
+import { Search, SearchX, X } from 'lucide-react'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
+import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { cn } from '@/lib/class-names'
@@ -41,7 +49,7 @@ export function SettingsSearchField({
   const [showFocusRing, setShowFocusRing] = useState(!searchAutoFocus)
 
   return (
-    <div className="px-3 pt-1 pb-2.5">
+    <div className="px-3 pt-1 pb-2">
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -51,6 +59,7 @@ export function SettingsSearchField({
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={onKeyDown}
           variant="sidebarSearch"
+          className="h-8"
           inset="sidebarSearchIcon"
           adornment={query === '' ? 'shortcutStatic' : 'clearButton'}
           focusFeedback={showFocusRing ? 'default' : 'border'}
@@ -76,8 +85,8 @@ export function SettingsSearchField({
                 key={combo.keys.join('-')}
                 keys={combo.keys}
                 doubleTap={combo.doubleTap}
+                size="compact"
                 className="inline-flex gap-0.5"
-                separatorClassName="text-[10px] text-muted-foreground"
               />
             ))}
           </span>
@@ -110,9 +119,11 @@ type SettingsSearchResultsListProps = {
   listboxId: string
   getOptionId: (index: number) => string
   repoSectionById: ReadonlyMap<string, { repoIcon?: RepoIcon | null; badgeColor?: string }>
+  projectSuffixes: ReadonlyMap<string, string>
   groupTitleById: ReadonlyMap<string, string>
   hiddenResultCount: number
   pending: boolean
+  onClear: () => void
   onSelect: (result: SettingsSearchResult) => void
 }
 
@@ -123,12 +134,21 @@ export function SettingsSearchResultsList({
   listboxId,
   getOptionId,
   repoSectionById,
+  projectSuffixes,
   groupTitleById,
   hiddenResultCount,
   pending,
+  onClear,
   onSelect
 }: SettingsSearchResultsListProps): React.JSX.Element {
   const t = useTranslate()
+  const selectedRef = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    // Refining a scrolled list can reset the cursor to the first option without an arrow key.
+    if (!pending) {
+      selectedRef.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [pending, searchQuery, selectedResultIndex])
   const titleMatchRanges = useMemo(
     () =>
       searchResults.map((result) =>
@@ -137,23 +157,33 @@ export function SettingsSearchResultsList({
     [searchResults, searchQuery]
   )
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-1 pb-4">
+    <div className="min-h-0 flex-1 scroll-py-1 overflow-y-auto scrollbar-sleek pt-1 pb-4">
       {searchResults.length > 0 ? (
         <div
           id={listboxId}
           role="listbox"
+          data-focus-behavior="page"
+          aria-busy={pending}
           aria-label={t('settings.search.results', 'Settings search results')}
-          className="space-y-0.5"
+          className="space-y-0.5 ps-3 pe-[max(0px,calc(0.75rem_-_100cqi_+_100%))]"
         >
           {searchResults.map((result, index) => {
             const isSelected = index === selectedResultIndex
             const repoSection = repoSectionById.get(result.section.id)
+            const suffix = projectSuffixes.get(result.section.id)
+            const contextLabel = result.isPane
+              ? repoSection || result.section.group === 'repositories'
+                ? t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')
+                : (groupTitleById.get(result.section.group) ?? result.section.title)
+              : result.section.title
             const Icon = result.section.icon
             return (
               <button
                 key={result.key}
+                ref={isSelected ? selectedRef : undefined}
                 id={getOptionId(index)}
                 type="button"
+                disabled={pending}
                 role="option"
                 tabIndex={-1}
                 aria-selected={isSelected}
@@ -162,62 +192,64 @@ export function SettingsSearchResultsList({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onSelect(result)}
                 className={cn(
-                  'flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-1 text-left outline-none transition-colors duration-150',
+                  'flex w-full items-start gap-2 rounded-md px-3 py-1.5 text-left outline-none transition-colors',
                   isSelected
-                    ? 'bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/25'
-                    : 'hover:bg-worktree-sidebar-accent/60'
+                    ? 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground inset-ring inset-ring-worktree-sidebar-foreground/20 dark:inset-ring-worktree-sidebar-foreground/15'
+                    : 'text-worktree-sidebar-foreground/85 hover:bg-worktree-sidebar-accent/60 hover:text-worktree-sidebar-foreground'
                 )}
               >
                 {repoSection ? (
                   <RepoIconGlyph
                     repoIcon={repoSection.repoIcon}
                     color={repoSection.badgeColor}
-                    className="size-4 shrink-0 text-muted-foreground"
+                    className="mt-0.5 size-4 shrink-0 text-worktree-sidebar-foreground/70"
                     iconClassName="size-3.5"
                   />
                 ) : (
-                  <Icon
-                    className={cn(
-                      'size-4 shrink-0',
-                      isSelected
-                        ? 'text-worktree-sidebar-accent-foreground'
-                        : 'text-muted-foreground'
-                    )}
-                  />
+                  <Icon className={cn('mt-0.5 size-4 shrink-0', !isSelected && 'opacity-80')} />
                 )}
-                <span className="min-w-0 flex-1">
-                  <span className="block break-words text-[13px] leading-[18px] text-worktree-sidebar-foreground">
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  <span className="block text-[13px] leading-[18px]">
                     <HighlightedText
                       text={result.entry.title}
                       matchRanges={titleMatchRanges[index]}
+                      highlightClassName="font-semibold text-worktree-sidebar-foreground"
                     />
                   </span>
-                  <span className="block break-words text-xs leading-4 text-muted-foreground">
-                    {result.isPane
-                      ? repoSection || result.section.group === 'repositories'
-                        ? t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')
-                        : (groupTitleById.get(result.section.group) ?? result.section.title)
-                      : result.section.title}
+                  <span className="block text-xs leading-4 text-worktree-sidebar-foreground/65">
+                    {suffix && result.isPane ? null : contextLabel}
+                    {suffix ? <span className="block font-mono text-2xs">{suffix}</span> : null}
                   </span>
                 </span>
+                {isSelected && !pending ? (
+                  <span aria-hidden className="inline-flex self-center">
+                    <ShortcutKeyCombo keys={['↵']} size="compact" />
+                  </span>
+                ) : null}
               </button>
             )
           })}
         </div>
       ) : null}
       {searchResults.length > 0 && hiddenResultCount > 0 ? (
-        <p className="px-3 pt-3 text-xs text-muted-foreground">
+        <p className="px-6 pt-3 text-xs text-muted-foreground">
           {t('settings.search.moreResults', '{{value0}} more · keep typing to narrow', {
             value0: hiddenResultCount
           })}
         </p>
       ) : null}
       {searchResults.length === 0 && !pending ? (
-        <p role="status" className="px-3 py-6 text-center text-xs text-muted-foreground">
-          {t('settings.search.noResults', 'No settings match “{{value0}}”', {
-            value0: searchQuery.trim()
-          })}
-        </p>
+        <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-worktree-sidebar-foreground/75">
+          <SearchX className="size-4" />
+          <p role="status" className="line-clamp-3 text-[13px] wrap-anywhere">
+            {t('settings.search.noResults', 'No settings match “{{value0}}”', {
+              value0: ellipsizeCodeUnits(searchQuery.trim(), 48)
+            })}
+          </p>
+          <Button type="button" variant="ghost-inset" size="sm" onClick={onClear}>
+            {t('settings.search.clear', 'Clear search')}
+          </Button>
+        </div>
       ) : null}
     </div>
   )

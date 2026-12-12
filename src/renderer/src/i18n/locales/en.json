@@ -1876,6 +1876,7 @@
         "description": "Apps in a workspace’s Open in menu"
       },
       "tabs": {
+        "orderHelp": "Cycle through tabs by last use or by position.",
         "title": "Tabs"
       },
       "about": {
@@ -2537,6 +2538,9 @@
       "hostUnsupported": "Skill publishing is unavailable on {{host}}."
     },
     "navigation": {
+      "preferences": "Preferences",
+      "browse": "Browse settings",
+      "skip": "Skip to settings content",
       "accounts": {
         "description": "Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok."
       }
@@ -4542,7 +4546,6 @@
         "b35e92364b": "Computer Use",
         "cd50cec5d7": "Coordinate multiple coding agents through Orca.",
         "58a868e8e4": "Orchestration",
-        "7c79d3b7bf": "Optional",
         "f70ac54d38": "AI Provider Accounts",
         "4121f7a0a2": "Manage AI agents, set a default, and customize commands.",
         "b49abbd2f7": "Agents",
@@ -11321,7 +11324,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "Tab strip order",
           "6e6a3fcc61": "Most recent",
-          "a867a0889f": "Recent or tab strip.",
           "b5cfdc0198": "Tab order"
         },
         "RepositoryHooksSection": {
@@ -11678,7 +11680,6 @@
           "cfa34f4465": "Branch naming, base refs, and Git AI Author.",
           "b07041697f": "Connect GitHub, GitLab, Linear, and source-hosting services.",
           "c9ca101a3b": "Integrations",
-          "f9b77539fd": "Workspace defaults, app setup, and maintenance.",
           "7807c11c4d": "General",
           "6855b0f77d": "Finish the core workflows that make Orca useful for parallel agent work.",
           "6d119427ef": "Onboarding checklist",
@@ -11695,7 +11696,6 @@
           "17bdee4ff1": "Discard unsaved AI settings?",
           "084d8fac5b": "Privacy & Security",
           "23931df7e8": "Remote Hosts",
-          "8bd117d669": "Interface",
           "e1578cd4bc": "Workflows",
           "9abb9be3bc": "Set Up",
           "23c6874fdf": "AI Capabilities",

@@ -2934,6 +2934,7 @@
         "description": "Apps no menu Abrir em de um espaço de trabalho"
       },
       "tabs": {
+        "orderHelp": "Alterne entre abas por uso recente ou por posição.",
         "title": "Abas"
       },
       "inlineBlameTitle": "Git blame em linha",
@@ -3511,6 +3512,9 @@
       "hostUnsupported": "A publicação de artefatos não está disponível em {{host}}."
     },
     "navigation": {
+      "preferences": "Preferências",
+      "browse": "Explorar configurações",
+      "skip": "Pular para o conteúdo das configurações",
       "accounts": {
         "description": "Troca de contas e configuração de uso opcionais para Claude, Codex, Antigravity, OpenCode Go, MiniMax e Grok."
       }
@@ -4802,7 +4806,6 @@
         "b35e92364b": "Uso do Computador",
         "cd50cec5d7": "Coordene vários agentes de código através do Orca.",
         "58a868e8e4": "Orquestração",
-        "7c79d3b7bf": "Opcional",
         "f70ac54d38": "Contas de Provedores de IA",
         "4121f7a0a2": "Gerencie agentes de IA, defina um padrão e personalize comandos.",
         "b49abbd2f7": "Agentes",
@@ -8002,7 +8005,6 @@
           "cfa34f4465": "Nomenclatura de branch, refs base e Autor de IA do Git.",
           "b07041697f": "Conecte GitHub, GitLab, Linear e serviços de hospedagem de código.",
           "c9ca101a3b": "Integrações",
-          "f9b77539fd": "Padrões de espaço de trabalho, configuração do aplicativo e manutenção.",
           "7807c11c4d": "Geral",
           "6855b0f77d": "Conclua os fluxos de trabalho essenciais que tornam o Orca útil para trabalho paralelo com agentes.",
           "6d119427ef": "Checklist de introdução",
@@ -8019,7 +8021,6 @@
           "17bdee4ff1": "Descartar alterações não salvas do Autor de IA do Git?",
           "084d8fac5b": "Privacidade e Segurança",
           "23931df7e8": "Hosts Remotos",
-          "8bd117d669": "Interface",
           "e1578cd4bc": "Fluxos de Trabalho",
           "9abb9be3bc": "Configurar",
           "23c6874fdf": "Capacidades de IA",
@@ -11497,7 +11498,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "Ordem da barra de abas",
           "6e6a3fcc61": "Mais recente",
-          "a867a0889f": "Recente ou barra de abas.",
           "b5cfdc0198": "Ordem das Abas"
         },
         "BrowserLinkRoutingModifierSetting": {

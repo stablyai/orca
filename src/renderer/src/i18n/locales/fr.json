@@ -2023,6 +2023,9 @@
       "hostUnsupported": "La publication d’artefacts est indisponible sur {{host}}."
     },
     "navigation": {
+      "preferences": "Préférences",
+      "browse": "Parcourir les paramètres",
+      "skip": "Aller au contenu des paramètres",
       "accounts": {
         "description": "Changement de compte et suivi de l'utilisation facultatifs pour Claude, Codex, Antigravity, OpenCode Go, MiniMax et Grok."
       }
@@ -2132,6 +2135,7 @@
         "description": "Applications du menu Ouvrir dans d'un espace de travail"
       },
       "tabs": {
+        "orderHelp": "Parcourez les onglets selon leur dernière utilisation ou leur position.",
         "title": "Onglets"
       },
       "about": {
@@ -4220,7 +4224,6 @@
         "b35e92364b": "Computer Use",
         "cd50cec5d7": "Coordonnez plusieurs agents de codage via Orca.",
         "58a868e8e4": "Orchestration",
-        "7c79d3b7bf": "Facultatif",
         "f70ac54d38": "Comptes de fournisseurs d'IA",
         "4121f7a0a2": "Gérez les agents IA, définissez-en un par défaut et personnalisez les commandes.",
         "b49abbd2f7": "Agents",
@@ -11133,7 +11136,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "Ordre de la barre d'onglets",
           "6e6a3fcc61": "Plus récents",
-          "a867a0889f": "Récents ou barre d'onglets.",
           "b5cfdc0198": "Ordre des onglets"
         },
         "RepositoryHooksSection": {
@@ -11490,7 +11492,6 @@
           "cfa34f4465": "Nommage des branches, refs de base et Git AI Author.",
           "b07041697f": "Connectez GitHub, GitLab, Linear et les services d'hébergement de sources.",
           "c9ca101a3b": "Intégrations",
-          "f9b77539fd": "Valeurs par défaut des espaces de travail, configuration de l'app et maintenance.",
           "7807c11c4d": "Général",
           "6855b0f77d": "Terminez les workflows essentiels qui rendent Orca utile au travail parallèle avec des agents.",
           "6d119427ef": "Checklist d'intégration",
@@ -11507,7 +11508,6 @@
           "17bdee4ff1": "Abandonner les paramètres IA non enregistrés ?",
           "084d8fac5b": "Confidentialité et sécurité",
           "23931df7e8": "Hôtes distants",
-          "8bd117d669": "Interface",
           "e1578cd4bc": "Workflows",
           "9abb9be3bc": "Configurer",
           "23c6874fdf": "Capacités IA",

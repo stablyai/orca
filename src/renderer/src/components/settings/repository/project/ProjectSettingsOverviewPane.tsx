@@ -148,12 +148,13 @@ function ProjectOverviewRow({
       ? t('auto.hooks.useSettingsNavigationMetadata.projectHostsSummary', '{{value0}} hosts', {
           value0: hostCount
         })
-      : (setups[0]?.path ?? representativeRepo?.path)
+      : undefined
   const value =
     project && representativeRepo
       ? formatProjectHeaderSummary(project, representativeRepo, t)
       : undefined
-  const title = suffix ? `${section.title} (${suffix})` : section.title
+  const path = hostCount > 1 ? undefined : (setups[0]?.path ?? representativeRepo?.path)
+  const title = suffix && suffix !== path ? `${section.title} (${suffix})` : section.title
 
   return (
     <SettingsNavigationRow
@@ -167,6 +168,7 @@ function ProjectOverviewRow({
       }
       title={title}
       description={description}
+      path={path}
       value={value}
       onClick={() => onSelectSection(section.id)}
     />
@@ -207,7 +209,7 @@ function ProjectOverviewGroupCard({
           key={entry.sectionId}
           icon={<SlidersHorizontal className="size-4" />}
           title={t('settings.projects.scripts', 'Scripts')}
-          description={entry.group.parentPath ?? undefined}
+          path={entry.group.parentPath ?? undefined}
           onClick={() => onSelectSection(entry.sectionId)}
         />
       ))}

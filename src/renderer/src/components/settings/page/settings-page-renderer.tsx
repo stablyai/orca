@@ -1,3 +1,8 @@
+import { PanelLeft } from 'lucide-react'
+import { useAppStore } from '@/store'
+import { Sheet, SheetContent, SheetTitle } from '../../ui/sheet'
+import { Button } from '../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { SettingsHeader } from '../navigation/SettingsHeader'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import { getSettingsCheckoutHostId } from '../navigation/settings-checkout-list'
@@ -127,31 +132,107 @@ export function renderSettingsPage(
   t: Translate = translate
 ): React.JSX.Element {
   const { model, interactions, navigation, actions, view } = context
+  const { compact, navigationOpen, setNavigationOpen, browseButtonRef, searchInputRef } =
+    interactions
+  const browseLabel = t('settings.navigation.browse', 'Browse settings')
+  const closeNavigation = (): void => {
+    if (compact) {
+      setNavigationOpen(false)
+      model.setSettingsSearchQuery('')
+    }
+  }
+  const sidebar = (
+    <SettingsSidebar
+      settings={model.settings}
+      activeSectionId={model.activeSectionId}
+      activeCheckout={view.activeCheckout}
+      revealRequestTick={model.pendingNavRequestTick}
+      generalGroups={view.generalNavGroups}
+      repoSections={view.repoNavSections}
+      projectTree={view.projectTree}
+      searchCandidates={navigation.searchCandidates}
+      searchInputRef={interactions.searchInputRef}
+      // Deep-linked panes/modals own focus; plain entry focuses search.
+      inSheet={compact}
+      searchAutoFocus={
+        !compact &&
+        interactions.contentScrollElement === null &&
+        model.settingsNavigationTarget == null
+      }
+      onBack={interactions.closeSettingsPageWithPromptGuard}
+      onSkipToContent={compact ? undefined : () => interactions.contentScrollElement?.focus()}
+      onSelectSection={(id, checkout) => {
+        closeNavigation()
+        void actions.scrollToSection(id, checkout)
+      }}
+      onPreloadSection={preloadSettingsSectionGroup}
+      onOpenSearchResult={(result) => {
+        closeNavigation()
+        void actions.openSettingsSearchResult(result)
+      }}
+    />
+  )
   return (
     <div
       ref={interactions.setSettingsRootNode}
       className="settings-view-shell flex min-h-0 flex-1 overflow-hidden bg-background"
     >
-      <SettingsSidebar
-        settings={model.settings}
-        activeSectionId={model.activeSectionId}
-        activeCheckout={view.activeCheckout}
-        revealRequestTick={model.pendingNavRequestTick}
-        generalGroups={view.generalNavGroups}
-        repoSections={view.repoNavSections}
-        projectTree={view.projectTree}
-        searchCandidates={navigation.searchCandidates}
-        searchInputRef={interactions.searchInputRef}
-        // Deep-linked panes/modals own focus; plain entry focuses search.
-        searchAutoFocus={model.settingsNavigationTarget == null}
-        onBack={interactions.closeSettingsPageWithPromptGuard}
-        onSelectSection={actions.scrollToSection}
-        onPreloadSection={preloadSettingsSectionGroup}
-        onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
-      />
+      {compact ? (
+        <Sheet
+          open={navigationOpen}
+          onOpenChange={(open) => (open ? setNavigationOpen(true) : closeNavigation())}
+        >
+          <SheetContent
+            side="left"
+            aria-describedby={undefined}
+            className="top-(--app-header-height) h-auto w-72 max-w-full"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault()
+              searchInputRef.current?.focus()
+              searchInputRef.current?.select()
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              browseButtonRef.current?.focus()
+            }}
+            onEscapeKeyDown={(event) => {
+              if (useAppStore.getState().settingsSearchInputQuery) {
+                event.preventDefault()
+                model.setSettingsSearchQuery('')
+                searchInputRef.current?.focus()
+              }
+            }}
+          >
+            <SheetTitle className="sr-only">{browseLabel}</SheetTitle>
+            {sidebar}
+          </SheetContent>
+        </Sheet>
+      ) : (
+        sidebar
+      )}
 
       <div data-settings-card="" className="flex min-h-0 min-w-0 flex-1 flex-col">
         <SettingsHeader
+          navigationToggle={
+            compact ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    ref={browseButtonRef}
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={browseLabel}
+                    aria-haspopup="dialog"
+                    aria-expanded={navigationOpen}
+                    onClick={() => setNavigationOpen(true)}
+                  >
+                    <PanelLeft />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{browseLabel}</TooltipContent>
+              </Tooltip>
+            ) : null
+          }
           groupTitle={
             model.activeSectionId.startsWith('repo-') || model.activeSectionId.startsWith('group-')
               ? t('settings.breadcrumb.projectSettings', 'Project Settings')
@@ -198,8 +279,9 @@ export function renderSettingsPage(
         />
         <div
           ref={interactions.setContentScrollNode}
+          tabIndex={-1}
           className={cn(
-            'min-h-0 flex-1',
+            'min-h-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             // Why a stable gutter: pages that start or stop scrolling must not shift sideways.
             view.isFocusedShortcutsPane
               ? 'overflow-hidden'

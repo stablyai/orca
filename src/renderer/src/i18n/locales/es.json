@@ -1404,6 +1404,9 @@
       "hostUnsupported": "La publicación de artefactos no está disponible en {{host}}."
     },
     "navigation": {
+      "preferences": "Preferencias",
+      "browse": "Explorar ajustes",
+      "skip": "Saltar al contenido de los ajustes",
       "accounts": {
         "description": "Cambio de cuenta y configuración de uso opcionales para Claude, Codex, Antigravity, OpenCode Go, MiniMax y Grok."
       }
@@ -1517,6 +1520,7 @@
         "description": "Apps del menú Abrir en de un espacio de trabajo"
       },
       "tabs": {
+        "orderHelp": "Recorre las pestañas por uso reciente o por posición.",
         "title": "Pestañas"
       },
       "inlineBlameTitle": "Git blame en línea",
@@ -3601,7 +3605,6 @@
         "b35e92364b": "Computer Use",
         "cd50cec5d7": "Coordina múltiples coding agents a través de Orca.",
         "58a868e8e4": "Orquestación",
-        "7c79d3b7bf": "Opcional",
         "f70ac54d38": "Cuentas de proveedores de IA",
         "4121f7a0a2": "Administra agentes de IA, define uno predeterminado y personaliza comandos.",
         "b49abbd2f7": "Agentes",
@@ -10470,7 +10473,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "Orden de la barra de pestañas",
           "6e6a3fcc61": "Más reciente",
-          "a867a0889f": "Reciente o por barra de pestañas.",
           "b5cfdc0198": "Orden de pestañas"
         },
         "RepositoryHooksSection": {
@@ -10827,7 +10829,6 @@
           "cfa34f4465": "Nombres de rama, refs base y Git AI Author.",
           "b07041697f": "Conecta GitHub, GitLab, Linear y servicios de alojamiento de código fuente.",
           "c9ca101a3b": "Integraciones",
-          "f9b77539fd": "Valores predeterminados del espacio de trabajo, configuración de la app y mantenimiento.",
           "7807c11c4d": "General",
           "6855b0f77d": "Termina los flujos de trabajo principales que hacen que Orca sea útil para el trabajo de agentes en paralelo.",
           "6d119427ef": "Lista de verificación de incorporación",
@@ -10844,7 +10845,6 @@
           "17bdee4ff1": "¿Descartar los ajustes de IA sin guardar?",
           "084d8fac5b": "Privacidad y seguridad",
           "23931df7e8": "Hosts remotos",
-          "8bd117d669": "Interfaz",
           "e1578cd4bc": "Flujos de trabajo",
           "9abb9be3bc": "Configuración inicial",
           "23c6874fdf": "Capacidades de IA",
