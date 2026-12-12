@@ -3,7 +3,12 @@ import type * as pty from 'node-pty'
 import { usesNodePtySpawnHelper } from '../../orcad/native-runtime/node-pty-spawn-helper'
 import { getNodePtySpawnHelperCandidates } from '../../providers/local-pty/local-pty-executable-spawn'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
-import type { RustPtySpawnOptions } from './rust-pty-host-client'
+import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-client'
+import {
+  ensureDetachedRustPtyHostServer,
+  resolveDetachedRustPtyHostEndpoint,
+  type DetachedRustPtyHostOptions
+} from './rust-pty-host-endpoint'
 
 let ensureSpawnHelperPromise: Promise<void> | null = null
 
@@ -50,6 +55,50 @@ export async function spawnNodePtyFallback(
       }),
     file
   )
+}
+
+export async function connectCandidateRustPtyHost(params: {
+  binaryPath: string
+  detachedRuntimeDir: string | null
+  wrapLaunch?: DetachedRustPtyHostOptions['wrapLaunch']
+  skipPrivateFallback: boolean
+  onClosed: (client: RustPtyHostClient) => void
+}): Promise<RustPtyHostClient | null> {
+  let client: RustPtyHostClient | null = null
+  const handleClosed = () => {
+    if (client) {
+      params.onClosed(client)
+    }
+  }
+  if (!params.detachedRuntimeDir) {
+    client = new RustPtyHostClient(params.binaryPath, handleClosed)
+    return client
+  }
+  const endpoint = resolveDetachedRustPtyHostEndpoint(params.detachedRuntimeDir)
+  try {
+    await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
+      wrapLaunch: params.wrapLaunch
+    })
+    client = await RustPtyHostClient.connectDetached({
+      endpoint,
+      binaryPath: params.binaryPath,
+      claimController: false,
+      onClosed: handleClosed
+    })
+    return client
+  } catch (error) {
+    if (params.skipPrivateFallback) {
+      return null
+    }
+    if (!(error instanceof Error) || !error.message.includes('controller_already_connected')) {
+      console.warn(
+        '[rust-pty-host] Detached host unavailable; falling back to private Rust host:',
+        error instanceof Error ? error.message : String(error)
+      )
+    }
+    client = new RustPtyHostClient(params.binaryPath, handleClosed)
+    return client
+  }
 }
 
 export async function raceWithAbortSignal<T>(

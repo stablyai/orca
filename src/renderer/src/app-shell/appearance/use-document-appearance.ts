@@ -68,7 +68,10 @@ export function useDocumentAppearance(): void {
   // a background this build cannot paint; it must drop to no image, never reach CSS.
   const registeredBackground = pluginTheme?.background
   const themeBackground = useMemo(
-    () => tolerantPluginThemeBackgroundRegistration.parse(registeredBackground),
+    () =>
+      registeredBackground === undefined
+        ? undefined
+        : tolerantPluginThemeBackgroundRegistration.parse(registeredBackground),
     [registeredBackground]
   )
 

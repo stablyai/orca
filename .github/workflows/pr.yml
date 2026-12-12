@@ -699,14 +699,17 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install fish
+        id: install-fish
+        background: true
+        run: sudo apt-get update && sudo apt-get install -y fish
+
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
           node-version: '24'
-          cache-electron-package: 'true'
 
-      - name: Install fish
-        run: sudo apt-get update && sudo apt-get install -y fish
+      - wait: install-fish
 
       - name: Run fish shell test
         env:

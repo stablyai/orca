@@ -25,7 +25,9 @@ export function resolveInactiveCodexAccounts(
     GlobalSettings,
     'codexManagedAccounts' | 'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'
   >,
-  resolveManagedHome: (account: CodexManagedAccount) => ResolvedCodexManagedHome
+  resolveManagedHome: (
+    account: CodexManagedAccount
+  ) => ResolvedCodexManagedHome | Promise<ResolvedCodexManagedHome>
 ): InactiveCodexAccountInfo[] {
   const selection = normalizeCodexRuntimeSelection(settings)
   const activeIds = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
@@ -46,7 +48,7 @@ export function resolveInactiveCodexAccounts(
         : {
             readingAccount: { accountId: account.id, runtime: 'host' as const, wslDistro: null }
           }),
-      resolveHome: () => inactiveCodexHomeUnlessStopped(resolveManagedHome(account))
+      resolveHome: async () => inactiveCodexHomeUnlessStopped(await resolveManagedHome(account))
     }))
   // First, so its HTTP read starts alongside the first saved account's app-server probe.
   return selection.host ? [codexHostSystemDefaultUsage, ...inactive] : inactive

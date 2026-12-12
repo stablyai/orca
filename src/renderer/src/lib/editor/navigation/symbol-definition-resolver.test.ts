@@ -313,7 +313,7 @@ describe('destructured bindings, default imports, shadowing, and cache safety', 
     expect(searchFiles).toHaveBeenCalledWith(
       expect.objectContaining({
         includePattern: expect.stringContaining('*.ts'),
-        excludePattern: 'src/caller.ts'
+        excludePattern: '/src/caller.ts'
       }),
       undefined
     )

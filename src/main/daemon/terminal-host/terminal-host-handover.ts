@@ -8,6 +8,7 @@ import {
   commitDetachedRustPtyHostOwnership,
   detachSharedRustPtyHostClient,
   getActiveRustPtyHostClient,
+  hasPendingRustPtyHostInit,
   shutdownSharedRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
@@ -16,7 +17,14 @@ import { hydrateOutputPlaneHandoverState } from '../sessions/session-handover-st
 import { resolveDaemonSessionScrollbackRows } from '../sessions/daemon-session-scrollback-window'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import { Session } from '../sessions/session'
-import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
+import {
+  assignProcessToHostKillOnCloseJob,
+  canReleaseHostProcessKillOnCloseJob
+} from '../../windows/windows-pty-job'
+import type {
+  CanImportHandoverResult,
+  ExportHandoverStateResult
+} from '../protocol/daemon-handover-protocol'
 import {
   isHandoverBundleHeader,
   isHandoverPathInsideDir,
@@ -38,10 +46,30 @@ export type TerminalHostHandoverAccess = {
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
 }
 
+export function canImportTerminalHostHandover(
+  access: TerminalHostHandoverAccess
+): CanImportHandoverResult {
+  if (access.pendingCreations.size > 0 || hasPendingRustPtyHostInit()) {
+    return { ok: false, reason: 'spawns_in_flight' }
+  }
+  const activeClient = getActiveRustPtyHostClient()
+  if (
+    activeClient &&
+    !activeClient.isDetachedHost &&
+    [...access.sessions.values()].some((s) => s.isAlive)
+  ) {
+    return { ok: false, reason: 'private_host_active' }
+  }
+  return { ok: true }
+}
+
 export async function exportTerminalHostHandover(
   access: TerminalHostHandoverAccess,
   bundleDir: string
 ): Promise<ExportHandoverStateResult> {
+  if (process.platform === 'win32' && !canReleaseHostProcessKillOnCloseJob()) {
+    return { ok: false, reason: 'windows_host_job_unreleasable' }
+  }
   if (access.pendingCreations.size > 0) {
     return { ok: false, reason: 'spawns_in_flight' }
   }
@@ -163,6 +191,7 @@ export async function importTerminalHostHandover(
     if (
       existingClient &&
       !existingClient.isDetachedHost &&
+      access.pendingCreations.size === 0 &&
       [...access.sessions.values()].every((s) => !s.isAlive)
     ) {
       await shutdownSharedRustPtyHostClient()
@@ -244,6 +273,14 @@ export async function importTerminalHostHandover(
     // Drain every byte and exit event buffered by orca-terminal-host during the handover window.
     await rustClient.resumeStream()
     await commitDetachedRustPtyHostOwnership()
+    // Enroll after ownership commits (still before retiring daemon releases its job) so rollback never kills the host.
+    if (process.platform === 'win32' && rustClient.hostPid !== null && rustClient.hostPid > 0) {
+      if (!assignProcessToHostKillOnCloseJob(rustClient.hostPid)) {
+        access.reportReadinessEvent?.('handover-windows-job-enroll-failed', {
+          hostPid: rustClient.hostPid
+        })
+      }
+    }
   } catch (error) {
     for (const { sessionId } of adoptedForGate) {
       access.sessions.get(sessionId)?.detachForHandover()
