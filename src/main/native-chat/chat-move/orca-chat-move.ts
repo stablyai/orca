@@ -11,8 +11,15 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { chatLineage, inLanes, ownsOpenDispatch } from '../chat-deletion/orca-chat-delete'
 import { agentSessionLeaseIsReleased } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { keptProviderRelay } from '../../provider-relay/app-provider-relays'
-import { providerRelayPlacedRun } from '../../provider-relay/provider-relay-placed-records'
+import {
+  keptProviderRelay,
+  providerRelayRunLiveness
+} from '../../provider-relay/app-provider-relays'
+
+const MOVABLE_PROVIDERS: ReadonlySet<string> = new Set(['claude', 'codex'])
+
+// Matches rewind: wait briefly for a kept run to answer before calling it gone.
+const KEPT_AGENT_WAIT_MS = 1_500
 
 const refused = (reason: OrcaChatMoveRefusal): OrcaChatMoveResult => ({
   outcome: 'refused',
@@ -33,6 +40,10 @@ export async function moveOrcaChat(
   const chat = chatLineage(host, sessionId)
   if (!chat) {
     return refused('not-found')
+  }
+  // Only Claude and Codex resume by id from another folder; Hermes reopens in its old one.
+  if (chat.records.some((record) => !MOVABLE_PROVIDERS.has(record.provider))) {
+    return refused('unsupported')
   }
   // A group room and a managed agent's Home are found by where they live.
   if (chat.records.some((record) => isBotGroupMemberSession(record.sessionId))) {
@@ -69,16 +80,33 @@ export async function moveOrcaChat(
       return refused('open')
     }
     const current = sessionIds.flatMap((id) => host.deps.store.getRecord(id) ?? [])
+    // A /clear since the first read added a session the lanes don't hold: retry, don't half-move.
+    const again = chatLineage(host, sessionId)
+    if (
+      !again ||
+      again.records.length !== sessionIds.length ||
+      again.records.some((record) => !sessionIds.includes(record.sessionId))
+    ) {
+      return refused('unavailable')
+    }
     // A held lease or a kept run is an agent still alive somewhere, in the old folder.
     if (
       current.some(
         (record) =>
           !agentSessionLeaseIsReleased(record.lease) ||
-          providerRelayPlacedRun(record) !== null ||
           keptProviderRelay(record.sessionId) !== undefined
       )
     ) {
       return refused('open')
+    }
+    for (const record of current) {
+      const liveness = await providerRelayRunLiveness(record, {
+        waitMs: KEPT_AGENT_WAIT_MS,
+        observe: true
+      })
+      if (liveness !== 'gone') {
+        return refused('open')
+      }
     }
     if (ownsOpenDispatch(host, current)) {
       return refused('workers')
