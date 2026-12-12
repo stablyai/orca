@@ -1,3 +1,4 @@
+import { HERMES_TRANSCRIPT_RUNTIME_CAPABILITY } from '../../../../../src/shared/native-chat/native-chat-hermes-capability'
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import { encodeNativeChatTranscriptIdentity } from '../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
 import { resolveMobileNativeChat, type MobileNativeChatTab } from './mobile-native-chat-eligibility'
@@ -12,6 +13,7 @@ export function useMobileNativeChatActiveResolution(args: {
   activeSessionTab: MobileNativeChatTab | null
   activeSessionTabId: string | null
   activeHandleRef: MutableRefObject<string | null>
+  hostCapabilities?: readonly string[] | null
   nativeChatTranscriptIsLocalReadable: boolean
   onSelectTerminalView?: (tabId: string) => void
 }): {
@@ -52,7 +54,11 @@ export function useMobileNativeChatActiveResolution(args: {
     (activeSessionTabId ? isTabChatView(activeSessionTabId) : false)
   const activeChatResolution =
     activeSessionTab && activeSessionTabId && tabWantsChat
-      ? resolveMobileNativeChat(activeSessionTab, nativeChatTranscriptIsLocalReadable)
+      ? resolveMobileNativeChat(
+          activeSessionTab,
+          nativeChatTranscriptIsLocalReadable,
+          args.hostCapabilities?.includes(HERMES_TRANSCRIPT_RUNTIME_CAPABILITY) === true
+        )
       : null
   const showNativeChat = activeChatResolution != null
   const showNativeChatRef = useRef(showNativeChat)

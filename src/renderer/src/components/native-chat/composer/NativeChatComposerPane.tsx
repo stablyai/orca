@@ -54,6 +54,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onStop,
       escapeStops = true,
       onOptimisticSend,
+      enqueueTerminalMessage,
       optimisticSendOutcome,
       onOptimisticSendCanceled,
       onSlashCommand,
@@ -227,7 +228,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       paneKey,
       structuredTransport
     })
-    const contextUsageSummary = useNativeChatContextUsageSummary(structuredTransport)
 
     // What every send does to the box once it takes the draft.
     const draftEdits = { setDraft, setCaret, clearSkillOrigin }
@@ -259,6 +259,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       launchDraftResolved: launchSeed?.launchDraftResolved === true,
       classifySend,
       onOptimisticSend,
+      enqueueTerminalMessage,
       optimisticSendOutcome,
       terminalTabId
     })
@@ -409,7 +410,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}
             sessionOptionsSnapshot={sessionOptions.snapshot}
-            contextUsage={contextUsageSummary}
+            contextUsage={useNativeChatContextUsageSummary(structuredTransport)}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             agent={agent}

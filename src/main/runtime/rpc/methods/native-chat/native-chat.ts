@@ -4,6 +4,7 @@ import type {
   NativeChatTranscriptFrame,
   NativeChatTranscriptPage
 } from '../../../../../shared/native-chat/transcript/streaming/native-chat-transcript-frames'
+import { NATIVE_CHAT_TERMINAL_QUEUE_METHODS } from '../native-chat-terminal-queue'
 import {
   resolveNativeChatTranscriptAgent,
   type NativeChatTranscriptAgent
@@ -21,7 +22,7 @@ import { sanitizeNativeChatRpcBlock } from './native-chat-rpc-block-sanitize'
 import {
   boundNativeChatRpcPageByBytes,
   nativeChatRpcAppendBatches,
-  openCodeHistoryBudget
+  databaseHistoryBudget
 } from './native-chat-rpc-page-bounds'
 import { resumeIndex } from './native-chat-resume-index'
 import {
@@ -59,6 +60,10 @@ function windowTranscript(
   return messages.length > window ? messages.slice(-window) : messages.slice()
 }
 
+function isDatabaseTranscript(agent: NativeChatTranscriptAgent | null): boolean {
+  return agent === 'opencode' || agent === 'hermes'
+}
+
 function pageForClient(
   messages: readonly NativeChatMessage[],
   hasMore: boolean,
@@ -68,7 +73,7 @@ function pageForClient(
   agent: NativeChatTranscriptAgent | null,
   budget: number | undefined
 ): NativeChatTranscriptPage {
-  const windowed = agent === 'opencode' ? messages : windowTranscript(messages, limit)
+  const windowed = isDatabaseTranscript(agent) ? messages : windowTranscript(messages, limit)
   const sanitized = sanitizeForClient(windowed, clientKind)
   return budget === undefined
     ? { messages: sanitized, hasMore, beforeOffset }
@@ -76,6 +81,7 @@ function pageForClient(
 }
 
 export const NATIVE_CHAT_METHODS = [
+  ...NATIVE_CHAT_TERMINAL_QUEUE_METHODS,
   defineMethod({
     name: 'nativeChat.readSession',
     permission: 'workspace',
@@ -108,7 +114,7 @@ export const NATIVE_CHAT_METHODS = [
               clientKind,
               limit,
               agent,
-              openCodeHistoryBudget(agent)
+              databaseHistoryBudget(agent)
             ),
             ...(result.lifecycle ? { lifecycle: result.lifecycle } : {})
           }
@@ -138,12 +144,12 @@ export const NATIVE_CHAT_METHODS = [
       const limit = params.limit ?? MOBILE_NATIVE_CHAT_DEFAULT_WINDOW
       const sourceOrder = params.capabilities?.transcriptSourceOrder === 1
       const agent = resolveNativeChatTranscriptAgent(params.agent)
-      const historyBudget = openCodeHistoryBudget(agent)
+      const historyBudget = databaseHistoryBudget(agent)
       // Mobile shells end a stream on any frame over their cap, so mobile frames get the bridge's payload budget.
       const mobile = clientKind === 'mobile'
       const appendBudget = mobile ? MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES : historyBudget
       // Trimming a page needs a row cursor: OpenCode rows always carry one, JSONL rows only with source order.
-      const pageHasCursor = agent === 'opencode' || sourceOrder
+      const pageHasCursor = isDatabaseTranscript(agent) || sourceOrder
       const pageBudget =
         mobile && pageHasCursor ? MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES : historyBudget
       const cleanup = (): void => {
