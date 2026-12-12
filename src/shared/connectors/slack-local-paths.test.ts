@@ -618,6 +618,27 @@ describe('redactLocalPaths', () => {
     )
     expect(redactLocalPaths('`file:///Users/ada/a%60b.conf`')).toBe('`~/a%60b.conf`')
     expect(redactLocalPaths('`file:///tmp/a%60b.log`')).toBe('`a%60b.log`')
+    expect(redactLocalPaths('`[file:///Users/ada/a%60b.conf](file:///Users/ada/r.md)`')).toBe(
+      '`~/a%60b.conf (~/r.md)`'
+    )
+    expect(redactLocalPaths('`<file:///Users/ada/r.md|file:///Users/ada/a%60b.conf>`')).toBe(
+      '`~/a%60b.conf (~/r.md)`'
+    )
+    expect(redactLocalPaths('`[file:///Users/ada/a%60b.conf](/tmp/r.md)`')).toBe('`~/a%60b.conf`')
+    // Query/fragment suffixes sanitize embedded local paths while preserving ordinary fragments.
+    expect(redactLocalPaths('[x](file:///Users/ada/r.md?source=/Users/bob/private.txt)')).toBe(
+      'x (`~/r.md?source=~/private.txt`)'
+    )
+    expect(redactLocalPaths('[x](file:///Users/ada/r.md?source=/tmp/secret.txt)')).toBe(
+      'x (`~/r.md?source=secret.txt`)'
+    )
+    expect(redactLocalPaths('[x](file:///etc/hosts?source=/Users/bob/private.txt)')).toBe(
+      'x (`/etc/hosts?source=~/private.txt`)'
+    )
+    expect(redactLocalPaths('file:///tmp/r.md?source=/Users/bob')).toBe('r.md')
+    expect(redactLocalPaths('[ov.conf](file:///Users/ada/ov.conf#L10-L20)')).toBe(
+      '`~/ov.conf#L10-L20`'
+    )
   })
 
   it.each([

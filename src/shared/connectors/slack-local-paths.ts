@@ -11,7 +11,6 @@ import {
   type MarkdownValidation
 } from './markdown-reference-bounds'
 import {
-  displayPathOf,
   escapeCodeBackticks,
   escapeDisplayLineBreaks,
   FILE_URL_PREFIX,
@@ -86,6 +85,13 @@ function homePrefixOf(decoded: string, mode: 'bare' | 'link' | 'fileUrl'): strin
   return HOME_PREFIX.exec(decoded)?.[0] ?? WSL_HOME_PREFIX.exec(decoded)?.[0]
 }
 
+function displayFileUrl(target: string): string {
+  const { path, suffix } = splitFileUrlParts(target)
+  return encodeWhitespaceBeforeRoot(
+    escapeDisplayLineBreaks(path + (suffix ? redactText(suffix, false) : ''))
+  )
+}
+
 /** Folds a user home directory prefix to `~` (e.g. `/Users/ada/a.conf` -> `~/a.conf`); null if not under home. */
 function foldHomePath(
   target: string,
@@ -101,7 +107,8 @@ function foldHomePath(
     return null
   }
   const rest = decoded.slice(home.length)
-  const folded = (/^[\\/]*$/.test(rest) ? '~' : `~${rest}`) + suffix
+  const safeSuffix = suffix ? redactText(suffix, options?.inCode ?? false) : ''
+  const folded = (/^[\\/]*$/.test(rest) ? '~' : `~${rest}`) + safeSuffix
   if (!isFileUrl) {
     return folded
   }
@@ -115,8 +122,8 @@ function nameOf(
   options?: { allowSpacedProfile?: boolean; inCode?: boolean }
 ): string {
   const isFileUrl = FILE_URL_PREFIX.test(path)
-  const local = isFileUrl ? displayPathOf(path) : path
   const decoded = isFileUrl ? splitFileUrlParts(path).path : path
+  const local = isFileUrl ? escapeDisplayLineBreaks(decoded) : path
   const mode = isFileUrl ? 'fileUrl' : options?.allowSpacedProfile ? 'link' : 'bare'
   const home = homePrefixOf(decoded, mode)
   if (home !== undefined && /^[\\/]*$/.test(decoded.slice(home.length))) {
@@ -138,7 +145,8 @@ function isLocal(target: string): boolean {
 }
 
 // Read a label as it sits before its `]`, so a trailing escape of that bracket survives.
-const redactLabel = (label: string): string => redactLocalPaths(`${label}]`).slice(0, -1)
+const redactLabel = (label: string, inCode = false): string =>
+  redactText(`${label}]`, inCode).slice(0, -1)
 
 function localReferenceText(
   whole: string,
@@ -152,45 +160,42 @@ function localReferenceText(
     const target = targetOf(mdTarget)
     const text = (isImage ? groups.alt : groups.label) ?? ''
     if (escaped) {
-      return `${isImage ? '!' : ''}[${redactLabel(text)}](${redactLocalPaths(mdTarget)})`
+      return `${isImage ? '!' : ''}[${redactLabel(text, inCode)}](${redactText(mdTarget, inCode)})`
     }
     const isFileUrl = FILE_URL_PREFIX.test(target)
     const home = foldHomePath(target, { allowSpacedProfile: true, inCode })
     if (home !== null) {
-      const safePath = !isFileUrl && /\s/.test(home) ? redactLocalPaths(home) : home
-      return formatLocalReference(safePath, redactLocalPaths(text), {
+      const safePath = !isFileUrl && /\s/.test(home) ? redactText(home, inCode) : home
+      return formatLocalReference(safePath, redactText(text, inCode), {
         rawTarget: target,
         wrapCode: !inCode
       })
     }
     if (isLocal(target)) {
-      return redactLocalPaths(text).trim() || nameOf(target, { allowSpacedProfile: true, inCode })
+      return redactText(text, inCode).trim() || nameOf(target, { allowSpacedProfile: true, inCode })
     }
     if (isFileUrl && !inCode) {
-      return formatLocalReference(
-        encodeWhitespaceBeforeRoot(displayPathOf(target)),
-        redactLocalPaths(text),
-        { rawTarget: target }
-      )
+      return formatLocalReference(displayFileUrl(target), redactText(text, false), {
+        rawTarget: target
+      })
     }
-    return `${isImage ? '!' : ''}[${redactLabel(text)}](${redactLocalPaths(mdTarget)})`
+    return `${isImage ? '!' : ''}[${redactLabel(text, inCode)}](${redactText(mdTarget, inCode)})`
   }
   if (groups.slack !== undefined) {
     const target = groups.slack.trim()
-    const label = groups.slackLabel === undefined ? undefined : redactLocalPaths(groups.slackLabel)
+    const label =
+      groups.slackLabel === undefined ? undefined : redactText(groups.slackLabel, inCode)
     const isFileUrl = FILE_URL_PREFIX.test(target)
     const home = foldHomePath(target, { allowSpacedProfile: true, inCode })
     if (home !== null) {
-      const safePath = !isFileUrl && /\s/.test(home) ? redactLocalPaths(home) : home
+      const safePath = !isFileUrl && /\s/.test(home) ? redactText(home, inCode) : home
       return formatLocalReference(safePath, label, { rawTarget: target, wrapCode: !inCode })
     }
     if (isLocal(target)) {
       return label?.trim() || nameOf(target, { allowSpacedProfile: true, inCode })
     }
     if (isFileUrl && !inCode) {
-      return formatLocalReference(encodeWhitespaceBeforeRoot(displayPathOf(target)), label, {
-        rawTarget: target
-      })
+      return formatLocalReference(displayFileUrl(target), label, { rawTarget: target })
     }
     return label === undefined ? whole : `<${groups.slack}|${label}>`
   }
@@ -220,8 +225,7 @@ function localReferenceText(
   return whole
 }
 
-/** Folds home prefixes to `~/` (formatting `file://` links for Slack) and redacts non-home temp paths. */
-export function redactLocalPaths(text: string): string {
+function redactText(text: string, parentInCode: boolean): string {
   if (!text) {
     return text
   }
@@ -244,7 +248,8 @@ export function redactLocalPaths(text: string): string {
     if (groups.markdown !== undefined) {
       const label = groups.markdownLabel ?? ''
       const labelStart = match.index + (match[0].startsWith('!') ? 2 : 1)
-      const replacement = redactLabel(label)
+      const mdInCode = parentInCode || isInCode(match.index)
+      const replacement = redactLabel(label, mdInCode)
       if (replacement !== label) {
         parts.push(text.slice(copied, labelStart), replacement)
         copied = labelStart + label.length
@@ -260,7 +265,7 @@ export function redactLocalPaths(text: string): string {
             )
       if (reference?.titleStart !== undefined) {
         const title = text.slice(reference.titleStart, reference.end)
-        const redactedTitle = redactLocalPaths(title)
+        const redactedTitle = redactText(title, mdInCode)
         if (title !== redactedTitle) {
           parts.push(text.slice(copied, reference.titleStart), redactedTitle)
           copied = reference.end
@@ -293,7 +298,7 @@ export function redactLocalPaths(text: string): string {
       groups.slack !== undefined ||
       groups.bareFile !== undefined
     const replacement = localReferenceText(whole, groups, {
-      inCode: needsCodeCheck ? isInCode(match.index) : false,
+      inCode: parentInCode || (needsCodeCheck ? isInCode(match.index) : false),
       escaped: escapedAt(text, match.index),
       onReduced: () => {
         lastReducedEnd = end
@@ -306,3 +311,6 @@ export function redactLocalPaths(text: string): string {
   }
   return copied === 0 ? text : parts.join('') + text.slice(copied)
 }
+
+/** Folds home prefixes to `~/` (formatting `file://` links for Slack) and redacts non-home temp paths. */
+export const redactLocalPaths = (text: string): string => redactText(text, false)

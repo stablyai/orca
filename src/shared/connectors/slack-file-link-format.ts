@@ -60,14 +60,6 @@ export function splitFileUrlParts(target: string): { path: string; suffix: strin
   }
 }
 
-/** Extracts a readable single-line filesystem path from a `file://` URL, keeping line breaks escaped. */
-export function displayPathOf(target: string): string {
-  if (!FILE_URL_PREFIX.test(target)) {
-    return target
-  }
-  return escapeDisplayLineBreaks(decodedPathOf(target))
-}
-
 function basenameOfPath(path: string): string {
   const withoutFragment = path.replace(/#[^#]*$/, '')
   return withoutFragment.split(/[\\/]+/).findLast(Boolean) ?? path
