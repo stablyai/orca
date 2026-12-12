@@ -25,10 +25,11 @@ type TerminalOverlayAssignment = {
   isActiveInGroup: boolean
 }
 
+const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_OVERLAY = {
-  terminalTabs: [] as readonly TerminalTab[],
+  terminalTabs: EMPTY_TERMINAL_TABS,
   unifiedTabs: EMPTY_UNIFIED_TABS,
   groups: EMPTY_GROUPS,
   activeGroupId: undefined
