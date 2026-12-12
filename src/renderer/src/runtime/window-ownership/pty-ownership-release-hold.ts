@@ -25,15 +25,13 @@ const pendingAckResolvers = new Map<string, (accepted: boolean) => void>()
 let postReplyDrainHandler: PostReplyDrainHandler | null = null
 let nextHeldAckSeq = 0
 
-function toHeldSegment(segment: BufferedHeldSegment): HeldPtyInputSegment {
-  return segment.ackId !== undefined
+const toHeldSegment = (segment: BufferedHeldSegment): HeldPtyInputSegment =>
+  segment.ackId !== undefined
     ? { data: segment.data, inputKind: segment.inputKind, ackId: segment.ackId }
     : { data: segment.data, inputKind: segment.inputKind }
-}
 
-function snapshotSegments(segments: readonly BufferedHeldSegment[]): HeldPtyInputSegment[] {
-  return segments.map(toHeldSegment)
-}
+const snapshotSegments = (segments: readonly BufferedHeldSegment[]): HeldPtyInputSegment[] =>
+  segments.map(toHeldSegment)
 
 function settleSegmentAcks(segments: readonly BufferedHeldSegment[], accepted: boolean): void {
   for (const segment of segments) {
@@ -79,22 +77,16 @@ export const markPtyDetachedFromWindow = (ptyId: string): void => {
     detachedFromWindowPtys.add(ptyId)
   }
 }
-
 export const clearPtyDetachedFromWindow = (ptyId: string): void => {
   detachedFromWindowPtys.delete(ptyId)
 }
-
 export const isPtyDetachedFromWindow = (ptyId: string): boolean => detachedFromWindowPtys.has(ptyId)
-
 /** Register the IPC sender used to flush keys typed between ownership:released and detach/move (R1). */
-export function setOwnershipReleasePostReplyDrain(handler: PostReplyDrainHandler | null): void {
+export const setOwnershipReleasePostReplyDrain = (handler: PostReplyDrainHandler | null): void => {
   postReplyDrainHandler = handler
 }
-
 /** True while `ptyId` is holding input during an active ownership release. */
-export function isOwnershipReleaseHeld(ptyId: string): boolean {
-  return heldByPtyId.has(ptyId)
-}
+export const isOwnershipReleaseHeld = (ptyId: string): boolean => heldByPtyId.has(ptyId)
 
 /** Stop forwarding pty:write for panes moving out of this window, queueing typed keys instead (§4.2). */
 export function beginOwnershipReleaseHold(
@@ -257,10 +249,12 @@ export function writeAcceptedPtyOrHoldDuringRelease(
   inputKind: TerminalInputKind
 ): Promise<boolean> {
   const entry = heldByPtyId.get(ptyId)
-  if (!entry) {
-    return window.api.pty.writeAccepted(ptyId, data, inputKind)
+  if (entry) {
+    return queueAcceptedHeldSegment(entry, data, inputKind)
   }
-  return queueAcceptedHeldSegment(entry, data, inputKind)
+  return isPtyDetachedFromWindow(ptyId)
+    ? Promise.resolve(false)
+    : window.api.pty.writeAccepted(ptyId, data, inputKind)
 }
 
 /** Queue every chunk of an accepted multi-chunk transaction synchronously while held so detach cannot split it. */
@@ -270,18 +264,22 @@ export function writeAcceptedPtyBatchOrHoldDuringRelease(
   inputKind: TerminalInputKind
 ): Promise<boolean> {
   const entry = heldByPtyId.get(ptyId)
-  if (!entry) {
-    return (async () => {
-      for (const chunk of chunks) {
-        if (!(await window.api.pty.writeAccepted(ptyId, chunk, inputKind))) {
-          return false
-        }
-      }
-      return true
-    })()
+  if (entry) {
+    return Promise.all(
+      chunks.map((chunk) => queueAcceptedHeldSegment(entry, chunk, inputKind))
+    ).then((results) => results.every(Boolean))
   }
-  const pending = chunks.map((chunk) => queueAcceptedHeldSegment(entry, chunk, inputKind))
-  return Promise.all(pending).then((results) => results.every(Boolean))
+  return (async () => {
+    for (const chunk of chunks) {
+      if (
+        isPtyDetachedFromWindow(ptyId) ||
+        !(await window.api.pty.writeAccepted(ptyId, chunk, inputKind))
+      ) {
+        return false
+      }
+    }
+    return true
+  })()
 }
 
 /** Clear hold state once the PTY detaches or exits; optionally drain keys typed after reply (R1). */

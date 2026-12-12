@@ -28,15 +28,19 @@ export const AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES = 64 * 1024
 const AGENT_DRAFT_PASTE_PREFLIGHT_YIELD_CODE_UNITS = 256 * 1024
 
 export type AgentDraftPtyInputWriter = (data: string) => boolean | Promise<boolean>
+export type AgentDraftPtyInputBatchWriter = (
+  chunks: readonly string[]
+) => boolean | Promise<boolean>
 
 export async function sendAgentDraftPasteContent(
   ptyId: string,
   content: string,
   inputKind: TerminalInputKind,
-  writePty?: AgentDraftPtyInputWriter
+  writePty?: AgentDraftPtyInputWriter,
+  writePtyBatch?: AgentDraftPtyInputBatchWriter
 ): Promise<boolean> {
   return await runTerminalPtyInputTransaction(ptyId, () =>
-    sendAgentDraftPasteContentNow(ptyId, content, inputKind, writePty)
+    sendAgentDraftPasteContentNow(ptyId, content, inputKind, writePty, writePtyBatch)
   )
 }
 
@@ -45,7 +49,8 @@ export async function sendAgentDraftPasteContentNow(
   ptyId: string,
   content: string,
   inputKind: TerminalInputKind,
-  writePty?: AgentDraftPtyInputWriter
+  writePty?: AgentDraftPtyInputWriter,
+  writePtyBatch?: AgentDraftPtyInputBatchWriter
 ): Promise<boolean> {
   if (content.length > AGENT_DRAFT_PASTE_MAX_BYTES) {
     return false
@@ -73,8 +78,21 @@ export async function sendAgentDraftPasteContentNow(
   const chunks = iterateAgentDraftPasteContentChunks(terminalContent)
   for (const chunk of chunks) {
     // Queue the opener, all remaining content chunks, and closer together if held during a window move.
-    if (!writePty && !getRemoteRuntimePtyOwner(ptyId) && isOwnershipReleaseHeld(ptyId)) {
-      return await sendRuntimePtyInputBatchVerified(ptyId, [chunk, ...chunks], inputKind)
+    if (!getRemoteRuntimePtyOwner(ptyId) && isOwnershipReleaseHeld(ptyId)) {
+      if (!writePty) {
+        return await sendRuntimePtyInputBatchVerified(ptyId, [chunk, ...chunks], inputKind)
+      }
+      if (writePtyBatch) {
+        try {
+          return await writePtyBatch([chunk, ...chunks])
+        } catch {
+          return false
+        }
+      }
+      if (bracketedPasteOpen && chunk !== BRACKETED_PASTE_END) {
+        await closeAgentDraftBracketedPaste(ptyId, inputKind, writePty)
+      }
+      return false
     }
     let accepted = false
     try {

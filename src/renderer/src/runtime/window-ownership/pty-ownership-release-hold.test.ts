@@ -3,6 +3,10 @@ import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
 } from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
+import { pasteTextIntoTerminalPane } from '../../components/terminal-pane/input/paste/terminal-pane-paste-dispatch'
+import type { ConnectPanePtySession } from '../../components/terminal-pane/pty-connection/connect-pane-pty-session'
+import { bindStartupDraftPaste } from '../../components/terminal-pane/pty-connection/startup/startup-draft-paste'
+import { createIpcPtyTransport } from '../../components/terminal-pane/pty-transport/ipc/pty-transport'
 import { sendAgentDraftPasteContent } from '../../lib/agent-session/messaging/paste/agent-draft-paste-content'
 import { sendRuntimePtyInputVerified } from '../hosted-terminals/input/runtime-terminal-verified-input'
 import {
@@ -223,5 +227,173 @@ describe('pty-ownership-release-hold', () => {
     // Once replay drains, the hold is released and new input goes directly to window.api.pty.write.
     writePtyOrHoldDuringRelease('pty-1', '4', 'driving')
     expect(delivered.join('')).toBe('1234')
+  })
+
+  it('keeps a 65,537-byte keyboard paste together across detach through the real IPC transport queue', async () => {
+    const oldWindowWrites: string[] = []
+    vi.stubGlobal('window', {
+      api: {
+        pty: {
+          onData: vi.fn(() => () => {}),
+          onReplay: vi.fn(() => () => {}),
+          onExit: vi.fn(() => () => {}),
+          onDetached: vi.fn(() => () => {}),
+          onWriteUnavailable: vi.fn(() => () => {}),
+          resize: vi.fn(),
+          kill: vi.fn(),
+          writeAccepted: vi.fn(async (_id: string, data: string) => {
+            oldWindowWrites.push(data)
+            return false
+          }),
+          write: vi.fn((_id: string, data: string) => {
+            oldWindowWrites.push(data)
+          })
+        }
+      }
+    })
+
+    const transport = createIpcPtyTransport()
+    transport.attach({ existingPtyId: 'pty-1', callbacks: {} })
+    try {
+      beginOwnershipReleaseHold('t-kbd-large-paste', ['pty-1'])
+      const payload = 'k'.repeat(65_537)
+      const pastePromise = pasteTextIntoTerminalPane({
+        pane: {
+          id: 1,
+          leafId: 'leaf-1',
+          terminal: {
+            modes: { bracketedPasteMode: true },
+            options: { ignoreBracketedPasteMode: false },
+            input: vi.fn(),
+            paste: vi.fn()
+          }
+        },
+        text: payload,
+        source: 'keyboard',
+        ptyId: 'pty-1',
+        runtime: { kind: 'local', platform: 'darwin', runtimeKey: 'local:darwin' },
+        transport,
+        inputKind: 'driving',
+        isTargetCurrent: () => true,
+        canContinue: () => true
+      })
+
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      const held = takeOwnershipHeldInput('t-kbd-large-paste')
+      markPtyDetachedFromWindow('pty-1')
+      clearOwnershipReleaseHoldForPty('pty-1', { drainRemaining: true })
+
+      const segments = held['pty-1'] ?? []
+      const combined = segments.map((segment) => segment.data).join('')
+      expect(combined.startsWith(BRACKETED_PASTE_START)).toBe(true)
+      expect(combined.endsWith(BRACKETED_PASTE_END)).toBe(true)
+      expect(combined.slice(BRACKETED_PASTE_START.length, -BRACKETED_PASTE_END.length)).toBe(
+        payload
+      )
+      expect(segments.every((segment) => segment.inputKind === 'driving')).toBe(true)
+
+      for (const segment of segments) {
+        if (segment.ackId) {
+          settleOwnershipHeldInputAck(segment.ackId, true)
+        }
+      }
+      const outcome = await pastePromise
+      expect(outcome.status).toBe('pasted')
+      expect(oldWindowWrites).toEqual([])
+    } finally {
+      transport.detach?.({ preserveExitObserver: false })
+    }
+  })
+
+  it('keeps a 65,537-byte startup draft paste together across detach through the real IPC transport queue', async () => {
+    const oldWindowWrites: string[] = []
+    vi.stubGlobal('window', {
+      api: {
+        pty: {
+          onData: vi.fn(() => () => {}),
+          onReplay: vi.fn(() => () => {}),
+          onExit: vi.fn(() => () => {}),
+          onDetached: vi.fn(() => () => {}),
+          onWriteUnavailable: vi.fn(() => () => {}),
+          resize: vi.fn(),
+          kill: vi.fn(),
+          writeAccepted: vi.fn(async (_id: string, data: string) => {
+            oldWindowWrites.push(data)
+            return false
+          }),
+          write: vi.fn((_id: string, data: string) => {
+            oldWindowWrites.push(data)
+          })
+        }
+      }
+    })
+
+    const transport = createIpcPtyTransport()
+    transport.attach({ existingPtyId: 'pty-1', callbacks: {} })
+    const payload = 's'.repeat(65_537)
+    const recordTerminalInputForHibernation = vi.fn()
+    const paneTransports = new Map([[1, transport]])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double covering fields read by bindStartupDraftPaste
+    const session = {
+      pane: { id: 1 },
+      deps: {
+        paneTransportsRef: { current: paneTransports },
+        worktreeId: 'wt-1',
+        tabId: 'tab-1'
+      },
+      transport,
+      disposed: false,
+      ownsStartupDraftPaste: true,
+      shouldDeliverStartupViaTerminalPaste: false,
+      unservedSshTargetId: null,
+      startupDraftPrompt: payload,
+      startupDraftAgentConfig: { draftPasteReadySignal: 'render-cursor-after-bracketed-paste' },
+      recordTerminalInputForHibernation
+    } as unknown as ConnectPanePtySession
+
+    try {
+      bindStartupDraftPaste(session)
+      beginOwnershipReleaseHold('t-startup-large-paste', ['pty-1'])
+      session.observeStartupDraftPasteReadiness('\x1b[?2004h\x1b[?25h')
+
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      const held = takeOwnershipHeldInput('t-startup-large-paste')
+      markPtyDetachedFromWindow('pty-1')
+      clearOwnershipReleaseHoldForPty('pty-1', { drainRemaining: true })
+
+      const segments = held['pty-1'] ?? []
+      const combined = segments.map((segment) => segment.data).join('')
+      expect(combined.startsWith(BRACKETED_PASTE_START)).toBe(true)
+      expect(combined.endsWith(BRACKETED_PASTE_END)).toBe(true)
+      expect(combined.slice(BRACKETED_PASTE_START.length, -BRACKETED_PASTE_END.length)).toBe(
+        payload
+      )
+      expect(segments.every((segment) => segment.inputKind === 'launch')).toBe(true)
+
+      for (const segment of segments) {
+        if (segment.ackId) {
+          settleOwnershipHeldInputAck(segment.ackId, true)
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(recordTerminalInputForHibernation).toHaveBeenCalledTimes(1)
+      expect(oldWindowWrites).toEqual([])
+    } finally {
+      session.cleanupStartupDraftPasteTimers?.()
+      transport.detach?.({ preserveExitObserver: false })
+    }
+  })
+
+  it('refuses a large custom-writer paste before sending the opener when no batch handoff is provided', async () => {
+    beginOwnershipReleaseHold('t-custom-writer', ['pty-1'])
+    const written: string[] = []
+    const ok = await sendAgentDraftPasteContent('pty-1', 'c'.repeat(65_537), 'launch', (data) => {
+      written.push(data)
+      return true
+    })
+    expect(ok).toBe(false)
+    expect(written).toEqual([])
   })
 })
