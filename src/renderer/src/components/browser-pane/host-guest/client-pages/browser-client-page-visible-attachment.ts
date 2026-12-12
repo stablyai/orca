@@ -110,24 +110,53 @@ export function enrolRetainedHostDragPassthrough(page: RetainedPage): () => void
 }
 
 function showRetainedHost(page: RetainedPage, container: HTMLElement): () => void {
-  const syncViewport = (): void => syncBrowserClientPagePaintRetention(page)
-  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncViewport)
-  observer?.observe(container)
-  window.addEventListener('resize', syncViewport)
-  window.addEventListener('scroll', syncViewport, true)
-  // Pane moves can fire no resize/scroll event; the shared position driver remeasures after layout changes.
-  const releasePositionSync = registerBrowserClientPagePositionSync(syncViewport)
-  syncViewport()
-  // Idempotent: the registry releases a page it tears down, and the pane's own detach follows.
   let stopped = false
+  let syncFrame: number | null = null
+  const syncViewportNow = (): void => {
+    syncFrame = null
+    if (!stopped) {
+      syncBrowserClientPagePaintRetention(page)
+    }
+  }
+  const scheduleSyncViewport = (): void => {
+    if (stopped || syncFrame !== null) {
+      return
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      syncFrame = requestAnimationFrame(syncViewportNow)
+    } else {
+      syncViewportNow()
+    }
+  }
+  // Ignore scrolls inside unrelated sibling panes (sidebar, terminal, chat, diff).
+  const onCaptureScroll = (event: Event): void => {
+    const target = event.target
+    if (target !== document && (!(target instanceof Node) || !target.contains(container))) {
+      return
+    }
+    scheduleSyncViewport()
+  }
+  const observer =
+    typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleSyncViewport)
+  observer?.observe(container)
+  window.addEventListener('resize', scheduleSyncViewport)
+  window.addEventListener('scroll', onCaptureScroll, { capture: true, passive: true })
+  // Pane moves can fire no resize/scroll event; the shared position driver remeasures after layout changes.
+  const releasePositionSync = registerBrowserClientPagePositionSync(syncViewportNow)
+  syncViewportNow()
+  // Idempotent: the registry releases a page it tears down, and the pane's own detach follows.
   return () => {
     if (stopped) {
       return
     }
     stopped = true
+    if (syncFrame !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(syncFrame)
+      syncFrame = null
+    }
     releasePositionSync()
     observer?.disconnect()
-    window.removeEventListener('resize', syncViewport)
-    window.removeEventListener('scroll', syncViewport, true)
+    window.removeEventListener('resize', scheduleSyncViewport)
+    window.removeEventListener('scroll', onCaptureScroll, { capture: true })
   }
 }

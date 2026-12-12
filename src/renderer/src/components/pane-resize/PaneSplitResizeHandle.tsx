@@ -220,14 +220,14 @@ export function ResizeHandle({
         measureSplitRatio(firstPane, secondPane, isHorizontal)
       let draggedRatio: number | null = null
 
-      const followPointer = (pointerEvent: PointerEvent): void => {
-        // Why: read the container each event so a mid-drag move or resize (sidebar, window, dock) keeps the seam under the pointer.
+      const followPointer = (pos: number): void => {
+        // Why: read the container once per frame so a mid-drag move or resize (sidebar, window, dock) keeps the seam under the pointer.
         const rect = container.getBoundingClientRect()
         const availablePx = (isHorizontal ? rect.width : rect.height) - handleSize
         const dragged = getDraggedSplitRatio({
           startRatio,
           startPos,
-          pos: isHorizontal ? pointerEvent.clientX : pointerEvent.clientY,
+          pos,
           startContainerPos: isHorizontal ? startRect.left : startRect.top,
           containerPos: isHorizontal ? rect.left : rect.top,
           startAvailablePx: (isHorizontal ? startRect.width : startRect.height) - handleSize,
@@ -249,6 +249,17 @@ export function ResizeHandle({
         secondPane.style.flex = `${1 - clamped} 1 0%`
       }
 
+      let pendingPos: number | null = null
+      let moveFrame: number | null = null
+      const flushPointerMove = (): void => {
+        moveFrame = null
+        if (!cleaned && pendingPos !== null) {
+          const pos = pendingPos
+          pendingPos = null
+          followPointer(pos)
+        }
+      }
+
       const onPointerMove = (moveEvent: PointerEvent): void => {
         // Why: Linux Chromium delivers pointermove while hasPointerCapture() reports false; own by pointerId only.
         if (moveEvent.pointerId !== event.pointerId) {
@@ -259,7 +270,13 @@ export function ResizeHandle({
           cleanup()
           return
         }
-        followPointer(moveEvent)
+        pendingPos = isHorizontal ? moveEvent.clientX : moveEvent.clientY
+        if (moveFrame === null) {
+          moveFrame =
+            typeof requestAnimationFrame === 'function'
+              ? requestAnimationFrame(flushPointerMove)
+              : (flushPointerMove(), null)
+        }
       }
 
       let cleaned = false
@@ -267,6 +284,10 @@ export function ResizeHandle({
         if (cleaned) {
           return
         }
+        if (moveFrame !== null) {
+          cancelAnimationFrame?.(moveFrame)
+        }
+        flushPointerMove()
         cleaned = true
         releaseWebviewDragPassthrough()
         onResizeEnd?.()
@@ -300,8 +321,8 @@ export function ResizeHandle({
           return
         }
         // Why: the layout may have shifted since the last move; commit where the pointer actually released.
-        if (draggedRatio !== null) {
-          followPointer(upEvent)
+        if (draggedRatio !== null || pendingPos !== null) {
+          pendingPos = isHorizontal ? upEvent.clientX : upEvent.clientY
         }
         cleanup()
       }

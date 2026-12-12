@@ -17,17 +17,22 @@ import { commentMarkdownRemarkPlugins } from '../../../../../shared/markdown/com
 import { remarkChatMath } from '../../../../../shared/markdown/chat-markdown-math'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 
+const EMPTY_SOURCES: readonly string[] = Object.freeze([])
+const HTML_IMG_TAG_RE = /<img\b/i
+
 function sourceReader(visuals: boolean) {
-  const parser = unified()
-    .use(remarkParse)
-    .use(remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames))
-    .use(commentMarkdownRemarkPlugins)
-    .use(remarkChatMath)
-    .use(visuals ? nativeChatVisualRemarkPlugins('image-source-discovery') : [])
-    .use(remarkNativeChatFileDestinations)
-    .use(remarkRehype, { allowDangerousHtml: true })
-    .use(rehypeRaw)
-    .use(rehypeSanitize, commentMarkdownSanitizeSchema)
+  let parser: ReturnType<typeof createParser> | null = null
+  const createParser = () =>
+    unified()
+      .use(remarkParse)
+      .use(remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames))
+      .use(commentMarkdownRemarkPlugins)
+      .use(remarkChatMath)
+      .use(visuals ? nativeChatVisualRemarkPlugins('image-source-discovery') : [])
+      .use(remarkNativeChatFileDestinations)
+      .use(remarkRehype, { allowDangerousHtml: true })
+      .use(rehypeRaw)
+      .use(rehypeSanitize, commentMarkdownSanitizeSchema)
   const sources = new WeakMap<NativeChatMessage['blocks'], readonly string[]>()
 
   return function imageSources(message: NativeChatMessage): readonly string[] {
@@ -35,7 +40,14 @@ function sourceReader(visuals: boolean) {
     if (cached) {
       return cached
     }
-    const root = parser.runSync(parser.parse(deriveNativeChatRowContent(message.blocks).markdown))
+    const { markdown } = deriveNativeChatRowContent(message.blocks)
+    // Skip full remark+rehype+sanitize AST construction on every streaming chunk when no image syntax is present.
+    if (!markdown.includes('![') && !HTML_IMG_TAG_RE.test(markdown)) {
+      sources.set(message.blocks, EMPTY_SOURCES)
+      return EMPTY_SOURCES
+    }
+    const activeParser = (parser ??= createParser())
+    const root = activeParser.runSync(activeParser.parse(markdown))
     const images: string[] = []
     function collect(node: Root | RootContent): void {
       if (
@@ -55,8 +67,9 @@ function sourceReader(visuals: boolean) {
       }
     }
     collect(root)
-    sources.set(message.blocks, images)
-    return images
+    const result = images.length === 0 ? EMPTY_SOURCES : images
+    sources.set(message.blocks, result)
+    return result
   }
 }
 
