@@ -16918,6 +16918,7 @@
             "cc474e0b8c": "筆記",
             "e131cd7128": "原始碼控制僅適用於 Git 存放庫",
             "c07b236287": "選擇一個工作區以檢視變更",
+            "discardStagedFailed": "無法捨棄已暫存的變更",
             "8a5ba6a988": "無法載入提交差異",
             "fe5bd1a610": "建立 {{value0}}...",
             "812cb992ee": "開啟於 {{value0}}",
@@ -17042,6 +17043,8 @@
             "discardFailedSampleMore_other": "{{paths}}，另有 +{{count}} 個",
             "discardFailed_other": "無法捨棄 {{count}} 個檔案的變更",
             "discardFailedWithSample": "{{error}}（例如 {{paths}}）",
+            "discardStagedKeptWorktree_one": "已取消暫存 {{count}} 個檔案，未變更其工作複本",
+            "discardStagedKeptWorktree_other": "已取消暫存 {{count}} 個檔案，未變更其工作複本",
             "compareBaseCommitsAhead_other": "領先 {{ref}} {{count}} 個提交",
             "compareBaseCommitsBehind_other": "落後 {{ref}} {{count}} 個提交",
             "branchFilesChangedVsBase_other": "與 {{ref}} 相比，{{count}} 個檔案已變更",
@@ -22531,6 +22534,7 @@
         "continueRebaseNeedsNewerHost": "繼續重定基底需要此主機上較新版本的 Orca。請在該主機上更新 Orca。"
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "安全捨棄已暫存的變更需要此主機上有較新版本的 Orca。請更新 Orca，或使用「取消暫存」並在捨棄前檢視變更。",
         "resolveConflictNeedsNewerHost": "解決衝突需要此主機上有較新版本的 Orca。請更新該主機上的 Orca。"
       },
       "bitbucket": {
@@ -26983,6 +26987,7 @@
     "discard": {
       "deleteUntrackedFileDescription": "這將永久刪除此未追蹤的檔案。此操作無法復原。",
       "deleteUntrackedFilesDescription_other": "這將永久刪除這 {{count}} 個未追蹤的檔案。此操作無法復原。",
+      "stagedDescription": "這將還原已暫存的變更並刪除已暫存的新檔案。同時包含尚未暫存變更的檔案只會取消暫存並保留這些變更。此操作無法復原。",
       "restoreStagedVersionDescription": "這將還原最後暫存的版本並取消刪除。此操作無法復原。",
       "unstagedChangesDescription": "這將捨棄此檔案中尚未暫存的變更。此操作無法復原。",
       "unstagedSelectionIncludingUntrackedDescription": "這將捨棄尚未暫存的變更，並永久刪除所選內容中所有未追蹤的檔案。此操作無法復原。",

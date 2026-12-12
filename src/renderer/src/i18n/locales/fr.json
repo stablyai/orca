@@ -16781,6 +16781,7 @@
             "cc474e0b8c": "Notes",
             "e131cd7128": "Le contrôle de code source n'est disponible que pour les dépôts Git",
             "c07b236287": "Sélectionnez un espace de travail pour afficher les modifications",
+            "discardStagedFailed": "Impossible d’abandonner les modifications indexées",
             "8a5ba6a988": "Échec du chargement du diff du commit",
             "fe5bd1a610": "Création de {{value0}}...",
             "812cb992ee": "Ouvrir sur {{value0}}",
@@ -16910,6 +16911,9 @@
             "discardFailed_other": "Échec de l'abandon de {{count}} fichiers",
             "discardFailed_many": "Échec de l'abandon de {{count}} fichiers",
             "discardFailedWithSample": "{{error}} (ex. {{paths}})",
+            "discardStagedKeptWorktree_one": "{{count}} fichier retiré de l’index sans modifier sa copie de travail",
+            "discardStagedKeptWorktree_many": "{{count}} fichiers retirés de l’index sans modifier leurs copies de travail",
+            "discardStagedKeptWorktree_other": "{{count}} fichiers retirés de l’index sans modifier leurs copies de travail",
             "compareBaseCommitsAhead_one": "{{count}} commit d'avance sur {{ref}}",
             "compareBaseCommitsAhead_other": "{{count}} commits d'avance sur {{ref}}",
             "compareBaseCommitsAhead_many": "{{count}} commits d'avance sur {{ref}}",
@@ -22484,6 +22488,7 @@
         "continueRebaseNeedsNewerHost": "Poursuivre un rebase nécessite une version plus récente d’Orca sur cet hôte. Mettez Orca à jour sur cet hôte."
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "Pour abandonner en toute sécurité les modifications indexées, une version plus récente d’Orca est nécessaire sur cet hôte. Mettez Orca à jour ou utilisez Déstager et vérifiez les modifications avant de les abandonner.",
         "resolveConflictNeedsNewerHost": "Pour résoudre les conflits, une version plus récente d’Orca est nécessaire sur cet hôte. Mettez Orca à jour sur cet hôte."
       },
       "bitbucket": {
@@ -27437,6 +27442,7 @@
       "deleteUntrackedFileDescription": "Cela supprimera définitivement ce fichier non suivi. Cette action est irréversible.",
       "deleteUntrackedFilesDescription_other": "Cela supprimera définitivement ces {{count}} fichiers non suivis. Cette action est irréversible.",
       "deleteUntrackedFilesDescription_many": "Cela supprimera définitivement ces {{count}} fichiers non suivis. Cette action est irréversible.",
+      "stagedDescription": "Cela annulera les modifications indexées et supprimera les nouveaux fichiers indexés. Les fichiers comportant également des modifications non indexées seront uniquement retirés de l’index et conserveront ces modifications. Cette action est irréversible.",
       "restoreStagedVersionDescription": "Cela restaurera la dernière version intermédiaire et annulera la suppression. Cela ne peut pas être annulé.",
       "unstagedChangesDescription": "Cela annulera les modifications non planifiées apportées à ce fichier. Cela ne peut pas être annulé.",
       "unstagedSelectionIncludingUntrackedDescription": "Cela annulera les modifications non indexées et supprimera définitivement tous les fichiers non suivis de cette sélection. Cette action est irréversible.",

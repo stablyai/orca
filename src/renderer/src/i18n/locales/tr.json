@@ -16918,6 +16918,7 @@
             "cc474e0b8c": "Notlar",
             "e131cd7128": "Kaynak Kontrolü yalnızca Git repository'leri için kullanılabilir",
             "c07b236287": "Değişiklikleri görüntülemek için bir çalışma alanı seçin",
+            "discardStagedFailed": "Hazırlama alanındaki değişiklikler atılamadı",
             "8a5ba6a988": "Commit diff'i yüklenemedi",
             "fe5bd1a610": "{{value0}} oluşturuluyor...",
             "812cb992ee": "{{value0}} üzerinde aç",
@@ -17043,6 +17044,8 @@
             "discardFailed_other": "{{count}} dosyadaki değişiklikler atılamadı",
             "discardFailed_one": "{{count}} dosyadaki değişiklikler atılamadı",
             "discardFailedWithSample": "{{error}} (ör. {{paths}})",
+            "discardStagedKeptWorktree_one": "{{count}} dosya, çalışma kopyası değiştirilmeden hazırlama alanından çıkarıldı",
+            "discardStagedKeptWorktree_other": "{{count}} dosya, çalışma kopyaları değiştirilmeden hazırlama alanından çıkarıldı",
             "compareBaseCommitsAhead_other": "{{ref}} referansından {{count}} commit ileride",
             "compareBaseCommitsAhead_one": "{{ref}} referansından {{count}} commit ileride",
             "compareBaseCommitsBehind_other": "{{ref}} referansından {{count}} commit geride",
@@ -22521,6 +22524,7 @@
         "continueRebaseNeedsNewerHost": "Rebase’e devam etmek için bu ana bilgisayarda daha yeni bir Orca gerekir. O ana bilgisayarda Orca’yı güncelleyin."
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "Hazırlama alanındaki değişiklikleri güvenli bir şekilde atmak için bu ana makinede daha yeni bir Orca sürümü gerekir. Orca’yı güncelleyin veya Unstage seçeneğini kullanıp değişiklikleri gözden geçirdikten sonra atın.",
         "resolveConflictNeedsNewerHost": "Çakışmaları çözmek için bu ana makinede daha yeni bir Orca sürümü gerekir. Bu ana makinedeki Orca’yı güncelleyin."
       },
       "bitbucket": {
@@ -26983,6 +26987,7 @@
     "discard": {
       "deleteUntrackedFileDescription": "Bu işlem, izlenmeyen bu dosyayı kalıcı olarak siler. Bu işlem geri alınamaz.",
       "deleteUntrackedFilesDescription_other": "Bu işlem, izlenmeyen bu {{count}} dosyayı kalıcı olarak siler. Bu işlem geri alınamaz.",
+      "stagedDescription": "Bu işlem, hazırlama alanındaki değişiklikleri geri alır ve hazırlama alanındaki yeni dosyaları siler. Hazırlama alanına alınmamış değişiklikleri de bulunan dosyalar yalnızca hazırlama alanından çıkarılır ve bu değişiklikler korunur. Bu işlem geri alınamaz.",
       "restoreStagedVersionDescription": "Bu işlem, hazırlama alanındaki son sürümü geri yükler ve silme işlemini iptal eder. Bu işlem geri alınamaz.",
       "unstagedChangesDescription": "Bu işlem, dosyanın hazırlama alanına alınmamış değişikliklerini geri alır. Bu işlem geri alınamaz.",
       "unstagedSelectionIncludingUntrackedDescription": "Bu işlem, bu seçimdeki hazırlama alanına alınmamış değişiklikleri geri alır ve izlenmeyen dosyaları kalıcı olarak siler. Bu işlem geri alınamaz.",
