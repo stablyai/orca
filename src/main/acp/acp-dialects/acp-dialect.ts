@@ -309,6 +309,8 @@ export type AcpDialect = {
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
+  /** Display name when the agent repeats the separately controlled effort in a model label. */
+  listedModelLabel?(model: AcpListedModelChoice): string
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */
   familyEfforts?(

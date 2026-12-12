@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEVIN_ACP_DIALECT } from './devin-dialect'
+import { DEVIN_ACP_DIALECT, devinListedModelLabel } from './devin-dialect'
 
 // Captured from Devin CLI 3000.14.30821's ask_user_question (one single- and one multi-select).
 const askUserQuestion = {
@@ -35,6 +35,22 @@ const askUserQuestion = {
   message: 'Which color?',
   _meta: { 'cognition.ai/allowOther': true, 'cognition.ai/toolCallId': 'call_ab6414fd766dac48' }
 }
+
+describe('devinListedModelLabel', () => {
+  it.each([
+    ['swe-2-1-medium', 'SWE-2.1 Medium', 'SWE-2.1'],
+    ['swe-2-medium-priority', 'SWE-2 Medium Priority', 'SWE-2 Priority'],
+    ['glm-5-2', 'GLM-5.2 High', 'GLM-5.2'],
+    ['glm-5-2-1m', 'GLM-5.2 High 1M', 'GLM-5.2 1M'],
+    [
+      'fusion-claude-opus-5-5-medium-sidekick-swe-2-medium',
+      'Fusion (Claude Opus 5.5 Medium + SWE-2 Medium)',
+      'Fusion (Claude Opus 5.5 + SWE-2 Medium)'
+    ]
+  ])('%s with provider label %s', (id, label, expected) => {
+    expect(devinListedModelLabel({ id, label })).toBe(expected)
+  })
+})
 
 describe('Devin ask_user_question', () => {
   it('offers the promised "Other" answer and sends the typed text as the field value', () => {

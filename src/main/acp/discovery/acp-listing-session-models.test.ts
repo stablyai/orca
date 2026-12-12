@@ -17,7 +17,7 @@ const FIVE_EFFORTS = [
 ] as const
 
 const DEVIN_MODELS = [
-  { value: 'swe-2-1-medium', name: 'SWE-2.1' },
+  { value: 'swe-2-1-medium', name: 'SWE-2.1 Medium' },
   { value: 'claude-opus-5-5-medium', name: 'Claude Opus 5.5' },
   { value: 'kimi-k2-6', name: 'Kimi K2.6' }
 ]
@@ -109,6 +109,7 @@ describe('readSessionModels on-demand effort probing', () => {
     const listed = await readSessionModels(DEVIN_LAUNCH_SPEC, LISTING, initial.connection, '/repo')
     expect(initial.setConfigOption).not.toHaveBeenCalled()
     expect(listed.attemptedModels).toEqual([])
+    expect(listed.models.find((model) => model.id === 'swe-2-1-medium')?.label).toBe('SWE-2.1')
     expect(listed.models.find((model) => model.id === 'kimi-k2-6')?.effortsKnown).toBe(false)
 
     const thinking = createListingConnection(devinConfigOptions, 'swe-2-1-medium')
