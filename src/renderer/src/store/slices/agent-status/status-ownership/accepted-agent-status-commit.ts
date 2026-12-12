@@ -18,6 +18,7 @@ export type AcceptedAgentStatusOwnerHead = {
 }
 
 export type AcceptedAgentStatusInternalState = {
+  readonly id: number
   titleRevision: number
   sessionRevision: number
   commitSeq: number
@@ -40,12 +41,35 @@ const registeredHandles = new WeakMap<object, RegisteredStatusHandle>()
 const directFreshnessChecks = new WeakMap<object, () => boolean>()
 const trustedFreshnessTokens = new WeakMap<object, () => boolean>()
 const FRESHNESS_TOKEN = Symbol('agent-status-freshness')
+let nextInternalId = 0
+const stagePrepareCommitsStack: Set<() => void>[] = []
 const commitGuardStack: {
   readonly ownerRows: Map<string, AgentStatusEntry> | null
+  readonly maxInternalId: number
+  readonly stagedCommits: ReadonlySet<() => void>
   readonly isRootFresh: () => boolean
   readonly commitProjection: () => void
   didCommitProjection: boolean
+  rejectedStale: boolean
+  committedSeq: number | null
 }[] = []
+
+export function capturePreparedDraftCommits<T>(run: () => T): {
+  result: T
+  maxInternalId: number
+  stagedCommits: Set<() => void>
+} {
+  const maxInternalId = nextInternalId
+  const stagedCommits = new Set<() => void>()
+  stagePrepareCommitsStack.push(stagedCommits)
+  let result: T
+  try {
+    result = run()
+  } finally {
+    stagePrepareCommitsStack.pop()
+  }
+  return { result, maxInternalId, stagedCommits }
+}
 
 export function attachIteratorFreshness(iterator: object, isFresh: () => boolean): void {
   const token = {}
@@ -100,32 +124,43 @@ export function getDirectCommitFreshness(commit: () => void): () => boolean {
   return directFreshnessChecks.get(commit) ?? ALWAYS_FRESH
 }
 
-/** Runs projection before status mutations inside the pre-mutation freshness guard so both pre- and post-commit re-entrant wrappers and projection errors remain atomic. */
-export function runCheckedStatusCommit(
-  ownerRows: Map<string, AgentStatusEntry> | null,
-  commitStatuses: () => void,
-  commitProjection: () => void,
+/** Runs projection before status mutations inside the pre-mutation freshness guard; returns the committed owner sequence number, or null to retry staging. */
+export function runCheckedStatusCommit(args: {
+  ownerRows: Map<string, AgentStatusEntry> | null
+  maxInternalId: number
+  stagedCommits: ReadonlySet<() => void>
+  baseCommitSeq: number
+  commitStatuses: () => void
+  commitProjection: () => void
   isRootFresh: () => boolean
-): boolean {
-  const guard = { ownerRows, isRootFresh, commitProjection, didCommitProjection: false }
+}): number | null {
+  const guard: (typeof commitGuardStack)[number] = {
+    ...args,
+    didCommitProjection: false,
+    rejectedStale: false,
+    committedSeq: null
+  }
   commitGuardStack.push(guard)
   try {
-    commitStatuses()
+    args.commitStatuses()
   } catch (error) {
     if (error === STALE_STATUS_COMMIT) {
-      return false
+      return null
     }
     throw error
   } finally {
     commitGuardStack.pop()
   }
-  if (!guard.didCommitProjection) {
-    if (!isRootFresh()) {
-      return false
-    }
-    commitProjection()
+  if (guard.rejectedStale) {
+    return null
   }
-  return true
+  if (!guard.didCommitProjection) {
+    if (!args.isRootFresh()) {
+      return null
+    }
+    args.commitProjection()
+  }
+  return guard.committedSeq ?? args.baseCommitSeq
 }
 
 export function createAcceptedAgentStatusInternalState(
@@ -133,6 +168,7 @@ export function createAcceptedAgentStatusInternalState(
   sessionTabCursor: number
 ): AcceptedAgentStatusInternalState {
   return {
+    id: ++nextInternalId,
     titleRevision: 0,
     sessionRevision: 0,
     commitSeq: 0,
@@ -226,12 +262,18 @@ export function prepareAcceptedAgentStatusCommit(args: {
   const changedSessionTabs = revisionDelta.changedTabs
   const commit = (): void => {
     const activeGuard = commitGuardStack.at(-1)
-    if (activeGuard && (activeGuard.ownerRows === null || activeGuard.ownerRows === rows)) {
+    const guarded =
+      activeGuard !== undefined &&
+      (activeGuard.ownerRows === null || activeGuard.ownerRows === rows) &&
+      internal.id <= activeGuard.maxInternalId &&
+      activeGuard.stagedCommits.has(commit)
+    if (guarded) {
       if (
         internal.draftVersion !== preparedVersion ||
         ownerHead.commitSeq !== preparedOwnerCommitSeq ||
         !activeGuard.isRootFresh()
       ) {
+        activeGuard.rejectedStale = true
         throw STALE_STATUS_COMMIT
       }
       if (!activeGuard.didCommitProjection) {
@@ -248,11 +290,24 @@ export function prepareAcceptedAgentStatusCommit(args: {
         rows.set(key, value)
       }
     }
+    // Apply any late operations appended by a wrapped projection callback so no draft mutations are silently discarded.
+    for (let i = operations.length; i < internal.operations.length; i += 1) {
+      const [key, value] = internal.operations[i]
+      sessionTabIndex.applyOperation(key, value)
+      if (value === null) {
+        rows.delete(key)
+      } else {
+        rows.set(key, value)
+      }
+    }
     internal.titleRevision = titleRevision
     internal.sessionRevision = sessionRevision
     ownerHead.titleRevision = titleRevision
     ownerHead.sessionRevision = sessionRevision
     internal.commitSeq = ++ownerHead.commitSeq
+    if (guarded) {
+      activeGuard.committedSeq = internal.commitSeq
+    }
     if (changedSessionTabs?.size) {
       sessionTabIndex.journal.publish(changedSessionTabs)
     }
@@ -262,6 +317,7 @@ export function prepareAcceptedAgentStatusCommit(args: {
     internal.moved.clear()
     internal.refreshes = EMPTY_AGENT_STATUS_REFRESHES
   }
+  stagePrepareCommitsStack.at(-1)?.add(commit)
   directFreshnessChecks.set(commit, () => internal.draftVersion === preparedVersion)
   return commit
 }

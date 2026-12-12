@@ -679,8 +679,10 @@ describe('withStatusTransaction proxied status handles', () => {
         }
       }))
       const observedRevs: number[] = []
+      const observedSeqs: number[] = []
       const unsubPostRev = useAppStore.subscribe((s) => {
         observedRevs.push(s.agentStatusByPaneKey.sessionRevision)
+        observedSeqs.push(s.agentStatusByPaneKey.commitSeq)
       })
       try {
         let didPostNestedWrite = false
@@ -733,8 +735,9 @@ describe('withStatusTransaction proxied status handles', () => {
           postStatuses.has(postPane2),
           postStatuses.projection.hasActiveAgents(),
           observedRevs.every((rev, i) => i === 0 || rev >= observedRevs[i - 1]),
+          observedSeqs.every((seq, i) => i === 0 || seq >= observedSeqs[i - 1]),
           useAppStore.getState().pairedDeviceIdByEnvironmentId.resolve().get('env-post')
-        ]).toEqual([true, true, true, true, true, 'second'])
+        ]).toEqual([true, true, true, true, true, true, 'second'])
       } finally {
         unsubPostRev()
       }

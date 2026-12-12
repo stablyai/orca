@@ -131,6 +131,7 @@ export function withStatusTransaction(
         let replaceNext: AppState | null = null
         let mergePatch: Record<string | symbol, unknown> | null = null
         let committedBase: AppState = current
+        let committedSeq = 0
         let agentDraft!: StagedAgentStatusDraft
         try {
           let requested: AppState | Partial<AppState>
@@ -157,13 +158,17 @@ export function withStatusTransaction(
               stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
               const isRootFresh = (): boolean => get() === stagingBase
-              if (agentDraft.isFresh() && isRootFresh() && agentDraft.commit(isRootFresh)) {
-                committedBase = stagingBase
-                replaceNext = hasChangedEntry(rawReplace, replacePatch)
-                  ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto rawReplace yields a complete AppState.
-                    ({ ...rawReplace, ...replacePatch } as AppState)
-                  : rawReplace
-                break
+              if (agentDraft.isFresh() && isRootFresh()) {
+                const nextSeq = agentDraft.commit(isRootFresh)
+                if (nextSeq !== null) {
+                  committedSeq = nextSeq
+                  committedBase = stagingBase
+                  replaceNext = hasChangedEntry(rawReplace, replacePatch)
+                    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto rawReplace yields a complete AppState.
+                      ({ ...rawReplace, ...replacePatch } as AppState)
+                    : rawReplace
+                  break
+                }
               }
               if (attempt >= MAX_STAGING_RETRIES) {
                 throw new Error('Status transaction staging exceeded maximum re-entrant retries')
@@ -195,10 +200,14 @@ export function withStatusTransaction(
               stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
               const isRootFresh = (): boolean => get() === stagingBase
-              if (agentDraft.isFresh() && isRootFresh() && agentDraft.commit(isRootFresh)) {
-                committedBase = stagingBase
-                mergePatch = patch
-                break
+              if (agentDraft.isFresh() && isRootFresh()) {
+                const nextSeq = agentDraft.commit(isRootFresh)
+                if (nextSeq !== null) {
+                  committedSeq = nextSeq
+                  committedBase = stagingBase
+                  mergePatch = patch
+                  break
+                }
               }
               if (attempt >= MAX_STAGING_RETRIES) {
                 throw new Error('Status transaction staging exceeded maximum re-entrant retries')
@@ -208,12 +217,12 @@ export function withStatusTransaction(
         } finally {
           transaction.hostStatuses = outerHostStatuses
         }
-        // Reconcile if a post-commit wrapper performed a nested store write so newer revisions and device pairings never regress.
+        // Reconcile strictly via trusted internal sequences (zero proxy getters) if a post-commit wrapper performed a nested store write.
         let notifyStatuses = agentDraft.statuses
         let shouldForceProjection = agentDraft.projectionChanged
         const liveAfterCommit = get()
         if (liveAfterCommit !== committedBase) {
-          if (liveAfterCommit.agentStatusByPaneKey.commitSeq > agentDraft.statuses.commitSeq) {
+          if (agentStatuses.committedSeqOf(liveAfterCommit.agentStatusByPaneKey) > committedSeq) {
             notifyStatuses = liveAfterCommit.agentStatusByPaneKey
             shouldForceProjection = false
             if (replaceNext !== null) {

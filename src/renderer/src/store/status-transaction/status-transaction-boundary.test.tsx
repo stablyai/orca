@@ -694,5 +694,124 @@ describe('withStatusTransaction invariants', () => {
       unsubThrow()
       unsubSecond()
     }
+
+    // Same-owner sibling prepare()() in pre-commit wrapper must not consume outer guard, swallowed stale commit must restage, late projection mutation must survive, and post-commit reconciliation must not invoke commitSeq getters
+    useAppStore.setState(initialAppState, true)
+    const sibKey = 'tab-sib-guard:40404040-4040-4404-8404-404040404040'
+    const sibNestedKey = 'tab-sib-guard:41414141-4141-4414-8414-414141414141'
+    let didSibPre = false
+    const rawSibDraft = useAppStore
+      .getState()
+      .agentStatusByPaneKey.replace([[sibKey, { ...entry, paneKey: sibKey, state: 'working' }]])
+    const wrapProxy = <T extends object>(t: T, onGet: (k: string | symbol) => unknown): T =>
+      new Proxy(t, {
+        get(target, key) {
+          const override = onGet(key)
+          if (override !== undefined) {
+            return override
+          }
+          const value = Reflect.get(target, key, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        }
+      })
+    const sibProxy = wrapProxy(rawSibDraft, (key) => {
+      if (key !== 'prepare') {
+        return undefined
+      }
+      return (base?: AppState['agentStatusByPaneKey']) => {
+        const commit = rawSibDraft.prepare(base)
+        return () => {
+          if (!didSibPre) {
+            didSibPre = true
+            base?.refresh([sibKey]).prepare(base)()
+            useAppStore.setState({
+              agentStatusByPaneKey: useAppStore
+                .getState()
+                .agentStatusByPaneKey.replace([
+                  [sibNestedKey, { ...entry, paneKey: sibNestedKey, state: 'done' }]
+                ])
+            })
+          }
+          try {
+            commit()
+          } catch {
+            // Swallowing STALE_STATUS_COMMIT must still force restaging cleanly
+          }
+        }
+      }
+    })
+    useAppStore.setState({ agentStatusByPaneKey: sibProxy })
+    expect([
+      useAppStore.getState().agentStatusByPaneKey.has(sibKey),
+      useAppStore.getState().agentStatusByPaneKey.has(sibNestedKey)
+    ]).toEqual([true, true])
+    useAppStore.setState({
+      agentStatusByPaneKey: useAppStore.getState().agentStatusByPaneKey.replace([
+        [sibKey, null],
+        [sibNestedKey, null]
+      ])
+    })
+    expect([
+      useAppStore.getState().agentStatusByPaneKey.size,
+      useAppStore.getState().agentStatusByPaneKey.projection.hasActiveAgents()
+    ]).toEqual([0, false])
+
+    // Wrapped projection callback appending a late draft mutation must not be discarded, and throwing commitSeq during post-commit reconciliation must not fire
+    const lateKey1 = 'tab-late:42424242-4242-4424-8424-424242424242'
+    const lateKey2 = 'tab-late:43434343-4343-4434-8434-434343434343'
+    const rawLateDraft = useAppStore
+      .getState()
+      .agentStatusByPaneKey.replace([[lateKey1, { ...entry, paneKey: lateKey1 }]])
+    let appendedLate = false
+    const lateProxy = wrapProxy(rawLateDraft, (key) => {
+      if (key === 'commitSeq') {
+        throw new Error('commitSeq getter must not run during reconciliation')
+      }
+      if (key === 'projection') {
+        return new Proxy(rawLateDraft.projection, {
+          get(t, prop) {
+            if (prop === 'prepare') {
+              return (
+                s: AppState,
+                c: readonly {
+                  paneKey: string
+                  previous: typeof entry | undefined
+                  current: typeof entry | undefined
+                }[],
+                r?: readonly string[],
+                f?: boolean
+              ) => {
+                const run = t.prepare(s, c, r, f)
+                return () => {
+                  if (!appendedLate) {
+                    appendedLate = true
+                    rawLateDraft.replace([[lateKey2, { ...entry, paneKey: lateKey2 }]])
+                  }
+                  run()
+                }
+              }
+            }
+            const value = Reflect.get(t, prop, t)
+            return typeof value === 'function' ? value.bind(t) : value
+          }
+        })
+      }
+      if (key === 'prepare') {
+        return (base?: AppState['agentStatusByPaneKey']) => {
+          const commit = rawLateDraft.prepare(base)
+          return () => {
+            commit()
+            useAppStore.setState({ activeRepoId: 'post-commit-no-commitseq-read' })
+          }
+        }
+      }
+      return undefined
+    })
+    useAppStore.setState({ agentStatusByPaneKey: lateProxy })
+    expect([
+      useAppStore.getState().agentStatusByPaneKey.has(lateKey1),
+      useAppStore.getState().agentStatusByPaneKey.has(lateKey2),
+      useAppStore.getState().agentStatusByPaneKey.replacementCount
+    ]).toEqual([true, true, 0])
   })
 })
