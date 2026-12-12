@@ -26,6 +26,18 @@ function matchGitHubItemPath(url: URL): RegExpExecArray | null {
   return GH_ITEM_PATH_RE.exec(url.pathname.replace(/\/+$/, ''))
 }
 
+// A scheme-less github.com/... paste names the same page as its https:// URL.
+const SCHEMELESS_GITHUB_PREFIX_RE = /^(?:www\.)?github\.com\//i
+
+function parseHttpUrl(value: string): URL | null {
+  try {
+    const url = new URL(SCHEMELESS_GITHUB_PREFIX_RE.test(value) ? `https://${value}` : value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
+  } catch {
+    return null
+  }
+}
+
 function parseGitHubItemNumber(value: string): number | null {
   const parsed = Number.parseInt(value, 10)
   return parsed > 0 ? parsed : null
@@ -43,14 +55,8 @@ export function parseGitHubIssueOrPRNumber(input: string): number | null {
     return parseGitHubItemNumber(numeric)
   }
 
-  let url: URL
-  try {
-    url = new URL(trimmed)
-  } catch {
-    return null
-  }
-
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+  const url = parseHttpUrl(trimmed)
+  if (!url) {
     return null
   }
 
@@ -69,14 +75,8 @@ export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | n
     return null
   }
 
-  let url: URL
-  try {
-    url = new URL(trimmed)
-  } catch {
-    return null
-  }
-
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+  const url = parseHttpUrl(trimmed)
+  if (!url) {
     return null
   }
 
