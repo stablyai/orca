@@ -33977,8 +33977,6 @@
         "tryItGroupExample": "@{{name}} 检查预发环境日志",
         "connectBotTitle": "将 {{name}} 连接到 {{service}}",
         "scanLead": "使用 {{service}} 应用扫码，或在浏览器中打开。",
-        "linkExpiredLead": "链接已过期，",
-        "getNewLink": "获取新链接",
         "waitingShort": "正在等待扫码…",
         "copyLink": "复制链接"
       },

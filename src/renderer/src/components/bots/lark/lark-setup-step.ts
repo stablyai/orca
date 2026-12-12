@@ -137,3 +137,12 @@ export const larkManualPermissionsJson = (): string =>
   JSON.stringify({ scopes: { tenant: [...LARK_SETUP_TENANT_SCOPES] } })
 
 export const formatLarkPairingCommand = (code: string): string => `pair ${code}`
+
+/** The name people DM or @mention in Feishu/Lark: the Lark app's own name, falling back to the Orca agent name. */
+export function larkAppDisplayName(
+  appBotName: string | undefined,
+  fallbackBotName: string,
+  liveBotName?: string
+): string {
+  return liveBotName?.trim() || appBotName?.trim() || fallbackBotName
+}

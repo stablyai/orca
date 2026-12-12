@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { LarkIcon } from '@/components/icons/LarkIcon'
@@ -23,7 +23,7 @@ import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
-import { formatLarkPairingCommand, larkAppSettingsUrl } from './lark-setup-step'
+import { formatLarkPairingCommand, larkAppDisplayName, larkAppSettingsUrl } from './lark-setup-step'
 
 const LARK = { id: 'lark', Icon: LarkIcon } as const
 
@@ -62,72 +62,60 @@ export function BotLarkCard({
       ? t('bots.lark.service.feishu', 'Feishu')
       : t('bots.lark.service.lark', 'Lark')
   const place = face.live?.tenantName || app.tenantName || service
-  const appName = face.live?.botName || app.botName || bot.name
+  const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
 
-  const people = useMemo((): BotWhoCanAskService => {
-    const ownerId = face.live?.ownerOpenId ?? app.ownerOpenId ?? null
-    const ownerName = face.live?.ownerName ?? app.ownerName ?? null
-    return {
-      listed: (members) => larkMembersOf(members, app.appId),
-      stamp: { source: 'lark', workspaceId: app.appId },
-      max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
-      search: async (query) => {
-        const res = await botLarkCalls(bot.hostId).people({ appId: app.appId, query })
-        if (!res.ok) {
-          return res
+  const ownerId = face.live?.ownerOpenId ?? app.ownerOpenId ?? null
+  const ownerName = face.live?.ownerName ?? app.ownerName ?? null
+  const people: BotWhoCanAskService = {
+    listed: (members) => larkMembersOf(members, app.appId),
+    stamp: { source: 'lark', workspaceId: app.appId },
+    max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
+    search: async (query) => {
+      const res = await botLarkCalls(bot.hostId).people({ appId: app.appId, query })
+      if (!res.ok) {
+        return res
+      }
+      return {
+        ok: true,
+        value: {
+          members: res.value.people.map((p) => ({ id: p.openId, name: p.name || p.openId })),
+          complete: true
         }
-        return {
-          ok: true,
-          value: {
-            members: res.value.people.map((p) => ({ id: p.openId, name: p.name || p.openId })),
-            complete: true
-          }
-        }
-      },
-      errorMessage: () =>
-        t('bots.lark.whoCanAsk.loadFailed', 'Could not load people from {{service}}. Try again.', {
-          service
-        }),
-      searchPlaceholder: t('bots.lark.whoCanAsk.searchIn', 'Search people in {{org}}', {
-        org: place
+      }
+    },
+    errorMessage: () =>
+      t('bots.lark.whoCanAsk.loadFailed', 'Could not load people from {{service}}. Try again.', {
+        service
       }),
-      peopleHeading: t('bots.lark.whoCanAsk.peopleIn', 'People in {{org}}', { org: place }),
-      addLabel: t('bots.whoCanAsk.addPeople', 'Add people'),
-      noMatch: (query) => ({
-        title: t('bots.lark.whoCanAsk.noMatch', 'No person matching “{{query}}”', { query }),
-        detail: t(
-          'bots.lark.whoCanAsk.noMatchDetail',
-          'People {{name}} has seen in {{org}} appear here.',
-          { name: bot.name, org: place }
-        )
-      }),
-      ownerId,
-      ownerName,
-      kind: 'lark',
-      connector: service,
-      workspace: place,
-      outsiders: t(
-        'bots.lark.whoCanAsk.outsiders',
-        'Everyone else in {{org}} is told that only the owner or invited people can ask.',
-        { org: place }
-      ),
-      notYet: t('bots.lark.whoCanAsk.notYet', 'Reconnect {{service}} to add people from {{org}}.', {
-        service,
-        org: place
-      }),
-      accessRequests: null
-    }
-  }, [
-    app.appId,
-    app.ownerName,
-    app.ownerOpenId,
-    bot.hostId,
-    bot.name,
-    face.live,
-    place,
-    service,
-    t
-  ])
+    searchPlaceholder: t('bots.lark.whoCanAsk.searchIn', 'Search people in {{org}}', {
+      org: place
+    }),
+    peopleHeading: t('bots.lark.whoCanAsk.peopleIn', 'People in {{org}}', { org: place }),
+    addLabel: t('bots.whoCanAsk.addPeople', 'Add people'),
+    noMatch: (query) => ({
+      title: t('bots.lark.whoCanAsk.noMatch', 'No person matching “{{query}}”', { query }),
+      detail: t(
+        'bots.lark.whoCanAsk.noMatchDetail',
+        'People {{name}} has seen in {{org}} appear here.',
+        { name: bot.name, org: place }
+      )
+    }),
+    ownerId,
+    ownerName,
+    kind: 'lark',
+    connector: service,
+    workspace: place,
+    outsiders: t(
+      'bots.lark.whoCanAsk.outsiders',
+      'Everyone else in {{org}} is told that only the owner or invited people can ask.',
+      { org: place }
+    ),
+    notYet: t('bots.lark.whoCanAsk.notYet', 'Reconnect {{service}} to add people from {{org}}.', {
+      service,
+      org: place
+    }),
+    accessRequests: null
+  }
 
   const checkApproval = (): Promise<void> =>
     withBusy(setCheckingApproval, async () => {

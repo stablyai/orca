@@ -33938,8 +33938,6 @@
         "tryItGroupExample": "@{{name}} 檢查測試環境記錄",
         "connectBotTitle": "將 {{name}} 連線至 {{service}}",
         "scanLead": "使用 {{service}} 應用程式掃描，或在瀏覽器中開啟。",
-        "linkExpiredLead": "連結已過期，",
-        "getNewLink": "取得新連結",
         "waitingShort": "等待掃描中…",
         "copyLink": "複製連結"
       },

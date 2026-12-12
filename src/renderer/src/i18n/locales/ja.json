@@ -34106,8 +34106,6 @@
         "tryItGroupExample": "@{{name}} ステージングのログを確認して",
         "connectBotTitle": "{{name}} を {{service}} に接続",
         "scanLead": "{{service}} アプリでスキャンするか、ブラウザーで開いてください。",
-        "linkExpiredLead": "リンクの有効期限が切れました。",
-        "getNewLink": "新しいリンクを取得",
         "waitingShort": "スキャンを待機中…",
         "copyLink": "リンクをコピー"
       },

@@ -11,12 +11,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
-import { AttentionDot } from '../AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { BotLarkQrFrame } from './BotLarkQrFrame'
+import { formatQrCountdown } from '../connector-qr-countdown'
+import { ConnectorQrStep } from '../ConnectorQrStep'
 import {
   LARK_SETUP_ERR,
-  larkAdminApprovalUrl,
   larkDeveloperConsoleUrl,
   larkManualPermissionsJson,
   larkRegionSupportsQr,
@@ -135,64 +134,75 @@ export function LarkRegionAndQrSteps(
 ): React.JSX.Element {
   const t = useTranslate()
   const canQr = larkRegionSupportsQr(p.step.region)
-  const qrUrl = p.step.kind === 'qr' ? p.step.session.verificationUriComplete : null
-  // "Expired" only once it is: a link with time left still works.
-  const expired = p.step.kind === 'qr' && (p.step.expired || p.remainingMs <= 0)
-  const showNewLink = expired || (p.step.kind === 'qr' && p.step.error !== null)
   const manualLabel = t('bots.lark.setup.manualShort', 'Set up manually')
+  const showQrLabel = t('bots.lark.setup.showQr', 'Show QR code')
+  if (p.step.kind === 'qr') {
+    const qrUrl = p.step.session.verificationUriComplete
+    // "Expired" only once it is: a link with time left still works.
+    const expired = p.step.expired || p.remainingMs <= 0
+    const dead = expired || p.step.error !== null
+    const countdown = dead ? null : formatQrCountdown(p.remainingMs)
+    const retry = (
+      <Button type="button" variant="link" size="inlineText" disabled={p.busy} onClick={p.onShowQr}>
+        {t('bots.lark.setup.getNewCode', 'Get a new code')}
+      </Button>
+    )
+    const status = p.step.error ? (
+      <p role="alert" className="text-xs text-destructive">
+        {p.step.error === LARK_SETUP_ERR.denied
+          ? t('bots.lark.error.qrDenied', 'Sign-in was cancelled in {{service}}.', p)
+          : t('bots.lark.error.qrGeneric', 'Could not connect to {{service}}.', p)}{' '}
+        {retry}
+      </p>
+    ) : expired ? (
+      <p role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span>{t('bots.lark.setup.linkExpired', 'Link expired.')}</span>
+        {retry}
+      </p>
+    ) : (
+      <p role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Loader2 className="size-3 animate-spin" />
+        <span>
+          {countdown
+            ? t('bots.lark.setup.waitingCountdown', 'Waiting for scan · expires in {{time}}', {
+                time: countdown
+              })
+            : t('bots.lark.setup.waitingShort', 'Waiting for scan…')}
+        </span>
+      </p>
+    )
+    return (
+      <ConnectorQrStep
+        qrValue={qrUrl}
+        qrLabel={t('bots.lark.setup.step2Title', 'Scan QR code in {{service}}', p)}
+        inactive={dead}
+        lead={t(
+          'bots.lark.setup.scanLead',
+          'Scan with the {{service}} app, or open it in your browser.',
+          p
+        )}
+        status={status}
+        alternative={{ label: manualLabel, onClick: p.onManual }}
+        activeLink={dead ? '' : qrUrl}
+        openLabel={t('bots.lark.setup.openInBrowser', 'Open in browser')}
+        onOpenLink={openAppHttpLink}
+        copyLabel={t('bots.lark.setup.copyLink', 'Copy link')}
+        closeLabel={t('bots.discord.setup.close', 'Close')}
+        onClose={p.onClose}
+      />
+    )
+  }
   return (
     <div className="space-y-[18px]">
-      {p.step.kind === 'region' ? (
-        <div>
-          <p className="mb-2 text-xs font-medium text-muted-foreground">
-            {t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')}
-          </p>
-          <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
-        </div>
-      ) : (
-        <div className="flex flex-col items-center gap-3.5 px-3 pt-1.5 pb-1 text-center">
-          <BotLarkQrFrame
-            value={p.step.session.verificationUriComplete}
-            label={t('bots.lark.setup.step2Title', 'Scan QR code in {{service}}', p)}
-          />
-          <p className="max-w-[360px] text-[13px] leading-normal text-foreground/90">
-            {t(
-              'bots.lark.setup.scanLead',
-              'Scan with the {{service}} app, or open it in your browser.',
-              p
-            )}
-          </p>
-          <p
-            role={showNewLink ? undefined : 'status'}
-            className="-mt-2 inline-flex items-center gap-1.5 text-xs leading-snug text-muted-foreground"
-          >
-            {showNewLink ? (
-              <>
-                {expired && t('bots.lark.setup.linkExpiredLead', 'Link expired,')}
-                <Button
-                  type="button"
-                  variant="link-underlined"
-                  size="inlineText"
-                  disabled={p.busy}
-                  onClick={p.onShowQr}
-                >
-                  {expired
-                    ? t('bots.lark.setup.getNewLink', 'get a new one')
-                    : t('bots.lark.setup.showQr', 'Show QR code')}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Loader2 className="size-3 shrink-0 animate-spin opacity-75" />
-                {t('bots.lark.setup.waitingShort', 'Waiting for scan…')}
-              </>
-            )}
-          </p>
-        </div>
-      )}
+      <div>
+        <p className="mb-2 text-xs font-medium text-muted-foreground">
+          {t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')}
+        </p>
+        <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
+      </div>
       <LarkErrorAlert error={p.step.error} service={p.service} />
       <DialogFooter className="items-center">
-        {(qrUrl || canQr) && (
+        {canQr && (
           <Button variant="link-muted" size="inlineText" className="mr-auto" onClick={p.onManual}>
             {manualLabel}
           </Button>
@@ -200,72 +210,25 @@ export function LarkRegionAndQrSteps(
         <Button variant="ghost" onClick={p.onClose}>
           {t('bots.discord.setup.close', 'Close')}
         </Button>
-        {qrUrl ? (
-          <div className="inline-flex items-center gap-1.5">
-            <CopyTextButton
-              text={qrUrl}
-              label={t('bots.lark.setup.copyLink', 'Copy link')}
-              variant="outline"
-              size="icon"
-            />
-            <Button variant="outline" onClick={() => openAppHttpLink(qrUrl)}>
-              {t('bots.lark.setup.openInBrowser', 'Open in browser')}
-              <ExternalLink className="size-3.5" />
-            </Button>
-          </div>
-        ) : (
-          <Button disabled={canQr && p.busy} onClick={canQr ? p.onShowQr : p.onManual}>
-            {canQr && p.busy && <Loader2 className="size-3.5 animate-spin" />}
-            {canQr ? t('bots.lark.setup.showQr', 'Show QR code') : manualLabel}
-          </Button>
-        )}
-      </DialogFooter>
-    </div>
-  )
-}
-
-export function LarkPendingAdminStep(
-  p: LarkStepCommon & {
-    step: Extract<LarkSetupStep, { kind: 'pending-admin' }>
-    onCheckAgain: () => void
-  }
-): React.JSX.Element {
-  const t = useTranslate()
-  const org = p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization')
-  return (
-    <div className="space-y-4">
-      <p className="text-sm leading-relaxed">
-        {t(
-          'bots.lark.setup.pendingBody',
-          '{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.',
-          { org, service: p.service, name: p.botName }
-        )}
-      </p>
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        <BotHowToAsk
-          text={t(
-            'bots.lark.setup.pendingDetail',
-            'Direct messages and <code>@{{name}}</code> mentions work once the app is enabled. Follow-ups without <code>@{{name}}</code> start automatically once an admin approves.',
-            { name: p.botName, ...HOW_TO_ASK_ESCAPED }
-          )}
-        />
-      </p>
-      <div className="flex items-center gap-2 text-[13px] text-muted-foreground" role="status">
-        <AttentionDot />
-        {t('bots.lark.setup.pendingStatus', 'Waiting for approval in {{org}}…', { org })}
-      </div>
-      <CopyFieldRow
-        text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
-        label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
-      />
-      <LarkErrorAlert error={p.step.error} service={p.service} />
-      <DialogFooter>
-        <Button variant="ghost" onClick={p.onClose}>
-          {t('bots.discord.setup.close', 'Close')}
-        </Button>
-        <Button autoFocus disabled={p.busy} onClick={p.onCheckAgain}>
-          {p.busy && <Loader2 className="size-3.5 animate-spin" />}
-          {t('bots.lark.setup.checkAgain', 'Check again')}
+        <Button disabled={canQr && p.busy} onClick={canQr ? p.onShowQr : p.onManual}>
+          <span className="inline-grid items-center justify-items-center">
+            <span
+              className={cn(
+                'col-start-1 row-start-1 inline-flex items-center gap-2',
+                !canQr && 'invisible'
+              )}
+              aria-hidden={!canQr || undefined}
+            >
+              {canQr && p.busy && <Loader2 className="size-3.5 animate-spin" />}
+              {showQrLabel}
+            </span>
+            <span
+              className={cn('col-start-1 row-start-1', canQr && 'invisible')}
+              aria-hidden={canQr || undefined}
+            >
+              {manualLabel}
+            </span>
+          </span>
         </Button>
       </DialogFooter>
     </div>

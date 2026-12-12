@@ -34631,8 +34631,6 @@
         "tryItGroupExample": "@{{name}} vérifie les journaux de staging",
         "connectBotTitle": "Connecter {{name}} à {{service}}",
         "scanLead": "Scannez avec l’application {{service}} ou ouvrez dans votre navigateur.",
-        "linkExpiredLead": "Lien expiré,",
-        "getNewLink": "en obtenir un nouveau",
         "waitingShort": "En attente du scan…",
         "copyLink": "Copier le lien"
       },
