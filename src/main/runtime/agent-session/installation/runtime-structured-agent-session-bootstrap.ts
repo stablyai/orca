@@ -26,6 +26,7 @@ import {
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
+import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
@@ -104,6 +105,9 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   >
   prepareStructuredAgentLaunchAccountHome: NonNullable<
     StructuredHostDeps['prepareLaunchAccountHome']
+  >
+  prepareSelectedCodexHomeForChat: NonNullable<
+    StructuredHostDeps['prepareSelectedCodexHomeForChat']
   >
   codexSystemDefaultHomeSelected: NonNullable<StructuredHostDeps['codexSystemDefaultHomeSelected']>
   onStructuredRequestFailureForErrorMail: NonNullable<StructuredHostDeps['onRequestFailure']>
@@ -190,6 +194,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
       },
       ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
+      workspaceTrust: {
+        workspaceTrustSettings: () => context.requireStore().getSettings(),
+        workspaceTrustRepoDecision: (location) =>
+          structuredChatWorkspaceTrustDecision(location, context.requireStore())
+      },
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
       resolveSwitchAccountHome: (agent, record, permissionMode) =>
@@ -201,6 +210,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         ),
       prepareLaunchAccountHome: (record, launchDirectory) =>
         context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+      prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
       // A bot chat's key grants end with the launch they went to, however it ended: a failed
@@ -254,11 +264,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
       hasOpenDispatch: (record) =>
         structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record),
-      // The worker itself, not a /clear successor; the DB may be unopened right after a restart.
-      autoFallsBackToAsk: (sessionId) =>
+      // Workers fall back to Ask when a CLI meets its launch floor and only predates Auto; regular chats keep the upgrade prompt.
+      autoVersionFallback: (agent, installed, minimum, sessionId) =>
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==
-        null,
-      autoVersionFallback: acpAutoVersionFallbackAllowed
+          null && acpAutoVersionFallbackAllowed(agent, installed, minimum)
     }
   }, request).then(async () => {
     if (installs) {

@@ -226,7 +226,7 @@ export function relativePathInsideRoot(rootPath: string, candidatePath: string):
 }
 
 /** Skip whole root segments: NFC/case/UNC folding changes prefix lengths, so character slicing corrupts real suffixes. Scan without allocations during watcher storms. */
-function sliceCandidatePastRootSegments(root: string, candidate: string): string {
+export function sliceCandidatePastRootSegments(root: string, candidate: string): string {
   let remainingRootSegments = 0
   let inRootSegment = false
   for (let index = 0; index < root.length; index++) {

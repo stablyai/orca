@@ -69,6 +69,34 @@ function codexComposer(text = '', title = 'Codex done'): string {
   return `\x1b[H\x1b[2J\x1b]0;${title}\x07\x1b[21;1H\x1b[1m›\x1b[0m ${text}\x1b7\r\n\r\n  gpt-5.4 high · ~/repo\x1b8`
 }
 
+/** OMP's default `band` composer at 120 columns: `╰─ ` before the first row, blanks before the rest,
+ *  and an undimmed hint right of the caret while empty. The raw mail pointer starts and ends with a
+ *  newline, so OMP draws it under an empty `╰─ ` row with the caret on its own row below. */
+function ompComposer(text = ''): string {
+  const rows = text.split('\n').flatMap((line) => {
+    const chunks: string[] = []
+    for (let at = 0; at === 0 || at < line.length; at += 117) {
+      chunks.push(line.slice(at, at + 117))
+    }
+    return chunks
+  })
+  const body = text
+    ? rows.map((row, index) => `${index === 0 ? '╰─ ' : '   '}\x1b[38;2;229;229;231m${row}\x1b[39m`)
+    : [`╰─ ${' '.repeat(89)}\x1b[38;2;0;180;255m⇧⇥\x1b[39m \x1b[3mto change thinking effort\x1b[0m`]
+  const cursor = `\x1b[${20 + body.length};${4 + (text ? (rows.at(-1)?.length ?? 0) : 0)}H`
+  return `\x1b[?25h\x1b[H\x1b[2J\x1b]0;OMP ready\x07\x1b[20;1H π > Opus > repo\r\n${body.join('\r\n')}${cursor}`
+}
+
+/** OMP's model selector over the composer: the caret is hidden while no field holds it. */
+const OMP_SELECTOR = `\x1b[?25l\x1b[H\x1b[2J\x1b]0;OMP ready\x07\x1b[20;1H Select a model\r\n  → opus\r\n    sonnet`
+
+/** OMP's `rail` composer, a shape the OMP reader does not read: `▎ ` before every row, caret shown. */
+function ompRailComposer(text = ''): string {
+  const rows = text.split('\n')
+  const cursor = `\x1b[${20 + rows.length};${3 + (rows.at(-1)?.length ?? 0)}H`
+  return `\x1b[?25h\x1b[H\x1b[2J\x1b]0;OMP ready\x07\x1b[21;1H${rows.map((row) => `▎ ${row}`).join('\r\n')}${cursor}`
+}
+
 function enterCount(write: ReturnType<typeof vi.fn>): number {
   return write.mock.calls.filter(([, payload]) => payload === '\r').length
 }
@@ -626,6 +654,194 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       })
       expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(false)
       expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('holds mail over an unsent OMP draft instead of submitting it with the pointer (#64743)', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-omp-unsent-draft-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'omp',
+      foregroundProcess: 'omp',
+      size: { cols: 120, rows: 40 }
+    })
+    try {
+      await runtime.listTerminals()
+      runtime.onPtyData(PTY_ID, ompComposer(), 1)
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'DRAFT_MARKER: hello')
+      runtime.onPtyData(PTY_ID, ompComposer('DRAFT_MARKER: hello'), 2)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(2_200)
+
+      const run = createBoundRun(db, 'OMP unsent draft')
+      const message = insertDirectRunMessage(db, run.id, 'Hold over the OMP draft')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(3_000)
+
+      expect(write).not.toHaveBeenCalled()
+      expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
+    } finally {
+      db.close()
+    }
+  })
+
+  // Why: the band composer reads as the pointer; the rail shape reads as no composer, which still
+  // presses Enter while the caret shows.
+  it.each([
+    ['band', ompComposer],
+    ['rail', ompRailComposer]
+  ])(
+    'presses a deferred Enter on an OMP %s composer holding only the pointer (#64743)',
+    async (shape, composer) => {
+      vi.useFakeTimers()
+      const db = createDatabase(`orca-omp-deferred-${shape}-`)
+      const { runtime, write } = await createRuntime(db, {
+        launchAgent: 'omp',
+        foregroundProcess: 'omp',
+        size: { cols: 120, rows: 40 }
+      })
+      try {
+        await runtime.listTerminals()
+        let seq = 1
+        write.mockImplementation((_ptyId: string, data: string) => {
+          if (isMailboxPointer(data)) {
+            runtime.onPtyData(PTY_ID, composer(data), ++seq)
+          } else if (data === '\r') {
+            runtime.onPtyData(PTY_ID, composer(), ++seq)
+          }
+          return true
+        })
+        runtime.onPtyData(PTY_ID, composer(), seq)
+        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await vi.advanceTimersByTimeAsync(4_000)
+
+        const run = createBoundRun(db, `OMP deferred Enter on the ${shape} pointer alone`)
+        const message = insertDirectRunMessage(db, run.id, 'Submit once idle')
+        runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+        await vi.advanceTimersByTimeAsync(100)
+        const pty = runtime['ptysById'].get(PTY_ID)!
+        pty.lastAgentStatus = null
+        pty.lastAgentStatusObservedLive = true
+        await vi.advanceTimersByTimeAsync(1_000)
+        expect(enterCount(write)).toBe(0)
+
+        pty.lastAgentStatus = 'idle'
+        await vi.advanceTimersByTimeAsync(6_000)
+
+        expect(pointerCount(write)).toBe(1)
+        expect(enterCount(write)).toBe(1)
+        expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it('keeps a deferred OMP Enter back while a selector hides the caret (#64743)', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-omp-deferred-selector-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'omp',
+      foregroundProcess: 'omp',
+      size: { cols: 120, rows: 40 }
+    })
+    try {
+      await runtime.listTerminals()
+      let seq = 1
+      let staged = ''
+      write.mockImplementation((_ptyId: string, data: string) => {
+        if (isMailboxPointer(data)) {
+          staged = data
+          runtime.onPtyData(PTY_ID, ompComposer(data), ++seq)
+        } else if (data === '\r') {
+          runtime.onPtyData(PTY_ID, ompComposer(), ++seq)
+        }
+        return true
+      })
+      runtime.onPtyData(PTY_ID, ompComposer(), seq)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      const run = createBoundRun(db, 'OMP deferred Enter under a selector')
+      const message = insertDirectRunMessage(db, run.id, 'Wait for the selector to close')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(100)
+      const pty = runtime['ptysById'].get(PTY_ID)!
+      pty.lastAgentStatus = null
+      pty.lastAgentStatusObservedLive = true
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      runtime.onPtyData(PTY_ID, OMP_SELECTOR, ++seq)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      pty.lastAgentStatus = 'idle'
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(enterCount(write)).toBe(0)
+      expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+
+      runtime.onPtyData(PTY_ID, ompComposer(staged), ++seq)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(1)
+      expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    } finally {
+      db.close()
+    }
+  })
+
+  it('never presses a deferred Enter on an OMP pointer the user typed after (#64743)', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-omp-deferred-typed-after-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'omp',
+      foregroundProcess: 'omp',
+      size: { cols: 120, rows: 40 }
+    })
+    try {
+      await runtime.listTerminals()
+      let seq = 1
+      let staged = ''
+      write.mockImplementation((_ptyId: string, data: string) => {
+        if (isMailboxPointer(data)) {
+          staged = data
+          runtime.onPtyData(PTY_ID, ompComposer(data), ++seq)
+        }
+        return true
+      })
+      runtime.onPtyData(PTY_ID, ompComposer(), seq)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      const run = createBoundRun(db, 'OMP deferred Enter vs typed text')
+      const message = insertDirectRunMessage(db, run.id, 'Do not submit the user text')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(0)
+
+      const pty = runtime['ptysById'].get(PTY_ID)!
+      pty.lastAgentStatus = null
+      pty.lastAgentStatusObservedLive = true
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(enterCount(write)).toBe(0)
+
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', ' RACE_MARKER')
+      runtime.onPtyData(PTY_ID, ompComposer(`${staged} RACE_MARKER`), ++seq)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(2_000)
+      pty.lastAgentStatus = 'idle'
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(pointerCount(write)).toBe(1)
+      expect(enterCount(write)).toBe(0)
+      expect(db.getMessageById(message.id)).toMatchObject({
+        delivered_at: null,
+        pointer_enter_pending: 0
+      })
+      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
     } finally {
       db.close()
     }

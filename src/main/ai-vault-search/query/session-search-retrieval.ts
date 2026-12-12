@@ -29,7 +29,7 @@ const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0'
 const CONVERSATION_WEIGHTS = '3.0, 2.0, 0.0, 0.0'
 
 // Keep SQL text stable for statement-cache reuse.
-const SESSION_COLUMN_LIST = (
+export const SESSION_COLUMN_LIST = (
   [
     'id',
     'agent',
@@ -54,7 +54,7 @@ export type RetrievalScope = {
   sort: 'relevance' | 'newest'
   filter: SessionRowFilter
   /** Apply the sidebar’s repo:/path: predicates after SQL filtering to preserve query semantics. */
-  matchesOperators: (session: SessionRow) => boolean
+  matchesOperators: (session: Pick<SessionRow, 'cwd' | 'file_path'>) => boolean
   /** Session candidates before final ranking and pagination. */
   candidateLimit: number
 }

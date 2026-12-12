@@ -18,7 +18,7 @@ export type MarkdownTocItem = {
   title: string
 }
 
-function isMarkdownTocLevel(value: number): value is MarkdownTocLevel {
+export function isMarkdownTocLevel(value: number): value is MarkdownTocLevel {
   return value >= 1 && value <= 5
 }
 
@@ -32,7 +32,7 @@ function nearestParent(stack: MarkdownTocItem[], level: MarkdownTocLevel): Markd
   return stack[0]
 }
 
-function appendTocItem(stack: MarkdownTocItem[], item: MarkdownTocItem): void {
+export function appendTocItem(stack: MarkdownTocItem[], item: MarkdownTocItem): void {
   nearestParent(stack, item.level).children.push(item)
   Reflect.set(stack, item.level, item)
   stack.length = item.level + 1

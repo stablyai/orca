@@ -12,7 +12,7 @@ const useNativeDriver = Platform.OS !== 'web'
 export function IndeterminateProgressBar({ accessibilityLabel }: { accessibilityLabel: string }) {
   const styles = useThemedStyles(stylesSheet)
   // Unknown counts as reduced, as the browser's load line does.
-  const reducedMotion = useReduceMotion() !== false
+  const reducedMotion = useReduceMotion()
   const [offset] = useState(() => new Animated.Value(0))
   useEffect(() => {
     if (reducedMotion) {
