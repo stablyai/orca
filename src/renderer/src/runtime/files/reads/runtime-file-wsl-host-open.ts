@@ -9,6 +9,7 @@ import type { RuntimeFileReadArgs } from '../runtime-file-client-types'
 import { rangeReadTarget, statRemoteRuntimeFile } from './runtime-file-range-client'
 import { HostFileGrantRenewalError, liveGrantId } from './runtime-file-live-grant'
 import { toast } from 'sonner'
+import { basename } from '@/lib/path'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
@@ -76,6 +77,29 @@ export function wslHostFileOpenToastAction(
     // Start is the user's act, so it may boot the distro.
     onClick: () => void startWslHostAndReloadProjects(error.environmentId)
   }
+}
+
+/**
+ * A link or file on a WSL host whose distro was last seen stopped: says so with Start and returns
+ * true, so the caller never asks the host about it (the ask could boot it, E9).
+ */
+export function showStoppedWslHostFileRefusal(
+  source: Pick<RuntimeFileReadArgs, 'target' | 'connectionId'>,
+  filePath: string
+): boolean {
+  if (!wslHostFileOwner(source) || source.target.kind !== 'environment') {
+    return false
+  }
+  const { environmentId } = source.target
+  const distro = selectStoppedWslDistro(useAppStore.getState(), environmentId)
+  if (!distro) {
+    return false
+  }
+  showWslHostFileOpenFailedToast(
+    new WslHostFileOpenStoppedError(environmentId, distro),
+    basename(filePath)
+  )
+  return true
 }
 
 function missingFileError(cause: unknown): Error {

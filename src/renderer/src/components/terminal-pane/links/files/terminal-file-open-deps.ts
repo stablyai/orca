@@ -1,6 +1,7 @@
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import { showStoppedWslHostFileRefusal } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
   isPathOutsideAllowedDirectoriesError,
   isUncHostAccessCancelledError
@@ -39,12 +40,37 @@ export type TerminalFileOpenDeps = {
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
 }
 
+/** A terminal whose workspace host no single owner names: refused, never read as this computer's. */
+export function refuseUnresolvedTerminalHost(
+  fileContext: { sourceHostResolved: boolean },
+  deps: Pick<TerminalFileOpenDeps, 'onOpenFailure'>,
+  refuseExplicitNonEditorRoute: () => boolean
+): boolean {
+  if (fileContext.sourceHostResolved) {
+    return false
+  }
+  if (!refuseExplicitNonEditorRoute()) {
+    // Why: with no owner the host is unknown — refuse rather than touch this machine's files.
+    deps.onOpenFailure?.({
+      verdict: 'unverifiable',
+      error: new Error('The terminal workspace host could not be determined')
+    })
+  }
+  return true
+}
+
 export function reportTerminalFileOpenError(
   error: unknown,
   isCurrentRequest: () => boolean,
-  deps: Pick<TerminalFileOpenDeps, 'onOpenFailure'>
+  deps: Pick<TerminalFileOpenDeps, 'onOpenFailure'>,
+  fileContext: Parameters<typeof statUserOpenedPath>[0],
+  filePath: string
 ): void {
-  if (isCurrentRequest() && deps.onOpenFailure) {
+  if (!isCurrentRequest()) {
+    return
+  }
+  // A distro that stopped during the ask is said so, with Start, not "couldn't check".
+  if (!showStoppedWslHostFileRefusal(fileContext, filePath) && deps.onOpenFailure) {
     // Why: loss of contact with the host is not evidence the file is gone.
     deps.onOpenFailure({
       verdict: isMissingRuntimePathError(error) ? 'missing' : 'unverifiable',
@@ -71,7 +97,7 @@ export async function statConfinedFile(
       deps.onContainmentRefused?.('outside-worktree')
       return null
     }
-    reportTerminalFileOpenError(error, isCurrentRequest, deps)
+    reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
     return null
   }
   if (!isCurrentRequest()) {
