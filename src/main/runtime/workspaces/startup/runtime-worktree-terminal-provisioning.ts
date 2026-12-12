@@ -43,6 +43,9 @@ export type WorktreeTerminalProvisioningHost = {
   ) => Promise<readonly { tabId: string }[] | null>
   getPtyId: (handle: string) => string | undefined
   recordSetupCompletionToken: (ptyId: string, token: string) => void
+  /** The host closes a finished Setup tab itself; absent hosts never wrap Setup for it. */
+  isSetupAutoCloseEnabled?: () => boolean
+  armSetupAutoClose?: (ptyId: string, token: string, options: { handle: string }) => void
 }
 
 export type WorktreeTerminalProvisioningArgs = TerminalSurfacing & {
@@ -238,11 +241,11 @@ export async function provisionWorktreeTerminals(
     }
     if (args.setup) {
       // A wrapped setup prints the token its wrapper was built with.
-      const completionToken = !args.observeSetupCompletion
-        ? null
-        : args.wrappedSetup
-          ? (args.wrappedSetup.completionToken ?? null)
-          : randomUUID()
+      const waitsForSetup = args.observeSetupCompletion === true
+      const autoCloses = host.isSetupAutoCloseEnabled?.() === true
+      const completionToken = args.wrappedSetup
+        ? (args.wrappedSetup.completionToken ?? null)
+        : (args.setup.setupCompletionToken ?? (waitsForSetup || autoCloses ? randomUUID() : null))
       const observed =
         completionToken && !args.wrappedSetup
           ? buildObservedSetupCommand(
@@ -274,7 +277,12 @@ export async function provisionWorktreeTerminals(
       setupSpawned = true
       const ptyId = host.getPtyId(setupTerminal.handle)
       if (completionToken && ptyId) {
-        host.recordSetupCompletionToken(ptyId, completionToken)
+        if (waitsForSetup) {
+          host.recordSetupCompletionToken(ptyId, completionToken)
+        }
+        if (autoCloses) {
+          host.armSetupAutoClose?.(ptyId, completionToken, { handle: setupTerminal.handle })
+        }
       }
     }
   } catch (error) {

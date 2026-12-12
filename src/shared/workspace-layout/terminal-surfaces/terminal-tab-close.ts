@@ -7,6 +7,7 @@ export type TerminalTabCloseRequest = {
   tabId: string
   localPtyTeardownOwnedExternally?: boolean
   force?: boolean
+  autoCloseSetup?: true
   originalSurface?: TerminalSurfaceCloseIdentity
 }
 

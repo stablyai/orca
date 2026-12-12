@@ -15,6 +15,7 @@ import {
   type MobileSessionTabCloseOutcome,
   type MobileSessionTabCloseOptions
 } from './mobile-session-tab-close-outcome'
+import { assertSetupTabMayClose } from './mobile-session-setup-close-guard'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import type { RuntimeEdgeCommandSurface } from '../../construction/runtime-edge-command-controller'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
@@ -138,6 +139,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
             : []
         )
       }
+      assertSetupTabMayClose(options, snapshot.tabs, tab.parentTabId)
       // Non-user lifecycle echoes cannot authorize killing any live parent PTY; refuse and republish for client resync.
       // Missing reason retains user-close behavior for legacy clients.
       if (options.reason !== undefined && options.reason !== 'user') {
@@ -170,6 +172,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           allowMissingPersistedTab: Boolean(ptyCloseAuthority),
           force: options.force,
           reason: options.reason,
+          ...(options.autoCloseSetup ? { autoCloseSetup: options.autoCloseSetup } : {}),
           killPtys:
             options.localPtyTeardownOwnedExternally !== true &&
             (options.reason === undefined || options.reason === 'user'),

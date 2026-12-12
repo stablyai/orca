@@ -32,6 +32,8 @@ export type MainLayoutCloseTarget = {
   stopEnded: boolean
   /** 'user' keeps the tab for reopen; a lifecycle close (its terminal ended) does not. */
   recordClose: 'user' | 'cleanup'
+  /** A finished Setup tab: the layout commit itself keeps it when it is split, pinned or the last tab. */
+  autoCloseSetup?: true
 }
 
 export type MainLayoutClose = {
@@ -67,7 +69,8 @@ export async function closeInMainLayout(
           tabIds: [target.tabId],
           // Unforced closes keep a pinned tab, as the window-era closes refused it.
           refusePinned: !target.force,
-          recordClose: target.recordClose
+          recordClose: target.recordClose,
+          ...(target.autoCloseSetup ? { autoCloseSetup: true as const } : {})
         }
       : {
           type: 'closePane',
@@ -85,6 +88,9 @@ export async function closeInMainLayout(
   }
   if (reply.result.refused?.some((entry) => entry.code === 'tab_pinned')) {
     throw new Error('terminal_tab_pinned')
+  }
+  if (reply.result.refused?.some((entry) => entry.code === 'setup_tab_kept')) {
+    throw new Error('setup_tab_kept')
   }
   const addressedPtyId = target.addressedPtyId === undefined ? pane.ptyId : target.addressedPtyId
   const ended = closesTab

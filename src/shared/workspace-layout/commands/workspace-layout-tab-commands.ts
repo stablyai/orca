@@ -147,6 +147,10 @@ export function closeTabs(
       refused.push({ tabId, code: 'tab_pinned' })
       continue
     }
+    if (command.autoCloseSetup && !setupTabMayAutoClose(next.workspaces[command.workspace]!, tab)) {
+      refused.push({ tabId, code: 'setup_tab_kept' })
+      continue
+    }
     if (!command.force && command.dirtyTabIds?.includes(tabId)) {
       refused.push({ tabId, code: 'editor_tab_has_unsaved_draft' })
       continue
@@ -165,6 +169,16 @@ export function closeTabs(
     })
   }
   return applied(next, { closed, refused }, { stopPtyIds })
+}
+
+/** A finished Setup closes only while it is one unpinned pane and the workspace keeps another tab. */
+function setupTabMayAutoClose(workspace: WorkspaceLayout, tab: LayoutTab): boolean {
+  return (
+    tab.kind === 'terminal' &&
+    !tab.isPinned &&
+    leafIdsOf(tab).length === 1 &&
+    workspace.tabs.some((other) => other.id !== tab.id)
+  )
 }
 
 function recordClosedTerminalTabs(

@@ -210,11 +210,15 @@ export function monitorWorkerSetup(args: {
   setupReceipt: WorkerSetupReceipt
   effects: WorkerEffect[]
 }): void {
-  const setupTerminal = args.effects.find(
+  const liveSetupTerminal = args.effects.find(
     (effect) => effect.kind === 'terminal' && effect.role === 'setup' && effect.id
   )
+  // A Setup tab that already auto-closed leaves no terminal effect, only the receipt's handle.
+  const setupHandle =
+    liveSetupTerminal?.id ??
+    args.effects.find((effect) => effect.kind === 'setup' && effect.terminalId)?.terminalId
   if (
-    !setupTerminal?.id ||
+    !setupHandle ||
     args.setupReceipt.startupPolicy !== 'start-immediately' ||
     args.setupReceipt.state !== 'running'
   ) {
@@ -222,7 +226,7 @@ export function monitorWorkerSetup(args: {
   }
   // Why: setup is intentionally non-gating, but command completion remains durable evidence.
   void args.runtime
-    .waitForSetupTerminalCompletion(setupTerminal.id)
+    .waitForSetupTerminalCompletion(setupHandle)
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'
       const evidence = args.db.updateWorkerSetupEvidence({
@@ -247,7 +251,7 @@ export function monitorWorkerSetup(args: {
         payload: JSON.stringify({
           dispatchId: args.dispatchId,
           setupState,
-          terminalHandle: setupTerminal.id
+          terminalHandle: setupHandle
         })
       })
       args.runtime.notifyMessageArrived(message.to_handle, message.type)

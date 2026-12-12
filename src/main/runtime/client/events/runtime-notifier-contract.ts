@@ -191,7 +191,12 @@ export type RuntimeNotifier = {
   closeTerminalTab?(
     tabId: string,
     worktreeId: string,
-    options?: { localPtyTeardownOwnedExternally?: boolean; force?: boolean }
+    options?: {
+      localPtyTeardownOwnedExternally?: boolean
+      force?: boolean
+      /** A finished Setup tab: the window closes it only if single-pane, unpinned, not its last tab, and keeps history and selection. */
+      autoCloseSetup?: true
+    }
   ): Promise<void>
   /** A sleep main runs, for the window to follow; optional as only the real bridge wires it. */
   workspaceSleepChanged?(notice: WorkspaceSleepNotice): void
