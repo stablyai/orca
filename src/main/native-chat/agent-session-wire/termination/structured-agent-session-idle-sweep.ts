@@ -31,6 +31,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   providerHoldsDispatch: (sessionId: string) => boolean
   /** Provider-declared background work, asked fresh before a running child's idle stop. */
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
+  /** Provider's last work before a confirmed idle child stops; its failure never keeps the child. */
+  beforeIdleStop?: (sessionId: string) => Promise<void> | undefined
   store: StructuredAgentSessionCurrentWorkHost['store']
   /** Already inside nonreentrant session serialization. */
   stopAgent: (sessionId: string) => Promise<void>
@@ -166,6 +168,17 @@ export class StructuredAgentSessionIdleSweep {
     const answer = (await this.deps.confirmIdle(sessionId)) ?? 'idle'
     if (answer === 'unknown' || this.deps.isDisposed()) {
       return
+    }
+    if (answer === 'idle') {
+      // Outside serialization like the question: a send meanwhile still goes first, and the
+      // recheck below then keeps the child.
+      await Promise.resolve(this.deps.beforeIdleStop?.(sessionId)).catch((error: unknown) =>
+        this.deps.logger.warn('work before an idle stop failed', {
+          scope: 'idle-sweep',
+          sessionId,
+          error
+        })
+      )
     }
     await this.deps.serialize(sessionId, async () => {
       if (answer === 'idle') {

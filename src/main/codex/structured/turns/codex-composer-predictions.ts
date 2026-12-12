@@ -26,6 +26,8 @@ type PredictionState = {
   sourceTurnId: string | null
   /** A finished turn nobody was reading, sampled once a reader returns. */
   unreadTurnId?: string
+  /** The sample in flight, so an idle stop can wait for it instead of discarding its reply. */
+  inFlight?: Promise<void>
   unsupported?: true
 }
 
@@ -52,6 +54,9 @@ function isIdle(session: CodexSession): boolean {
 /** Asks Codex for its guess at the user's next prompt after each finished turn, once a reader shows it. */
 export class CodexComposerPredictions {
   private readonly readers = new Set<string>()
+  // Chats someone has opened in this app run: only their hidden turns are worth a sample before an
+  // idle stop, so chats nobody reads (workers, say) never pay for one.
+  private readonly everRead = new Set<string>()
   // Per process: a relaunch re-learns whether its Codex supports sampling.
   private readonly states = new WeakMap<CodexSession, PredictionState>()
 
@@ -66,11 +71,38 @@ export class CodexComposerPredictions {
       return
     }
     this.readers.add(sessionId)
+    this.everRead.add(sessionId)
     const session = this.sessions.get(sessionId)
     const state = session && this.states.get(session)
     if (session && state?.unreadTurnId && isIdle(session)) {
       this.sampleForReader(sessionId, session, state, state.unreadTurnId)
     }
+  }
+
+  /**
+   * Before an idle stop ends the process that holds a hidden turn, sample it once so the chat still
+   * shows that turn's suggestion when it is opened again; delivery keeps it past the process.
+   * Also waits for a sample already in flight, whose reply the stop would otherwise discard.
+   */
+  readonly beforeIdleStop = (sessionId: string): Promise<void> | undefined => {
+    const session = this.sessions.get(sessionId)
+    const state = session && this.states.get(session)
+    if (!session || !state) {
+      return undefined
+    }
+    if (state.inFlight) {
+      return state.inFlight
+    }
+    const turnId = state.unreadTurnId
+    if (!turnId || !this.everRead.has(sessionId) || !isIdle(session)) {
+      return undefined
+    }
+    if (state.unsupported || !(this.deps().promptSuggestions?.() ?? false)) {
+      return undefined
+    }
+    state.unreadTurnId = undefined
+    state.sourceTurnId = turnId
+    return this.track(state, this.sample(sessionId, session, state, turnId))
   }
 
   observe(session: CodexSession, event: NotificationEvent): void {
@@ -108,7 +140,17 @@ export class CodexComposerPredictions {
     }
     state.unreadTurnId = undefined
     state.sourceTurnId = turnId
-    void this.sample(sessionId, session, state, turnId)
+    void this.track(state, this.sample(sessionId, session, state, turnId))
+  }
+
+  private track(state: PredictionState, sampling: Promise<void>): Promise<void> {
+    const tracked = sampling.finally(() => {
+      if (state.inFlight === tracked) {
+        state.inFlight = undefined
+      }
+    })
+    state.inFlight = tracked
+    return tracked
   }
 
   private async sample(
