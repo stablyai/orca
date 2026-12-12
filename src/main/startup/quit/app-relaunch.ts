@@ -43,14 +43,20 @@ export function relaunchApp(
   options?: Electron.RelaunchOptions
 ): void {
   // Persist the cause before relaunch can exit this process.
-  recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
+  recordDurableCrashBreadcrumb(
+    'app_relaunch_requested',
+    { ...data, reason },
+    undefined,
+    undefined,
+    'sync'
+  )
   try {
     if (!runWithLaunchPath(() => appImageAwareRelaunch(options ?? defaultRelaunchOptions()))) {
       throw new Error('Orca could not register the relaunch')
     }
   } catch (error) {
     const cause = error instanceof Error ? error.name : typeof error
-    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause)
+    recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause, undefined, 'sync')
     throw error
   }
 }

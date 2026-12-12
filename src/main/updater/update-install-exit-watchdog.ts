@@ -37,7 +37,8 @@ export function armUpdateInstallExitWatchdog(timeoutMs = updateInstallExitTimeou
       { timeoutMs },
       {
         level: 'warn',
-        message: `Shutdown did not finish within ${timeoutMs}ms of committing the update install; forcing exit so the installer can relaunch`
+        message: `Shutdown did not finish within ${timeoutMs}ms of committing the update install; forcing exit so the installer can relaunch`,
+        flushMode: 'sync'
       }
     )
     // Exit successfully so ShipIt/launchd can follow the normal relaunch path.

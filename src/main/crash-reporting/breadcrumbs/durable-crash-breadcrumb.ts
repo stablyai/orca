@@ -19,7 +19,7 @@ function traceDurableBreadcrumb(
   name: string,
   data: CrashReportBreadcrumbData,
   failureCause?: string,
-  flushMode: 'sync' | 'async' = 'sync'
+  flushMode: 'sync' | 'async' = 'async'
 ): void {
   const span = startSpan('crash.breadcrumb', {
     attributes: {
@@ -33,7 +33,7 @@ function traceDurableBreadcrumb(
   } else {
     span.end()
   }
-  // Flush before a crash can lose the evidence explaining a missing report.
+  // Start draining without blocking main unless a fatal boundary explicitly requests sync flush.
   if (flushMode === 'async') {
     drainActiveSinkAsync()
   } else {
@@ -45,12 +45,13 @@ export function recordDurableCrashBreadcrumb(
   name: string,
   data?: CrashReportBreadcrumbData,
   failureCause?: string,
-  origin?: string
+  origin?: string,
+  flushMode: 'sync' | 'async' = 'async'
 ): void {
   const sanitizedName = sanitizeCrashReportString(name)
   const lifecycleData = buildLifecycleData(data)
   recordCrashBreadcrumb(sanitizedName, lifecycleData, origin)
-  traceDurableBreadcrumb(sanitizedName, lifecycleData, failureCause)
+  traceDurableBreadcrumb(sanitizedName, lifecycleData, failureCause, flushMode)
 }
 
 /** Coalesce durable repeats to avoid a trace span and forced flush for every occurrence. */
@@ -60,7 +61,7 @@ export function recordCoalescedDurableCrashBreadcrumb({
   coalesceKey,
   minIntervalMs,
   origin,
-  flushMode = 'sync'
+  flushMode = 'async'
 }: {
   name: string
   data?: CrashReportBreadcrumbData

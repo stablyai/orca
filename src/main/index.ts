@@ -250,9 +250,13 @@ if (preflightReady) {
         formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
       const failureClass = profileStateStartupFailureClass(error)
       if (failureClass !== undefined) {
-        recordDurableCrashBreadcrumb('profile_state_startup_failed', {
-          failure_class: failureClass
-        })
+        recordDurableCrashBreadcrumb(
+          'profile_state_startup_failed',
+          { failure_class: failureClass },
+          undefined,
+          undefined,
+          'sync'
+        )
       }
       console.error(`[profile-state] ${message}`)
       if (!state.isServeMode && !isBackgroundLaunch()) {
