@@ -3646,7 +3646,8 @@
     "linkActionSheet": {
       "openInOrca": "Open in Orca browser",
       "openInBrowser": "Open in system browser",
-      "copyLink": "Copy link"
+      "copyLink": "Copy link",
+      "localhostUnavailable": "This localhost link runs on your computer and can't open while host browser streaming is unavailable."
     },
     "usePrTextAction": {
       "updateFailed": "Failed to update pull request."

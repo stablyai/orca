@@ -21,6 +21,7 @@ import {
   MobileBrowserProfilePicker,
   useMobileNewBrowserProfile
 } from './tabs/MobileBrowserProfilePicker'
+import { useBrowserBinaryScreencastGrant } from '../browser/screencast/use-browser-binary-screencast-grant'
 import { useMobileWindowsShellChoices } from '../terminal/session/creation/mobile-windows-shell-choices'
 
 export const MobileSessionSheets = memo(function MobileSessionSheets({
@@ -76,13 +77,12 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
     sheetOpen: showCreateTabDrawer,
     worktreeId
   })
+  const binaryScreencastGranted = useBrowserBinaryScreencastGrant()
   const canCreateBrowser =
-    !isFloatingWorkspaceRoute ||
-    (browserHostSupport.floatingWorkspace && browserScreencastSupported === true)
-  const browserProfile = useMobileNewBrowserProfile(
-    client,
-    showCreateTabDrawer && canCreateBrowser && browserScreencastSupported === true
-  )
+    browserScreencastSupported === true &&
+    binaryScreencastGranted &&
+    (!isFloatingWorkspaceRoute || browserHostSupport.floatingWorkspace)
+  const browserProfile = useMobileNewBrowserProfile(client, showCreateTabDrawer && canCreateBrowser)
   return (
     <>
       <MobileSessionBotItemsHost controller={controller} />
