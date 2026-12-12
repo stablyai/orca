@@ -1,0 +1,81 @@
+import { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { SshConnection } from './ssh-connection'
+
+const { spawnProbe } = vi.hoisted(() => ({ spawnProbe: vi.fn() }))
+vi.mock('./channels/ssh-connection-session-channels', () => ({
+  spawnTrackedSystemSshChannel: spawnProbe
+}))
+vi.mock('../config/ssh-g-config-resolution', () => ({ resolveWithSshG: async () => null }))
+
+const proxyClosed = 'Connection closed by UNKNOWN port 65535'
+const serverClosed = 'Connection closed by 203.0.113.8 port 22'
+const channelDenied = 'channel 0: open failed: administratively prohibited: open failed'
+const forwardingDenied = `${channelDenied}\n${proxyClosed}`
+const deniedDuringHandshake = `${channelDenied}\nkex_exchange_identification: Connection closed by remote host\n${proxyClosed}`
+
+function connectionWithProbes(...outcomes: string[]): SshConnection {
+  spawnProbe.mockImplementation(() => {
+    const channel = Object.assign(new EventEmitter(), { stderr: new EventEmitter() })
+    const result = outcomes.length > 1 ? outcomes.shift() : outcomes[0]
+    queueMicrotask(() => {
+      if (result === 'ready') {
+        channel.emit('data', Buffer.from('ORCA-SYSTEM-SSH-OK'))
+        channel.emit('close', 0)
+      } else {
+        channel.stderr.emit('data', Buffer.from(result ?? ''))
+        channel.emit('close', 255)
+      }
+    })
+    return channel
+  })
+  return new SshConnection(
+    {
+      id: 'proxy-retry',
+      label: 'proxied server',
+      host: 'server.example',
+      port: 22,
+      username: 'dev',
+      proxyCommand: 'test-proxy',
+      systemSshConnectionReuse: false
+    },
+    { onStateChange: () => undefined }
+  )
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+it.each([
+  { first: proxyClosed, expected: 'connected' },
+  { first: forwardingDenied, expected: 'error' },
+  { first: deniedDuringHandshake, expected: 'error' },
+  { first: serverClosed, expected: 'error' }
+])(
+  'restores a cold connection after $first according to the probe result',
+  async ({ first, expected }) => {
+    const connection = connectionWithProbes(first, 'ready')
+    const settled = connection.connect().catch(() => undefined)
+    await vi.runAllTimersAsync()
+    await settled
+    expect(connection.getState().status).toBe(expected)
+  }
+)
+
+it.each([
+  { outcomes: [proxyClosed, 'ready'], expected: 'connected' },
+  { outcomes: [proxyClosed], expected: 'reconnection-failed' },
+  { outcomes: [forwardingDenied, 'ready'], expected: 'error' },
+  { outcomes: [deniedDuringHandshake, 'ready'], expected: 'error' },
+  { outcomes: [serverClosed, 'ready'], expected: 'error' }
+])('finishes background reconnection in $expected', async ({ outcomes, expected }) => {
+  const connection = connectionWithProbes('ready', ...outcomes)
+  await connection.connect()
+  await connection.reconnect()
+  await vi.runAllTimersAsync()
+  expect(connection.getState().status).toBe(expected)
+})
