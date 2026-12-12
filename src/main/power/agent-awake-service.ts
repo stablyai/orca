@@ -175,6 +175,11 @@ export class AgentAwakeService {
     return this.statusLease.countEligible()
   }
 
+  /** Working agents across both native and WSL hosts (shared Windows drives may be mutated by WSL-host agents). */
+  getMaintenanceWorkingAgentCount(): number {
+    return this.getEligibleRunningStatusCount()
+  }
+
   subscribe(listener: (status: ComputerAwakeStatus) => void): () => void {
     this.statusListeners.add(listener)
     return () => this.statusListeners.delete(listener)

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { resolveAgentCliUpdateMode } from '../../../../shared/updater/agent-cli-update-mode'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
@@ -12,7 +13,7 @@ const PERIODIC_CHECK_INTERVAL_MS = 60 * 60_000
 /** Checks this computer's CLIs shortly after launch and hourly while visible, apart from the status bar so a hidden bar can't skip it; other hosts are checked when a chat starts or its model picker opens. */
 export function useLocalAgentCliUpdateCheck(): void {
   const settingsLoaded = useAppStore((s) => s.settings !== null)
-  const enabled = useAppStore((s) => s.settings?.checkAgentCliUpdates !== false)
+  const enabled = useAppStore((s) => resolveAgentCliUpdateMode(s.settings) !== 'off')
   const checkAgentCliUpdates = appStoreActions.checkAgentCliUpdates
   const clearAgentCliUpdates = appStoreActions.clearAgentCliUpdates
   useEffect(() => {

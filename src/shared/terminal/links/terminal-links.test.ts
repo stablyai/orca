@@ -281,6 +281,30 @@ describe('terminal path helpers', () => {
   )
 
   it.each([
+    ['  File "src/a.ml", line 12, characters 5-10:', 8, 'src/a.ml', 12, 6],
+    ['File "./src/a.v", line 3, characters 0-4:', 6, './src/a.v', 3, 1],
+    ['File "src/a.ml", line 12, characters 5x:', 8, 'src/a.ml', 12, null]
+  ])(
+    'reads the column OCaml, Reason and Coq print after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['src/Main.hx:12: characters 5-10 : error', 2, 'src/Main.hx', 12, 5],
+    ['src/Main.hx:12: character 5 : error', 2, 'src/Main.hx', 12, 5],
+    ['At C:\\src\\a.ps1:12 char:5', 5, 'C:\\src\\a.ps1', 12, 5],
+    ['see src/a.ts:12: characters are cool', 5, 'src/a.ts', 12, null],
+    ['see src/a.ts:12 char:x', 5, 'src/a.ts', 12, null]
+  ])(
+    'reads the column Haxe and PowerShell print after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     ['boom at a.pl line 3.', 9, 'a.pl', 3],
     ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
     ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
