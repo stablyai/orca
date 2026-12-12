@@ -75,6 +75,7 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   resolveLegacyWorkerTerminalRecovery: notice((_paneKey, _resolution, ptyId) => ({ ptyId })),
   splitTerminal: act((_tabId, _paneRuntimeId, opts) => ({ worktreeId: opts.worktreeId })),
   renameTerminal: act((_tabId, _title, worktreeId) => ({ worktreeId })),
+  setTabViewMode: act((change) => ({ worktreeId: change.worktreeId })),
   setPaneTitle: act((_tabId, _leafId, _title, worktreeId) => ({ worktreeId })),
   focusTerminal: act((_tabId, worktreeId) => ({ worktreeId })),
   revealTerminalPane: act((target) => ({ worktreeId: target.worktreeId }), true),

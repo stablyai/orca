@@ -93,6 +93,10 @@ const ACTS: Record<string, Census> = {
   },
   renameTerminal: { fields: ['worktree'], args: (n) => [TAB, 'Build', n.worktree] },
   setPaneTitle: { fields: ['worktree'], args: (n) => [TAB, LEAF, 'Build', n.worktree] },
+  setTabViewMode: {
+    fields: ['worktree'],
+    args: (n) => [{ worktreeId: n.worktree, tabId: TAB, viewMode: 'chat' }]
+  },
   focusTerminal: { fields: ['worktree'], args: (n) => [TAB, n.worktree, LEAF] },
   revealTerminalPane: {
     fields: ['worktree'],

@@ -13,6 +13,10 @@ import type {
   TerminalPaneLayoutNode
 } from '../../../../shared/workspace-layout/terminal-tab-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import {
+  forwardTabViewModeToWindow,
+  refuseTabPropsTheWindowCannotTake
+} from './tab-view-mode-forwarding'
 import { cloneTerminalLayoutSnapshot } from '../../terminal/surface/mobile-session-layout-projection'
 import {
   sameStringRecord,
@@ -77,16 +81,8 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       return { updated: true }
     }
     const authoritativeWindow = windowOwns(worktreeId) && this.hasAuthoritativeWindow()
-    if (
-      authoritativeWindow &&
-      (args.color !== undefined || args.isPinned !== undefined || args.viewMode !== undefined)
-    ) {
-      throw Object.assign(
-        new Error(
-          'Tab color, pin, and view mode edits are unavailable while a desktop window owns the layout'
-        ),
-        { code: 'capability_unsupported' }
-      )
+    if (authoritativeWindow) {
+      refuseTabPropsTheWindowCannotTake(this.notifier, args)
     }
     args = await renameStructuredSessionTab(snapshot, hostTabId, args, () =>
       this.ensureStructuredAgentSessionHost()
@@ -95,6 +91,8 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     const customTitle =
       args.customTitle === undefined ? undefined : args.customTitle?.trim() || null
     if (authoritativeWindow) {
+      // A view switch comes alone (refused above with a rename); the window republishes it to every client.
+      forwardTabViewModeToWindow(this.notifier, { ...args, worktreeId, tabId: hostTabId })
       if (customTitle !== undefined) {
         this.notifier?.renameTerminal(hostTabId, customTitle, worktreeId)
       }

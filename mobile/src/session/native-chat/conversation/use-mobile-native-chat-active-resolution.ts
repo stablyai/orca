@@ -1,14 +1,20 @@
-import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import { encodeNativeChatTranscriptIdentity } from '../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
 import { resolveMobileNativeChat, type MobileNativeChatTab } from './mobile-native-chat-eligibility'
 import {
   useMobileSessionViewMode,
   type MobileSessionViewModeController
 } from '../../use-mobile-session-view-mode'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import type { MobileSessionView } from '../../../storage/session-view-preferences'
+import { sendSessionViewToHost } from '../../session-view-host-sync'
 
 export function useMobileNativeChatActiveResolution(args: {
   hostId: string
   worktreeId: string
+  client: RpcClient | null
+  /** Each tab's view as its host stores it. */
+  hostViews?: ReadonlyMap<string, MobileSessionView>
   activeSessionTab: MobileNativeChatTab | null
   activeSessionTabId: string | null
   activeHandleRef: MutableRefObject<string | null>
@@ -36,17 +42,30 @@ export function useMobileNativeChatActiveResolution(args: {
     activeHandleRef,
     activeSessionTab,
     activeSessionTabId,
+    client,
     hostId,
+    hostViews,
     nativeChatTranscriptIsLocalReadable,
     onSelectTerminalView,
     worktreeId
   } = args
+  const onViewChosen = useCallback(
+    (tabId: string, view: MobileSessionView) =>
+      sendSessionViewToHost(client, worktreeId, tabId, view),
+    [client, worktreeId]
+  )
   const {
     ready: sessionViewReady,
     isTabChatView,
     setTabView,
     toggleTabChatView
-  } = useMobileSessionViewMode({ hostId, worktreeId, onSelectTerminalView })
+  } = useMobileSessionViewMode({
+    hostId,
+    worktreeId,
+    hostViews,
+    onViewChosen,
+    onSelectTerminalView
+  })
   const tabWantsChat =
     activeSessionTab?.type === 'agent-session' ||
     (activeSessionTabId ? isTabChatView(activeSessionTabId) : false)

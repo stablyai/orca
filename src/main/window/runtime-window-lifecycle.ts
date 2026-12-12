@@ -189,6 +189,7 @@ export function registerRuntimeWindowLifecycle(
     },
     renameTerminal: (tabId, title, _worktreeId, options) =>
       send('ui:renameTerminal', { tabId, title, ...options }),
+    setTabViewMode: (change) => send('ui:setTabViewMode', change),
     setPaneTitle: (tabId, leafId, title) => send('ui:setPaneTitle', { tabId, leafId, title }),
     focusTerminal: (tabId, worktreeId, leafId) =>
       send('ui:focusTerminal', { tabId, worktreeId, leafId }),
