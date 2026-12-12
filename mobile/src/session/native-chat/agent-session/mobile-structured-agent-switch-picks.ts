@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import type { AgentJournalSubmission } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import {
+  mobileStructuredSwitchReadChange,
+  type MobileStructuredSwitchRead,
+  type MobileStructuredSwitchReadChange
+} from './mobile-structured-agent-switch-reads'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type {
   StructuredAgentSessionSendControl,
@@ -21,8 +26,9 @@ const picks = new Map<string, string>()
 // pick is spent.
 const pickedOver = new Map<string, string>()
 // Targets this phone's sends handed the host, oldest first, until the chat is seen running them.
-// Each keeps its messages' ids, marked once seen queued, so a deleted card's target expires.
-type SentTarget = { agent: string; ids: Map<string, boolean> }
+// Each keeps its messages' ids, so a deleted card's or a finished send's target expires.
+// `resolved` sends are dropped a read later, once the switch they made has been reported.
+type SentTarget = { agent: string; ids: Map<string, 'sent' | 'resolved'> }
 const sentTargets = new Map<string, SentTarget[]>()
 // The agent last seen running per chat, to tell a switch from a re-render.
 const lastRunning = new Map<string, string>()
@@ -81,30 +87,28 @@ function recordSentTarget(sessionId: string, agent: string, clientMessageId: str
   const last = sent.at(-1)
   // Back-to-back sends to one agent land as one switch.
   if (last?.agent === agent) {
-    last.ids.set(clientMessageId, last.ids.get(clientMessageId) ?? false)
+    last.ids.set(clientMessageId, last.ids.get(clientMessageId) ?? 'sent')
   } else {
-    sentTargets.set(sessionId, [...sent, { agent, ids: new Map([[clientMessageId, false]]) }])
+    sentTargets.set(sessionId, [...sent, { agent, ids: new Map([[clientMessageId, 'sent']]) }])
   }
 }
 
-/** The chat's queue and journal as last read: a sent target whose every card left the queue
- *  without the journal recording its hand-off was deleted, so its agent arriving later is someone else's
- *  switch. Unread state (null) proves nothing. */
+/** A sent target whose every message was deleted or finished can no longer land, so its agent
+ *  arriving later is someone else's switch. */
 function pruneMobileStructuredAgentSwitchTargets(
   sessionId: string,
-  queuedIds: ReadonlySet<string>,
-  handedOffIds: ReadonlySet<string>
+  { deleted, resolved }: MobileStructuredSwitchReadChange
 ): void {
   const sent = sentTargets.get(sessionId)
   if (!sent) {
     return
   }
   for (const entry of sent) {
-    for (const [id, seen] of entry.ids) {
-      if (queuedIds.has(id)) {
-        entry.ids.set(id, true)
-      } else if (seen && !handedOffIds.has(id)) {
+    for (const [id, state] of entry.ids) {
+      if (deleted.has(id) || (resolved.has(id) && state === 'resolved')) {
         entry.ids.delete(id)
+      } else if (resolved.has(id)) {
+        entry.ids.set(id, 'resolved')
       }
     }
   }
@@ -150,38 +154,21 @@ export function observeMobileStructuredAgentSwitchRunning(
   }
 }
 
-/** The queued cards the journal shows the host took, or null when a batch hides which. A drained
- *  card is recorded under a fresh id that names it; a batch names none of its cards. */
-export function mobileStructuredQueuedHandOffs(
-  submissions: readonly Pick<AgentJournalSubmission, 'clientMessageId' | 'queuedMessageId'>[]
-): Set<string> | null {
-  const ids = new Set<string>()
-  for (const { queuedMessageId } of submissions) {
-    if (queuedMessageId?.startsWith('queue-batch:')) {
-      return null
-    }
-    if (queuedMessageId !== undefined) {
-      ids.add(queuedMessageId)
-    }
-  }
-  return ids
-}
-
-/** Prunes the chat's sent targets as its queue and journal are read. */
+/** Prunes the chat's sent targets as its queue and journal are read; unread state proves nothing. */
 export function usePrunedMobileStructuredAgentSwitchTargets(
   sessionId: string | null,
   queuedMessages: readonly AgentSessionQueuedMessage[] | null,
   submissions: readonly AgentJournalSubmission[]
 ): void {
+  const last = useRef<{ sessionId: string; read: MobileStructuredSwitchRead } | null>(null)
   useEffect(() => {
-    const handedOff = mobileStructuredQueuedHandOffs(submissions)
-    if (sessionId !== null && queuedMessages !== null && handedOff !== null) {
-      pruneMobileStructuredAgentSwitchTargets(
-        sessionId,
-        new Set(queuedMessages.map((message) => message.messageId)),
-        handedOff
-      )
+    if (sessionId === null || queuedMessages === null) {
+      return
     }
+    const prev = last.current?.sessionId === sessionId ? last.current.read : null
+    const read = { queued: queuedMessages, submissions }
+    pruneMobileStructuredAgentSwitchTargets(sessionId, mobileStructuredSwitchReadChange(prev, read))
+    last.current = { sessionId, read }
   }, [queuedMessages, sessionId, submissions])
 }
 

@@ -38,7 +38,7 @@ import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtim
 import {
   admitTeammateCall,
   teammateAgentRefusal,
-  teammateSwitchRefusal
+  teammateSendParams
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
@@ -161,11 +161,13 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
             )
       return answered.then(
         (admittedAnswer) => {
-          const switchRefusal =
+          const answer =
             'refusal' in admittedAnswer
-              ? null
-              : teammateSwitchRefusal(callerScope, method.name, admitted.params)
-          const answer = switchRefusal ? { refusal: switchRefusal } : admittedAnswer
+              ? admittedAnswer
+              : {
+                  ...admittedAnswer,
+                  params: teammateSendParams(callerScope, method.name, admittedAnswer.params)
+                }
           if (!('refusal' in answer)) {
             return answersOwnList
               ? { ...answer, method: withOwnTabList(answer.method, runtime, ownList ?? null) }

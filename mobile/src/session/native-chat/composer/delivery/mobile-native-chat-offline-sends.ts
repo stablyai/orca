@@ -22,6 +22,8 @@ export type MobileNativeChatOfflineSend = {
   readonly text: string
   readonly alternate?: true
   readonly goal?: true
+  /** Typed in the composer while connected, held only until the chat loads: it carries the pick. */
+  readonly composed?: true
   readonly images: readonly PendingNativeChatImage[]
   readonly files: readonly PendingNativeChatFile[]
   readonly skills: readonly AgentJournalSkillRef[]

@@ -15,6 +15,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { SessionOptionCaption, SessionOptionSummaryRow } from './MobileNativeChatSessionOptionRows'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { spacing } from '../../../../theme/mobile-theme'
+import type { SessionOptionDescriptor } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 
 /** A structured chat that can continue on another agent from its next send. */
 export type MobileNativeChatAgentSwitch = {
@@ -86,18 +87,45 @@ export function agentSwitchPillLabel(
     : undefined
 }
 
-/** Leaves the Agent page if switching goes away while it is open, as a vanished option page does. */
-export function useAgentSwitchPageGuard(
-  page: string | null,
+/** Full access survives a pending switch only as Own: the host never carries an explicit Full
+ *  access to another agent, which asks there. */
+export function agentSwitchKeepsFullAccess(
   agentSwitch: MobileNativeChatAgentSwitch | null,
+  permission: SessionOptionDescriptor | undefined
+): boolean {
+  return (
+    !agentSwitchPending(agentSwitch) ||
+    (permission?.kind.type === 'select' && permission.kind.currentValue === 'own')
+  )
+}
+
+/** The option page to show, if any. A page the sheet can't show goes home while a switch is
+ *  pending (a pick on the running agent's own page would be dropped) and closes otherwise. */
+export function useAgentSwitchOptionPage(args: {
+  page: string | null
+  snapshot: readonly SessionOptionDescriptor[]
+  permission: SessionOptionDescriptor | undefined
+  agentSwitch: MobileNativeChatAgentSwitch | null
+  home: string
   onNavigate: (page: string | null) => void
-): void {
-  const stranded = page === AGENT_SWITCH_PAGE && agentSwitch === null
+}): SessionOptionDescriptor | undefined {
+  const { page, snapshot, permission, agentSwitch, home, onNavigate } = args
+  const pending = agentSwitchPending(agentSwitch)
+  const settable = snapshot.some((descriptor) => descriptor.settable)
+  const requested = snapshot.find((descriptor) => descriptor.id === page)
+  const shown =
+    requested && settable && (!pending || requested === permission) ? requested : undefined
+  const hidden = (settable || agentSwitch !== null) && requested !== undefined && !shown
+  // Nothing to show at all, or the Agent page after switching went away.
+  const stranded =
+    (page !== null && !settable && agentSwitch === null) ||
+    (page === AGENT_SWITCH_PAGE && agentSwitch === null)
   useEffect(() => {
-    if (stranded) {
-      onNavigate(null)
+    if (hidden || stranded) {
+      onNavigate(hidden && pending ? home : null)
     }
-  }, [stranded, onNavigate])
+  }, [hidden, stranded, pending, home, onNavigate])
+  return shown
 }
 
 export function MobileNativeChatAgentSwitchRow({

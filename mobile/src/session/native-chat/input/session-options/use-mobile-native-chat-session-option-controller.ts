@@ -48,8 +48,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     invokeAction: (id: string) => Promise<boolean>
     /** The chat's session when its host takes a switch to another agent. */
     switchSessionId?: string | null
-    /** The agent the host reports the chat runs; the tab's agent may predate a switch. */
-    /** The agent the host reports; the switch waits for it rather than trust the tab's. */
+    /** The agent the host reports the chat runs; the switch waits for it, not the tab's. */
     switchAgent?: string | null
   }
   connState: ConnectionState

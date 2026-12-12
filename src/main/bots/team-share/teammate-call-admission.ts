@@ -22,7 +22,6 @@ import {
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
 import { withTeammateForwards } from './teammate-emulator-forwards'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -100,28 +99,26 @@ function namesAnotherAgent(
   return named.hookId !== undefined && webhookAgentOf(context.runtime, named.hookId) !== scope.botId
 }
 
-const SwitchTarget = lazyZodSchema(() =>
-  z.looseObject({
-    envelope: z.looseObject({ sessionId: z.string() }).optional().catch(undefined),
-    targetSelection: z.looseObject({ agent: z.string() }).optional().catch(undefined)
-  })
-)
-
-/** A teammate's message never moves a chat onto another of the owner's agents, which would run on
- *  the owner's other accounts; only the owner switches, his view of a teammate's workspace included.
- *  Naming the agent the chat already runs, as every released client's send does, is no switch. */
-function switchesAgent(scope: BotShareCallerScope, methodName: string, params: unknown): boolean {
-  if (methodName !== 'agentSession.send' || isOwnersView(scope)) {
-    return false
+/** Rule 1's switch half: a teammate's message never moves a chat onto another of the owner's
+ *  agents, which would run on the owner's other accounts; only the owner switches, their view of a
+ *  teammate's workspace included. The target is dropped, not refused: a teammate's view may name
+ *  the agent the owner just left, and the message still belongs on the agent the chat runs. */
+export function teammateSendParams(
+  scope: BotShareCallerScope,
+  methodName: string,
+  params: unknown
+): unknown {
+  if (
+    methodName !== 'agentSession.send' ||
+    isOwnersView(scope) ||
+    typeof params !== 'object' ||
+    params === null ||
+    !('targetSelection' in params)
+  ) {
+    return params
   }
-  const parsed = SwitchTarget.safeParse(params).data
-  const target = parsed?.targetSelection?.agent
-  const sessionId = parsed?.envelope?.sessionId
-  if (target === undefined) {
-    return false
-  }
-  const running = sessionId ? getStructuredAgentSessionHost()?.sessionAgent(sessionId) : undefined
-  return target !== running
+  const { targetSelection: _dropped, ...kept } = params
+  return kept
 }
 
 /** Rule 4: in their own Home a teammate's tab writes land in their own workspace; the host's list
@@ -159,16 +156,6 @@ export function teammateAgentRefusal(
     namesAnotherAgent(context, scope, methodName, params)
     ? 'method_not_found'
     : null
-}
-
-/** Rule 1's switch half, after the tier admitted the session: run earlier, a foreign session's
- *  refusal would tell whether it exists and which agent it runs. */
-export function teammateSwitchRefusal(
-  scope: BotShareCallerScope,
-  methodName: string,
-  params: unknown
-): BotShareRefusal | null {
-  return switchesAgent(scope, methodName, params) ? 'method_not_found' : null
 }
 
 export async function admitTeammateCall<A extends Admitted>(

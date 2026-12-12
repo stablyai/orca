@@ -253,13 +253,14 @@ export function useMobileStructuredAgentOptions(args: {
         controller.overlay()
       )
       // The chat's options were composed for its own agent; the host drops them if the send switches.
-      const switchFields = readSwitchFields()
+      const { optionsAgent, ...target } = readSwitchFields()
+      const switchFields = { ...(optionsAgent ? { optionsAgent } : {}), ...target }
       return composedSendSelection(
         hostSupport?.sendSelection
           ? { selection: structuredAgentSessionMessageSelection(view), ...switchFields }
           : hostSupport?.sendOptions
             ? { options: structuredAgentSessionSendSelection(view), ...switchFields }
-            : switchFields,
+            : target,
         intent
       )
     },

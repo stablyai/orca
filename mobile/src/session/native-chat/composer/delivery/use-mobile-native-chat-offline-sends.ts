@@ -132,6 +132,9 @@ export function useMobileNativeChatOfflineQueue(args: {
         text,
         ...(intent?.alternate ? { alternate: true } : {}),
         ...(intent?.goal ? { goal: true } : {}),
+        ...(!own && !offline && !intent?.goal && !intent?.card && !intent?.message
+          ? { composed: true as const }
+          : {}),
         images: [...images],
         files: [...files],
         skills: own ? [...own.skills] : readMobileNativeChatPickedSkills(scope),

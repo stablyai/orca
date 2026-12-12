@@ -55,7 +55,8 @@ import {
   agentSwitchPending,
   agentSwitchPillLabel,
   agentSwitchPillPrimary,
-  useAgentSwitchPageGuard,
+  agentSwitchKeepsFullAccess,
+  useAgentSwitchOptionPage,
   MobileNativeChatAgentSwitchPage,
   MobileNativeChatAgentSwitchPendingCaption,
   MobileNativeChatAgentSwitchRow
@@ -114,20 +115,20 @@ export function MobileNativeChatSessionOptionPickers({
   const switchPending = agentSwitchPending(agentSwitch)
   const hasControls = snapshot.some((descriptor) => descriptor.settable) || agentSwitch !== null
   const canOpen = !sendInFlight && pendingId === null && hasControls
-  useEffect(() => {
-    if (open && !hasControls) {
-      onNavigate(null)
-    }
-  }, [open, hasControls, onNavigate])
   const model = snapshot.find((descriptor) => descriptor.category === 'model')
   const moreModels = useMoreModelsShown(model)
   const permission = snapshot.find(
     (descriptor) => descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
   )
   const homeView = hasControls && presentation?.page === SESSION_OPTIONS_HOME
-  const activeDescriptor = hasControls
-    ? snapshot.find((descriptor) => descriptor.id === presentation?.page)
-    : undefined
+  const activeDescriptor = useAgentSwitchOptionPage({
+    page: presentation?.page ?? null,
+    snapshot,
+    permission,
+    agentSwitch,
+    home: SESSION_OPTIONS_HOME,
+    onNavigate
+  })
   const permissionView = activeDescriptor !== undefined && activeDescriptor === permission
   const agentView = agentSwitch !== null && presentation?.page === AGENT_SWITCH_PAGE
   // Decided on arriving at a page and kept through the close, so a listing landing mid-visit never swaps the sheet's layout.
@@ -171,7 +172,6 @@ export function MobileNativeChatSessionOptionPickers({
     }
   }, [showWorkingNotice])
 
-  useAgentSwitchPageGuard(presentation?.page ?? null, agentSwitch, onNavigate)
   const fallback = permission ?? options[0]
   if (!fallback && !model && !agentSwitch) {
     return null
@@ -203,7 +203,9 @@ export function MobileNativeChatSessionOptionPickers({
   // The pill shows only the model; its spoken name still carries effort and the permission it warns about.
   const modelValue = [primary, secondary, model && modelPermission].filter(Boolean).join(' ')
 
-  const pillPermission = { fullAccess: !!permissionColor, deferred: permissionDeferred }
+  const pillWarning =
+    permissionColor !== undefined && agentSwitchKeepsFullAccess(agentSwitch, permission)
+  const pillPermission = { fullAccess: pillWarning, deferred: permissionDeferred }
   const closePicker = (): void => onNavigate(null)
   const goHome = (): void => onNavigate(SESSION_OPTIONS_HOME)
   const applyOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
@@ -240,7 +242,7 @@ export function MobileNativeChatSessionOptionPickers({
     <View style={styles.pillSlot}>
       <ModelPill
         primary={primary}
-        warning={permissionColor !== undefined}
+        warning={pillWarning}
         icon={permissionIcon}
         leading={controller.heldPick ? Clock : undefined}
         marker={switchPending ? Clock : undefined}

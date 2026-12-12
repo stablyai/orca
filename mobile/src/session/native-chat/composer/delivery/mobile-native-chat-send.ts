@@ -73,6 +73,7 @@ export type MobileNativeChatSendIntent = {
     files: readonly PendingNativeChatFile[]
     skills: readonly AgentJournalSkillRef[]
     skillOrigin: string | null
+    composed?: true
   }
 }
 
