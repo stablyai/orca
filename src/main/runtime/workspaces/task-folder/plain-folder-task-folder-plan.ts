@@ -83,10 +83,11 @@ export async function resolvePlainFolderTaskRootPath(args: {
 export async function maybeMaterializePlainFolderTaskFolder(args: {
   store: Parameters<typeof resolveProjectPrimaryMembersForWorktree>[0]
   repo: Repo
-  settings: WorktreePathSettingsInput
+  settings: WorktreePathSettingsInput & { refreshLocalBaseRefOnWorktreeCreate?: boolean }
   requestedName?: string
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
+  refreshLocalBaseRefOnWorktreeCreate?: boolean
   fallbackId: string
 }): Promise<{
   taskFolderId: string
@@ -111,7 +112,9 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     taskRootPath,
     branchName,
     baseBranch: args.baseBranch,
-    memberBaseBranches: args.memberBaseBranches
+    memberBaseBranches: args.memberBaseBranches,
+    refreshLocalBaseRefOnWorktreeCreate:
+      args.refreshLocalBaseRefOnWorktreeCreate ?? args.settings.refreshLocalBaseRefOnWorktreeCreate
   })
 }
 
