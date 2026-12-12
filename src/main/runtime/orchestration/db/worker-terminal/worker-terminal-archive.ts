@@ -124,8 +124,11 @@ export function getWorkerTerminalArchive(
   this: OrchestrationDb,
   dispatchId: string
 ): WorkerTerminalArchiveRow | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit columns match WorkerTerminalArchiveRow.
   return this.db
-    .prepare('SELECT * FROM worker_terminal_archives WHERE dispatch_id = ?')
+    .prepare(
+      'SELECT dispatch_id, resource_id, kind, content, created_at FROM worker_terminal_archives WHERE dispatch_id = ?'
+    )
     .get(dispatchId) as WorkerTerminalArchiveRow | undefined
 }
 

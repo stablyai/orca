@@ -32,14 +32,17 @@ export type RemoteCreatorColumns = {
   creator_turn_source: 'connector' | null
 }
 
+const REMOTE_PLACEMENT_COLUMNS =
+  'task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status, dispatch_id, created_at, never_sent_at, send_attempt, asker_unproven, creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source'
+
 export function getRemotePlacement(
   db: OrchestrationDb,
   taskId: string
 ): RemotePlacementRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db.prepare('SELECT * FROM remote_placements WHERE task_id = ?').get(taskId) as
-    | RemotePlacementRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: REMOTE_PLACEMENT_COLUMNS names every column of RemotePlacementRow.
+  return db.db
+    .prepare(`SELECT ${REMOTE_PLACEMENT_COLUMNS} FROM remote_placements WHERE task_id = ?`)
+    .get(taskId) as RemotePlacementRow | undefined
 }
 
 export function noteRemoteRunLinkPeerRun(
