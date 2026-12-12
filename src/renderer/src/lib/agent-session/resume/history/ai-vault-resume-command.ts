@@ -1,5 +1,8 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { buildVibeHistoryCopyCommand } from '../../../../../../shared/ai-vault/resume/vibe-history-copy-command'
+import {
+  buildVibeHistoryCopyCommand,
+  canPrepareVibeHistoryCopy
+} from '../../../../../../shared/ai-vault/resume/vibe-history-copy-command'
 import { resolveStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { assertAntigravityReferenceTarget } from './ai-vault-antigravity-reference-target'
 import type { AiVaultSessionDragPayload } from '@/lib/agent-session/resume/history/ai-vault-session-drag'
@@ -33,7 +36,7 @@ export async function buildAiVaultResumeCopyCommandForWorktree(
   const { session } = args
   if (session.agent === 'mistral-vibe') {
     const result =
-      session.filePath &&
+      canPrepareVibeHistoryCopy(session.filePath) &&
       (await window.api.aiVault.prepareSessionResume({
         agent: session.agent,
         filePath: session.filePath,

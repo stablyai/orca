@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import {
   resolveStartupShell,
@@ -87,9 +88,15 @@ export async function resolveVibeTerminalCatalogCommand(options: {
     hasDirectory && cwd ? resolve(cwd, program) : program,
     { env: lookupEnv }
   )
-  const command =
-    terminal &&
-    (await resolveCommandOnLocalPath(join(dirname(terminal), 'vibe-app-server'), { env }))
+  const findSibling = (binary: string) =>
+    resolveCommandOnLocalPath(join(dirname(binary), 'vibe-app-server'), { env })
+  let command = terminal && (await findSibling(terminal))
+  if (terminal && !command) {
+    const target = await realpath(terminal).catch(() => null)
+    if (target && dirname(target) !== dirname(terminal)) {
+      command = await findSibling(target)
+    }
+  }
   signal?.throwIfAborted()
   if (!command) {
     throw new OrchestrationError(

@@ -5,6 +5,12 @@ import {
   type AgentStartupShell
 } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { mistralVibeAccountEnvironment } from '../../agent-launch/environment/mistral-vibe-account-environment'
+import { isWslUncPath } from '../../file-access/wsl-paths'
+
+/** A Windows host cannot verify the owning Vibe account for a raw WSL transcript path. */
+export function canPrepareVibeHistoryCopy(filePath: string | null | undefined): filePath is string {
+  return !!filePath && !isWslUncPath(filePath)
+}
 
 /** Only the locator and public routing settings belong on the clipboard. */
 export function buildVibeHistoryCopyCommand(
