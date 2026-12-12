@@ -1,18 +1,25 @@
+import {
+  insertKeyInOrder,
+  materializeOwnEnumerable,
+  readOnlyDescriptor,
+  sameKeyOrder,
+  type SnapshotKey
+} from './snapshot-properties'
+
+export { materializeOwnEnumerable, type SnapshotKey }
+
 const CHUNK_BITS = 5
 const CHUNK_SIZE = 1 << CHUNK_BITS
 const CHUNK_MASK = CHUNK_SIZE - 1
 
 const MISSING = Symbol('chunked-snapshot-missing')
 const SNAPSHOT_TARGET: Record<PropertyKey, unknown> = {}
-const propertyIsEnumerable = Object.prototype.propertyIsEnumerable
-
-export type SnapshotKey = string | symbol
 
 type SnapshotInternals = {
   readonly owner: symbol
   readonly chunks: readonly (readonly unknown[])[]
   readonly extraKeys: ReadonlyMap<SnapshotKey, unknown> | null
-  readonly missingCount: number
+  readonly keyOrder: readonly SnapshotKey[] | null
 }
 
 const snapshotRegistry = new WeakMap<object, SnapshotInternals>()
@@ -21,25 +28,14 @@ let activeOwner: symbol | null = null
 let activeDeps: Set<SnapshotKey> | null = null
 let activeWildcard = false
 
-function ownEnumerableEntries(
-  source: Record<SnapshotKey, unknown>
-): readonly (readonly [SnapshotKey, unknown])[] {
-  const entries: [SnapshotKey, unknown][] = Object.keys(source).map((k) => [k, source[k]])
-  for (const key of Object.getOwnPropertySymbols(source)) {
-    if (propertyIsEnumerable.call(source, key)) {
-      entries.push([key, source[key]])
-    }
-  }
-  return entries
-}
-
-function readOnlyDescriptor(value: unknown): PropertyDescriptor {
-  return { value, writable: false, enumerable: true, configurable: true }
+export function isManagedChunkedSnapshot(value: unknown): boolean {
+  return value !== null && typeof value === 'object' && snapshotRegistry.has(value)
 }
 
 export type SnapshotTransition<T extends object> = {
   readonly snapshot: T
   readonly changedKeys: readonly SnapshotKey[]
+  readonly orderChanged: boolean
 }
 
 export type TrackedReadResult<U> = {
@@ -52,33 +48,34 @@ export type TrackedReadResult<U> = {
 export class ChunkedSnapshotTable<T extends object> {
   private readonly owner = Symbol('chunked-snapshot-owner')
   private readonly keyToSlot = new Map<SnapshotKey, number>()
-  private readonly slotToKey: SnapshotKey[] = []
+  private readonly slotToKey: SnapshotKey[]
   private readonly numChunks: number
 
-  constructor(initialRecord: T) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T extends object and is read via own enumerable property APIs.
-    const entries = ownEnumerableEntries(initialRecord as Record<SnapshotKey, unknown>)
-    for (let i = 0; i < entries.length; i += 1) {
-      this.keyToSlot.set(entries[i][0], i)
-      this.slotToKey.push(entries[i][0])
+  private constructor(keys: SnapshotKey[]) {
+    this.slotToKey = keys
+    for (let i = 0; i < keys.length; i += 1) {
+      this.keyToSlot.set(keys[i], i)
     }
-    this.numChunks = Math.ceil(this.slotToKey.length / CHUNK_SIZE)
+    this.numChunks = Math.ceil(keys.length / CHUNK_SIZE)
   }
 
-  createInitial(initialRecord: T): T {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T extends object and is indexed by keys captured in constructor.
-    const record = initialRecord as Record<SnapshotKey, unknown>
+  static create<T extends object>(
+    initialRecord: T
+  ): { table: ChunkedSnapshotTable<T>; initial: T } {
+    const materialized = materializeOwnEnumerable(initialRecord)
+    const keys = Reflect.ownKeys(materialized)
+    const table = new ChunkedSnapshotTable<T>(keys)
     const chunks: unknown[][] = []
-    for (let c = 0; c < this.numChunks; c += 1) {
+    for (let c = 0; c < table.numChunks; c += 1) {
       const start = c * CHUNK_SIZE
-      const end = Math.min(start + CHUNK_SIZE, this.slotToKey.length)
+      const end = Math.min(start + CHUNK_SIZE, keys.length)
       const chunk: unknown[] = []
       for (let i = start; i < end; i += 1) {
-        chunk.push(record[this.slotToKey[i]])
+        chunk.push(materialized[keys[i]])
       }
       chunks.push(chunk)
     }
-    return this.wrapSnapshot(chunks, null, 0)
+    return { table, initial: table.wrapSnapshot(chunks, null, null) }
   }
 
   trackRead<U>(snapshot: T, selector: (state: T) => U): TrackedReadResult<U> {
@@ -100,17 +97,19 @@ export class ChunkedSnapshotTable<T extends object> {
 
   applyPartial(currentProxy: T, partial: Partial<T>): SnapshotTransition<T> | null {
     const current = this.internalsOf(currentProxy)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: caller guarantees partial is a non-null object.
-    const entries = ownEnumerableEntries(partial as Record<SnapshotKey, unknown>)
-    if (entries.length === 0) {
+    const materialized = materializeOwnEnumerable(partial)
+    const keys = Reflect.ownKeys(materialized)
+    if (keys.length === 0) {
       return null
     }
     const changedKeys: SnapshotKey[] = []
     let nextChunks: unknown[][] | null = null
     let nextExtra: Map<SnapshotKey, unknown> | null = null
-    let nextMissingCount = current.missingCount
-    for (let i = 0; i < entries.length; i += 1) {
-      const [key, value] = entries[i]
+    let nextOrder: SnapshotKey[] | null = null
+
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i]
+      const value = materialized[key]
       const slot = this.keyToSlot.get(key)
       if (slot !== undefined) {
         const ci = slot >> CHUNK_BITS
@@ -126,29 +125,42 @@ export class ChunkedSnapshotTable<T extends object> {
         }
         nextChunks[ci][oi] = value
         if (prevVal === MISSING) {
-          nextMissingCount -= 1
+          nextOrder ??= (current.keyOrder ?? this.slotToKey).slice()
+          insertKeyInOrder(nextOrder, key)
         }
         changedKeys.push(key)
       } else {
         const activeExtra = nextExtra ?? current.extraKeys
-        if (activeExtra?.has(key) && Object.is(activeExtra.get(key), value)) {
+        const existed = activeExtra?.has(key) ?? false
+        if (existed && Object.is(activeExtra!.get(key), value)) {
           continue
         }
         nextExtra ??= current.extraKeys ? new Map(current.extraKeys) : new Map()
         nextExtra.set(key, value)
+        if (!existed) {
+          nextOrder ??= (current.keyOrder ?? this.slotToKey).slice()
+          insertKeyInOrder(nextOrder, key)
+        }
         changedKeys.push(key)
       }
     }
     if (changedKeys.length === 0) {
       return null
     }
+    const canonicalOrder =
+      nextOrder === null
+        ? current.keyOrder
+        : sameKeyOrder(nextOrder, this.slotToKey)
+          ? null
+          : nextOrder
     return {
       snapshot: this.wrapSnapshot(
         nextChunks ?? current.chunks,
         nextExtra ?? current.extraKeys,
-        nextMissingCount
+        canonicalOrder
       ),
-      changedKeys
+      changedKeys,
+      orderChanged: nextOrder !== null
     }
   }
 
@@ -157,31 +169,31 @@ export class ChunkedSnapshotTable<T extends object> {
     const existing = snapshotRegistry.get(nextRecord)
     if (existing && existing.owner === this.owner) {
       const changedKeys = this.diffInternals(current, existing)
-      return changedKeys.length === 0 ? null : { snapshot: nextRecord, changedKeys }
+      const orderChanged = !sameKeyOrder(
+        current.keyOrder ?? this.slotToKey,
+        existing.keyOrder ?? this.slotToKey
+      )
+      return changedKeys.length === 0 && !orderChanged
+        ? null
+        : { snapshot: nextRecord, changedKeys, orderChanged }
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: caller guarantees nextRecord is a non-null object.
-    const entries = ownEnumerableEntries(nextRecord as Record<SnapshotKey, unknown>)
+    const materialized = materializeOwnEnumerable(nextRecord)
+    const keys = Reflect.ownKeys(materialized)
     const nextChunks: unknown[][] = Array.from({ length: this.numChunks }, (_, c) =>
       Array.from(
         { length: Math.min(CHUNK_SIZE, this.slotToKey.length - c * CHUNK_SIZE) },
         () => MISSING
       )
     )
-    let nextMissingCount = this.slotToKey.length
     let nextExtra: Map<SnapshotKey, unknown> | null = null
-    for (let i = 0; i < entries.length; i += 1) {
-      const [key, value] = entries[i]
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i]
       const slot = this.keyToSlot.get(key)
       if (slot !== undefined) {
-        const ci = slot >> CHUNK_BITS
-        const oi = slot & CHUNK_MASK
-        if (nextChunks[ci][oi] === MISSING) {
-          nextMissingCount -= 1
-        }
-        nextChunks[ci][oi] = value
+        nextChunks[slot >> CHUNK_BITS][slot & CHUNK_MASK] = materialized[key]
       } else {
         nextExtra ??= new Map()
-        nextExtra.set(key, value)
+        nextExtra.set(key, materialized[key])
       }
     }
     for (let c = 0; c < this.numChunks; c += 1) {
@@ -191,15 +203,21 @@ export class ChunkedSnapshotTable<T extends object> {
         nextChunks[c] = prevChunk as unknown[]
       }
     }
+    const nextKeyOrder = sameKeyOrder(keys, this.slotToKey) ? null : keys
+    const orderChanged = !sameKeyOrder(current.keyOrder ?? this.slotToKey, keys)
     const changedKeys = this.diffInternals(current, {
       owner: this.owner,
       chunks: nextChunks,
       extraKeys: nextExtra,
-      missingCount: nextMissingCount
+      keyOrder: nextKeyOrder
     })
-    return changedKeys.length === 0
+    return changedKeys.length === 0 && !orderChanged
       ? null
-      : { snapshot: this.wrapSnapshot(nextChunks, nextExtra, nextMissingCount), changedKeys }
+      : {
+          snapshot: this.wrapSnapshot(nextChunks, nextExtra, nextKeyOrder),
+          changedKeys,
+          orderChanged
+        }
   }
 
   private internalsOf(proxy: T): SnapshotInternals {
@@ -241,7 +259,7 @@ export class ChunkedSnapshotTable<T extends object> {
   private wrapSnapshot(
     chunks: readonly (readonly unknown[])[],
     extraKeys: ReadonlyMap<SnapshotKey, unknown> | null,
-    missingCount: number
+    keyOrder: readonly SnapshotKey[] | null
   ): T {
     const { owner, keyToSlot, slotToKey } = this
     const track = (prop: SnapshotKey): void => {
@@ -277,25 +295,7 @@ export class ChunkedSnapshotTable<T extends object> {
         if (activeOwner === owner && activeDeps !== null) {
           activeWildcard = true
         }
-        if (missingCount === 0 && extraKeys === null) {
-          return slotToKey.slice()
-        }
-        const strings: string[] = []
-        const symbols: symbol[] = []
-        const push = (k: SnapshotKey): void => {
-          if (typeof k === 'symbol') {
-            symbols.push(k)
-          } else {
-            strings.push(k)
-          }
-        }
-        for (let i = 0; i < slotToKey.length; i += 1) {
-          if (chunks[i >> CHUNK_BITS][i & CHUNK_MASK] !== MISSING) {
-            push(slotToKey[i])
-          }
-        }
-        extraKeys?.forEach((_, k) => push(k))
-        return [...strings, ...symbols]
+        return (keyOrder ?? slotToKey).slice()
       },
       getOwnPropertyDescriptor(_target, prop) {
         track(prop)
@@ -314,7 +314,7 @@ export class ChunkedSnapshotTable<T extends object> {
       isExtensible: () => true,
       getPrototypeOf: () => Object.prototype
     })
-    snapshotRegistry.set(proxy, { owner, chunks, extraKeys, missingCount })
+    snapshotRegistry.set(proxy, { owner, chunks, extraKeys, keyOrder })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Proxy presents every own enumerable key of T.
     return proxy as unknown as T
   }

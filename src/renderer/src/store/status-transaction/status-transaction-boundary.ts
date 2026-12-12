@@ -1,7 +1,14 @@
 import type { StateCreator } from 'zustand'
+import { isManagedChunkedSnapshot, materializeOwnEnumerable } from '../chunked-snapshot'
+import {
+  FIELD_KEYED_WITH_EXTRA_CHANGED_KEYS,
+  type FieldKeyedStoreApi
+} from '../create-field-keyed-store'
 import type { AppState } from '../types'
-import type { AcceptedAgentStatuses } from '../slices/agent-status/status-ownership/accepted-agent-statuses'
-import { createAgentStatusTransactionOwner } from '../slices/agent-status/status-ownership/agent-status-transaction-owner'
+import {
+  createAgentStatusTransactionOwner,
+  type StagedAgentStatusDraft
+} from '../slices/agent-status/status-ownership/agent-status-transaction-owner'
 import { stageHostStatusDraft } from '../slices/runtime-status/host-status-transaction-draft'
 import { stagePairedDeviceIds } from '../slices/runtime-status/paired-device-id-slot'
 import { createStatusTransaction, swapOpenStatusTransaction } from './status-transaction'
@@ -13,6 +20,7 @@ type StorePartial =
 
 const propertyIsEnumerable = Object.prototype.propertyIsEnumerable
 const OVERLAY_TARGET: Record<string | symbol, unknown> = {}
+const AGENT_PROJECTION_EXTRA_KEYS = ['agentStatusByPaneKey'] as const
 
 /** Lightweight synchronous staging view: reads patch first then base, writes directly into patch without cloning all 1,400+ store keys. */
 function createDraftOverlay(base: AppState, patch: Record<string | symbol, unknown>): AppState {
@@ -59,19 +67,11 @@ function createDraftOverlay(base: AppState, patch: Record<string | symbol, unkno
   }) as unknown as AppState
 }
 
-/** Materialize own enumerable string and symbol properties once (exact CopyDataProperties semantics) and return null when every entry already matches `current`. */
-function readChangedPartial(
+/** Return true if any key in the already-materialized patch differs from `current`. */
+function hasChangedEntry(
   current: AppState,
-  partial: Partial<AppState>
-): Record<string | symbol, unknown> | null {
-  if (partial === null || typeof partial !== 'object') {
-    return null
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-prototype target stores every own enumerable string/symbol (including __proto__) as plain data.
-  const materialized = Object.assign(Object.create(null), partial) as Record<
-    string | symbol,
-    unknown
-  >
+  materialized: Record<string | symbol, unknown>
+): boolean {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: current is the non-null AppState record.
   const currentRecord = current as Record<string | symbol, unknown>
   const keys = Reflect.ownKeys(materialized)
@@ -81,10 +81,10 @@ function readChangedPartial(
       !propertyIsEnumerable.call(currentRecord, key) ||
       !Object.is(currentRecord[key], materialized[key])
     ) {
-      return materialized
+      return true
     }
   }
-  return null
+  return false
 }
 
 /**
@@ -104,6 +104,8 @@ export function withStatusTransaction(
           console.error('Store observer failed', error)
         }
       })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: optional internal symbol hook present when backed by createFieldKeyedStore.
+    const fieldKeyedApi = api as FieldKeyedStoreApi<AppState>
     const transaction = createStatusTransaction()
     const agentStatuses = createAgentStatusTransactionOwner()
     const wrap = (write: typeof set): typeof set => {
@@ -117,7 +119,7 @@ export function withStatusTransaction(
         transaction.hostStatuses = undefined
         let replaceNext: AppState | null = null
         let mergePatch: Record<string | symbol, unknown> | null = null
-        let agentDraft: AcceptedAgentStatuses
+        let agentDraft: StagedAgentStatusDraft
         try {
           let requested: AppState | Partial<AppState>
           try {
@@ -130,59 +132,77 @@ export function withStatusTransaction(
             return
           }
           let stagedView: AppState
-          let replacePatch: Record<string | symbol, unknown> | null = null
+          let stagingBase: AppState
           if (replace === true) {
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Zustand's replace overload requires a complete state.
-            replaceNext = requested as AppState
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-prototype overlay captures staging writes without mutating read-only snapshots.
-            replacePatch = Object.create(null) as Record<string | symbol, unknown>
-            stagedView = createDraftOverlay(replaceNext, replacePatch)
+            // Materialize user-provided replacement objects before staging so getters run and cannot throw or re-enter after agentStatuses.commit().
+            if (isManagedChunkedSnapshot(requested)) {
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: managed snapshot is already a data-only AppState without getters.
+              replaceNext = requested as AppState
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-prototype overlay captures staging writes without mutating read-only snapshots.
+              const replacePatch = Object.create(null) as Record<string | symbol, unknown>
+              stagedView = createDraftOverlay(replaceNext, replacePatch)
+              stagingBase = get()
+              stageHostStatusDraft(transaction, current, stagedView)
+              stagePairedDeviceIds(stagingBase, stagedView, transaction.hostStatuses)
+              agentDraft = agentStatuses.stage(stagingBase, stagedView)
+              if (hasChangedEntry(replaceNext, replacePatch)) {
+                // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto replaceNext yields a complete AppState.
+                replaceNext = { ...replaceNext, ...replacePatch } as AppState
+              }
+            } else {
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: materializeOwnEnumerable produces a getter-free plain data copy of all own enumerable properties.
+              const materialized = materializeOwnEnumerable(requested as object)
+              Object.setPrototypeOf(materialized, Object.prototype)
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace=true requires a complete AppState record.
+              replaceNext = materialized as unknown as AppState
+              stagedView = replaceNext
+              stagingBase = get()
+              stageHostStatusDraft(transaction, current, stagedView)
+              stagePairedDeviceIds(stagingBase, stagedView, transaction.hostStatuses)
+              agentDraft = agentStatuses.stage(stagingBase, stagedView)
+            }
           } else {
-            const base = get()
-            const changed = readChangedPartial(base, requested)
+            // Materialize partial getters BEFORE reading `base` so re-entrant writes inside getters settle before diffing and staging.
+            const materialized =
+              requested !== null && typeof requested === 'object'
+                ? materializeOwnEnumerable(requested)
+                : null
+            stagingBase = get()
+            const changed =
+              materialized !== null && hasChangedEntry(stagingBase, materialized)
+                ? materialized
+                : null
             if (changed === null && transaction.hostStatuses === undefined) {
               return
             }
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-prototype patch map holds only changed and staged keys.
             mergePatch = changed ?? (Object.create(null) as Record<string | symbol, unknown>)
-            stagedView = createDraftOverlay(base, mergePatch)
-          }
-          // Host statuses stage first: agent projection preparation reads the composed root write.
-          stageHostStatusDraft(transaction, current, stagedView)
-          stagePairedDeviceIds(current, stagedView, transaction.hostStatuses)
-          agentDraft = agentStatuses.stage(current, stagedView)
-          if (replaceNext !== null && replacePatch !== null) {
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replaceNext is a non-null AppState record.
-            const replaceRecord = replaceNext as Record<string | symbol, unknown>
-            const patchKeys = Reflect.ownKeys(replacePatch)
-            let mutated = false
-            for (let i = 0; i < patchKeys.length; i += 1) {
-              const key = patchKeys[i]
-              if (
-                !propertyIsEnumerable.call(replaceRecord, key) ||
-                !Object.is(replaceRecord[key], replacePatch[key])
-              ) {
-                mutated = true
-                break
-              }
-            }
-            if (mutated) {
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto replaceNext yields a complete AppState.
-              replaceNext = { ...replaceNext, ...replacePatch } as AppState
-            }
+            stagedView = createDraftOverlay(stagingBase, mergePatch)
+            // Host statuses stage first: agent projection preparation reads the composed root write.
+            stageHostStatusDraft(transaction, current, stagedView)
+            stagePairedDeviceIds(stagingBase, stagedView, transaction.hostStatuses)
+            agentDraft = agentStatuses.stage(stagingBase, stagedView)
           }
         } finally {
           transaction.hostStatuses = outerHostStatuses
         }
-        agentStatuses.commit()
-        if (replaceNext !== null) {
-          write(replaceNext, true)
-        } else if (mergePatch !== null) {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mergePatch contains only own enumerable changed/staged keys of AppState.
-          write(mergePatch as Partial<AppState>, false)
+        agentDraft.commit()
+        const commitRootWrite = (): void => {
+          if (replaceNext !== null) {
+            write(replaceNext, true)
+          } else if (mergePatch !== null) {
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mergePatch contains only own enumerable changed/staged keys of AppState.
+            write(mergePatch as Partial<AppState>, false)
+          }
+        }
+        const withExtraKeys = fieldKeyedApi[FIELD_KEYED_WITH_EXTRA_CHANGED_KEYS]
+        if (agentDraft.projectionChanged && withExtraKeys) {
+          withExtraKeys(AGENT_PROJECTION_EXTRA_KEYS, commitRootWrite)
+        } else {
+          commitRootWrite()
         }
         // Host status listeners wake from the root write itself.
-        agentStatuses.notify(agentDraft)
+        agentStatuses.notify(agentDraft.statuses)
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: named parameters implement both Zustand setState overloads without rest-args allocation.
       return wrapped as typeof set

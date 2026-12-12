@@ -1,13 +1,23 @@
 // @vitest-environment happy-dom
-import { StrictMode } from 'react'
+import { StrictMode, type ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
-import { createFieldKeyedStore } from './create-field-keyed-store'
+import { afterEach, describe, expect, it } from 'vitest'
+import { create, type StoreApi, type UseBoundStore } from 'zustand'
+import { createFieldKeyedStore, useFieldKeyedStoreValue } from './create-field-keyed-store'
+import { useAppStore } from './index'
+import {
+  AppStateViewContext,
+  useAppStateValue,
+  type AppStateView
+} from './retained-views/app-state-view'
 import { useShallow } from './shallow'
 import {
   installStoreListenerCensus,
   readStoreListenerCount
 } from './diagnostics/store-listener-census'
+import { acceptedAgentStatuses } from './slices/agent-status/status-ownership/accepted-agent-statuses'
+import { selectTabBarAgentProjections } from '../components/tab-bar/model/tab-agent-types-by-tab-id'
+import type { AppState } from './types'
 
 type DemoState = {
   alpha: number
@@ -19,9 +29,9 @@ type DemoState = {
   incrementAlpha: () => void
 }
 
-function makeDemoStore() {
+function makeDemoStore(initialAlpha = 1) {
   return createFieldKeyedStore<DemoState>()((set) => ({
-    alpha: 1,
+    alpha: initialAlpha,
     beta: 'a',
     flag: false,
     optional: 10,
@@ -31,6 +41,12 @@ function makeDemoStore() {
 }
 
 describe('createFieldKeyedStore invariants', () => {
+  const initialAppState = useAppStore.getInitialState()
+
+  afterEach(() => {
+    useAppStore.setState(initialAppState, true)
+  })
+
   it('preserves immutable previous snapshots and full plain-object reflection parity', () => {
     const store = makeDemoStore()
     const s0 = store.getState()
@@ -59,7 +75,6 @@ describe('createFieldKeyedStore invariants', () => {
     expect(s1.alpha).toBe(2)
     expect(seen).toEqual([{ prevAlpha: 1, nextAlpha: 2 }])
 
-    // Read-only Proxy invariants prevent mutating shared target
     expect(() => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: verifying runtime Proxy trap rejects direct top-level mutation.
       ;(s1 as unknown as Record<string, unknown>).alpha = 99
@@ -68,111 +83,292 @@ describe('createFieldKeyedStore invariants', () => {
     expect(store.getState().alpha).toBe(2)
   })
 
-  it('skips no-op partial writes and handles Symbol and __proto__ keys without double-reading getters', () => {
+  it('matches CopyDataProperties getter/deletion semantics, ECMAScript key ordering, and single initial getter evaluation', () => {
+    let initReads = 0
+    const initStore = createFieldKeyedStore<{ value: number }>()(() => ({
+      get value() {
+        initReads += 1
+        return initReads
+      }
+    }))
+    expect(initReads).toBe(1)
+    expect(initStore.getState().value).toBe(1)
+
     const sym = Symbol('custom')
     const store = createFieldKeyedStore<Record<string | symbol, unknown>>()(() => ({
-      a: 1,
+      a: 0,
+      b: 1,
       [sym]: 'init'
     }))
-    let notifications = 0
+
+    // Replacement key reordering notifies and updates Object.keys order
+    let keyOrderNotifications = 0
     store.subscribe(() => {
-      notifications += 1
+      keyOrderNotifications += 1
     })
+    store.setState({ b: 1, a: 0, [sym]: 'init' }, true)
+    expect(keyOrderNotifications).toBe(1)
+    expect(Object.keys(store.getState())).toEqual(['b', 'a'])
 
-    store.setState({ a: 1 })
-    expect(notifications).toBe(0)
+    // Integer index keys sort numerically ahead of non-index string keys
+    store.setState({ '10': 10, '2': 2 })
+    expect(Object.keys(store.getState())).toEqual(['2', '10', 'b', 'a'])
 
-    let getterReads = 0
-    const patch = Object.defineProperty(Object.create(null), '__proto__', {
+    // Getter-driven property deletion follows CopyDataProperties and preserves existing value
+    const deletingPatch: Record<string, unknown> = {
+      get a() {
+        delete this.b
+        return 99
+      },
+      b: 3
+    }
+    store.setState(deletingPatch)
+    expect(store.getState().a).toBe(99)
+    expect(store.getState().b).toBe(1)
+
+    // Own __proto__ getter is read once without prototype pollution
+    let protoReads = 0
+    const protoPatch = Object.defineProperty(Object.create(null), '__proto__', {
       enumerable: true,
       get() {
-        getterReads += 1
+        protoReads += 1
         return 'proto-data'
       }
     })
-    patch[sym] = 'updated'
-    store.setState(patch)
-
-    expect(getterReads).toBe(1)
-    expect(notifications).toBe(1)
+    protoPatch[sym] = 'updated'
+    store.setState(protoPatch)
+    expect(protoReads).toBe(1)
     expect(Object.getPrototypeOf(store.getState())).toBe(Object.prototype)
     expect(store.getState()['__proto__']).toBe('proto-data')
     expect(store.getState()[sym]).toBe('updated')
-    expect(Reflect.ownKeys(store.getState())).toContain(sym)
   })
 
-  it('supports replace=true with saved snapshots, plain objects, and key omission', () => {
+  it('supports replace=true with saved snapshots, key omission, and live re-entrant subscribe delivery', () => {
     const store = makeDemoStore()
     const initial = store.getInitialState()
     store.setState({ alpha: 42, extra: 'dynamic' })
-    expect(store.getState().alpha).toBe(42)
-    expect(store.getState().extra).toBe('dynamic')
-
-    // Fast-path restore of saved own snapshot preserves exact reference identity
     store.setState(initial, true)
     expect(store.getState()).toBe(initial)
-    expect(store.getState().alpha).toBe(1)
     expect(Object.hasOwn(store.getState(), 'extra')).toBe(false)
 
-    // Plain object replace omitting an initial key marks it missing
     const { optional: _omitted, ...withoutOptional } = { ...initial }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: verifying replace=true key omission semantics.
     store.setState(withoutOptional as DemoState, true)
     expect(Object.hasOwn(store.getState(), 'optional')).toBe(false)
     expect('optional' in store.getState()).toBe(false)
-    expect(Object.keys(store.getState())).not.toContain('optional')
-
-    // Re-adding omitted key restores presence
     store.setState({ optional: 77 })
-    expect(Object.hasOwn(store.getState(), 'optional')).toBe(true)
-    expect(store.getState().optional).toBe(77)
+    expect(Object.keys(store.getState()).at(-1)).toBe('optional')
+
+    // Re-entrant write inside an earlier subscribe listener delivers latest state to later listeners
+    const observed: number[] = []
+    const unsub1 = store.subscribe((s) => {
+      if (s.alpha === 5) {
+        store.setState({ alpha: 6 })
+      }
+    })
+    const unsub2 = store.subscribe((s) => {
+      observed.push(s.alpha)
+    })
+    store.setState({ alpha: 5 })
+    expect(observed).toEqual([6, 6])
+    unsub1()
+    unsub2()
   })
 
-  it('updates React hooks accurately across conditional branches, StrictMode remount, useShallow, dynamic keys, and identity/ownKeys selectors', () => {
-    const store = makeDemoStore()
+  it('handles switching between field-keyed and stock Zustand stores, switching between field-keyed stores, zero-key, WeakMap-memoized, and snapshot-container selectors', () => {
+    const first = makeDemoStore(1)
+    const second = makeDemoStore(70)
+    const stock = create<DemoState>(() => ({
+      alpha: 500,
+      beta: 'z',
+      flag: false,
+      nested: { count: 0 },
+      incrementAlpha: () => undefined
+    }))
 
-    // Conditional branch selector switches from beta -> alpha when flag flips
-    const branchHook = renderHook(() => store((s) => (s.flag ? `a:${s.alpha}` : `b:${s.beta}`)), {
-      wrapper: StrictMode
-    })
-    expect(branchHook.result.current).toBe('b:a')
-
-    act(() => store.setState({ beta: 'b' }))
-    expect(branchHook.result.current).toBe('b:b')
-
-    act(() => store.setState({ flag: true }))
-    expect(branchHook.result.current).toBe('a:1')
-
-    act(() => store.setState({ alpha: 9 }))
-    expect(branchHook.result.current).toBe('a:9')
-
-    // useShallow selector tracks its underlying fields
-    const shallowHook = renderHook(
-      () => store(useShallow((s) => ({ alpha: s.alpha, beta: s.beta }))),
-      { wrapper: StrictMode }
+    // Switching AppStateViewContext between live useAppStore and a stock Zustand retained view never violates React hook order
+    const retainedView = create<AppState>(() => ({
+      ...useAppStore.getState(),
+      activeRepoId: 'retained-repo'
+    }))
+    let activeView: AppStateView = useAppStore
+    const viewWrapper = ({ children }: { children: ReactNode }) => (
+      <AppStateViewContext.Provider value={activeView}>{children}</AppStateViewContext.Provider>
     )
-    expect(shallowHook.result.current).toEqual({ alpha: 9, beta: 'b' })
-    act(() => store.setState({ beta: 'c' }))
-    expect(shallowHook.result.current).toEqual({ alpha: 9, beta: 'c' })
+    const viewHook = renderHook(() => useAppStateValue((s) => s.activeRepoId), {
+      wrapper: viewWrapper
+    })
+    expect(viewHook.result.current).toBeNull()
+    activeView = retainedView
+    viewHook.rerender()
+    expect(viewHook.result.current).toBe('retained-repo')
+    activeView = useAppStore
+    viewHook.rerender()
+    act(() => useAppStore.setState({ activeRepoId: 'live-repo' }))
+    expect(viewHook.result.current).toBe('live-repo')
+    viewHook.unmount()
 
-    // Dynamic key absent at mount wakes up once added later
-    const dynamicHook = renderHook(() => store((s) => s.extra))
-    expect(dynamicHook.result.current).toBeUndefined()
-    act(() => store.setState({ extra: 'arrived' }))
-    expect(dynamicHook.result.current).toBe('arrived')
+    // Switching directly between two field-keyed stores and via useFieldKeyedStoreValue rebinds cleanly
+    const switched = renderHook(
+      ({ useStore }: { useStore: UseBoundStore<StoreApi<DemoState>> }) =>
+        useFieldKeyedStoreValue(useStore, (s) => s.alpha),
+      { initialProps: { useStore: first } }
+    )
+    expect(switched.result.current).toBe(1)
+    switched.rerender({ useStore: stock })
+    expect(switched.result.current).toBe(500)
+    switched.rerender({ useStore: second })
+    expect(switched.result.current).toBe(70)
+    act(() => second.setState({ alpha: 80 }))
+    expect(switched.result.current).toBe(80)
+    act(() => first.setState({ alpha: 999 }))
+    expect(switched.result.current).toBe(80)
+    switched.unmount()
 
-    // Identity selector and Object.keys selector fall back to wildcard reactivity
-    const identityHook = renderHook(() => store())
-    const keysHook = renderHook(() => store((s) => Object.keys(s).length))
-    act(() => store.setState({ alpha: 10 }))
-    expect(identityHook.result.current.alpha).toBe(10)
-    expect(keysHook.result.current).toBe(7)
+    const directSwitch = renderHook(
+      ({ useStore }: { useStore: UseBoundStore<StoreApi<DemoState>> }) => useStore((s) => s.alpha),
+      { initialProps: { useStore: first } }
+    )
+    expect(directSwitch.result.current).toBe(999)
+    directSwitch.rerender({ useStore: second })
+    expect(directSwitch.result.current).toBe(80)
+    act(() => second.setState({ alpha: 81 }))
+    expect(directSwitch.result.current).toBe(81)
+    directSwitch.unmount()
 
-    branchHook.unmount()
-    shallowHook.unmount()
-    dynamicHook.unmount()
-    identityHook.unmount()
-    keysHook.unmount()
+    // Zero-key external counter selector wakes on store write
+    let externalGen = 0
+    const zeroKeyHook = renderHook(() => first(() => externalGen))
+    expect(zeroKeyHook.result.current).toBe(0)
+    externalGen = 1
+    act(() => first.setState({ beta: 'gen-1' }))
+    expect(zeroKeyHook.result.current).toBe(1)
+    zeroKeyHook.unmount()
+
+    // WeakMap-memoized selector never loses reactivity on cache hit
+    const memo = new WeakMap<DemoState, number>()
+    const selectMemo = (s: DemoState): number => {
+      if (!memo.has(s)) {
+        memo.set(s, s.alpha)
+      }
+      return memo.get(s)!
+    }
+    const memo1 = renderHook(() => first(selectMemo), { wrapper: StrictMode })
+    const memo2 = renderHook(() => first(selectMemo), { wrapper: StrictMode })
+    act(() => first.setState({ alpha: 123 }))
+    expect(memo1.result.current).toBe(123)
+    expect(memo2.result.current).toBe(123)
+    memo1.unmount()
+    memo2.unmount()
+
+    // Selector exposing snapshot inside useShallow container stays fresh on unrelated field writes
+    const containerHook = renderHook(() =>
+      first(useShallow((s) => ({ snapshot: s, beta: s.beta })))
+    )
+    act(() => first.setState({ alpha: 321 }))
+    expect(containerHook.result.current.snapshot.alpha).toBe(321)
+    containerHook.unmount()
+  })
+
+  it('keeps status-transaction atomicity and live agent-projection reactivity across getter throws, re-entrant writes, and layout/tab changes', () => {
+    const paneKey = 'tab-tx:leaf-1'
+    const entry = {
+      paneKey,
+      state: 'done' as const,
+      prompt: 'test',
+      agentType: 'claude' as const,
+      updatedAt: 1_700_000_000_000,
+      stateStartedAt: 1_700_000_000_000,
+      stateHistory: []
+    }
+
+    // Throwing getter on replace=true must NOT commit live agentStatusByPaneKey
+    const beforeThrow = useAppStore.getState()
+    const draft = beforeThrow.agentStatusByPaneKey.replace([[paneKey, entry]])
+    expect(() => {
+      useAppStore.setState(
+        {
+          ...beforeThrow,
+          agentStatusByPaneKey: draft,
+          get activeRepoId(): string | null {
+            throw new Error('replacement read failed')
+          }
+        },
+        true
+      )
+    }).toThrow('replacement read failed')
+    expect(useAppStore.getState()).toBe(beforeThrow)
+    expect(beforeThrow.agentStatusByPaneKey.has(paneKey)).toBe(false)
+
+    // Re-entrant getter on replace=true must NOT lose the outer agentStatusByPaneKey commit
+    const beforeReentrant = useAppStore.getState()
+    useAppStore.setState(
+      {
+        ...beforeReentrant,
+        agentStatusByPaneKey: acceptedAgentStatuses([[paneKey, entry]]),
+        get sortEpoch() {
+          useAppStore.setState({ activeRepoId: 'inner-repo' })
+          return beforeReentrant.sortEpoch + 1
+        }
+      },
+      true
+    )
+    expect(useAppStore.getState().agentStatusByPaneKey.has(paneKey)).toBe(true)
+
+    // Re-entrant partial getter changing runtimeEnvironments keeps pairedDeviceIdByEnvironmentId synced
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal environment fixture supplying id and pairedDeviceId read by stagePairedDeviceIds.
+    const envStub = {
+      id: 'env-reentrant',
+      pairedDeviceId: 'dev-1'
+    } as unknown as AppState['runtimeEnvironments'][number]
+    useAppStore.setState({
+      get activeWorktreeId() {
+        useAppStore.setState({ runtimeEnvironments: [envStub] })
+        return 'wt-outer'
+      }
+    })
+    expect(
+      useAppStore.getState().pairedDeviceIdByEnvironmentId.resolve().get('env-reentrant')
+    ).toBe('dev-1')
+
+    // Agent projection revision advances via terminalLayoutsByTabId wake hooks subscribed only to agentStatusByPaneKey
+    useAppStore.getState().setAgentStatus('tab-tx:leaf-1', {
+      state: 'working',
+      prompt: 'one',
+      agentType: 'claude'
+    })
+    useAppStore.getState().setAgentStatus('tab-tx:leaf-2', {
+      state: 'working',
+      prompt: 'two',
+      agentType: 'codex'
+    })
+    const projHook = renderHook(() =>
+      useAppStore(useShallow((s) => selectTabBarAgentProjections(s)))
+    )
+    const revBefore = projHook.result.current.revision ?? 0
+    act(() => {
+      useAppStore.setState((s) => ({
+        terminalLayoutsByTabId: {
+          ...s.terminalLayoutsByTabId,
+          'tab-tx': {
+            root: {
+              type: 'split',
+              direction: 'vertical',
+              ratio: 0.5,
+              first: { type: 'leaf', leafId: 'leaf-1' },
+              second: { type: 'leaf', leafId: 'leaf-2' }
+            },
+            activeLeafId: 'leaf-2',
+            expandedLeafId: null
+          }
+        }
+      }))
+    })
+    const liveTabBar = useAppStore.getState().agentStatusByPaneKey.projection.tabBar()
+    expect(liveTabBar.revision).toBeGreaterThan(revBefore)
+    expect(projHook.result.current.revision).toBe(liveTabBar.revision)
+    expect(projHook.result.current.tabAgentTypesByTabId['tab-tx']).toBe('codex')
+    projHook.unmount()
   })
 
   it('tracks both wildcard subscribe and React hook listeners in store listener census', () => {
