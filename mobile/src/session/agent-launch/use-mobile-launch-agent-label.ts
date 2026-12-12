@@ -30,7 +30,7 @@ export function useMobileLaunchAgentLabel(args: {
       enabled
     })
   )
-  const registeredAgents = useMobileRegisteredAgents(
+  const { agents: registeredAgents } = useMobileRegisteredAgents(
     client,
     enabled && hostOpensChatsWithoutCli(hostCapabilities)
   )

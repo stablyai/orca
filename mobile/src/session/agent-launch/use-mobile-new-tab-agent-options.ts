@@ -134,7 +134,10 @@ export function useMobileNewTabAgentOptions(args: {
   // The host runs an agent as a chat only when its agents list has it.
   const structuredHost =
     args.hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY) === true
-  const registered = useMobileRegisteredAgents(client, connected && structuredHost && open)
+  const { agents: registered, isLoading: registering } = useMobileRegisteredAgents(
+    client,
+    connected && structuredHost && open
+  )
   const chatAgents = useMemo(
     () => registered && new Set(registered.map((row) => row.agent)),
     [registered]
@@ -155,20 +158,23 @@ export function useMobileNewTabAgentOptions(args: {
     { enabled: connected && open && canCheckInstalled }
   )
   const installedAgents = canCheckInstalled && !installed.isError ? installed.data : undefined
-  const listed = useMemo(() => {
+  const candidates = useMemo(() => {
     if (loadState !== 'loaded' || detected?.kind !== 'detected') {
       return NO_OPTIONS
     }
     // The installed list also includes chat programs without a terminal launcher, such as dsh alone.
     const cli = new Set(detected.detectedAgents)
-    const chats = installedAgents?.filter(
-      (agent) => typeof agent === 'string' && !cli.has(agent) && chatAgents?.has(agent)
-    )
-    const ids = chats?.length ? [...detected.detectedAgents, ...chats] : detected.detectedAgents
+    const ids = installedAgents
+      ? [...detected.detectedAgents, ...installedAgents]
+      : detected.detectedAgents
     return newTabAgentOptionsFrom(settings.data?.settings, ids).map((option) =>
       cli.has(option.agent) ? option : { ...option, chatOnly: true, nativeChatDefault: true }
     )
-  }, [chatAgents, detected, installedAgents, loadState, settings.data])
+  }, [detected, installedAgents, loadState, settings.data])
+  const listed = useMemo(
+    () => candidates.filter((option) => !option.chatOnly || chatAgents?.has(option.agent)),
+    [candidates, chatAgents]
+  )
   const picked = useSerializedStoredState<AgentLaunchSurface | null>(
     null,
     loadNewAgentSurface,
@@ -226,7 +232,10 @@ export function useMobileNewTabAgentOptions(args: {
     () => (surfaces ? { selected: surfaces.selected, onSelect } : null),
     [onSelect, surfaces]
   )
-  const checkingEmptyList = loadState === 'loaded' && options.length === 0 && installed.isLoading
+  const checkingEmptyList =
+    loadState === 'loaded' &&
+    options.length === 0 &&
+    (installed.isLoading || (registering && candidates.length > 0))
   return { loadState: checkingEmptyList ? 'loading' : loadState, options, surfaceChoice }
 }
 
