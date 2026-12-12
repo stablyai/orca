@@ -5,6 +5,10 @@ import {
   findIndexedDetectedWorktrees,
   findIndexedWorktreeOwnerForHost
 } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   toRuntimeExecutionHostId,
@@ -79,8 +83,9 @@ function serverPublishesWorktree(
   hostId: ExecutionHostId
 ): boolean {
   return (
-    findIndexedWorktreeOwnerForHost(state.worktreesByRepo, worktreeId, hostId) !== null ||
-    findIndexedDetectedWorktrees(state.detectedWorktreesByRepo, worktreeId, hostId).length > 0
+    findIndexedWorktreeOwnerForHost(selectWorktreesByRepo(state), worktreeId, hostId) !== null ||
+    findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), worktreeId, hostId).length >
+      0
   )
 }
 
