@@ -231,13 +231,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       setupDecision,
       updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode)
     )
-    const { bot, liveBot } = await editedAutomationBotTarget(
-      client,
-      current,
-      flags,
-      botEdits,
-      agentEdit
-    )
+    const edited = await editedAutomationBotTarget(client, current, flags, botEdits, agentEdit)
+    const { bot, liveBot } = edited
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call<{ automation: Automation }>('automation.update', {
