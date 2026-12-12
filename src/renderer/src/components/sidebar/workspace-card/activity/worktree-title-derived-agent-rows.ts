@@ -24,6 +24,9 @@ import {
   liveSlotIdsAreDense
 } from '../../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
 import {
+  resolveRootlessTerminalLayoutLeafId
+} from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import {
   isTerminalLeafId,
   makePaneKey
 } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -52,6 +55,11 @@ const EMPTY_RUNTIME_TITLES: Record<string, Record<number, string>> = {}
 const EMPTY_LIVE_PTY_IDS: Record<string, string[]> = {}
 const EMPTY_TERMINAL_LAYOUTS: Record<string, TerminalLayoutSnapshot | undefined> = {}
 const EMPTY_PANE_FOREGROUND: Record<string, TitleDerivedPaneForeground> = {}
+const EMPTY_LAYOUT: TerminalLayoutSnapshot = {
+  root: null,
+  activeLeafId: null,
+  expandedLeafId: null
+}
 
 export function buildTitleDerivedAgentRows(args: TitleDerivedAgentRowsInput): DashboardAgentRow[] {
   const rows: DashboardAgentRow[] = []
@@ -61,6 +69,7 @@ export function buildTitleDerivedAgentRows(args: TitleDerivedAgentRowsInput): Da
   const paneForegroundAgentByPaneKey = args.paneForegroundAgentByPaneKey ?? EMPTY_PANE_FOREGROUND
 
   for (const tab of args.tabs) {
+    const ptyIds = ptyIdsByTabId[tab.id] ?? []
     if (!tabHasLivePty(ptyIdsByTabId, tab.id)) {
       continue
     }
@@ -83,17 +92,29 @@ export function buildTitleDerivedAgentRows(args: TitleDerivedAgentRowsInput): Da
         .map(([paneId]) => Number(paneId))
         .filter((paneId) => paneId >= FIRST_PANE_ID)
       const liveSlotsAreDense = liveSlotIdsAreDense(liveSlotIds, leafIds.length)
+      const rootlessLeafId =
+        leafIds.length === 0 &&
+        paneTitleEntries.length === 1 &&
+        liveSlotIds.length === 1 &&
+        ptyIds.length === 1 &&
+        layout &&
+        !layout.root &&
+        Object.keys(layout.ptyIdsByLeafId ?? {}).filter(isTerminalLeafId).length === 0
+          ? resolveRootlessTerminalLayoutLeafId(layout)
+          : null
       for (const [paneId, title] of paneTitleEntries) {
         const slot = Number(paneId)
-        const leafId = resolveLeafIdForTitleFallback({
-          layout,
-          leafIds,
-          ptyIds: ptyIdsByTabId[tab.id] ?? [],
-          liveSlotIds,
-          liveSlotsAreDense,
-          paneId: slot,
-          title
-        })
+        const leafId =
+          rootlessLeafId ??
+          resolveLeafIdForTitleFallback({
+            layout,
+            leafIds,
+            ptyIds,
+            liveSlotIds,
+            liveSlotsAreDense,
+            paneId: slot,
+            title
+          })
         if (!leafId) {
           continue
         }
@@ -116,7 +137,7 @@ export function buildTitleDerivedAgentRows(args: TitleDerivedAgentRowsInput): Da
       continue
     }
 
-    const leafId = layout?.activeLeafId ?? collectRuntimePaneLeafIds(layout?.root ?? null)[0]
+    const leafId = resolveTitleDerivedTabLeafId(layout)
     if (!leafId) {
       continue
     }
@@ -240,10 +261,36 @@ function resolveTitleDerivedPaneOwner(
   leafId: string
 ): AgentType | null {
   // Tab-scoped launch ownership applies only to a single leaf; a split must not let one pane brand its sibling.
-  if (layout?.root?.type !== 'leaf' || layout.root.leafId !== leafId) {
+  if (!isTitleDerivedLaunchOwnerLeaf(layout, leafId)) {
     return null
   }
   return resolvePaneAgentOwner({ launchAgent: tab.launchAgent })
+}
+
+function isTitleDerivedLaunchOwnerLeaf(
+  layout: TerminalLayoutSnapshot | undefined,
+  leafId: string
+): boolean {
+  if (layout?.root?.type === 'leaf' && layout.root.leafId === leafId) {
+    return true
+  }
+  const boundLeafIds = Object.keys(layout?.ptyIdsByLeafId ?? {}).filter(isTerminalLeafId)
+  // Why: a rootless snapshot can bind split panes before the tree serializes;
+  // launchAgent is tab-scoped and must not stamp a spinner-only sibling.
+  if (!layout?.root && boundLeafIds.length > 1) {
+    return false
+  }
+  // Why: tab-bar + creates the newest agent with a rootless snapshot until the
+  // pane tree serializes; the unique bound/active leaf is still that tab's owner.
+  return !layout?.root && resolveRootlessTerminalLayoutLeafId(layout ?? EMPTY_LAYOUT) === leafId
+}
+
+function resolveTitleDerivedTabLeafId(layout: TerminalLayoutSnapshot | undefined): string | null {
+  const rootedLeafId = layout?.activeLeafId ?? collectRuntimePaneLeafIds(layout?.root ?? null)[0]
+  if (rootedLeafId) {
+    return rootedLeafId
+  }
+  return layout ? resolveRootlessTerminalLayoutLeafId(layout) : null
 }
 
 /** Normalize title agent identity to a compatible authoritative owner when supplied. */
