@@ -1,5 +1,6 @@
 import { lineAt, mapOffset, type MarkdownTextChange } from './native-chat-markdown-lines'
 import { codeBlockEdit, selectedLines } from './native-chat-markdown-code-block-edit'
+import { linkEdit } from './native-chat-markdown-link-edit'
 import type { MarkdownTextEdit } from './native-chat-markdown-line-edits'
 
 export type MarkdownInlineFormat = 'bold' | 'italic' | 'strike' | 'code'
@@ -62,7 +63,7 @@ function inlineEdit(
   marks: readonly string[]
 ): MarkdownTextEdit {
   for (const mark of marks) {
-    const unwrapped = unwrapLines(text, from, to, mark)
+    const unwrapped = unwrapLines(text, from, to, mark) ?? unwrapSpan(text, from, to, mark)
     if (unwrapped) {
       return unwrapped
     }
@@ -94,7 +95,12 @@ function unwrapLines(
 ): MarkdownTextEdit | null {
   const size = mark.length
   if (from === to) {
-    if (!markAt(text, from - size, mark) || !markAt(text, to, mark)) {
+    const emptyItalic =
+      mark === '*' &&
+      text.slice(from - 1, from + 1) === '**' &&
+      text[from - 2] !== '*' &&
+      text[from + 1] !== '*'
+    if (!emptyItalic && (!markAt(text, from - size, mark) || !markAt(text, to, mark))) {
       return null
     }
     const changes = [
@@ -124,6 +130,23 @@ function unwrapLines(
     )
   }
   return changes.length > 0 ? edit(changes, mapOffset(changes, from), mapOffset(changes, to)) : null
+}
+
+function unwrapSpan(text: string, from: number, to: number, mark: string): MarkdownTextEdit | null {
+  const size = mark.length
+  if (!text.slice(from, to).includes('\n')) {
+    return null
+  }
+  const open = markAt(text, from - size, mark) ? from - size : markAt(text, from, mark) ? from : -1
+  const close = markAt(text, to, mark) ? to : markAt(text, to - size, mark) ? to - size : -1
+  if (open === -1 || close < open + size) {
+    return null
+  }
+  const changes = [
+    { from: open, to: open + size, text: '' },
+    { from: close, to: close + size, text: '' }
+  ]
+  return edit(changes, mapOffset(changes, from), mapOffset(changes, to))
 }
 
 /** Each selected line's text past its surrounding spaces, as offsets; blank lines are skipped. */
@@ -270,36 +293,6 @@ function codeSpan(body: string): { open: number; close: number } | null {
     return null
   }
   return { open: ticks + pad, close: ticks + pad }
-}
-
-const URL_LIKE = /^(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|www\.)\S+$/i
-
-function linkEdit(text: string, from: number, to: number): MarkdownTextEdit {
-  const after = /^\]\(([^()\s]*)\)/.exec(text.slice(to))
-  if (from < to && text[from - 1] === '[' && after) {
-    const changes = [
-      { from: from - 1, to: from, text: '' },
-      { from: to, to: to + after[0].length, text: '' }
-    ]
-    return edit(changes, from - 1, to - 1)
-  }
-  const selected = text.slice(from, to)
-  if (selected.includes('\n')) {
-    return edit([], from, to)
-  }
-  if (URL_LIKE.test(selected.trim())) {
-    // A selected address becomes the target; the caret waits where its text goes.
-    return edit([{ from, to, text: `[](${selected.trim()})` }], from + 1, from + 1)
-  }
-  if (from === to) {
-    return edit([{ from, to, text: '[]()' }], from + 1, from + 1)
-  }
-  // Brackets go around the label rather than replacing it, so a selected pill stays a pill.
-  const changes = [
-    { from, to: from, text: '[' },
-    { from: to, to, text: ']()' }
-  ]
-  return edit(changes, to + 3, to + 3)
 }
 
 function lineEdit(
