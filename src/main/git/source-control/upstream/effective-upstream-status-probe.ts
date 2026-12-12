@@ -151,12 +151,16 @@ async function probeEffectiveUpstreamStatus(
   options: GitRuntimeOptions = {}
 ): Promise<{ status: GitUpstreamStatus; probedSameNameOriginRef: boolean }> {
   let probedSameNameOriginRef = false
-  const status = await getEffectiveGitUpstreamStatus((args) => {
-    if (args[0] === 'rev-parse' && args.includes(`refs/remotes/origin/${branchName}`)) {
-      probedSameNameOriginRef = true
-    }
-    return gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
-  })
+  const status = await getEffectiveGitUpstreamStatus(
+    (args) => {
+      if (args[0] === 'rev-parse' && args.includes(`refs/remotes/origin/${branchName}`)) {
+        probedSameNameOriginRef = true
+      }
+      return gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
+    },
+    undefined,
+    branchName
+  )
   return { status, probedSameNameOriginRef }
 }
 

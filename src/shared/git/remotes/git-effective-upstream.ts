@@ -112,9 +112,11 @@ async function remoteTrackingRefExists(
 
 async function resolveEffectiveGitUpstreamForBranch(
   runGit: GitCommandRunner,
-  currentBranchName: string | null
+  currentBranchName: string | null,
+  preloadedConfigured?: EffectiveGitUpstream | null
 ): Promise<EffectiveGitUpstream | null> {
-  let configured = await getConfiguredUpstream(runGit)
+  let configured =
+    preloadedConfigured !== undefined ? preloadedConfigured : await getConfiguredUpstream(runGit)
 
   if (configured) {
     if (
@@ -177,19 +179,41 @@ async function resolveEffectiveGitUpstreamForBranch(
 }
 
 export async function resolveEffectiveGitUpstream(
-  execGit: GitCommandRunner
+  execGit: GitCommandRunner,
+  knownBranchName?: string | null
 ): Promise<EffectiveGitUpstream | null> {
   const runGit = createGitConfigSnapshotRunner(execGit)
-  return resolveEffectiveGitUpstreamForBranch(runGit, await getGitCurrentBranchName(runGit))
+  if (knownBranchName !== undefined) {
+    return resolveEffectiveGitUpstreamForBranch(runGit, knownBranchName)
+  }
+  const [currentBranchName, configured] = await Promise.all([
+    getGitCurrentBranchName(runGit),
+    getConfiguredUpstream(runGit)
+  ])
+  return resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
 }
 
 export async function getEffectiveGitUpstreamStatus(
   execGit: GitCommandRunner,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  knownBranchName?: string | null
 ): Promise<GitUpstreamStatus> {
   const runGit = createGitConfigSnapshotRunner(execGit)
-  const currentBranchName = await getGitCurrentBranchName(runGit)
-  const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName)
+  let currentBranchName: string | null
+  let preloadedConfigured: EffectiveGitUpstream | null | undefined
+  if (knownBranchName !== undefined) {
+    currentBranchName = knownBranchName
+  } else {
+    ;[currentBranchName, preloadedConfigured] = await Promise.all([
+      getGitCurrentBranchName(runGit),
+      getConfiguredUpstream(runGit)
+    ])
+  }
+  const upstream = await resolveEffectiveGitUpstreamForBranch(
+    runGit,
+    currentBranchName,
+    preloadedConfigured
+  )
   if (!upstream) {
     const hasConfiguredPushTarget = currentBranchName
       ? await hasConfiguredBranchPushTarget(runGit, currentBranchName)
