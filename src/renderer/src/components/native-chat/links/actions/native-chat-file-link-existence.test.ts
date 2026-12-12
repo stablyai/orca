@@ -46,18 +46,36 @@ describe('createNativeChatFileLinkExistence', () => {
   it('probes local paths resolved from taskFolderRoot on the local host', () => {
     useAppStore.setState({
       repos: [
-        // SAFETY: minimal local repo fixture for worktree host ownership resolution.
-        { id: 'repo-1', path: '/local/task/orca', displayName: 'orca' } as never
+        {
+          id: 'repo-1',
+          path: '/local/task/orca',
+          displayName: 'orca',
+          badgeColor: '#000000',
+          addedAt: 0
+        }
       ],
       worktreesByRepo: {
         'repo-1': [
-          // SAFETY: minimal local worktree fixture for worktree host ownership resolution.
           {
             id: 'repo-1::/local/task/orca',
             repoId: 'repo-1',
             path: '/local/task/orca',
+            head: 'abc123',
+            branch: 'refs/heads/feat',
+            isBare: false,
+            isMainWorktree: false,
+            displayName: 'task',
+            comment: '',
+            linkedIssue: null,
+            linkedPR: null,
+            linkedLinearIssue: null,
+            isArchived: false,
+            isUnread: false,
+            isPinned: false,
+            sortOrder: 0,
+            lastActivityAt: 0,
             taskFolderRoot: '/local/task'
-          } as never
+          }
         ]
       }
     })

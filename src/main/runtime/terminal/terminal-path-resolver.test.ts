@@ -30,13 +30,33 @@ describe('RuntimeTerminalPathResolver taskFolderRoot fallback', () => {
   })
 
   function createResolver(taskFolderRoot?: string) {
-    // SAFETY: test fixture supplies the fields read by RuntimeTerminalPathResolver and local provider.
-    const worktree = {
+    const git = {
+      path: repoDir,
+      head: 'abc123',
+      branch: 'refs/heads/feat',
+      isBare: false,
+      isMainWorktree: false
+    }
+    const meta = {
+      displayName: 'improve-mobile-chat-ui',
+      comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0,
+      ...(taskFolderRoot !== undefined ? { taskFolderRoot } : {})
+    }
+    const worktree: ResolvedRuntimeFileWorktree = {
       id: `repo-1::${repoDir}`,
       repoId: 'repo-1',
-      path: repoDir,
-      ...(taskFolderRoot !== undefined ? { taskFolderRoot } : {})
-    } as ResolvedRuntimeFileWorktree
+      ...git,
+      ...meta,
+      git
+    }
     const resolveAbsoluteFileGrant = vi.fn(async ({ absolutePath }: { absolutePath: string }) => {
       statSync(absolutePath)
       return {
@@ -55,9 +75,17 @@ describe('RuntimeTerminalPathResolver taskFolderRoot fallback', () => {
       }
     })
     const store = partialRuntimeStore({
-      getRepos: () => [{ id: 'repo-1', path: repoDir, displayName: 'orca' } as never],
+      getRepos: () => [
+        {
+          id: 'repo-1',
+          path: repoDir,
+          displayName: 'orca',
+          badgeColor: '#000000',
+          addedAt: 0
+        }
+      ],
       getAllWorktreeMeta: () => ({
-        [worktree.id]: { taskFolderRoot } as never
+        [worktree.id]: meta
       })
     })
     const resolver = new RuntimeTerminalPathResolver(

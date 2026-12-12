@@ -45,13 +45,19 @@ function makeState(
     worktreesByRepo: { 'repo-1': [worktree] },
     unifiedTabsByWorktree: {
       [WORKTREE_ID]: [
-        // SAFETY: test double supplies the exact fields read by firstRegisteredStructuredChatTab.
         {
           id: TAB_ID,
           entityId: SESSION_ID,
+          groupId: 'group-1',
+          worktreeId: WORKTREE_ID,
           contentType: 'agent-session',
+          label: 'Codex',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 0,
           agentSessionAgent: 'codex'
-        } as NonNullable<NativeChatFileLinkState['unifiedTabsByWorktree']>[string][number]
+        }
       ]
     },
     structuredSessionLaunchDirectoryByTabId: launchDirectory
