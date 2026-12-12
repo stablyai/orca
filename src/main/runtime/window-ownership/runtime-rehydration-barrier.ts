@@ -4,6 +4,7 @@ import {
   parseExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceShareLookup } from './window-view-split-fence'
 import type { WorkspaceOwnerChange } from '../../../shared/window-ownership/window-owner-resolution'
 import { isTeammateViewHostId } from '../../../shared/workspace/identity/teammate-view-owner-name'
 import { isTeammateHomesSessionPartition } from '../../../shared/workspace-session/teammate-homes-session-partition'
@@ -219,22 +220,36 @@ export function resolveSessionWriteOwnerGate(params: {
   readonly senderWindowKey: string
   readonly hostId: string | null | undefined
   readonly ownerOf: (workspace: WorkspaceIdentity) => string
+  readonly shareOf?: WorkspaceShareLookup
   readonly hasSecondaryClaims: boolean | undefined
   readonly runtimeRehydration?: RuntimeRehydrationReader
 }): {
   readonly ownerOf: (workspace: WorkspaceIdentity) => string
+  readonly shareOf?: WorkspaceShareLookup
   readonly hasSecondaryOrBarrier: boolean | undefined
 } {
   const awaiting =
     params.runtimeRehydration?.hasPendingRehydration(params.senderWindowKey, params.hostId) === true
   if (!awaiting) {
-    return { ownerOf: params.ownerOf, hasSecondaryOrBarrier: params.hasSecondaryClaims }
+    return {
+      ownerOf: params.ownerOf,
+      ...(params.shareOf ? { shareOf: params.shareOf } : {}),
+      hasSecondaryOrBarrier: params.hasSecondaryClaims
+    }
   }
   return {
     ownerOf: (ws) =>
       params.runtimeRehydration?.isAwaitingRehydration(params.senderWindowKey, ws)
         ? PENDING_REHYDRATION_OWNER_SENTINEL
         : params.ownerOf(ws),
+    ...(params.shareOf
+      ? {
+          shareOf: (windowKey, ws) =>
+            params.runtimeRehydration?.isAwaitingRehydration(windowKey, ws)
+              ? { kind: 'none' }
+              : params.shareOf!(windowKey, ws)
+        }
+      : {}),
     hasSecondaryOrBarrier: true
   }
 }

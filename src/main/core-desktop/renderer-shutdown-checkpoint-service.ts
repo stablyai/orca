@@ -159,6 +159,7 @@ export function createRendererShutdownCheckpointService(
                   senderWindowKey,
                   hostId,
                   ownerOf: ownershipFence.ownerOf,
+                  shareOf: ownershipFence.shareOf,
                   hasSecondaryClaims: secondaryClaims,
                   runtimeRehydration: ownershipFence.runtimeRehydration
                 })
@@ -173,7 +174,9 @@ export function createRendererShutdownCheckpointService(
                       hostId,
                       senderWindowKey,
                       gate.ownerOf,
-                      gate.hasSecondaryOrBarrier
+                      gate.hasSecondaryOrBarrier,
+                      undefined,
+                      gate.shareOf
                     )
                     rejectedForeign = fenced.rejectedForeignWrite
                     if (fenced.windowViewUpdate && senderWindowKey !== MAIN_WINDOW_KEY) {

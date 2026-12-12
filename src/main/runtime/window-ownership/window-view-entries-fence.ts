@@ -27,6 +27,7 @@ import {
   WORKSPACE_KEYED_FIELD_SET,
   type FencedWindowViewUpdate
 } from './window-view-save-fence'
+import type { WorkspaceShareLookup } from './window-view-split-fence'
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -40,7 +41,8 @@ export function fenceWindowSessionEntriesPatch(
   senderWindowKey: string,
   ownerOf: WorkspaceOwnerLookup,
   hasSecondaryClaims?: boolean,
-  closeIntentProvenance?: CloseIntentProvenanceTracker
+  closeIntentProvenance?: CloseIntentProvenanceTracker,
+  shareOf?: WorkspaceShareLookup
 ): {
   readonly entriesPatch: WorkspaceSessionEntriesPatch
   readonly windowViewUpdate: FencedWindowViewUpdate | null
@@ -84,7 +86,8 @@ export function fenceWindowSessionEntriesPatch(
         ownerOf,
         senderWindowKey,
         partition,
-        incomingTabsByWorktree
+        incomingTabsByWorktree,
+        shareOf
       ).ownedTabIds
     }
     return ownedTabIdsCache.has(tabId)
@@ -115,7 +118,8 @@ export function fenceWindowSessionEntriesPatch(
         senderWindowKey,
         ownerOf,
         hasSecondaryClaims,
-        closeIntentProvenance
+        closeIntentProvenance,
+        shareOf
       )
     : { patch: incoming.fields, windowViewUpdate: null, rejectedForeignWrite: false }
   let rejectedForeignWrite = fieldsRejected
@@ -151,7 +155,8 @@ export function fenceWindowSessionEntriesPatch(
               stored,
               ownsWorkspace,
               incoming.fields,
-              isPlainRecord(rawSet) ? rawSet : undefined
+              isPlainRecord(rawSet) ? rawSet : undefined,
+              shareOf ? { senderWindowKey, partition, shareOf } : undefined
             )
           : field === 'localOnlyScrollbackByTabId' || field === 'terminalLayoutsByTabId'
             ? ownsTab

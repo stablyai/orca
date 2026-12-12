@@ -168,7 +168,8 @@ export function registerSessionReadAndFlushHandlers(
       senderWindowKey,
       (ws) => runtime.windowOwnership.ownerOf(ws),
       runtime.windowOwnership.hasSecondaryClaims(),
-      runtime.windowOwnership.getWindowView(senderWindowKey)
+      runtime.windowOwnership.getWindowView(senderWindowKey),
+      (windowKey, ws) => runtime.windowOwnership.shareOf(windowKey, ws)
     )
     noteHydrated(senderWindowKey, projected)
     runtime.windowOwnership.runtimeRehydration?.markPartitionHydrated(senderWindowKey, hostId)
