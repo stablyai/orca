@@ -173,15 +173,6 @@ export function claudeToolResults(envelope: ClaudeMessageEnvelope): ClaudeToolRe
   })
 }
 
-export function claudeThinkingText(envelope: ClaudeMessageEnvelope): string | null {
-  const parts = envelope.content.flatMap((value) => {
-    const part = claudeRecord(value)
-    const thinking = claudeText(part?.thinking)
-    return part?.type === 'thinking' && thinking ? [thinking] : []
-  })
-  return parts.length > 0 ? parts.join('\n') : null
-}
-
 export function claudeToolBody(input: {
   tool: ClaudeToolUse
   result?: ClaudeToolResult

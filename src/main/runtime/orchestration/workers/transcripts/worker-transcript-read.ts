@@ -30,6 +30,10 @@ type WorkerTranscriptReadFailure = {
   warnings: string[]
 }
 
+// Worker cursor and payload limits count a single row per record.
+const decodeClaudeWorkerLine: NativeChatLineDecoder = (line, id) =>
+  decodeClaudeTranscriptLine(line, id)
+
 export type WorkerTranscriptReadSuccess = {
   ok: true
   filePath: string
@@ -72,7 +76,7 @@ export async function readWorkerTranscript(args: {
   // Workers read text; the chat's wordless turn markers have none to give.
   const decode =
     transcriptAgent === 'claude'
-      ? decodeClaudeTranscriptLine
+      ? decodeClaudeWorkerLine
       : transcriptAgent === 'omp'
         ? decodeOmpTranscriptLine
         : nativeChatLineDecoderForAgent(args.agent)

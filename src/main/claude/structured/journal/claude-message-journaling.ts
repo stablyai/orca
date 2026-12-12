@@ -160,11 +160,20 @@ export function journalClaudeMessage(
     ctx.streamedText.forget(agentJournalItemKey(streamed.retired))
     ctx.sink.appendTombstone(streamed.retired, { lifecycle: true })
   }
-  const thinking = ctx.streamedThinking.finalize(
+  for (const thinking of ctx.streamedThinking.finalize(
     outputEnvelope,
     observedAt,
     message[CLAUDE_RELAY_CONTINUATION_KEY] !== undefined
-  )
+  )) {
+    ctx.turn.ensureOpen(message, source, observedAt)
+    // Finish or reclassify the same row before appending the tool call it precedes.
+    ctx.sink.appendItem(thinking.identity, thinking.body, {
+      ...stamp(thinking.identity, thinking.body),
+      ...(thinking.startedAt === undefined ? {} : { observedAt: thinking.startedAt }),
+      lifecycle: true
+    })
+    changed = true
+  }
   if (body) {
     // Open before appending so backward scans include the turn's first output.
     ctx.turn.ensureOpen(message, source, observedAt)
@@ -261,16 +270,6 @@ export function journalClaudeMessage(
       )
     }
     ctx.tools.delete(result.toolUseId)
-    changed = true
-  }
-  if (thinking) {
-    ctx.turn.ensureOpen(message, source, observedAt)
-    // Preserve this terminal write under pressure so the thinking row cannot stay open.
-    ctx.sink.appendItem(thinking.identity, thinking.body, {
-      ...stamp(thinking.identity, thinking.body),
-      ...(thinking.startedAt === undefined ? {} : { observedAt: thinking.startedAt }),
-      lifecycle: true
-    })
     changed = true
   }
   changed =

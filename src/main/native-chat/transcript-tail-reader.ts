@@ -12,7 +12,12 @@ import {
   type NativeChatLineDecoder
 } from './transcript-decoding/transcript-line-decoder-for-agent'
 import { transcriptFallbackId } from './transcript-streaming/transcript-fallback-id'
-import { inTranscriptFileOrder } from './transcript-streaming/transcript-file-order'
+import {
+  decodeTranscriptRecord,
+  inTranscriptFileOrder,
+  transcriptPageRows,
+  type TranscriptPageRecord
+} from './transcript-streaming/transcript-file-order'
 import { extendTranscriptBoundary } from './transcript-watching/transcript-file-version'
 import { nativeChatTurnLifecycleDecoderForAgent } from './transcript-decoding/transcript-turn-lifecycle'
 import {
@@ -97,7 +102,7 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     if (consumedTo === 0) {
       return { messages: [], consumedTo: 0, hasMore: false, beforeOffset: 0 }
     }
-    const newestFirst: { message: NativeChatMessage; offset: number }[] = []
+    const newestFirst: TranscriptPageRecord[] = []
     const finalByte = await readTranscriptByteAt(handle, filePath, consumedTo - 1, signal)
     if (finalByte === null) {
       return { messages: [], consumedTo: 0, hasMore: false, beforeOffset: 0 }
@@ -160,13 +165,12 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
         sourceOrder ? entry.offset : undefined
       )
       latest = ordered.latest
-      return { message: ordered.message, offset: entry.offset }
+      return { ...entry, message: ordered.message }
     })
     // slice(-0) returns everything; non-positive limits must explicitly select nothing.
     const selected = limit > 0 ? chronological.slice(Math.max(0, chronological.length - limit)) : []
     return {
-      messages: selected.map((entry) => entry.message),
-      ...(onDecodedLine ? { messageOffsets: selected.map((entry) => entry.offset) } : {}),
+      ...transcriptPageRows(selected, Boolean(onDecodedLine)),
       ...(lifecycle ? { lifecycle } : {}),
       consumedTo,
       hasMore: limit > 0 && chronological.length > limit,
@@ -199,10 +203,7 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     lineOversized = false
   }
 
-  function decodeLine(
-    lineOffset: number,
-    messages: { message: NativeChatMessage; offset: number }[]
-  ): void {
+  function decodeLine(lineOffset: number, messages: TranscriptPageRecord[]): void {
     // Positional reads own their buffers; only split records require a reverse-order join.
     const bytes = lineParts.length === 1 ? lineParts[0] : Buffer.concat(lineParts.toReversed())
     let line = bytes.toString('utf8')
@@ -226,10 +227,10 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     const fallbackId = transcriptFallbackId(filePath, lineOffset)
     // Use provider lifecycle records from the same window; visible assistant text cannot prove completion.
     lifecycle ??= decodeLifecycle?.(line, fallbackId) ?? undefined
-    const message = decode(line, fallbackId)
+    const { message, reasoning } = decodeTranscriptRecord(decode, line, fallbackId)
     onDecodedLine?.(line, fallbackId, lineOffset, message)
     if (message) {
-      messages.push({ message, offset: lineOffset })
+      messages.push({ message, reasoning, offset: lineOffset })
     }
   }
 }

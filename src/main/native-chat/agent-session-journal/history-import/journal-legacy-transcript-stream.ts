@@ -58,7 +58,7 @@ export async function readLegacyImportTranscript(
         stream,
         input.filePath,
         0,
-        visit,
+        (line, id) => visit(line, id),
         true,
         MAX_LEGACY_IMPORT_RECORD_BYTES
       )
@@ -80,7 +80,7 @@ export async function readLegacyImportTranscript(
     createReadStream(input.filePath, streamOptions),
     input.filePath,
     0,
-    visit,
+    (line, id) => visit(line, id),
     true,
     MAX_LEGACY_IMPORT_RECORD_BYTES
   )

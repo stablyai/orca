@@ -12,6 +12,7 @@ import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal
 import { isQuietBotResult } from '../../../bot-quiet-result'
 import { nativeChatReportBeforeMarker } from '../turns/native-chat-quiet-turns'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
+import { nativeChatNarrationKind } from '../row-content/native-chat-narration'
 import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
@@ -47,6 +48,7 @@ export type NativeChatTurnFoldRow = {
   reportsFailure: boolean
   /** Plans and turn notices remain visible independently of the agent's answer. */
   explainsTurn: boolean
+  narrationOnly: boolean
   /** A person's steer or a Stop hook's send-back interrupts the turn, so the prose before this row is an answer too. */
   endsAnswer: boolean
   /** An advisor card can land mid-run, so it marks only a reply drawn right before it that no work followed. */
@@ -110,10 +112,12 @@ function deriveTurnFoldRow(
   hasReceipt: boolean
 ): NativeChatTurnFoldRow {
   const content = deriveNativeChatRowContent(message.blocks)
+  const narration = nativeChatNarrationKind(content.prose)
   const facts = {
     goalCheckAnswer: message.goalCheckAnswer === true,
     turnKey,
     role: message.role,
+    narrationOnly: narration === 'only',
     rendersProse: nativeChatRowRendersProse(message) && !message.blocks.some(isImageOperation),
     draws:
       hasReceipt || isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
@@ -172,9 +176,11 @@ function deriveTurnFoldRow(
   const speaks =
     message.role === 'assistant' &&
     facts.rendersProse &&
+    !facts.narrationOnly &&
     content.hasText &&
     !facts.outlivesTurn &&
     !facts.explainsTurn
+  facts.explainsTurn ||= narration !== null
   return { ...facts, replyEnd: speaks ? (content.tools.length > 0 ? 'work' : 'words') : undefined }
 }
 
@@ -269,6 +275,7 @@ export function nativeChatTurnAnswerRows(
     }
     const isCandidate =
       row.rendersProse &&
+      !row.narrationOnly &&
       (row.role === 'assistant' || (row.role === 'system' && row.reportsFailure))
     if (isCandidate) {
       latest.set(row.turnKey, index)
