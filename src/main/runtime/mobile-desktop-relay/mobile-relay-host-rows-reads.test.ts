@@ -1,0 +1,367 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
+import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { RUNTIME_RPC_STAGED_REPLY_PART_CHARS } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import type { RpcRequest } from '../rpc/core'
+import { errorResponse, successResponse } from '../rpc/responses/rpc-response'
+import { limitRuntimeRpcReplySize } from '../rpc/server/runtime-rpc-reply-size-limit'
+import { RuntimeRpcStagedReplies } from '../rpc/server/runtime-rpc-staged-replies'
+import { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
+import type {
+  MobileDesktopRelayCallOptions,
+  MobileDesktopRelayHosts,
+  MobileDesktopRelayListing
+} from './mobile-desktop-relay-hosts'
+import { MobileRelayHostCatalog } from './mobile-relay-host-catalog'
+import type { DescribedRelayHost } from './mobile-relay-host-descriptions'
+import { RelayHostRowsAnnouncer } from './mobile-relay-host-rows-announcer'
+import { refreshRelayedRows, type ServerWorktreeRows } from './mobile-relay-host-rows-reads'
+import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
+import type { ServerCall } from './server-reads-in-parts'
+
+const META = { runtimeId: 'rt-1' }
+type WatchCallbacks = Parameters<MobileDesktopRelayHosts['watchChanges']>[2]
+
+const BIG_ROWS = Array.from({ length: 1_100 }, (_, i) => ({
+  worktreeId: `repo::/wt-${i}`,
+  repoId: 'repo',
+  preview: 'x'.repeat(4_000),
+  agents: []
+}))
+const BIG_PARTS = Math.ceil(
+  JSON.stringify(successResponse('r', META, { worktrees: BIG_ROWS, snapshotId: 's1' })).length /
+    RUNTIME_RPC_STAGED_REPLY_PART_CHARS
+)
+const FLOOR_MS = 2_000 * BIG_PARTS * 0.8
+
+function stagingServer(snapshotId = 's1') {
+  const staged = new RuntimeRpcStagedReplies(() => 'rt-1')
+  const methods: string[] = []
+  const call = vi.fn<ServerCall>(async (method, params) => {
+    methods.push(method)
+    const request: RpcRequest = { id: `r${methods.length}`, authToken: '', method, params }
+    let text = ''
+    const reply = (response: string): void => {
+      text = response
+    }
+    const admitted = staged.admit(request, JSON.stringify(request), 'desktop-1', reply)
+    if (admitted) {
+      limitRuntimeRpcReplySize(
+        admitted.request.id,
+        reply,
+        (id, code, message) => errorResponse(id, META, code, message),
+        admitted.stager(undefined, false, undefined, { readyState: 1 })
+      )(
+        JSON.stringify(
+          successResponse(admitted.request.id, META, { worktrees: BIG_ROWS, snapshotId })
+        )
+      )
+    }
+    return JSON.parse(text)
+  })
+  return { call, methods }
+}
+
+function relayHarness(options?: {
+  call?: ServerCall
+  list?: () => MobileDesktopRelayListing | Promise<MobileDesktopRelayListing>
+  useProducer?: boolean
+}) {
+  const server = stagingServer()
+  const watchCallbacks: WatchCallbacks[] = []
+  let watchCurrent = true
+  const status = {
+    capabilities: [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY],
+    runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+    minCompatibleRuntimeClientVersion: RUNTIME_PROTOCOL_VERSION
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and rows read only these.
+  const defaultListing = {
+    environments: [{ id: 'env-1', name: 'Box', pairingRevision: 1, runtimeId: 'rt-1' }],
+    statusByEnvironmentId: new Map([['env-1', { status, checkedAt: 1 }]]),
+    sshTargetLabels: new Map(),
+    sshConnectionStates: new Map()
+  } as unknown as MobileDesktopRelayListing
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and rows read only these.
+  const hosts = {
+    list: () => (options?.list ? options.list() : defaultListing),
+    call: (_h: unknown, method: string, params: unknown, opts?: MobileDesktopRelayCallOptions) =>
+      (options?.call ?? server.call)(method, params, opts),
+    watchChanges: (_h: unknown, _e: unknown, callbacks: WatchCallbacks) => {
+      watchCallbacks.push(callbacks)
+      return { close: () => {}, current: () => watchCurrent }
+    },
+    onStatusChanged: () => () => {},
+    onEnvironmentRetired: () => () => {}
+  } as unknown as MobileDesktopRelayHosts
+  const serverRows = options?.useProducer
+    ? new PairedServerRowsProducer({ hasDemand: () => true, hostLabelOverrides: () => new Map() })
+    : new OnDemandServerWorktreeRows(hosts)
+  if (serverRows instanceof PairedServerRowsProducer) {
+    serverRows.attach(hosts)
+  }
+  const catalog = new MobileRelayHostCatalog({
+    hosts,
+    serverRows,
+    hostLabelOverrides: () => new Map(),
+    getWorkspaceSession: () => null
+  })
+  const changed = vi.fn()
+  catalog.publishRowChanges(changed)
+  const phone = (id: string) => ({ connectionId: id, onClose: () => {} })
+  const read = (id: string, coarse = true) =>
+    catalog.worktrees('runtime:env-1', phone(id), coarse ? { coarseActivity: true } : undefined)
+  return {
+    server,
+    serverRows,
+    catalog,
+    changed,
+    defaultListing,
+    read,
+    readyWatch: () => watchCallbacks.at(-1)?.onChange?.({ catalog: false }),
+    rowsChanged: () => watchCallbacks.at(-1)?.onRowsChanged?.(),
+    producerChange: () => watchCallbacks[0]?.onChange?.({ catalog: false }),
+    dropWatch: () => {
+      watchCurrent = false
+      watchCallbacks.at(-1)?.onClose?.()
+    }
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('deferred and slow relayed row reads', () => {
+  it('deduplicates announcements across k >= 2 readers and floorNoticeGate in both orderings', async () => {
+    const h = relayHarness()
+    await h.read('p1')
+    h.readyWatch()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 600)
+    h.changed.mockClear()
+
+    await vi.advanceTimersByTimeAsync(6_500)
+    await Promise.all([h.read('p1'), h.read('p2'), h.read('p3')])
+    await vi.advanceTimersByTimeAsync(FLOOR_MS)
+    expect(h.changed).toHaveBeenCalledTimes(1)
+
+    h.changed.mockClear()
+    await vi.advanceTimersByTimeAsync(6_500)
+    await h.read('p1')
+    h.rowsChanged()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 600)
+    expect(h.changed).toHaveBeenCalledTimes(1)
+
+    h.changed.mockClear()
+    await vi.advanceTimersByTimeAsync(6_500)
+    h.rowsChanged()
+    await vi.advanceTimersByTimeAsync(600)
+    await h.read('p2')
+    await vi.advanceTimersByTimeAsync(FLOOR_MS)
+    expect(h.changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not announce deferred refreshes while watch is unready or dropped', async () => {
+    const h = relayHarness()
+    await h.read('p1')
+    await h.read('p1')
+    await vi.advanceTimersByTimeAsync(FLOOR_MS)
+    expect(h.changed).not.toHaveBeenCalled()
+
+    h.readyWatch()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 600)
+    h.changed.mockClear()
+    await vi.advanceTimersByTimeAsync(6_500)
+    await h.read('p1')
+    h.dropWatch()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS)
+    expect(h.changed).not.toHaveBeenCalled()
+  })
+
+  it('waits for recursive snapshot fallback and suspended hosts.list() before announcing', async () => {
+    const base = stagingServer('s1')
+    let callCount = 0
+    let holdList = (): void => {}
+    let suspendNextList = false
+    const call: ServerCall = async (method, params, options) => {
+      if (method === 'rpc.callInParts' && ++callCount === 3) {
+        return {
+          id: 'r',
+          ok: true,
+          result: { snapshotId: 's2', baseSnapshotId: 'wrong', rowsFromBase: [] },
+          _meta: META
+        }
+      }
+      return base.call(method, params, options)
+    }
+    const h = relayHarness({
+      call,
+      list: () => {
+        if (!suspendNextList) {
+          return h.defaultListing
+        }
+        suspendNextList = false
+        return new Promise((resolve) => {
+          holdList = () => resolve(h.defaultListing)
+        })
+      }
+    })
+    await h.read('p1')
+    h.readyWatch()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 600)
+    h.changed.mockClear()
+
+    await vi.advanceTimersByTimeAsync(6_500)
+    await h.read('p1')
+    suspendNextList = true
+    await vi.advanceTimersByTimeAsync(FLOOR_MS * 2)
+    expect(h.changed).not.toHaveBeenCalled()
+    holdList()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('reuses >5 s non-deferred and >3 s multi-part reads across a phone 3 s floor with 0 extra reads', async () => {
+    let smallCalls = 0
+    const slowSmall: ServerCall = async () => {
+      smallCalls += 1
+      // ast-grep-ignore: test-no-real-time-wait -- fake timers drive transfer delay
+      await new Promise((resolve) => setTimeout(resolve, 5_050))
+      return {
+        id: 'r',
+        ok: true,
+        result: { worktrees: [{ worktreeId: 'repo::/wt', repoId: 'repo', agents: [] }] },
+        _meta: META
+      }
+    }
+    const hSmall = relayHarness({ call: slowSmall })
+    const first = hSmall.read('p1')
+    await vi.advanceTimersByTimeAsync(5_050)
+    await first
+    hSmall.readyWatch()
+    await vi.advanceTimersByTimeAsync(7_000)
+    hSmall.changed.mockClear()
+
+    const slowRead = hSmall.read('p1')
+    await vi.advanceTimersByTimeAsync(5_000)
+    await slowRead
+    expect(hSmall.changed).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(50)
+    expect(hSmall.changed).toHaveBeenCalledTimes(1)
+    expect(smallCalls).toBe(2)
+    await vi.advanceTimersByTimeAsync(3_050)
+    expect((await hSmall.read('p1')).worktrees).toHaveLength(1)
+    expect(smallCalls).toBe(2)
+
+    const base = stagingServer()
+    const slowMulti: ServerCall = async (method, params, options) => {
+      if (method === 'rpc.callInParts') {
+        // ast-grep-ignore: test-no-real-time-wait -- fake timers drive transfer delay
+        await new Promise((resolve) => setTimeout(resolve, 4_000))
+      }
+      return base.call(method, params, options)
+    }
+    const hMulti = relayHarness({ call: slowMulti })
+    const initial = hMulti.read('p1', false)
+    await vi.advanceTimersByTimeAsync(4_000)
+    await initial
+    hMulti.readyWatch()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS * 2 + 12_000)
+    const callsBefore = base.methods.filter((m) => m === 'rpc.callInParts').length
+    const second = hMulti.read('p1', false)
+    await vi.advanceTimersByTimeAsync(4_000)
+    await second
+    await vi.advanceTimersByTimeAsync(100)
+    await hMulti.read('p1', false)
+    expect(base.methods.filter((m) => m === 'rpc.callInParts')).toHaveLength(callsBefore + 1)
+
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 7_000)
+    const third = hMulti.read('p1', false)
+    await vi.advanceTimersByTimeAsync(2_000)
+    hMulti.rowsChanged()
+    await vi.advanceTimersByTimeAsync(2_000)
+    await third
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 5_000)
+    expect(base.methods.filter((m) => m === 'rpc.callInParts').length).toBeGreaterThan(
+      callsBefore + 2
+    )
+  })
+
+  it('guards PairedServerRowsProducer post-commit release on failed iteration and deduplicates mixed modes', async () => {
+    const base = stagingServer()
+    let attempts = 0
+    const flaky: ServerCall = async (method, params, options) => {
+      if (method === 'rpc.callInParts' && ++attempts === 3) {
+        throw new Error('transient')
+      }
+      return base.call(method, params, options)
+    }
+    const h = relayHarness({ call: flaky, useProducer: true })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: useProducer constructs PairedServerRowsProducer.
+    await (h.serverRows as PairedServerRowsProducer).sync()
+    await h.read('p1')
+    h.readyWatch()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 600)
+    h.changed.mockClear()
+
+    await vi.advanceTimersByTimeAsync(6_500)
+    await Promise.all([h.read('p1'), h.read('p2', false)])
+    h.producerChange()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 10)
+    expect(attempts).toBe(3)
+    expect(h.changed).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(FLOOR_MS)
+    expect(attempts).toBe(4)
+    expect(h.changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('lazily allocates coordinator for directly constructed announcers and swallows throwing changed()', async () => {
+    const announcer = new RelayHostRowsAnnouncer(
+      {
+        watchChanges: (_h, _e, cb) => {
+          cb.onChange({ catalog: false })
+          return { close: () => {}, current: () => true }
+        },
+        onStatusChanged: () => () => {},
+        describe: async () => []
+      },
+      () => {
+        throw new Error('listener failed')
+      }
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refreshRelayedRows reads only these.
+    const host = {
+      environmentId: 'env-1',
+      identity: { pairingRevision: 1, runtimeId: 'rt-1' },
+      rowChanges: true
+    } as DescribedRelayHost
+    announcer.hold(host, { connectionId: 'p1', onClose: () => {} })
+    let sentAt: number | null = null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refreshRelayedRows reads only these.
+    const serverRows = {
+      refresh: async () => {
+        sentAt = 123
+      },
+      sentAt: () => sentAt,
+      reads: { deferred: () => true }
+    } as unknown as ServerWorktreeRows
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test listing stub.
+    const listing = {
+      environments: [],
+      statusByEnvironmentId: new Map(),
+      sshTargetLabels: new Map(),
+      sshConnectionStates: new Map()
+    } as unknown as MobileDesktopRelayListing
+    await expect(
+      refreshRelayedRows({ serverRows }, announcer, host, 'exact', listing)
+    ).resolves.toBeUndefined()
+    await vi.advanceTimersByTimeAsync(0)
+    announcer.dispose()
+  })
+})
