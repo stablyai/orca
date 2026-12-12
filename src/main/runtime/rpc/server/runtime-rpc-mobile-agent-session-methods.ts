@@ -64,8 +64,9 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   // A paired window waits on the host's own launch continuation before offering the rest.
   'agentSession.restartLaunchSettled',
   'agentSession.restartResumableDismiss',
-  // "Don't continue" on a usage-limit row the host will continue at its reset.
+  // "Don't continue" and "Continue automatically" on a usage-limit row the host manages at its reset.
   'agentSession.cancelUsageLimitContinue',
+  'agentSession.resumeUsageLimitContinue',
   // Skip on a Codex async question card; phones offer it where the host advertises it.
   'agentSession.skipAsyncQuestions',
   // A file the phone attaches to a chat, stored on this host; the agent sees only the host path.
