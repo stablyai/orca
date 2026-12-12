@@ -17,7 +17,6 @@ import type {
   PersistedNativeChatSessionOptions,
   SessionOptionValue
 } from '../native-chat-session-options'
-import { isAntigravityLeveledModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { confirmsListedEffortAtSend } from '../../../agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   STRUCTURED_LAUNCH_OPTION_IDS,
@@ -104,9 +103,6 @@ export function structuredLaunchModelSeedOptions(
   agent: AgentType,
   requested: Readonly<Record<string, string>> & { model: string }
 ): Record<string, string> {
-  if (isAntigravityLeveledModel(agent, requested.model)) {
-    return { ...requested }
-  }
   const agentDefaults = isTuiAgent(agent) ? settings?.agentLaunchChoices?.[agent] : undefined
   const defaults =
     agentDefaults && (agentDefaults.model === undefined || agentDefaults.model === requested.model)

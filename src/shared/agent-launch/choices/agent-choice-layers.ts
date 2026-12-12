@@ -4,6 +4,12 @@ import type { CatalogOptionApply } from '../../agent-session/options/catalog-pro
 import type { AgentDedicatedChoices } from './agent-launch-choices'
 import { normalizeAgentModelOptionChoices } from './agent-launch-choices'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
+import {
+  ANTIGRAVITY_EFFORT_FLAGS,
+  composeAntigravityLaunchModel,
+  isAntigravityLeveledModel
+} from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { findOptionOccurrence } from '../../cli/command-option-occurrence'
 import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
 
@@ -39,7 +45,7 @@ export function yieldAgentChoicesToArgs<T extends string | boolean>(
   agent: AgentType,
   values: Readonly<Record<string, T>>,
   tokens: readonly string[]
-): Record<string, T> {
+): Record<string, T | string> {
   if (!hasAgentModelOptionValues(values)) {
     return values
   }
@@ -64,7 +70,7 @@ export function yieldAgentChoicesToArgs<T extends string | boolean>(
   const options =
     catalog.models.find((entry) => entry.id === model)?.options ?? catalog.unknownModelOptions ?? []
   const rawModel = owns(catalog.modelApply)
-  return Object.fromEntries(
+  const yielded: Record<string, T | string> = Object.fromEntries(
     Object.entries(values).filter(([key]) => {
       if (key === 'permissionMode' || key === 'mode') {
         return true
@@ -75,6 +81,11 @@ export function yieldAgentChoicesToArgs<T extends string | boolean>(
       return !rawModel && (!option || !owns(option.apply))
     })
   )
+  if (agent === 'antigravity' && typeof yielded.model === 'string') {
+    const rawEffort = findOptionOccurrence(tokens, ANTIGRAVITY_EFFORT_FLAGS, true)?.value
+    yielded.model = composeAntigravityLaunchModel(yielded.model, rawEffort)
+  }
+  return yielded
 }
 
 export function resolveAgentChoiceLayers(input: AgentChoiceLayersInput): AgentDedicatedChoices {
@@ -90,10 +101,11 @@ export function resolveAgentChoiceLayers(input: AgentChoiceLayersInput): AgentDe
       (index === 1 && input.argumentOwner === 'launch') ||
       (index === 2 && input.launchPreferencesYieldToAgentArgs)
     const model = layer.model
-    const changingModel = model !== undefined && model !== result.model
+    const replacesOptions =
+      model !== undefined && (model !== result.model || isAntigravityLeveledModel(agent, model))
     const selectedModel = model ?? result.model
     const merged = {
-      ...(changingModel ? {} : result.options),
+      ...(replacesOptions ? {} : result.options),
       ...layer.options,
       ...(selectedModel ? { model: selectedModel } : {})
     }
