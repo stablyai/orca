@@ -475,7 +475,9 @@
     "message": {
       "copyMessage": "Mesajı kopyala",
       "forkFromResponse": "Bu yanıttan çatalla",
-      "moreActions": "Diğer işlemler"
+      "moreActions": "Diğer işlemler",
+      "readAloud": "Sesli oku",
+      "stopReadingAloud": "Sesli okumayı durdur"
     },
     "messageActionsSheet": {
       "editAndResend": "Düzenle ve tekrar gönder",

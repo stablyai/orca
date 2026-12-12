@@ -819,7 +819,9 @@
     "message": {
       "copyMessage": "메시지 복사",
       "forkFromResponse": "이 응답에서 분기",
-      "moreActions": "추가 작업"
+      "moreActions": "추가 작업",
+      "readAloud": "소리 내어 읽기",
+      "stopReadingAloud": "소리 내어 읽기 중지"
     },
     "messageActionsSheet": {
       "editAndResend": "편집 후 다시 보내기",

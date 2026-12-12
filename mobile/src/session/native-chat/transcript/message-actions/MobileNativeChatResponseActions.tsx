@@ -11,6 +11,7 @@ import { pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { MobileNativeChatReadAloudButton } from './MobileNativeChatReadAloudButton'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 import {
   TRANSCRIPT_GLYPH_SLOT,
@@ -38,6 +39,9 @@ export function MobileNativeChatResponseActions({
           onIconColumn
           accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
         />
+      ) : null}
+      {message.role === 'assistant' && copyText.length > 0 ? (
+        <MobileNativeChatReadAloudButton messageId={message.id} markdown={copyText} />
       ) : null}
       <Pressable
         style={({ pressed }) => [replyActionButton, pressed && pressedStyle]}
