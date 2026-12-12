@@ -132,11 +132,14 @@ describe('worktree.ps row identity memo and invalidation invariants', () => {
     const folder = makeFolderWorkspace()
     const projectGroup = { id: 'grp-1', name: 'Group One', createdAt: 1, order: 0 }
     let worktrees = [makeResolvedWorktree({ instanceId: 'inst-1' })]
+    const localWorktreeId = worktrees[0]!.id
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: buildRuntimeWorktreePsSummaries reads only these store getters.
     const store = {
       getRepos: () => [repo],
-      getAllWorktreeMeta: () => ({ [worktrees[0]!.id]: meta }),
-      getWorktreeMeta: (id: string) => (id === worktrees[0]?.id ? meta : undefined),
+      getAllWorktreeMeta: () => ({ [localWorktreeId]: meta }),
+      getWorktreeMeta: (id: string) => (id === localWorktreeId ? meta : undefined),
+      peekWorktreeMetaForHost: (id: string, hostId: string) =>
+        id === localWorktreeId && hostId === 'local' ? meta : undefined,
       getGitHubCache: () => ({
         pr: { [`${repo.path}::feat`]: { data: prData, fetchedAt: 1 } },
         issue: {}
@@ -216,6 +219,10 @@ describe('worktree.ps row identity memo and invalidation invariants', () => {
     worktrees = [worktrees[0]!, sshTwin]
     const withTwin = scan()
     const twinKey = runtimeWorktreePsRowKey({ worktreeId: sshTwin.id, hostId: 'ssh:remote-1' })
+    expect(withTwin.get(gitKey)).toBeDefined()
+    expect(withTwin.get(twinKey)).toBeDefined()
+    expect(withTwin.get(twinKey)?.hostId).toBe('ssh:remote-1')
+    expect(readWorktreePsRowToken(withTwin.get(twinKey))).toBeDefined()
     expect(readWorktreePsRowToken(withTwin.get(twinKey))).not.toBe(
       readWorktreePsRowToken(withTwin.get(gitKey))
     )

@@ -26,7 +26,7 @@ type CachedSnapshot = {
   // The rows as handed in, kept only when the caller vouches for their identity.
   sources?: readonly unknown[]
   // Per-row immutable tokens, kept only when the caller supplies `rowToken`.
-  rowTokens?: readonly (number | string | undefined)[]
+  rowTokens?: (number | string | undefined)[]
 }
 
 type RowHashMemoEntry = {
@@ -117,9 +117,17 @@ export class WorktreeCatalogRowHashes {
     if (prevSnapshot !== null && prevSnapshot.rows.length === len) {
       while (matchedPrefix < len) {
         const row = rows[matchedPrefix]
-        if (!this.matchesAt(prevSnapshot, matchedPrefix, row, this.options.rowToken?.(row))) {
+        const token = this.options.rowToken?.(row)
+        if (!this.matchesAt(prevSnapshot, matchedPrefix, row, token)) {
           prepassMismatchIndex = matchedPrefix
           break
+        }
+        if (
+          prevSnapshot.rowTokens &&
+          token !== undefined &&
+          prevSnapshot.rowTokens[matchedPrefix] !== token
+        ) {
+          prevSnapshot.rowTokens[matchedPrefix] = token
         }
         matchedPrefix += 1
       }

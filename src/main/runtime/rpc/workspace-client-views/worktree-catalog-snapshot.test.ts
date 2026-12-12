@@ -177,6 +177,32 @@ describe('resolveWorktreeCatalogSnapshot', () => {
     expect(deepCompareCalls.count).toBe(2)
     expect(hashCalls.count).toBe(0)
 
+    // Equal replacement row with a new immutable token refreshes rowTokens on the early-return path.
+    const idleAReplaced = stampImmutableWorktreePsRow({ worktreeId: 'r::/b', status: 'inactive' })
+    deepCompareCalls.count = 0
+    hashCalls.count = 0
+    expect(
+      resolveWorktreeCatalogSnapshot(
+        { truncated: false, worktrees: [{ ...active }, idleAReplaced, idleB, twinA, twinB] },
+        { afterSnapshotId: first.snapshotId, acceptRowDelta: true },
+        memo
+      )
+    ).toEqual({ unchanged: true, snapshotId: first.snapshotId })
+    expect(deepCompareCalls.count).toBe(3)
+    expect(hashCalls.count).toBe(0)
+
+    deepCompareCalls.count = 0
+    hashCalls.count = 0
+    expect(
+      resolveWorktreeCatalogSnapshot(
+        { truncated: false, worktrees: [{ ...active }, idleAReplaced, idleB, twinA, twinB] },
+        { afterSnapshotId: first.snapshotId, acceptRowDelta: true },
+        memo
+      )
+    ).toEqual({ unchanged: true, snapshotId: first.snapshotId })
+    expect(deepCompareCalls.count).toBe(2)
+    expect(hashCalls.count).toBe(0)
+
     // All rows match at index (matchedPrefix === len) but envelope changes: new snapshotId, 0 row hashes.
     deepCompareCalls.count = 0
     hashCalls.count = 0
