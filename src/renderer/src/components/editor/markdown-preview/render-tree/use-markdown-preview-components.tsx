@@ -27,8 +27,6 @@ import {
   isMarkdownPreviewExternalHttpHref
 } from '../links/markdown-preview-link-actions'
 import { isMarkdownPreviewOpenModifier } from '../../markdown/link-routing/markdown-preview-links'
-import { useAppStore } from '@/store/index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { MarkdownPreviewPositionNode } from './markdown-preview-types'
 import { useMarkdownPreviewAnnotations } from '../review/markdown-preview-annotation-context'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
@@ -210,6 +208,7 @@ export function useMarkdownPreviewComponents({
     worktreeRoot,
     resolvedSourceRuntimeEnvironmentId,
     sourceOwner,
+    worktreesByRepo,
     sourceWorktree,
     openFile,
     openMarkdownPreview,
@@ -220,10 +219,7 @@ export function useMarkdownPreviewComponents({
   const expandMermaidDiagram = useMermaidDiagramExpand()
   // Why: saving a review note rewrites the worktree rows. Links read them at click time so that
   // write cannot rebuild components and remount images and Mermaid diagrams.
-  const readWorktreeRouting = useLatestHandler(() => ({
-    worktreesByRepo: selectWorktreesByRepo(useAppStore.getState()),
-    sourceWorktree
-  }))
+  const readWorktreeRouting = useLatestHandler(() => ({ worktreesByRepo, sourceWorktree }))
 
   const onModifierClick = useLatestHandler(
     (event: React.MouseEvent<HTMLImageElement>, src?: string) => {

@@ -48,7 +48,7 @@ export function useMarkdownPreviewFoundation({
   const {
     rootRef,
     renderedContent,
-    frontmatterVisible,
+    frontmatterVisibleByFile,
     sourceWorktree,
     sourceRelativePath,
     markdownComments
@@ -66,6 +66,10 @@ export function useMarkdownPreviewFoundation({
     () => getMarkdownDocumentIndex(markdownDocuments),
     [markdownDocuments]
   )
+  const toggleableSourceFileId: string | null = sourceFileId ?? null
+  const frontmatterVisible = toggleableSourceFileId
+    ? (frontmatterVisibleByFile[toggleableSourceFileId] ?? true)
+    : true
   const [activeAnnotationBlockKey, setActiveAnnotationBlockKey] = useState<string | null>(null)
   const activeAnnotationBlockKeyRef = useRef(activeAnnotationBlockKey)
   // Text selected in the block when its composer opened; the note quotes it instead of the whole block.

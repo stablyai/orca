@@ -28,7 +28,6 @@ import {
   openRemoteMarkdownPreviewLink,
   openResolvedMarkdownPreviewTarget
 } from './markdown-preview-link-open'
-import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import type { MarkdownPreviewViewport } from '../viewport/use-markdown-preview-viewport'
 
@@ -39,14 +38,14 @@ export type MarkdownPreviewLinkContext = Pick<
   | 'sourceRoutingWorktreeId'
   | 'resolvedSourceRuntimeEnvironmentId'
   | 'worktreeRoot'
+  | 'worktreesByRepo'
   | 'sourceWorktree'
   | 'activateMarkdownLink'
   | 'openFile'
   | 'openMarkdownPreview'
   | 'setMarkdownViewMode'
-> & {
-  worktreesByRepo: Record<string, Worktree[]>
-} & Pick<MarkdownPreviewViewport, 'scrollToAnchor'>
+> &
+  Pick<MarkdownPreviewViewport, 'scrollToAnchor'>
 
 export function isMarkdownPreviewExternalHttpHref(
   href: string | undefined,

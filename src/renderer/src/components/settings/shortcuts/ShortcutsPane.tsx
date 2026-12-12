@@ -1,6 +1,6 @@
 import { shallow } from 'zustand/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../../../store/index'
 import { KeybindingsFileActions } from './KeybindingsFileActions'
@@ -114,143 +114,57 @@ export function ShortcutsPane(): React.JSX.Element {
     ]
   )
 
-  const captureBinding = useCallback(
-    async (actionId: KeybindingActionId, input: KeybindingInput): Promise<void> => {
-      if (await captureBindingAt(actionId, input, recordingBindingIndex)) {
-        setRecordingActionId(null)
-        setRecordingBindingIndex(null)
+  const captureBinding = async (
+    actionId: KeybindingActionId,
+    input: KeybindingInput
+  ): Promise<void> => {
+    if (await captureBindingAt(actionId, input, recordingBindingIndex)) {
+      setRecordingActionId(null)
+      setRecordingBindingIndex(null)
+    }
+  }
+
+  const removeBinding = async (actionId: KeybindingActionId, index: number): Promise<void> => {
+    setErrors((prev) => ({ ...prev, [actionId]: undefined }))
+    const current = effectiveBindingsForAction(actionId)
+    await saveBindings(actionId, removeBindingAt(current, index))
+  }
+
+  const resetBinding = async (
+    actionId: KeybindingActionId,
+    button: HTMLButtonElement
+  ): Promise<void> => {
+    const restoreFocus =
+      !agentDashboardEnabled && actionId === 'dashboard.toggle' && document.activeElement === button
+    if (
+      (await saveBindings(actionId, effectiveBindingsForAction(actionId, {}))) &&
+      restoreFocus &&
+      (document.activeElement === button || document.activeElement === document.body)
+    ) {
+      shortcutSearchRef.current?.focus({ preventScroll: true })
+    }
+  }
+
+  const disableBinding = async (actionId: KeybindingActionId): Promise<void> => {
+    setErrors((prev) => ({ ...prev, [actionId]: undefined }))
+    try {
+      await disableKeybindingAction(actionId)
+    } catch (error) {
+      if (mountedRef.current) {
+        setErrors((prev) => ({
+          ...prev,
+          [actionId]: error instanceof Error ? error.message : 'Failed to disable shortcut.'
+        }))
       }
-    },
-    [captureBindingAt, recordingBindingIndex]
-  )
+    }
+  }
 
-  const removeBinding = useCallback(
-    async (actionId: KeybindingActionId, index: number): Promise<void> => {
-      setErrors((prev) => ({ ...prev, [actionId]: undefined }))
-      const current = effectiveBindingsForAction(actionId)
-      await saveBindings(actionId, removeBindingAt(current, index))
-    },
-    [effectiveBindingsForAction, saveBindings, setErrors]
-  )
-
-  const resetBinding = useCallback(
-    async (actionId: KeybindingActionId, button: HTMLButtonElement): Promise<void> => {
-      const restoreFocus =
-        !agentDashboardEnabled &&
-        actionId === 'dashboard.toggle' &&
-        document.activeElement === button
-      if (
-        (await saveBindings(actionId, effectiveBindingsForAction(actionId, {}))) &&
-        restoreFocus &&
-        (document.activeElement === button || document.activeElement === document.body)
-      ) {
-        shortcutSearchRef.current?.focus({ preventScroll: true })
-      }
-    },
-    [agentDashboardEnabled, effectiveBindingsForAction, saveBindings]
-  )
-
-  const disableBinding = useCallback(
-    async (actionId: KeybindingActionId): Promise<void> => {
-      setErrors((prev) => ({ ...prev, [actionId]: undefined }))
-      try {
-        await disableKeybindingAction(actionId)
-      } catch (error) {
-        if (mountedRef.current) {
-          setErrors((prev) => ({
-            ...prev,
-            [actionId]: error instanceof Error ? error.message : 'Failed to disable shortcut.'
-          }))
-        }
-      }
-    },
-    [disableKeybindingAction, mountedRef, setErrors]
-  )
-
-  const clearRecordingForAction = useCallback(
-    (actionId: KeybindingActionId): void => {
-      if (recordingActionId === actionId) {
-        setRecordingBindingIndex(null)
-      }
-      setRecordingActionId((current) => clearRecordingActionForShortcutMutation(current, actionId))
-    },
-    [recordingActionId]
-  )
-
-  const handleStartRecordingAt = useCallback(
-    (actionId: KeybindingActionId, index: number) => {
-      setRecordingActionId(actionId)
-      setRecordingBindingIndex(index)
-      // Click-away keeps a row's error; drop every stale one once any new recording starts.
-      setErrors({})
-    },
-    [setErrors]
-  )
-
-  const handleAppendBinding = useCallback(
-    (actionId: KeybindingActionId) => {
-      const current = effectiveBindingsForAction(actionId)
-      setRecordingActionId(actionId)
-      setRecordingBindingIndex(current.length)
-      setErrors({})
-    },
-    [effectiveBindingsForAction, setErrors]
-  )
-
-  const handleCancelRecording = useCallback(() => {
-    setRecordingActionId(null)
-    setRecordingBindingIndex(null)
-  }, [])
-
-  const handleCapture = useCallback(
-    (actionId: KeybindingActionId, input: KeybindingInput) => {
-      void captureBinding(actionId, input)
-    },
-    [captureBinding]
-  )
-
-  const handleRemoveBindingAt = useCallback(
-    (actionId: KeybindingActionId, index: number) => {
-      // Adjust pending capture after removal shifts slots, or clear it if its row was removed.
-      if (recordingActionId === actionId) {
-        const nextIndex = adjustRecordingIndexAfterRemove(recordingBindingIndex, index)
-        setRecordingBindingIndex(nextIndex)
-        if (nextIndex === null) {
-          setRecordingActionId(null)
-        }
-      }
-      void removeBinding(actionId, index)
-    },
-    [recordingActionId, recordingBindingIndex, removeBinding]
-  )
-
-  const handleResetAction = useCallback(
-    (actionId: KeybindingActionId, button: HTMLButtonElement) => {
-      clearRecordingForAction(actionId)
-      void resetBinding(actionId, button)
-    },
-    [clearRecordingForAction, resetBinding]
-  )
-
-  const handleDisableAction = useCallback(
-    (actionId: KeybindingActionId) => {
-      const current = effectiveBindingsForAction(actionId)
-      setDisableMemory((memory) => ({ ...memory, [actionId]: current }))
-      clearRecordingForAction(actionId)
-      void disableBinding(actionId)
-    },
-    [clearRecordingForAction, disableBinding, effectiveBindingsForAction]
-  )
-
-  const handleEnableAction = useCallback(
-    (actionId: KeybindingActionId) => {
-      const remembered = disableMemory[actionId]
-      if (remembered && remembered.length > 0) {
-        void saveBindings(actionId, remembered)
-      }
-    },
-    [disableMemory, saveBindings]
-  )
+  const clearRecordingForAction = (actionId: KeybindingActionId): void => {
+    if (recordingActionId === actionId) {
+      setRecordingBindingIndex(null)
+    }
+    setRecordingActionId((current) => clearRecordingActionForShortcutMutation(current, actionId))
+  }
 
   const showPolicy = matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
 
@@ -312,15 +226,51 @@ export function ShortcutsPane(): React.JSX.Element {
             disableMemory={disableMemory}
             recordingActionId={recordingActionId}
             recordingBindingIndex={recordingBindingIndex}
-            onStartRecordingAt={handleStartRecordingAt}
-            onAppendBinding={handleAppendBinding}
-            onCancelRecording={handleCancelRecording}
-            onCapture={handleCapture}
+            onStartRecordingAt={(actionId, index) => {
+              setRecordingActionId(actionId)
+              setRecordingBindingIndex(index)
+              // Click-away keeps a row's error; drop every stale one once any new recording starts.
+              setErrors({})
+            }}
+            onAppendBinding={(actionId) => {
+              const current = effectiveBindingsForAction(actionId)
+              setRecordingActionId(actionId)
+              setRecordingBindingIndex(current.length)
+              setErrors({})
+            }}
+            onCancelRecording={() => {
+              setRecordingActionId(null)
+              setRecordingBindingIndex(null)
+            }}
+            onCapture={(actionId, input) => void captureBinding(actionId, input)}
             onClearError={clearError}
-            onRemoveBindingAt={handleRemoveBindingAt}
-            onResetAction={handleResetAction}
-            onDisableAction={handleDisableAction}
-            onEnableAction={handleEnableAction}
+            onRemoveBindingAt={(actionId, index) => {
+              // Adjust pending capture after removal shifts slots, or clear it if its row was removed.
+              if (recordingActionId === actionId) {
+                const nextIndex = adjustRecordingIndexAfterRemove(recordingBindingIndex, index)
+                setRecordingBindingIndex(nextIndex)
+                if (nextIndex === null) {
+                  setRecordingActionId(null)
+                }
+              }
+              void removeBinding(actionId, index)
+            }}
+            onResetAction={(actionId, button) => {
+              clearRecordingForAction(actionId)
+              void resetBinding(actionId, button)
+            }}
+            onDisableAction={(actionId) => {
+              const current = effectiveBindingsForAction(actionId)
+              setDisableMemory((memory) => ({ ...memory, [actionId]: current }))
+              clearRecordingForAction(actionId)
+              void disableBinding(actionId)
+            }}
+            onEnableAction={(actionId) => {
+              const remembered = disableMemory[actionId]
+              if (remembered && remembered.length > 0) {
+                void saveBindings(actionId, remembered)
+              }
+            }}
           />
         </div>
       </section>
