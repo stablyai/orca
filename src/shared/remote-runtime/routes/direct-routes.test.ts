@@ -8,6 +8,7 @@ import {
   routePreferences,
   RouteError,
   RoutePreferencesSchema,
+  type RoutePreferences,
   routeRows
 } from './route-preferences'
 
@@ -315,9 +316,9 @@ it('restores the previous durable preference when a verified session drops durin
 })
 
 it('persists Automatic and Restore even when their network follow-ups fail', async () => {
-  let stored = {
+  let stored: RoutePreferences = {
     ...discovered(),
-    pinnedId: 'paired' as string | null,
+    pinnedId: 'paired',
     hiddenKeys: ['ws://10.8.8.8:6768']
   }
   const offline = async (): Promise<never> => {
