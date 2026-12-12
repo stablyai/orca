@@ -10,9 +10,13 @@ import {
   installedPluginDisplayNames,
   isLivePlugin,
   keyedPluginContribution,
-  usePluginListDerived
+  usePluginListDerived,
+  usePluginPanelsStore
 } from '../catalog/plugin-contribution-catalog'
-import { usePluginFramesIsolated } from '../frames/plugin-frame-isolation'
+import {
+  isPluginFramesIsolatedNow,
+  usePluginFramesIsolated
+} from '../frames/plugin-frame-isolation'
 
 /** A custom editor from an enabled plugin. `key` is unique across plugins; `iconUrl` is its own
  *  tab icon, else the plugin's. */
@@ -97,6 +101,25 @@ export const useCustomEditorViewStore = create<CustomEditorViewState>()((set) =>
 /** Custom editors of enabled plugins, sharing the plugin-list refresh. */
 export function usePluginCustomEditors(): ActivePluginCustomEditor[] {
   return usePluginListDerived(collectActivePluginCustomEditors)
+}
+
+/** True when an enabled bytes custom editor can open `filePath` writably in this window. */
+export function hasActiveBytesCustomEditorForFile(filePath: string): boolean {
+  const plugins = usePluginPanelsStore.getState().plugins
+  if (plugins.length === 0) {
+    return false
+  }
+  const isolatedFrames = isPluginFramesIsolatedNow()
+  return customEditorsForFile(
+    filePath,
+    collectActivePluginCustomEditors(plugins),
+    isolatedFrames
+  ).some(
+    (editor) =>
+      editor.contentKind === 'bytes' &&
+      !editor.frameUnavailable &&
+      !(editor.frame === 'isolated' && !isolatedFrames)
+  )
 }
 
 /** The enabled editors for one file and the user's pick among them. */

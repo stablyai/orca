@@ -19,6 +19,7 @@ import {
   hostStreamsGrantedFiles,
   isSshWorkspaceGrantRefusal
 } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import { hasActiveBytesCustomEditorForFile } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { grantRestoredHostFile } from './restored-host-file-grant'
 
 /** Where an absolute-path tab reads from: moved to the workspace holding it, granted by its host, or read as it is. */
@@ -71,6 +72,7 @@ export async function placeAbsoluteTab(
         }
         if (
           grantServesReadOnlyPreviewInPlace(tab.filePath) &&
+          !hasActiveBytesCustomEditorForFile(tab.filePath) &&
           (await hostStreamsGrantedFiles(readTarget.environmentId))
         ) {
           return { ...granted, readOnly: true }

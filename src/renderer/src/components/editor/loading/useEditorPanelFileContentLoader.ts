@@ -40,6 +40,7 @@ import {
   isSameEditorFileOperationIdentity
 } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
+import { reconcileLoadedEditorFileGrant } from './reconcile-loaded-editor-grant'
 
 export function useEditorPanelFileContentLoader({
   fileLoadRetryAttemptsRef,
@@ -110,6 +111,7 @@ export function useEditorPanelFileContentLoader({
         readConnectionId = connectionId
         let readGrantId = restoredOpenFile?.terminalArtifactGrantId
         let readGrantPairing: number | undefined
+        let readGrantReadOnly = false
         // Re-owning re-keys the tab, which starts a fresh load under the new owner.
         const reownRestoredFile = async (
           route: RuntimeWorkspaceFileRoute,
@@ -175,6 +177,9 @@ export function useEditorPanelFileContentLoader({
               readTarget,
               runtimeEnvironmentId
             })
+            if (!requestCurrent()) {
+              return
+            }
             if (placement.kind === 'move') {
               await reownRestoredFile(placement.route, runtimeEnvironmentId ?? null)
               return
@@ -182,6 +187,7 @@ export function useEditorPanelFileContentLoader({
             if (placement.kind === 'grant') {
               readGrantId = placement.grantId
               readGrantPairing = placement.pairing
+              readGrantReadOnly = placement.readOnly
               // Why: a read-only grant stays off the tab, so its save asks the host again and is refused.
               if (!placement.readOnly) {
                 useAppStore.getState().setTerminalArtifactGrant(id, readGrantId)
@@ -225,7 +231,8 @@ export function useEditorPanelFileContentLoader({
           expectedEnvironmentPairingRevision: readGrantPairing,
           pageOversizedBinary: true,
           // Why: only an editable tab can show a notebook in the notebook view; raw views keep 50 MB.
-          notebookLimit: restoredOpenFile !== undefined && !restoredOpenFile.readOnly,
+          notebookLimit:
+            restoredOpenFile !== undefined && !restoredOpenFile.readOnly && !readGrantReadOnly,
           ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
         }
         const readPathKey = `${readScope ?? ''}::${filePath}`
@@ -248,31 +255,17 @@ export function useEditorPanelFileContentLoader({
           useAppStore.getState().setCsvPreviewOnly(id, Boolean(result.csvPreview))
         }
         delete fileLoadRetryAttemptsRef.current[id]
-        const servedGrantId = result.terminalArtifactGrantId
-        const state = useAppStore.getState()
-        const tabGrantId = state.openFiles.find((file) => file.id === id)?.terminalArtifactGrantId
-        // Why: the read renews a lapsed grant; keep the tab on it, as a save that renews one does. A
-        // read-only copy stays off the tab, as a read-only grant does, so the next read still says so.
-        if (
-          servedGrantId &&
-          !result.readOnly &&
-          tabGrantId === readGrantId &&
-          tabGrantId &&
-          servedGrantId !== tabGrantId
-        ) {
-          state.setTerminalArtifactGrant(id, servedGrantId)
-        }
-        // Why: a bytes custom editor pages a binary file on the same route, a granted one through the grant that served it.
-        const byteSource = result.isBinary
-          ? servedGrantId
-            ? { ...readArgs, terminalArtifactGrantId: servedGrantId }
-            : readArgs
-          : null
-        const loaded = byteSource ? { ...result, byteSource } : result
+        const { effectiveResult, loaded } = reconcileLoadedEditorFileGrant({
+          fileId: id,
+          readArgs,
+          readGrantId,
+          readGrantReadOnly,
+          result
+        })
         setFileContents((prev) =>
           requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
         )
-        stampCleanTabDiskBaseline(id, result)
+        stampCleanTabDiskBaseline(id, effectiveResult)
       } catch (err) {
         if (!requestCurrent()) {
           return

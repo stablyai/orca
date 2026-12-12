@@ -184,4 +184,31 @@ describe('openDetectedFilePath cross-workspace HTML preview placement', () => {
       vi.mocked(openTerminalHtmlFileInBrowser).mock.calls[0]?.[0]?.placementWorkspaceId
     ).toBeUndefined()
   })
+
+  it('forwards explicitDestination editor to resolveHostWorkspaceFile', async () => {
+    vi.mocked(resolveHostWorkspaceFile).mockResolvedValueOnce({
+      kind: 'host',
+      absolutePath: '/srv/repo-b/shot.png',
+      worktreeId: 'wt-repo-b',
+      worktreePath: '/srv/repo-b',
+      executionHostId: 'runtime:paired-studio',
+      isDirectory: false
+    })
+
+    openDetectedFilePath('/srv/repo-b/shot.png', null, null, {
+      worktreeId: 'folder:fw-remote',
+      worktreePath: '/srv/bots/cos',
+      runtimeEnvironmentId: 'paired-studio',
+      sourceTabId: 'tab-chat',
+      explicitDestination: 'editor'
+    })
+    await flush()
+
+    expect(resolveHostWorkspaceFile).toHaveBeenCalledWith(
+      expect.anything(),
+      '/srv/repo-b/shot.png',
+      expect.objectContaining({ explicitDestination: 'editor' })
+    )
+    expect(openLinkedFileInEditor).toHaveBeenCalledTimes(1)
+  })
 })

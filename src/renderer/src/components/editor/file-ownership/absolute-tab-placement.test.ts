@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import { findWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
 import type * as RuntimeEnvironmentRevisionModule from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type * as RuntimeTerminalArtifactGrantModule from '@/runtime/files/grants/runtime-terminal-artifact-grant'
@@ -52,8 +54,13 @@ function siblingRoute(filePath: string, relativePath: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  usePluginPanelsStore.setState({ plugins: [], fetchStatus: 'ready' })
   vi.mocked(hostOpensGrantedFilesInPlace).mockResolvedValue(true)
   vi.mocked(hostStreamsGrantedFiles).mockResolvedValue(true)
+})
+
+afterEach(() => {
+  usePluginPanelsStore.setState({ plugins: [], fetchStatus: 'idle' })
 })
 
 describe('placeAbsoluteTab for cross-workspace read-only preview tabs', () => {
@@ -134,6 +141,57 @@ describe('placeAbsoluteTab for cross-workspace read-only preview tabs', () => {
       state: STATE,
       worktreeId: 'folder:fw-chat',
       tab: { worktreeId: 'folder:fw-chat', filePath: '/srv/repo-b/audio.wav' },
+      executionHostId: 'runtime:env-linux',
+      readTarget: READ_TARGET,
+      runtimeEnvironmentId: 'env-linux'
+    })
+
+    expect(placement).toEqual({ kind: 'move', route })
+  })
+
+  it('moves a restored preview tab to the holding workspace when an enabled bytes custom editor matches it', async () => {
+    const plugin: PluginHostListEntry = {
+      pluginKey: 'pixel-editor',
+      consentFingerprint: null,
+      name: 'Pixel Editor',
+      version: '1.0.0',
+      publisher: 'test',
+      status: 'running',
+      needsReconsent: false,
+      isDev: false,
+      official: false,
+      bundled: false,
+      capabilities: [],
+      panels: [],
+      commands: [],
+      hasWorker: false,
+      restarts: 0,
+      customEditors: [
+        {
+          id: 'png-editor',
+          title: 'Pixel Editor',
+          extensions: ['.png'],
+          filenames: [],
+          contentKind: 'bytes',
+          priority: 'default',
+          frame: 'isolated'
+        }
+      ]
+    }
+    usePluginPanelsStore.setState({ plugins: [plugin], fetchStatus: 'ready' })
+    const route = siblingRoute('/srv/repo-b/photo.png', 'photo.png')
+    vi.mocked(findWorkspaceFileRoute).mockReturnValueOnce(route)
+    vi.mocked(grantRestoredHostFile).mockResolvedValueOnce({
+      grantId: 'grant-restored',
+      readOnly: false,
+      byteLength: 3_000_000,
+      binary: true
+    })
+
+    const placement = await placeAbsoluteTab({
+      state: STATE,
+      worktreeId: 'folder:fw-chat',
+      tab: { worktreeId: 'folder:fw-chat', filePath: '/srv/repo-b/photo.png' },
       executionHostId: 'runtime:env-linux',
       readTarget: READ_TARGET,
       runtimeEnvironmentId: 'env-linux'

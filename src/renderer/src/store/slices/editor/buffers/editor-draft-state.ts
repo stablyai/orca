@@ -6,6 +6,7 @@ export type EditorDraftState = {
   editorDrafts: Record<string, string>
   setEditorDraft: (fileId: string, content: string) => void
   setCsvPreviewOnly: (fileId: string, enabled: boolean) => void
+  markCleanFileReadOnly: (fileId: string) => void
   clearEditorDraft: (fileId: string) => void
   clearEditorDrafts: (fileIds: string[]) => void
 }
@@ -41,6 +42,25 @@ export function createEditorDraftState(set: EditorSet): EditorDraftState {
             candidate.id === fileId
               ? { ...candidate, csvPreviewOnly: enabled || undefined }
               : candidate
+          )
+        }
+      }),
+    markCleanFileReadOnly: (fileId) =>
+      set((state) => {
+        const file = state.openFiles.find((candidate) => candidate.id === fileId)
+        if (
+          !file ||
+          file.readOnly === true ||
+          file.isDirty ||
+          [fileId, ...editorBufferSiblingViewIds(state, fileId)].some(
+            (viewId) => state.editorDrafts[viewId] !== undefined
+          )
+        ) {
+          return state
+        }
+        return {
+          openFiles: state.openFiles.map((candidate) =>
+            candidate.id === fileId ? { ...candidate, readOnly: true } : candidate
           )
         }
       }),

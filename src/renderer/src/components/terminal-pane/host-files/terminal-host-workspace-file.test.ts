@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import {
   TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY,
   TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY,
@@ -71,12 +73,49 @@ function mockCapabilities(supported: readonly string[]): void {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  usePluginPanelsStore.setState({ plugins: [], fetchStatus: 'ready' })
   mockCapabilities([
     TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY,
     TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY,
     TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY
   ])
 })
+
+afterEach(() => {
+  usePluginPanelsStore.setState({ plugins: [], fetchStatus: 'idle' })
+})
+
+function makeBytesEditorPlugin(overrides: Partial<PluginHostListEntry> = {}): PluginHostListEntry {
+  return {
+    pluginKey: 'pixel-editor',
+    consentFingerprint: null,
+    name: 'Pixel Editor',
+    version: '1.0.0',
+    publisher: 'test',
+    status: 'running',
+    needsReconsent: false,
+    isDev: false,
+    official: false,
+    bundled: false,
+    capabilities: [],
+    panels: [],
+    commands: [],
+    hasWorker: false,
+    restarts: 0,
+    customEditors: [
+      {
+        id: 'png-editor',
+        title: 'Pixel Editor',
+        extensions: ['.png'],
+        filenames: [],
+        contentKind: 'bytes',
+        priority: 'default',
+        frame: 'isolated'
+      }
+    ],
+    ...overrides
+  }
+}
 
 describe('resolveHostWorkspaceFile cross-workspace in-place preview grants', () => {
   it.each([
@@ -187,5 +226,68 @@ describe('resolveHostWorkspaceFile cross-workspace in-place preview grants', () 
       TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY,
       expect.anything()
     )
+  })
+
+  it('keeps explicit editor opens on the holding workspace instead of downgrading to a read-only preview grant', async () => {
+    vi.mocked(callHostRoute)
+      .mockResolvedValueOnce(holderResolution('/srv/repo-b/shot.png', 'shot.png'))
+      .mockResolvedValueOnce(
+        grantResolution('/srv/repo-b/shot.png', { byteLength: 2_500_000, binary: true })
+      )
+
+    const result = await resolveHostWorkspaceFile(CONTEXT, '/srv/repo-b/shot.png', {
+      explicitDestination: 'editor'
+    })
+
+    expect(result).toEqual({
+      kind: 'host',
+      absolutePath: '/srv/repo-b/shot.png',
+      worktreeId: 'wt-repo-b',
+      worktreePath: '/srv/repo-b',
+      executionHostId: 'runtime:env-linux',
+      isDirectory: false
+    })
+  })
+
+  it('keeps preview files on the holding workspace when an enabled bytes custom editor matches them', async () => {
+    usePluginPanelsStore.setState({ plugins: [makeBytesEditorPlugin()], fetchStatus: 'ready' })
+    vi.mocked(callHostRoute)
+      .mockResolvedValueOnce(holderResolution('/srv/repo-b/shot.png', 'shot.png'))
+      .mockResolvedValueOnce(
+        grantResolution('/srv/repo-b/shot.png', { byteLength: 2_500_000, binary: true })
+      )
+
+    const result = await resolveHostWorkspaceFile(CONTEXT, '/srv/repo-b/shot.png')
+
+    expect(result).toEqual({
+      kind: 'host',
+      absolutePath: '/srv/repo-b/shot.png',
+      worktreeId: 'wt-repo-b',
+      worktreePath: '/srv/repo-b',
+      executionHostId: 'runtime:env-linux',
+      isDirectory: false
+    })
+  })
+
+  it('ignores disabled bytes custom editor plugins and still opens read-only preview files in place', async () => {
+    usePluginPanelsStore.setState({
+      plugins: [makeBytesEditorPlugin({ status: 'disabled' })],
+      fetchStatus: 'ready'
+    })
+    vi.mocked(callHostRoute)
+      .mockResolvedValueOnce(holderResolution('/srv/repo-b/shot.png', 'shot.png'))
+      .mockResolvedValueOnce(
+        grantResolution('/srv/repo-b/shot.png', { byteLength: 2_500_000, binary: true })
+      )
+
+    const result = await resolveHostWorkspaceFile(CONTEXT, '/srv/repo-b/shot.png')
+
+    expect(result).toEqual({
+      kind: 'grant',
+      absolutePath: '/srv/repo-b/shot.png',
+      grantId: 'grant-1',
+      isDirectory: false,
+      readOnly: true
+    })
   })
 })
