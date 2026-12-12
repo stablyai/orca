@@ -139,6 +139,11 @@ const FILES_REPAIR_SQL =
     'codex_request_context_files_version',
     `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
   ) +
+  // Untitled Kiro CLI transcripts indexed with the generated title before the first-Prompt fallback.
+  sessionFilesRepairSql(
+    'kiro_cli_prompt_title_files_version',
+    `sessions.agent = 'kiro' AND sessions.title LIKE 'Kiro %'`
+  ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.
   sessionFilesRepairSql(
