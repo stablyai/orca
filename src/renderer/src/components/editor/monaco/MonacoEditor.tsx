@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useLayoutEffect, useMemo, useState } from 're
 import Editor from '@monaco-editor/react'
 import type { editor, IRange } from 'monaco-editor'
 import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
+import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
 import '@/lib/editor/monaco/monaco-setup'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
@@ -43,6 +44,7 @@ import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-mode
 import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-unowned-editor-model-disposal'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useTranslate } from '@/i18n/use-translate'
+import { JsonSchemaProblems } from './JsonSchemaProblems'
 
 type MonacoEditorProps = {
   fileId: string
@@ -132,7 +134,7 @@ export default function MonacoEditor({
     [fileId]
   )
   const modelOwnerKey = useAppStore((state) => {
-    const file = state.openFiles?.find((entry) => entry.id === fileId)
+    const file = state.openFiles && firstOpenFileById(state.openFiles, fileId)
     return file ? getEditorModelOwnerKey(file, state) : unownedModelOwnerKey
   })
   const modelUri = useMemo(
@@ -339,6 +341,7 @@ export default function MonacoEditor({
       unicodeHighlight: buildEditorUnicodeHighlightOptions(language),
       tabSize: 2,
       readOnly,
+      linkedEditing: !readOnly,
       scrollbar: autoHeight
         ? {
             vertical: autoHeightUsesInternalScroll ? ('auto' as const) : ('hidden' as const),
@@ -396,6 +399,7 @@ export default function MonacoEditor({
       />
 
       {toastNode}
+      {language === 'json' && !autoHeight && <JsonSchemaProblems editor={mountedEditor} />}
       <MonacoGutterContextMenu
         open={gutterMenuOpen}
         onOpenChange={setGutterMenuOpen}

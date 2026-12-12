@@ -46,13 +46,16 @@ export function isImportOrExportLine(lineText: string, family: LanguageFamilyId)
     )
   }
   if (family === 'python') {
-    return /^\s*from\s+\./.test(lineText)
+    return /^\s*(?:from|import)\b/.test(lineText)
   }
   if (family === 'rust') {
     return /^\s*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?(?:use|mod)\b/.test(lineText)
   }
   if (family === 'php') {
     return /^\s*use\b/.test(lineText)
+  }
+  if (family === 'java') {
+    return /^\s*import\b/.test(lineText)
   }
   return false
 }

@@ -231,7 +231,7 @@
       "offline": "오프라인",
       "fontAndSize": "글꼴 및 크기",
       "keyRow": "키 행",
-      "leaveAppFooter": "휴대폰 크기로 두면 CLI 도구가 화면을 다시 그리지 않습니다.",
+      "leaveAppFooter": "타이머를 설정한 경우에만 데스크톱 크기로 돌아갑니다.",
       "noComputers": "아직 페어링된 컴퓨터가 없습니다.",
       "pinchFooter": "터미널에서 두 손가락을 모으거나 벌려 크기를 바꿀 수 있습니다.",
       "reorderKeys": "키 순서 변경",
@@ -247,7 +247,7 @@
       "predictiveEchoStyleDim": "흐리게",
       "predictiveEchoStyleNone": "없음",
       "typingHeading": "입력",
-      "predictiveEchoFooter": "예측 로컬 에코는 느린 연결에서 입력한 문자를 즉시 표시합니다. 비밀번호와 커서가 숨겨진 화면은 표시되지 않습니다.",
+      "predictiveEchoFooter": "호스트 응답 전에 입력을 표시합니다.",
       "predictiveEcho": "예측 로컬 에코",
       "predictiveEchoStyle": "예측 텍스트 스타일"
     },
@@ -1698,8 +1698,8 @@
       "copyNotes": "메모 복사",
       "deleteNote": "메모 삭제",
       "discard": "버리기",
-      "discardMessage": "\"{{filePath}}\"의 변경사항을 취소하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-      "discardTitle": "파일 변경사항 취소",
+      "discardMessage": "\"{{filePath}}\"의 변경 사항을 버리시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "discardTitle": "파일 변경 사항 버리기",
       "editNote": "메모 편집",
       "fileNote": "파일 메모",
       "loadingSessions": "에이전트 세션 로드 중…",
@@ -1716,7 +1716,7 @@
       "unstageFile": "언스테이지",
       "addFileNote": "파일 메모 추가",
       "pullRequest": "PR",
-      "discardChanges": "변경사항 취소",
+      "discardChanges": "변경 사항 버리기",
       "rangeLine": "{{line}}행",
       "rangeLines": "{{startLine}}–{{line}}행",
       "rangePlaceholder": "여기를 어떻게 바꿀까요?",
@@ -2083,6 +2083,23 @@
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
+      "botFold": {
+        "count": "업데이트 {{count}}개",
+        "memoryUpdated": "메모리 업데이트됨",
+        "toolAdded": "도구 추가됨",
+        "importDone": "가져오기 완료",
+        "ran": "실행됨",
+        "automationCreated": "자동화 생성됨",
+        "automationUpdated": "자동화 업데이트됨",
+        "waitOver": "대기 종료"
+      },
+      "botRequest": {
+        "asked": "질문 대상",
+        "handedTo": "인계 대상"
+      },
+      "clientAsk": {
+        "pairedComputer": "페어링된 컴퓨터"
+      },
       "slashCommandDescriptions": {
         "newChat": "새 채팅 시작",
         "compactContext": "대화 컨텍스트 압축",
@@ -2624,7 +2641,7 @@
       "discard": "버리기",
       "discardMessage": "저장하지 않은 편집 내용은 사라집니다.",
       "discardMessageSaving": "진행 중인 저장이 완료되지 않을 수 있습니다. 저장하지 않은 편집 내용은 사라집니다.",
-      "discardTitle": "변경사항을 삭제하시겠습니까?",
+      "discardTitle": "변경 사항을 버리시겠습니까?",
       "fileTitle": "파일",
       "loadFailed": "미리보기를 불러올 수 없습니다.",
       "loading": "미리보기 로드 중…",
@@ -2755,7 +2772,7 @@
       "openTasksOn": "작업을 열 호스트"
     },
     "listHeader": {
-      "computersHeading": "데스크탑"
+      "computersHeading": "컴퓨터"
     },
     "screen": {
       "pairingCheckFailed": "페어링 확인 실패",
@@ -4091,7 +4108,7 @@
       "copyNotesFailed": "메모를 복사하지 못했습니다.",
       "copyPath": "경로 복사",
       "discard": "버리기",
-      "discardChanges": "변경사항 취소",
+      "discardChanges": "변경 사항 버리기",
       "discardMessage": "휴대폰의 초안을 데스크톱의 최신 파일로 바꾸시겠습니까?",
       "markdownNote": "Markdown 노트",
       "newTab": "새 탭",
@@ -4681,7 +4698,6 @@
       "voice": "음성"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "세션 하나만 전환하려면 해당 세션을 길게 눌러 나오는 메뉴를 사용하세요.",
       "openInChat": "채팅에서 에이전트 세션 열기"
     },
     "menuScreen": {
@@ -4690,7 +4706,7 @@
     },
     "nativeChatText": {
       "heading": "텍스트",
-      "footer": "채팅에서 두 손가락을 모으거나 벌려 크기를 바꿀 수 있습니다. 변경 내용은 여기에 저장됩니다.",
+      "footer": "채팅에서 두 손가락으로 글자 크기를 조절하세요.",
       "size": "텍스트 크기",
       "sizeDefault": "기본값",
       "sizePoints": "{{size}}pt",
@@ -4705,10 +4721,7 @@
       "spacingCompact": "좁게",
       "spacingDefault": "기본",
       "spacingRelaxed": "넓게",
-      "reset": "텍스트 설정 초기화",
-      "previewQuestion": "재개 테스트가 왜 간헐적으로 실패하나요?",
-      "previewTools": "파일 3개 읽음 · pnpm test 실행",
-      "previewAnswer": "스트림이 아직 플러시되는 동안 테스트가 `setTimeout(0)`을 기다리므로, 플러시가 먼저 끝날 때만 통과합니다."
+      "reset": "텍스트 설정 초기화"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "알림 전송 설정을 불러오지 못했습니다. 다시 시도하려면 이 화면을 다시 여세요.",
@@ -5086,7 +5099,7 @@
     "modals": {
       "discardButton": "버리기",
       "discardConfirmMessage": "\"{{path}}\"의 변경 사항을 버리시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-      "discardTitle": "변경사항 취소",
+      "discardTitle": "변경 사항 버리기",
       "openPrMessage": "브라우저에서 여시겠습니까?",
       "openPrWithWarning": "브라우저에서 여시겠습니까?\n\n{{warning}}",
       "prCreatedTitle": "PR 생성 완료",
@@ -5943,7 +5956,7 @@
       "editPreset": "프리셋 편집: {{name}}",
       "fullCheckout": "전체 체크아웃",
       "fullCheckoutSubtitle": "저장소 전체 사용",
-      "newPreset": "새로운 사전 설정",
+      "newPreset": "새 사전 설정",
       "noBranches": "일치하는 브랜치가 없습니다.",
       "searchBranches": "브랜치 검색",
       "sparseCheckoutTitle": "스파스 체크아웃"
@@ -6218,14 +6231,14 @@
       "all": "모두",
       "closed": "닫힘",
       "done": "완료",
-      "inProgress": "진행중",
+      "inProgress": "진행 중",
       "inReview": "리뷰 중",
       "pinned": "고정됨"
     },
     "workspaceStatus": {
       "todo": "할 일",
       "inProgress": "진행 중",
-      "inReview": "검토 중",
+      "inReview": "리뷰 중",
       "done": "완료"
     }
   },

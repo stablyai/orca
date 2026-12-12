@@ -232,7 +232,7 @@
       "offline": "Çevrimdışı",
       "fontAndSize": "Yazı tipi ve boyutu",
       "keyRow": "Tuş satırı",
-      "leaveAppFooter": "Telefon boyutu, CLI araçlarının ekranı yeniden çizmesini önler.",
+      "leaveAppFooter": "Süre dolunca masaüstü boyutuna döner.",
       "noComputers": "Henüz eşleştirilmiş bilgisayar yok.",
       "pinchFooter": "Boyutu değiştirmek için terminalde iki parmağınızla kıstırın.",
       "reorderKeys": "Tuşları yeniden sırala",
@@ -247,7 +247,7 @@
       "predictiveEchoStyleDim": "Soluk",
       "predictiveEchoStyleNone": "Yok",
       "typingHeading": "Yazma",
-      "predictiveEchoFooter": "Tahmini yerel yankı, yavaş bağlantılarda yazılan karakterleri hemen gösterir. Parolalar ve gizli imleçli ekranlar gizli kalır.",
+      "predictiveEchoFooter": "Ana makinenin yanıtını beklemeden gösterir.",
       "predictiveEcho": "Tahmini yerel yankı",
       "predictiveEchoStyle": "Tahmin edilen metin stili"
     },
@@ -2068,6 +2068,23 @@
       "label": "Mermaid diyagramı"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} güncelleme",
+        "memoryUpdated": "Bellek güncellendi",
+        "toolAdded": "Araç eklendi",
+        "importDone": "İçe aktarma tamamlandı",
+        "ran": "Çalıştırıldı",
+        "automationCreated": "Otomasyon oluşturuldu",
+        "automationUpdated": "Otomasyon güncellendi",
+        "waitOver": "Bekleme sona erdi"
+      },
+      "botRequest": {
+        "asked": "Soru yöneltilen:",
+        "handedTo": "Devredilen:"
+      },
+      "clientAsk": {
+        "pairedComputer": "Eşleştirilmiş bilgisayar"
+      },
       "slashCommandDescriptions": {
         "newChat": "Yeni bir sohbet başlat",
         "compactContext": "Sohbet bağlamını sıkıştır",
@@ -4679,7 +4696,6 @@
       "updateAvailable": "Güncelleme mevcut"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "Uzun basma menüsünden tek bir oturumu değiştirin.",
       "openInChat": "Ajan oturumlarını sohbette aç"
     },
     "menuScreen": {
@@ -4780,7 +4796,7 @@
     },
     "nativeChatText": {
       "heading": "Metin",
-      "footer": "Bir sohbette iki parmağınızı yaklaştırıp uzaklaştırarak boyutu değiştirin. Ayar burada saklanır.",
+      "footer": "Sohbette iki parmakla metin boyutunu değiştirin.",
       "size": "Metin boyutu",
       "sizeDefault": "Varsayılan",
       "sizePoints": "{{size}} nk",
@@ -4795,10 +4811,7 @@
       "spacingCompact": "Sıkı",
       "spacingDefault": "Varsayılan",
       "spacingRelaxed": "Geniş",
-      "reset": "Metin ayarlarını sıfırla",
-      "previewQuestion": "Devam etme testi neden bazen başarısız oluyor?",
-      "previewTools": "3 dosya okundu · pnpm test çalıştırıldı",
-      "previewAnswer": "Test, akış arabelleği boşaltılırken `setTimeout(0)` çağrısını bekliyor. Bu yüzden yalnızca arabellek daha önce boşalırsa başarılı oluyor."
+      "reset": "Metin ayarlarını sıfırla"
     },
     "bots": {
       "slackStatus": {
