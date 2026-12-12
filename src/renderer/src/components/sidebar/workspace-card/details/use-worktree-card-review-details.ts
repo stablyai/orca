@@ -32,7 +32,9 @@ export function useWorktreeCardReviewDetails({
   Pick<Foundation, 'settings' | 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
   const t = useTranslate()
   const gitIdentityDisplay = getWorktreeGitIdentityDisplay(worktree)
-  const detachedHeadDisplay = gitIdentityDisplay?.kind === 'detached' ? gitIdentityDisplay : null
+  const hideGitDetails = settings?.hideGitDetails === true
+  const detachedHeadDisplay =
+    !hideGitDetails && gitIdentityDisplay?.kind === 'detached' ? gitIdentityDisplay : null
   const branch = gitIdentityDisplay?.kind === 'branch' ? gitIdentityDisplay.branchName : ''
   const folderWorkspaceId = worktree.id.startsWith('folder:')
     ? parseWorkspaceKey(worktree.id)?.type === 'folder'
@@ -41,7 +43,8 @@ export function useWorktreeCardReviewDetails({
     : null
   const isFolder = repo ? isFolderRepo(repo) : folderWorkspaceId !== null
   const hasPathIdentityEnabled = cardProps.includes('branch')
-  const branchIdentityDisplay = !isFolder && branch.length > 0 ? branch : undefined
+  const branchIdentityDisplay =
+    !hideGitDetails && !isFolder && branch.length > 0 ? branch : undefined
   // Why: without project groups a folder path is opt-in (Card display › Folder path), so hovers and
   // cards that never showed it keep hiding it until someone turns that row on.
   const folderPathIdentityDisplay =

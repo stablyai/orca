@@ -16,6 +16,7 @@ import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearan
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
+  getHideGitDetailsEntry,
   getShowPinnedWorktreesInGroupsEntry
 } from './appearance-sidebar-search'
 import { getStatusBarToggles } from './appearance-status-bar-search'
@@ -341,6 +342,21 @@ export function AppearanceWindowSidebarSection({
                     updateSettings({
                       showPinnedWorktreesInGroups: !(settings.showPinnedWorktreesInGroups === true)
                     })
+                  }
+                />
+              </SearchableSetting>
+
+              <SearchableSetting
+                title={getHideGitDetailsEntry().title}
+                description={getHideGitDetailsEntry().description}
+                keywords={getHideGitDetailsEntry().keywords}
+              >
+                <SettingsSwitchRow
+                  label={getHideGitDetailsEntry().title}
+                  description={getHideGitDetailsEntry().description}
+                  checked={settings.hideGitDetails === true}
+                  onChange={() =>
+                    updateSettings({ hideGitDetails: settings.hideGitDetails !== true })
                   }
                 />
               </SearchableSetting>
