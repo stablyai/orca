@@ -4,6 +4,8 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import '@/diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from '../../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import { findQuickFlipWorkspaceId } from '@/lib/workspace/activation/quick-flip-workspace-target'
+import { useAppStore } from '@/store/index'
 import { isEventTargetInsideCurrentTarget } from './worktree-card-dom-events'
 import {
   noteWorktreeRowHoverEnd,
@@ -92,6 +94,22 @@ export function useWorktreeCardActivationActions({
         wasActive: isActive,
         sshDisconnected: isSshDisconnected
       })
+      const store = useAppStore.getState()
+      const flipTargetId =
+        isActive && !affiliateListMode && store.settings?.quickFlipWorkspaceOnActiveClick === true
+          ? findQuickFlipWorkspaceId(store, worktree.id)
+          : null
+      if (flipTargetId !== null) {
+        void activateWorktreeFromSidebar(flipTargetId, undefined, { revealInSidebar: true })
+        onImmediateActivate?.(flipTargetId, undefined)
+        // The click already selected this row; move the selection ring to the flip target too.
+        const flipWorktree = store.getKnownWorktreeById(flipTargetId)
+        if (flipWorktree) {
+          onSelectionGesture?.(event, flipWorktree)
+        }
+        onActivate?.()
+        return
+      }
       onImmediateActivate?.(worktree.id, activationRowKey)
       void activateWorktreeFromSidebar(
         worktree.id,

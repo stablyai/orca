@@ -18,6 +18,7 @@ import {
   getLeftSidebarAppearanceEntry,
   getShowPinnedWorktreesInGroupsEntry
 } from './appearance-sidebar-search'
+import { QuickFlipWorkspaceSetting } from './QuickFlipWorkspaceSetting'
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import {
   getUsagePercentageDisplayEntry,
@@ -344,6 +345,8 @@ export function AppearanceWindowSidebarSection({
                   }
                 />
               </SearchableSetting>
+
+              <QuickFlipWorkspaceSetting settings={settings} updateSettings={updateSettings} />
             </SettingsGroupSubsection>
           ) : null}
 
