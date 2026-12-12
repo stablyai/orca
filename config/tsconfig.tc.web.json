@@ -133,6 +133,7 @@
     "../src/main/runtime/window-ownership/window-view-close-intent-frontmatter-fence.ts",
     "../src/main/runtime/window-ownership/window-view-close-intent-provenance.ts",
     "../src/main/runtime/window-ownership/window-view-global-field-fence.ts",
+    "../src/main/runtime/window-ownership/window-view-protected-entry-merge.ts",
     "../src/main/runtime/window-ownership/window-view-record-fence.ts",
     "../src/main/runtime/window-ownership/window-view-record-tab-leaf-partition.ts",
     "../src/main/runtime/window-ownership/window-view-save-fence.ts",

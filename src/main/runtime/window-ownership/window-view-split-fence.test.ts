@@ -536,6 +536,34 @@ describe('view-save fence in a split workspace (§3.3, J4)', () => {
     expect(tabRead.browserPagesByWorkspace).toEqual({
       [poppedBrowserId]: [poppedPage1, poppedPage2]
     })
+
+    // 8. Scoped read projection (session:get with workspaceKeys) respects group share too.
+    const mainScopedRead = projectWindowSessionForRead(
+      afterTabShutdown,
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY,
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      shareOf,
+      new Set([WS])
+    )
+    expect(mainScopedRead.browserTabsByWorktree?.[WS]?.map((t) => t.id)).toEqual([mainBrowserId])
+    expect(Object.keys(mainScopedRead.browserPagesByWorkspace ?? {})).toEqual([mainBrowserId])
+    const tabScopedRead = projectWindowSessionForRead(
+      afterTabShutdown,
+      LOCAL_EXECUTION_HOST_ID,
+      'tab-win',
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      shareOf,
+      new Set([WS])
+    )
+    expect(tabScopedRead.browserTabsByWorktree?.[WS]?.map((t) => t.id)).toEqual([poppedBrowserId])
+    expect(tabScopedRead.browserPagesByWorkspace).toEqual({
+      [poppedBrowserId]: [poppedPage1, poppedPage2]
+    })
   })
 
   it('fences localOnlyScrollbackByTabId per group in a split workspace', () => {
@@ -593,5 +621,31 @@ describe('view-save fence in a split workspace (§3.3, J4)', () => {
       [w.row(w.a)]: { [w.leaf(w.a)]: 'main-updated' },
       [w.row(w.b)]: { [w.leaf(w.b)]: 'tab-updated' }
     })
+
+    // Scoped read respects group share for tabs, layouts, and localOnlyScrollbackByTabId.
+    const mainScoped = projectWindowSessionForRead(
+      afterTab,
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY,
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      (windowKey) => w.shareOf(windowKey),
+      new Set([WS])
+    )
+    expect(mainScoped.tabsByWorktree[WS]?.map((t) => t.id)).toEqual([w.row(w.a)])
+    expect(Object.keys(mainScoped.localOnlyScrollbackByTabId ?? {})).toEqual([w.row(w.a)])
+    const tabScoped = projectWindowSessionForRead(
+      afterTab,
+      LOCAL_EXECUTION_HOST_ID,
+      'tab-win',
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      (windowKey) => w.shareOf(windowKey),
+      new Set([WS])
+    )
+    expect(tabScoped.tabsByWorktree[WS]?.map((t) => t.id)).toEqual([w.row(w.b)])
+    expect(Object.keys(tabScoped.localOnlyScrollbackByTabId ?? {})).toEqual([w.row(w.b)])
   })
 })

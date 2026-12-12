@@ -14,6 +14,7 @@ import {
   mergeMarkdownFrontmatterVisible
 } from './window-view-close-intent-frontmatter-fence'
 import type { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
+import { mergeProtectedEntriesSetValue } from './window-view-protected-entry-merge'
 import { mergeOwnedRecord, type WorkspaceOwnerLookup } from './window-view-record-fence'
 import { SECONDARY_PRESERVED_GLOBAL_FIELDS } from '../../../shared/window-ownership/secondary-window-global-fields'
 
@@ -136,7 +137,11 @@ function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
     isOwned,
     onForeignRejected,
     isPatch,
+    canDropStored,
     canDropStored
+      ? (storedValue, incomingValue) =>
+          mergeProtectedEntriesSetValue(field, storedValue, incomingValue)
+      : undefined
   )
   if (merged === undefined) {
     Reflect.deleteProperty(next, field)

@@ -21,7 +21,10 @@ export type WorkspaceSessionApi = {
     // Omitted hostId selects the local persistence partition; workspaceKeys scopes move-in reads to O(|keys|).
     get: (
       hostId?: ExecutionHostId,
-      options?: { readonly workspaceKeys?: readonly string[] }
+      options?: {
+        readonly workspaceKeys?: readonly string[]
+        readonly deferHydrationConfirm?: boolean
+      }
     ) => Promise<WorkspaceSessionState>
     /** Read persisted partitions at boot; the host catalog may omit some. */
     listHostIds: () => Promise<ExecutionHostId[]>
@@ -51,6 +54,11 @@ export type WorkspaceSessionApi = {
       reason?: 'user' | 'cleanup'
     }) => Promise<void>
     flush: () => Promise<void>
+    /** Confirm the renderer applied a move-in rehydration read so main can lift unhydrated protection. */
+    confirmRehydration?: (
+      hostId: ExecutionHostId,
+      workspaceKeys?: readonly string[]
+    ) => Promise<void>
     /** Release main's pending runtime move-in rehydration barrier after retries exhaust. */
     releaseRehydrationBarrier?: (hostId: ExecutionHostId) => Promise<void>
     /** Report this window's handover settlement for a layout.remoteClient.v1 server; resolves true once all live windows settle. */

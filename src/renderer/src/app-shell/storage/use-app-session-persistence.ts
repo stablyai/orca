@@ -57,6 +57,8 @@ export function useAppSessionPersistence(): void {
     const moveInRehydrator = createWindowOwnershipMoveInRehydrator({
       store: useAppStore,
       getSession: (hostId, options) => window.api.session.get(hostId, options),
+      confirmRehydration: (hostId, workspaceKeys) =>
+        window.api.session.confirmRehydration?.(hostId, workspaceKeys) ?? Promise.resolve(),
       releaseRehydrationBarrier: (hostId) =>
         window.api.session.releaseRehydrationBarrier?.(hostId) ?? Promise.resolve(),
       acknowledged: windowAcknowledgedSessionEntries,

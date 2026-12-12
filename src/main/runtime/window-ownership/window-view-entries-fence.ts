@@ -19,6 +19,7 @@ import {
   RUNTIME_LAYOUT_WORKSPACE_FIELD_SET,
   SECONDARY_PRESERVED_GLOBAL_FIELD_SET
 } from './window-view-global-field-fence'
+import { mergeProtectedEntriesSetValue } from './window-view-protected-entry-merge'
 import {
   collectOwnedTabAndLeafIds,
   filterRecordByKeys,
@@ -228,6 +229,21 @@ export function fenceWindowSessionEntriesPatch(
     const rawSetCount = isPlainRecord(rawSet) ? Object.keys(rawSet).length : 0
     const rawRemoveCount = diff.remove?.length ?? 0
     const filteredSet = isPlainRecord(rawSet) ? filterRecordByKeys(rawSet, keepKey) : undefined
+    if (filteredSet && canDropKey) {
+      const storedFieldMap: unknown = Object.getOwnPropertyDescriptor(stored, field)?.value
+      if (isPlainRecord(storedFieldMap)) {
+        for (const [key, incomingValue] of Object.entries(filteredSet)) {
+          if (!canDropKey(key) && Object.hasOwn(storedFieldMap, key)) {
+            Object.defineProperty(filteredSet, key, {
+              value: mergeProtectedEntriesSetValue(field, storedFieldMap[key], incomingValue),
+              enumerable: true,
+              configurable: true,
+              writable: true
+            })
+          }
+        }
+      }
+    }
     const filteredRemove = diff.remove?.filter(
       (key) => keepKey(key) && (!canDropKey || canDropKey(key))
     )

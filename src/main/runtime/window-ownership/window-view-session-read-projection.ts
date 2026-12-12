@@ -97,13 +97,19 @@ export function projectWindowSessionForRead(
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   const ownsWorkspace = (ws: string): boolean =>
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
+  const splitShare = shareOf ? { senderWindowKey, partition, shareOf } : undefined
   if (onlyWorkspaceKeys) {
-    return projectScopedWorkspacesForRead(stored, partition, ownsWorkspace, onlyWorkspaceKeys)
+    return projectScopedWorkspacesForRead(
+      stored,
+      partition,
+      ownsWorkspace,
+      onlyWorkspaceKeys,
+      splitShare
+    )
   }
   if (!hasSecondaryClaims && senderWindowKey === MAIN_WINDOW_KEY) {
     return stored
   }
-  const splitShare = shareOf ? { senderWindowKey, partition, shareOf } : undefined
   const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(
     stored,
     ownsWorkspace,

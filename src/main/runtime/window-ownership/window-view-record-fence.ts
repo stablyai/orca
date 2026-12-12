@@ -14,6 +14,7 @@ import {
   createBrowserWorkspaceOwnershipPredicate,
   type SplitWorkspaceShareContext
 } from './browser-workspace-ownership-predicate'
+import { mergeProtectedEntriesSetValue } from './window-view-protected-entry-merge'
 import {
   collectOwnedTabAndLeafIds,
   collectPartitionedTabAndLeafIds,
@@ -46,7 +47,8 @@ export function mergeOwnedRecord<T>(
   isOwned: (key: string) => boolean,
   onForeignRejected?: () => void,
   omitIfUnchangedPatch?: boolean,
-  canDropStored?: (key: string) => boolean
+  canDropStored?: (key: string) => boolean,
+  mergeProtectedValue?: (storedValue: T, incomingValue: T) => T
 ): Record<string, T> | undefined {
   if (incoming === undefined) {
     return stored ? { ...stored } : undefined
@@ -63,7 +65,15 @@ export function mergeOwnedRecord<T>(
   let hasOwnedIncoming = false
   for (const [key, value] of Object.entries(incoming)) {
     if (isOwned(key)) {
-      setSafeProp(merged, key, value)
+      const nextValue =
+        mergeProtectedValue &&
+        canDropStored &&
+        !canDropStored(key) &&
+        stored !== undefined &&
+        Object.hasOwn(stored, key)
+          ? mergeProtectedValue(stored[key]!, value)
+          : value
+      setSafeProp(merged, key, nextValue)
       hasOwnedIncoming = true
     } else {
       onForeignRejected?.()
@@ -128,7 +138,11 @@ export function mergeOwnedWorkspaceMaps(
       isOwned,
       onForeignRejected,
       requireOwn,
+      canDropStored,
       canDropStored
+        ? (storedValue, incomingValue) =>
+            mergeProtectedEntriesSetValue(field, storedValue, incomingValue)
+        : undefined
     )
     if (merged === undefined) {
       Reflect.deleteProperty(next, field)

@@ -10,6 +10,8 @@ export const sessionApi = {
     ipcRenderer.invoke('session:patch-entries', args, hostId, view),
   closeTerminalSurface: (args) => ipcRenderer.invoke('session:close-terminal-surface', args),
   flush: () => ipcRenderer.invoke('session:flush'),
+  confirmRehydration: (hostId, workspaceKeys) =>
+    ipcRenderer.invoke('session:confirm-rehydration', hostId, workspaceKeys),
   releaseRehydrationBarrier: (hostId) =>
     ipcRenderer.invoke('session:release-rehydration-barrier', hostId),
   setPureClientFrozen: (environmentId, frozen) =>

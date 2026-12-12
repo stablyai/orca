@@ -150,6 +150,82 @@ function mergeNonClobberingMainOwnedState(
   }
 }
 
+export type BoundedTimerPool = {
+  readonly sleep: (delayMs: number) => Promise<boolean>
+  readonly raceWithTimeout: <T>(promise: Promise<T>, timeoutMs: number, label: string) => Promise<T>
+  readonly dispose: () => void
+}
+
+/** Cancellable timer pool for rehydration backoff and request timeouts so dispose clears all handles. */
+export function createBoundedTimerPool(): BoundedTimerPool {
+  let disposed = false
+  const active = new Set<{
+    readonly timer: ReturnType<typeof setTimeout>
+    readonly cancel: () => void
+  }>()
+
+  const sleep = (delayMs: number): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      if (disposed) {
+        resolve(false)
+        return
+      }
+      const handle = {
+        timer: setTimeout(() => {
+          active.delete(handle)
+          resolve(!disposed)
+        }, delayMs),
+        cancel: () => {
+          clearTimeout(handle.timer)
+          active.delete(handle)
+          resolve(false)
+        }
+      }
+      active.add(handle)
+    })
+
+  const raceWithTimeout = <T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      if (disposed) {
+        reject(new Error(`${label} aborted: rehydrator disposed`))
+        return
+      }
+      let settled = false
+      const finish = (cb: () => void): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        clearTimeout(handle.timer)
+        active.delete(handle)
+        cb()
+      }
+      const handle = {
+        timer: setTimeout(
+          () => finish(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`))),
+          Math.max(1, timeoutMs)
+        ),
+        cancel: () => finish(() => reject(new Error(`${label} aborted: rehydrator disposed`)))
+      }
+      active.add(handle)
+      promise.then(
+        (value) => finish(() => resolve(value)),
+        (error: unknown) => finish(() => reject(error))
+      )
+    })
+
+  return {
+    sleep,
+    raceWithTimeout,
+    dispose: () => {
+      disposed = true
+      for (const handle of active) {
+        handle.cancel()
+      }
+    }
+  }
+}
+
 /** Apply moved-in session state for either a runtime partition (full scoped hydration) or a main-owned partition (local/ssh). */
 export function applyMovedInSessionRehydration(params: {
   readonly store: RehydrationStore

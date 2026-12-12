@@ -524,14 +524,17 @@ describe('local project window move-in and move-back parked state preservation',
     assertUntouchedRepo2SavedStateIntact('pre-rehydration writes')
 
     // 3. Even if the write-hold barrier is released on a failed read, omitting unhydrated entries
-    //    must still never drop stored scrollback, browser pages, drafts, or selections.
+    //    or writing sibling leaves on the same tab must still preserve omitted leaves and entries.
     await invokeIpc('session:release-rehydration-barrier', projectEvent, LOCAL_EXECUTION_HOST_ID)
     await invokeIpc(
       'session:patch',
       projectEvent,
       {
-        localOnlyScrollbackByTabId: { 'tab-r2-main': { [leafR2Main]: 'newly-parked-main' } },
-        browserPagesByWorkspace: {},
+        localOnlyScrollbackByTabId: {
+          'tab-r2-main': { [leafR2Main]: 'newly-parked-main' },
+          'tab-r2-f1': { [leafF1B]: 'newly-parked-leaf-b' }
+        },
+        browserPagesByWorkspace: { [bwFeat1]: [] },
         activeTabIdByWorktree: { [wsRepo2Main]: 'tab-r2-main' },
         activeTabTypeByWorktree: { [wsRepo2Main]: 'terminal' },
         markdownFrontmatterVisible: {}
@@ -545,21 +548,70 @@ describe('local project window move-in and move-back parked state preservation',
         panes: { 'tab-r2-f1': { activeLeafId: leafF1B, expandedLeafId: null } }
       }
     )
-    assertUntouchedRepo2SavedStateIntact('post-release non-destructive writes')
+    expect(store.getWorkspaceSession().localOnlyScrollbackByTabId?.['tab-r2-f1']).toEqual({
+      [leafF1A]: parkedOutput1,
+      [leafF1B]: 'newly-parked-leaf-b'
+    })
     expect(store.getWorkspaceSession().localOnlyScrollbackByTabId?.['tab-r2-main']).toEqual({
       [leafR2Main]: 'newly-parked-main'
     })
 
-    // 4. Scoped session:get returns ONLY the requested moved-in workspaces and lifts unhydrated guard.
+    // 4. Scoped session:get returns ONLY the requested moved-in workspaces and KEEPS unhydrated
+    //    protection armed until the renderer explicitly confirms apply via session:confirm-rehydration.
     const scopedRead = await invokeSessionGet(projectEvent, LOCAL_EXECUTION_HOST_ID, {
       workspaceKeys: allRepo2Workspaces
     })
     expect(Object.keys(scopedRead.tabsByWorktree).sort()).toEqual([...allRepo2Workspaces].sort())
     expect(scopedRead.tabsByWorktree[wsRepo1]).toBeUndefined()
     expect(scopedRead.localOnlyScrollbackByTabId?.['tab-r2-f1']).toEqual({
-      [leafF1A]: parkedOutput1
+      [leafF1A]: parkedOutput1,
+      [leafF1B]: 'newly-parked-leaf-b'
     })
     expect(scopedRead.localOnlyScrollbackByTabId?.['tab-r1']).toBeUndefined()
+
+    // Apply failed before confirmation: entries patch setting only leaf B or {} still preserves leaf A & feat-2.
+    await invokeIpc('session:patch-entries', projectEvent, {
+      fields: {},
+      entries: {
+        localOnlyScrollbackByTabId: {
+          set: {
+            'tab-r2-f1': { [leafF1B]: 'updated-leaf-b-before-confirm' },
+            'tab-r2-f2': {}
+          },
+          remove: ['tab-r2-f2']
+        },
+        browserPagesByWorkspace: {
+          set: { [bwFeat1]: [] },
+          remove: []
+        }
+      }
+    })
+    expect(store.getWorkspaceSession().localOnlyScrollbackByTabId?.['tab-r2-f1']).toEqual({
+      [leafF1A]: parkedOutput1,
+      [leafF1B]: 'updated-leaf-b-before-confirm'
+    })
+    expect(store.getWorkspaceSession().localOnlyScrollbackByTabId?.['tab-r2-f2']).toEqual({
+      [leafF2A]: parkedOutput2
+    })
+    expect(store.getWorkspaceSession().browserPagesByWorkspace?.[bwFeat1]).toHaveLength(1)
+
+    // Once the renderer confirms apply, unhydrated protection lifts and explicit updates replace normally.
+    await invokeIpc(
+      'session:confirm-rehydration',
+      projectEvent,
+      LOCAL_EXECUTION_HOST_ID,
+      allRepo2Workspaces
+    )
+    await invokeIpc('session:patch-entries', projectEvent, {
+      fields: {},
+      entries: {
+        localOnlyScrollbackByTabId: {
+          set: { 'tab-r2-f1': { [leafF1A]: parkedOutput1 } },
+          remove: []
+        }
+      }
+    })
+    assertUntouchedRepo2SavedStateIntact('post-confirm normal update')
 
     // 5. Move repo-002 back to main: stale main checkpoint before rehydration must not wipe repo-002,
     //    and main's scoped session:get returns ONLY the moved-back repo-002 workspaces.
