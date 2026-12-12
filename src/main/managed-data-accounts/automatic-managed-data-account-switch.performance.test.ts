@@ -40,21 +40,20 @@ it.skipIf(process.platform === 'win32')(
         activeAccountId: ids[0]
       })
     )
-    const real = new ManagedDataAccountService(root)
+    const service = new ManagedDataAccountService(root)
+    // Its startup cleanup reads the list once per provider; count only after it settles.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // Count on the instance itself, so the service's own internal reads are counted too.
     const counts = { list: 0, environmentForAccount: 0 }
-    const service = {
-      list: (...args: Parameters<ManagedDataAccountService['list']>) => {
-        counts.list += 1
-        return real.list(...args)
-      },
-      environmentForAccount: (
-        ...args: Parameters<ManagedDataAccountService['environmentForAccount']>
-      ) => {
-        counts.environmentForAccount += 1
-        return real.environmentForAccount(...args)
-      },
-      select: real.select.bind(real),
-      onChanged: real.onChanged.bind(real)
+    const list = service.list.bind(service)
+    const environmentForAccount = service.environmentForAccount.bind(service)
+    service.list = (...args) => {
+      counts.list += 1
+      return list(...args)
+    }
+    service.environmentForAccount = (...args) => {
+      counts.environmentForAccount += 1
+      return environmentForAccount(...args)
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the switch fields set here.
     let settings = { automaticAccountSwitching: true } as AccountSwitchSettings
@@ -91,7 +90,8 @@ it.skipIf(process.platform === 'win32')(
       commitAtCut: (_cut, run) => run()
     })
 
-    expect(counts.list).toBe(1)
+    // One read for the pass, two inside the selection itself; none per chat or per profile.
+    expect(counts.list).toBe(3)
     expect(counts.environmentForAccount).toBe(PROFILES)
   }
 )

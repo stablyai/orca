@@ -120,15 +120,15 @@ export class ManagedDataAccountService {
     })
   }
 
-  /** With `expectedActiveId`, selects only while that one is still selected: a person's pick wins. */
+  /** With `when`, selects only while it holds for the current selection, so a person's pick wins. */
   select(
     provider: ManagedDataAccountProvider,
     accountId: string | null,
-    expectedActiveId?: string
+    when?: (activeAccountId: string | null) => boolean
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
       const state = this.list(provider)
-      const moves = expectedActiveId === undefined || state.activeAccountId === expectedActiveId
+      const moves = when?.(state.activeAccountId) !== false
       const activeAccountId =
         accountId === null ? null : this.requireAccount(provider, accountId).id
       return moves ? this.persist(provider, { ...state, activeAccountId }) : state

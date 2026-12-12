@@ -148,7 +148,32 @@ export function createManagedDataSwitchAdapter(
       if (!active) {
         return
       }
-      const cooldowns = settings.accountCooldowns?.[provider] ?? {}
+      // A chat limited on a profile the selection already left keeps that profile cooling too.
+      const limits: Record<string, number> = {}
+      for (const cut of stays) {
+        const profile = profiles.get(cut)!
+        limits[profile] = Math.max(limits[profile] ?? 0, cutCooldownResetAt(cut.cut, now))
+      }
+      const staysIds = stays.map(cutId)
+      const recordStays = () => {
+        if (stays.length) {
+          deps.saveState(
+            nextAutomaticAccountSwitchState(
+              deps.settings(),
+              provider,
+              undefined,
+              0,
+              staysIds,
+              now,
+              limits
+            )
+          )
+        }
+      }
+      const cooldowns = { ...settings.accountCooldowns?.[provider] }
+      for (const [profile, until] of Object.entries(limits)) {
+        cooldowns[profile] = Math.max(cooldowns[profile] ?? 0, until)
+      }
       const paused = readPausedAccountIds(settings, provider)
       const start = state.accounts.indexOf(active)
       const rotation = [...state.accounts.slice(start + 1), ...state.accounts.slice(0, start)]
@@ -170,6 +195,7 @@ export function createManagedDataSwitchAdapter(
         }
       }
       if (!trigger || !next) {
+        recordStays()
         // With no other profile that runs these models, nothing changes for these chats.
         return cooling
           ? {
@@ -184,14 +210,14 @@ export function createManagedDataSwitchAdapter(
       }
       const target = next
       const resetAt = Math.max(...onActive.map((c) => cutCooldownResetAt(c.cut, now)))
-      const handledIds = onActive.map(cutId)
+      const handledIds = [...onActive.map(cutId), ...staysIds]
       const triggerCut = trigger
       const moved = await commitAtCut(triggerCut, async () => {
         const nowAtCommit = deps.now()
         const before = deps.settings()
         if (
           !isCurrent(triggerCut) ||
-          resetAt <= nowAtCommit ||
+          cutCooldownResetAt(triggerCut.cut, nowAtCommit) <= nowAtCommit ||
           !sameAutomaticSwitchSettings(provider, settings, before)
         ) {
           return false
@@ -202,13 +228,21 @@ export function createManagedDataSwitchAdapter(
           active.id,
           resetAt,
           handledIds,
-          nowAtCommit
+          nowAtCommit,
+          limits
         )
         deps.saveState(recorded)
+        const saved = deps.settings()
+        // A pause or switch-off that lands while the selection waits its turn still wins.
+        const stillWanted = () => sameAutomaticSwitchSettings(provider, saved, deps.settings())
         let selected = false
         try {
-          selected =
-            (await service.select(provider, target.id, active.id)).activeAccountId === target.id
+          const after = await service.select(
+            provider,
+            target.id,
+            (current) => current === active.id && stillWanted()
+          )
+          selected = after.activeAccountId === target.id
           return selected
         } finally {
           if (!selected) {

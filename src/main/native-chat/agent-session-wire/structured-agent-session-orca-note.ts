@@ -126,7 +126,7 @@ export function createAutomaticSwitchNoteWriter(
               ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
               : automaticAccountSwitchReasonText(reason, label, profiles)
             const wrote = await write(cut.id, cut.cut, text, hop)
-            if (onwardFrom) {
+            if (onwardFrom || reason === 'stays-on-profile') {
               const key = noteKey(cut.id, cut.cut, hop)
               if (wrote) {
                 pendingMoved.delete(key)
@@ -150,7 +150,7 @@ export function createAutomaticSwitchNoteWriter(
             ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
             : automaticAccountSwitchReasonText(reason, label, profiles)
           const wrote = await write(cut.id, cut.cut, text, hop)
-          if (onwardFrom) {
+          if (onwardFrom || reason === 'stays-on-profile') {
             const key = noteKey(cut.id, cut.cut, hop)
             if (wrote) {
               pendingMoved.delete(key)

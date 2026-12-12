@@ -8,7 +8,10 @@ import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { normalizePausedAccounts } from '../../shared/settings/paused-accounts'
 import type { AutomaticAccountSwitchCut } from '../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../providers/accounts/automatic-switch-reason'
-import { createManagedDataSwitchAdapter } from './automatic-managed-data-account-switch'
+import {
+  createManagedDataSwitchAdapter,
+  type ManagedDataSwitchDeps
+} from './automatic-managed-data-account-switch'
 import { ManagedDataAccountService } from './service'
 
 const A = '11111111-1111-4111-8111-111111111111'
@@ -46,22 +49,37 @@ function harness(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the switch fields these tests set.
     settings: { automaticAccountSwitching: true } as AccountSwitchSettings
   }
+  const hooks: { beforeSelect?: () => void } = {}
+  const watched: ReturnType<ManagedDataSwitchDeps['service']> = {
+    list: (...args) => service.list(...args),
+    environmentForAccount: (...args) => service.environmentForAccount(...args),
+    onChanged: (...args) => service.onChanged(...args),
+    select: (...args) => {
+      hooks.beforeSelect?.()
+      return service.select(...args)
+    }
+  }
   const adapter = createManagedDataSwitchAdapter(provider, provider, provider, {
     settings: () => state.settings,
     saveState: (patch) => {
       state.settings = { ...state.settings, ...patch }
     },
-    service: () => service,
+    service: () => watched,
     stateKey: () => '',
     now: () => NOW
   })
-  const limited = (home: AgentSessionAccountHome, model = 'anthropic/model', id = 'chat-1') => ({
+  const limited = (
+    home: AgentSessionAccountHome,
+    model = 'anthropic/model',
+    id = 'chat-1',
+    resetsAt = RESET
+  ) => ({
     id,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the record's model.
     record: { options: { model } } as unknown as AutomaticAccountSwitchCut['record'],
     cut: {
       turnItemId: `${id}-turn`,
-      resetsAt: RESET,
+      resetsAt,
       turnEndedAt: NOW - 1_000,
       chain: 0,
       fence: 1
@@ -79,7 +97,7 @@ function harness(
       isCurrent: () => true,
       commitAtCut
     })
-  return { service, state, run, limited }
+  return { service, state, run, limited, hooks }
 }
 
 const openCodeProfiles = [
@@ -140,6 +158,37 @@ describe.skipIf(process.platform === 'win32')(
       await run([limited(onProfile(A), 'openai/model', 'chat-1'), limited(onProfile(A))])
 
       expect(service.list('opencode').activeAccountId).toBe(C)
+    })
+
+    it('never picks a profile with its own current limit, and every limit on a profile keeps it cooling', async () => {
+      const { service, state, run, limited } = harness('opencode', [
+        { id: A, label: 'Work', integrations: ['anthropic'] },
+        { id: B, label: 'Also limited', integrations: ['anthropic'] },
+        { id: C, label: 'Personal', integrations: ['anthropic'] }
+      ])
+      const LATER = RESET + 3_600_000
+
+      await run([limited(onProfile(A)), limited(onProfile(B), 'anthropic/model', 'chat-2', LATER)])
+      expect(service.list('opencode').activeAccountId).toBe(C)
+      expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: RESET, [B]: LATER })
+
+      // An OpenCode 2 chat limited on Work in the same sweep extends Work's cooldown.
+      await run([limited(onProfile(A), 'anthropic/model', 'chat-3', LATER)])
+      expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: LATER, [B]: LATER })
+    })
+
+    it('keeps the selection when a pause lands while the switch waits its turn', async () => {
+      const { service, state, run, hooks } = harness('opencode', openCodeProfiles)
+      hooks.beforeSelect = () => {
+        state.settings = {
+          ...state.settings,
+          pausedAccounts: normalizePausedAccounts({ opencode: [C] })
+        }
+      }
+
+      expect(await run(onProfile(A))).toBeUndefined()
+      expect(service.list('opencode').activeAccountId).toBe(A)
+      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
     })
 
     it('charges a Devin limit to the profile whose data folder the chat launched in', async () => {
