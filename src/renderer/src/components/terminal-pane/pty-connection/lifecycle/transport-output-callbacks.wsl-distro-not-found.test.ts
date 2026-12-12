@@ -32,6 +32,7 @@ function captureOutput(projectRuntime: ProjectExecutionRuntimeResolution | undef
   const session = stub({
     transport,
     pane: stub({ id: 1 }),
+    predictiveEcho: undefined,
     deps: stub({ paneTransportsRef: { current: new Map([[1, transport]]) } }),
     disposed: false,
     transportStreamGeneration: 0,

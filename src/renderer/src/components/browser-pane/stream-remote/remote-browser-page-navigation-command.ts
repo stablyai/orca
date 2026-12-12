@@ -7,12 +7,15 @@ import type {
 } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
+import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
+import { isChromiumErrorPage } from '../describe-page/browser-page-url-display'
 import { deferBrowserPageNavigation } from '../navigate/browser-page-deferred-navigation'
 import {
   clearRemoteBrowserPendingInitialOpen,
   writeRemoteBrowserLocalLoading
 } from './remote-browser-initial-open'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { translate } from '@/i18n/i18n'
 
 type RemoteBrowserNavigationCommandOptions = Pick<
   Parameters<typeof useRemoteBrowserPageNavigation>[0],
@@ -30,6 +33,13 @@ type RemoteBrowserNavigationCommandOptions = Pick<
 > & {
   navigationSequence: { current: number }
   applyRemoteTabMetadata: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
+  /** Normalized URL this pane last filed in history, if any. */
+  readFiledRemoteHistoryUrl: () => string | undefined
+  countRemoteRevisit: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
+}
+
+function toHistoryUrl(url: string | undefined): string {
+  return normalizeBrowserHistoryUrl(url || 'about:blank')
 }
 
 export async function runRemoteBrowserNavigationCommand(
@@ -46,7 +56,9 @@ export async function runRemoteBrowserNavigationCommand(
     setPaneNotice,
     setPaneBusy,
     navigationSequence,
-    applyRemoteTabMetadata
+    applyRemoteTabMetadata,
+    readFiledRemoteHistoryUrl,
+    countRemoteRevisit
   }: RemoteBrowserNavigationCommandOptions,
   method: 'browser.goto' | 'browser.back' | 'browser.forward' | 'browser.reload',
   url?: string,
@@ -73,6 +85,11 @@ export async function runRemoteBrowserNavigationCommand(
   if (method !== 'browser.reload') {
     clearRemoteBrowserPendingInitialOpen(browserTab.id)
   }
+  // A URL-changing load is counted when its new URL is filed; only a load of the URL already filed needs counting here.
+  const revisitUrl =
+    method === 'browser.goto' || method === 'browser.reload'
+      ? readFiledRemoteHistoryUrl()
+      : undefined
   const sequence = ++navigationSequence.current
   lifecycle.session.invalidateTabInfoReads()
   let pageId: string | null = null
@@ -91,7 +108,13 @@ export async function runRemoteBrowserNavigationCommand(
       closeMissingRemotePage(pageId)
       return
     }
-    const message = error instanceof Error ? error.message : 'Remote browser command failed.'
+    const message =
+      error instanceof Error
+        ? error.message
+        : translate(
+            'auto.components.browser.pane.remoteCommandFailed',
+            'Remote browser command failed.'
+          )
     setPaneNotice({ kind: 'consequence', text: message })
     // Why: goto results carry no load error, but the rejection keeps Electron's "ERR_NAME (-code)" text.
     const netError = /\b(ERR_[A-Z0-9_]+) \((-\d+)\)/.exec(message)
@@ -138,6 +161,16 @@ export async function runRemoteBrowserNavigationCommand(
     if (!ownsAction()) {
       return
     }
+    const loadedResult = result && !isChromiumErrorPage(result.url) ? result : undefined
+    // An aborted goto (download, 204) returns the old page, so the result must also be the requested URL.
+    if (
+      loadedResult &&
+      revisitUrl !== undefined &&
+      toHistoryUrl(loadedResult.url) === revisitUrl &&
+      (method !== 'browser.goto' || toHistoryUrl(url) === revisitUrl)
+    ) {
+      countRemoteRevisit(loadedResult)
+    }
     await lifecycle.session.refreshTabInfo(pageToken, {
       onApplied: (tab) => {
         if (!ownsAction() || !commandError || tab.loadError) {
@@ -151,7 +184,10 @@ export async function runRemoteBrowserNavigationCommand(
             text:
               commandError instanceof Error
                 ? commandError.message
-                : 'Remote browser command failed.'
+                : translate(
+                    'auto.components.browser.pane.remoteCommandFailed',
+                    'Remote browser command failed.'
+                  )
           })
         }
       },
@@ -161,11 +197,9 @@ export async function runRemoteBrowserNavigationCommand(
         }
         if (isRemoteBrowserPageMissingError(error)) {
           reportFailure(error)
-        } else if (result) {
-          if (!result.url.startsWith('chrome-error:')) {
-            applyRemoteTabMetadata(result)
-          }
-        } else {
+        } else if (loadedResult) {
+          applyRemoteTabMetadata(loadedResult)
+        } else if (!result) {
           reportFailure(commandError ?? error)
         }
       }

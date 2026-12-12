@@ -1,6 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { literalPathspec } from '../../../git/source-control/git-pathspec'
+import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { readLocalFilePrefix } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
@@ -11,12 +15,11 @@ const MAX_DIFF_PREVIEW_BYTES = 48_000
 // Desktop Store or a host runtime's store: both answer host-qualified worktree metadata.
 type CompanionMetaStore = Parameters<typeof readWorktreeMetaForHost>[0]
 
-async function readBoundedUtf8Prefix(filePath: string, maxBytes: number): Promise<string> {
+async function readUntrackedTextPreview(filePath: string): Promise<string | null> {
   const fh = await fs.open(filePath, 'r')
   try {
-    const buffer = Buffer.allocUnsafe(maxBytes)
-    const { bytesRead } = await fh.read(buffer, 0, maxBytes, 0)
-    return buffer.subarray(0, bytesRead).toString('utf8')
+    const prefix = await readLocalFilePrefix(fh, MAX_DIFF_PREVIEW_BYTES)
+    return isBinaryBuffer(prefix) ? null : prefix.toString('utf8')
   } finally {
     await fh.close()
   }
@@ -197,16 +200,15 @@ export async function pushCompanionMember(args: {
   if (!member) {
     throw new Error('Companion repository not found in this workspace')
   }
-  const branch = (
-    await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--abbrev-ref', 'HEAD'])
-  ).trim()
-  if (!branch || branch === 'HEAD') {
+  const runMemberGit = async (gitArgs: string[]): Promise<{ stdout: string }> => ({
+    stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
+  })
+  const branch = await getGitCurrentBranchNameStrict(runMemberGit)
+  if (!branch) {
     throw new Error('Cannot push detached HEAD; checkout a branch first')
   }
 
-  const resolution = await resolveConfiguredGitPushTarget(async (gitArgs) => ({
-    stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
-  }))
+  const resolution = await resolveConfiguredGitPushTarget(runMemberGit)
   if (resolution.kind === 'rejected') {
     throw new Error(resolution.message)
   }
@@ -293,20 +295,19 @@ export async function getCompanionFileDiff(args: {
       throw new Error('File path outside repository root')
     }
     const stat = await fs.stat(fileReal)
-    if (stat.isDirectory()) {
+    const text = stat.isDirectory() ? null : await readUntrackedTextPreview(fileReal)
+    if (text === null) {
       return { diff: '' }
     }
-    const raw = await readBoundedUtf8Prefix(fileReal, MAX_DIFF_PREVIEW_BYTES)
     const suffix = stat.size > MAX_DIFF_PREVIEW_BYTES ? '\n... (file preview truncated)' : ''
-    const lines = raw.split('\n').map((line) => `+${line}`)
+    const lines = text.split('\n').map((line) => `+${line}`)
     return { diff: `--- /dev/null\n+++ b/${normalizedRel}\n${lines.join('\n')}${suffix}` }
   }
 
+  const pathspec = literalPathspec(normalizedRel, member.checkoutPath, {})
   const [stagedDiff, unstagedDiff] = await Promise.all([
-    runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--', normalizedRel]).catch(
-      () => ''
-    ),
-    runTaskFolderGit(member.checkoutPath, ['diff', '--', normalizedRel]).catch(() => '')
+    runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--', pathspec]).catch(() => ''),
+    runTaskFolderGit(member.checkoutPath, ['diff', '--', pathspec]).catch(() => '')
   ])
   const diff =
     stagedDiff.trim() && unstagedDiff.trim()

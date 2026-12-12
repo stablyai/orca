@@ -11,10 +11,22 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { translate } from '@/i18n/i18n'
 
 /** A fork's name: its source's, marked as a fork. */
 export function forkWorkspaceName(sourceName: string): string {
   return slugifyForWorkspaceName(`${sourceName}-fork`) || 'session-fork'
+}
+
+function forkDisplayName(sourceName: string): string {
+  const template = (name: string): string =>
+    translate(
+      'auto.components.terminal.pane.terminal.agent.session.fork.displayName',
+      'Fork of {{name}}',
+      { name }
+    )
+  return template(sliceAtCodeUnitLimit(sourceName, Math.max(1, 120 - template('').length)))
 }
 
 /** The source's branch when it is a git worktree a fork can branch from; null otherwise. */
@@ -97,7 +109,7 @@ export async function createForkWorktree(input: {
     confirmedSetup.setupDecision,
     undefined,
     input.source,
-    input.displayName || `Fork of ${input.sourceDisplayName || name}`,
+    input.displayName || forkDisplayName(input.sourceDisplayName || name),
     undefined,
     undefined,
     undefined,

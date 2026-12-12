@@ -27,14 +27,8 @@ import {
   type AgentJournalRenderItem
 } from './agent-session-journal-types'
 import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
-
-const ToolMetadata = {
-  mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
-  exitCode: z.number().int().optional(),
-  durationMs: z.number().nonnegative().optional(),
-  webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional(),
-  outputImagePaths: z.array(z.string()).optional()
-}
+import { BlockMcpApp, JournalMcpApp } from './agent-session-journal-mcp-app-schema'
+import { toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
 const ProviderCallId = z
@@ -57,7 +51,8 @@ const Block = openDiscriminatedUnion(
       name: z.string(),
       input: z.unknown().optional(),
       callId: ProviderCallId.optional(),
-      ...ToolMetadata
+      ...toolMetadataFields(),
+      mcpApp: BlockMcpApp.optional()
     }),
     z.object({
       type: z.literal('tool-result'),
@@ -142,7 +137,10 @@ const Resolution = z.object({
       z.object({ kind: z.literal('named'), name: z.string() })
     ])
     .optional(),
-  resolvedAt: z.number().nullable()
+  resolvedAt: z.number().nullable(),
+  // Open like `state`: a cause a newer host writes must not turn the row malformed.
+  cancelCause: z.string().min(1).optional(),
+  delivered: z.boolean().optional()
 })
 
 const MessageBody = z.object({
@@ -187,7 +185,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('tool-call'),
-    ...ToolMetadata,
+    ...toolMetadataFields(),
     name: z.string(),
     // See the tool-call block: the key itself is lost when `input` is undefined.
     input: z.unknown().optional(),
@@ -195,7 +193,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     state: z.string().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
-    output: BoundedPayload.optional()
+    output: BoundedPayload.optional(),
+    mcpApp: JournalMcpApp.optional()
   }),
   z.object({
     kind: z.literal('diff'),

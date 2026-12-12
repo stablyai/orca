@@ -6,9 +6,17 @@ import { dirname, join } from 'node:path'
 import { resolveDaemonUnixSocketPath } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { isRecord } from './rust-pty-wire'
 
-const HOST_READY_TIMEOUT_MS = 5_000
-const HOST_CONNECT_TIMEOUT_MS = 3_000
+const HOST_READY_TIMEOUT_MS = 8_000
+const HOST_CONNECT_TIMEOUT_MS = 5_000
 const HOST_READY_POLL_MS = 30
+const CONNECT_RETRY_DELAY_MS = 25
+const TRANSIENT_CONNECT_ERROR_CODES = new Set([
+  'ENOENT',
+  'EBUSY',
+  'EPIPE',
+  'ECONNREFUSED',
+  'ECONNRESET'
+])
 
 export type RustPtyHostEndpoint = {
   socketPath: string
@@ -24,6 +32,17 @@ export type RustPtyHostLaunchSpec = {
 
 export type RustPtyHostLaunchWrapper = (program: string, args: string[]) => RustPtyHostLaunchSpec
 
+export type DetachedRustPtyHostOptions = {
+  wrapLaunch?: RustPtyHostLaunchWrapper
+  onControllerChange?: (c: {
+    hostPid: number | null
+    commitOwner?: boolean
+    cleanRelease?: boolean
+  }) => unknown
+  commitHostOwnership?: () => Promise<void>
+  isOwnedByAnotherDaemon?: () => Promise<boolean>
+}
+
 export type DetachedRustPtySessionSummary = {
   ptyId: number
   pid: number
@@ -34,6 +53,7 @@ export type DetachedRustPtySessionSummary = {
   fgPgid: number
   hasJob: boolean
   usesSystemConpty: boolean
+  meta?: string
 }
 
 export type DetachedRustPtyExitedSummary = {
@@ -194,6 +214,8 @@ export async function ensureDetachedRustPtyHostServer(
     endpoint.tokenPath,
     '--pid-file',
     endpoint.pidPath,
+    // Keep pre- and post-handover Windows PTY descendants bound to orca-terminal-host's own kill-on-close job.
+    ...(process.platform === 'win32' ? ['--kill-on-close-job'] : []),
     ...(options?.idleTimeoutMs ? ['--idle-timeout-ms', String(options.idleTimeoutMs)] : [])
   ]
   if (options?.wrapLaunch) {
@@ -214,13 +236,34 @@ export async function ensureDetachedRustPtyHostServer(
   return token
 }
 
+function isTransientConnectError(error: unknown): boolean {
+  return (
+    isRecord(error) &&
+    typeof error.code === 'string' &&
+    TRANSIENT_CONNECT_ERROR_CODES.has(error.code)
+  )
+}
+
 export async function connectDetachedRustPtySocket(
   endpoint: RustPtyHostEndpoint,
   timeoutMs = HOST_CONNECT_TIMEOUT_MS
 ): Promise<{ socket: net.Socket; token: string }> {
   const token = (await readFile(endpoint.tokenPath, 'utf8')).trim()
-  const socket = await tryConnectSocket(endpoint.socketPath, timeoutMs)
-  return { socket, token }
+  const deadline = Date.now() + timeoutMs
+  let lastError: unknown = null
+  for (;;) {
+    const remainingMs = Math.max(100, deadline - Date.now())
+    try {
+      const socket = await tryConnectSocket(endpoint.socketPath, remainingMs)
+      return { socket, token }
+    } catch (error) {
+      lastError = error
+      if (!isTransientConnectError(error) || Date.now() + CONNECT_RETRY_DELAY_MS >= deadline) {
+        throw lastError
+      }
+      await new Promise((resolve) => setTimeout(resolve, CONNECT_RETRY_DELAY_MS))
+    }
+  }
 }
 
 export function parseDetachedHelloResult(raw: unknown): DetachedRustPtyHelloResult | null {
@@ -250,7 +293,8 @@ export function parseDetachedHelloResult(raw: unknown): DetachedRustPtyHelloResu
           isAlive: item.isAlive === true,
           fgPgid: typeof item.fgPgid === 'number' ? item.fgPgid : 0,
           hasJob: item.hasJob === true,
-          usesSystemConpty: item.usesSystemConpty === true
+          usesSystemConpty: item.usesSystemConpty === true,
+          ...(typeof item.meta === 'string' ? { meta: item.meta } : {})
         })
       }
     }

@@ -1,16 +1,8 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { shallow } from 'zustand/shallow'
 import { sameAgentLaunchPickerModel } from './launch-menu/new-tab-agent-menu-model'
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode
-} from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Terminal } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -22,6 +14,7 @@ import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-mode
 import { useAgentPickerDraftScope } from './AgentLaunchSetupButton'
 import { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
+import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
 import { AgentInstallOffers } from './AgentInstallOffers'
 import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { AgentLaunchPickerTrigger, agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
@@ -58,6 +51,7 @@ export const AgentLaunchPicker = memo(
   function AgentLaunchPicker({
     model,
     entries: suppliedEntries,
+    getPendingEntries,
     triggerLabel,
     triggerDetail,
     triggerIcon,
@@ -69,8 +63,9 @@ export const AgentLaunchPicker = memo(
     draftForEntry,
     agent,
     disabled,
-    setupDisabled,
+    setupDisabled: disableSetup,
     selectAgentOnTab,
+    variant,
     portalContainer,
     emptyLabel,
     cli,
@@ -87,6 +82,8 @@ export const AgentLaunchPicker = memo(
   }: {
     model: NewTabAgentMenuModel
     entries?: AgentPickerEntry[]
+    /** Agent-only picks while the host resolves launch options. */
+    getPendingEntries?: () => AgentPickerEntry[]
     triggerLabel?: string
     /** Muted after triggerLabel, as the launch summary follows an agent's name. */
     triggerDetail?: string
@@ -106,6 +103,7 @@ export const AgentLaunchPicker = memo(
     setupDisabled?: boolean
     /** Apply agent tabs directly and omit the launch surface footer. */
     selectAgentOnTab?: boolean
+    variant?: AgentPickerRailVariant
     portalContainer?: HTMLElement | null
     emptyLabel?: string
     /** True when this launch is the terminal, so the closed field says "(CLI)". */
@@ -118,7 +116,7 @@ export const AgentLaunchPicker = memo(
     onOpenChange?: (open: boolean) => void
     /** Supplied entries own their catalogs; this says which agent's menu the user is viewing. */
     onCatalogOpen?: (agent: AgentPickerEntry['agent']) => void
-    /** The saved default; with onSetDefault, right-clicking an agent offers "Set as default". */
+    /** The saved default; with onSetDefault, right-clicking the selected field or an agent offers "Set as default". */
     defaultAgent?: AgentPickerEntry['agent'] | 'blank' | null
     onSetDefault?: (agent: AgentPickerEntry['agent'] | 'blank') => void
     /** Settings forms: the picked agent's Permissions and Arguments, as fields under the picker. */
@@ -135,6 +133,7 @@ export const AgentLaunchPicker = memo(
     ) => void
   }) {
     const t = useTranslate()
+    const isSwitcher = variant === 'switcher'
     const languageRevision = useUiLanguageRevision()
     const ownDraftScope = useAgentPickerDraftScope()
     const trigger = useRef<HTMLButtonElement>(null)
@@ -146,7 +145,14 @@ export const AgentLaunchPicker = memo(
         input?.focus({ preventScroll: true })
       }
     }, [])
-    const [open, setOpenState] = useState(false)
+    // Keep the same search input mounted through discovery, even when no agents are installed.
+    const [menu, setMenu] = useState<'closed' | 'pending' | 'open'>('closed')
+    const open = menu !== 'closed'
+    const setupDisabled = disableSetup || menu === 'pending'
+    const pendingEntries = useMemo(
+      () => (open ? getPendingEntries?.() : undefined),
+      [open, getPendingEntries]
+    )
     const leading = choices?.filter((choice) => choice.leading).length ?? 0
     // Why: typing on the closed trigger opens the menu with that key already in the search field.
     const [initialQuery, setInitialQuery] = useState('')
@@ -161,10 +167,10 @@ export const AgentLaunchPicker = memo(
             readAgentLaunchPickerPlacement(trigger.current, PLACEMENT_GAP, inline, leading)
           )
         }
-        setOpenState(next)
+        setMenu(!next ? 'closed' : getPendingEntries ? 'pending' : 'open')
         onOpenChange?.(next)
       },
-      [inline, onOpenChange, leading]
+      [inline, onOpenChange, leading, getPendingEntries]
     )
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
     const observedEntries = useAgentLaunchPickerInventory(
@@ -260,8 +266,9 @@ export const AgentLaunchPicker = memo(
         ? selectLabel
         : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
-    const zeroReady = isAgentMenuZeroReady(model) && !initialQuery.trim()
-    const tabbed = model.state === 'settled' && !setupDisabled && !zeroReady
+    const zeroReady = menu !== 'pending' && isAgentMenuZeroReady(model) && !initialQuery.trim()
+    const settled = model.state === 'settled'
+    const tabbed = settled && !setupDisabled && !zeroReady
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
@@ -281,6 +288,8 @@ export const AgentLaunchPicker = memo(
         setOpen(false)
       }
     })
+    const defaultChoice =
+      triggerLabel !== undefined ? null : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
       <div className={inline ? 'min-w-0 max-w-full' : 'space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!inline}>
@@ -290,12 +299,18 @@ export const AgentLaunchPicker = memo(
             triggerName={triggerName}
             disabled={disabled}
             open={open}
-            settled={model.state === 'settled'}
+            settled={settled || !!getPendingEntries}
             icon={triggerIcon ?? (agent ? <AgentVariantIcon agent={agent} size={14} /> : null)}
             label={shownLabel}
             detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
             muted={Boolean(triggerIcon)}
             surface={surfaceAside}
+            isDefault={defaultChoice !== null && defaultAgent === defaultChoice}
+            onSetDefault={
+              !disabled && settled && onSetDefault && defaultChoice !== null
+                ? () => onSetDefault(defaultChoice)
+                : undefined
+            }
             onTriggerEnter={onTriggerEnter}
             onTypeahead={(key) => {
               setInitialQuery(key)
@@ -304,7 +319,7 @@ export const AgentLaunchPicker = memo(
           />
           <DropdownMenuContent
             portalContainer={portalContainer}
-            align={inline ? 'end' : 'start'}
+            align={inline && !isSwitcher ? 'end' : 'start'}
             collisionBoundary={placement?.boundary}
             sideOffset={AGENT_LAUNCH_PICKER_SIDE_OFFSET}
             collisionPadding={tabbed ? AGENT_LAUNCH_PICKER_COLLISION_PADDING : undefined}
@@ -326,10 +341,12 @@ export const AgentLaunchPicker = memo(
               }
             }}
             className={
-              tabbed
-                ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
-                  `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
-                : 'min-w-64'
+              isSwitcher && tabbed
+                ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
+                : tabbed
+                  ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
+                    `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
+                  : 'min-w-64'
             }
           >
             {zeroReady ? (
@@ -352,6 +369,7 @@ export const AgentLaunchPicker = memo(
                 draftScope={draftScope ?? ownDraftScope}
                 disabled={disabled}
                 selectAgentOnTab={selectAgentOnTab}
+                variant={variant}
                 initialQuery={initialQuery}
                 searchInputRef={setSearchInput}
                 defaultAgent={defaultAgent}
@@ -362,11 +380,11 @@ export const AgentLaunchPicker = memo(
                 choices={choices?.map(closing)}
                 blankTerminal={blankTerminal ? closing(blankTerminal) : undefined}
               />
-            ) : model.state === 'settled' ? (
+            ) : settled || getPendingEntries ? (
               <AgentLaunchPickerMenu
                 draftScope={draftScope ?? ownDraftScope}
                 model={model}
-                entries={entries}
+                entries={pendingEntries ?? entries}
                 initialQuery={initialQuery}
                 searchInputRef={setSearchInput}
                 choices={choices}
@@ -378,7 +396,7 @@ export const AgentLaunchPicker = memo(
                 setupDisabled
                 onSelectAgent={selectAgent}
                 defaultAgent={defaultAgent}
-                onSetDefault={onSetDefault}
+                onSetDefault={getPendingEntries ? undefined : onSetDefault}
                 runLaunch={runLaunch}
               />
             ) : (

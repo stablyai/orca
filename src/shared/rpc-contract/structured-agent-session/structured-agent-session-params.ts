@@ -14,6 +14,7 @@ import { isTextSearchQueryTooLarge } from '../../text-search/text-match-ranges'
 import {
   CreateIntentParams,
   OptionsParams,
+  PickedAgent,
   StructuredAgent
 } from './structured-agent-session-core-params'
 
@@ -38,6 +39,10 @@ export {
 
 /** One relaunch cannot offer more chats than a profile plausibly holds. */
 export const MAX_RESTART_RESUME_SESSIONS = 512
+
+export const CommandsParams = lazyZodSchema(() =>
+  OptionsParams.extend({ pickedAgent: PickedAgent.optional() }).strict()
+)
 
 export const RevealParams = lazyZodSchema(() =>
   OptionsParams.extend({

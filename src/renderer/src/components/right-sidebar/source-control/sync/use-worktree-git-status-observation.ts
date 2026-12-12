@@ -1,4 +1,3 @@
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import type { SourceControlScope } from '../panel/worktree-scope'
 import {
@@ -17,7 +16,7 @@ import {
   windowPollSlowdown
 } from '@/lib/window-activity/window-visibility-interval'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
-import { useRefreshOnHostContact } from './use-refresh-on-host-contact'
+import { useRefreshOnHostContact, useWslStatusRecovery } from './use-refresh-on-host-contact'
 import { useGitStatusWindowPresence } from './use-git-status-window-presence'
 import {
   hasInteractiveActiveGitStatusConsumer,
@@ -36,8 +35,6 @@ import {
   type GitStatusRefreshReason,
   type GitStatusRefreshScheduler
 } from './git-status-refresh-scheduler'
-
-const NO_OWNER_FILES: OpenFile[] = []
 
 const STATUS_SAFETY_INTERVAL_MS = 60_000
 const STATUS_ACTIVITY_DEBOUNCE_MS = 125
@@ -72,9 +69,6 @@ export function useWorktreeGitStatusObservation(
   )
   const fetchUpstreamStatus = useAppStore((s) => s.fetchUpstreamStatus)
   const setUpstreamStatus = useAppStore((s) => s.setUpstreamStatus)
-  const openFiles = useAppStore((s) => (owner ? NO_OWNER_FILES : s.openFiles))
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const pollingAllowed = useAppStore((s) =>
     owner
       ? options.enabled === true
@@ -254,7 +248,7 @@ export function useWorktreeGitStatusObservation(
   )
 
   useRefreshOnHostContact(activeExecutionHostId, statusSchedulerRef, canApplyScheduledStatusRef)
-
+  useWslStatusRecovery(activeWorktreeId, statusSchedulerRef, canApplyScheduledStatusRef)
   const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId, activeExecutionHostId)
   useGitStatusTurnCompletion(
     ownerTarget,
@@ -301,11 +295,9 @@ export function useWorktreeGitStatusObservation(
     runtimeEnvironmentId: fileWatchRuntimeEnvironmentId,
     fetchStatus: fetchStatusOnChangeSignal,
     gitStatusHugeByWorktree: activeWorktreeId ? { [activeWorktreeId]: huge } : {},
+    interactiveConsumerVisible,
     isConnectionReady: () => isActiveConnectionReady,
-    openFiles,
     ownerScoped: owner !== null,
-    rightSidebarExplorerView,
-    rightSidebarOpen,
     worktreePath
   })
 

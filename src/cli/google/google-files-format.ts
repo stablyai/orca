@@ -13,8 +13,11 @@ import type {
 } from '../../shared/google/google-files-types'
 import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
+import { isSafeDisplayText } from '../../shared/text/display-text-safety'
 import { formatFileSize } from '../../shared/text/format-bytes'
 import { capToolOutput } from '../../shared/tool-output-limits'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { accountFlag, formatWhenWithYear } from './google-read-format'
 
 const KINDS: Record<string, string> = {
@@ -58,14 +61,16 @@ export function formatDriveList(view: DriveListView, more: string): string {
   return [
     capToolOutput(
       [
-        `${view.files.length} file${view.files.length === 1 ? '' : 's'}${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}; \`orca drive read <id>\` opens one.`,
+        `${view.files.length} file${view.files.length === 1 ? '' : 's'}${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}; \`${resolveInvokedCliCommand()} drive read <id>\` opens one.`,
         untrustedContent('files as Drive lists them', view.files.map(fileLine).join('\n'))
       ].join('\n'),
       'Pass --limit for fewer.'
     ),
     ...incomplete,
     ...(view.nextPageToken
-      ? [`Next page: ${more} --page ${view.nextPageToken}${accountFlag(view.account)}`]
+      ? [
+          `Next page: ${more} --page ${quoteCliCommandArgument(view.nextPageToken)}${accountFlag(view.account)}`
+        ]
       : [])
   ].join('\n')
 }
@@ -92,7 +97,7 @@ export function formatDriveRead(view: DriveReadView): string {
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
       ? [
-          `More: orca drive read ${view.ref ? `"${view.ref}"` : view.file.id} --offset ${view.nextOffset}${accountFlag(view.account)}`
+          `More: ${resolveInvokedCliCommand()} drive read ${quoteCliCommandArgument(view.ref || view.file.id)} --offset ${view.nextOffset}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')
@@ -150,7 +155,9 @@ export function formatDocsRead(view: DocsReadView): string {
     ),
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
-      ? [`More: orca docs read ${view.id} --offset ${view.nextOffset}${accountFlag(view.account)}`]
+      ? [
+          `More: ${resolveInvokedCliCommand()} docs read ${quoteCliCommandArgument(view.id)} --offset ${view.nextOffset}${accountFlag(view.account)}`
+        ]
       : [])
   ].join('\n')
 }
@@ -163,7 +170,6 @@ export function formatDocsWrite(view: DocsWriteView): string {
 }
 
 export function formatSheetsRead(view: SheetsReadView): string {
-  const tab = splitA1(view.range).tab
   const about = [
     `Title: ${view.title}`,
     `Tabs: ${view.tabs.map((entry) => `${entry.title} (${entry.rows}×${entry.columns})`).join(', ')}`,
@@ -184,12 +190,25 @@ export function formatSheetsRead(view: SheetsReadView): string {
       ].join('\n'),
       'Read a smaller --range.'
     ),
-    ...(view.nextRange
-      ? [
-          `More rows: orca sheets read ${view.id}${tab ? ` --tab ${JSON.stringify(tab)}` : ''} --range ${view.nextRange}${accountFlag(view.account)}`
-        ]
-      : [])
+    ...moreRowsLines(view)
   ].join('\n')
+}
+
+function moreRowsLines(view: SheetsReadView): string[] {
+  if (!view.nextRange) {
+    return []
+  }
+  const tab = splitA1(view.range).tab
+  // Why: a tab name is the sheet owner's text, and POSIX quoting keeps a line break or bidi override
+  // raw, which would end or reorder this line outside the fence; such a name gets no pasteable command.
+  if (tab && !isSafeDisplayText(tab)) {
+    return [
+      `More rows: --range ${view.nextRange} of this tab; its name holds characters that cannot be printed safely, so pass it with --tab.`
+    ]
+  }
+  return [
+    `More rows: ${resolveInvokedCliCommand()} sheets read ${quoteCliCommandArgument(view.id)}${tab ? ` --tab ${quoteCliCommandArgument(tab)}` : ''} --range ${quoteCliCommandArgument(view.nextRange)}${accountFlag(view.account)}`
+  ]
 }
 
 export function formatSheetsWrite(view: SheetsWriteView): string {
