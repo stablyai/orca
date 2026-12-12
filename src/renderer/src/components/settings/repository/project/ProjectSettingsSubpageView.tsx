@@ -29,6 +29,7 @@ import { RepositoryBrowserProfileSection } from '../RepositoryBrowserProfileSect
 import { RepositoryMcpSection } from '../mcp/RepositoryMcpSection'
 import { RepositoryForkSyncSection } from '../source-control/RepositoryForkSyncSection'
 import { RepositoryGitHubAccountSection } from '../source-control/RepositoryGitHubAccountSection'
+import { RepositoryChatReferenceLinksSection } from '../source-control/RepositoryChatReferenceLinksSection'
 import { RepositorySourceControlAiSection } from '../source-control/RepositorySourceControlAiSection'
 import type { ProjectRuntimeSessionSummary } from '../runtime/repository-runtime-session-summary'
 import { ProjectMembersSection } from './ProjectMembersSection'
@@ -244,6 +245,7 @@ export function ProjectSettingsSubpageView(
               updateRepo={updateSelectedRepo}
               forceVisible
             />
+            <RepositoryChatReferenceLinksSection repo={repo} updateRepo={updateSelectedRepo} />
           </SettingsGroup>
           <RepositorySourceControlAiSection
             repo={repo}
