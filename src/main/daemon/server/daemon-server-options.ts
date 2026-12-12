@@ -9,7 +9,7 @@ export type DaemonServerOptions = {
   pidPath?: string
   launchNonce?: string
   startedAtMs?: number
-  publishEndpointOwnership?: () => void
+  publishEndpointOwnership?: (targetPidPath?: string) => void
   entryPath?: string
   appVersion?: string
   spawnerExecPath?: string
@@ -18,6 +18,7 @@ export type DaemonServerOptions = {
   onIdleShutdown?: () => void
   onRpcShutdown?: () => void
   onShutdownRequested?: () => void
+  onParkWithoutExit?: () => void
   initialAdoptionTestConfig?: {
     timeoutMs: number
     clock: {

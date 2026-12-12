@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   conversationRecordReader,
@@ -17,7 +18,9 @@ import { botChatReads } from './bot-chat-reads'
 import { withoutExpiredAttachmentReferencesInText } from './bot-chat-attachment-references'
 import { agentSessionAttachmentStoreRoot } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { tidyUpNoteBody } from '../../shared/bots/bot-tidy-up'
-import { noteInChat, writeInChat } from './bot-chat-status-line'
+import { writeInChat } from './bot-chat-status-line'
+import { tidyUpOffNoteBody } from '../../shared/bots/bot-look-around-off-note'
+import { botRunFailure } from './bot-run-failure-code'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
 import {
@@ -36,8 +39,12 @@ import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 const runners = new WeakMap<object, BotTidyUpRunner>()
 
-function botSessions(bot: Bot, records = readAgentSessionRecordStore()) {
-  return (records?.listRecords() ?? []).filter(
+function botSessions(bot: Bot, reader = readAgentSessionRecordStore()) {
+  if (!reader) {
+    return []
+  }
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  return (reader.listRecordsInWorkspace?.(home) ?? reader.listRecords()).filter(
     (record) => botOfHomeWorkspace([bot], record.location.workspaceId) !== null
   )
 }
@@ -101,9 +108,6 @@ async function memoryFiles(folder: string): Promise<TidyUpMemoryFile[]> {
   return files
 }
 
-const turnedOff = (lastError: string): string =>
-  `Tidy-up turned off: the last ${LOOK_FAILURES_TO_TURN_OFF} tidy-ups failed. ${lastError}`
-
 export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunner {
   const existing = runners.get(runtime)
   if (existing) {
@@ -165,7 +169,16 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),
     turnOff: async (bot, lastError) => {
       await runtime.bots.update(bot.id, { tidyUp: { on: false } })
-      noteInChat(bot.chatSessionId ?? undefined, turnedOff(lastError))
+      writeInChat(
+        bot.chatSessionId ?? undefined,
+        tidyUpOffNoteBody({
+          botId: bot.id,
+          count: LOOK_FAILURES_TO_TURN_OFF,
+          error: lastError,
+          failure: botRunFailure(lastError)
+        }),
+        'tidy-up'
+      )
     },
     power: systemBackgroundRunPower(),
     changed: (botId) => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),

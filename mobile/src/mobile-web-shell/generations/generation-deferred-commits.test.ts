@@ -254,13 +254,16 @@ describe('reconnect manifest-first recovery invariants', () => {
     })
     expect(checked.effects).toEqual([{ kind: 'read-manifest' }])
 
-    // Matching buildId reopens cached generation with zero download.
+    // Matching buildId reopens cached generation with zero download and forgets stale update failures.
     const sameBuild = reduceMobileWebShellSession(checked.session, {
       type: 'manifest-read',
       flow: checked.session.flow,
       manifest: MANIFEST
     })
-    expect(sameBuild.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+    expect(sameBuild.effects.map((effect) => effect.kind)).toEqual([
+      'open-generation',
+      'forget-update-failures'
+    ])
 
     // Changed buildId downloads the new bundle directly instead of opening stale cache.
     const newerBuild = reduceMobileWebShellSession(checked.session, {

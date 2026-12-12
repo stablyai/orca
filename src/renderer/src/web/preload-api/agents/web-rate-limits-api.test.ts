@@ -14,11 +14,16 @@ beforeEach(() => {
 })
 
 it("never hands the server's own usage back as a WSL distro's (#42644)", async () => {
-  const read = await createRateLimitsApi().readUsageForRuntimeTarget(
-    { runtime: 'wsl', wslDistro: 'Ubuntu' },
-    ['claude', 'codex']
-  )
-  expect(read).toBeNull()
+  const api = createRateLimitsApi()
+  expect(
+    await api.readUsageForRuntimeTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' }, [
+      'claude',
+      'codex'
+    ])
+  ).toBeNull()
+  expect(
+    await api.readAntigravityUsageForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+  ).toBeNull()
 })
 
 it('routes single-provider explicit refreshes with refreshProvider instead of global refresh', async () => {
@@ -27,6 +32,9 @@ it('routes single-provider explicit refreshes with refreshProvider instead of gl
   await api.refreshCursor()
   await api.refreshOpenCodeGo()
   await api.refreshZcode()
+  await api.refreshAntigravity()
+  await api.fetchInactiveAntigravityAccounts()
+  await api.fetchInactiveAntigravityAccounts(true)
   await api.refresh()
 
   expect(vi.mocked(callRuntimeResult).mock.calls).toEqual([
@@ -34,6 +42,7 @@ it('routes single-provider explicit refreshes with refreshProvider instead of gl
     ['accounts.list', { refreshUsage: true, refreshProvider: 'cursor' }, 30_000],
     ['accounts.list', { refreshUsage: true, refreshProvider: 'opencode-go' }, 30_000],
     ['accounts.list', { refreshUsage: true, refreshProvider: 'zcode' }, 30_000],
+    ['accounts.list', { refreshUsage: true, refreshProvider: 'antigravity' }, 30_000],
     ['accounts.list', { refreshUsage: true }, 30_000]
   ])
 })

@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import type { DeviceEntry } from './device-entry'
 
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/
+// Host-minted tokens are 48 hex chars and client exchange tokens are 48-128 hex chars.
+export const MAX_PAIRING_TOKEN_LENGTH = 512
 
 export function hashPairingToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
@@ -11,10 +13,37 @@ export function isPairingTokenHash(value: unknown): value is string {
   return typeof value === 'string' && SHA256_HEX_PATTERN.test(value)
 }
 
-function constantTimeEqual(left: string, right: string): boolean {
-  const leftBuf = Buffer.from(left, 'utf8')
-  const rightBuf = Buffer.from(right, 'utf8')
-  return leftBuf.length === rightBuf.length && timingSafeEqual(leftBuf, rightBuf)
+function constantTimeEqualBuffer(stored: string, candidateBuf: Buffer): boolean {
+  const storedBuf = Buffer.from(stored, 'utf8')
+  return storedBuf.length === candidateBuf.length && timingSafeEqual(storedBuf, candidateBuf)
+}
+
+export type PairingTokenMatcher = {
+  matchesDevice: (device: DeviceEntry) => boolean
+  matchesExchange: (device: DeviceEntry) => boolean
+}
+
+/** Hashes and encodes `candidate` at most once across all rows checked in a lookup. */
+export function createPairingTokenMatcher(candidate: string): PairingTokenMatcher {
+  if (!candidate || candidate.length > MAX_PAIRING_TOKEN_LENGTH) {
+    return { matchesDevice: () => false, matchesExchange: () => false }
+  }
+  let candidateHashBuf: Buffer | null = null
+  let candidateRawBuf: Buffer | null = null
+  const hashBuf = (): Buffer =>
+    (candidateHashBuf ??= Buffer.from(hashPairingToken(candidate), 'utf8'))
+  const rawBuf = (): Buffer => (candidateRawBuf ??= Buffer.from(candidate, 'utf8'))
+  return {
+    matchesDevice: (device) =>
+      device.tokenHash !== undefined
+        ? constantTimeEqualBuffer(device.tokenHash, hashBuf())
+        : device.token !== undefined && constantTimeEqualBuffer(device.token, rawBuf()),
+    matchesExchange: (device) =>
+      device.exchangeTokenHash !== undefined
+        ? constantTimeEqualBuffer(device.exchangeTokenHash, hashBuf())
+        : device.exchangeToken !== undefined &&
+          constantTimeEqualBuffer(device.exchangeToken, rawBuf())
+  }
 }
 
 export function hasDeviceTokenCredential(device: DeviceEntry): boolean {
@@ -39,23 +68,11 @@ export function exchangeTokenHashOf(device: DeviceEntry): string | undefined {
 }
 
 export function matchesDeviceToken(device: DeviceEntry, candidate: string): boolean {
-  if (!candidate) {
-    return false
-  }
-  if (device.tokenHash !== undefined) {
-    return constantTimeEqual(device.tokenHash, hashPairingToken(candidate))
-  }
-  return device.token !== undefined && constantTimeEqual(device.token, candidate)
+  return createPairingTokenMatcher(candidate).matchesDevice(device)
 }
 
 export function matchesExchangeToken(device: DeviceEntry, candidate: string): boolean {
-  if (!candidate) {
-    return false
-  }
-  if (device.exchangeTokenHash !== undefined) {
-    return constantTimeEqual(device.exchangeTokenHash, hashPairingToken(candidate))
-  }
-  return device.exchangeToken !== undefined && constantTimeEqual(device.exchangeToken, candidate)
+  return createPairingTokenMatcher(candidate).matchesExchange(device)
 }
 
 export function hasPlaintextTokens(devices: readonly DeviceEntry[]): boolean {

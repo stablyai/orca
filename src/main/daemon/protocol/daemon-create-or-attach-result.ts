@@ -5,12 +5,12 @@ import type { DaemonLaunchNote } from './daemon-launch-note-protocol'
 import type { AgentSessionClaimedSpawnResult } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { RustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backend'
 
 export type DaemonCreateOrAttachResult = {
   isNew: boolean
   snapshot: TerminalSnapshot | null
   pid: number | null
-  rootStartedAtMs?: number
   shellState: ShellReadyState
   historySeeded?: boolean
   historySeedShellPosition?: string
@@ -29,6 +29,8 @@ export type DaemonCreateOrAttachResult = {
   releaseUsersRecorded?: true
   /** Terminals on this machine after a new spawn; older daemons omit this field. */
   hostTerminalUsage?: HostTerminalUsage
+  /** Latest Rust PTY host launch/fallback outcome observed inside the daemon; older daemons omit this field. */
+  rustPtyHostLaunch?: RustPtyHostLaunchStatus
 }
 
 export function getDaemonSessionResultMetadata(session: {
@@ -37,14 +39,12 @@ export function getDaemonSessionResultMetadata(session: {
   historySeeded: boolean | undefined
   historySeedShellPosition?: string | undefined
   wslDistro: string | null
-  rootStartedAtMs?: number | null
 }): {
   launchAgent?: TuiAgent
   launchNote: DaemonLaunchNote | null
   historySeeded?: boolean
   historySeedShellPosition?: string
   wslDistro: string | null
-  rootStartedAtMs?: number
 } {
   return {
     ...(session.launchAgent ? { launchAgent: session.launchAgent } : {}),
@@ -53,7 +53,6 @@ export function getDaemonSessionResultMetadata(session: {
     ...(session.historySeedShellPosition
       ? { historySeedShellPosition: session.historySeedShellPosition }
       : {}),
-    ...(session.rootStartedAtMs != null ? { rootStartedAtMs: session.rootStartedAtMs } : {}),
     // Null identifies native sessions; only older daemons omit the field.
     wslDistro: session.wslDistro
   }

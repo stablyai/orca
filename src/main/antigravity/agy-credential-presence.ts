@@ -3,8 +3,15 @@
 
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { antigravityKeyringFallbackMarker } from './native-credential-backend'
-import { antigravityUsesFileStoreAsync } from './native-file-credentials'
+import { readAntigravityKeyringFallback } from './native-credential-backend'
+import {
+  antigravityUsesFileStoreAsync,
+  reconcileAbandonedAntigravityCredentialSwitch
+} from './native-file-credentials'
+import {
+  hasCrossProcessAntigravityCredentialSwitch,
+  waitForAntigravityCredentialSwitchSettlement
+} from './native-file-credential-switch-wait'
 import { readAntigravityMacOSCredentialPresence } from './native-macos-credentials'
 import {
   AntigravityKeyringToolMissingError,
@@ -45,14 +52,35 @@ export async function agyCredentialPresence(
   if (signal?.aborted) {
     return 'locked'
   }
+  const keyringFallback = await readAntigravityKeyringFallback(homePath)
   // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
-  if (trustKeyringFallbackMarker && (await exists(antigravityKeyringFallbackMarker(homePath)))) {
+  if (trustKeyringFallbackMarker && keyringFallback) {
     return 'present'
   }
-  const tokenFile = (): Promise<AgyCredentialPresence> =>
-    exists(join(homePath, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')).then((found) =>
-      found ? 'present' : 'absent'
-    )
+  const tokenPath = join(homePath, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
+  const tokenFile = async (): Promise<AgyCredentialPresence> => {
+    if (await exists(tokenPath)) {
+      return 'present'
+    }
+    if (process.platform === 'win32') {
+      return 'absent'
+    }
+    const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenPath, signal)
+    if (settlement === 'pending') {
+      const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenPath)
+      if (recovery.status !== 'reconciled' || signal?.aborted) {
+        return 'locked'
+      }
+    } else if (settlement !== 'settled') {
+      return 'locked'
+    }
+    if (await exists(tokenPath)) {
+      return 'present'
+    }
+    return (await hasCrossProcessAntigravityCredentialSwitch(tokenPath, signal))
+      ? 'locked'
+      : 'absent'
+  }
   // Windows environment names are case-insensitive.
   const env =
     process.platform === 'win32'
@@ -60,8 +88,8 @@ export async function agyCredentialPresence(
           Object.entries(envInput).map(([key, value]) => [key.toUpperCase(), value])
         )
       : envInput
-  // The same store choice agy's credential backends make.
-  if (await antigravityUsesFileStoreAsync(env)) {
+  // The same store choice agy's credential backends make, including its hour after a keyring timeout.
+  if (keyringFallback === 'active' || (await antigravityUsesFileStoreAsync(env))) {
     return tokenFile()
   }
   if (process.platform === 'darwin') {

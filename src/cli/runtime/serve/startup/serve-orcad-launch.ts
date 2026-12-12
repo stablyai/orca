@@ -1,5 +1,11 @@
 /** The app selects the local serve runtime; the CLI runs that selection. */
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import {
+  ORCAD_VERSION,
+  ORCAD_VERSION_FILENAME
+} from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
 import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
@@ -18,10 +24,7 @@ import {
   orcadServeArgs,
   type ServeOrcaAppArgs
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import {
-  ORCA_SERVE_APPIMAGE_ENV,
-  ORCA_SERVE_DESKTOP_PROFILE_ENV
-} from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { ORCA_SERVE_APPIMAGE_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
 import {
   ORCA_SERVE_CANDIDATE_TXN_ENV,
@@ -51,6 +54,22 @@ export async function resolveLocalServeRuntime(
       reason:
         'packaged macOS serve stays on Electron so paired clients can still update it (orcad has no app updater)'
     }
+  }
+  // A compiled Bun AOT `orcad` binary cannot run BUN_BE_BUN=1 selection scripts and IS the server runtime itself.
+  if (isBunAotExecutable() && options.executable === process.execPath) {
+    let version = ORCAD_VERSION
+    try {
+      const diskVersion = readFileSync(
+        join(dirname(process.execPath), ORCAD_VERSION_FILENAME),
+        'utf8'
+      ).trim()
+      if (diskVersion) {
+        version = diskVersion
+      }
+    } catch {
+      // Fall back to compiled ORCAD_VERSION when `.version` is absent.
+    }
+    return { kind: 'orcad', runtime: process.execPath, entry: '', version }
   }
   const entry = join(options.appRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
   const selectionEnv: NodeJS.ProcessEnv = { ...process.env }
@@ -105,8 +124,6 @@ export function orcadServeProcessSpec(
     // Always set: a value inherited from an Orca terminal would name another install's copy.
     [SPEECH_RECOGNIZER_DIR_ENV]: speechRecognizerDir ?? '',
     [ORCA_SERVE_APPIMAGE_ENV]: appImagePath ?? '',
-    // Shares the desktop's profile, so it must ask like the desktop, never grant on its own.
-    [ORCA_SERVE_DESKTOP_PROFILE_ENV]: '1',
     // A service manager restarts this server, so it must not run terminals that die with it.
     [ORCA_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : '',
     // The child clears both on start, so nothing it launches inherits this supervisor.

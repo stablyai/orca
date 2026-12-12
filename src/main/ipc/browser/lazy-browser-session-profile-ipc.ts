@@ -22,7 +22,11 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
   'browser:session:clearCookiesForSshHost',
   'browser:session:detectBrowsers',
   'browser:session:detectBrowsersForClientHost',
-  'browser:session:importFromBrowser'
+  'browser:session:importFromBrowser',
+  'browser:session:listSourceSites',
+  'browser:session:cookieRefreshSource',
+  'browser:session:refreshCookies',
+  'browser:session:importDataFromBrowser'
 ] as const
 
 export function registerLazyBrowserSessionProfileHandlers(): void {

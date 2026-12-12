@@ -22,6 +22,7 @@ export type RawAzureDevOpsPullRequest = {
   mergeStatus?: string | null
   sourceRefName?: string | null
   targetRefName?: string | null
+  forkSource?: { repository?: { id?: string | null } | null } | null
   lastMergeSourceCommit?: {
     commitId?: string | null
   } | null
@@ -113,26 +114,14 @@ export function latestAzureDevOpsStatuses(
 }
 
 export function deriveAzureDevOpsStatus(statuses: readonly RawAzureDevOpsStatus[]): CheckStatus {
-  if (statuses.length === 0) {
-    return 'neutral'
-  }
-  const classified = statuses.map((status) => classifyAzureDevOpsStatus(status.state))
-  if (classified.includes('failure')) {
-    return 'failure'
-  }
-  if (classified.includes('pending')) {
-    return 'pending'
-  }
-  if (classified.every((status) => status === 'success')) {
-    return 'success'
-  }
-  return 'neutral'
+  const { state } = summarizeAzureDevOpsStatuses(statuses)
+  return state === 'none' ? 'neutral' : state
 }
 
 export function summarizeAzureDevOpsStatuses(
   statuses: readonly RawAzureDevOpsStatus[]
 ): ProviderCheckSummary {
-  const summary = summarizeProviderChecks(
+  return summarizeProviderChecks(
     statuses.map(({ state }) => ({
       status: 'completed',
       conclusion: ['canceled', 'cancelled'].includes(state?.trim().toLowerCase() ?? '')
@@ -142,7 +131,6 @@ export function summarizeAzureDevOpsStatuses(
           ]
     }))
   )
-  return { ...summary, state: statuses.length ? deriveAzureDevOpsStatus(statuses) : 'none' }
 }
 
 export function mapAzureDevOpsPullRequest(

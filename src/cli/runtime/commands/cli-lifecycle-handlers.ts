@@ -12,9 +12,8 @@ import { resolveCliStatusCaller } from '../status/status-caller'
 import { getServeSuperviseValidationError } from '../serve/supervision/serve-supervised-service'
 import { getOptionalServePort } from './serve-port-flag'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
-import { markServeFreshHost } from '../serve/startup/serve-fresh-host-mark'
-import { AGENT_HOOK_CONSENT_ACTIVE } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
+import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
 function envRecord(): Record<string, string> {
   // Inherited ELECTRON_RUN_AS_NODE would force nested Electron children into plain Node mode.
@@ -63,7 +62,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     if (!paneKey) {
       throw new RuntimeClientError(
         'invalid_environment',
-        'orca claude-teams must be run inside an Orca terminal.'
+        `${resolveInvokedCliCommand()} claude-teams must be run inside an Orca terminal.`
       )
     }
     const inheritedEnv = envRecord()
@@ -96,7 +95,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       if (flags.has('data-root') && (typeof dataRoot !== 'string' || !dataRoot.trim())) {
         throw new RuntimeClientError(
           'invalid_argument',
-          '--data-root expects a directory. Usage: orca serve --reclaim-stale-lock [--data-root <dir>] [--yes] [--json]'
+          `--data-root expects a directory. Usage: ${resolveInvokedCliCommand()} serve --reclaim-stale-lock [--data-root <dir>] [--yes] [--json]`
         )
       }
       // Why lazy: only this mode needs orcad's lock code, and every other command skips loading it.
@@ -141,10 +140,6 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     }
     const port = getOptionalServePort(flags)
     const pairingAddressValue = flags.get('pairing-address')
-    // Before serve writes anything into the data folder.
-    if (AGENT_HOOK_CONSENT_ACTIVE) {
-      await markServeFreshHost(resolveLaunchUserDataPath)
-    }
     reenterPackagedElectron()
     const exitCode = await serveOrcaApp({
       json,

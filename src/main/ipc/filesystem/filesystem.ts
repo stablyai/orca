@@ -19,7 +19,9 @@ const FILESYSTEM_READ_CHANNELS = [
   'fs:stat',
   'fs:findSymlinkBelowRoot',
   'fs:pathsExist',
-  'fs:pathExists'
+  'fs:pathExists',
+  'fs:saveConvertedImage',
+  'fs:discardConvertedImages'
 ] as const
 const FILESYSTEM_WRITE_CHANNELS = [
   'fs:writeFile',
@@ -33,7 +35,8 @@ const FILESYSTEM_WRITE_CHANNELS = [
   'fs:stageExternalPathsForRuntimeUpload',
   'fs:uploadExternalFileToRuntime',
   'fs:resolveDroppedPathsForAgent',
-  'fs:uploadPathsToAgentSessionAttachments'
+  'fs:uploadPathsToAgentSessionAttachments',
+  'fs:abortAgentSessionAttachmentUpload'
 ] as const
 const FILESYSTEM_SEARCH_CHANNELS = ['fs:listFiles', 'fs:cancelListFiles'] as const
 const FILESYSTEM_CONTENT_SEARCH_CHANNELS = ['fs:search', 'fs:cancelSearch'] as const
@@ -102,14 +105,18 @@ function clearChannels(channels: readonly string[]): void {
 
 export function registerFilesystemHandlers(
   store: Store,
-  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
+  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
+  beforeEditorSave?: FilesystemHandlerContext['beforeEditorSave']
 ): void {
-  const context: FilesystemHandlerContext = createFilesystemHandlerContext(
-    store,
-    commitMessageAgentEnv,
-    createSenderScopedRequestCancellations(),
-    createSenderScopedRequestCancellations()
-  )
+  const context: FilesystemHandlerContext = {
+    ...createFilesystemHandlerContext(
+      store,
+      commitMessageAgentEnv,
+      createSenderScopedRequestCancellations(),
+      createSenderScopedRequestCancellations()
+    ),
+    beforeEditorSave
+  }
 
   clearChannels(FILESYSTEM_READ_CHANNELS)
   registerLazyIpcHandleGroup(FILESYSTEM_READ_CHANNELS, async (ipc) => {

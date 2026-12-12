@@ -1,10 +1,12 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import { PixelRatio } from 'react-native'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BrowserScreencastFrameMetadata } from './browser-screencast-protocol'
-import { buildMobileBrowserScreencastRequest } from './browser-screencast-request'
 import type { MobileBrowserViewMode } from './browser-screencast-request-parameters'
+import {
+  useSettledBrowserScreencastRequest,
+  type SettledBrowserViewport
+} from './use-settled-browser-screencast-request'
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -30,6 +32,7 @@ import { createBrowserScreencastAckScheduler } from './browser-screencast-ack-sc
 import { useMobileBrowserRequest } from '../page-interaction/use-mobile-browser-request'
 
 type MobileBrowserStreamArgs = {
+  addressFocusedRef: { current: boolean }
   binaryScreencastGranted: boolean
   browserViewMode: MobileBrowserViewMode
   busyRef: { current: boolean }
@@ -43,6 +46,7 @@ type MobileBrowserStreamArgs = {
   lastStreamCacheKeyRef: { current: string | null }
   lastZoomResetUrlRef: { current: string }
   layout: BrowserTouchLayout | null
+  settledViewport: SettledBrowserViewport
   resetBrowserZoomState: () => void
   screencastSupported: boolean | null
   setAddressValue: Dispatch<SetStateAction<string>>
@@ -64,6 +68,7 @@ type MobileBrowserStreamArgs = {
 
 export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
   const {
+    addressFocusedRef,
     binaryScreencastGranted,
     browserViewMode,
     busyRef,
@@ -76,6 +81,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     lastStreamCacheKeyRef,
     lastZoomResetUrlRef,
     layout,
+    settledViewport,
     resetBrowserZoomState,
     screencastSupported,
     setAddressValue,
@@ -125,10 +131,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     })
   )
 
-  const streamRequest = useMemo(
-    () => buildMobileBrowserScreencastRequest(layout, PixelRatio.get(), browserViewMode),
-    [browserViewMode, layout]
-  )
+  const streamRequest = useSettledBrowserScreencastRequest(settledViewport, browserViewMode)
 
   const frameGeometry = useMemo(
     () => computeBrowserFrameGeometry(layout, frameMetadata),
@@ -248,6 +251,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
           return
         }
         handleBrowserScreencastEvent({
+          addressFocusedRef,
           busyRef,
           clearStartupTimer,
           event: payload as ScreencastEvent,

@@ -4,7 +4,7 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { getFixedWorkspaceOperationRoute } from './fixed-workspace-operation-route'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey
@@ -60,8 +60,10 @@ export function getResolvedExecutionHostIdForWorktree(
   if (!worktreeId) {
     return null
   }
-  if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
-    return LOCAL_EXECUTION_HOST_ID
+  // Fixed by its key (floating, a viewed teammate's): nothing to hydrate.
+  const fixedRoute = getFixedWorkspaceOperationRoute(worktreeId)
+  if (fixedRoute) {
+    return fixedRoute.executionHostId
   }
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {

@@ -22,7 +22,6 @@ import {
 import { observeFilePublication } from '../../../filesystem/file-content-observation'
 import { fileIdentityKey } from '../../../filesystem/file-identity-key'
 import { isReplaceableReadOnlyBackup } from '../../../filesystem/rolling-file-backup'
-import { recordHookConfigWriteFailure } from './hook-config-failure'
 
 const WINDOWS_RENAME_ATTEMPTS = 6
 const pathWriteQueues = new Map<string, Promise<void>>()
@@ -89,13 +88,9 @@ export async function writeHooksJsonAsync(
   config: Record<string, unknown>,
   options?: WriteHooksJsonAsyncOptions
 ): Promise<void> {
-  try {
-    await withHooksJsonPathLock(configPath, () =>
-      writeHooksJsonAtomically(configPath, config, options)
-    )
-  } catch (error) {
-    recordHookConfigWriteFailure(configPath, error)
-  }
+  await withHooksJsonPathLock(configPath, () =>
+    writeHooksJsonAtomically(configPath, config, options)
+  )
 }
 
 async function publishNewFileAtomically(

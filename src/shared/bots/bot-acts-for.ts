@@ -6,7 +6,8 @@ import type { ConnectorAskerPlaceKind } from '../connectors/connector-cloud-cont
 /** A person a request is for; `workspaceId` is null when Orca doesn't know which workspace they asked in. */
 export type BotRequestPerson = {
   kind: 'person'
-  source: ConnectorSource
+  /** `orca`: a teammate the owner shared the bot with, by their Orca account id. */
+  source: ConnectorSource | 'orca'
   userId: string
   name?: string
   workspaceId: string | null
@@ -14,6 +15,8 @@ export type BotRequestPerson = {
   role: 'owner' | 'member' | null
   /** Where they asked (a channel, a DM, an issue); absent for an automation's event. */
   placeKind?: ConnectorAskerPlaceKind
+  /** The Orca account their connector login is linked to, as the cloud stamped it. */
+  viaAccount?: string
 }
 
 export type BotRequestAsker = { kind: 'owner' } | BotRequestPerson | { kind: 'unknown' }
@@ -28,6 +31,40 @@ export function actsForOwner(askers: readonly BotRequestAsker[]): boolean {
       (asker) => asker.kind === 'owner' || (asker.kind === 'person' && asker.role === 'owner')
     )
   )
+}
+
+/** The host's one tab rule: a chat a teammate started from their own Orca (a new chat or their Home
+ *  with a shared agent) opens no tab on the host, whose user didn't start it; it still lists in the
+ *  agent's Chats. Unrecorded is the host's own. */
+export function opensHostTab(askers: readonly BotRequestAsker[] | undefined): boolean {
+  const teammate = (asker: BotRequestAsker) =>
+    asker.kind === 'person' && asker.source === 'orca' && asker.role !== 'owner'
+  return !askers?.length || !askers.every(teammate)
+}
+
+/** Whether a chat is a shared teammate's own: every person it acts for is that Orca account, in
+ *  Orca or through their linked Slack login. A chat that also acts for anyone else is not theirs. */
+export function shareOwnsChat(askers: readonly BotRequestAsker[], accountId: string): boolean {
+  return (
+    askers.length > 0 &&
+    askers.every(
+      (asker) =>
+        asker.kind === 'person' &&
+        ((asker.source === 'orca' && asker.userId === accountId) ||
+          (asker.source === 'slack' && asker.viaAccount === accountId))
+    )
+  )
+}
+
+/** The one teammate a chat acts for alone (`shareOwnsChat`), by Orca account, whether or not their
+ *  share is still there; null for the owner's chat, several people's, or an unrecorded one. */
+export function soleTeammateOfActsFor(askers: readonly BotRequestAsker[]): string | null {
+  const first = askers[0]
+  if (first?.kind !== 'person' || first.role === 'owner') {
+    return null
+  }
+  const account = first.source === 'orca' ? first.userId : first.viaAccount
+  return account && shareOwnsChat(askers, account) ? account : null
 }
 
 /** Whom a chat acts for as the cloud keeps it on its thread: its owner, or one teammate; several

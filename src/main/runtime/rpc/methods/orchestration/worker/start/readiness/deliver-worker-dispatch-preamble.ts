@@ -11,6 +11,10 @@ import {
   resolveDispatchAssigneeParty
 } from '../../../../../../orchestration/addressing/orchestration-party'
 import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import {
+  buildWindowsDispatchBriefPointerForTarget,
+  shouldUseWindowsDispatchBriefPointer
+} from '../../../../../../orchestration/workers/launch/dispatch-brief-delivery'
 import { resolveDeliveryDispatchCliTarget } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
@@ -139,6 +143,30 @@ export async function deliverWorkerDispatchPreamble(args: {
     // The foreground read awaits, and a stop can land meanwhile.
     assertStarting()
   }
+  const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
+    runsOnNativeWindows: cliTarget.runsOnNativeWindows
+  })
+  if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
+    args.db.recordDispatchBriefContext(args.dispatchId, {
+      runsInAntigravity: cliTarget.runsInAntigravity
+    })
+  }
+  const turn = usesBriefPointer
+    ? {
+        purpose: 'dispatch-brief-pointer' as const,
+        body: buildWindowsDispatchBriefPointerForTarget(
+          args.dispatchId,
+          cliTarget,
+          args.devMode,
+          runtime
+        ),
+        operationId: args.requestId
+      }
+    : {
+        purpose: 'dispatch-preamble' as const,
+        body: preamble,
+        operationId: args.requestId
+      }
   try {
     const sent = await sendAgentTurn({
       kind: 'terminal',
@@ -147,7 +175,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       beforeWrite,
       // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
       withholdSubmitOnDialog: true,
-      turn: { purpose: 'dispatch-preamble', body: preamble, operationId: args.requestId }
+      turn
     })
     return { prompt: sent.prompt }
   } finally {

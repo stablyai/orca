@@ -37,6 +37,7 @@ import type { GitFileStatus } from '../../../../../shared/git/status/git-status-
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
 const isWindows = navigator.userAgent.includes('Windows')
 export const isMacOs = navigator.userAgent.includes('Mac')
@@ -69,8 +70,8 @@ export type TabBarRuntimeModel = {
   mobileEmulatorEnabled: boolean
   showMobileEmulatorIntroCallout: boolean
   unifiedTabs: readonly Tab[]
-  pinTab: (tabId: string) => void
-  unpinTab: (tabId: string) => void
+  pinTab: (tabId: string, opts?: TabPinOptions) => void
+  unpinTab: (tabId: string, opts?: TabPinOptions) => void
   defaultWindowsShell: string
   defaultWindowsPowerShellImplementation: ReturnType<
     typeof resolveWindowsPowerShellImplementationSetting
@@ -118,7 +119,9 @@ export function useTabBarRuntimeModel({
   const unifiedTabs = useAppStore((s) => s.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS)
   const pinTab = useAppStore((s) => s.pinTab)
   const unpinTab = useAppStore((s) => s.unpinTab)
-  const activeGroupIdForWorktree = useAppStore((s) => s.activeGroupIdByWorktree[worktreeId])
+  const activeGroupIdForWorktree = useAppStore((s) =>
+    groupId ? undefined : s.activeGroupIdByWorktree[worktreeId]
+  )
   const defaultWindowsShell = useAppStore(
     (s) => s.settings?.terminalWindowsShell ?? 'powershell.exe'
   )

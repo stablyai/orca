@@ -29,7 +29,6 @@ export type PtySpawnResult = TerminalLaunchResult & {
   shellReadyArmed?: boolean
   /** OS shell PID for subtree memory collection; null when the host cannot publish one during spawn. */
   pid?: number | null
-  rootStartedAtMs?: number
   /** Minimal allowlisted launch ownership returned by daemon reattach. */
   launchAgent?: TuiAgent
   /** The unretired launch main armed before a restart, returned by daemon reattach. */
@@ -51,6 +50,10 @@ export type PtySpawnResult = TerminalLaunchResult & {
   providerSequence?: {
     value: number
     generation: 'continued' | 'reset'
+    /** Order of the daemon connection that answered, so endpoint losses order against this snapshot. */
+    connection?: number
+    /** Where the painted snapshot ends when a later re-snapshot covers more than `value`, the stream's attach point. */
+    snapshotValue?: number
   }
   /** Snapshot kitty flags seed hidden runtime query replies; renderers reassert after replay screen switches. */
   snapshotKittyKeyboardFlags?: number
@@ -72,4 +75,6 @@ export type PtySpawnResult = TerminalLaunchResult & {
   sessionExpired?: boolean
   /** Crash-history restore: spawn in saved cwd and replay scrollback as read-only history. */
   coldRestore?: TerminalColdRestore
+  /** Main-only flag: daemon holds seeded scrollback from a replaced session; prefer daemon snapshots without re-parsing on main. */
+  historySeeded?: true
 }

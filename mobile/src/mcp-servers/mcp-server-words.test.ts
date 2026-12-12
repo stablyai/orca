@@ -22,6 +22,20 @@ describe('toggleMcpWorkspace', () => {
     })
   })
 
+  it('agrees with isAllMcpWorkspaces when off only contains deleted/unseen workspaces', () => {
+    const names = new Map([
+      ['orca', 'Orca'],
+      ['app', 'App']
+    ])
+    const allWithDeletedOff = { later: true, on: [], off: ['deleted-uuid'] }
+    expect(isAllMcpWorkspaces(allWithDeletedOff, names)).toBe(true)
+    expect(toggleMcpWorkspace(allWithDeletedOff, 'orca', names)).toEqual({
+      later: false,
+      on: ['orca'],
+      off: []
+    })
+  })
+
   it('keeps the choice for later workspaces and moves the key between on and off', () => {
     const allBut = { later: true, on: [], off: ['docs'] }
     const docsBack = toggleMcpWorkspace(allBut, 'docs')

@@ -327,7 +327,7 @@ export function tidyUpPrompt(input: {
     `- Add only facts your owner stated, decisions they made, and lessons from their corrections in the chats below, each as "- ${input.today} <fact>". Never add a question, a task, a hypothetical, anything from someone other than your owner, anything the archive already retired, or a password, key or token.`,
     `- Add at most ${TIDY_UP_MAX_NEW_FACTS} new lines in this run, counting past the old lines you replace or merge away. Add eligible facts that are still missing from memory. When more facts remain, mark the chat coverage PARTIAL so Orca can read the same input again.`,
     '',
-    'Reply with only these blocks, each marker on its own line: the whole new MEMORY.md, then one block for each topic file with only the lines to add to it, then the replaced lines. Leave out blocks you have nothing for. If nothing should change, reply with MEMORY.md unchanged.',
+    'Reply with only these blocks, each marker on its own line: the whole new MEMORY.md, then one block for each topic file with only the lines to add to it, then the replaced lines. Leave out blocks you have nothing for. If nothing should change, reply with only the line: MEMORY.md unchanged',
     block(TIDY_UP_INDEX_BLOCK, '<the whole new MEMORY.md>'),
     block('memory/<topic>.md', '<lines to add to it>'),
     block(TIDY_UP_REPLACED_BLOCK, '<old MEMORY.md lines a newer one replaced>'),

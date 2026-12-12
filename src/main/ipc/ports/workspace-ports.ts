@@ -11,7 +11,9 @@ import type {
   WorkspacePortScanResult
 } from '../../../shared/workspace/ports/workspace-ports'
 import {
+  getCachedStoreWorkspacePortProbes,
   getStoreWorkspacePortProbes,
+  hasStoreWorkspacePortProbe,
   killWorkspacePort,
   scanWorkspacePortProbes
 } from '../../ports/workspace-port-ownership'
@@ -35,18 +37,14 @@ export function registerWorkspacePortIpcHandlers(
     'workspacePorts:scan',
     (_event, rawArgs?: unknown): Promise<WorkspacePortScanResult> => {
       const args = parseScanRequest(rawArgs)
-      const worktrees = getStoreWorkspacePortProbes(store, args?.repoId)
-      const key = JSON.stringify(
-        worktrees
-          .map((worktree) => [worktree.id, worktree.repoId, worktree.displayName, worktree.path])
-          .sort(([a], [b]) => String(a).localeCompare(String(b)))
-      )
+      const probeCache = getCachedStoreWorkspacePortProbes(store, args?.repoId)
+      const key = probeCache.cacheKey
       const existing = inFlightScans.get(key)
       if (existing) {
         return existing
       }
 
-      const promise = scanWorkspacePortProbes(worktrees).finally(() => {
+      const promise = scanWorkspacePortProbes(probeCache.probes, { probeCache }).finally(() => {
         if (inFlightScans.get(key) === promise) {
           inFlightScans.delete(key)
         }
@@ -86,8 +84,7 @@ export function registerWorkspacePortHandlers(
 
   unsubscribeAdvertisedUrlChanges?.()
   unsubscribeAdvertisedUrlChanges = advertisedUrlEvents.onDidChange((event) => {
-    const localWorktrees = getStoreWorkspacePortProbes(store)
-    if (!localWorktrees.some((worktree) => worktree.id === event.worktreeId)) {
+    if (!hasStoreWorkspacePortProbe(store, event.worktreeId)) {
       return
     }
     broadcastWorkspacePortAdvertisedUrlChanged(getWindows, event)

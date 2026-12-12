@@ -8,6 +8,7 @@ import {
   isLocalNativeWindowsConpty,
   resolveWindowsShellOverride
 } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
+import { resolveWindowsShellStartupFamily } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 
@@ -17,6 +18,11 @@ type TerminalTabShellState = {
     readonly { id: string; shellOverride?: string | null }[] | undefined
   >
   settings?: { terminalWindowsShell?: string | null } | null
+  paneForegroundAgentByPaneKey?: Record<
+    string,
+    { agent?: string | null; shellForeground?: boolean } | undefined
+  >
+  agentStatusByPaneKey?: ReadonlyMap<string, { state: string }>
 }
 
 export type TerminalPaneConptyState = Parameters<typeof getConnectionIdFromState>[0] &
@@ -86,4 +92,40 @@ export function isTerminalPaneLocalWindowsConpty({
     ),
     executionHostId
   })
+}
+
+export function isTerminalPaneWindowsCmdPrompt(
+  args: TerminalPaneConptyArgs & {
+    paneKey: string
+    isAlternateBuffer: boolean
+    isWindowsTerminalHost?: boolean
+  }
+): boolean {
+  if (args.isAlternateBuffer) {
+    return false
+  }
+  const foreground = args.state.paneForegroundAgentByPaneKey?.[args.paneKey]
+  if (foreground?.agent && !foreground.shellForeground) {
+    return false
+  }
+  const hookRow = args.state.agentStatusByPaneKey?.get(args.paneKey)
+  if (hookRow && hookRow.state !== 'done') {
+    return false
+  }
+  const tabShellOverride = args.state.tabsByWorktree[args.worktreeId]?.find(
+    (candidate) => candidate.id === args.tabId
+  )?.shellOverride
+  if (isTerminalPaneLocalWindowsConpty(args)) {
+    const sessionMetadata = args.transport?.getLocalSessionMetadata?.()
+    const resolvedShell = resolveWindowsShellOverride(
+      sessionMetadata?.shellOverride ?? tabShellOverride,
+      args.state.settings?.terminalWindowsShell
+    )
+    return resolveWindowsShellStartupFamily(resolvedShell) === 'cmd'
+  }
+  if (!args.isWindowsTerminalHost) {
+    return false
+  }
+  // Remote Windows hosts cannot use the local client's terminalWindowsShell setting.
+  return resolveWindowsShellStartupFamily(tabShellOverride) === 'cmd'
 }

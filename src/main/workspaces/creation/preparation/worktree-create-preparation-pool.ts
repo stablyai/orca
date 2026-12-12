@@ -50,7 +50,6 @@ import {
 import { WorktreePreparationOperation } from '../../../git/worktrees/creation/worktree-preparation-operation'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 export type { StartPreparationArgs } from './worktree-preparation-admission-intents'
-export { WORKTREE_CREATE_PREPARATION_TTL_MS } from '../../../git/worktrees/creation/worktree-preparation-operation'
 export const WORKTREE_CREATE_PREPARATION_LIMIT = 3
 
 export type PreparationEntry = {
@@ -90,12 +89,6 @@ function evictEntry(entry: PreparationEntry): Promise<void> {
   return discardEntryInBackground(entry)
 }
 
-function expireEntry(entry: PreparationEntry): void {
-  if (preparations.get(entry.key) === entry) {
-    evictEntry(entry)
-  }
-}
-
 /** A removed project has no create left to claim its armed checkouts. */
 export function discardRepoPreparations(repoPathKey: string): void {
   cancelPreparationAdmissions(repoPathKey)
@@ -124,10 +117,12 @@ export function findPreparation(
 /** Take synchronously after selection so concurrent creates cannot claim the same entry. */
 export function takePreparation(
   entry: PreparationEntry,
-  requestedCanonicalBase = entry.canonicalBase
-): PreparationClaim {
+  requestedCanonicalBase: string
+): PreparationClaim | undefined {
+  if (!entry.operation.claim()) {
+    return
+  }
   preparations.delete(entry.key)
-  entry.operation.claim()
   const requestedKey = preparationEntryKey(
     entry.repoPathKey,
     entry.workspaceRootKey,
@@ -246,7 +241,11 @@ function startBackgroundPreparation(
   const paths = isWindowsAbsolutePathLike(workspaceRoot) ? win32 : posix
   const preparationRoot = paths.join(workspaceRoot, WORKTREE_CREATE_PREPARATION_DIRECTORY)
   const preparedPath = paths.join(preparationRoot, preparationId)
-  const operation = new WorktreePreparationOperation(options, () => expireEntry(entry))
+  const operation = new WorktreePreparationOperation(options, () => {
+    if (preparations.get(key) === entry) {
+      evictEntry(entry)
+    }
+  })
   const signal = operation.signal
   const entry: PreparationEntry = {
     key,

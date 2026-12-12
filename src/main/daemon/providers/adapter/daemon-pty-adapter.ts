@@ -17,6 +17,7 @@ import { DaemonPtyPreservedHostLoss } from './daemon-pty-preserved-host-loss'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { DeveloperPermissionStatus } from '../../../../shared/app-lifecycle/permissions/developer-permissions-types'
 import {
@@ -33,7 +34,6 @@ import type {
 } from '../../../../shared/terminal/daemon/daemon-async-io-health'
 import { observeDaemonAsyncIoHealth } from '../../observability/daemon-async-io-telemetry-event'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
-import { noteObservedPtyProcessExit } from '../../../memory/pty-registry'
 
 export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPtyProvider {
   constructor(opts: DaemonPtyAdapterOptions) {
@@ -129,6 +129,11 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
     return 'unknown'
   }
 
+  /** Identity of the daemon behind this adapter; null until hello completes or after a disconnect. */
+  getDaemonIdentity(): DaemonEndpointIdentity | null {
+    return this.client.getDaemonIdentity()
+  }
+
   protected setupEventRouting(): void {
     if (this.removeEventListener) {
       return
@@ -218,13 +223,13 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
         ) {
           // A stale exit may still be a reboot's; the respawn that beat it re-reads its boot id.
           if (wslDistro) {
-            this.wslBridgeBootIdentity.noteStaleExit(event.sessionId, wslDistro)
+            this.wslBridgeBootIdentity.noteStaleExit(event.sessionId, wslDistro, event.payload)
           }
           return
         }
-        // Every bridge exit marks a possible stop (unseen to the user; covers poweroff or --shutdown).
+        // Every bridge exit marks a possible stop; one its guest shell reported needs only the settle.
         if (wslDistro) {
-          this.wslBridgeBootIdentity.noteExit(wslDistro)
+          this.wslBridgeBootIdentity.noteExit(wslDistro, event.payload)
         }
         // A terminate never exits 0 (awin: -1 per bridge pane; `exit`/`exit 0` gave 0): a clean exit is
         // the user's own, so it closes at once, without the settle wait or classification.
@@ -239,9 +244,6 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   }
 
   private finishExit(sessionId: string, exit: Omit<DaemonPtyRouterExitEvent, 'id'>): void {
-    if (!exit.hostLost && !exit.replacedByRestart) {
-      noteObservedPtyProcessExit(sessionId, exit.incarnationId, exit.code, exit.cause)
-    }
     const isHostLoss =
       exit.hostLost === true ||
       (exit.cause?.kind === 'unknown' && exit.cause.reason === 'host_lost')

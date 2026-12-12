@@ -9,6 +9,14 @@ const QUEUE_BATCH_COPY = path.join(
   'requests',
   'agent-session-queued-message-wire.ts'
 )
+const REPORTED_SKILL_COPY = path.join(
+  'src',
+  'shared',
+  'native-chat',
+  'input',
+  'composer',
+  'native-chat-reported-skill.ts'
+)
 
 // Desktop and mobile ship separate catalogs under one contract: same call shape, key rules and gates.
 export const LOCALIZATION_SURFACES = {
@@ -43,10 +51,26 @@ export const LOCALIZATION_SURFACES = {
         'accounts',
         'agent-session-usage-account-label.ts'
       ),
+      path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
+      REPORTED_SKILL_COPY,
+      path.join(
+        'src',
+        'shared',
+        'native-chat',
+        'transcript',
+        'bot-chat',
+        'native-chat-bot-update-line.ts'
+      ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
+    // Keys built at runtime whose every call passes the source's own English (pinned equal to
+    // en.json by bot-template-text.test.ts); omit from boot JSON.
+    sourceDefaultedKeys: [
+      /^bots\.templates\.(?!category\.)[^.]+\./,
+      /^bots\.templateSkills\.lines\./
+    ],
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
     fillsPluralForms: true,
     syncCatalogCommand: 'pnpm run sync:localization-catalog',
@@ -89,10 +113,26 @@ export const LOCALIZATION_SURFACES = {
         'accounts',
         'agent-session-usage-account-label.ts'
       ),
+      path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
+      REPORTED_SKILL_COPY,
+      path.join(
+        'src',
+        'shared',
+        'native-chat',
+        'transcript',
+        'bot-chat',
+        'native-chat-bot-update-line.ts'
+      ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),
+    // Keys built at runtime whose every call passes the source's own English, which
+    // bot-template-text.test.ts holds equal to en.json; shipping them again only adds boot bytes.
+    sourceDefaultedKeys: [
+      /^bots\.templates\.(?!category\.)[^.]+\./,
+      /^bots\.templateSkills\.lines\./
+    ],
     syncCatalogCommand: 'pnpm run sync:mobile-localization',
     syncRuntimeCatalogCommand: 'pnpm run sync:mobile-localization'
   }

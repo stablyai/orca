@@ -11,7 +11,10 @@ import type {
 import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { isRemoteBrowserPageMissingCode } from './remote-browser-stream-errors'
+import {
+  isPermanentRemoteBrowserStreamFailure,
+  isRemoteBrowserPageMissingCode
+} from './remote-browser-stream-errors'
 import type { RemoteBrowserDialogPage } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
 import type { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
@@ -158,6 +161,10 @@ export async function openRemoteBrowserScreencastStream(
         }
         if (isRemoteBrowserPageMissingCode(error.code)) {
           events.onPageMissing()
+          return
+        }
+        if (isPermanentRemoteBrowserStreamFailure(error)) {
+          events.onFailed(error.message)
           return
         }
         events.onTransportError(error.message)

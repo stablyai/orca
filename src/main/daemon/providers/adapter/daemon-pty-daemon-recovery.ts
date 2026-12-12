@@ -1,3 +1,4 @@
+import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { emitPtyListeners } from './daemon-pty-listener-emission'
 import { existsSync } from 'node:fs'
 import { getMacDaemonSystemResolverHealth } from '../../health/daemon-health'
@@ -21,10 +22,7 @@ import type {
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 
 export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersistence {
-  /** Identity of the daemon behind this adapter; null until hello completes or after a disconnect. */
-  getDaemonIdentity(): DaemonEndpointIdentity | null {
-    return this.client.getDaemonIdentity()
-  }
+  abstract getDaemonIdentity(): DaemonEndpointIdentity | null
 
   async terminalLimit(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null> {
     await this.ensureConnected()
@@ -119,9 +117,13 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
   protected notifyActiveSessionsWriteUnavailable(): void {
     // Snapshot IDs before callbacks mutate the set so no sibling misses recovery.
     const ids = [...this.activeSessionIds]
+    // A live connection that refused input lost no stream, so only a dropped one is named.
+    const lostConnection = this.client.isConnected()
+      ? undefined
+      : daemonConnectionOrdinal(this.client)
     for (const id of ids) {
       this.sessionsAwaitingDaemonRecovery.add(id)
-      this.emitWriteUnavailable(id)
+      this.emitWriteUnavailable(id, lostConnection)
     }
   }
 
@@ -198,6 +200,9 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     await this.respawnPromise
   }
 
+  /** Re-checks a stale daemon kept for its sessions until it drains (DaemonPtyPreservedHostLoss). */
+  abstract watchStaleBundleDaemon(): void
+
   /** Replace a stale packaged daemon only after its live sessions drain. */
   protected async replaceStaleBundleDaemonBeforeNewPty(): Promise<void> {
     if (!this.respawnFn || !this.runtimeDir || !this.packagedAppVersion) {
@@ -237,6 +242,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
           ? '[daemon] Packaged daemon is stale - preserving it because live session state could not be verified'
           : `[daemon] Packaged daemon is stale - preserving it because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
       )
+      this.watchStaleBundleDaemon()
       return
     }
 

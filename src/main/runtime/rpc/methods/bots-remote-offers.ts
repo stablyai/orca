@@ -44,23 +44,28 @@ export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
     name: 'bots.offer.reserve',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotRemoteOfferReserve,
     handler: async ({ offer, destinationInstallationId, create }, context) => {
       const host = await offerHost(context)
       if (host === destinationInstallationId) {
         throw new InvalidArgumentError('Use bots.create to accept this offer on its own computer.')
       }
-      const { bots } = context.runtime
+      const { runtime } = context
+      const { bots } = runtime
       bots.assertEnabled()
       const digest = botOfferCreateDigest(create)
-      return bots.offers.journal((store) =>
-        reserveBotOffer(store, offer, host, destinationInstallationId, digest)
+      return bots.offers.updateSource(
+        offer.botId,
+        (store) => reserveBotOffer(store, offer, host, destinationInstallationId, digest),
+        () => runtime.notifyBotsChanged({ botIds: [offer.botId], kinds: ['bot'] })
       )
     }
   }),
   defineMethod({
     name: 'bots.offer.reservation',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotOfferKey,
     handler: async (offer, context) => {
       await offerHost(context)
@@ -70,16 +75,24 @@ export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
     name: 'bots.offer.settle',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotRemoteOfferReceipt,
     handler: async (receipt, context) => {
       await offerHost(context, receipt.reservation.sourceInstallationId)
       // The authenticated owner relays this receipt over their own connections to both hosts.
-      return context.runtime.bots.offers.journal((store) => settleBotOffer(store, receipt))
+      const { runtime } = context
+      const { botId } = receipt.reservation.offer
+      return runtime.bots.offers.updateSource(
+        botId,
+        (store) => settleBotOffer(store, receipt),
+        () => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['bot'] })
+      )
     }
   }),
   defineMethod({
     name: 'bots.offer.create',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotRemoteOfferSubmit,
     handler: async ({ reservation, create }, context) => {
       await offerHost(context, reservation.destinationInstallationId)
@@ -116,6 +129,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
     name: 'bots.offer.lookup',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotRemoteOfferReservation,
     handler: async (reservation, context) => {
       await offerHost(context, reservation.destinationInstallationId)
@@ -125,6 +139,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
     name: 'bots.offer.abandon',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotRemoteOfferReservation,
     handler: async (reservation, context) => {
       await offerHost(context, reservation.destinationInstallationId)

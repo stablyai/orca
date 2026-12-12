@@ -2,7 +2,12 @@
 // files as they are now, memory/ first, so a line MEMORY.md loses is always kept somewhere.
 import { dirname, join } from 'node:path'
 import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
-import type { BotMemoryChange, BotMemoryLine } from '../../shared/bot-memory-lines'
+import {
+  BOT_MEMORY_INDEX_LINE_CAP,
+  type BotMemoryChange,
+  type BotMemoryLine,
+  countBotMemoryLines
+} from '../../shared/bot-memory-lines'
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import type { BotHomeFilesystem } from './bot-home'
 import { withLimit } from './bot-background-run'
@@ -35,6 +40,7 @@ type Applied =
   | { error: string; alerted: false }
   | (TidyUpApplied & { opsFailed?: string; rereadChats?: boolean })
 const SALVAGE_RECORD_LIMIT_MS = 10_000
+const TIDY_UP_UNCHANGED_REPLY = /^MEMORY\.md unchanged\b/i
 
 export async function applyTidyUpDraft(
   deps: ApplyDeps,
@@ -48,6 +54,13 @@ export async function applyTidyUpDraft(
   }
 ): Promise<Applied> {
   const draft = tidyUpDraft(run.reply)
+  // The prompt's reply for a night with nothing to change: nothing is written, and a file past the
+  // cap still fails, as an unchanged draft would.
+  if (!draft && TIDY_UP_UNCHANGED_REPLY.test(run.reply.trim())) {
+    return countBotMemoryLines(run.memory) > BOT_MEMORY_INDEX_LINE_CAP
+      ? { error: TIDY_UP_FAILURES.tooLong, alerted: false }
+      : { learned: [], replaced: [], filed: [], moved: 0, merged: 0 }
+  }
   if (!draft) {
     return { error: TIDY_UP_FAILURES.noDraft, alerted: false }
   }

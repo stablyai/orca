@@ -169,6 +169,7 @@ export function useGitLabReviewActions(
     }
     const oldLine = getGitLabContextLineOldNumber(file.diff, line)
     setInlineCommentSubmitting(true)
+    const ownsResult = claimDetailsOwner()
     try {
       const result = await gitLabApiFor(repoSelector).addMRInlineComment({
         ...repoSelector,
@@ -189,10 +190,13 @@ export function useGitLabReviewActions(
         return
       }
       if (result.ok) {
-        setDetails((current) =>
-          current ? { ...current, comments: [...current.comments, result.comment] } : current
-        )
-        setInlineCommentBody('')
+        if (ownsResult()) {
+          setDetails((current) =>
+            current ? { ...current, comments: [...current.comments, result.comment] } : current
+          )
+          // Text typed while this comment was sending stays.
+          setInlineCommentBody((current) => (current === inlineCommentBody ? '' : current))
+        }
         useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         toast.success(
           translate('auto.components.GitLabItemDialog.60c13320c4', 'Inline comment added')
@@ -205,11 +209,12 @@ export function useGitLabReviewActions(
         showGitLabMutationError(error)
       }
     } finally {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setInlineCommentSubmitting(false)
       }
     }
   }, [
+    claimDetailsOwner,
     details,
     inlineCommentBody,
     inlineCommentFilePath,

@@ -9,11 +9,28 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '../../../../../../shared/workspace/identity/teammate-view-owner-name'
+import {
+  compatibilityEntry,
+  runtimeCompatibilityChecks
+} from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { AiVaultSessionResumeTargetState } from './ai-vault-session-resume'
 
 const PAIRED_HOST = toRuntimeExecutionHostId('paired-mac')
 const FOLDER_KEY = folderWorkspaceKey('folder-a')
+const TEAMMATE_PERSON_KEY = personWorkspaceKey({
+  folderWorkspaceId: 'folder-a',
+  botId: 'bot-1',
+  accountId: 'acct-mate'
+})
+const TEAMMATE_VIEW_OWNER = teammateViewOwner(TEAMMATE_PERSON_KEY)
+const TEAMMATE_VIEW_HOST = teammateViewHostId(TEAMMATE_PERSON_KEY)
 
 const { getStoreState, runtimeStatuses, launchFeasible, awaitHostAnswer, hostCapabilities } =
   vi.hoisted(() => {
@@ -31,11 +48,13 @@ const { getStoreState, runtimeStatuses, launchFeasible, awaitHostAnswer, hostCap
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: getStoreState } }))
 vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
-  readRuntimeStatuses: () => runtimeStatuses
+  readRuntimeStatuses: () => runtimeStatuses,
+  readRuntimeHostStatusEntry: (environmentId: string) =>
+    runtimeHostStatusEntry(runtimeStatuses, environmentId)
 }))
 vi.mock('@/lib/agent-session/launch/routing/agent-launch-route-input', () => ({
   hostCapabilitiesFrom: (_statuses: unknown, hostId: string) =>
-    hostId === PAIRED_HOST ? hostCapabilities.current : null,
+    hostId === PAIRED_HOST || hostId === TEAMMATE_VIEW_HOST ? hostCapabilities.current : null,
   worktreeLaunchWorkspace: (worktreeId: string) => ({ kind: 'folder', worktreeId })
 }))
 vi.mock('@/lib/agent-session/launch/routing/agent-session-launch-plan', () => ({
@@ -114,6 +133,7 @@ function resumeInChat(
 beforeEach(() => {
   getStoreState.mockReset()
   runtimeStatuses.clear()
+  runtimeCompatibilityChecks.clear()
   launchFeasible.mockReturnValue(true)
   awaitHostAnswer.mockClear()
   hostCapabilities.current = [STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY]
@@ -170,4 +190,48 @@ it('refuses Copilot resume on a v1.4.287 host while keeping Claude and Codex ava
     available: true,
     workspaceId: FOLDER_KEY
   })
+})
+
+it('waits for a live teammate-view host whose status resolves via readRuntimeHostStatusEntry', () => {
+  launchFeasible.mockReturnValue(false)
+  runtimeCompatibilityChecks.set(
+    TEAMMATE_VIEW_OWNER,
+    compatibilityEntry({
+      runtimeId: 'teammate-runtime',
+      rendererGraphEpoch: 1,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0
+    })
+  )
+  const teammateFolder = makeFolderWorkspace({
+    id: 'folder-a',
+    folderPath: '/remote/a',
+    executionHostId: TEAMMATE_VIEW_HOST
+  })
+  const targetState: AiVaultSessionResumeTargetState = {
+    folderWorkspaces: [teammateFolder],
+    projectGroups: [],
+    repos: [],
+    worktreesByRepo: {}
+  }
+  getStoreState.mockReturnValue({
+    ...targetState,
+    activeWorktreeId: FOLDER_KEY,
+    activeWorkspaceExecutionHostId: TEAMMATE_VIEW_HOST
+  })
+  const eligibility = resolveAiVaultHistoryRowResume({
+    session: sessionFor('pi', TEAMMATE_VIEW_HOST),
+    worktreeInfo: null,
+    activeWorktreeId: FOLDER_KEY,
+    worktrees: [],
+    repos: [],
+    targetState,
+    settings: undefined
+  }).resumeInChat
+  expect(eligibility).toMatchObject({ available: false, reason: 'workspace' })
+  const answer = Promise.resolve()
+  awaitHostAnswer.mockReturnValue(answer)
+  expect(eligibility.available ? null : eligibility.waitForHost?.()).toBe(answer)
 })

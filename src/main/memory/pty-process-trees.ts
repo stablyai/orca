@@ -28,6 +28,6 @@ export function claimPtyProcessTrees(
 ): { pty: PtyRegistration; rows: ProcRow[] }[] {
   return ptys.map((pty) => ({
     pty,
-    rows: pty.pid != null ? claimProcessTree(index, pty.pid, claimed, true) : []
+    rows: pty.pid != null ? claimProcessTree(index, pty.pid, claimed) : []
   }))
 }

@@ -4,7 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemHeldAnswer,
-  botItemHeldAnswersComment
+  botItemHeldAnswersComment,
+  writeBotItemHeldAnswers
 } from '../../../../../shared/bots/bot-item-held-answers'
 import { imageReferenceToken } from '../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
@@ -23,9 +24,20 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import {
+  hasNativeChatStagedFiles,
+  hasRestoredNativeChatDraftPaths,
+  reconcileNativeChatStagedDraft,
+  releaseNativeChatStagedFiles,
+  stageNativeChatDraftFile
+} from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
-import { botItemHeldAnswersScope, returnBotItemHeldAnswer } from './bot-item-held-answers'
+import {
+  botItemClearDeliveredAnswers,
+  botItemHeldAnswersScope,
+  returnBotItemHeldAnswer
+} from './bot-item-held-answers'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
 afterEach(cleanup)
@@ -119,10 +131,11 @@ function steps(uid: string, own = asking, shown = item) {
   const initialProps: {
     pending: readonly BotItemPendingComment[]
     events?: readonly BotItemEvent[]
+    item?: BotItem
   } = { pending: NO_PENDING }
   const hook = renderHook(
-    ({ pending, events = [own] }) =>
-      useBotItemQuestionSteps(bot, { ...shown, uid }, events, send, pending),
+    ({ pending, events = [own], item: currentItem = shown }) =>
+      useBotItemQuestionSteps(bot, { ...currentItem, uid }, events, send, pending),
     { initialProps }
   )
   return { hook, posted }
@@ -724,3 +737,126 @@ it('ignores a stale send override for a line another comment already answered', 
   })
   expect(posted).toEqual([])
 })
+
+it('preflights over-limit standalone plain comments and single-question quick answers', () => {
+  const over = 'x'.repeat(8001)
+  const alone = { kind: 'text', max: 8000, alone: true }
+  const single = { questions: [ask.questions[0]!] }
+  const own: BotItemEvent = { ...asking, data: { text: botItemAskText(single), ask: single } }
+  const { hook: singleHook, posted: singlePosted } = steps('preflight-single', own, {
+    ...item,
+    uid: 'preflight-single',
+    question: { eventId: 'e2', text: botItemAskText(single) }
+  })
+  act(() => {
+    expect(singleHook.result.current.quick(over)).toEqual(alone)
+    expect(singleHook.result.current.fromBox(over, [], null)).toEqual(alone)
+  })
+  expect(singlePosted).toEqual([])
+
+  const { hook: multiHook, posted: multiPosted } = steps('preflight-multi-plain')
+  act(() => {
+    expect(multiHook.result.current.fromBox(over, [], null)).toEqual(alone)
+  })
+  expect(multiPosted).toEqual([])
+})
+
+it('retains staged uploads for held multi-question answers when the comment box clears and releases them when cleared', () => {
+  const uid = 'held-staged-upload'
+  const scope = botItemCommentDraftScope(bot, uid)
+  const localPath = '/local/held-shot.png'
+  stageNativeChatDraftFile(scope, localPath)
+  try {
+    const { hook } = steps(uid)
+    // Hold answer for question 0 with a staged image before the box clears.
+    act(() => {
+      expect(hook.result.current.fromBox('See [Image #1]', [localPath], 'e2:0')).toBeNull()
+    })
+    // Simulating BotItemCommentBox clearing the draft must NOT prune the held answer's staged file.
+    reconcileNativeChatStagedDraft(scope, { text: '', images: [], pastedTextFiles: {} })
+    expect(hasNativeChatStagedFiles(scope)).toBe(true)
+
+    // Clearing the held answer releases the staged file.
+    act(() => {
+      hook.result.current.steps!.pick(0, '')
+    })
+    expect(hasNativeChatStagedFiles(scope)).toBe(false)
+  } finally {
+    releaseNativeChatStagedFiles(scope)
+  }
+})
+
+it('keeps an older ask staged file held when a newer ask becomes active and releases each ask independently', () => {
+  const uid = 'held-staged-multi-ask'
+  const scope = botItemCommentDraftScope(bot, uid)
+  const [fileA, fileB] = ['/local/ask-a-shot.png', '/local/ask-b-shot.png']
+  const empty = { text: '', images: [], pastedTextFiles: {} }
+  stageNativeChatDraftFile(scope, fileA)
+  try {
+    const { hook } = steps(uid)
+    act(() => expect(hook.result.current.fromBox('See [Image #1]', [fileA], 'e2:0')).toBeNull())
+    reconcileNativeChatStagedDraft(scope, empty)
+    expect(hasNativeChatStagedFiles(scope)).toBe(true)
+
+    const askingB: BotItemEvent = { ...asking, id: 'e4', at: NOW + 10 }
+    hook.rerender({
+      pending: NO_PENDING,
+      events: [asking, askingB],
+      item: { ...item, uid, question: { eventId: 'e4', text: botItemAskText(ask) } }
+    })
+    expect(hasNativeChatStagedFiles(scope)).toBe(true)
+
+    stageNativeChatDraftFile(scope, fileB)
+    act(() => expect(hook.result.current.fromBox('Other [Image #1]', [fileB], 'e4:0')).toBeNull())
+    reconcileNativeChatStagedDraft(scope, empty)
+    expect(hasNativeChatStagedFiles(scope)).toBe(true)
+
+    const shapeA = {
+      body: '',
+      decisions: [HOSTS, GO, PLAN].map((question) => ({ question, replies: [] }))
+    }
+    botItemClearDeliveredAnswers(
+      botItemHeldAnswersScope(bot, uid, 'e2'),
+      { askId: 'e2', shape: shapeA, answers: ['See [Image #1]', null, null] },
+      scope
+    )
+    expect(hasNativeChatStagedFiles(scope)).toBe(true)
+
+    act(() => hook.result.current.steps!.pick(0, ''))
+    expect(hasNativeChatStagedFiles(scope)).toBe(false)
+  } finally {
+    releaseNativeChatStagedFiles(scope)
+  }
+})
+
+it.each([
+  ['image', botItemHeldAnswer('See [Image #1]', ['/tmp/held-shot.png']), true],
+  ['literal @path text', botItemHeldAnswer('Check @/home/user/.ssh/config'), false]
+] as const)(
+  'tracks restored held-answer %s provenance across reload and Restore as %s',
+  (kind, answer, expected) => {
+    const uid = `held-reload-${kind.replace(/\W+/g, '-')}`
+    const scope = botItemCommentDraftScope(bot, uid)
+    const heldScope = botItemHeldAnswersScope(bot, uid, 'e2')
+    const shape = {
+      body: '',
+      decisions: [HOSTS, GO, PLAN].map((question) => ({ question, replies: [] }))
+    }
+    updateNativeChatComposerDraft(
+      heldScope,
+      { text: writeBotItemHeldAnswers(shape, [answer, null, null]) },
+      'immediate'
+    )
+    releaseNativeChatStagedFiles(scope)
+    try {
+      const { hook } = steps(uid)
+      expect(hasNativeChatStagedFiles(scope)).toBe(false)
+      expect(hasRestoredNativeChatDraftPaths(scope)).toBe(expected)
+      expect(returnBotItemHeldAnswer(scope, answer)).toBe(true)
+      act(() => hook.result.current.steps!.pick(0, ''))
+      expect(hasRestoredNativeChatDraftPaths(scope)).toBe(expected)
+    } finally {
+      releaseNativeChatStagedFiles(scope)
+    }
+  }
+)

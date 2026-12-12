@@ -41,6 +41,50 @@ export async function confirmMobileRelayResume(args: {
   return result.resumeConfirmation
 }
 
+export function createMobileRelayResumeConfirmationTracker(args: {
+  relayHostId: string
+  resumeConfirmReqId: string
+  hostId?: string
+  isClosed: () => boolean
+  sendEarlyRpc: (method: string, params: unknown) => Promise<RpcResponse>
+  onConfirmed: (confirmed: DeviceResumeConfirmed) => void
+  onError: (error: Error) => void
+}) {
+  let started = false
+  let confirmation: DeviceResumeConfirmed | null = null
+  let resolvePromise: ((value: DeviceResumeConfirmed | null) => void) | null = null
+  const promise = new Promise<DeviceResumeConfirmed | null>((resolve) => {
+    resolvePromise = resolve
+  })
+  const settle = (value: DeviceResumeConfirmed | null): void => {
+    resolvePromise?.(value)
+    resolvePromise = null
+  }
+  return {
+    start: async (): Promise<void> => {
+      if (started || args.isClosed()) {
+        return
+      }
+      started = true
+      try {
+        const confirmed = await confirmMobileRelayResume(args)
+        if (!confirmed || args.isClosed()) {
+          return
+        }
+        confirmation = confirmed
+        args.onConfirmed(confirmed)
+        settle(confirmed)
+      } catch (error) {
+        args.onError(error instanceof Error ? error : new Error(String(error)))
+      }
+    },
+    isStarted: () => started,
+    getConfirmation: () => confirmation,
+    whenConfirmed: () => promise,
+    cancel: () => settle(null)
+  }
+}
+
 export type ResumeConfirmationWaitOutcome<T> =
   | { status: 'confirmed'; value: T }
   | { status: 'failed' }
