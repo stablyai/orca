@@ -4121,6 +4121,7 @@
       "renameChatFailed": "Sohbet yeniden adlandırılamadı. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Yalnızca CLI",
+      "chatOnly": "Yalnızca sohbet",
       "saveChangesTo": "{{name}} üzerindeki değişiklikler kaydedilsin mi?",
       "saveChangesToNotes": "{{count}} nottaki değişiklikler kaydedilsin mi?",
       "editsOnPhone": "Düzenlemeleriniz yalnızca bu telefonda.",

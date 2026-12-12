@@ -35,14 +35,17 @@ export function useMobileRegisteredAgent(
   offered: boolean,
   agent: string | null
 ): AgentSessionRegisteredAgent | undefined {
-  return useMobileRegisteredAgents(client, offered)?.find((row) => row.agent === agent)
+  return useMobileRegisteredAgents(client, offered).agents?.find((row) => row.agent === agent)
 }
 
-/** Every agent the host can run as a chat; undefined until this connection's read answers. */
+/** Chat registration stays pending through the final retry on this connection. */
 export function useMobileRegisteredAgents(
   client: RpcClient | null,
   offered: boolean
-): readonly AgentSessionRegisteredAgent[] | undefined {
+): {
+  agents: readonly AgentSessionRegisteredAgent[] | undefined
+  isLoading: boolean
+} {
   const [agents, setAgents] = useState<{
     client: RpcClient
     generation: number | undefined
@@ -114,5 +117,8 @@ export function useMobileRegisteredAgents(
       }
     })
   }, [client, wanted, update])
-  return learned ? agents.rows : undefined
+  return {
+    agents: learned ? agents.rows : undefined,
+    isLoading: wanted && discovery.failures <= AGENTS_READ_RETRIES_MS.length
+  }
 }

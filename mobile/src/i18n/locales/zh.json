@@ -4093,6 +4093,7 @@
       "chat": "聊天",
       "cli": "CLI",
       "cliOnly": "仅限 CLI",
+      "chatOnly": "仅限聊天",
       "saveChangesTo": "要保存对 {{name}} 的更改吗？",
       "saveChangesToNotes": "要保存对 {{count}} 份笔记的更改吗？",
       "editsOnPhone": "你的编辑仅保存在此手机上",

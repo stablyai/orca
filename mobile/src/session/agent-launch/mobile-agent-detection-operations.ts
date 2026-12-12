@@ -1,6 +1,6 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
-import { detectedAgentsSchema, refreshedAgentsSchema } from './mobile-agent-detection-reply-schema'
+import { detectedAgentsSchema, wrappedAgentsSchema } from './mobile-agent-detection-reply-schema'
 
 // Launch detection surfaces host refusals; advisory task-drawer readers intentionally skip them.
 export const preflightDetectAgentsRead = bindDeferredRpcOperation(
@@ -13,13 +13,23 @@ export const preflightDetectAgentsRead = bindDeferredRpcOperation(
   })
 )
 
+export const preflightInstalledAgentsRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'preflight.installed-agents',
+    method: 'preflight.installedAgents',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('installed-agents', wrappedAgentsSchema)
+  })
+)
+
 export const preflightRefreshAgentsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'preflight.refresh-agents',
     method: 'preflight.refreshAgents',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('refreshed-agents', refreshedAgentsSchema)
+    read: rpcResultVariant('refreshed-agents', wrappedAgentsSchema)
   })
 )
 
