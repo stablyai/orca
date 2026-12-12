@@ -1,4 +1,5 @@
 import WebSocket from 'ws'
+import { createPairedRuntimeWebSocket } from './paired-runtime-websocket'
 import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type { RuntimeCapability } from '../protocol/protocol-version'
@@ -234,7 +235,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
           return
         }
         try {
-          ws = new WebSocket(
+          ws = createPairedRuntimeWebSocket(
             connection.endpoint,
             remoteRuntimeConnectOptions({ maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES })
           )

@@ -1,4 +1,5 @@
 import WebSocket from 'ws'
+import { createPairedRuntimeWebSocket } from './paired-runtime-websocket'
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import { closeRemoteRuntimeSocket } from '../remote-runtime-socket-close'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
@@ -207,7 +208,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
       options?.connectTimeoutMs
     )
     try {
-      ws = new WebSocket(connection.endpoint, connectOptions)
+      ws = createPairedRuntimeWebSocket(connection.endpoint, connectOptions)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       fail(new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`))

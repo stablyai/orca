@@ -36,6 +36,17 @@ const ALLOWED_TARGET_PROTOCOLS = new Set(['wss:', 'ws:', 'https:', 'http:'])
 
 type WebSocketClientOptions = ClientOptions & ClientRequestArgs
 
+export function isWebSocketProxyBypassed(
+  target: URL,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  const secure = target.protocol === 'wss:' || target.protocol === 'https:'
+  const port = parseExplicitPort(target.port, secure ? 443 : 80)
+  const raw = env.no_proxy?.trim() || env.NO_PROXY?.trim() || ''
+  const rules = normalizeNoProxyRules(raw)
+  return matchesProxyBypassRules({ host: unbracketHost(target.hostname), port }, rules, 'no-proxy')
+}
+
 export function resolveEnvProxyForUrl(
   targetUrl: string | URL,
   env: Record<string, string | undefined> = process.env
@@ -69,11 +80,7 @@ export function resolveEnvProxyForUrl(
   if (!isValidPort(proxyPort)) {
     return null
   }
-  const targetHost = unbracketHost(parsedTarget.hostname)
-  const targetPort = parseExplicitPort(parsedTarget.port, isSecure ? 443 : 80)
-  const rawNoProxy = env.no_proxy?.trim() || env.NO_PROXY?.trim() || ''
-  const bypassRules = normalizeNoProxyRules(rawNoProxy)
-  if (matchesProxyBypassRules({ host: targetHost, port: targetPort }, bypassRules, 'no-proxy')) {
+  if (isWebSocketProxyBypassed(parsedTarget, env)) {
     return null
   }
   return { proxyUrl, targetUrl: parsedTarget }

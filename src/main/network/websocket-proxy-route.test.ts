@@ -5,6 +5,7 @@ import { notifyProxySessionReadinessChanged } from './proxy-session-readiness-li
 import {
   createCachedWebSocketRouteResolver,
   createRoutedWebSocketAgentSelector,
+  lookupPairedRuntimeRoute,
   lookupWebSocketRoute,
   WEBSOCKET_ROUTE_CACHE_MS
 } from './websocket-proxy-route'
@@ -35,6 +36,74 @@ describe('lookupWebSocketRoute', () => {
     vi.unstubAllEnvs()
     setNetworkProxySettingsSource(null)
     setDefaultProxySessionResolver(null)
+  })
+
+  it('keeps a paired host bypass local to its port, even with an inherited proxy', async () => {
+    vi.stubEnv('HTTP_PROXY', 'http://env.example:8080')
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: 'http://127.0.0.1:7890',
+      httpProxyBypassRules: '192.168.1.42:6768'
+    }))
+    expect(await lookupPairedRuntimeRoute(new URL('ws://192.168.1.42:6768'))).toBeNull()
+    expect((await lookupPairedRuntimeRoute(new URL('ws://192.168.1.42:6769')))?.proxy.href).toBe(
+      'http://127.0.0.1:7890/'
+    )
+    setNetworkProxySettingsSource(null)
+    vi.stubEnv('NO_PROXY', '192.168.1.0/24')
+    expect(await lookupPairedRuntimeRoute(new URL('ws://192.168.1.42:6769'))).toBeNull()
+  })
+
+  it('keeps paired routes strict across scheme, ALL_PROXY and system changes', async () => {
+    const plain = new URL('ws://paired.example:6768')
+    const secure = new URL('wss://paired.example:6768')
+    setDefaultProxySessionResolver(() => ({
+      resolveProxy: async () => 'PROXY os.example:8080; DIRECT',
+      setProxy: async () => {}
+    }))
+    vi.stubEnv('HTTP_PROXY', 'http://plain.example:3128')
+    vi.stubEnv('HTTPS_PROXY', 'http://secure.example:3129')
+    vi.stubEnv('ALL_PROXY', 'http://all.example:3130')
+    expect(await lookupPairedRuntimeRoute(plain)).toEqual({
+      proxy: new URL('http://plain.example:3128'),
+      directFallback: false
+    })
+    expect(await lookupPairedRuntimeRoute(secure)).toEqual({
+      proxy: new URL('http://secure.example:3129'),
+      directFallback: false
+    })
+    vi.stubEnv('HTTPS_PROXY', '')
+    expect(await lookupPairedRuntimeRoute(secure)).toEqual({
+      proxy: new URL('http://all.example:3130'),
+      directFallback: false
+    })
+    vi.stubEnv('NO_PROXY', 'paired.example:6768')
+    expect(await lookupPairedRuntimeRoute(plain)).toBeNull()
+    vi.stubEnv('ALL_PROXY', '')
+    expect(await lookupPairedRuntimeRoute(secure)).toBeNull()
+    vi.stubEnv('NO_PROXY', '')
+    expect(await lookupPairedRuntimeRoute(secure)).toEqual({
+      proxy: new URL('http://os.example:8080'),
+      directFallback: false
+    })
+    setDefaultProxySessionResolver(null)
+    expect(await lookupPairedRuntimeRoute(secure)).toBeNull()
+  })
+
+  it('never proxies a paired SSH forward, even with a loopback override', async () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: 'http://app.example:3128',
+      httpProxyBypassRules: '<-loopback>'
+    }))
+    for (const host of ['127.0.0.1', 'localhost', '[::1]', '[::ffff:127.0.0.1]']) {
+      expect(await lookupPairedRuntimeRoute(new URL(`ws://${host}:6768`))).toBeNull()
+    }
+  })
+
+  it('rejects unsupported explicit proxies without leaking credentials or dialing directly', async () => {
+    setNetworkProxySettingsSource(() => ({ httpProxyUrl: 'socks5://user:pass@127.0.0.1:1080' }))
+    await expect(lookupPairedRuntimeRoute(new URL('ws://10.0.0.4:6768'))).rejects.toThrow(
+      /^Paired runtime connections require an HTTP or HTTPS proxy$/
+    )
   })
 
   it("uses Orca's proxy setting, honoring its bypass rules", async () => {

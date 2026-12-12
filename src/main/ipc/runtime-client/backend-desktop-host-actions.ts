@@ -7,6 +7,7 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { resolvePairedSystemProxy } from '../../network/websocket-proxy-route'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
@@ -92,6 +93,9 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
     return null
+  }
+  if (parsed.op === 'pairedSystemProxy') {
+    return resolvePairedSystemProxy(parsed.origin)
   }
   await applySavedProxySettings(parsed)
   return null
