@@ -17,7 +17,14 @@ import { reclaimOrphanedPreparationDirectories } from './worktree-create-prepara
 
 const STALE_PREPARATION_CLEANUP_CONCURRENCY = 4
 
-const staleCleanupInFlight = new Map<string, { scanned: Promise<void>; settled: Promise<void> }>()
+type StaleCleanupEntry = {
+  scanned: Promise<void>
+  settled: Promise<void>
+  queuedRoots: Set<string>
+  pendingRoots: string[]
+}
+
+const staleCleanupInFlight = new Map<string, StaleCleanupEntry>()
 
 function isProcessAlive(pid: number): boolean {
   try {
@@ -69,6 +76,10 @@ export async function startStalePreparationCleanup(
   void retryPendingPreparationDiscards(cleanupKey)
   const existing = staleCleanupInFlight.get(cleanupKey)
   if (existing) {
+    if (workspaceRoot && !existing.queuedRoots.has(workspaceRoot)) {
+      existing.queuedRoots.add(workspaceRoot)
+      existing.pendingRoots.push(workspaceRoot)
+    }
     await existing.scanned.catch(() => {})
     return
   }
@@ -79,6 +90,8 @@ export async function startStalePreparationCleanup(
     includeCreatePreparations: true
   })
   const scanned = scan.then(() => {})
+  const queuedRoots = new Set<string>(workspaceRoot ? [workspaceRoot] : [])
+  const pendingRoots = workspaceRoot ? [workspaceRoot] : []
   const cleanup = scan.then(async (worktrees) => {
     const staleWorktrees = worktrees.filter(isWorktreeCreatePreparation)
     let nextIndex = 0
@@ -115,18 +128,24 @@ export async function startStalePreparationCleanup(
     }
     const workerCount = Math.min(STALE_PREPARATION_CLEANUP_CONCURRENCY, staleWorktrees.length)
     await Promise.all(Array.from({ length: workerCount }, () => discardNextStalePreparation()))
-    if (workspaceRoot) {
+    while (pendingRoots.length > 0) {
+      const nextRoot = pendingRoots.shift()
+      if (!nextRoot) {
+        continue
+      }
       await reclaimOrphanedPreparationDirectories(
         repoPath,
-        workspaceRoot,
-        worktrees,
+        nextRoot,
         reclaimOptions,
         defaultOwnerProbe
       ).catch(() => {})
     }
+    if (staleCleanupInFlight.get(cleanupKey) === entry) {
+      staleCleanupInFlight.delete(cleanupKey)
+    }
   })
   // Keep reclamation single-flighted, but do not make a new checkout wait for old file removal.
-  const entry = { scanned, settled: cleanup }
+  const entry: StaleCleanupEntry = { scanned, settled: cleanup, queuedRoots, pendingRoots }
   staleCleanupInFlight.set(cleanupKey, entry)
   void cleanup
     .catch(() => {})
