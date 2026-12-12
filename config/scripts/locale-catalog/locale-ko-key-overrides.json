@@ -4031,9 +4031,6 @@
   "components.native-chat.subagents.state.working": {
     "ko": "작업 중"
   },
-  "components.workspace.cleanup.browse.agent.working": {
-    "ko": "작업 중"
-  },
   "auto.lib.orchestration.usage.examples.ab0e9803b7": {
     "ko": "다른 워크트리로 작업 인계"
   },
@@ -5249,12 +5246,6 @@
   "auto.components.settings.SshPassphraseDialog.981352fb42": {
     "ko": "다음 연결 대상의 인증 요청을 완료하세요:"
   },
-  "components.workspace.cleanup.browse.review.open": {
-    "ko": "열림"
-  },
-  "components.workspace.cleanup.browse.review.unknown": {
-    "ko": "알 수 없음"
-  },
   "auto.components.right.sidebar.GitHubPRStackMap.e6cb964305": {
     "ko": "열림"
   },
@@ -5422,15 +5413,6 @@
   },
   "auto.components.artifacts.ArtifactListTableHeader.actions": {
     "ko": "작업"
-  },
-  "components.workspace.cleanup.browse.host": {
-    "ko": "호스트"
-  },
-  "components.workspace.cleanup.browse.sort.host": {
-    "ko": "호스트"
-  },
-  "components.workspace.cleanup.browse.agent.idle": {
-    "ko": "유휴 상태"
   },
   "auto.components.activity.clearCompleted.undo": {
     "ko": "실행 취소"

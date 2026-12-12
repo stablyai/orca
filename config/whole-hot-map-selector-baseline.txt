@@ -33,9 +33,6 @@
 1 src/renderer/src/components/terminal/workbench/use-terminal-workspace-store-bindings.ts:activeTabIdByWorktree
 1 src/renderer/src/components/terminal/workbench/use-terminal-workspace-store-bindings.ts:groupsByWorktree
 1 src/renderer/src/components/terminal/workbench/use-terminal-workspace-store-bindings.ts:layoutByWorktree
-1 src/renderer/src/components/workspace-cleanup/browse/use-workspace-cleanup-facet-rows.ts:agentStatusByPaneKey
-1 src/renderer/src/components/workspace-cleanup/browse/use-workspace-cleanup-facet-rows.ts:lastVisitedAtByWorktreeId
-1 src/renderer/src/components/workspace-cleanup/browse/use-workspace-cleanup-facet-rows.ts:tabsByWorktree
 1 src/renderer/src/components/worktree-jump/state/use-worktree-jump-palette-store-state.ts:activeGroupIdByWorktree
 1 src/renderer/src/components/worktree-jump/state/use-worktree-jump-palette-store-state.ts:activeTabIdByWorktree
 1 src/renderer/src/components/worktree-jump/state/use-worktree-jump-palette-store-state.ts:browserPagesByWorkspace

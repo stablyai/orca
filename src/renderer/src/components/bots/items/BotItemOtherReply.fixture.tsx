@@ -38,7 +38,13 @@ function PendingQuestion(): React.JSX.Element {
             }
           }
         }}
-        quickReplies={{ send: () => {}, edit: () => {}, restore: () => true, type: () => {} }}
+        quickReplies={{
+          send: () => {},
+          edit: () => {},
+          restore: () => true,
+          type: () => {},
+          otherDraftsScope: (askId) => `bot-item-other:fixture:${item.uid}:${askId}`
+        }}
       />
     </div>
   )

@@ -3,6 +3,7 @@
  * preview and, when it is clear, the move. Every wait re-reads the record, so a choice the user
  * made meanwhile (a release, Not now) wins over the step's stale view.
  */
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 import type {
   WslMovePreview,
@@ -262,8 +263,8 @@ function newHostRefusal(
   if (release.kind === 'unreachable') {
     return { unreachable: true }
   }
-  // Truncated: a connect error can carry a long remote detail.
+  // Truncated: a connect error can carry a long remote detail, cut between code points.
   const detail = release.kind === 'connect-failed' ? release.message : release.detail
   const failed = release.kind === 'failed' ? FAILURES[release.detail] : undefined
-  return failed ? { failed } : { error: detail.slice(0, 2_000) }
+  return failed ? { failed } : { error: sliceAtCodeUnitLimit(detail, 2_000) }
 }
