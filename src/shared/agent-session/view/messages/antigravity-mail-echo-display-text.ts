@@ -238,7 +238,8 @@ function summarizeMailRequest(
 }
 
 export function antigravityMailEchoDisplayText(
-  item: AgentJournalRenderItem
+  item: AgentJournalRenderItem,
+  cleanTail?: (tail: string) => string | null | undefined
 ): string | null | undefined {
   if (!item.itemId.startsWith('legacy:antigravity:')) {
     return undefined
@@ -312,7 +313,10 @@ export function antigravityMailEchoDisplayText(
     }
   }
   const trailing = afterMetadata.split('\n')
-  return trailing.some((line) => line.trim() && !isQuietBotResult(line))
-    ? stripQuietBotMarker(trimBlankLines(trailing))
-    : summary || null
+  if (trailing.some((line) => line.trim() && !isQuietBotResult(line))) {
+    const rawTail = trimBlankLines(trailing)
+    const cleaned = cleanTail?.(rawTail)
+    return cleaned === undefined ? stripQuietBotMarker(rawTail) : cleaned
+  }
+  return summary || null
 }

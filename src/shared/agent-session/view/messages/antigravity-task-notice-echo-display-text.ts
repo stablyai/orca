@@ -1,11 +1,9 @@
 // Display projection for Antigravity assistant rows that echoed orchestration mail or task notices.
-
 import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
 import { antigravityMailEchoDisplayText } from './antigravity-mail-echo-display-text'
 import { antigravityAssistantMessageText } from './antigravity-orca-context-prefix'
 import { SYSTEM_MESSAGE_OPEN } from './antigravity-task-notice-parser'
 import { unwrapAntigravityTaskNoticeEcho } from './antigravity-task-notice-unwrap'
-
 export function antigravityAssistantEchoDisplayText(
   item: AgentJournalRenderItem
 ): string | null | undefined {
@@ -26,13 +24,12 @@ export function antigravityAssistantEchoDisplayText(
     return undefined
   }
   if (hasMail) {
-    const mail = antigravityMailEchoDisplayText(item)
+    const mail = antigravityMailEchoDisplayText(
+      item,
+      hasTaskNotice ? unwrapAntigravityTaskNoticeEcho : undefined
+    )
     if (mail !== undefined) {
-      if (mail === null || !hasTaskNotice) {
-        return mail
-      }
-      const cleaned = unwrapAntigravityTaskNoticeEcho(mail)
-      return cleaned === undefined ? mail : cleaned
+      return mail
     }
   }
   const text = hasTaskNotice ? antigravityAssistantMessageText(item) : null

@@ -1,12 +1,11 @@
 // Header parsing, closing-tag scanning, and summary formatting for Antigravity task notices.
 import { isQuietBotResult } from '../../../bot-quiet-result'
-
 export const SYSTEM_MESSAGE_PREAMBLE =
   'The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.'
 export const SYSTEM_MESSAGE_OPEN = '<SYSTEM_MESSAGE>'
 export const SYSTEM_MESSAGE_CLOSE = '</SYSTEM_MESSAGE>'
 export const MODEL_ROLE_LINE = /^ {0,3}model[ \t]*$/
-const INDENTED_CODE = /^(?:\t| {4})/
+export const INDENTED_CODE = /^(?: {4}| {0,3}\t)/
 const FENCE_MARKER = /^ {0,3}(`{3,}|~{3,})/
 const MESSAGE_HEADER =
   /^\[Message\] (?:timestamp=\S+ )?sender=(\S+) (?:priority=\S+ )?content=(.+)$/
@@ -26,13 +25,11 @@ const OUTPUT_PREVIEW_PREFIX = "The tool's output was truncated due to being too 
 const OUTPUT_PREVIEW_HEADER = 'Here is a preview with the middle of the output truncated:'
 const TRUNCATION_LINE =
   /^(?:\u2026 \(\d+ bytes\)|\[Orca: output truncated \u2014 \d+ bytes total, digest [0-9a-f]+\])$/
-
 type TaskVerb = 'finished' | 'canceled' | 'failed' | 'timed-out'
 export type TaskNoticeHeader =
   | { kind: 'task-result'; verb: TaskVerb; inlineDetail: string }
   | { kind: 'still-running'; after: string }
   | { kind: 'tasks-stopped' }
-
 export function findNonBlank(lines: string[], from: number, bound: number, step: 1 | -1): number {
   for (let i = from; step > 0 ? i < bound : i >= bound; i += step) {
     if (lines[i]!.trim()) {
@@ -41,7 +38,6 @@ export function findNonBlank(lines: string[], from: number, bound: number, step:
   }
   return -1
 }
-
 export function nextFenceState(opener: string | undefined, line: string) {
   const match = FENCE_MARKER.exec(line)
   if (!match) {
@@ -56,12 +52,9 @@ export function nextFenceState(opener: string | undefined, line: string) {
   }
   return { opener: marker[0] === '~' || !suffix.includes('`') ? marker : undefined, closed: false }
 }
-
 function findFenceCloses(lines: string[], start: number, limit: number): Int32Array {
   const closeOf = new Int32Array(limit - start).fill(-1)
-  let opener: string | undefined
-  let fenceStart = start
-  for (let i = start; i < limit; i++) {
+  for (let i = start, fenceStart = start, opener: string | undefined; i < limit; i++) {
     const prev = opener
     const next = nextFenceState(opener, lines[i]!)
     opener = next.opener
@@ -74,7 +67,6 @@ function findFenceCloses(lines: string[], start: number, limit: number): Int32Ar
   }
   return closeOf
 }
-
 export function matchesMarkerLine(
   line: string,
   marker: string,
@@ -88,7 +80,6 @@ export function matchesMarkerLine(
     allowQuietPrefix && trimmed.endsWith(marker) ? trimmed.slice(0, -marker.length).trimEnd() : ''
   return prefix.length > 0 && isQuietBotResult(prefix)
 }
-
 export function closeLineTrailing(line: string): string | null {
   const trimmed = INDENTED_CODE.test(line) ? '' : line.trim()
   if (!trimmed.startsWith(SYSTEM_MESSAGE_CLOSE)) {
@@ -97,7 +88,6 @@ export function closeLineTrailing(line: string): string | null {
   const trailing = trimmed.slice(SYSTEM_MESSAGE_CLOSE.length).trim()
   return !trailing || trailing === 'model' || isQuietBotResult(trailing) ? trailing : null
 }
-
 export function parseTaskNoticeHeader(line: string): TaskNoticeHeader | null {
   const envelope = MESSAGE_HEADER.exec(line.trimEnd())
   if (!envelope) {
@@ -123,14 +113,12 @@ export function parseTaskNoticeHeader(line: string): TaskNoticeHeader | null {
   }
   return sender === 'system' && TASKS_STOPPED_HEAD.test(content!) ? { kind: 'tasks-stopped' } : null
 }
-
 const makeClose = (line: number, endedWithModel = false, truncated = false, bodyEnd = line) => ({
   line,
   bodyEnd,
   truncated,
   endedWithModel
 })
-
 function findUnfencedClose(lines: string[], bodyStart: number, limit: number) {
   const closeOf = findFenceCloses(lines, bodyStart, limit)
   let firstClose: number | null = null
@@ -148,15 +136,14 @@ function findUnfencedClose(lines: string[], bodyStart: number, limit: number) {
       const trailing = closeLineTrailing(line)
       if (trailing !== null) {
         const endedWithModel = trailing === 'model'
-        if (LOG_LINE.test(lastNonBlankText)) {
+        if (
+          LOG_LINE.test(lastNonBlankText) ||
+          endedWithModel ||
+          (!sawCommandOutput && firstClose === null)
+        ) {
           return { close: makeClose(i, endedWithModel), sawCommandOutput, closeOf }
         }
-        if (firstClose === null) {
-          firstClose = i
-          if (!sawCommandOutput || endedWithModel) {
-            return { close: makeClose(i, endedWithModel), sawCommandOutput, closeOf }
-          }
-        }
+        firstClose ??= i
       }
     }
     if (trimmed) {
@@ -179,8 +166,8 @@ function hasBalancedTrailingReplyFence(lines: string[], closeLine: number, limit
   ) {
     return false
   }
-  let fence: string | undefined
   let closed = false
+  let fence: string | undefined
   for (let i = firstAfter; i < limit; i++) {
     const next = nextFenceState(fence, lines[i]!)
     fence = next.opener
@@ -188,7 +175,6 @@ function hasBalancedTrailingReplyFence(lines: string[], closeLine: number, limit
   }
   return closed && fence === undefined
 }
-
 export function scanTaskNoticeClose(lines: string[], bodyStart: number, limit: number) {
   const direct = findUnfencedClose(lines, bodyStart, limit)
   if (direct.close) {
@@ -213,7 +199,6 @@ export function scanTaskNoticeClose(lines: string[], bodyStart: number, limit: n
     ? makeClose(lines.length - 1, false, true, last)
     : null
 }
-
 export function summarizeTaskNotice(
   header: TaskNoticeHeader,
   lines: string[],
@@ -230,22 +215,18 @@ export function summarizeTaskNotice(
   let timedOut = TIMED_OUT_LINE.test(header.inlineDetail)
   let canceled = CANCELED_LINE.test(header.inlineDetail)
   for (let i = bodyStart, inspected = 0; i < bodyEnd && inspected < 10; i++) {
-    const trimmed = lines[i]!.trim()
-    if (
-      !trimmed ||
-      trimmed.startsWith(OUTPUT_PREVIEW_PREFIX) ||
-      trimmed === OUTPUT_PREVIEW_HEADER
-    ) {
+    const t = lines[i]!.trim()
+    if (!t || t.startsWith(OUTPUT_PREVIEW_PREFIX) || t === OUTPUT_PREVIEW_HEADER) {
       continue
     }
-    if (COMMAND_OUTPUT_LINE.test(trimmed) || LOG_LINE.test(trimmed)) {
+    if (COMMAND_OUTPUT_LINE.test(t) || LOG_LINE.test(t)) {
       break
     }
     inspected++
-    duration ??= DURATION_LINE.exec(trimmed)?.[1]
-    exitCode ??= EXIT_CODE_LINE.exec(trimmed)?.[1]
-    timedOut ||= TIMED_OUT_LINE.test(trimmed)
-    canceled ||= CANCELED_LINE.test(trimmed)
+    duration ??= DURATION_LINE.exec(t)?.[1]
+    exitCode ??= EXIT_CODE_LINE.exec(t)?.[1]
+    timedOut ||= TIMED_OUT_LINE.test(t)
+    canceled ||= CANCELED_LINE.test(t)
   }
   const status =
     header.verb === 'canceled' || canceled

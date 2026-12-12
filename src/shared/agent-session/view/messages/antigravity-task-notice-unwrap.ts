@@ -1,27 +1,21 @@
 // Pure linear-time unwrapper for echoed Antigravity `<SYSTEM_MESSAGE>` background-task notices.
-
 import { isQuietBotResult, stripQuietBotMarker } from '../../../bot-quiet-result'
 import { createParagraphInlineCodeChecker } from './antigravity-task-notice-inline-code'
 import * as P from './antigravity-task-notice-parser'
-
 const USER_ROLE_LINE = /^ {0,3}user[ \t]*$/
 const FENCE_CLOSE_LINE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
-
+const REQUIRED_TOKENS = [P.SYSTEM_MESSAGE_OPEN, '[Message] ', 'sender=', 'content=']
 function buildMaxClosingFence(lines: string[]) {
   const max = { '`': new Int32Array(lines.length), '~': new Int32Array(lines.length) }
   for (let i = lines.length - 1, maxB = 0, maxT = 0; i >= 0; i--) {
     const m = FENCE_CLOSE_LINE.exec(lines[i]!)?.[1]
-    if (m?.[0] === '~') {
-      maxT = Math.max(maxT, m.length)
-    } else if (m) {
-      maxB = Math.max(maxB, m.length)
-    }
+    maxT = m?.[0] === '~' ? Math.max(maxT, m.length) : maxT
+    maxB = m && m[0] !== '~' ? Math.max(maxB, m.length) : maxB
     max['`'][i] = maxB
     max['~'][i] = maxT
   }
   return max
 }
-
 function trimBlankLines(lines: string[], start = 0, end = lines.length): string {
   while (start < end && !lines[start]!.trim()) {
     start++
@@ -31,23 +25,24 @@ function trimBlankLines(lines: string[], start = 0, end = lines.length): string 
   }
   return lines.slice(start, end).join('\n')
 }
-
 function pushProseChunk(lines: string[], start: number, end: number, out: string[]): boolean {
   let hasProse = false
   for (let i = start; i < end && !hasProse; i++) {
-    const trimmed = lines[i]!.trim()
-    hasProse = Boolean(trimmed && !isQuietBotResult(trimmed))
+    const t = lines[i]!.trim()
+    hasProse = Boolean(t && (P.INDENTED_CODE.test(lines[i]!) || !isQuietBotResult(t)))
   }
-  if (!hasProse) {
-    return false
-  }
-  const chunk = trimBlankLines(stripQuietBotMarker(trimBlankLines(lines, start, end)).split('\n'))
+  const raw = hasProse ? trimBlankLines(lines, start, end) : ''
+  const chunk = P.INDENTED_CODE.test(raw)
+    ? raw
+    : trimBlankLines(stripQuietBotMarker(raw).split('\n'))
   if (chunk) {
     out.push(chunk)
   }
-  return true
+  return hasProse
 }
-
+const ANY_CLOSE = 1
+const STRONG_CLOSE = 2
+const MODEL_CLOSE = 4
 /** Advance past inner openers enclosed in balanced fences before calling `scanTaskNoticeClose` once. */
 function computeSearchLimitSkippingFencedOpeners(
   lines: string[],
@@ -60,63 +55,64 @@ function computeSearchLimitSkippingFencedOpeners(
   let scanPos = bodyStart
   let fence: string | undefined
   let lastNonBlankText = ''
-  let sawStrongCloseInFence = false
-  let sawAnyCloseInFence = false
+  let closeFlags = 0
   while (limitIdx < openers.length) {
     const targetOpen = openers[limitIdx]!.openLine
     while (scanPos < targetOpen) {
       const line = lines[scanPos]!
       const trimmed = line.trim()
-      if (fence !== undefined) {
-        const trailing = P.closeLineTrailing(line)
-        if (trailing !== null) {
-          sawAnyCloseInFence = true
-          const nextLine = P.findNonBlank(lines, scanPos + 1, targetOpen, 1)
-          const nextIsModel =
-            trailing === 'model' || (nextLine !== -1 && P.MODEL_ROLE_LINE.test(lines[nextLine]!))
-          if (P.LOG_LINE.test(lastNonBlankText) || nextIsModel) {
-            sawStrongCloseInFence = true
-          }
-        }
+      const trailing = fence !== undefined ? P.closeLineTrailing(line) : null
+      if (trailing !== null) {
+        const nextLine = P.findNonBlank(lines, scanPos + 1, targetOpen, 1)
+        const isModel =
+          trailing === 'model' || (nextLine !== -1 && P.MODEL_ROLE_LINE.test(lines[nextLine]!))
+        closeFlags |=
+          ANY_CLOSE |
+          (isModel
+            ? STRONG_CLOSE | MODEL_CLOSE
+            : P.LOG_LINE.test(lastNonBlankText)
+              ? STRONG_CLOSE
+              : 0)
       }
       const next = P.nextFenceState(fence, line)
       fence = next.opener
       if (next.closed) {
-        sawStrongCloseInFence = false
-        sawAnyCloseInFence = false
+        closeFlags = 0
       }
       lastNonBlankText = trimmed || lastNonBlankText
       scanPos++
     }
-    if (fence === undefined || sawStrongCloseInFence) {
+    if (fence === undefined || (closeFlags & MODEL_CLOSE) !== 0) {
       break
-    }
-    if (sawAnyCloseInFence) {
-      const prevLine = P.findNonBlank(lines, targetOpen - 1, bodyStart, -1)
-      if (
-        prevLine !== -1 &&
-        (USER_ROLE_LINE.test(lines[prevLine]!) ||
-          P.matchesMarkerLine(lines[prevLine]!, P.SYSTEM_MESSAGE_PREAMBLE, false))
-      ) {
-        break
-      }
     }
     const char = fence[0] === '~' ? '~' : '`'
     if (scanPos >= lines.length || fence.length > getMaxClosingFence()[char][scanPos]!) {
       break
     }
+    const prevLine = closeFlags !== 0 ? P.findNonBlank(lines, targetOpen - 1, bodyStart, -1) : -1
+    const checkInner =
+      (closeFlags & STRONG_CLOSE) !== 0 ||
+      (prevLine !== -1 &&
+        (USER_ROLE_LINE.test(lines[prevLine]!) ||
+          P.matchesMarkerLine(lines[prevLine]!, P.SYSTEM_MESSAGE_PREAMBLE, false)))
     let closePos = scanPos
     let state: string | undefined = fence
-    while (closePos < lines.length && state !== undefined) {
-      state = P.nextFenceState(state, lines[closePos]!).opener
+    let innerClosed = false
+    let nestedSameFence = false
+    while (closePos < lines.length && state !== undefined && !nestedSameFence) {
+      const next = P.nextFenceState(state, lines[closePos]!)
+      if (next.opener !== undefined && checkInner && closePos > targetOpen) {
+        innerClosed ||= P.closeLineTrailing(lines[closePos]!) !== null
+        nestedSameFence = P.nextFenceState(undefined, lines[closePos]!).opener?.[0] === char
+      }
+      state = next.opener
       closePos++
     }
-    if (state !== undefined) {
+    if (state !== undefined || nestedSameFence || (checkInner && !innerClosed)) {
       break
     }
     fence = undefined
-    sawStrongCloseInFence = false
-    sawAnyCloseInFence = false
+    closeFlags = 0
     scanPos = closePos
     while (limitIdx < openers.length && openers[limitIdx]!.openLine < closePos) {
       limitIdx++
@@ -124,24 +120,17 @@ function computeSearchLimitSkippingFencedOpeners(
   }
   return openers[limitIdx]?.openLine ?? lines.length
 }
-
 /** Unwraps echoed Antigravity `<SYSTEM_MESSAGE>` background-task notices in raw assistant text. */
 export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | undefined {
-  if (
-    !text.includes(P.SYSTEM_MESSAGE_OPEN) ||
-    !text.includes('[Message] ') ||
-    !text.includes('sender=') ||
-    !text.includes('content=')
-  ) {
+  if (REQUIRED_TOKENS.some((t) => !text.includes(t))) {
     return undefined
   }
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   const openers: { openLine: number; headerLine: number; header: P.TaskNoticeHeader }[] = []
   for (let i = 0; i < lines.length; i++) {
-    if (!P.matchesMarkerLine(lines[i]!, P.SYSTEM_MESSAGE_OPEN, true)) {
-      continue
-    }
-    const headerLine = P.findNonBlank(lines, i + 1, lines.length, 1)
+    const headerLine = P.matchesMarkerLine(lines[i]!, P.SYSTEM_MESSAGE_OPEN, true)
+      ? P.findNonBlank(lines, i + 1, lines.length, 1)
+      : -1
     const header = headerLine === -1 ? null : P.parseTaskNoticeHeader(lines[headerLine]!)
     if (header) {
       openers.push({ openLine: i, headerLine, header })
@@ -150,7 +139,6 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
   if (openers.length === 0) {
     return undefined
   }
-
   const inInlineCode = createParagraphInlineCodeChecker(lines)
   let maxClosingFence: ReturnType<typeof buildMaxClosingFence> | null = null
   const getMaxClosingFence = () => (maxClosingFence ??= buildMaxClosingFence(lines))
@@ -164,20 +152,16 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
   let quietScanPos = 0
   let firstNonQuietLine = -1
   const isQuietBefore = (target: number): boolean => {
-    if (hasPriorProse) {
-      return false
-    }
-    while (firstNonQuietLine === -1 && quietScanPos < target) {
-      const trimmed = lines[quietScanPos]!.trim()
-      if (trimmed && !isQuietBotResult(trimmed)) {
+    while (!hasPriorProse && firstNonQuietLine === -1 && quietScanPos < target) {
+      const t = lines[quietScanPos]!.trim()
+      if (t && (P.INDENTED_CODE.test(lines[quietScanPos]!) || !isQuietBotResult(t))) {
         firstNonQuietLine = quietScanPos
-        break
+      } else {
+        quietScanPos++
       }
-      quietScanPos++
     }
-    return firstNonQuietLine === -1 || firstNonQuietLine >= target
+    return !hasPriorProse && (firstNonQuietLine === -1 || firstNonQuietLine >= target)
   }
-
   for (let i = 0; i < lines.length; i++) {
     while (cursor < openers.length && openers[cursor]!.openLine < i) {
       cursor++
@@ -196,14 +180,12 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
     if (candidate?.openLine !== i || inInlineCode(i, inlineFloor)) {
       continue
     }
-
-    let spanStart = i
-    let hasEchoWrapper = false
     const prev = P.findNonBlank(lines, i - 1, prevSpanEnd, -1)
     const isUserAt = (idx: number) =>
       idx !== -1 && USER_ROLE_LINE.test(lines[idx]!) && !inInlineCode(idx, inlineFloor)
-    const quietBeforePrev =
-      !afterModelTurn && (prev === -1 ? isQuietBefore(i) : isQuietBefore(prev))
+    const quietBeforePrev = !afterModelTurn && isQuietBefore(prev === -1 ? i : prev)
+    let spanStart = i
+    let hasEchoWrapper = spans.length > 0 && prev === -1 && !afterModelTurn
     if (
       prev !== -1 &&
       P.matchesMarkerLine(lines[prev]!, P.SYSTEM_MESSAGE_PREAMBLE, quietBeforePrev) &&
@@ -215,10 +197,7 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
     } else if (isUserAt(prev)) {
       spanStart = prev
       hasEchoWrapper = true
-    } else if (spans.length > 0 && prev === -1 && !afterModelTurn) {
-      hasEchoWrapper = true
     }
-
     const quietBeforeSpan = isQuietBefore(spanStart)
     // Require `user`/preamble after real prose or a consumed `model` turn boundary.
     if (
@@ -239,22 +218,21 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
     if (!close) {
       continue
     }
-
-    let spanEnd = close.line
-    let consumedModel = close.endedWithModel
-    if (!close.truncated && !consumedModel) {
-      const after = P.findNonBlank(lines, close.line + 1, searchLimit, 1)
-      if (after !== -1 && P.MODEL_ROLE_LINE.test(lines[after]!)) {
-        spanEnd = after
-        consumedModel = true
-      }
-    }
+    const after =
+      !close.truncated && !close.endedWithModel
+        ? P.findNonBlank(lines, close.line + 1, searchLimit, 1)
+        : -1
+    const consumedModel =
+      close.endedWithModel || (after !== -1 && P.MODEL_ROLE_LINE.test(lines[after]!))
+    const spanEnd = !close.endedWithModel && consumedModel ? after : close.line
     hasPriorProse ||= !quietBeforeSpan
     afterModelTurn = consumedModel
-    const summary = P.summarizeTaskNotice(candidate.header, lines, bodyStart, close.bodyEnd)
-    spans.push({ start: spanStart, end: spanEnd, summary })
-    prevSpanEnd = spanEnd + 1
-    quietScanPos = prevSpanEnd
+    spans.push({
+      start: spanStart,
+      end: spanEnd,
+      summary: P.summarizeTaskNotice(candidate.header, lines, bodyStart, close.bodyEnd)
+    })
+    prevSpanEnd = quietScanPos = spanEnd + 1
     firstNonQuietLine = -1
     i = spanEnd
   }
