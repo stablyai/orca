@@ -6,6 +6,7 @@ import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
 import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
+import type { IMessageHost } from '../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
@@ -66,6 +67,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
   larkHost: LarkHostService | null = null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
+  imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
@@ -125,17 +127,15 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
     forgetBot: async (botId) => {
-      void this.botSharePicks()
-        .then((picks) => picks.forget(botId))
-        .catch(() => undefined)
+      const pendingPicks = this.botSharePicks()
+      void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
       this.lookAround.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
-      void hostSalvageStore()
-        .forget(botId)
-        .catch(() => undefined)
+      const salvage = hostSalvageStore()
+      void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
       void (
         this.telegramHost
