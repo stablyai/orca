@@ -12,6 +12,7 @@ import {
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
+import { usageLimitQueueEmpty } from './journal-usage-limit-queue-empty'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalStatusItem } from './journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -141,6 +142,7 @@ function usageLimitCutForTurn(
     cut: {
       turnItemId: latest.item.itemId,
       chain: chainResult.chain,
+      queueEmpty: usageLimitQueueEmpty(state.scope),
       ...(fence === undefined ? {} : { fence }),
       ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
       turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt

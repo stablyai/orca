@@ -18,7 +18,7 @@ export function usageLimitStopOf(
   now: number
 ): UsageLimitStop | null {
   const cut = summary?.usageLimitContinue
-  if (!cut) {
+  if (!cut || (cut.state === 'cancelled' && cut.cancelledQueueEmpty === true)) {
     return null
   }
   const stop = {

@@ -14,6 +14,7 @@ export function structuredStatusSummariesEqual(
     a.workspaceId === b.workspaceId &&
     a.usageLimitContinue?.turnItemId === b.usageLimitContinue?.turnItemId &&
     a.usageLimitContinue?.resetsAt === b.usageLimitContinue?.resetsAt &&
+    a.usageLimitContinue?.cancelledQueueEmpty === b.usageLimitContinue?.cancelledQueueEmpty &&
     a.usageLimitContinue?.state === b.usageLimitContinue?.state &&
     a.usageLimitContinue?.continueAt === b.usageLimitContinue?.continueAt &&
     a.usageLimitContinue?.switchResetAt === b.usageLimitContinue?.switchResetAt &&

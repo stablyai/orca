@@ -31,6 +31,7 @@ function sameStopFacts(
     return cutA === cutB
   }
   return (
+    cutA.cancelledQueueEmpty === cutB.cancelledQueueEmpty &&
     cutA.state === cutB.state &&
     cutA.resetsAt === cutB.resetsAt &&
     cutA.continueAt === cutB.continueAt &&

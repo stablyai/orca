@@ -2,6 +2,8 @@ import type { AntigravityChatAuthConfig } from '../../../agent-accounts/antigrav
 
 /** A usage-limited chat's automatic continue, as the host publishes it on the status summary. */
 export type AgentSessionUsageLimitContinue = {
+  /** Present only for a cancelled cut whose journal showed no waiting card or unresolved send. */
+  cancelledQueueEmpty?: true
   turnItemId: string
   resetsAt: number
   /** When Orca continues instead of `resetsAt`: later while the account still shows spent,

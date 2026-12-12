@@ -33,6 +33,7 @@ export function usageLimitContinueMessageId(at: number, tag: string, random: str
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
   fence?: number
+  queueEmpty?: boolean
   /** Set when a host-tagged continue for this cut failed with notSignedIn on a switched-to account. */
   signedOut?: { at: number; fence?: number }
 }
