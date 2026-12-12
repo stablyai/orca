@@ -61,14 +61,21 @@ export function isRemoteDispatchActive(record: Pick<RemoteDispatchRow, 'status'>
   return ACTIVE_DISPATCH_STATUSES.includes(record.status)
 }
 
+const REMOTE_DISPATCH_COLUMNS =
+  'dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, last_failure, agent, last_report, progress_note, progress_updated_at, stop_owed, stop_count, stop_attempt, stop_retries, stop_retry_at, stop_last_error, task_settled_here, created_at, updated_at, asker_proven, worktree_id, creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source'
+const REMOTE_DISPATCH_RECORD_COLUMNS =
+  'record.dispatch_id, record.conversation_id, record.run_id, record.environment_id, record.task_id, record.status, record.worker_state, record.last_failure, record.agent, record.last_report, record.progress_note, record.progress_updated_at, record.stop_owed, record.stop_count, record.stop_attempt, record.stop_retries, record.stop_retry_at, record.stop_last_error, record.task_settled_here, record.created_at, record.updated_at, record.asker_proven, record.worktree_id, record.creator_orca_session_id, record.creator_pane_key, record.creator_handle, record.creator_turn_source'
+const REMOTE_OWNED_QUESTION_COLUMNS =
+  'message_id, conversation_id, run_id, environment_id, dispatch_id, taken_by, awaiting, ended'
+
 export function getRemoteDispatch(
   db: OrchestrationDb,
   dispatchId: string
 ): RemoteDispatchRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db.prepare('SELECT * FROM remote_dispatches WHERE dispatch_id = ?').get(dispatchId) as
-    | RemoteDispatchRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchRow.
+  return db.db
+    .prepare(`SELECT ${REMOTE_DISPATCH_COLUMNS} FROM remote_dispatches WHERE dispatch_id = ?`)
+    .get(dispatchId) as RemoteDispatchRow | undefined
 }
 
 type RemoteDispatchListRow = RemoteDispatchRow & {
@@ -82,7 +89,7 @@ export function listRemoteDispatches(
   db: OrchestrationDb,
   scope: { runId?: string; limit: number }
 ): RemoteDispatchListRow[] {
-  const select = `SELECT record.*, link.state AS link_state, link.server_name AS server_name
+  const select = `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS}, link.state AS link_state, link.server_name AS server_name
     FROM remote_dispatches record
     LEFT JOIN remote_run_links link ON link.conversation_id = record.conversation_id`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's columns plus the joined link's state and name.
@@ -227,10 +234,10 @@ export function listOwedRemoteStops(
   environmentId: string,
   now: number
 ): RemoteDispatchRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchRow.
   return db.db
     .prepare(
-      `SELECT record.* FROM remote_dispatches record
+      `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS} FROM remote_dispatches record
        JOIN remote_run_links link
          ON link.conversation_id = record.conversation_id AND link.state = 'open'
        WHERE record.environment_id = ? AND record.stop_owed = 1
@@ -312,9 +319,11 @@ export function getRemoteOwnedQuestion(
   db: OrchestrationDb,
   messageId: string
 ): RemoteOwnedQuestionRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteOwnedQuestionRow.
   return db.db
-    .prepare('SELECT * FROM remote_owned_questions WHERE message_id = ?')
+    .prepare(
+      `SELECT ${REMOTE_OWNED_QUESTION_COLUMNS} FROM remote_owned_questions WHERE message_id = ?`
+    )
     .get(messageId) as RemoteOwnedQuestionRow | undefined
 }
 

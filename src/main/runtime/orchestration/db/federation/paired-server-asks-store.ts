@@ -149,24 +149,27 @@ export function holdPairedServerAsk(
     )
 }
 
+const PAIRED_SERVER_ASK_COLUMNS =
+  'message_id, conversation_id, server_key, environment_id, root_session, bot_id, payload, state, created_at'
+
 export function getPairedServerAsk(
   db: OrchestrationDb,
   messageId: string
 ): PairedServerAskRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db.prepare('SELECT * FROM paired_server_asks WHERE message_id = ?').get(messageId) as
-    | PairedServerAskRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches PairedServerAskRow.
+  return db.db
+    .prepare(`SELECT ${PAIRED_SERVER_ASK_COLUMNS} FROM paired_server_asks WHERE message_id = ?`)
+    .get(messageId) as PairedServerAskRow | undefined
 }
 
 export function listPairedServerAsks(
   db: OrchestrationDb,
   filter: { state: 'card' | 'admit'; environmentId?: string; serverKey?: string }
 ): PairedServerAskRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches PairedServerAskRow.
   return db.db
     .prepare(
-      `SELECT * FROM paired_server_asks WHERE state = ?1 AND (?2 IS NULL OR environment_id = ?2)
+      `SELECT ${PAIRED_SERVER_ASK_COLUMNS} FROM paired_server_asks WHERE state = ?1 AND (?2 IS NULL OR environment_id = ?2)
          AND (?3 IS NULL OR server_key = ?3)
        ORDER BY created_at, rowid`
     )
@@ -241,7 +244,9 @@ export function getAnnouncedPairing(
   serverKey: string
 ): AnnouncedPairing | undefined {
   const row = db.db
-    .prepare('SELECT * FROM paired_server_announced WHERE server_key = ?')
+    .prepare(
+      'SELECT environment_id, pairing_fingerprint, server_seen_fingerprint FROM paired_server_announced WHERE server_key = ?'
+    )
     .get(serverKey)
   return row
     ? {
@@ -315,10 +320,10 @@ WHERE a.state = 'card' AND a.rowid = (
 
 /** Each server's prompt: its oldest waiting ask, which names the agent that shows it. */
 export function listPairedServerPrompts(db: OrchestrationDb): PairedServerAskRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches PairedServerAskRow.
   return db.db
     .prepare(
-      `SELECT * FROM paired_server_asks WHERE message_id IN (SELECT message_id FROM (${PROMPT_ANCHORS_SQL}))
+      `SELECT ${PAIRED_SERVER_ASK_COLUMNS} FROM paired_server_asks WHERE message_id IN (SELECT message_id FROM (${PROMPT_ANCHORS_SQL}))
        ORDER BY created_at, rowid`
     )
     .all() as PairedServerAskRow[]
