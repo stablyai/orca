@@ -13,6 +13,7 @@ import {
 import { isAgentSessionLastTurn } from './agent-session-last-turn'
 import type { AgentSessionDeathEvidence } from '../leases/agent-session-death-evidence'
 import type { AgentSessionRecord } from '../agent-session-record'
+import { isNonNegativeSafeInteger } from '../../../remote-runtime/ssh/ssh-retained-payload-limits'
 
 // Older builds accept only exit-observed, pid-absent and identity-mismatch and set aside any other
 // row, so a delivered kill is stored as the absent pid their restart probe would itself record.
@@ -56,11 +57,13 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     reopenedAt,
     lastTurn,
     instructionsKey,
+    codexTitleRevision,
     asyncQuestionsSkippedThrough: skipped,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
     ...rest
   }: typeof record & { pendingProviderSwitch?: unknown } = record
   const validSleep = typeof sleptAt === 'number' && Number.isFinite(sleptAt) && sleptAt > 0
+  const validTitleRevision = isNonNegativeSafeInteger(codexTitleRevision)
   const validReopen =
     typeof reopenedAt === 'number' && Number.isFinite(reopenedAt) && reopenedAt > 0
   const validKey =
@@ -74,6 +77,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(validSleep ? { sleptAt } : {}),
       ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
+      ...(validTitleRevision ? { codexTitleRevision } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
       providerHandleChain,
@@ -84,6 +88,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       (sleptAt !== undefined && !validSleep) ||
       (reopenedAt !== undefined && !validReopen) ||
       (instructionsKey !== undefined && !validKey) ||
+      (codexTitleRevision !== undefined && !validTitleRevision) ||
       Object.hasOwn(record, 'pendingProviderSwitch')
   }
 }

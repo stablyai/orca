@@ -6,9 +6,18 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../host/structured-agent-session-logger'
-import type { StructuredAgentSessionConversationNaming } from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionConversationNaming,
+  StructuredAgentSessionHostDeps
+} from '../host/structured-agent-session-host-types'
+import { publishCodexTitle, runCodexTitleNaming } from '../../conversation-naming/sync-codex-title'
 
-type Occurrence = { record: AgentSessionRecord; name: string; sequence: number }
+type Occurrence = {
+  record: AgentSessionRecord
+  name: string
+  sequence: number
+  previousName?: string
+}
 type Pending = { latest: Occurrence; done: Promise<void> }
 
 /** Intent retains its committed context; a later clear or account choice cannot redirect it. */
@@ -17,6 +26,7 @@ export function createStructuredAgentSessionProviderNaming(deps: {
     StructuredAgentSessionAdapter,
     'renameProviderSession' | 'nameProviderConversation' | 'stopProviderNaming'
   >
+  store: Pick<StructuredAgentSessionHostDeps['store'], 'getRecord' | 'updateRecord'>
   logger: StructuredAgentSessionLogger
 }) {
   const logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
@@ -43,17 +53,36 @@ export function createStructuredAgentSessionProviderNaming(deps: {
     return done
   }
   const drain = async (key: string, entry: Pending): Promise<void> => {
+    const attemptedNames = new Set<string>()
     try {
       for (;;) {
         const occurrence = entry.latest
         const head = agentSessionProviderHandleChainHead(occurrence.record.providerHandleChain)
         if (head) {
           try {
-            await deps.adapter.renameProviderSession?.({
-              record: occurrence.record,
-              providerSessionId: head.handle.nativeId,
-              name: occurrence.name
-            })
+            const published = await publishCodexTitle(
+              deps.store,
+              occurrence.record,
+              occurrence.name,
+              occurrence.previousName,
+              attemptedNames,
+              () => {
+                if (!deps.adapter.renameProviderSession) {
+                  return
+                }
+                // Codex can apply a write even when its reply times out.
+                attemptedNames.add(occurrence.name)
+                return deps.adapter.renameProviderSession({
+                  record: occurrence.record,
+                  providerSessionId: head.handle.nativeId,
+                  name: occurrence.name
+                })
+              }
+            )
+            if (published) {
+              attemptedNames.clear()
+              attemptedNames.add(occurrence.name)
+            }
           } catch (error) {
             warn(occurrence.record, error)
           }
@@ -67,7 +96,7 @@ export function createStructuredAgentSessionProviderNaming(deps: {
     }
   }
   return {
-    push(record: AgentSessionRecord, inheritance = false): Promise<void> {
+    push(record: AgentSessionRecord, inheritance = false, previousName?: string): Promise<void> {
       if (stopped) {
         return Promise.resolve()
       }
@@ -78,6 +107,7 @@ export function createStructuredAgentSessionProviderNaming(deps: {
         record,
         name: record.conversationName,
         sequence: ++sequence,
+        previousName,
         inheritance
       }
       try {
@@ -105,7 +135,10 @@ export function createStructuredAgentSessionProviderNaming(deps: {
       }
       const entry = { latest: occurrence, done: Promise.resolve() }
       running.set(key, entry)
-      entry.done = track(record, drain(key, entry))
+      entry.done = track(
+        record,
+        runCodexTitleNaming(record, () => drain(key, entry))
+      )
       return entry.done
     },
     async stop(): Promise<void> {
@@ -119,20 +152,23 @@ export function createStructuredAgentSessionProviderNaming(deps: {
 /** Capture inside the applied commit, after canonical publication, without changing RPC output. */
 export function withProviderNaming(
   naming: StructuredAgentSessionConversationNaming,
-  nameProvider: (record: AgentSessionRecord) => void
+  nameProvider: (record: AgentSessionRecord, previousName?: string) => void,
+  getRecord: (id: string) => AgentSessionRecord | null
 ): StructuredAgentSessionConversationNaming {
   return {
     ...naming,
-    setUserName: (sessionId, name, write, onApplied, expectation) =>
-      naming.setUserName(
+    setUserName: (sessionId, name, write, onApplied, expectation) => {
+      const previousName = getRecord(sessionId)?.conversationName
+      return naming.setUserName(
         sessionId,
         name,
         write,
         (record) => {
-          nameProvider(record)
+          nameProvider(record, previousName)
           onApplied?.(record)
         },
         expectation
       )
+    }
   }
 }

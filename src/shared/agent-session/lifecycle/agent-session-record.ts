@@ -21,7 +21,7 @@ import {
 
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
-export type { AgentSessionForkedFrom }
+import type { CodexTitleRecordFields } from '../conversation-naming/codex-title-sync'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import {
   isAgentSessionConversationCommandRecord,
@@ -52,7 +52,7 @@ import {
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
 export { isAgentSessionOptions }
-export type { AgentSessionProviderConversationTitle }
+export type { AgentSessionForkedFrom, AgentSessionProviderConversationTitle }
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
 
@@ -174,7 +174,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number
-}
+} & CodexTitleRecordFields
 
 const MAX_ID_LENGTH = 512
 /** A death evidence's `detail` past this fails a load, so whoever writes one cuts it here. */

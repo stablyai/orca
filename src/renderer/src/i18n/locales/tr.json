@@ -25046,6 +25046,7 @@
           "confirm": "Sekmeleri kapat"
         },
         "chatRename": {
+          "choose": "Her iki başlık da değişti. Orca’da kullanılacak başlığı seçin.",
           "empty": "Sohbet adı boş olamaz",
           "failed": "Bu sohbet yeniden adlandırılamadı",
           "hostUnreachable": "Orca, bu sohbetin ana makinesinin adları kaydedebildiğini doğrulayamadı. Bağlantı kurulduğunda yeniden deneyin.",

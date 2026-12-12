@@ -24947,6 +24947,7 @@
           "confirm": "Fermer les onglets"
         },
         "chatRename": {
+          "choose": "Les deux titres ont changé. Choisissez le titre à utiliser dans Orca.",
           "empty": "Le nom du chat ne peut pas être vide",
           "failed": "Impossible de renommer ce chat",
           "hostUnreachable": "Orca n’a pas pu confirmer que l’hôte de ce chat peut enregistrer les noms. Réessayez une fois connecté.",

@@ -26293,6 +26293,7 @@
           "confirm": "Fechar abas"
         },
         "chatRename": {
+          "choose": "Os dois títulos foram alterados. Escolha o título a usar no Orca.",
           "empty": "O nome do chat não pode ficar vazio",
           "failed": "Não foi possível renomear este chat",
           "hostUnreachable": "O Orca não conseguiu confirmar se o host deste chat pode salvar nomes. Tente novamente quando ele estiver conectado.",

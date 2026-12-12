@@ -2,13 +2,31 @@
 // field Session History, tabs and phones read, and the status feed carries it to every client.
 
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
-import { requireRenameStructuredHost } from '../creation/structured-agent-session-gate'
+import {
+  requireInstalledStructuredHost,
+  requireRenameStructuredHost
+} from '../creation/structured-agent-session-gate'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import { RenameParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
+import {
+  RenameParams,
+  SyncCodexTitleParams
+} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
+import { syncCodexTitle } from '../../../../../native-chat/conversation-naming/sync-codex-title'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 
 export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
+  defineLayoutWriteMethod({
+    name: 'agentSession.syncCodexTitle',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: SyncCodexTitleParams,
+    handler: async (params, ctx) => {
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      const conflict = await syncCodexTitle(host.deps, params.sessionId, params.choice)
+      return { conflict: conflict ?? null, observed: conflict !== undefined }
+    }
+  }),
   defineLayoutWriteMethod({
     name: 'agentSession.rename',
     permission: 'workspace',

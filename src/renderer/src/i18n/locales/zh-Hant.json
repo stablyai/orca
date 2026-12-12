@@ -25046,6 +25046,7 @@
           "confirm": "關閉分頁"
         },
         "chatRename": {
+          "choose": "兩邊都改過標題。請選擇在 Orca 中使用的標題。",
           "empty": "聊天名稱不可空白",
           "failed": "無法重新命名此聊天",
           "hostUnreachable": "Orca 無法確認此聊天的主機是否能儲存名稱。請在連線後再試一次。",

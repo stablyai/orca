@@ -25043,6 +25043,7 @@
           "confirm": "Tabs schließen"
         },
         "chatRename": {
+          "choose": "Beide Titel wurden geändert. Wähle den Titel für Orca.",
           "empty": "Ein Chat-Name darf nicht leer sein",
           "failed": "Dieser Chat konnte nicht umbenannt werden",
           "hostUnreachable": "Orca konnte nicht bestätigen, dass der Host dieses Chats Namen speichern kann. Versuche es erneut, sobald er verbunden ist.",

@@ -1,4 +1,5 @@
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
+import { codexTitleChoice } from './session/CodexTitleChoice'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
 import { NativeChatUsageLimitActionsProvider } from './usage/NativeChatUsageLimitActions'
@@ -233,21 +234,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostNotice: botServerDown ? null : hostNotice,
     kickoffSignIn: bot.signInOwed
   })
-  const usageDock = {
-    shown: !readFailure?.final,
-    composerShown,
-    answerablePrompt: prompt !== null && !promptsUnanswerable,
-    rootRef: surface.rootRef,
-    questionAnswerInputRef,
-    focusComposer
-  }
-  const usageProviderProps = {
-    recovery: controller,
-    pane: activeProps,
-    directory: fileLinkContext,
-    view: continuation.view,
-    dock: usageDock
-  }
+
   return (
     <NativeChatAntigravityAuthProvider target={install.antigravityAuth}>
       <NativeChatSlackMirrorContext.Provider value={slackMirror}>
@@ -330,8 +317,22 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 </NativeChatContextClearFade>
               </NativeChatWorkerChipHost>
             </NativeChatDockTranscript>
-            <NativeChatUsageLimitActionsProvider {...usageProviderProps}>
+            <NativeChatUsageLimitActionsProvider
+              recovery={controller}
+              pane={activeProps}
+              directory={fileLinkContext}
+              view={continuation.view}
+              dock={{
+                shown: !readFailure?.final,
+                composerShown,
+                answerablePrompt: prompt !== null && !promptsUnanswerable,
+                rootRef: surface.rootRef,
+                questionAnswerInputRef,
+                focusComposer
+              }}
+            >
               {subagents.dock}
+              {codexTitleChoice(activeProps, ownerWorktreeId, !!chatBot)}
               <NativeChatPairedServerAskStack {...pairedAsks} />
               {prompt ? null : (
                 <NativeChatStructuredComposerTabStrips
