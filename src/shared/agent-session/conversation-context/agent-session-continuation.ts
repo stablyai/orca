@@ -19,6 +19,8 @@ export type AgentSessionContinuationSource = {
   transcriptTruncated?: boolean
   lastPrompt?: string | null
   lastAssistantMessage?: string | null
+  /** True when `capturedText` stops at an earlier selected response rather than the chat's end. */
+  truncatedToResponse?: boolean
 }
 
 export type AgentSessionContinuationRequest = {
@@ -34,10 +36,14 @@ export type AgentSessionContinuationRequest = {
 }
 
 const CONTINUE_OPENING = 'Continue work from the prior Orca session using the context below.'
+const TRUNCATED_CONTINUE_OPENING =
+  'Continue work from an earlier point in a prior Orca session using the context below.'
 const NEXT_MESSAGE_OPENING =
   'The saved chat history below provides context for the new user message that follows it.'
 const READ_ONLY_LINE =
   'The prior provider session is read-only context; do not resume or modify it.'
+const TRUNCATED_READ_ONLY_LINE =
+  'The prior provider session is read-only context; do not resume or modify it. Only messages up to the selected response are included; ignore anything that happened later in the original session.'
 const AGENT_LABEL = 'Original agent: '
 const TITLE_LABEL = 'Session: '
 
@@ -108,9 +114,16 @@ export function buildAgentSessionContinuationPrompt(
       : null
   ].filter((line): line is string => Boolean(line))
 
+  const openingLine = withNextMessage
+    ? NEXT_MESSAGE_OPENING
+    : source.truncatedToResponse
+      ? TRUNCATED_CONTINUE_OPENING
+      : CONTINUE_OPENING
+  const readOnlyLine = source.truncatedToResponse ? TRUNCATED_READ_ONLY_LINE : READ_ONLY_LINE
+
   return [
-    withNextMessage ? NEXT_MESSAGE_OPENING : CONTINUE_OPENING,
-    READ_ONLY_LINE,
+    openingLine,
+    readOnlyLine,
     '',
     ...sourceLines,
     ...(sourceLines.length > 0 ? [''] : []),
@@ -119,7 +132,8 @@ export function buildAgentSessionContinuationPrompt(
       transcriptPath,
       transcriptTruncated: source.transcriptTruncated,
       capturedTranscript,
-      sourceKind: source.sourceKind
+      sourceKind: source.sourceKind,
+      truncatedToResponse: source.truncatedToResponse
     }),
     ...(statusHints.length > 0 ? ['', 'Latest Orca status hints:', ...statusHints] : []),
     '',
@@ -139,8 +153,10 @@ export function buildAgentSessionContinuationPrompt(
 export function readAgentSessionContinuationSourceTitle(prompt: string): string | null {
   const lines = prompt.split(/\r?\n/, 5)
   if (
-    (lines[0] !== CONTINUE_OPENING && lines[0] !== NEXT_MESSAGE_OPENING) ||
-    lines[1] !== READ_ONLY_LINE ||
+    (lines[0] !== CONTINUE_OPENING &&
+      lines[0] !== TRUNCATED_CONTINUE_OPENING &&
+      lines[0] !== NEXT_MESSAGE_OPENING) ||
+    (lines[1] !== READ_ONLY_LINE && lines[1] !== TRUNCATED_READ_ONLY_LINE) ||
     lines[2] !== ''
   ) {
     return null
@@ -163,6 +179,7 @@ function buildContextSection(args: {
   transcriptPath: string | null
   transcriptTruncated?: boolean
   capturedTranscript: string | null
+  truncatedToResponse?: boolean
 }): string[] {
   if (args.transcriptPath) {
     const fence = markdownFenceFor(args.transcriptPath)
@@ -205,12 +222,10 @@ function buildContextSection(args: {
 
   const transcript = args.capturedTranscript ?? ''
   const fence = markdownFenceFor(transcript)
-  return [
-    args.sourceKind === 'chat'
+  const heading = args.truncatedToResponse
+    ? 'Chat messages up to the selected response (later messages were intentionally omitted):'
+    : args.sourceKind === 'chat'
       ? 'A saved session transcript was unavailable, so use these recent chat messages:'
-      : 'A saved session transcript was unavailable, so use this bounded recent terminal capture:',
-    `${fence}text`,
-    transcript,
-    fence
-  ]
+      : 'A saved session transcript was unavailable, so use this bounded recent terminal capture:'
+  return [heading, `${fence}text`, transcript, fence]
 }
