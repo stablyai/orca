@@ -118,7 +118,8 @@ export class AcceptedAgentStatusSessionTabIndex {
   applyOperation(
     key: string,
     value: AgentStatusEntry | null,
-    precomputedTabId?: string | null
+    precomputedTabId?: string | null,
+    skipTabUpdate = false
   ): void {
     if (!this.built) {
       return
@@ -130,6 +131,9 @@ export class AcceptedAgentStatusSessionTabIndex {
     }
     if (!this.rankByKey.has(key)) {
       this.rankByKey.set(key, this.nextRank++)
+    }
+    if (skipTabUpdate) {
+      return
     }
     const nextTabId =
       precomputedTabId !== undefined

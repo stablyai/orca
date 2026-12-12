@@ -3,6 +3,7 @@ import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-project
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 import {
   captureRegisteredDraftFreshness,
+  getChangesDraftFreshness,
   getIteratorDraftFreshness,
   getPreparedCommitFreshness
 } from './accepted-agent-status-commit'
@@ -15,8 +16,10 @@ export type StagedAgentStatusDraft = {
 }
 
 function drainIterator<T>(iterator: Iterator<T>): T[] {
+  // Capture next once per ES GetIterator semantics so stateful next getters are not re-invoked per step.
+  const next = iterator.next
   const items: T[] = []
-  for (let step = iterator.next(); !step.done; step = iterator.next()) {
+  for (let step = next.call(iterator); !step.done; step = next.call(iterator)) {
     items.push(step.value)
   }
   return items
@@ -41,7 +44,6 @@ function normalizeAgentStatuses(
         : (() => {
             const iterator = incoming[Symbol.iterator]()
             isIncomingFresh = getIteratorDraftFreshness(iterator)
-            // Consume the acquired iterator directly via next() without reacquiring Symbol.iterator.
             return drainIterator(iterator)
           })()
     next.agentStatusByPaneKey = currentStatuses.replace([
@@ -69,10 +71,12 @@ export function createAgentStatusTransactionOwner() {
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
       const { statuses, fullResync, isIncomingFresh } = normalizeAgentStatuses(current, next)
       const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
-      const isPreparedFresh = getPreparedCommitFreshness(preparedStatuses)
+      const changes = statuses.changes()
+      const isPreparedFresh =
+        getPreparedCommitFreshness(preparedStatuses) ?? getChangesDraftFreshness(changes)
       const preparedProjection = statuses.projection.prepare(
         next,
-        statuses.changes(),
+        changes,
         statuses.refreshKeys,
         fullResync
       )

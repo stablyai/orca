@@ -266,7 +266,7 @@ describe('withStatusTransaction proxied status handles', () => {
           const sibling = base?.refresh([])
           sibling?.prepare(base)
           sibling?.refresh([])
-          return new Proxy(commit, {})
+          return commit.bind(rawWrapCommitDraft)
         }
       })
       useAppStore.setState({ agentStatusByPaneKey: wrapCommitProxy })
@@ -276,13 +276,15 @@ describe('withStatusTransaction proxied status handles', () => {
         useAppStore.getState().agentStatusByPaneKey.has(wrapCommitKey2)
       ]).toEqual([true, true, true])
 
-      // Foreign iterator Proxy filtering via next() (while binding other methods to target) must not be bypassed by reacquiring Symbol.iterator
+      // Foreign iterator Proxy with a stateful next getter (1-entry budget per lookup) must capture next once per ES GetIterator semantics
       const filterDropKey = 'tab-filter:21212121-2121-4212-8212-212121212121'
       const filterKeepKey = 'tab-filter:22222222-2222-4222-8222-222222222222'
+      const filterOverBudgetKey = 'tab-filter:23232323-2323-4232-8232-232323232323'
       const makeFilteredForeignProxy = () => {
         const rawForeign = acceptedAgentStatuses().replace([
           [filterDropKey, { ...entry, paneKey: filterDropKey }],
-          [filterKeepKey, { ...entry, paneKey: filterKeepKey }]
+          [filterKeepKey, { ...entry, paneKey: filterKeepKey }],
+          [filterOverBudgetKey, { ...entry, paneKey: filterOverBudgetKey }]
         ])
         return wrapStringForwardingProxy(rawForeign, (key) => {
           if (key !== Symbol.iterator) {
@@ -293,13 +295,19 @@ describe('withStatusTransaction proxied status handles', () => {
             return new Proxy(inner, {
               get(t, prop) {
                 if (prop === 'next') {
+                  let remaining = 1
                   return () => {
-                    while (true) {
+                    while (remaining > 0) {
                       const step = t.next()
-                      if (step.done || step.value[0] === filterKeepKey) {
+                      if (step.done) {
+                        return step
+                      }
+                      if (step.value[0] !== filterDropKey) {
+                        remaining -= 1
                         return step
                       }
                     }
+                    return { done: true as const, value: undefined }
                   }
                 }
                 const value = Reflect.get(t, prop, t)
@@ -321,34 +329,74 @@ describe('withStatusTransaction proxied status handles', () => {
         filterKeepKey
       ])
 
-      // Superseded historical entries with throwing providerSession getters must not abort commits on merge or replace=true
-      const supersededKey = 'tab-superseded:23232323-2323-4232-8232-232323232323'
-      const throwingSupersededEntry = {
+      // Superseded historical entries with throwing providerSession getters must not abort commits or reorder populated session tabs
+      const tabPKey = 'tab-p:24242424-2424-4242-8242-242424242424'
+      const tabQKey = 'tab-q:25252525-2525-4252-8252-252525252525'
+      useAppStore.setState({
+        agentStatusByPaneKey: useAppStore.getState().agentStatusByPaneKey.replace([
+          [
+            tabPKey,
+            { ...entry, paneKey: tabPKey, providerSession: { id: 'sess-p', key: 'session_id' } }
+          ],
+          [
+            tabQKey,
+            { ...entry, paneKey: tabQKey, providerSession: { id: 'sess-q', key: 'session_id' } }
+          ]
+        ])
+      })
+      // Populate the lazy sessionTabIndex before testing superseded replacements
+      expect(Array.from(useAppStore.getState().agentStatusByPaneKey.sessionTabIds())).toEqual([
+        'tab-p',
+        'tab-q'
+      ])
+      const throwingSupersededP = {
         ...entry,
-        paneKey: supersededKey,
+        paneKey: tabPKey,
         get providerSession(): undefined {
           throw new Error('superseded getter must never run')
         }
       }
       const supersededDraft = useAppStore.getState().agentStatusByPaneKey.replace([
-        [supersededKey, throwingSupersededEntry],
-        [supersededKey, { ...entry, paneKey: supersededKey, prompt: 'surviving' }]
+        [tabPKey, throwingSupersededP],
+        [
+          tabPKey,
+          {
+            ...entry,
+            paneKey: tabPKey,
+            prompt: 'surviving',
+            providerSession: { id: 'sess-p', key: 'session_id' }
+          }
+        ]
       ])
       useAppStore.setState({ agentStatusByPaneKey: supersededDraft })
-      expect(useAppStore.getState().agentStatusByPaneKey.get(supersededKey)?.prompt).toBe(
-        'surviving'
-      )
+      expect(useAppStore.getState().agentStatusByPaneKey.get(tabPKey)?.prompt).toBe('surviving')
+      expect(Array.from(useAppStore.getState().agentStatusByPaneKey.sessionTabIds())).toEqual([
+        'tab-p',
+        'tab-q'
+      ])
       const supersededReplaceDraft = useAppStore.getState().agentStatusByPaneKey.replace([
-        [supersededKey, throwingSupersededEntry],
-        [supersededKey, { ...entry, paneKey: supersededKey, prompt: 'surviving-replace' }]
+        [tabPKey, throwingSupersededP],
+        [
+          tabPKey,
+          {
+            ...entry,
+            paneKey: tabPKey,
+            prompt: 'surviving-replace',
+            providerSession: { id: 'sess-p', key: 'session_id' }
+          }
+        ]
       ])
       useAppStore.setState(
         { ...useAppStore.getState(), agentStatusByPaneKey: supersededReplaceDraft },
         true
       )
-      expect(useAppStore.getState().agentStatusByPaneKey.get(supersededKey)?.prompt).toBe(
+      expect(useAppStore.getState().agentStatusByPaneKey.get(tabPKey)?.prompt).toBe(
         'surviving-replace'
       )
+      expect(Array.from(useAppStore.getState().agentStatusByPaneKey.sessionTabIds())).toEqual([
+        'tab-p',
+        'tab-q'
+      ])
     } finally {
       unsubProxyA()
       unsubProxyB()

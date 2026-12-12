@@ -24,6 +24,7 @@ export type AcceptedAgentStatusInternalState = {
   sessionRevision: number
   commitSeq: number
   draftVersion: number
+  lastPreparedVersion: number | null
   sessionTabCursor: number
   pending: Map<string, AgentStatusEntry | null> | null
   operations: (readonly [string, AgentStatusEntry | null])[]
@@ -39,25 +40,27 @@ type RegisteredStatusHandle = {
 
 // Module-private registries for trusted O(1) internal access and lexical freshness checks (zero ambient capture stacks).
 const registeredHandles = new WeakMap<object, RegisteredStatusHandle>()
-const preparedCommitFreshness = new WeakMap<() => void, () => boolean>()
-const iteratorDraftFreshness = new WeakMap<object, () => boolean>()
-// Maps non-function token objects to lexical freshness closures so forwarding Proxies never .bind() or trip data-descriptor invariants.
+// Direct lookup by object/function identity plus non-function token lookup for Proxies (never .bind()-wrapped or frozen-data-descriptor-bound).
+const directFreshnessChecks = new WeakMap<object, () => boolean>()
 const trustedFreshnessTokens = new WeakMap<object, () => boolean>()
-const COMMIT_FRESHNESS = Symbol('agent-status-commit-freshness')
-const ITERATOR_FRESHNESS = Symbol('agent-status-iterator-freshness')
+const FRESHNESS_TOKEN = Symbol('agent-status-freshness')
 
-function attachTrustedFreshness(target: object, key: symbol, isFresh: () => boolean): void {
+function attachFreshness(target: object, isFresh: () => boolean): void {
   const token = {}
+  directFreshnessChecks.set(target, isFresh)
   trustedFreshnessTokens.set(token, isFresh)
-  Object.defineProperty(target, key, { get: () => token, configurable: true })
+  Object.defineProperty(target, FRESHNESS_TOKEN, { get: () => token, configurable: true })
 }
 
-function readTrustedFreshness(target: object, key: symbol): (() => boolean) | null {
-  const token: unknown = Reflect.get(target, key)
-  if (typeof token !== 'object' || token === null) {
-    return null
+function readAttachedFreshness(target: object): (() => boolean) | null {
+  const direct = directFreshnessChecks.get(target)
+  if (direct) {
+    return direct
   }
-  return trustedFreshnessTokens.get(token) ?? null
+  const token: unknown = Reflect.get(target, FRESHNESS_TOKEN)
+  return typeof token === 'object' && token !== null
+    ? (trustedFreshnessTokens.get(token) ?? null)
+    : null
 }
 
 export function registerAcceptedAgentStatusHandle(
@@ -83,18 +86,15 @@ export function captureRegisteredDraftFreshness(handle: object): (() => boolean)
 }
 
 export function getIteratorDraftFreshness(iterator: object): (() => boolean) | null {
-  return iteratorDraftFreshness.get(iterator) ?? readTrustedFreshness(iterator, ITERATOR_FRESHNESS)
+  return readAttachedFreshness(iterator)
 }
 
-export function getPreparedCommitFreshness(commit: () => void): () => boolean {
-  if (commit === NOOP_STATUS_COMMIT) {
-    return ALWAYS_FRESH
-  }
-  return (
-    preparedCommitFreshness.get(commit) ??
-    readTrustedFreshness(commit, COMMIT_FRESHNESS) ??
-    ALWAYS_FRESH
-  )
+export function getPreparedCommitFreshness(commit: () => void): (() => boolean) | null {
+  return commit === NOOP_STATUS_COMMIT ? ALWAYS_FRESH : readAttachedFreshness(commit)
+}
+
+export function getChangesDraftFreshness(changes: object): () => boolean {
+  return readAttachedFreshness(changes) ?? ALWAYS_FRESH
 }
 
 export function createAcceptedAgentStatusInternalState(
@@ -106,6 +106,7 @@ export function createAcceptedAgentStatusInternalState(
     sessionRevision: 0,
     commitSeq: 0,
     draftVersion: 0,
+    lastPreparedVersion: null,
     sessionTabCursor,
     pending: null,
     operations: [],
@@ -155,9 +156,7 @@ export function iterateStatusEntries(
 ): MapIterator<[string, AgentStatusEntry]> {
   const version = internal.draftVersion
   const iterator = iterateStatusEntriesGen(rows, internal)
-  const isFresh = (): boolean => internal.draftVersion === version
-  iteratorDraftFreshness.set(iterator, isFresh)
-  attachTrustedFreshness(iterator, ITERATOR_FRESHNESS, isFresh)
+  attachFreshness(iterator, () => internal.draftVersion === version)
   return iterator
 }
 
@@ -166,16 +165,24 @@ export function collectStatusChanges(
   internal: AcceptedAgentStatusInternalState
 ): AgentStatusChange[] {
   const { pending, moved } = internal
-  if (!pending || pending.size === 0) {
-    return EMPTY_CHANGES
-  }
-  const changes: AgentStatusChange[] = []
-  for (const key of pending.keys()) {
-    const previous = rows.get(key)
-    const current = pending.get(key) ?? undefined
-    if (previous !== current || moved.has(key)) {
-      changes.push({ paneKey: key, previous, current })
+  const changes: AgentStatusChange[] =
+    !pending || pending.size === 0
+      ? internal.lastPreparedVersion !== null
+        ? []
+        : EMPTY_CHANGES
+      : []
+  if (pending && pending.size > 0) {
+    for (const key of pending.keys()) {
+      const previous = rows.get(key)
+      const current = pending.get(key) ?? undefined
+      if (previous !== current || moved.has(key)) {
+        changes.push({ paneKey: key, previous, current })
+      }
     }
+  }
+  if (changes !== EMPTY_CHANGES && internal.lastPreparedVersion !== null) {
+    const expectedVersion = internal.lastPreparedVersion
+    attachFreshness(changes, () => internal.draftVersion === expectedVersion)
   }
   return changes
 }
@@ -266,9 +273,10 @@ export function prepareAcceptedAgentStatusCommit(args: {
   for (let i = 0; i < operations.length; i += 1) {
     lastOpIndexByKey.set(operations[i][0], i)
   }
-  // Only inspect surviving entries so superseded historical entries never trigger getters.
-  const opTabIds = operations.map(([key, value], index) =>
-    index === lastOpIndexByKey.get(key) && value?.providerSession?.id ? sessionTabIdOf(value) : null
+  // Only inspect surviving entries so superseded historical entries never trigger getters or disturb tab ordering.
+  const isFinalOp = operations.map(([key], index) => index === lastOpIndexByKey.get(key))
+  const opTabIds = operations.map(([, value], index) =>
+    isFinalOp[index] && value?.providerSession?.id ? sessionTabIdOf(value) : null
   )
   const revisionDelta =
     changes.length > 0
@@ -284,7 +292,7 @@ export function prepareAcceptedAgentStatusCommit(args: {
   const commit = (): void => {
     for (let i = 0; i < operations.length; i += 1) {
       const [key, value] = operations[i]
-      sessionTabIndex.applyOperation(key, value, opTabIds[i])
+      sessionTabIndex.applyOperation(key, value, opTabIds[i], !isFinalOp[i])
       if (value === null) {
         rows.delete(key)
       } else {
@@ -301,12 +309,12 @@ export function prepareAcceptedAgentStatusCommit(args: {
     }
     internal.sessionTabCursor = sessionTabIndex.journal.cursor()
     internal.pending = null
+    internal.lastPreparedVersion = null
     internal.operations = internal.operations.length > 0 ? [] : internal.operations
     internal.moved.clear()
     internal.refreshes = EMPTY_AGENT_STATUS_REFRESHES
   }
-  const isFresh = (): boolean => internal.draftVersion === preparedVersion
-  preparedCommitFreshness.set(commit, isFresh)
-  attachTrustedFreshness(commit, COMMIT_FRESHNESS, isFresh)
+  internal.lastPreparedVersion = preparedVersion
+  attachFreshness(commit, () => internal.draftVersion === preparedVersion)
   return commit
 }
