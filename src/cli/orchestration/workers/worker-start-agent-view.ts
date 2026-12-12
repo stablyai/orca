@@ -3,7 +3,7 @@ import {
   renderOrchestrationArgv,
   type OrchestrationAgentView
 } from '../agent-view'
-import { formatLinkedItem, type WorkerStartReceipt } from './worker-output'
+import { formatLinkedItem, mayHaveLiveWorker, type WorkerStartReceipt } from './worker-output'
 
 type LaunchChoice = {
   agent?: string | null
@@ -105,7 +105,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         lastError: unobserved ? undefined : value.lastError,
         warning: value.lastError ? undefined : value.warning,
         readonly:
-          value.readonly && isLiveWorkerStart(value)
+          value.readonly && mayHaveLiveWorker(value)
             ? `${value.readonly.gitSnapshot}: ${value.readonly.detail}`
             : undefined,
         // Its terminal is the live worker, and abandon or a screen read would invite a retry.

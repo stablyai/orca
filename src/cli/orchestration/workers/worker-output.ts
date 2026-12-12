@@ -24,6 +24,11 @@ export type WorkerStartReceipt = {
   readonly?: { gitSnapshot: string; detail: string }
 }
 
+/** Only a failed start surely left no worker on its task; an unknown one may still run it. */
+export function mayHaveLiveWorker(value: Pick<WorkerStartReceipt, 'state'>): boolean {
+  return value.state !== 'failed'
+}
+
 type LinkedItem = { number: number; title: string; chatTitle: string | null }
 
 /** Printed on every link so a wrong `--item` number is seen at once. */
@@ -50,15 +55,13 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   if (workspace) {
     lines.push(`Created workspace: ${workspace}`)
   }
+  if (value.readonly && mayHaveLiveWorker(value)) {
+    lines.push(`Read-only (${value.readonly.gitSnapshot}): ${value.readonly.detail}`)
+  }
   if (value.lastError) {
     lines.push(`${value.failedStage ?? 'start'}: ${value.lastError}`)
-  } else {
-    if (value.readonly) {
-      lines.push(`Read-only (${value.readonly.gitSnapshot}): ${value.readonly.detail}`)
-    }
-    if (value.warning) {
-      lines.push(`Warning: ${value.warning}`)
-    }
+  } else if (value.warning) {
+    lines.push(`Warning: ${value.warning}`)
   }
   if (value.state !== 'ready' && (value.state === 'outcome_unknown' || value.effects?.length)) {
     lines.push(`Effects: ${JSON.stringify(value.effects ?? [])}`)
