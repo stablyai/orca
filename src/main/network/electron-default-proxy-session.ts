@@ -8,12 +8,14 @@ export type ProxySession = {
   closeAllConnections?: () => Promise<void>
 }
 
-let resolveDefaultProxySession: (() => ProxySession | null) | null = null
+type ProxySessionResolver = (policy?: 'system') => ProxySession | null
 
-export function setDefaultProxySessionResolver(resolve: (() => ProxySession | null) | null): void {
+let resolveDefaultProxySession: ProxySessionResolver | null = null
+
+export function setDefaultProxySessionResolver(resolve: ProxySessionResolver | null): void {
   resolveDefaultProxySession = resolve
 }
 
-export function defaultProxySession(): ProxySession | null {
-  return resolveDefaultProxySession?.() ?? null
+export function defaultProxySession(policy?: 'system'): ProxySession | null {
+  return resolveDefaultProxySession?.(policy) ?? null
 }

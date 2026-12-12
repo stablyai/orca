@@ -6,6 +6,13 @@ import type { Duplex } from 'node:stream'
 import { TLSSocket } from 'node:tls'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { setNetworkProxySettingsSource } from '../../../main/browser/network/execution-routes/browser-network-proxy-settings-source'
+import { setDefaultProxySessionResolver } from '../../../main/network/electron-default-proxy-session'
+import { lookupPairedRuntimeRoute } from '../../../main/network/websocket-proxy-route'
+import {
+  createPairedRuntimeWebSocket,
+  setPairedRuntimeProxyResolver
+} from '../../remote-runtime/requests/paired-runtime-websocket'
 import { createConnectorWakeSocket } from '../../../main/connector-cloud/connector-wake-socket'
 import { createRelayControlSocket } from '../../../main/runtime/mobile-cloud-relay/control-channel/relay-control-socket-factory'
 import { CloudRelayTransport } from '../../../main/runtime/rpc/transports/relay-transport'
@@ -410,27 +417,12 @@ describe('env-proxy-websocket-agent', () => {
     await expect(proxy.clientSocketCloses[1]).resolves.toBeUndefined()
   })
 
-  it('keeps paired remote-runtime WebSockets direct even when ambient proxy env vars match the target', async () => {
-    const wsServer = await startWsEchoServer()
-    cleanups.push(wsServer.close)
-    const proxy = await startConnectProxy({ rejectStatus: 403 })
-    cleanups.push(proxy.close)
-
-    // <-loopback> ensures createEnvProxiedWebSocket would route 127.0.0.1 through the rejecting proxy.
-    withProcessProxyEnv({
-      HTTP_PROXY: `http://127.0.0.1:${proxy.port}`,
-      NO_PROXY: '<-loopback>'
-    })
-
+  async function openPairedSockets(endpoint: string): Promise<void> {
     const connection: PairedRuntimeConnection = {
-      endpoint: `ws://127.0.0.1:${wsServer.port}/rpc`,
+      endpoint,
       hostPublicKeyB64: Buffer.alloc(32, 1).toString('base64'),
       credential: { kind: 'token', deviceToken: 'tok-1' }
     }
-    expect(resolveEnvProxyUrlForWebSocket(connection.endpoint)?.href).toBe(
-      `http://127.0.0.1:${proxy.port}/`
-    )
-
     await new Promise<void>((resolve, reject) => {
       const opened = openRemoteRuntimeWebSocket(connection, {
         onOpen: (ws) => {
@@ -448,21 +440,94 @@ describe('env-proxy-websocket-agent', () => {
         reject(opened.error)
       }
     })
-    expect(wsServer.requests).toHaveLength(1)
-
+    // An echo server accepts the upgrade but cannot complete the Orca handshake.
     await expect(
       sendRemoteRuntimeRequestOnSocket(connection, 'runtime.status', {}, 1_000)
-    ).rejects.not.toThrow(/403|proxy/i)
-    expect(wsServer.requests).toHaveLength(2)
-
+    ).rejects.toThrow(/handshake/i)
     await expect(
       subscribeRemoteRuntimeTransport(connection, 'runtime.status', {}, 1_000, {
         onResponse: () => {},
         onError: () => {}
       })
-    ).rejects.not.toThrow(/403|proxy/i)
-    expect(wsServer.requests).toHaveLength(3)
-    expect(proxy.connects).toEqual([])
+    ).rejects.toThrow(/handshake/i)
+  }
+
+  describe('paired desktop routes', () => {
+    afterEach(() => {
+      setPairedRuntimeProxyResolver(null)
+      setNetworkProxySettingsSource(null)
+      setDefaultProxySessionResolver(null)
+    })
+
+    it('tunnels private control, RPC and subscription dials without sending proxy credentials to the host', async () => {
+      const server = await startWsEchoServer()
+      cleanups.push(server.close)
+      const proxy = await startConnectProxy({ forwardPort: server.port })
+      cleanups.push(proxy.close)
+      withProcessProxyEnv({ HTTP_PROXY: 'http://127.0.0.1:1' })
+      setNetworkProxySettingsSource(() => ({
+        httpProxyUrl: `http://user:pw@127.0.0.1:${proxy.port}`
+      }))
+      setPairedRuntimeProxyResolver(lookupPairedRuntimeRoute)
+      await openPairedSockets('ws://192.168.1.42:6768/rpc')
+      expect(proxy.connects.map((c) => c.url)).toEqual(Array(3).fill('192.168.1.42:6768'))
+      expect(proxy.connects.every((c) => c.proxyAuthorization === 'Basic dXNlcjpwdw==')).toBe(true)
+      expect(server.requests.map((r) => r.url)).toEqual(['/rpc', '/rpc', '/rpc'])
+      expect(server.requests.every((r) => !r.headers['proxy-authorization'])).toBe(true)
+    })
+
+    it('rechecks the system proxy for each Tailscale dial and verifies the target IP certificate', async () => {
+      const server = await startWsEchoServer('100.64.1.2')
+      cleanups.push(server.close)
+      const proxy = await startConnectProxy({ forwardPort: server.port })
+      cleanups.push(proxy.close)
+      const denied = await startConnectProxy({ rejectStatus: 407 })
+      cleanups.push(denied.close)
+      withProcessProxyEnv({})
+      let port = proxy.port
+      const resolveProxy = async (origin: string) => {
+        if (origin !== 'https://100.64.1.2:6768/') {
+          throw new Error('Unexpected proxy resolution target')
+        }
+        return `PROXY 127.0.0.1:${port}`
+      }
+      setDefaultProxySessionResolver(() => ({ resolveProxy, setProxy: async () => {} }))
+      setPairedRuntimeProxyResolver(lookupPairedRuntimeRoute)
+      const endpoint = 'wss://100.64.1.2:6768/rpc?private=value'
+      const ws = createPairedRuntimeWebSocket(endpoint, { ca: server.cert })
+      cleanups.push(async () => ws.terminate())
+      expect(await waitForOpenAndEcho(ws, 'first')).toBe('first')
+      ws.terminate()
+      expect((await waitForError(createPairedRuntimeWebSocket(endpoint, {}))).message).toMatch(
+        /certificate|verify/i
+      )
+      port = denied.port
+      expect(
+        (await waitForError(createPairedRuntimeWebSocket(endpoint, { ca: server.cert }))).message
+      ).toMatch(/407/)
+      expect(denied.connects.map((c) => c.url)).toEqual(['100.64.1.2:6768'])
+      expect(server.requests).toHaveLength(1)
+    })
+
+    it('keeps paired loopback WebSockets direct even when the proxy requests loopback', async () => {
+      setPairedRuntimeProxyResolver(lookupPairedRuntimeRoute)
+      const wsServer = await startWsEchoServer()
+      cleanups.push(wsServer.close)
+      const proxy = await startConnectProxy({ rejectStatus: 403 })
+      cleanups.push(proxy.close)
+
+      // <-loopback> ensures createEnvProxiedWebSocket would route 127.0.0.1 through the rejecting proxy.
+      withProcessProxyEnv({
+        HTTP_PROXY: `http://127.0.0.1:${proxy.port}`,
+        NO_PROXY: '<-loopback>'
+      })
+
+      const endpoint = `ws://127.0.0.1:${wsServer.port}/rpc`
+      expect(resolveEnvProxyUrlForWebSocket(endpoint)?.href).toBe(`http://127.0.0.1:${proxy.port}/`)
+      await openPairedSockets(endpoint)
+      expect(wsServer.requests).toHaveLength(3)
+      expect(proxy.connects).toEqual([])
+    })
   })
 
   it('routes each dial as it opens: tunnels when the resolver names a proxy, else dials directly', async () => {

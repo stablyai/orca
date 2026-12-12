@@ -106,6 +106,14 @@ You can also add it from the sidebar: in the add-project menu, open the project 
 
 Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote Orca Servers** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
 
+### Connect through an HTTP proxy
+
+On the client computer, open **Settings → Advanced → Network → Configure proxy**. Enter the HTTP or HTTPS proxy URL in **HTTP proxy** (for example, `http://127.0.0.1:7890` for a local mixed port). Keep the server's original address in the access link. The proxy must allow CONNECT to that address and port.
+
+The proxy also applies to LAN and Tailscale addresses. Add exceptions to **Proxy bypass rules**. Loopback addresses, including local SSH forwards, stay direct.
+
+With the proxy field empty, the desktop app checks `NO_PROXY`, then `HTTP_PROXY` for `ws://` or `HTTPS_PROXY` for `wss://`, then `ALL_PROXY`, then the system proxy (including PAC). Reconnect after changing the settings. If the selected HTTP or HTTPS tunnel fails, Orca reports the failure without retrying directly.
+
 ## Use the remote server
 
 Once the server shows **Connected**, select it or one of its projects and use Orca normally. Terminals, agent processes, files, worktrees, and session state live on the server computer.

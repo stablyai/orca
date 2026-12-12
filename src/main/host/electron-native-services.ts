@@ -1,3 +1,5 @@
+import { setPairedRuntimeProxyResolver } from '../../shared/remote-runtime/requests/paired-runtime-websocket'
+import { lookupPairedRuntimeRoute } from '../network/websocket-proxy-route'
 import { ipcMain, powerMonitor, session } from 'electron'
 import { setPtyHostBindings } from '../ipc/pty/pty-host-bindings'
 import { electronRuntimeDesktopSurface } from './electron-runtime-desktop-surface'
@@ -21,8 +23,11 @@ export function installElectronNativeServices(): void {
   setRuntimeDesktopSurface(electronRuntimeDesktopSurface)
   // Install Chromium browser commands only in Electron; Node hosts advertise no browser capability and reject those RPCs.
   installElectronBrowserCommands()
-  // Electron consults default-session proxy config; Node hosts use environment only.
-  setDefaultProxySessionResolver(() => session.defaultSession)
+  // A fixed override on the default session can hide a different scheme's system PAC rule.
+  setDefaultProxySessionResolver((policy) =>
+    policy === 'system' ? session.fromPartition('orca-system-proxy') : session.defaultSession
+  )
+  setPairedRuntimeProxyResolver(lookupPairedRuntimeRoute)
   // Desktop integrations use Chromium networking; Node differs in proxy environment and user agent.
   setMainHttpClient(electronHttpClient)
   // Only Electron supplies streaming speech services; other hosts reject speech calls.
