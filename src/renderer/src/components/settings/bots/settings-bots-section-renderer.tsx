@@ -56,25 +56,26 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
           title={section.title}
           description={section.description}
           searchEntries={navigation.getSectionSearchEntries(section.id)}
+          headerAction={
+            shouldShowSettingsHostScopePicker(
+              model.settingsHostScope,
+              model.runtimeEnvironments
+            ) ? (
+              <SettingsHostScopePicker
+                scope={model.settingsHostScope}
+                environments={model.runtimeEnvironments}
+                onChoose={model.setSettingsHostChoice}
+              />
+            ) : undefined
+          }
+          fullWidthDescriptionOnNarrow
         >
           {view.isSectionMounted(section.id) ? (
             <BotsSettingsPane
               settings={model.settings}
               updateSettings={model.updateSettings}
-              updateCleanupSettings={model.updateSettingsOrThrow}
-              cleanupHostScope={model.settingsHostScope}
-              cleanupHostPicker={
-                shouldShowSettingsHostScopePicker(
-                  model.settingsHostScope,
-                  model.runtimeEnvironments
-                ) ? (
-                  <SettingsHostScopePicker
-                    scope={model.settingsHostScope}
-                    environments={model.runtimeEnvironments}
-                    onChoose={model.setSettingsHostChoice}
-                  />
-                ) : undefined
-              }
+              updateHostSettings={model.updateSettingsOrThrow}
+              hostScope={model.settingsHostScope}
             />
           ) : null}
         </SettingsSection>

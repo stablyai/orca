@@ -1,4 +1,5 @@
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
+import { isPairingLocalCollapsedGroup } from '../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type {
   SetCollapsedRequest,
   SetCollapsedResult
@@ -44,6 +45,9 @@ export function setCollapsedSection(
   order: CollapseWriteOrder,
   request: SetCollapsedRequest
 ): SetCollapsedResult {
+  if (isPairingLocalCollapsedGroup(request.key)) {
+    return { collapsed: false, applied: false }
+  }
   const current = ui.getUIState().collapsedGroups
   const collapsed = current.includes(request.key)
   if (order.isSettled(request)) {

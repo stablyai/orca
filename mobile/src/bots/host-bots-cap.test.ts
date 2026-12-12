@@ -5,8 +5,10 @@ import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-type
 import type { WorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import type { DrawnBotEntry } from './host-bot-entries'
+import type { MobileBotTreeUnit } from './host-bot-folder-rows'
 import { buildHostBotSections, type HostBotListing } from './host-bot-sections'
-import { drawnHostBotSections } from './host-bots-cap'
+import { capHostBotEntries, drawnHostBotSections } from './host-bots-cap'
 
 const t: Translate = (_key, fallback) => fallback
 
@@ -102,6 +104,38 @@ function drawnNames(result: ReturnType<typeof build>, capBots = true): string[] 
   )
 }
 
+function unit(
+  key: string,
+  opts: {
+    kind?: MobileBotTreeUnit['kind']
+    parentKeys?: readonly string[]
+    needsYou?: boolean
+    active?: boolean
+  } = {}
+): MobileBotTreeUnit {
+  const drawn: DrawnBotEntry = {
+    hostKey: `local/${key}`,
+    entry: { kind: 'bot', id: key, bot: { name: key, paused: false } },
+    items: [{ row: row(key, opts.active ? { isActive: true } : {}), view: {} }],
+    activity: { signal: opts.needsYou === true ? 'attention' : null, activityAt: 0, asleep: false },
+    live: false
+  }
+  return {
+    key,
+    kind: opts.kind ?? 'entry',
+    depth: Math.max(0, (opts.parentKeys?.length ?? 0) - 1),
+    parentKeys: opts.parentKeys ?? [],
+    ...(opts.kind === 'entry' || opts.kind === undefined ? { drawn } : {}),
+    items: drawn.items
+  }
+}
+
+function capNames(units: readonly MobileBotTreeUnit[]): string[] {
+  return capHostBotEntries(units, 0)!.data.map(({ row, view }) =>
+    view.botsShowMore ? `more:${view.botsShowMore.hidden}` : row.displayName
+  )
+}
+
 describe('the phone Bots cap', () => {
   it('lists three bots or fewer whole', () => {
     expect(build({ count: 3 }).capped).toBeUndefined()
@@ -144,5 +178,37 @@ describe('the phone Bots cap', () => {
 
   it('lists every bot in a sidebar or wide layout', () => {
     expect(drawnNames(build({ count: 30 }), false)).toHaveLength(30)
+  })
+
+  it('keeps a prioritized tree unit and every parent required to reach it', () => {
+    const units = [
+      unit('a'),
+      unit('b'),
+      unit('c'),
+      unit('folder', { kind: 'folder' }),
+      unit('room', { kind: 'entry', parentKeys: ['folder'] }),
+      unit('deep-active', {
+        parentKeys: ['folder', 'room'],
+        needsYou: true
+      }),
+      unit('hidden-1'),
+      unit('hidden-2')
+    ]
+    expect(capNames(units)).toEqual(['a', 'b', 'c', 'folder', 'room', 'deep-active', 'more:2'])
+  })
+
+  it('shows the last unit instead of hiding exactly one', () => {
+    expect(capHostBotEntries([unit('a'), unit('b'), unit('c'), unit('d')], 0)).toBeNull()
+  })
+
+  it('counts folders and members as units and reports the exact hidden count', () => {
+    const units = [
+      unit('a'),
+      unit('folder', { kind: 'folder' }),
+      unit('member', { kind: 'member', parentKeys: ['folder'] }),
+      unit('d'),
+      unit('e')
+    ]
+    expect(capNames(units)).toEqual(['a', 'folder', 'member', 'more:2'])
   })
 })

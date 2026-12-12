@@ -17,7 +17,6 @@ import {
   useBotWorkerWorkspaceStatuses
 } from './use-bot-worker-statuses'
 import { useBotsStatusWorkers } from '@/lib/bot-own-work'
-import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -28,6 +27,7 @@ import type { WorktreeStatus } from '../../../../shared/worktree/row-display/wor
 import {
   botPreviewFacts,
   botPreviewSignal,
+  type BotPreviewFacts,
   type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
@@ -44,6 +44,7 @@ import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entrie
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
@@ -53,44 +54,50 @@ export type BotHomeWorkersEntry = {
   workerStatuses: WorktreeStatus[]
 }
 
-/** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
+/** Each home's own status and its workers' (their root workspaces), in sidebar entry order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
-export function useBotHomeWorkers(
-  homes: readonly { home: FolderWorkspace; bot: BotRef | null }[]
-): BotHomeWorkersEntry[] {
+export function useBotHomeWorkers(entries: readonly Entry[]): BotHomeWorkersEntry[] {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
   const stampedRows = useAppStore(selectStampedBotWorktrees)
   const installationKey = useAppStoreWithHostStatuses((s, statuses) =>
-    homes
-      .map(({ bot }) => (bot ? (selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '') : ''))
+    entries
+      .map((entry) =>
+        entry.kind === 'bot'
+          ? (selectBotStoreInstallationId(s, statuses, entry.bot.hostId) ?? '')
+          : ''
+      )
       .join('\n')
   )
   const workersByHome = useMemo(() => {
     const installationIds = installationKey.split('\n')
-    return homes.map(
-      ({ home, bot }, index) =>
+    return entries.map(
+      (entry, index) =>
         getBotWorkerWorktrees(
-          home,
+          entry.home,
           childrenByParent,
-          bot
+          entry.kind === 'bot'
             ? {
                 rows: stampedRows,
                 owner: {
-                  botId: bot.id,
-                  hostId: bot.hostId,
+                  botId: entry.bot.id,
+                  hostId: entry.bot.hostId,
                   installationId: installationIds[index] || undefined
                 }
               }
             : undefined
         ).childWorktrees
     )
-  }, [homes, childrenByParent, stampedRows, installationKey])
+  }, [entries, childrenByParent, stampedRows, installationKey])
   const statusInputs = useMemo(
-    () => homes.map(({ bot }, index) => ({ bot, workers: workersByHome[index]! })),
-    [homes, workersByHome]
+    () =>
+      entries.map((entry, index) => ({
+        bot: entry.kind === 'bot' ? entry.bot : null,
+        workers: workersByHome[index]!
+      })),
+    [entries, workersByHome]
   )
   const statusWorkersByHome = useBotsStatusWorkers(statusInputs)
-  const homeIds = useMemo(() => homes.map(({ home }) => folderWorkspaceKey(home.id)), [homes])
+  const homeIds = useMemo(() => entries.map(({ home }) => folderWorkspaceKey(home.id)), [entries])
   const workerIds = useMemo(
     () => statusWorkersByHome.flatMap((workers) => workers.map((worker) => worker.id)),
     [statusWorkersByHome]
@@ -99,19 +106,55 @@ export function useBotHomeWorkers(
   const workerStatuses = useBotWorkerWorkspaceStatuses(workerIds)
   return useMemo(
     () =>
-      homes.map(({ home }, index) => ({
+      entries.map(({ home }, index) => ({
         own: own.get(folderWorkspaceKey(home.id)) ?? 'inactive',
         workers: statusWorkersByHome[index]!,
         workerStatuses: statusWorkersByHome[index]!.map(
           (worker) => workerStatuses.get(worker.id) ?? 'inactive'
         )
       })),
-    [homes, statusWorkersByHome, own, workerStatuses]
+    [entries, statusWorkersByHome, own, workerStatuses]
   )
 }
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 type GroupEntry = Extract<Entry, { kind: 'group' }>
+
+export function useBotSidebarSortSignals(
+  facts: readonly { bot: Pick<Bot, 'id' | 'hostId'>; sortSignal: BotPreviewSignal }[]
+): ReadonlyMap<string, BotPreviewSignal> {
+  return useMemo(
+    () => new Map(facts.map(({ bot, sortSignal }) => [botSidebarEntryKey(bot), sortSignal])),
+    [facts]
+  )
+}
+
+/** Hide sleeping bots keeps the open bot, as the projects' Hide sleeping keeps the open workspace. */
+export function useBotSidebarAsleepIds(
+  facts: readonly (BotPreviewFacts & {
+    bot: Pick<Bot, 'id' | 'hostId'>
+    home: FolderWorkspace
+  })[],
+  activeWorkspaceId: string | null,
+  homeWorkersByHostIdentity: ReadonlyMap<string, BotHomeWorkersEntry>
+): ReadonlySet<string> {
+  return useMemo(
+    () =>
+      new Set(
+        facts
+          .filter(
+            (fact) =>
+              botPreviewSignal(fact) === null &&
+              activeWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
+              !homeWorkersByHostIdentity
+                .get(getFolderWorkspaceHostIdentity(fact.home))
+                ?.workers.some((worker) => worker.id === activeWorkspaceId)
+          )
+          .map((fact) => botSidebarEntryKey(fact.bot))
+      ),
+    [facts, activeWorkspaceId, homeWorkersByHostIdentity]
+  )
+}
 
 type RoomStatus = NonNullable<ReturnType<typeof botGroupStatus>>
 const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()

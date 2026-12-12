@@ -37,6 +37,7 @@ import type {
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotTextButton } from './MobileBotTextButton'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
+import { BOT_TREE_DEPTH_STEP, mobileBotTreeInset } from './mobile-bot-tree-depth'
 
 // The chat's icon sits centred under the bot's 32 pt avatar and its title starts where the bot's
 // does; a worker's status under the chat's title, each child one step further in.
@@ -51,12 +52,14 @@ function ChatRowComponent({
   facts,
   dimmed,
   isReadOnly,
+  treeDepth = 0,
   onOpen
 }: {
   home: Worktree
   facts: MobileBotChatRowFacts
   dimmed: boolean
   isReadOnly: boolean
+  treeDepth?: number
   /** Opens the bot's home with this chat's tab in front (or starts Home Chat when unmade). */
   onOpen: (home: Worktree, paneKey?: string, botId?: string) => void
 }) {
@@ -111,6 +114,7 @@ function ChatRowComponent({
           <MotionView
             style={[
               styles.chatMain,
+              { paddingLeft: mobileBotTreeInset(treeDepth) },
               !toggle && styles.chatMainFull,
               pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
             ]}
@@ -170,17 +174,24 @@ function ChatRowComponent({
 export const MobileBotChatRow = memo(ChatRowComponent, areStructurallyEqual)
 
 function PagingRowComponent({
-  facts
+  facts,
+  treeDepth = 0
 }: {
   facts: MobileBotChatPagingFacts
   /** Under a paused bot; its text buttons look the same either way. */
   dimmed: boolean
+  treeDepth?: number
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { paging, steps, stepsKey } = facts
   return (
-    <View style={styles.paging}>
+    <View
+      style={[
+        styles.paging,
+        { paddingLeft: LINE_INDENT + treeDepth * BOT_TREE_DEPTH_STEP + DEPTH_STEP }
+      ]}
+    >
       {paging ? (
         <MobileBotTextButton
           label={botSidebarWorkerPagingLabel(t, paging)}
@@ -219,6 +230,7 @@ function WorkerLineComponent({
   facts,
   status,
   isReadOnly,
+  treeDepth = 0,
   onPress,
   onLongPress
 }: {
@@ -227,6 +239,7 @@ function WorkerLineComponent({
   facts: MobileBotChatLineFacts
   status: WorktreeStatus | null
   isReadOnly: boolean
+  treeDepth?: number
   onPress: (item: Worktree) => void
   onLongPress?: (item: Worktree) => void
 }) {
@@ -261,7 +274,10 @@ function WorkerLineComponent({
         <MotionView
           style={[
             styles.line,
-            { paddingLeft: LINE_INDENT + (facts.depth - 1) * DEPTH_STEP },
+            {
+              paddingLeft:
+                LINE_INDENT + treeDepth * BOT_TREE_DEPTH_STEP + (facts.depth - 1) * DEPTH_STEP
+            },
             pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
           ]}
         >

@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -19,7 +20,6 @@ import {
   capBotWorkspaceLines,
   countLiveBotWorkspaces
 } from '../../../../shared/bots/bot-sidebar-workspaces'
-import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { BotRow } from './BotRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
@@ -46,13 +46,11 @@ const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
 /** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
 /** The Bots section's reorder, which measures each entry, workspaces included, by these attributes. */
 export type BotSidebarEntryDrag = {
-  index: number
+  bucket: string
+  index?: number
   dragging: boolean
-  /** Some bot is dragging, so rows slide to their drop offsets. */
-  settling: boolean
-  /** How far this row slides to open the drop gap. */
-  offset: number
-  onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
+  sectionBottom?: number
+  onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void
 }
 
 type SleepingStateInput = Parameters<typeof selectIsSleepingWorktree>[0]
@@ -109,20 +107,30 @@ export function BotSidebarEntry({
   isActive,
   onOpen,
   drag,
+  dropTarget,
+  selected = false,
+  selectedEntryKeys,
   beginRename = false,
-  onBeginRenameConsumed
+  onBeginRenameConsumed,
+  onNewFolder,
+  linkGroup,
+  onRemoveLink
 }: {
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
   onOpen: () => void
   drag?: BotSidebarEntryDrag
+  dropTarget?: boolean
+  selected?: boolean
+  selectedEntryKeys?: readonly string[]
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  onNewFolder?: (entryKeys: readonly string[]) => void
+  linkGroup?: BotGroup
+  onRemoveLink?: (group: BotGroup, bot: Bot) => void
 }): React.JSX.Element {
-  // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
-  const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
   const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
@@ -188,15 +196,20 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup])
   return (
-    <BotSidebarDragFrame id={botSidebarEntryKey(bot)} drag={frameDrag}>
+    <BotSidebarDragFrame id={entryKey} drag={drag} dropTarget={dropTarget}>
       <BotRow
         bot={bot}
         home={home}
         isActive={isActive}
         onOpen={onOpen}
-        dragHandle={drag !== undefined && !offline}
+        dragHandle={drag?.onPointerDown !== undefined}
+        selected={selected}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
+        selectedEntryKeys={selectedEntryKeys}
+        onNewFolder={onNewFolder}
+        linkGroup={linkGroup}
+        onRemoveLink={onRemoveLink}
         // A down host's bot is its row alone, so it has nothing to fold.
         fold={
           offline
@@ -346,8 +359,6 @@ function BotSidebarList({
   )
 }
 
-function ignorePointerDown(): void {}
-
 /** Whether the open workspace is nested anywhere under `line`. */
 function lineHoldsActive(
   line: Worktree,
@@ -375,35 +386,30 @@ function lineHoldsActive(
 export function BotSidebarDragFrame({
   id,
   drag,
+  dropTarget,
   children
 }: {
   id: string
   drag: BotSidebarEntryDrag | undefined
+  dropTarget?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <div
       className={cn(
         'flex flex-col',
-        // The floating copy is the affordance, as for a dragged workspace row.
-        drag?.dragging && 'pointer-events-none opacity-0'
+        drag?.dragging && 'pointer-events-none opacity-60',
+        dropTarget &&
+          '[&>[data-bot-sidebar-drop-row]]:bg-sidebar-accent [&>[data-bot-sidebar-drop-row]]:ring-1 [&>[data-bot-sidebar-drop-row]]:ring-sidebar-ring [&>[data-bot-sidebar-drop-row]]:ring-inset'
       )}
       data-bot-sidebar-entry={id}
-      data-project-group-header-id={drag ? id : undefined}
+      data-project-group-header-id={drag?.index === undefined ? undefined : id}
       data-project-group-header-index={drag?.index}
-      data-project-group-header-bucket={drag ? ROOT_PROJECT_GROUP_HEADER_BUCKET : undefined}
+      data-project-group-header-bucket={drag?.bucket}
+      data-project-group-header-section-end={drag?.sectionBottom}
       onPointerDown={drag?.onPointerDown}
     >
-      {/* Only the content slides, so the drag keeps measuring the frame where it stands. */}
-      <div
-        className={cn(
-          'flex flex-col',
-          drag?.settling && 'transition-transform duration-150 ease-out will-change-transform'
-        )}
-        style={drag?.offset ? { transform: `translateY(${drag.offset}px)` } : undefined}
-      >
-        {children}
-      </div>
+      {children}
     </div>
   )
 }

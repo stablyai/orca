@@ -3,6 +3,7 @@ import type { Bot } from '../../../src/shared/bot-types'
 import { wornBotOutfit, type BotAvatarOutfit } from '../../../src/shared/bots/bot-avatar-outfit'
 import { botFallback } from '../../../src/shared/bots/bot-avatar-fallback'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
+import type { BotSidebarBodyLocation } from '../../../src/shared/bots/bot-sidebar-body-location'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type {
@@ -32,6 +33,8 @@ export type MobileBotAvatarSource =
 /** What a bot's row draws over its home folder's row. */
 export type MobileBotRowFacts = {
   botId: string
+  /** Its folder path in a flat search list, e.g. "Work / Mobile". */
+  folderPath?: string
   avatar: MobileBotAvatarSource
   /** Rolled up with its workspaces, for the bot's own screen. */
   status: BotRowStatus
@@ -65,6 +68,60 @@ export type MobileBotGroupRowFacts = {
   dot: ReturnType<typeof botGroupStatusOf>
   /** A server's room: the computer it runs on, and that computer's word while it is down. */
   host?: { id: ExecutionHostId; label: string; word?: string }
+  /** The paired host whose device-local room fold this row toggles. */
+  hostKey?: string
+  /** The host-qualified room key, prefixed for its fold store. */
+  foldKey?: string
+  /** Present when the room has bots below it; undefined leaves no chevron. */
+  expanded?: boolean
+}
+
+/** A named Bot folder's row, drawn over its first visible descendant's row. */
+export type MobileBotFolderRowFacts = {
+  folderId: string
+  name: string
+  /** The paired host whose device-local folder fold this row toggles. */
+  hostKey: string
+  /** The folder key, prefixed for its fold store. */
+  foldKey: string
+  expanded: boolean
+  hasChildren: boolean
+  /** Bots anywhere below this folder, counted once each. */
+  memberCount: number
+  /** What waits on the owner below this folder: items, asks and permission workers. */
+  attentionCount: number
+  /** Bots below this folder that are working or monitoring now. */
+  workingCount: number
+  /** Bots below this folder with unread messages. */
+  unreadCount: number
+}
+
+/** A group chat's link to a bot, whether the link is its own row or the bot's body row. */
+export type MobileBotGroupLinkFacts = {
+  botId: string
+  name: string
+  /** The paired host whose device-local folds this list uses. */
+  hostKey: string
+  botHostId: ExecutionHostId
+  /** The group chat this link belongs to, and whether its last bot may leave. */
+  group: {
+    id: string
+    name: string
+    hostId: ExecutionHostId
+    canRemove: boolean
+  }
+  /** Where the bot's own row sits, for the link's label and showing that row. */
+  body: {
+    location: BotSidebarBodyLocation
+    folderIds: readonly string[]
+    groupFoldKey: string | null
+  }
+}
+
+/** A second room membership for a bot whose full row lives elsewhere in the tree. */
+export type MobileBotMemberRowFacts = MobileBotGroupLinkFacts & {
+  avatar: MobileBotAvatarSource
+  chatSessionId: string | null
 }
 
 /** What a bot's chat row draws: the shared tree's chat, and where its fold is kept. */
@@ -91,6 +148,10 @@ export type MobileBotChatLineFacts = {
   /** 1 under its chat; each child workspace one more. */
   depth: number
   note?: BotSidebarLineNote
+}
+
+export function hostBotActivityAt(rows: readonly { lastActivityAt?: number }[]): number {
+  return Math.max(0, ...rows.map((row) => row.lastActivityAt ?? 0).filter(Number.isFinite))
 }
 
 /** The bot's mascot, its upload, or its emoji or initial, as the desktop draws it. */
@@ -128,4 +189,19 @@ export function botStatusLine(status: BotRowStatus, paused: boolean, t: Translat
     case 'inactive':
       return t('bots.row.idle', 'Idle')
   }
+}
+
+/** The link label's bot location: the top level, a folder, or a group chat. */
+export function mobileBotBodyLocationLabel(location: BotSidebarBodyLocation, t: Translate): string {
+  if (location.kind === 'folder') {
+    return t('bots.groups.bodyLocationFolder', 'bot in folder “{{name}}”', {
+      name: location.name
+    })
+  }
+  if (location.kind === 'group') {
+    return t('bots.groups.bodyLocationGroup', 'bot in group chat “{{name}}”', {
+      name: location.name
+    })
+  }
+  return t('bots.groups.bodyLocationRoot', 'bot at the top level')
 }

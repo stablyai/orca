@@ -14,6 +14,7 @@ import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-works
 import type { HostBotListing } from './host-bot-listing'
 import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
 import type { HostBotChatTrees } from './bot-chat-tree-reads'
+import type { MobileBotSidebarFold } from './bot-sidebar-fold-store'
 import { botStatusNeedsAttention } from '../../../src/shared/bots/bot-collapsed-preview'
 import { botPurposeSnippet, type BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import {
@@ -44,14 +45,18 @@ export type HostBotSectionInputs = {
   /** This phone's chat folds and worker paging steps, by \`botChatFoldKey\`. */
   chatFolds: Readonly<Record<string, BotChatFold>>
   chatSteps: Readonly<Record<string, number>>
+  /** This phone's Bot folder and room folds, kept on the device. */
+  botSidebarFolds?: Readonly<Record<string, MobileBotSidebarFold>>
   t: Translate
 }
 
 /** One bot or group of one host, drawn, before the one list arranges them. */
 export type DrawnBotEntry = {
+  /** The host-qualified bot or room key. */
+  hostKey: string
   entry:
-    | { kind: 'bot'; bot: { name: string; paused: boolean } }
-    | { kind: 'group'; group: { name: string } }
+    | { kind: 'bot'; id: string; bot: { name: string; paused: boolean } }
+    | { kind: 'group'; id: string; group: { name: string } }
   items: WorkspaceListItem[]
   preview?: NonNullable<Section['botPreview']>[number]
   activity: BotSidebarEntryActivity

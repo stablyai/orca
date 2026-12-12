@@ -39,6 +39,7 @@ export type BotSidebarRowProps = {
   actionsDisabled?: boolean
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
+  selected?: boolean
   /** Set for a row that folds: whether it is unfolded. */
   expanded?: boolean
   onOpen: (event: { detail: number; target: EventTarget; repeat?: boolean }) => void
@@ -102,6 +103,7 @@ export function BotSidebarRow({
   dimmed = false,
   actionsDisabled = false,
   dragHandle = false,
+  selected = false,
   onOpen,
   onRename,
   beginRename = false,
@@ -130,7 +132,9 @@ export function BotSidebarRow({
         <div
           data-worktree-card-surface="true"
           data-worktree-card-active={isActive ? 'primary' : undefined}
+          data-worktree-card-selected={(selected && !isActive) || undefined}
           aria-expanded={expanded}
+          data-bot-sidebar-drop-row=""
           data-project-group-header-drag-handle={dragHandle ? '' : undefined}
           className={cn(
             BOT_SIDEBAR_ROW_CLASS_NAME,

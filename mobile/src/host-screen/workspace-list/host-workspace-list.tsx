@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react'
 import { Animated, Platform, RefreshControl, View } from 'react-native'
-import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
+import {
+  isBotsListRow,
+  useMobileBotsListParts,
+  withBotSidebarRevealOpen
+} from '../../bots/use-mobile-bots-list-parts'
 import type { MobileBotGroupEditor } from '../../bots/use-mobile-bot-group-editor'
+import type { useMobileBotLinkActions } from '../../bots/use-mobile-bot-link-actions'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
 import type { CollapsingTitle } from '../../components/nav-bar/PageTitle'
@@ -42,11 +47,13 @@ import { useThemedStyles } from '../../theme/themed-styles'
 export function HostWorkspaceList({
   controller,
   botGroupEditor,
+  botLinkActions,
   bottomBarHeight,
   pageTitle
 }: {
   controller: HostScreenController
   botGroupEditor: MobileBotGroupEditor
+  botLinkActions: ReturnType<typeof useMobileBotLinkActions>
   /** The bottom bar floats over the list's end; rows pad by it so the last one stays reachable. */
   bottomBarHeight: number
   /** The host name at the top of the list, folding into the bar as it scrolls. */
@@ -76,7 +83,7 @@ export function HostWorkspaceList({
   } = controller
   const { rawSections, sections, repoById } = sectionsResult
   const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
-  const bots = useMobileBotsListParts(controller, botGroupEditor)
+  const bots = useMobileBotsListParts(controller, botGroupEditor, botLinkActions)
   const { pending } = settings.pendingViewChanges
   // A collapse the desktop has not answered within SLOW_PENDING_MS spins on its header.
   const pendingCollapseKeys = useSlowPendingKeys(
@@ -197,11 +204,18 @@ export function HostWorkspaceList({
               hideRepo={groupBy === 'repo' && !view.showProjectName}
               cardDetails={cardDetails}
               agentActivityDisplayMode={agentActivityDisplayMode}
-              onPress={openWorktreeSession}
-              onAgentPress={openWorktreeSession}
+              onPress={withBotSidebarRevealOpen(view, openWorktreeSession)}
+              onAgentPress={withBotSidebarRevealOpen(view, openWorktreeSession)}
               statusLive={statusLive && !view.hostContextHealthLabel}
-              // A bot's home goes through the bot's own delete, not the workspace menu.
-              onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
+              // A bot's home goes through the bot's own delete, not the workspace menu; under a
+              // group chat its long press offers removing that link.
+              onLongPress={
+                view.botGroupLink
+                  ? () => bots.showBodyLinkActions(view.botGroupLink!)
+                  : item.botHome === true || view.botFacts
+                    ? undefined
+                    : setActionTarget
+              }
               onToggleLineage={
                 view.botFacts
                   ? // A search lists every bot's matches open.

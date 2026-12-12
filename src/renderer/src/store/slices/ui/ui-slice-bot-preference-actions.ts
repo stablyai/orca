@@ -1,5 +1,6 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
+import { EMPTY_BOT_SIDEBAR_FOLDER_STATE } from '../../../../../shared/bots/bot-sidebar-folders'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
@@ -9,6 +10,7 @@ import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activi
 
 /** The bot sidebar's persisted preferences: its height, view, chat folds and hidden bot workspaces. */
 export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+  let folderWrites = Promise.resolve()
   return {
     hideBotCreatedWorkspaces: true,
     setHideBotCreatedWorkspaces: (v) => {
@@ -20,6 +22,21 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       const botSidebarView = { ...get().botSidebarView, ...patch }
       set({ botSidebarView })
       window.api.ui.set({ botSidebarView }).catch(console.error)
+    },
+    botSidebarFolders: EMPTY_BOT_SIDEBAR_FOLDER_STATE,
+    setBotSidebarFolders: (update) => {
+      const write = folderWrites.then(async () => {
+        const current = get().botSidebarFolders
+        const botSidebarFolders = update(current)
+        if (botSidebarFolders === current) {
+          return
+        }
+        const ui = window.api.ui
+        await (ui.setWithAck ?? ui.set)({ botSidebarFolders })
+        set({ botSidebarFolders })
+      })
+      folderWrites = write.catch(() => {})
+      return write
     },
     botsVisibleHostIds: null,
     setBotsVisibleHostIds: (ids) => {

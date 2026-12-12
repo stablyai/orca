@@ -9,6 +9,7 @@ import type {
   Worktree,
   WorktreeRowView
 } from '../worktree/workspace-list/workspace-list-types'
+import { getBotSidebarFolderGroupKey } from '../../../src/shared/bots/bot-sidebar-folders'
 import {
   MobileBotsListEnd,
   MobileBotsPausedHeader,
@@ -21,6 +22,10 @@ import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
+import type { useMobileBotLinkActions } from './use-mobile-bot-link-actions'
+import { MobileBotFolderRow } from './MobileBotFolderRow'
+import { MobileBotMemberRow } from './MobileBotMemberRow'
+import { openMobileBotSidebarFold, toggleMobileBotSidebarFold } from './bot-sidebar-fold-store'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
  *  none between a bot's chats and lines, which nest by indent alone, as the desktop's do. */
@@ -29,6 +34,8 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
     view &&
     (view.botFacts ||
       view.botGroupFacts ||
+      view.botFolder ||
+      view.botMember ||
       view.botWorkspace ||
       view.botChat ||
       view.botChatPaging ||
@@ -37,10 +44,33 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
   )
 }
 
+type OpenWorktreeRow = (
+  row: Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>,
+  paneKey?: string
+) => void
+
+/** Unfolds a flat search hit's folders before opening it. */
+export function withBotSidebarRevealOpen(
+  view: WorktreeRowView,
+  open: OpenWorktreeRow
+): OpenWorktreeRow {
+  const reveal = view.botSidebarReveal
+  if (!reveal) {
+    return open
+  }
+  return (row, paneKey) => {
+    for (const folderId of reveal.folderIds) {
+      openMobileBotSidebarFold(reveal.hostKey, getBotSidebarFolderGroupKey(folderId))
+    }
+    open(row, paneKey)
+  }
+}
+
 /** The host list's bot parts: the Bots header and its "+", its end lines, and group rows. */
 export function useMobileBotsListParts(
   controller: HostScreenController,
-  groupEditor: MobileBotGroupEditor
+  groupEditor: MobileBotGroupEditor,
+  linkActions: ReturnType<typeof useMobileBotLinkActions>
 ) {
   const {
     newBot,
@@ -138,6 +168,7 @@ export function useMobileBotsListParts(
           facts={view.botChat}
           dimmed={view.dimmed === true}
           isReadOnly={isReadOnly}
+          treeDepth={view.botTreeDepth ?? 0}
           onOpen={openBotChat}
         />
       )
@@ -159,7 +190,41 @@ export function useMobileBotsListParts(
       )
     }
     if (view.botChatPaging) {
-      return <MobileBotChatPaging facts={view.botChatPaging} dimmed={view.dimmed === true} />
+      return (
+        <MobileBotChatPaging
+          facts={view.botChatPaging}
+          dimmed={view.dimmed === true}
+          treeDepth={view.botTreeDepth ?? 0}
+        />
+      )
+    }
+    if (view.botFolder) {
+      const facts = view.botFolder
+      return (
+        <MobileBotFolderRow
+          facts={facts}
+          depth={view.botTreeDepth ?? 0}
+          divider={view.botDivider === true}
+          onToggle={() => toggleMobileBotSidebarFold(facts.hostKey, facts.foldKey)}
+        />
+      )
+    }
+    if (view.botMember) {
+      const facts = view.botMember
+      return (
+        <MobileBotMemberRow
+          facts={facts}
+          depth={view.botTreeDepth ?? 0}
+          disabled={isReadOnly}
+          onPress={() =>
+            controller.actions.openWorktreeSession(
+              item,
+              facts.chatSessionId ? chatPaneKey(facts.chatSessionId) : undefined
+            )
+          }
+          onLongPress={() => linkActions.show(facts, item)}
+        />
+      )
     }
     const groupFacts = view.botGroupFacts
     return groupFacts ? (
@@ -168,10 +233,17 @@ export function useMobileBotsListParts(
         facts={groupFacts}
         isReadOnly={isReadOnly}
         divider={view.botDivider === true}
+        treeDepth={view.botTreeDepth ?? 0}
         onPress={() => groupEditor.open(groupFacts.group, groupFacts.host?.id)}
         onLongPress={() => groupEditor.showActions(groupFacts.group, groupFacts.host?.id)}
       />
     ) : null
   }
-  return { header, footer, groupRow, toggleBot }
+  return {
+    header,
+    footer,
+    groupRow,
+    toggleBot,
+    showBodyLinkActions: linkActions.showBody
+  }
 }

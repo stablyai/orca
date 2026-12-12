@@ -21,6 +21,7 @@ import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from './bot-presentation'
 import {
@@ -60,8 +61,13 @@ type BotRowProps = {
   fold?: BotRowFold | null
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
+  selected?: boolean
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  selectedEntryKeys?: readonly string[]
+  onNewFolder?: (entryKeys: readonly string[]) => void
+  linkGroup?: BotGroup
+  onRemoveLink?: (group: BotGroup, bot: Bot) => void
 }
 
 export function BotRow({
@@ -71,8 +77,13 @@ export function BotRow({
   onOpen,
   fold = null,
   dragHandle = false,
+  selected = false,
   beginRename = false,
-  onBeginRenameConsumed
+  onBeginRenameConsumed,
+  selectedEntryKeys,
+  onNewFolder,
+  linkGroup,
+  onRemoveLink
 }: BotRowProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -114,6 +125,7 @@ export function BotRow({
         stopTip={!offline && limit ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale) : null}
         isUnread={isUnread}
         isActive={isActive || opening}
+        selected={selected}
         expanded={fold ? !fold.folded : undefined}
         dimmed={bot.paused || offline}
         actionsDisabled={offline || shared}
@@ -178,7 +190,11 @@ export function BotRow({
               bot={bot}
               home={home}
               offline={offline}
+              selectedEntryKeys={selectedEntryKeys}
+              onNewFolder={onNewFolder}
               onShare={sharingOffered ? () => setSharing('people') : undefined}
+              linkGroup={linkGroup}
+              onRemoveLink={onRemoveLink}
             />
           )
         }

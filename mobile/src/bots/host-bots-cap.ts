@@ -1,6 +1,6 @@
 import type { Section, WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import { visibleWithOverflow } from '../../../src/shared/list-overflow'
-import type { DrawnBotEntry } from './host-bot-entries'
+import type { MobileBotTreeUnit } from './host-bot-folder-rows'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 /** How many bots or groups the phone's Bots list shows before "Show more", so workspaces start on screen one. */
@@ -12,25 +12,46 @@ export type HostBotsCap = {
   hidden: number
 }
 
-/** The first bots, plus any that need you, are working or hold the open row, then "Show {n} more"; null when all fit. */
+/** The first tree units, plus any bot or room that needs you, is working or holds the open row,
+ *  with their required ancestors, then "Show {n} more"; null when all fit. */
 export function capHostBotEntries(
-  entries: readonly { entry: DrawnBotEntry; items: WorkspaceListItem[] }[],
+  entries: readonly MobileBotTreeUnit[],
   now: number
 ): HostBotsCap | null {
+  if (entries.length === 0) {
+    return null
+  }
+  const keptKeys = new Set(entries.slice(0, HOST_BOTS_SHOWN).map((entry) => entry.key))
+  for (const entry of entries.slice(HOST_BOTS_SHOWN)) {
+    const { drawn } = entry
+    if (
+      drawn &&
+      (drawn.activity.signal === 'attention' ||
+        (drawn.preview !== undefined &&
+          mobileBotRowNeedsYou(drawn.preview.needs.line, drawn.preview.needs.agents, now) > 0) ||
+        drawn.live ||
+        entry.items.some((item) => item.row.isActive === true))
+    ) {
+      keptKeys.add(entry.key)
+    }
+  }
+  for (const entry of entries) {
+    if (keptKeys.has(entry.key)) {
+      entry.parentKeys.forEach((key) => keptKeys.add(key))
+    }
+  }
   const { visible: kept, hiddenCount: hidden } = visibleWithOverflow(
     entries,
     HOST_BOTS_SHOWN,
-    ({ entry, items }) =>
-      entry.activity.signal === 'attention' ||
-      (entry.preview !== undefined &&
-        mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0) ||
-      entry.live ||
-      items.some((item) => item.row.isActive === true)
+    (entry) => keptKeys.has(entry.key)
   )
   if (hidden === 0) {
     return null
   }
-  const first = entries[0].items[0]
+  const first = kept.find((entry) => entry.items.length > 0)?.items[0]
+  if (!first) {
+    return null
+  }
   return {
     data: [
       ...kept.flatMap(({ items }) => items),

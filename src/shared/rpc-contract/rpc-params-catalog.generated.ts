@@ -309,6 +309,14 @@ import {
   BotShareStatusParams,
   BotShareStop
 } from './bots-share-params'
+import {
+  BotSidebarFolderCreateParams,
+  BotSidebarFolderDeleteParams,
+  BotSidebarFolderMoveParams,
+  BotSidebarFolderPlaceParams,
+  BotSidebarFolderRenameParams,
+  BotSidebarGroupMoveParams
+} from './bots-sidebar-folders-params'
 import { BotTeamSharesAdd, BotTeamSharesRemove } from './bots-team-shares-params'
 import {
   BotToolAdd,
@@ -1498,6 +1506,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.discord.setDefaultBot': BotDiscordDefaultBot,
   'bots.discord.state': null,
   'bots.discord.unlink': BotDiscordUnlink,
+  'bots.folders.create': BotSidebarFolderCreateParams,
+  'bots.folders.delete': BotSidebarFolderDeleteParams,
+  'bots.folders.list': null,
+  'bots.folders.move': BotSidebarFolderMoveParams,
+  'bots.folders.place': BotSidebarFolderPlaceParams,
+  'bots.folders.rename': BotSidebarFolderRenameParams,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,
@@ -1510,6 +1524,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.create': BotGroupCreate,
   'bots.groups.delete': BotGroupDelete,
   'bots.groups.list': null,
+  'bots.groups.move': BotSidebarGroupMoveParams,
   'bots.groups.newThread': BotGroupNewThread,
   'bots.groups.read': BotGroupRead,
   'bots.groups.renameThread': BotGroupRenameThread,

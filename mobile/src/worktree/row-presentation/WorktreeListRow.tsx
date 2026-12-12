@@ -162,6 +162,7 @@ function WorktreeListRowComponent({
         facts={view.botChatLine}
         status={status}
         isReadOnly={isReadOnly}
+        treeDepth={view.botTreeDepth ?? 0}
         onPress={onPress}
         onLongPress={onLongPress}
       />

@@ -7,6 +7,7 @@ export type BotsGlobalSettings = {
    * The first-bot card's Skip turns this off too, so Enable bots is the one switch that brings them back.
    */
   botsEnabled?: boolean
+  botGroupCliAccessEnabled?: boolean
   /** New Home Chat starts without asking, once the owner ticked Don't ask again. */
   skipNewHomeChatConfirm?: boolean
   /** Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don't ask again. */
@@ -16,3 +17,8 @@ export type BotsGlobalSettings = {
   /** The description that made a bot's saved picture, by `host|bot|avatar`; shown as its caption. */
   generatedAvatarDescriptions?: Record<string, string>
 }
+
+export const DEFAULT_BOTS_GLOBAL_SETTINGS = {
+  botsEnabled: true,
+  botGroupCliAccessEnabled: false
+} satisfies BotsGlobalSettings
