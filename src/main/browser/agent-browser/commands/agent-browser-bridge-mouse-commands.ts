@@ -262,27 +262,18 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         result !== null &&
         'mobile' in result &&
         result.mobile === true
+      await sendGuestCdpCommand(
+        wc,
+        'Emulation.setTouchEmulationEnabled',
+        touchEmulationParams(mobile)
+      )
       const device = AgentBrowserDevice.safeParse(result)
-      if (!device.success) {
-        await sendGuestCdpCommand(
-          wc,
-          'Emulation.setTouchEmulationEnabled',
-          touchEmulationParams(mobile)
-        )
-        return result
+      if (device.success) {
+        // Held across loads like `viewport`, but the page keeps the device's own user agent.
+        const override = { ...device.data, mobile }
+        const options = { hold: true, keepUserAgent: true }
+        await applyAgentViewport(this.browserManager, wc, target, override, options)
       }
-      // Like `viewport`: Orca adds touch and the pane holds the size, but the device's user agent stays.
-      const override = {
-        width: device.data.width,
-        height: device.data.height,
-        deviceScaleFactor: device.data.deviceScaleFactor,
-        mobile
-      }
-      // Held like `viewport`, but the page keeps the device's own user agent.
-      await applyAgentViewport(this.browserManager, wc, target, override, {
-        hold: true,
-        keepUserAgent: true
-      })
       return result
     })
   }
