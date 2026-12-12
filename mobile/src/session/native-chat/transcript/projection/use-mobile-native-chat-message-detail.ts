@@ -28,7 +28,7 @@ const NO_MESSAGES = indexMessages([])
 
 /** Substitute the original raw row; image, skill and tool preparation then run once as usual. */
 export function useMobileNativeChatMessageDetail(
-  messages: NativeChatMessage[],
+  messages: readonly NativeChatMessage[],
   source: MobileNativeChatVisualSource | null
 ): { messages: NativeChatMessage[]; detail: MobileNativeChatMessageDetail | null } {
   const client = source?.client,

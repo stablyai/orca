@@ -4796,6 +4796,7 @@
       "openTranscript": "Open transcript",
       "backToParent": "Back to {{name}}",
       "noSteps": "No steps yet",
+      "loadEarlier": "Load earlier steps",
       "prompt": "Prompt",
       "needsYou": "Needs you",
       "mainNeedsYou": "Main agent needs you",

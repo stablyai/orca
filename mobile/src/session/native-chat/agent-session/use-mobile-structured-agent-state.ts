@@ -305,7 +305,7 @@ export function useMobileStructuredAgentState(
         result = await callAgentSession<AgentSessionHistoryResult>(
           client,
           'agentSession.history',
-          olderHistoryPageParams(client, sessionId, cursor),
+          await olderHistoryPageParams(client, sessionId, cursor),
           timeoutMs
         )
       } catch (error) {

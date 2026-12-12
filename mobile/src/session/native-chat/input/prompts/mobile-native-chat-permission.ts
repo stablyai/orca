@@ -77,3 +77,15 @@ export function splitTwoButtonApproval(
   }
   return allow && session && deny ? { allow, session, deny, stopOption } : null
 }
+
+/** The card's send lock: an accepted answer holds until the host retires the card, and a
+ *  structured occurrence's lock follows it as the card moves between the chat and the drawer. */
+export function permissionSendLock(permission: MobileChatPermission): {
+  holdAccepted: true
+  holdKey?: string
+} {
+  const { prompt } = permission
+  return prompt
+    ? { holdAccepted: true, holdKey: `${prompt.itemId}@${prompt.expectedRevision}` }
+    : { holdAccepted: true }
+}
