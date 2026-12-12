@@ -27573,6 +27573,7 @@
         "failed": "登录失败。请重试"
       }
     },
+    "remoteCodexAddFailed": "无法在 {{value0}} 上添加 Codex 账户。",
     "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账户。新账户将在那里登录，你需要在此设备的浏览器中完成操作",
     "rename": {
       "action": "重命名",

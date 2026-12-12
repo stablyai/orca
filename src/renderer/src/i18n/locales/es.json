@@ -27257,6 +27257,7 @@
         "failed": "No se pudo iniciar sesión. Vuelve a intentarlo."
       }
     },
+    "remoteCodexAddFailed": "No se pudo añadir una cuenta de Codex en {{value0}}.",
     "remoteScopeAccountsAddHere": "Mostrando cuentas administradas por {{value0}}. Las cuentas nuevas inician sesión allí; terminas en el navegador de este dispositivo.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Volver a poner el carril WSL de este host en el valor predeterminado del sistema aún no está disponible desde aquí.",

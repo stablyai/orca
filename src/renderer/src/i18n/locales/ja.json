@@ -27573,6 +27573,7 @@
         "failed": "サインインに失敗しました。もう一度お試しください。"
       }
     },
+    "remoteCodexAddFailed": "{{value0}} に Codex アカウントを追加できませんでした。",
     "remoteScopeAccountsAddHere": "{{value0}} によって管理されているアカウントを表示しています。新規アカウントはそこにサインインします。このデバイスのブラウザで完了します。",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "このホストの WSL レーンをシステムデフォルトに戻す操作は、まだここからは行えません。",

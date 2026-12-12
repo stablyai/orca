@@ -28276,6 +28276,7 @@
         "failed": "Falha no login. Tente novamente."
       }
     },
+    "remoteCodexAddFailed": "Não foi possível adicionar uma conta do Codex em {{value0}}.",
     "remoteScopeAccountsAddHere": "Mostrando contas gerenciadas por {{value0}}. Novas contas são conectadas lá; você conclui no navegador deste dispositivo.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Ainda não é possível voltar a usar a conta padrão do sistema para o Claude no WSL deste host por aqui.",

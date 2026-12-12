@@ -27775,6 +27775,7 @@
         "failed": "Oturum açılamadı. Yeniden deneyin."
       }
     },
+    "remoteCodexAddFailed": "{{value0}} üzerinde Codex hesabı eklenemedi.",
     "remoteScopeAccountsAddHere": "{{value0}} tarafından yönetilen hesaplar gösteriliyor. Yeni hesaplar için oturum orada açılır; işlemi bu cihazın tarayıcısında tamamlarsınız.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Bu ana makinenin WSL kanalını sistem varsayılanına geri döndürmek henüz buradan yapılamıyor.",

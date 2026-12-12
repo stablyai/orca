@@ -27775,6 +27775,7 @@
         "failed": "登入失敗。請再試一次。"
       }
     },
+    "remoteCodexAddFailed": "無法在 {{value0}} 上新增 Codex 帳戶。",
     "remoteScopeAccountsAddHere": "目前顯示由 {{value0}} 管理的帳戶。新帳戶會在該處登入；請在此裝置的瀏覽器中完成登入。",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "目前還無法從這裡將此主機的 WSL 帳戶切回系統預設。",

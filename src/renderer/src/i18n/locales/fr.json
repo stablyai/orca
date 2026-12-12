@@ -28070,6 +28070,7 @@
         "failed": "Échec de la connexion. Réessayez."
       }
     },
+    "remoteCodexAddFailed": "Impossible d’ajouter un compte Codex sur {{value0}}.",
     "remoteScopeAccountsAddHere": "Affichage des comptes gérés par {{value0}}. Les nouveaux comptes s'y connectent ; vous terminez dans le navigateur de cet appareil.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Revenir à la valeur par défaut du système pour le contexte WSL de cet hôte n'est pas encore possible d'ici.",
