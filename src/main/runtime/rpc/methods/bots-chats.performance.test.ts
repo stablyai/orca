@@ -18,7 +18,13 @@ import {
   mintStructuredWorkerPaneKey,
   structuredWorkerProcessIncarnation
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { listBotChats } from './bots-chats'
+import { botChatsSummary, listBotChats } from './bots-chats'
+import { BOT_METHODS } from './bots'
+import { RpcDispatcher } from '../dispatcher'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { runtimeTidyUpRunner } from '../../../bots/bot-memory-tidy-up-runtime'
+import { botTurns } from '../../../bots/bot-automation-sessions'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -99,16 +105,104 @@ describe('bots.chats at fleet scale', () => {
       expect(prepares).toHaveBeenCalledTimes(BOTS)
 
       // The full scan with a point lookup per chat, as before the index and the batch.
-      vi.spyOn(db, 'readSessionPartyRows').mockReturnValue([])
+      const partySpy = vi.spyOn(db, 'readSessionPartyRows').mockReturnValue([])
       const scanned = { ...store, listRecordsInWorkspace: undefined }
       expect(indexed).toEqual(bots.map((bot) => listBotChats(scanned, db, bot, id(86), runs)))
+      partySpy.mockRestore()
       const rows = indexed.flat()
       expect(new Set(rows.map((row) => row.reason))).toEqual(
         new Set([undefined, 'ended', 'unverifiable'])
       )
       expect(rows.find((row) => row.self)?.id).toBe(id(65))
       expect(rows.some((row) => row.id === id(170))).toBe(true)
+
+      // Guards #63414: tidy-up busy check and bots.roster share the workspace index, bots.roster
+      // ensures the chat host once (including on failure) and yields between bots.
+      const fullHostListings = vi.spyOn(hostStore, 'listConversations')
+      const fullBots = bots.map((bot, i) =>
+        makeTestBot({
+          id: `bot-${i}`,
+          name: `Bot ${i}`,
+          folderWorkspaceId: bot.folderWorkspaceId,
+          chatSessionId: bot.chatSessionId,
+          agent: 'codex'
+        })
+      )
+      const runtime = new OrcaRuntimeService(null)
+      runtime.setOrchestrationDb(db)
+      const ensureHost = vi
+        .spyOn(runtime, 'ensureStructuredAgentSessionHost')
+        .mockResolvedValue(undefined)
+      vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
+      vi.spyOn(runtime.bots, 'list').mockReturnValue(fullBots)
+      vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
+        fullBots.map((bot) => ({
+          id: bot.id,
+          name: bot.name,
+          agent: bot.agent,
+          paused: bot.paused,
+          specialty: null,
+          linked: []
+        }))
+      )
+      const runningSpy = vi.spyOn(botTurns, 'running').mockImplementation((sid) => sid === id(2))
+      let pumpTimer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const tidyUp = runtimeTidyUpRunner(runtime)
+        expect(tidyUp.tidyNow('bot-2')).toEqual({ refused: 'busy' })
+        expect(fullHostListings).not.toHaveBeenCalled()
+
+        let interleavedTurns = 0
+        let rosterDone = false
+        const pump = () => {
+          interleavedTurns += 1
+          if (!rosterDone) {
+            pumpTimer = setTimeout(pump, 0)
+          }
+        }
+        pumpTimer = setTimeout(pump, 0)
+        const dispatcher = new RpcDispatcher({ runtime, methods: BOT_METHODS })
+        const rosterRes = await dispatcher.dispatch(
+          {
+            id: 'roster',
+            authToken: 'local',
+            method: 'bots.roster',
+            params: { callerSessionId: id(86) }
+          },
+          { caller: { kind: 'desktop' } }
+        )
+        rosterDone = true
+        clearTimeout(pumpTimer)
+        expect(rosterRes.ok).toBe(true)
+        expect(fullHostListings).not.toHaveBeenCalled()
+        expect(ensureHost).toHaveBeenCalledTimes(1)
+        expect(interleavedTurns).toBeGreaterThanOrEqual(BOTS)
+        const expectedBots = fullBots.map((bot, i) => ({
+          id: bot.id,
+          name: bot.name,
+          agent: bot.agent,
+          paused: bot.paused,
+          specialty: null,
+          linked: [],
+          chats: botChatsSummary(indexed[i]!.filter((row) => !row.closed)),
+          ...(i === 2 ? { self: true } : {})
+        }))
+        expect(rosterRes.ok ? rosterRes.result : null).toEqual({ bots: expectedBots })
+
+        ensureHost.mockClear()
+        ensureHost.mockRejectedValue(new Error('install_failed'))
+        const failedHostRes = await dispatcher.dispatch(
+          { id: 'roster-fail', authToken: 'local', method: 'bots.roster', params: {} },
+          { caller: { kind: 'desktop' } }
+        )
+        expect(failedHostRes.ok).toBe(true)
+        expect(ensureHost).toHaveBeenCalledTimes(1)
+      } finally {
+        clearTimeout(pumpTimer)
+        runningSpy.mockRestore()
+      }
     } finally {
+      setStructuredAgentSessionHost(null)
       db.close()
     }
   }, 120_000)

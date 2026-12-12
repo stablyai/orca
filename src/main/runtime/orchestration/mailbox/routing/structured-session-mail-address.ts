@@ -67,7 +67,7 @@ export function structuredSessionMailReach(
   store: AgentSessionRecordReader,
   record: AgentSessionConversationView,
   db: SessionPartyReader | null | undefined,
-  canonicalStore?: Pick<AgentSessionRecordReader, 'listRecords'> | null
+  canonicalStore?: Parameters<typeof resolveOrcaSessionParty>[2]
 ): StructuredSessionMailReach {
   return deriveStructuredSessionMailReach(
     resolveLineageRunningSession(store, record.sessionId),
@@ -179,7 +179,7 @@ export function deriveStructuredSessionMailReach(
 export function addressableSessionParty(
   sessionId: OrcaSessionId,
   db: SessionPartyReader | null | undefined,
-  store?: Pick<AgentSessionRecordReader, 'listRecords'> | null
+  store?: Parameters<typeof resolveOrcaSessionParty>[2]
 ): OrchestrationSessionParty | null {
   try {
     return resolveOrcaSessionParty(sessionId, db, store)

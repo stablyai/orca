@@ -1,0 +1,299 @@
+import type { LanguageFamilyId } from './language-grammar-registry'
+import {
+  buildRelativeImportCandidates,
+  isRelativeSpecifier,
+  resolveFirstExistingCandidatePaths
+} from './import-candidate-paths'
+import {
+  loadNearestPackageSubpathImports,
+  resolvePackageSubpathCandidates
+} from './package-subpath-imports-resolver'
+import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
+
+export {
+  buildRelativeImportCandidates,
+  isRelativeSpecifier,
+  joinWorktreePath
+} from './import-candidate-paths'
+
+export type ImportSpecifierAtCursor = {
+  specifier: string
+  /** 1-based start column of the specifier text inside the line. */
+  startColumn: number
+  /** 1-based end column (exclusive) of the specifier text inside the line. */
+  endColumn: number
+}
+
+export type LocalSymbolImport = {
+  /** Import specifier, e.g. `./utils`, `../types`, or `@/store/index`. */
+  specifier: string
+  /** Original exported name to search for in the target file (handles `as` aliases). */
+  importedName: string
+  /** True when the binding comes from a default import (`import foo from './bar'`). */
+  isDefault?: boolean
+}
+
+const MAX_IMPORT_LINE_SCAN_CHARS = 4096
+const CPP_INCLUDE_LINE = /^\s*#\s*include\s*"([^"\n]+)"/
+const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
+const ES_NAMED_IMPORT_STATEMENT =
+  /^[^\S\r\n]*(?:import|export)\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?\{[^};]{0,2048}\}|[$\w]+)\s+from\s+['"]([^'"\n]{1,512})['"]/gm
+const PYTHON_FROM_IMPORT_STATEMENT =
+  /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
+
+/** True when the cursor line itself is an import or `export ... from` statement (not an `export function/const` declaration). */
+export function isImportOrExportLine(lineText: string, family: LanguageFamilyId): boolean {
+  if (family === 'ecmascript') {
+    return (
+      /^\s*import\b/.test(lineText) ||
+      /^\s*export\s+(?:type\s+)?(?:\*|\{)[^'"\n]*\bfrom\s*['"]/.test(lineText)
+    )
+  }
+  if (family === 'python') {
+    return /^\s*(?:from|import)\b/.test(lineText)
+  }
+  if (family === 'rust') {
+    return /^\s*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?(?:use|mod)\b/.test(lineText)
+  }
+  if (family === 'php') {
+    return /^\s*use\b/.test(lineText)
+  }
+  if (family === 'java') {
+    return /^\s*import\b/.test(lineText)
+  }
+  return false
+}
+
+/** Extracts an import/include path when the 1-based column falls inside it (O(n) bounded, comment-safe). */
+export function extractImportSpecifierAtColumn(
+  lineText: string,
+  column: number,
+  family: LanguageFamilyId,
+  options: { allowNonRelative?: boolean } = {}
+): ImportSpecifierAtCursor | null {
+  if (lineText.length > MAX_IMPORT_LINE_SCAN_CHARS) {
+    return null
+  }
+  if (family === 'ecmascript') {
+    return extractEsImportSpecifierAtColumn(lineText, column, options.allowNonRelative === true)
+  }
+  if (family === 'cpp') {
+    const match = CPP_INCLUDE_LINE.exec(lineText)
+    if (!match?.[1]) {
+      return null
+    }
+    const specifier = match[1]
+    const startColumn = match.index + match[0].lastIndexOf(specifier) + 1
+    const endColumn = startColumn + specifier.length
+    return column >= startColumn && column <= endColumn
+      ? { specifier, startColumn, endColumn }
+      : null
+  }
+  if (family === 'python') {
+    const match = PYTHON_RELATIVE_FROM_LINE.exec(lineText)
+    if (!match?.[1]) {
+      return null
+    }
+    const specifier = match[1]
+    const startColumn = match.index + match[0].indexOf(specifier) + 1
+    const endColumn = startColumn + specifier.length
+    return column >= startColumn && column <= endColumn
+      ? { specifier, startColumn, endColumn }
+      : null
+  }
+  return null
+}
+
+/** Linear single-pass scan skipping `//` and `/*` comments before pairing ES import string quotes. */
+function extractEsImportSpecifierAtColumn(
+  lineText: string,
+  column: number,
+  allowNonRelative: boolean
+): ImportSpecifierAtCursor | null {
+  let i = 0
+  while (i < lineText.length) {
+    const ch = lineText[i]
+    const next = lineText[i + 1]
+    if (ch === '/' && next === '/') {
+      return null
+    }
+    if (ch === '/' && next === '*') {
+      const endComment = lineText.indexOf('*/', i + 2)
+      if (endComment === -1) {
+        return null
+      }
+      i = endComment + 2
+      continue
+    }
+    if (ch !== "'" && ch !== '"') {
+      i += 1
+      continue
+    }
+    const openQuoteIdx = i
+    let closeQuoteIdx = -1
+    for (let j = openQuoteIdx + 1; j < lineText.length; j += 1) {
+      if (lineText[j] === '\\') {
+        j += 1
+        continue
+      }
+      if (lineText[j] === ch) {
+        closeQuoteIdx = j
+        break
+      }
+    }
+    if (closeQuoteIdx === -1) {
+      return null
+    }
+    const startColumn = openQuoteIdx + 2
+    const endColumn = closeQuoteIdx + 1
+    if (column >= startColumn && column <= endColumn) {
+      const specifier = lineText.slice(openQuoteIdx + 1, closeQuoteIdx)
+      if (!specifier || (!allowNonRelative && !isRelativeSpecifier(specifier))) {
+        return null
+      }
+      const beforeQuote = lineText.slice(0, openQuoteIdx).trimEnd()
+      const isImportContext =
+        /\bfrom$/.test(beforeQuote) ||
+        /(?:\bimport|\brequire)\s*\($/.test(beforeQuote) ||
+        /^\s*import$/.test(beforeQuote)
+      return isImportContext ? { specifier, startColumn, endColumn } : null
+    }
+    i = closeQuoteIdx + 1
+  }
+  return null
+}
+
+/** Finds an import in `sourceText` that binds `symbolName` locally (relative or tsconfig alias). */
+export function findLocalSymbolImport(
+  sourceText: string,
+  symbolName: string,
+  family: LanguageFamilyId,
+  options: { allowNonRelative?: boolean } = {}
+): LocalSymbolImport | null {
+  if (!symbolName || !sourceText.includes(symbolName)) {
+    return null
+  }
+  if (family === 'ecmascript') {
+    for (const match of sourceText.matchAll(ES_NAMED_IMPORT_STATEMENT)) {
+      const clause = match[1]?.trim()
+      const specifier = match[2]
+      if (!clause || !specifier) {
+        continue
+      }
+      if (!options.allowNonRelative && !isRelativeSpecifier(specifier)) {
+        continue
+      }
+      const resolved = matchEsImportClause(clause, symbolName)
+      if (resolved) {
+        return {
+          specifier,
+          importedName: resolved.importedName,
+          ...(resolved.isDefault ? { isDefault: true } : {})
+        }
+      }
+    }
+    return null
+  }
+  if (family === 'python') {
+    for (const match of sourceText.matchAll(PYTHON_FROM_IMPORT_STATEMENT)) {
+      const specifier = match[1]
+      const rawNames = match[2] ?? match[3]
+      if (!specifier || !rawNames) {
+        continue
+      }
+      const cleaned = rawNames.replace(/#[^\n]*/g, '')
+      for (const part of cleaned.split(',')) {
+        const trimmed = part.trim()
+        if (!trimmed) {
+          continue
+        }
+        const aliasMatch = /^(\w+)\s+as\s+(\w+)$/.exec(trimmed)
+        if (aliasMatch) {
+          if (aliasMatch[2] === symbolName) {
+            return { specifier, importedName: aliasMatch[1] }
+          }
+        } else if (trimmed === symbolName) {
+          return { specifier, importedName: symbolName }
+        }
+      }
+    }
+    return null
+  }
+  return null
+}
+
+function matchEsImportClause(
+  clause: string,
+  symbolName: string
+): { importedName: string; isDefault: boolean } | null {
+  const braceStart = clause.indexOf('{')
+  const braceEnd = clause.lastIndexOf('}')
+  if (braceStart !== -1 && braceEnd > braceStart) {
+    const inside = clause.slice(braceStart + 1, braceEnd)
+    for (const rawItem of inside.split(',')) {
+      const item = rawItem.replace(/^\s*type\s+/, '').trim()
+      if (!item) {
+        continue
+      }
+      const aliasMatch = /^([$\w]+)\s+as\s+([$\w]+)$/.exec(item)
+      if (aliasMatch) {
+        if (aliasMatch[2] === symbolName) {
+          return { importedName: aliasMatch[1], isDefault: false }
+        }
+      } else if (item === symbolName) {
+        return { importedName: symbolName, isDefault: false }
+      }
+    }
+  }
+  const beforeBrace = (braceStart !== -1 ? clause.slice(0, braceStart) : clause)
+    .replace(/,\s*$/, '')
+    .trim()
+  return beforeBrace === symbolName ? { importedName: symbolName, isDefault: true } : null
+}
+
+/** Resolves a relative or tsconfig-aliased import specifier to an existing file in the worktree. */
+export async function resolveImportTargetPath(
+  worktreePath: string,
+  currentRelativePath: string,
+  specifier: string,
+  family: LanguageFamilyId,
+  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
+  signal?: AbortSignal,
+  cacheScopeKey = 'local'
+): Promise<{ filePath: string; relativePath: string } | null> {
+  let relCandidates: string[] = []
+  if (isRelativeSpecifier(specifier)) {
+    relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
+  } else if (family === 'ecmascript') {
+    if (specifier.startsWith('#')) {
+      const pkgConfig = await loadNearestPackageSubpathImports(
+        worktreePath,
+        currentRelativePath,
+        pathsExist,
+        readFile,
+        cacheScopeKey
+      )
+      if (signal?.aborted) {
+        return null
+      }
+      if (pkgConfig) {
+        const pkgMatch = resolvePackageSubpathCandidates(specifier, pkgConfig)
+        if (pkgMatch.matched) {
+          relCandidates = pkgMatch.candidates
+          if (relCandidates.length === 0) {
+            return null
+          }
+        }
+      }
+    }
+    if (relCandidates.length === 0) {
+      const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
+      relCandidates = buildTsconfigAliasCandidates(specifier, config)
+    }
+  }
+  if (signal?.aborted || relCandidates.length === 0) {
+    return null
+  }
+  return resolveFirstExistingCandidatePaths(worktreePath, relCandidates, pathsExist, readFile)
+}

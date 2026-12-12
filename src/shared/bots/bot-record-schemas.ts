@@ -233,6 +233,8 @@ export const BotSchema = lazyZodSchema(() =>
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */
     chatSessionId: z.string().min(1).nullable().default(null),
+    /** When chatSessionId became its Chat; its row line leaves out what finished before. Older hosts drop it. */
+    chatStartedAt: z.number().optional().catch(undefined),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
     chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
@@ -246,6 +248,9 @@ export const BotSchema = lazyZodSchema(() =>
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
+    /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's
+     *  included, stays cleared. Absent is none. Older hosts drop it. */
+    itemsCleared: z.number().int().nonnegative().optional().catch(undefined),
     ...BotSharePeopleFields,
     /** Activity's read / clear / unread marks on its Needs you items, by item uid, shared by every device
      *  its owner uses. Older hosts drop it. */

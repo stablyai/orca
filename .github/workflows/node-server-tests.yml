@@ -52,6 +52,10 @@ on:
         description: Build standalone Bun zero-Node orcad slots instead of pinned Node
         type: boolean
         default: false
+      disable_cache:
+        description: Disable all GitHub Actions cache restores and saves (for isolated PR-source signing runs)
+        type: boolean
+        default: false
   # Release and dev builds qualify every platform for the template they ship.
   workflow_call:
     inputs:
@@ -69,6 +73,10 @@ on:
         default: false
       standalone_bun:
         description: Build standalone Bun zero-Node orcad slots instead of pinned Node
+        type: boolean
+        default: false
+      disable_cache:
+        description: Disable all GitHub Actions cache restores and saves (for isolated PR-source signing runs)
         type: boolean
         default: false
   # Requalify fresh builds daily; publish missing immutable Windows cache keys.
@@ -89,7 +97,7 @@ jobs:
     if: >-
       github.event_name == 'push' ||
       (github.event_name == 'pull_request' && github.event.pull_request.draft != true)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       should_run: ${{ steps.scope.outputs.should_run || steps.graph.outputs.should_run }}
@@ -101,11 +109,6 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: package.json
-          check-latest: true
-          package-manager-cache: false
       - name: Detect headless-server build and test inputs
         id: scope
         shell: bash
@@ -201,7 +204,7 @@ jobs:
         with:
           native-runtime: ${{ runner.os == 'Windows' && 'node' || 'none' }}
           # Template qualification must not wait for large download-cache uploads.
-          cache-pnpm-store: ${{ !inputs.build_template && runner.os != 'Windows' }}
+          cache-pnpm-store: ${{ !inputs.disable_cache && !inputs.build_template && runner.os != 'Windows' }}
           cache-pnpm-store-lookup-only: 'true'
       # Design D7 upgrade and rollback: the last Bun orcad, built from a main commit that shipped
       # it, using the current Bun pin beside this checkout's Node slot; hand-over skips once PROTOCOL_VERSION
@@ -223,7 +226,7 @@ jobs:
           no-cache: true
       - name: Restore cached Bun orcad for the cross-runtime tests
         id: bun-orcad-cache
-        if: runner.os == 'Linux'
+        if: ${{ !inputs.disable_cache && runner.os == 'Linux' }}
         uses: actions/cache/restore@v5
         continue-on-error: true
         with:
@@ -256,10 +259,10 @@ jobs:
         id: orcad-prebuild
         with:
           resolve-windows-cache: >-
-            ${{ inputs.reuse_windows_prebuild_cache || (!inputs.build_template && inputs.ref == '' &&
+            ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || (!inputs.build_template && inputs.ref == '' &&
             (github.event_name == 'pull_request' ||
-            (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)))) }}
-          restore-windows-cache: ${{ inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+            (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
+          restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
       # The template lane cross-compiles arm64 too, as it does for the process-table addon.
       - uses: ./.github/actions/prepare-windows-cli-launcher
         if: runner.os == 'Windows'
@@ -274,7 +277,7 @@ jobs:
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 15 * 60_000
-            const pollIntervalMs = 10_000
+            const pollIntervalMs = 15_000
             const maxTransientRetries = 5
             let consecutiveErrors = 0
             const isTransientError = (error) => {
@@ -303,7 +306,7 @@ jobs:
               } else if (String(headers['x-ratelimit-remaining']) === '0') {
                 const resetMs = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000
                 if (Number.isFinite(resetMs) && resetMs > fallbackMs) {
-                  delayMs = Math.min(resetMs, 60_000)
+                  delayMs = Math.min(resetMs, 5 * 60_000)
                 }
               }
               return delayMs
@@ -361,7 +364,7 @@ jobs:
           BUN_EXECUTABLE: ${{ steps.bun-orcad.outputs.executable }}
       - name: Save cached Bun orcad for the cross-runtime tests
         if: >-
-          success() && runner.os == 'Linux' &&
+          success() && !inputs.disable_cache && runner.os == 'Linux' &&
           steps.bun-orcad-cache.outputs.cache-hit != 'true' &&
           github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         continue-on-error: true
@@ -497,7 +500,7 @@ jobs:
           node -e "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));if(r.runtime!=='node'||!/^24\./.test(r.runtimeVersion))process.exit(1)" "$RUNNER_TEMP/preflight.json"
       - name: Save the freshly qualified Windows server prebuild
         if: >-
-          success() && runner.os == 'Windows' && (runner.arch == 'X64' || runner.arch == 'ARM64') &&
+          success() && !inputs.disable_cache && runner.os == 'Windows' && (runner.arch == 'X64' || runner.arch == 'ARM64') &&
           (!inputs.build_template && inputs.ref == '' && github.ref == 'refs/heads/main' &&
           contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)) &&
           steps.orcad-prebuild.outputs.cache-identity-outcome == 'success' &&
@@ -533,8 +536,18 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      - name: Restore cached mobile web bundle
+        id: mobile-web-cache
+        if: ${{ !inputs.disable_cache }}
+        uses: actions/cache/restore@v5
+        with:
+          path: out/mobile-web
+          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
       - uses: ./.github/actions/install-node-dependencies
+        if: steps.mobile-web-cache.outputs.cache-hit != 'true'
       - uses: ./.github/actions/build-mobile-web-bundle
+        if: steps.mobile-web-cache.outputs.cache-hit != 'true'
+      # Upload the run artifact before saving the Actions cache so persistence lanes unblock immediately.
       - uses: actions/upload-artifact@v7
         with:
           name: orcad-mobile-web-bundle
@@ -542,6 +555,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      - name: Save mobile web bundle cache on non-PR runs
+        if: ${{ !inputs.disable_cache && github.event_name != 'pull_request' && steps.mobile-web-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: out/mobile-web
+          key: orcad-mobile-web-v1-${{ hashFiles('mobile/**', 'src/shared/**', 'config/scripts/build/mobile-web-app/**', 'pnpm-lock.yaml') }}
 
   linux_glibc_floor:
     needs: [changes, mobile_web_bundle]
@@ -885,8 +905,8 @@ jobs:
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
             const deadline = Date.now() + 35 * 60_000
-            const pollIntervalMs = 15_000
-            const maxTransientRetries = 5
+            const pollIntervalMs = 30_000
+            const maxTransientRetries = 10
             let consecutiveErrors = 0
             const isTransientError = (error) => {
               const status = error?.status ?? error?.response?.status
@@ -914,7 +934,7 @@ jobs:
               } else if (String(headers['x-ratelimit-remaining']) === '0') {
                 const resetMs = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 1000
                 if (Number.isFinite(resetMs) && resetMs > fallbackMs) {
-                  delayMs = Math.min(resetMs, 60_000)
+                  delayMs = Math.min(resetMs, 5 * 60_000)
                 }
               }
               return delayMs

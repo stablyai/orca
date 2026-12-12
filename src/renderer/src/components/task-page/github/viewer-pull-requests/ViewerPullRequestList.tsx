@@ -144,8 +144,7 @@ export function TaskPageGitHubViewerPullRequestList({
 
         <TaskPageGitHubRows
           model={model}
-          items={viewer.items}
-          hidden={showSkeleton || !viewer.queryAnchored}
+          items={showSkeleton || !viewer.queryAnchored ? null : viewer.items}
           loadChecks={viewer.loadChecks}
           showRepositorySlug
         />

@@ -40,7 +40,7 @@ export function ChecksTabLayouts({
   counts: ReturnType<typeof getCheckCounts>
   sorted: PRCheckDetail[]
   renderCheckRow: (check: PRCheckDetail) => React.JSX.Element
-  fixChecksAgentDialog: React.JSX.Element
+  fixChecksAgentDialog: React.ReactNode
   needsLocalRepo: boolean
 }): React.JSX.Element {
   const t = useTranslate()

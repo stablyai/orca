@@ -228,8 +228,7 @@ export function TaskPageGitHubList({
 
         <TaskPageGitHubRows
           model={model}
-          items={filteredWorkItems}
-          hidden={showGitHubTaskSkeletons}
+          items={showGitHubTaskSkeletons ? null : filteredWorkItems}
           loadChecks={ensurePRChecksLoaded}
         />
       </RailPageScroll>
