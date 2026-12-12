@@ -23031,6 +23031,7 @@
         "changedFiles_one": "Değiştirilen {{count}} dosya",
         "hide": "Gizle",
         "hidden": "Orca artık tur farklarını göstermeyecek",
+        "showLess": "Daha az göster",
         "showMoreFiles": "{{count}} tane daha göster",
         "deleted": "Silindi",
         "showDiff": "Diff'i göster: {{path}}"

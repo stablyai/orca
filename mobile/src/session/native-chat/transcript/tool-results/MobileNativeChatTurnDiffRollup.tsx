@@ -89,17 +89,15 @@ export function MobileNativeChatTurnDiffRollup({
   const turnKey = diff.files[0]?.edits[0]?.target.messageId
   const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, false)
   const [showAll, setShowAll] = useMobileNativeChatDisclosure(`turn-diff-files:${turnKey}`, false)
-  const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
-    diff.files,
-    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
-  )
+  const collapsed = visibleWithOverflow(diff.files, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT)
+  const files = showAll ? diff.files : collapsed.visible
   const type = toolType(fontScale)
   return (
     <View style={styles.rollup}>
       <Pressable
         style={({ pressed }) => [styles.summary, pressed && pressedStyle]}
         accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         onPress={() => setOpen(!open)}
       >
         <Text style={[styles.label, type.row]} numberOfLines={1}>
@@ -124,16 +122,19 @@ export function MobileNativeChatTurnDiffRollup({
           {files.map((file) => (
             <FileRow key={file.path} file={file} fontScale={fontScale} />
           ))}
-          {remaining > 0 ? (
+          {collapsed.hiddenCount > 0 ? (
             <Pressable
               accessibilityRole="button"
+              aria-expanded={showAll}
               style={({ pressed }) => [styles.file, pressed && pressedStyle]}
-              onPress={() => setShowAll(true)}
+              onPress={() => setShowAll(!showAll)}
             >
               <Text style={[styles.label, type.meta]}>
-                {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
-                  count: remaining
-                })}
+                {showAll
+                  ? t('components.native-chat.turnDiff.showLess', 'Show less')
+                  : t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
+                      count: collapsed.hiddenCount
+                    })}
               </Text>
             </Pressable>
           ) : null}
