@@ -86,7 +86,12 @@ export function useBotMentionField(value: string) {
     display,
     cursor,
     place,
-    edit: (shown: string) => draftAfterFieldEdit(value, display, shown, selection.current),
+    edit: (shown: string) => {
+      if (pending !== null) {
+        setPending(null)
+      }
+      return draftAfterFieldEdit(value, display, shown, selection.current)
+    },
     pendingSelection: pending && {
       start: shownOffset(display, pending.start),
       end: shownOffset(display, pending.end)
@@ -100,7 +105,11 @@ export function useBotMentionField(value: string) {
       setCursor(selection.current.end)
       setPending(null)
     },
-    resetCursor: () => setCursor(0),
+    resetCursor: () => {
+      setCursor(0)
+      setPending(null)
+      selection.current = { start: 0, end: 0 }
+    },
     /** The field's selection as a place in the draft, for dictation. */
     anchor: (event: TextInputSelectionChangeEvent): MobileDictationAnchor =>
       draftAnchor(display, value, readMobileDictationAnchor(event, display.text))
