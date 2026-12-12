@@ -189,7 +189,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   }
 
   /** Materialize fallible facts before either owner or presentation is published. */
-  prepare(): () => void {
+  prepare(base?: AcceptedAgentStatuses): () => void {
     if (
       !this.pending &&
       this.operations.length === 0 &&
@@ -203,8 +203,12 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       changes.length > 0
         ? collectSessionRevisionChanges(changes, this.moved)
         : { titleChanged: false, sessionChanged: false, changedTabs: null }
-    const titleRevision = this.titleRevision + Number(revisionDelta.titleChanged)
-    const sessionRevision = this.sessionRevision + Number(revisionDelta.sessionChanged)
+    // Anchor on the latest committed revision so same-owner drafts surviving a re-entrant write never repeat a revision number.
+    const titleRevision =
+      Math.max(this.titleRevision, base?.titleRevision ?? 0) + Number(revisionDelta.titleChanged)
+    const sessionRevision =
+      Math.max(this.sessionRevision, base?.sessionRevision ?? 0) +
+      Number(revisionDelta.sessionChanged)
     const changedSessionTabs = revisionDelta.changedTabs
     return () => {
       this.titleRevision = titleRevision

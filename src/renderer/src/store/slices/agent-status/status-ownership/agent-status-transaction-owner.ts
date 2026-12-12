@@ -25,7 +25,7 @@ export function createAgentStatusTransactionOwner() {
         ])
       }
       const statuses = next.agentStatusByPaneKey
-      const preparedStatuses = statuses.prepare()
+      const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
       const preparedProjection = statuses.projection.prepare(
         next,
         statuses.changes(),

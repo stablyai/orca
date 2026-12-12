@@ -1,6 +1,5 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
 import type { StoreApi, UseBoundStore } from 'zustand'
-import { useFieldKeyedStoreValue } from '../create-field-keyed-store'
 import { useAppStore } from '../index'
 import type { AppState } from '../types'
 
@@ -16,8 +15,8 @@ export function useAppStateView(): AppStateView {
 }
 
 export function useAppStateValue<T>(selector: (state: AppState) => T): T {
-  const viewStore = useAppStateView()
-  return useFieldKeyedStoreValue(viewStore, selector)
+  const useViewStore = useAppStateView()
+  return useViewStore(selector)
 }
 
 export function useAppStateViewActive(): boolean {

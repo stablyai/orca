@@ -1,9 +1,6 @@
 import type { StateCreator } from 'zustand'
 import { isManagedChunkedSnapshot, materializeOwnEnumerable } from '../chunked-snapshot'
-import {
-  FIELD_KEYED_WITH_EXTRA_CHANGED_KEYS,
-  type FieldKeyedStoreApi
-} from '../create-field-keyed-store'
+import { CHUNKED_FORCE_PUBLISH, type ChunkedStoreApi } from '../create-chunked-store'
 import type { AppState } from '../types'
 import {
   createAgentStatusTransactionOwner,
@@ -21,6 +18,7 @@ type StorePartial =
 const propertyIsEnumerable = Object.prototype.propertyIsEnumerable
 const OVERLAY_TARGET: Record<string | symbol, unknown> = {}
 const AGENT_PROJECTION_EXTRA_KEYS = ['agentStatusByPaneKey'] as const
+const MAX_STAGING_RETRIES = 8
 
 /** Lightweight synchronous staging view: reads patch first then base, writes directly into patch without cloning all 1,400+ store keys. */
 function createDraftOverlay(base: AppState, patch: Record<string | symbol, unknown>): AppState {
@@ -87,6 +85,18 @@ function hasChangedEntry(
   return false
 }
 
+/** Copy a null-prototype data map so retry attempts never retain mutations from a superseded staging pass. */
+function clonePatch(
+  source: Record<string | symbol, unknown> | null
+): Record<string | symbol, unknown> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-prototype data map holds only own enumerable string/symbol keys.
+  const copy = Object.create(null) as Record<string | symbol, unknown>
+  if (source !== null) {
+    Object.assign(copy, source)
+  }
+  return copy
+}
+
 /**
  * Outermost policy: finish transformations and getters, then per write stage each status owner's
  * draft, commit the drafts before the root write, and notify owners after it.
@@ -104,8 +114,8 @@ export function withStatusTransaction(
           console.error('Store observer failed', error)
         }
       })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: optional internal symbol hook present when backed by createFieldKeyedStore.
-    const fieldKeyedApi = api as FieldKeyedStoreApi<AppState>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: optional internal symbol hook present when backed by createChunkedStore.
+    const chunkedApi = api as ChunkedStoreApi<AppState>
     const transaction = createStatusTransaction()
     const agentStatuses = createAgentStatusTransactionOwner()
     const wrap = (write: typeof set): typeof set => {
@@ -119,7 +129,7 @@ export function withStatusTransaction(
         transaction.hostStatuses = undefined
         let replaceNext: AppState | null = null
         let mergePatch: Record<string | symbol, unknown> | null = null
-        let agentDraft: StagedAgentStatusDraft
+        let agentDraft!: StagedAgentStatusDraft
         try {
           let requested: AppState | Partial<AppState>
           try {
@@ -131,57 +141,68 @@ export function withStatusTransaction(
           if (requested === current && transaction.hostStatuses === undefined) {
             return
           }
-          let stagedView: AppState
-          let stagingBase: AppState
           if (replace === true) {
-            // Materialize user-provided replacement objects before staging so getters run and cannot throw or re-enter after agentStatuses.commit().
+            // Materialize user-provided replacement objects once before staging so getters cannot throw or re-enter after commit.
+            let rawReplace: AppState
             if (isManagedChunkedSnapshot(requested)) {
               // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: managed snapshot is already a data-only AppState without getters.
-              replaceNext = requested as AppState
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-prototype overlay captures staging writes without mutating read-only snapshots.
-              const replacePatch = Object.create(null) as Record<string | symbol, unknown>
-              stagedView = createDraftOverlay(replaceNext, replacePatch)
-              stagingBase = get()
-              stageHostStatusDraft(transaction, current, stagedView)
-              stagePairedDeviceIds(stagingBase, stagedView, transaction.hostStatuses)
-              agentDraft = agentStatuses.stage(stagingBase, stagedView)
-              if (hasChangedEntry(replaceNext, replacePatch)) {
-                // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto replaceNext yields a complete AppState.
-                replaceNext = { ...replaceNext, ...replacePatch } as AppState
-              }
+              rawReplace = requested as AppState
             } else {
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: materializeOwnEnumerable produces a getter-free plain data copy of all own enumerable properties.
-              const materialized = materializeOwnEnumerable(requested as object)
-              Object.setPrototypeOf(materialized, Object.prototype)
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace=true requires a complete AppState record.
-              replaceNext = materialized as unknown as AppState
-              stagedView = replaceNext
-              stagingBase = get()
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace=true requires a complete object state.
+              const materializedReplace = materializeOwnEnumerable(requested as object)
+              Object.setPrototypeOf(materializedReplace, Object.prototype)
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: materializedReplace holds every own enumerable property of the replacement AppState.
+              rawReplace = materializedReplace as unknown as AppState
+            }
+            for (let attempt = 0; ; attempt += 1) {
+              const stagingBase = get()
+              const replacePatch = clonePatch(null)
+              const stagedView = createDraftOverlay(rawReplace, replacePatch)
+              const incrementalStatuses =
+                stagingBase.runtimeStatusByEnvironmentId === current.runtimeStatusByEnvironmentId
+                  ? transaction.hostStatuses
+                  : undefined
               stageHostStatusDraft(transaction, current, stagedView)
-              stagePairedDeviceIds(stagingBase, stagedView, transaction.hostStatuses)
+              stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
+              if (get() === stagingBase || attempt >= MAX_STAGING_RETRIES) {
+                replaceNext = hasChangedEntry(rawReplace, replacePatch)
+                  ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto rawReplace yields a complete AppState.
+                    ({ ...rawReplace, ...replacePatch } as AppState)
+                  : rawReplace
+                break
+              }
             }
           } else {
-            // Materialize partial getters BEFORE reading `base` so re-entrant writes inside getters settle before diffing and staging.
+            // Materialize partial getters BEFORE reading stagingBase so re-entrant writes inside getters settle first.
             const materialized =
               requested !== null && typeof requested === 'object'
                 ? materializeOwnEnumerable(requested)
                 : null
-            stagingBase = get()
-            const changed =
-              materialized !== null && hasChangedEntry(stagingBase, materialized)
-                ? materialized
-                : null
-            if (changed === null && transaction.hostStatuses === undefined) {
-              return
+            for (let attempt = 0; ; attempt += 1) {
+              const stagingBase = get()
+              const changed =
+                materialized !== null && hasChangedEntry(stagingBase, materialized)
+                  ? materialized
+                  : null
+              if (changed === null && transaction.hostStatuses === undefined) {
+                return
+              }
+              const patch = clonePatch(changed)
+              const stagedView = createDraftOverlay(stagingBase, patch)
+              const incrementalStatuses =
+                stagingBase.runtimeStatusByEnvironmentId === current.runtimeStatusByEnvironmentId
+                  ? transaction.hostStatuses
+                  : undefined
+              // Host statuses stage first: agent projection preparation reads the composed root write.
+              stageHostStatusDraft(transaction, current, stagedView)
+              stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
+              agentDraft = agentStatuses.stage(stagingBase, stagedView)
+              if (get() === stagingBase || attempt >= MAX_STAGING_RETRIES) {
+                mergePatch = patch
+                break
+              }
             }
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-prototype patch map holds only changed and staged keys.
-            mergePatch = changed ?? (Object.create(null) as Record<string | symbol, unknown>)
-            stagedView = createDraftOverlay(stagingBase, mergePatch)
-            // Host statuses stage first: agent projection preparation reads the composed root write.
-            stageHostStatusDraft(transaction, current, stagedView)
-            stagePairedDeviceIds(stagingBase, stagedView, transaction.hostStatuses)
-            agentDraft = agentStatuses.stage(stagingBase, stagedView)
           }
         } finally {
           transaction.hostStatuses = outerHostStatuses
@@ -195,9 +216,9 @@ export function withStatusTransaction(
             write(mergePatch as Partial<AppState>, false)
           }
         }
-        const withExtraKeys = fieldKeyedApi[FIELD_KEYED_WITH_EXTRA_CHANGED_KEYS]
-        if (agentDraft.projectionChanged && withExtraKeys) {
-          withExtraKeys(AGENT_PROJECTION_EXTRA_KEYS, commitRootWrite)
+        const forcePublish = chunkedApi[CHUNKED_FORCE_PUBLISH]
+        if (agentDraft.projectionChanged && forcePublish) {
+          forcePublish(AGENT_PROJECTION_EXTRA_KEYS, commitRootWrite)
         } else {
           commitRootWrite()
         }

@@ -6,21 +6,6 @@ export function readOnlyDescriptor(value: unknown): PropertyDescriptor {
   return { value, writable: false, enumerable: true, configurable: true }
 }
 
-export function invokeListenerSet(set: Set<() => void>): void {
-  if (set.size === 0) {
-    return
-  }
-  if (set.size === 1) {
-    set.values().next().value?.()
-    return
-  }
-  for (const listener of Array.from(set)) {
-    if (set.has(listener)) {
-      listener()
-    }
-  }
-}
-
 /** Materialize own enumerable string & symbol properties once using exact CopyDataProperties semantics. */
 export function materializeOwnEnumerable(source: object): Record<SnapshotKey, unknown> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-prototype object stores all own enumerable string/symbol keys (including __proto__) as data properties.
@@ -80,46 +65,4 @@ export function sameKeyOrder(a: readonly SnapshotKey[], b: readonly SnapshotKey[
     }
   }
   return true
-}
-
-/** Detect selectors returning the root snapshot directly or shallowly inside an Object/Array/Map/Set container. */
-export function exposesSnapshot(value: unknown, snapshot: unknown): boolean {
-  if (Object.is(value, snapshot)) {
-    return true
-  }
-  if (value === null || typeof value !== 'object') {
-    return false
-  }
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i += 1) {
-      if (Object.is(value[i], snapshot)) {
-        return true
-      }
-    }
-    return false
-  }
-  if (value instanceof Map) {
-    for (const [k, v] of value) {
-      if (Object.is(k, snapshot) || Object.is(v, snapshot)) {
-        return true
-      }
-    }
-    return false
-  }
-  if (value instanceof Set) {
-    return value.has(snapshot)
-  }
-  const proto = Object.getPrototypeOf(value)
-  if (proto !== Object.prototype && proto !== null) {
-    return false
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: verified plain object record.
-  const record = value as Record<SnapshotKey, unknown>
-  for (const key of Reflect.ownKeys(record)) {
-    const desc = Object.getOwnPropertyDescriptor(record, key)
-    if (desc?.enumerable === true && 'value' in desc && Object.is(desc.value, snapshot)) {
-      return true
-    }
-  }
-  return false
 }

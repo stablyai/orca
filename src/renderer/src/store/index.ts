@@ -7,7 +7,7 @@ import { registerTerminalNoticeShutdownReader } from '@/components/terminal-pane
 import { registerStructuredSelectionCatalogStore } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { canOfferHttpLinkGroupAction } from '@/lib/browser/navigation/http-link-in-group-availability'
 import type { StateCreator } from 'zustand'
-import { createFieldKeyedStore } from './create-field-keyed-store'
+import { createChunkedStore } from './create-chunked-store'
 import type { AppState } from './types'
 import { createRepoSlice } from './repos/create-repo-slice'
 import { createSparsePresetsSlice } from './slices/worktrees/create/sparse-presets'
@@ -101,7 +101,7 @@ const withAppStoreWritePolicies = (createState: StateCreator<AppState, [], []>) 
 
 // Presentation ownership follows accepted buffer reconciliation; probes see the caller’s patch.
 // Why e2e checks the buffer invariant too: a writer that skips the record must fail there, not drift.
-export const useAppStore = createFieldKeyedStore<AppState>()(
+export const useAppStore = createChunkedStore<AppState>()(
   withStatusTransaction(
     withBrowserInitializationPresentations(
       withEditorBufferRecords(
