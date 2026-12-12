@@ -179,6 +179,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         undefined,
         {
           preparation: PHONE_CALL_PREPARATION,
+          ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
           ...(options?.expected?.runtimeId
             ? { expectedEnvironmentRuntimeId: options.expected.runtimeId }
