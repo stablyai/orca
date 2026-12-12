@@ -12,6 +12,10 @@ import {
   pruneCountBaseline,
   totalCount
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  collectVerifiedStoreSubscriptionBindings,
+  isStoreKeySubscriptionLiteral
+} from './store-key-subscription-literal.mjs'
 
 // Ratchet layout writers downward: main Store/session-partition writes and renderer layout/selection keys/spreads.
 // Exclude existing-entry content updates; shorthand counts only in store writes, and deleted symbols stay compiler-owned.
@@ -350,108 +354,6 @@ function isSeamFieldNameConstant(literal) {
   )
 }
 
-function isSingleKeySubscriptionCall(call, argNode) {
-  if (!ts.isCallExpression(call) || call.questionDotToken) {
-    return false
-  }
-  const callee = unwrap(call.expression)
-  return (
-    ts.isIdentifier(callee) &&
-    ((callee.text === 'useAppStoreKey' && call.arguments[0] === argNode) ||
-      (callee.text === 'useAppStoreKeyWhen' && call.arguments[1] === argNode))
-  )
-}
-
-function isMultiKeySubscriptionCall(call, argNode) {
-  if (!ts.isCallExpression(call) || call.questionDotToken) {
-    return false
-  }
-  const callee = unwrap(call.expression)
-  if (ts.isIdentifier(callee)) {
-    return (
-      (callee.text === 'useAppStoreKeys' && call.arguments[0] === argNode) ||
-      (callee.text === 'useAppStoreKeysWhen' && call.arguments[1] === argNode)
-    )
-  }
-  return (
-    ts.isPropertyAccessExpression(callee) &&
-    !callee.questionDotToken &&
-    callee.name.text === 'subscribeKeys' &&
-    call.arguments[0] === argNode
-  )
-}
-
-/** Whether every runtime use of a non-exported `const FOO = [...] as const` key tuple is as a read-only store-key subscription argument. */
-function isConstUsedOnlyForStoreKeySubscriptions(sourceFile, declaration) {
-  if (!ts.isIdentifier(declaration.name) || (declaration.parent.flags & ts.NodeFlags.Const) === 0) {
-    return false
-  }
-  const statement = declaration.parent.parent
-  if (
-    ts.isVariableStatement(statement) &&
-    statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
-  ) {
-    return false
-  }
-  const targetName = declaration.name.text
-  let subscriptionUses = 0
-  let escaped = false
-  const walk = (node) => {
-    if (escaped) {
-      return
-    }
-    if (ts.isIdentifier(node) && node.text === targetName && node !== declaration.name) {
-      const parent = node.parent
-      // Property names (`obj.FOO`, `{ FOO: 1 }`) and pure `typeof FOO` type queries are not runtime reads of the tuple.
-      if (
-        (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-        (ts.isPropertyAssignment(parent) && parent.name === node) ||
-        ts.isTypeQueryNode(parent)
-      ) {
-        return
-      }
-      if (ts.isCallExpression(parent) && isMultiKeySubscriptionCall(parent, node)) {
-        subscriptionUses += 1
-        return
-      }
-      escaped = true
-      return
-    }
-    ts.forEachChild(node, walk)
-  }
-  walk(sourceFile)
-  return !escaped && subscriptionUses > 0
-}
-
-/** Key literals passed exclusively to `subscribeKeys` / `useAppStoreKey(s)[When]` name read subscriptions, not writes. */
-function isStoreKeySubscriptionLiteral(literal, sourceFile) {
-  if (ts.isCallExpression(literal.parent) && isSingleKeySubscriptionCall(literal.parent, literal)) {
-    return true
-  }
-  if (!ts.isArrayLiteralExpression(literal.parent)) {
-    return false
-  }
-  let listNode = literal.parent
-  while (
-    ts.isAsExpression(listNode.parent) ||
-    ts.isSatisfiesExpression(listNode.parent) ||
-    ts.isParenthesizedExpression(listNode.parent)
-  ) {
-    listNode = listNode.parent
-  }
-  if (
-    ts.isCallExpression(listNode.parent) &&
-    isMultiKeySubscriptionCall(listNode.parent, listNode)
-  ) {
-    return true
-  }
-  return (
-    ts.isVariableDeclaration(listNode.parent) &&
-    listNode.parent.initializer === listNode &&
-    isConstUsedOnlyForStoreKeySubscriptions(sourceFile, listNode.parent)
-  )
-}
-
 /** Layout writes in one file under one ratchet's rules. */
 export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
   const names = [...ratchet.writerNames, ...ratchet.assignedFields]
@@ -465,6 +367,7 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
     true,
     fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   )
+  const storeSubscriptionBindings = collectVerifiedStoreSubscriptionBindings(sourceFile, fileName)
   let count = 0
   const visit = (node) => {
     if (
@@ -527,7 +430,7 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
       ) &&
       !ts.isLiteralTypeNode(node.parent) &&
       !isSeamFieldNameConstant(node) &&
-      !isStoreKeySubscriptionLiteral(node, sourceFile)
+      !isStoreKeySubscriptionLiteral(node, sourceFile, storeSubscriptionBindings)
     ) {
       count += 1
     }

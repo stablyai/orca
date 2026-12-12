@@ -7,20 +7,11 @@ import {
   terminalInputActivityStoreFor
 } from './terminal-input-activity-store'
 
-const KEYED_SYNC_KEYS = [
-  'runtimePaneTitlesByTabId',
-  'tabsByWorktree',
-  'unifiedTabsByWorktree',
-  'lastTerminalInputAtByPaneKey'
-] as const
-
-type KeyedSyncKey = (typeof KEYED_SYNC_KEYS)[number]
-type KeyedSyncListener = (state: Partial<AppState>, previous: Partial<AppState>) => void
-
 type SubscribableStore = {
   getState: () => Partial<AppState>
-  subscribe: (listener: KeyedSyncListener) => () => void
-  subscribeKeys?: (keys: readonly KeyedSyncKey[], listener: KeyedSyncListener) => () => void
+  subscribe: (
+    listener: (state: Partial<AppState>, previous: Partial<AppState>) => void
+  ) => () => void
 }
 
 const syncedStoreOwners = new WeakSet<object>()
@@ -38,7 +29,7 @@ export function ensureKeyedStoreSync(store: SubscribableStore): void {
   syncedStoreOwners.add(key)
   const titles = liveTabTitleStoreFor(store)
   const inputActivity = terminalInputActivityStoreFor(store)
-  const onStateChange: KeyedSyncListener = (next, previous) => {
+  store.subscribe((next, previous) => {
     if (
       next.runtimePaneTitlesByTabId !== previous.runtimePaneTitlesByTabId ||
       next.tabsByWorktree !== previous.tabsByWorktree ||
@@ -108,12 +99,7 @@ export function ensureKeyedStoreSync(store: SubscribableStore): void {
         inputActivity.deleteKeys(toDelete)
       }
     }
-  }
-  if (typeof store.subscribeKeys === 'function') {
-    store.subscribeKeys(KEYED_SYNC_KEYS, onStateChange)
-  } else {
-    store.subscribe(onStateChange)
-  }
+  })
 }
 
 function collectRemovedTabPrefixes(

@@ -165,4 +165,42 @@ describe('useAppStoreKey / useAppStoreKeys', () => {
     })
     expect(observed).toBe('wt-inline')
   })
+
+  it('rejects dynamic union key tuples and widened key arrays at compile time', () => {
+    function TypeChecks({ flag }: { flag: boolean }): null {
+      const unionKeys = flag ? (['activeTabId'] as const) : (['activeWorktreeId'] as const)
+      useAppStoreKeys(unionKeys, (s) => {
+        // @ts-expect-error union key tuple cannot guarantee activeTabId is subscribed
+        void s.activeTabId
+        // @ts-expect-error union key tuple cannot guarantee activeWorktreeId is subscribed
+        void s.activeWorktreeId
+        return null
+      })
+
+      const overlapKeys = flag
+        ? (['settings', 'activeTabId'] as const)
+        : (['settings', 'activeWorktreeId'] as const)
+      useAppStoreKeysWhen(
+        true,
+        overlapKeys,
+        (s) => {
+          void s.settings
+          // @ts-expect-error activeTabId is not guaranteed across both union branches
+          void s.activeTabId
+          return null
+        },
+        null
+      )
+
+      const wideKeys: ('activeTabId' | 'activeWorktreeId')[] = ['activeTabId']
+      useAppStoreKeys(wideKeys, (s) => {
+        // @ts-expect-error non-tuple arrays cannot guarantee any specific key is subscribed
+        void s.activeTabId
+        return null
+      })
+      return null
+    }
+
+    expect(typeof TypeChecks).toBe('function')
+  })
 })

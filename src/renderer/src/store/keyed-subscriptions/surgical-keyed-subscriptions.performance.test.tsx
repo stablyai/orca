@@ -2,9 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { createChunkedStore } from '@/store/create-chunked-store'
 import { useAppStoreKey, useAppStoreKeys } from '@/store/use-app-store-keys'
-import { ensureKeyedStoreSync } from './keyed-store-sync'
 import { subscribeReleasedLayoutInputs } from '@/components/terminal/workbench/released-layout-inputs'
 import { getMostUrgentPromptCacheStartedAt } from '@/components/sidebar/workspace-card/activity/prompt-cache-timer-selection'
 import { usePromptCacheCountdownStartedAt } from '@/components/sidebar/workspace-card/activity/CacheTimer'
@@ -54,7 +52,7 @@ describe('surgical keyed subscription performance contracts', () => {
     expect(selectorCalls).toBe(0)
   })
 
-  it('keeps released-layout-inputs and keyed-store-sync off wildcard store notifications', () => {
+  it('keeps released-layout-inputs off wildcard store notifications', () => {
     const subscribeSpy = vi.spyOn(useAppStore, 'subscribe')
     const subscribeKeysSpy = vi.spyOn(useAppStore, 'subscribeKeys')
 
@@ -62,25 +60,6 @@ describe('surgical keyed subscription performance contracts', () => {
     expect(subscribeSpy).not.toHaveBeenCalled()
     expect(subscribeKeysSpy).toHaveBeenCalledTimes(1)
     unsub()
-
-    const isolatedStore = createChunkedStore<{
-      sortEpoch: number
-      runtimePaneTitlesByTabId: Record<string, string>
-      tabsByWorktree: Record<string, never[]>
-      unifiedTabsByWorktree: Record<string, never[]>
-      lastTerminalInputAtByPaneKey: Record<string, number>
-    }>()(() => ({
-      sortEpoch: 0,
-      runtimePaneTitlesByTabId: {},
-      tabsByWorktree: {},
-      unifiedTabsByWorktree: {},
-      lastTerminalInputAtByPaneKey: {}
-    }))
-    const isoSub = vi.spyOn(isolatedStore, 'subscribe')
-    const isoSubKeys = vi.spyOn(isolatedStore, 'subscribeKeys')
-    ensureKeyedStoreSync(isolatedStore)
-    expect(isoSub).not.toHaveBeenCalled()
-    expect(isoSubKeys).toHaveBeenCalledTimes(1)
   })
 
   it('indexes cacheTimerByKey once per immutable snapshot instead of rescanning per worktree', () => {

@@ -4,6 +4,15 @@ import type { AppState } from './types'
 
 export type AppStoreKey = keyof AppState
 
+/** Keys guaranteed to be subscribed in every branch of `K`; rejects dynamic union tuples and wide `AppStoreKey[]`. */
+type GuaranteedKeys<K extends readonly AppStoreKey[]> = (
+  K extends readonly AppStoreKey[]
+    ? (k: number extends K['length'] ? never : K[number]) => void
+    : never
+) extends (k: infer U extends AppStoreKey) => void
+  ? U
+  : never
+
 const EMPTY_KEYS: readonly AppStoreKey[] = []
 const MAX_KEY_TUPLE_CACHE_ENTRIES = 512
 const singleKeyTupleCache = new Map<AppStoreKey, readonly [AppStoreKey]>()
@@ -119,11 +128,11 @@ export function useAppStoreKeyWhen<K extends AppStoreKey, R, F = R>(
 
 /**
  * Subscribes to an explicit set of top-level AppState keys via `useAppStore.subscribeKeys`.
- * TypeScript enforces that `selector` only reads keys listed in `keys`.
+ * TypeScript enforces that `selector` only reads keys guaranteed to be listed in `keys`.
  */
 export function useAppStoreKeys<const K extends readonly AppStoreKey[], R>(
   keys: K,
-  selector: (slice: Pick<AppState, K[number]>) => R
+  selector: (slice: Pick<AppState, GuaranteedKeys<K>>) => R
 ): R {
   const stableKeys = canonicalizeKeyList(keys)
   const subscribe = useCallback(
@@ -142,7 +151,7 @@ export function useAppStoreKeys<const K extends readonly AppStoreKey[], R>(
 export function useAppStoreKeysWhen<const K extends readonly AppStoreKey[], R, F = R>(
   enabled: boolean,
   keys: K,
-  selector: (slice: Pick<AppState, K[number]>) => R,
+  selector: (slice: Pick<AppState, GuaranteedKeys<K>>) => R,
   fallback: F
 ): R | F {
   const stableKeys = canonicalizeKeyList(keys)
