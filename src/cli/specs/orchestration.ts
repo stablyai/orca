@@ -103,12 +103,14 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'inbox'],
     summary: 'Show messages across (or for) recipients',
     usage:
-      'orca orchestration inbox [--limit <n>] [--terminal <handle>] [--run <run_id>] [--full] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'terminal', 'run', 'full'],
+      'orca orchestration inbox [--limit <n> | --page-size <1..1000>] [--cursor <cursor>] [--terminal <handle>] [--run <run_id>] [--full] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'page-size', 'cursor', 'terminal', 'run', 'full'],
     identityFlagRoles: { terminal: 'target' },
     notes: [
       'Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.',
-      'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.'
+      'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.',
+      '--page-size starts non-consuming history pagination, newest first; continue with --cursor and the same --terminal/--run. A cursor defaults to 100 rows per page. Each page is also limited to 1 MiB of compact JSON (UTF-8); a single larger record fails without skipping it. Bodies are never shortened in --full.',
+      'pagination.hasMore and pagination.nextCursor explicitly identify the last page. throughSequence excludes newer arrivals. This is a bounded live read, not a frozen snapshot: delivery/read fields and routing can change, deleted history cannot be recovered, and cursor anchors removed by cleanup/reset expire. History reads never acknowledge mail.'
     ]
   },
   {
