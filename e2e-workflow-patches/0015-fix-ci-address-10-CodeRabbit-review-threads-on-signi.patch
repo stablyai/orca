@@ -1,0 +1,461 @@
+From 53edb194d0b06417707d9f9adbfa8ba6086164ad Mon Sep 17 00:00:00 2001
+From: Orca Worker <orca-worker@localhost>
+Date: Fri, 11 Dec 2026 16:09:12 -0800
+Subject: [PATCH] fix(ci): address 10 CodeRabbit review threads on signing and
+ qualification workflows
+
+---
+ .github/workflows/azure-signing-smoke.yml     |  28 ++--
+ .github/workflows/node-server-tests.yml       |  25 +++-
+ .../workflows/qualified-orcad-template.yml    |   1 +
+ .../workflows/windows-signing-rehearsal.yml   | 140 ++++++++++++------
+ 4 files changed, 128 insertions(+), 66 deletions(-)
+
+diff --git a/.github/workflows/azure-signing-smoke.yml b/.github/workflows/azure-signing-smoke.yml
+index c6b24cde7e7..b4b1012bca3 100644
+--- a/.github/workflows/azure-signing-smoke.yml
++++ b/.github/workflows/azure-signing-smoke.yml
+@@ -2,11 +2,11 @@ name: Azure Artifact Signing smoke
+ 
+ # Manual-only workflow proving Azure Artifact Signing (OIDC) works in GitHub Actions without touching SignPath or release artifacts.
+ # - smoke: compiles and signs a throwaway C# exe.
+-# - build-and-sign-e2etest: builds a fixed e2etest Windows installer ladder from a validated internal (non-fork)
+-#   stablyai/orca PR commit (open or merged) in secretless read-only-cache jobs, publishes an immutable
+-#   hash-bound approval dossier, and signs only those exact bytes after explicit windows-signing reviewer approval.
+-#   NOTE: open internal PR commits are intentionally allowed so signing-bridge PRs can be E2E-verified before merge;
+-#   windows-signing reviewers MUST review the PR diff, PR merge state, source SHA, and per-file SHA-256 digests in
++# - build-and-sign-e2etest: builds a fixed e2etest Windows installer ladder from the exact current head SHA of an
++#   open internal (non-fork) stablyai/orca PR targeting main in secretless jobs with no cache writes, publishes an
++#   immutable hash-bound approval dossier, and signs only those exact bytes after explicit windows-signing approval.
++#   NOTE: open internal PR heads are intentionally allowed so signing-bridge PRs can be E2E-verified before merge;
++#   windows-signing reviewers MUST review the PR diff, PR title, source SHA, and per-file SHA-256 digests in
+ #   the Approval Dossier step summary before approving deployment.
+ on:
+   workflow_dispatch:
+@@ -20,7 +20,7 @@ on:
+           - smoke
+           - build-and-sign-e2etest
+       source_sha:
+-        description: 'build-and-sign-e2etest only: full 40-char commit SHA from a non-fork open/merged PR in stablyai/orca'
++        description: 'build-and-sign-e2etest only: exact 40-char current head SHA of an open non-fork PR targeting main in stablyai/orca'
+         required: false
+         type: string
+         default: ''
+@@ -537,10 +537,10 @@ jobs:
+             exit 1
+           fi
+ 
+-          # Preflight: filter releases to non-draft tag names via --jq and stream over stdin (no E2BIG).
+-          LATEST_SHIPPED="$(gh api "repos/stablyai/orca/releases?per_page=25" --jq '[.[] | select(.draft == false) | .tag_name]' | node -e '
++          # Preflight: paginate ALL non-draft release tag names via --jq and stream newline-delimited over stdin (no E2BIG).
++          LATEST_SHIPPED="$(gh api --paginate "repos/stablyai/orca/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name' | node -e '
+             const fs = require("node:fs");
+-            const tags = JSON.parse(fs.readFileSync(0, "utf8"));
++            const tags = fs.readFileSync(0, "utf8").split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
+             const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+             const parseSemver = (v) => {
+               const m = SEMVER_RE.exec((v || "").trim());
+@@ -548,6 +548,7 @@ jobs:
+               return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ? m[4].split(".") : [] };
+             };
+             const isNum = (id) => /^(0|[1-9]\d*)$/.test(id);
++            const cmpNumericStr = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0);
+             const cmp = (a, b) => {
+               for (const k of ["major", "minor", "patch"]) {
+                 if (a[k] !== b[k]) return a[k] - b[k];
+@@ -562,7 +563,7 @@ jobs:
+                 const ai = a.pre[i], bi = b.pre[i];
+                 if (ai === bi) continue;
+                 const an = isNum(ai), bn = isNum(bi);
+-                if (an && bn) return Number(ai) - Number(bi);
++                if (an && bn) return cmpNumericStr(ai, bi);
+                 if (an) return -1;
+                 if (bn) return 1;
+                 return ai < bi ? -1 : 1;
+@@ -1124,8 +1125,8 @@ jobs:
+           name: e2etest-unsigned-bundle-${{ github.run_id }}
+           path: ${{ runner.temp }}/e2etest-bundle
+           compression-level: 0
+-          # Match the 30-day GitHub Actions environment approval window so valid approvals never hit an expired bundle.
+-          retention-days: 30
++          # Exceed the 30-day GitHub Actions environment approval window so late approvals never hit an expired bundle.
++          retention-days: 35
+           if-no-files-found: error
+           overwrite: false
+ 
+@@ -1141,6 +1142,7 @@ jobs:
+           node -e '
+             const fs = require("node:fs");
+             const doc = JSON.parse(fs.readFileSync(process.env.MANIFEST_PATH, "utf8"));
++            const escapeMd = (s) => String(s || "").replace(/([\\`*_{}[\]()#+\-.!|>~])/g, "\\$1");
+             const lines = [
+               "### Azure Artifact Signing — e2etest Approval Dossier",
+               "",
+@@ -1151,7 +1153,7 @@ jobs:
+               "",
+               `- **Workflow SHA (main)**: \`${doc.workflowSha}\``,
+               `- **Source SHA**: \`${doc.sourceSha}\``,
+-              `- **Verified open PR (targeting main)**: [#${doc.prNumber}](${process.env.PR_URL}) — ${process.env.PR_TITLE}`,
++              `- **Verified open PR (targeting main)**: [#${doc.prNumber}](${process.env.PR_URL}) — ${escapeMd(process.env.PR_TITLE)}`,
+               `- **Run ID / Attempt**: \`${doc.runId}\` / \`${doc.runAttempt}\``,
+               `- **Immutable Bundle Artifact ID**: \`${process.env.BUNDLE_ARTIFACT_ID}\``,
+               `- **manifest-digests.json SHA-256**: \`${process.env.DIGESTS_SHA256}\``,
+diff --git a/.github/workflows/node-server-tests.yml b/.github/workflows/node-server-tests.yml
+index e0d8ed9fcbb..81fce40e44a 100644
+--- a/.github/workflows/node-server-tests.yml
++++ b/.github/workflows/node-server-tests.yml
+@@ -52,6 +52,10 @@ on:
+         description: Build standalone Bun zero-Node orcad slots instead of pinned Node
+         type: boolean
+         default: false
++      disable_cache:
++        description: Disable all GitHub Actions cache restores and saves (for isolated PR-source signing runs)
++        type: boolean
++        default: false
+   # Release and dev builds qualify every platform for the template they ship.
+   workflow_call:
+     inputs:
+@@ -71,6 +75,10 @@ on:
+         description: Build standalone Bun zero-Node orcad slots instead of pinned Node
+         type: boolean
+         default: false
++      disable_cache:
++        description: Disable all GitHub Actions cache restores and saves (for isolated PR-source signing runs)
++        type: boolean
++        default: false
+   # Requalify fresh builds daily; publish missing immutable Windows cache keys.
+   schedule:
+     - cron: '30 11 * * *'
+@@ -196,7 +204,7 @@ jobs:
+         with:
+           native-runtime: ${{ runner.os == 'Windows' && 'node' || 'none' }}
+           # Template qualification must not wait for large download-cache uploads.
+-          cache-pnpm-store: ${{ !inputs.build_template && runner.os != 'Windows' }}
++          cache-pnpm-store: ${{ !inputs.disable_cache && !inputs.build_template && runner.os != 'Windows' }}
+           cache-pnpm-store-lookup-only: 'true'
+       # Design D7 upgrade and rollback: the last Bun orcad, built from a main commit that shipped
+       # it, using the current Bun pin beside this checkout's Node slot; hand-over skips once PROTOCOL_VERSION
+@@ -218,7 +226,7 @@ jobs:
+           no-cache: true
+       - name: Restore cached Bun orcad for the cross-runtime tests
+         id: bun-orcad-cache
+-        if: runner.os == 'Linux'
++        if: ${{ !inputs.disable_cache && runner.os == 'Linux' }}
+         uses: actions/cache/restore@v5
+         continue-on-error: true
+         with:
+@@ -251,10 +259,10 @@ jobs:
+         id: orcad-prebuild
+         with:
+           resolve-windows-cache: >-
+-            ${{ inputs.reuse_windows_prebuild_cache || (!inputs.build_template && inputs.ref == '' &&
++            ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || (!inputs.build_template && inputs.ref == '' &&
+             (github.event_name == 'pull_request' ||
+-            (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)))) }}
+-          restore-windows-cache: ${{ inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
++            (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
++          restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+       # The template lane cross-compiles arm64 too, as it does for the process-table addon.
+       - uses: ./.github/actions/prepare-windows-cli-launcher
+         if: runner.os == 'Windows'
+@@ -356,7 +364,7 @@ jobs:
+           BUN_EXECUTABLE: ${{ steps.bun-orcad.outputs.executable }}
+       - name: Save cached Bun orcad for the cross-runtime tests
+         if: >-
+-          success() && runner.os == 'Linux' &&
++          success() && !inputs.disable_cache && runner.os == 'Linux' &&
+           steps.bun-orcad-cache.outputs.cache-hit != 'true' &&
+           github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+         continue-on-error: true
+@@ -492,7 +500,7 @@ jobs:
+           node -e "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));if(r.runtime!=='node'||!/^24\./.test(r.runtimeVersion))process.exit(1)" "$RUNNER_TEMP/preflight.json"
+       - name: Save the freshly qualified Windows server prebuild
+         if: >-
+-          success() && runner.os == 'Windows' && (runner.arch == 'X64' || runner.arch == 'ARM64') &&
++          success() && !inputs.disable_cache && runner.os == 'Windows' && (runner.arch == 'X64' || runner.arch == 'ARM64') &&
+           (!inputs.build_template && inputs.ref == '' && github.ref == 'refs/heads/main' &&
+           contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)) &&
+           steps.orcad-prebuild.outputs.cache-identity-outcome == 'success' &&
+@@ -530,6 +538,7 @@ jobs:
+           persist-credentials: false
+       - name: Restore cached mobile web bundle
+         id: mobile-web-cache
++        if: ${{ !inputs.disable_cache }}
+         uses: actions/cache/restore@v5
+         with:
+           path: out/mobile-web
+@@ -539,7 +548,7 @@ jobs:
+       - uses: ./.github/actions/build-mobile-web-bundle
+         if: steps.mobile-web-cache.outputs.cache-hit != 'true'
+       - name: Save mobile web bundle cache on non-PR runs
+-        if: github.event_name != 'pull_request' && steps.mobile-web-cache.outputs.cache-hit != 'true'
++        if: ${{ !inputs.disable_cache && github.event_name != 'pull_request' && steps.mobile-web-cache.outputs.cache-hit != 'true' }}
+         continue-on-error: true
+         uses: actions/cache/save@v5
+         with:
+diff --git a/.github/workflows/qualified-orcad-template.yml b/.github/workflows/qualified-orcad-template.yml
+index 861e3a3697f..770734afac2 100644
+--- a/.github/workflows/qualified-orcad-template.yml
++++ b/.github/workflows/qualified-orcad-template.yml
+@@ -105,6 +105,7 @@ jobs:
+       build_template: true
+       reuse_windows_prebuild_cache: ${{ inputs.reuse_windows_prebuild_cache }}
+       standalone_bun: ${{ inputs.standalone_bun }}
++      disable_cache: ${{ inputs.disable_cache }}
+ 
+   save:
+     needs: [cache, qualify]
+diff --git a/.github/workflows/windows-signing-rehearsal.yml b/.github/workflows/windows-signing-rehearsal.yml
+index 64d62e05d8f..a55ea469660 100644
+--- a/.github/workflows/windows-signing-rehearsal.yml
++++ b/.github/workflows/windows-signing-rehearsal.yml
+@@ -22,8 +22,8 @@ on:
+           - test-signing
+           - release-signing
+       ref:
+-        description: 'Commit SHA in stablyai/orca to build (release-signing requires full 40-char SHA from a non-fork open/merged PR)'
+-        required: false
++        description: 'Exact 40-char current head SHA of an open non-fork PR targeting main in stablyai/orca (required for both test-signing and release-signing)'
++        required: true
+         type: string
+         default: ''
+       version-override:
+@@ -89,11 +89,15 @@ jobs:
+               const v = process.env.VERSION_OVERRIDE || "";
+               const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+               const m = SEMVER_RE.exec(v);
++              const major = m ? Number(m[1]) : -1;
++              const minor = m ? Number(m[2]) : -1;
++              const patch = m ? Number(m[3]) : -1;
+               const pre = m?.[4] || "";
+               const build = m?.[5] || "";
+               const hasMarker = /(^|\.)e2etest(\.|$)/.test(pre) || /(^|\.)e2etest(\.|$)/.test(build);
+-              if (!m || !hasMarker) {
+-                console.error(`version-override "${v}" must be strict SemVer 2.0.0 carrying an e2etest prerelease or build-metadata identifier.`);
++              const fitsWin16 = major >= 0 && major <= 65535 && minor >= 0 && minor <= 65535 && patch >= 0 && patch <= 65535;
++              if (!m || !hasMarker || !fitsWin16) {
++                console.error(`version-override "${v}" must be strict SemVer 2.0.0 with 0..65535 numeric parts and an e2etest marker.`);
+                 process.exit(1);
+               }
+             '
+@@ -143,11 +147,11 @@ jobs:
+               exit 1
+             fi
+ 
+-            # Preflight: filter releases to non-draft tag names via --jq and stream over stdin (no E2BIG).
+-            gh api "repos/stablyai/orca/releases?per_page=25" --jq '[.[] | select(.draft == false) | .tag_name]' | node -e '
++            # Preflight: paginate ALL non-draft release tag names via --jq and stream newline-delimited over stdin (no E2BIG).
++            gh api --paginate "repos/stablyai/orca/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name' | node -e '
+               const fs = require("node:fs");
+               const ver = process.env.VERSION_OVERRIDE || "";
+-              const tags = JSON.parse(fs.readFileSync(0, "utf8"));
++              const tags = fs.readFileSync(0, "utf8").split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
+               const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+               const parseSemver = (v) => {
+                 const m = SEMVER_RE.exec((v || "").trim());
+@@ -155,6 +159,7 @@ jobs:
+                 return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ? m[4].split(".") : [] };
+               };
+               const isNum = (id) => /^(0|[1-9]\d*)$/.test(id);
++              const cmpNumericStr = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0);
+               const cmp = (a, b) => {
+                 for (const k of ["major", "minor", "patch"]) {
+                   if (a[k] !== b[k]) return a[k] - b[k];
+@@ -169,7 +174,7 @@ jobs:
+                   const ai = a.pre[i], bi = b.pre[i];
+                   if (ai === bi) continue;
+                   const an = isNum(ai), bn = isNum(bi);
+-                  if (an && bn) return Number(ai) - Number(bi);
++                  if (an && bn) return cmpNumericStr(ai, bi);
+                   if (an) return -1;
+                   if (bn) return 1;
+                   return ai < bi ? -1 : 1;
+@@ -186,7 +191,7 @@ jobs:
+                   process.exit(1);
+                 }
+               }
+-              console.log(`Preflight OK: ${ver} is strictly above all ${tags.length} recent published releases.`);
++              console.log(`Preflight OK: ${ver} is strictly above all ${tags.length} published releases.`);
+             '
+           fi
+ 
+@@ -572,6 +577,10 @@ jobs:
+     permissions:
+       actions: read
+       contents: read
++    outputs:
++      label: ${{ steps.preflight-sign.outputs.label }}
++      inner_request_id: ${{ steps.submit-inner-signing.outputs.signing-request-id }}
++      installer_request_id: ${{ steps.submit-installer-signing.outputs.signing-request-id }}
+     steps:
+       - name: Refuse rerun and preflight Slack webhook
+         id: preflight-sign
+@@ -1530,6 +1539,7 @@ jobs:
+           Copy-Item -LiteralPath 'dist/latest.yml' -Destination 'dist/stable.yml' -Force
+ 
+       - name: Verify signatures and bridge metadata statically (no installer execution in credentialed job)
++        id: verify-signed-installer
+         shell: pwsh
+         env:
+           SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
+@@ -1675,20 +1685,30 @@ jobs:
+           BUILT_VERSION: ${{ needs.build-unsigned.outputs.built_version }}
+           INNER_REQUEST_ID: ${{ steps.submit-inner-signing.outputs.signing-request-id }}
+           INSTALLER_REQUEST_ID: ${{ steps.submit-installer-signing.outputs.signing-request-id }}
++          SIGNED_VERIFIED: ${{ steps.verify-signed-installer.outcome == 'success' }}
+         run: |
+           $outDir = Join-Path $env:RUNNER_TEMP 'rehearsal-output'
+           if (Test-Path -LiteralPath $outDir) { Remove-Item -LiteralPath $outDir -Recurse -Force }
+           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+ 
+-          foreach ($src in @(
++          # Always stage diagnostics; stage the installer, blockmap, and manifests ONLY after signing and static verification succeed
++          # so an unsigned rebuild from a pre-submit failure can never be published under the normal rehearsal bundle.
++          $filesToStage = [System.Collections.Generic.List[string]]@(
+             'signing-evidence.txt',
+             'inner-signing-list.txt',
+-            'uninstaller.embedded-sha256',
+-            'dist/orca-windows-setup.exe',
+-            'dist/orca-windows-setup.exe.blockmap',
+-            'dist/latest.yml',
+-            'dist/stable.yml'
+-          )) {
++            'uninstaller.embedded-sha256'
++          )
++          if ($env:SIGNED_VERIFIED -eq 'true') {
++            foreach ($signedFile in @(
++              'dist/orca-windows-setup.exe',
++              'dist/orca-windows-setup.exe.blockmap',
++              'dist/latest.yml',
++              'dist/stable.yml'
++            )) {
++              $filesToStage.Add($signedFile)
++            }
++          }
++          foreach ($src in $filesToStage) {
+             if (Test-Path -LiteralPath $src -PathType Leaf) {
+               Copy-Item -LiteralPath $src -Destination (Join-Path $outDir (Split-Path $src -Leaf)) -Force
+             }
+@@ -1698,7 +1718,7 @@ jobs:
+           $exeSha256 = $null
+           $exeSha512 = $null
+           $exeSize = $null
+-          if (Test-Path -LiteralPath $exeOut -PathType Leaf) {
++          if ($env:SIGNED_VERIFIED -eq 'true' -and (Test-Path -LiteralPath $exeOut -PathType Leaf)) {
+             $exeSha256 = (Get-FileHash -LiteralPath $exeOut -Algorithm SHA256).Hash.ToLowerInvariant()
+             $exeSize = (Get-Item -LiteralPath $exeOut).Length
+             $sha512Alg = [System.Security.Cryptography.SHA512]::Create()
+@@ -1718,6 +1738,7 @@ jobs:
+             prNumber           = if ($env:PR_NUMBER) { [int]$env:PR_NUMBER } else { $null }
+             signingPolicy      = $env:SIGNING_POLICY
+             builtVersion       = $env:BUILT_VERSION
++            signedVerified     = ($env:SIGNED_VERIFIED -eq 'true')
+             innerRequestId     = $env:INNER_REQUEST_ID
+             installerRequestId = $env:INSTALLER_REQUEST_ID
+             installerSha256    = $exeSha256
+@@ -1727,34 +1748,8 @@ jobs:
+           }
+           $audit | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $outDir 'rehearsal-audit.json') -Encoding utf8
+ 
+-      - name: Notify Slack on Windows signing rehearsal failure
+-        if: failure() && inputs.signing-policy-slug == 'release-signing'
+-        continue-on-error: true
+-        shell: pwsh
+-        env:
+-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+-          TAG: ${{ steps.preflight-sign.outputs.label }}
+-          GITHUB_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+-          INNER_REQUEST_ID: ${{ steps.submit-inner-signing.outputs.signing-request-id }}
+-          INSTALLER_REQUEST_ID: ${{ steps.submit-installer-signing.outputs.signing-request-id }}
+-        run: |
+-          if ([string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
+-            throw 'SLACK_WEBHOOK_URL is missing; cannot notify release approvers of the signing rehearsal failure.'
+-          }
+-          $message = "Orca Windows signing rehearsal ``$($env:TAG)`` failed.`n<$($env:GITHUB_RUN_URL)|Open failed GitHub Actions run>"
+-          foreach ($request in @(
+-            @{ Id = $env:INNER_REQUEST_ID; Label = 'Inner-binary signing request' },
+-            @{ Id = $env:INSTALLER_REQUEST_ID; Label = 'x64 installer signing request' }
+-          )) {
+-            if (-not [string]::IsNullOrWhiteSpace($request.Id)) {
+-              $message += "`n<https://app.signpath.io/Web/c37aa192-a27a-4377-9c90-5d6c95912dc0/SigningRequests/$($request.Id)|$($request.Label)>"
+-            }
+-          }
+-          $payload = @{ text = $message } | ConvertTo-Json
+-          Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
+-
+-      - name: Upload rehearsal evidence and installer (flat layout)
+-        if: always()
++      - name: Upload verified signed rehearsal bundle (flat layout)
++        if: steps.verify-signed-installer.outcome == 'success'
+         uses: actions/upload-artifact@v7
+         with:
+           name: windows-signing-rehearsal-${{ inputs.signing-policy-slug || 'test-signing' }}-${{ github.run_id }}
+@@ -1762,6 +1757,15 @@ jobs:
+           retention-days: 7
+           overwrite: false
+ 
++      - name: Upload failure diagnostics only (no unsigned installer)
++        if: failure()
++        uses: actions/upload-artifact@v7
++        with:
++          name: windows-signing-rehearsal-diagnostics-${{ inputs.signing-policy-slug || 'test-signing' }}-${{ github.run_id }}
++          path: ${{ runner.temp }}/rehearsal-output/**
++          retention-days: 7
++          overwrite: false
++
+   # Secretless post-signing verification: silently installs the signed installer on a clean runner
+   # with zero credentials to verify the installed Uninstall Orca.exe digest and signature.
+   verify-installed-uninstaller:
+@@ -1834,3 +1838,49 @@ jobs:
+             throw "Installed uninstaller is unsigned ($($sig.Status))"
+           }
+           Write-Host "Secretless installed uninstaller verification OK: Status=$($sig.Status) CN='$cn' SHA256=$expectedDigest"
++
++  # Downstream release-signing failure alert: keeps SLACK_WEBHOOK_URL out of the secretless installer-execution job
++  # while notifying approvers if either sign-and-verify or verify-installed-uninstaller fails.
++  notify-failure:
++    needs:
++      - quota-gate
++      - sign-and-verify
++      - verify-installed-uninstaller
++    if: >-
++      always() && inputs.signing-policy-slug == 'release-signing' &&
++      (needs.sign-and-verify.result == 'failure' || needs.verify-installed-uninstaller.result == 'failure')
++    runs-on: ubuntu-slim
++    timeout-minutes: 5
++    permissions: {}
++    steps:
++      - name: Notify Slack on Windows signing rehearsal or installed-uninstaller verification failure
++        continue-on-error: true
++        shell: bash
++        env:
++          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
++          TAG: ${{ needs.sign-and-verify.outputs.label || inputs.version-override || needs.quota-gate.outputs.resolved_sha }}
++          SIGN_RESULT: ${{ needs.sign-and-verify.result }}
++          VERIFY_RESULT: ${{ needs.verify-installed-uninstaller.result }}
++          GITHUB_RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
++          INNER_REQUEST_ID: ${{ needs.sign-and-verify.outputs.inner_request_id }}
++          INSTALLER_REQUEST_ID: ${{ needs.sign-and-verify.outputs.installer_request_id }}
++        run: |
++          set -euo pipefail
++          if [ -z "$SLACK_WEBHOOK_URL" ]; then
++            echo "::error::SLACK_WEBHOOK_URL is missing; cannot notify release approvers of the signing rehearsal failure."
++            exit 1
++          fi
++          PAYLOAD="$(node -e '
++            const lines = [
++              `Orca Windows signing rehearsal \`${process.env.TAG}\` failed (sign-and-verify=${process.env.SIGN_RESULT}, verify-installed-uninstaller=${process.env.VERIFY_RESULT}).`,
++              `<${process.env.GITHUB_RUN_URL}|Open failed GitHub Actions run>`,
++            ];
++            if (process.env.INNER_REQUEST_ID) {
++              lines.push(`<https://app.signpath.io/Web/c37aa192-a27a-4377-9c90-5d6c95912dc0/SigningRequests/${process.env.INNER_REQUEST_ID}|Inner-binary signing request>`);
++            }
++            if (process.env.INSTALLER_REQUEST_ID) {
++              lines.push(`<https://app.signpath.io/Web/c37aa192-a27a-4377-9c90-5d6c95912dc0/SigningRequests/${process.env.INSTALLER_REQUEST_ID}|x64 installer signing request>`);
++            }
++            console.log(JSON.stringify({ text: lines.join("\n") }));
++          ')"
++          curl -fsSL -X POST -H 'Content-Type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL" > /dev/null
+-- 
+2.55.0.windows.3
+
