@@ -680,16 +680,14 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     )
     expect(projectedPrompt?.kind).toBe('approval')
     if (projectedPrompt?.kind === 'approval') {
-      // Plain text with no markdown backticks so Telegram does not show literal backticks.
-      expect(projectedPrompt.summary).not.toContain('```')
-      expect(projectedPrompt.summary).toContain('python3 -c "print(\'hello_world\')"')
+      expect(projectedPrompt.summary).toContain('```\npython3 -c "print(\'hello_world\')"\n```')
     }
 
-    // Long shell commands are clipped to CONNECTOR_PROMPT_LIMITS.maxTextBytes so neither Lark nor Telegram overflows.
+    // Long shell commands are clipped to CONNECTOR_PROMPT_LIMITS.maxTextBytes so Lark never overflows.
     const projectedHuge = projectBash(
       'bash_big',
       'Run long migration script',
-      `python3 -c "${'x'.repeat(40_000)}"`
+      `python3 -c "${'x'.repeat(2_500)}"`
     )
     expect(projectedHuge?.kind).toBe('approval')
     if (projectedHuge?.kind === 'approval') {
@@ -697,8 +695,8 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
         CONNECTOR_PROMPT_LIMITS.maxTextBytes
       )
       expect(projectedHuge.summary).toContain('Run long migration script')
-      expect(projectedHuge.summary).toContain('python3 -c')
-      expect(projectedHuge.summary).not.toContain('```')
+      expect(projectedHuge.summary).toContain('```\npython3 -c')
+      expect(projectedHuge.summary?.endsWith('\n```')).toBe(true)
     }
 
     emit({

@@ -10,8 +10,8 @@ import {
   type ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { readShellApprovalDetail } from '../../shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import { refusalOf } from './external-conversation-chain'
 import {
   callerFor,
@@ -84,62 +84,6 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
-function clipUtf8(text: string, maxBytes: number): string {
-  if (Buffer.byteLength(text, 'utf-8') <= maxBytes) {
-    return text
-  }
-  const ellipsisBytes = Buffer.byteLength('…', 'utf-8')
-  const budget = Math.max(0, maxBytes - ellipsisBytes)
-  let out = ''
-  let bytes = 0
-  for (const char of text) {
-    const next = Buffer.byteLength(char, 'utf-8')
-    if (bytes + next > budget) {
-      break
-    }
-    bytes += next
-    out += char
-  }
-  return `${out.trimEnd()}…`
-}
-
-function approvalSummary(
-  body: Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>,
-  tool: string
-): string | undefined {
-  const description = body.description?.trim() || undefined
-  const rawDetail = body.detail?.trim() || undefined
-  const shell = rawDetail
-    ? readShellApprovalDetail(rawDetail, body.toolName ?? tool, description)
-    : null
-  const detail = shell
-    ? shell.otherArguments
-      ? `${shell.command}\n${shell.otherArguments}`
-      : shell.command
-    : rawDetail
-  const limit = CONNECTOR_PROMPT_LIMITS.maxTextBytes
-  if (description && detail) {
-    const clippedFullDesc = clipUtf8(description, limit)
-    if (clippedFullDesc.includes(detail)) {
-      return clippedFullDesc
-    }
-    const separator = '\n\n'
-    const sepBytes = Buffer.byteLength(separator, 'utf-8')
-    if (
-      Buffer.byteLength(description, 'utf-8') + sepBytes + Buffer.byteLength(detail, 'utf-8') <=
-      limit
-    ) {
-      return `${description}${separator}${detail}`
-    }
-    // Cap verbose prose first so the shell command / detail is never pushed out.
-    const clippedDesc = clipUtf8(description, Math.floor(limit / 3))
-    const remaining = Math.max(0, limit - Buffer.byteLength(clippedDesc, 'utf-8') - sepBytes)
-    return `${clippedDesc}${separator}${clipUtf8(detail, remaining)}`
-  }
-  const single = detail ?? description
-  return single ? clipUtf8(single, limit) : undefined
-}
-
 /** Approvals and one-pick questions are answerable here; anything else only Orca's chat view can answer. */
 export function pendingChatPrompt(
   chat: ConversationChat | null,
@@ -175,7 +119,9 @@ export function pendingChatPrompt(
         : {})
     }
   }
-  const summary = approvalSummary(body, tool)
+  const summary = formatConnectorApprovalSummary(body, tool, {
+    markdown: link.source !== 'telegram'
+  })
   return {
     kind: 'approval',
     promptId,
