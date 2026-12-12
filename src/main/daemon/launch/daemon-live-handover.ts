@@ -1,4 +1,3 @@
-import { rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
@@ -17,11 +16,14 @@ import {
   takeDaemonAdoptionLeaseRelease
 } from './daemon-endpoint-adoption'
 import {
+  abortExportedHandover,
   canHandOverWindowsSource,
   checkCanImportHandover,
+  pruneStaleHandoverBundles,
   rebindCanonicalEndpoint,
   recoverAmbiguousSameProtocolHandover,
   removePathsBestEffort,
+  requestHandoverImport,
   stagingEndpointsFor,
   trackHandover
 } from './daemon-live-handover-rebind'
@@ -96,7 +98,7 @@ export async function trySameProtocolDaemonHandover(params: {
   let stagedHandle: DaemonProcessHandle | null = null
   let stagedClient: DaemonClient | null = null
   let exportedBundlePath: string | null = null
-  let importDispatched = false
+  let importAmbiguous = false
   let incumbentRetired = false
   let rebound = false
   let stage: 'connect' | 'staged_launch' | 'export' | 'import' | 'rebind' = 'connect'
@@ -146,12 +148,14 @@ export async function trySameProtocolDaemonHandover(params: {
     exportedBundlePath = exported.bundlePath
 
     stage = 'import'
-    importDispatched = true
-    await stagedClient.request<{ ok: true; importedCount: number }>(
-      'importHandoverState',
-      { bundlePath: exported.bundlePath, rustHostEndpoint: exported.rustHostEndpoint },
-      HANDOVER_RPC_TIMEOUT_MS
-    )
+    const importOutcome = await requestHandoverImport(stagedClient, exported, {
+      connectTimeoutMs: HANDOVER_CONNECT_TIMEOUT_MS,
+      rpcTimeoutMs: HANDOVER_RPC_TIMEOUT_MS
+    })
+    if (importOutcome.status !== 'imported') {
+      importAmbiguous = importOutcome.status === 'ambiguous'
+      throw importOutcome.error
+    }
     exportedBundlePath = null
 
     incumbentRetired = true
@@ -164,13 +168,15 @@ export async function trySameProtocolDaemonHandover(params: {
     await cleanupStaging()
     stagedClient.disconnect()
     trackHandover('handover_succeeded')
+    const failedNote = importOutcome.failedCount > 0 ? `, ${importOutcome.failedCount} failed` : ''
     console.warn(
-      `[daemon] Live handover completed (${exported.exportedCount} session${exported.exportedCount === 1 ? '' : 's'} transferred cleanly to updated daemon)`
+      `[daemon] Live handover completed (${importOutcome.importedCount} session${importOutcome.importedCount === 1 ? '' : 's'} transferred cleanly to updated daemon${failedNote})`
     )
     return stagedHandle
   } catch (error) {
     // Ambiguous ack recovery: finish retiring incumbent and rebind if staged already adopted sessions.
-    if (importDispatched && stagedClient && stagedHandle && !rebound) {
+    if (importAmbiguous && stagedClient && stagedHandle && !rebound) {
+      const recoveredBundleDir = exportedBundlePath ? dirname(exportedBundlePath) : null
       try {
         if (
           await recoverAmbiguousSameProtocolHandover({
@@ -184,23 +190,23 @@ export async function trySameProtocolDaemonHandover(params: {
             }
           })
         ) {
+          if (recoveredBundleDir) {
+            await pruneStaleHandoverBundles(recoveredBundleDir)
+          }
           return stagedHandle
         }
       } catch (recoveryError) {
         console.error('[daemon] Same-protocol handover recovery rebind failed:', recoveryError)
       }
     }
-    if (exportedBundlePath) {
-      await incumbent.request('abortHandoverState', undefined, 3_000).catch(() => {})
-      await rm(exportedBundlePath, { force: true }).catch(() => {})
-    }
+    await abortExportedHandover(incumbent, exportedBundlePath, importAmbiguous)
     incumbent.disconnect()
     stagedClient?.disconnect()
     releaseDaemonAdoptionLease(stagedHandle)
-    if (stagedHandle && !rebound && !incumbentRetired) {
+    if (stagedHandle && !rebound && !incumbentRetired && !importAmbiguous) {
       await stagedHandle.shutdown().catch(() => {})
     }
-    if (!incumbentRetired) {
+    if (!incumbentRetired && !importAmbiguous) {
       await cleanupStaging()
     }
     logKeepingRunningDaemon(error instanceof Error ? error.message : String(error))
@@ -243,6 +249,7 @@ export async function tryCrossProtocolDaemonHandover(params: {
   const legacyClient = new DaemonClient(params.legacy)
   const currentClient = new DaemonClient(params.current)
   let exportedBundlePath: string | null = null
+  let keepExportedBundle = false
   let stage: 'connect' | 'export' | 'import' = 'connect'
   try {
     await Promise.all([
@@ -273,11 +280,14 @@ export async function tryCrossProtocolDaemonHandover(params: {
     }
     exportedBundlePath = exported.bundlePath
     stage = 'import'
-    await currentClient.request<{ ok: true; importedCount: number }>(
-      'importHandoverState',
-      { bundlePath: exported.bundlePath, rustHostEndpoint: exported.rustHostEndpoint },
-      HANDOVER_RPC_TIMEOUT_MS
-    )
+    const importOutcome = await requestHandoverImport(currentClient, exported, {
+      connectTimeoutMs: HANDOVER_CONNECT_TIMEOUT_MS,
+      rpcTimeoutMs: HANDOVER_RPC_TIMEOUT_MS
+    })
+    if (importOutcome.status !== 'imported') {
+      keepExportedBundle = importOutcome.status === 'ambiguous'
+      throw importOutcome.error
+    }
     exportedBundlePath = null
     await legacyClient.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
     await removePathsBestEffort([
@@ -288,15 +298,13 @@ export async function tryCrossProtocolDaemonHandover(params: {
         : [])
     ])
     trackHandover('handover_succeeded')
+    const failedNote = importOutcome.failedCount > 0 ? `, ${importOutcome.failedCount} failed` : ''
     console.warn(
-      `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} completed (${exported.exportedCount} session${exported.exportedCount === 1 ? '' : 's'} migrated)`
+      `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} completed (${importOutcome.importedCount} session${importOutcome.importedCount === 1 ? '' : 's'} migrated${failedNote})`
     )
     return true
   } catch (error) {
-    if (exportedBundlePath) {
-      await legacyClient.request('abortHandoverState', undefined, 3_000).catch(() => {})
-      await rm(exportedBundlePath, { force: true }).catch(() => {})
-    }
+    await abortExportedHandover(legacyClient, exportedBundlePath, keepExportedBundle)
     trackHandover('fallback_node', classifyHandoverFailureDetail(error, stage))
     console.warn(
       `[daemon] Cross-protocol live handover v${params.legacy.protocolVersion} -> v${params.current.protocolVersion} skipped:`,
