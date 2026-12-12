@@ -23790,7 +23790,8 @@
         "percentLabel": "Context {{percent}}% used",
         "title": "Context",
         "estimated": "Estimated from the last response.",
-        "deferredNote": "Loaded on demand. Not counted in the used total."
+        "deferredNote": "Loaded on demand. Not counted in the used total.",
+        "total": "{{used}}/{{window}} ({{percent}}%)"
       },
       "contextMenu": {
         "copyOrcaSessionId": "Copy Orca Session ID",
