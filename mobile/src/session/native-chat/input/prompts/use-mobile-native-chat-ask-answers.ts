@@ -1,6 +1,6 @@
 // The answer card's picks and typed words per question, seeded from a saved draft when its owner keeps
 // one (an item's card, so closing the item doesn't lose them), and reported back as they change.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 
@@ -36,6 +36,13 @@ export function useMobileNativeChatAskAnswers(
   )
   // Each question's latest answer by key, as the edits set it, so a save never reads an older render's.
   const latest = useRef<Record<string, MobileNativeChatAskDraft>>({ ...drafts?.saved })
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const otherTextRef = useRef(otherText)
   const selectionsRef = useRef(selections)
   const questionKeysRef = useRef(questionKeys)
@@ -86,12 +93,20 @@ export function useMobileNativeChatAskAnswers(
     }
     return saved
   }
+  const setOtherByKey = (key: string, value: (current: string) => string): boolean => {
+    const keys = questionKeysRef.current
+    const qi = keys ? keys.indexOf(key) : Number(key)
+    if (qi < 0 || Number.isNaN(qi) || (!keys && qi >= otherTextRef.current.length)) {
+      return false
+    }
+    return setOther(qi, value, !mountedRef.current)
+  }
   // What each of this render's questions opens with, for a line carried in when the prompt changes.
   const seeds = prompt.questions.map((_, qi) => seed(qi))
   // As useState gives them: React's own setters, which the card calls while carrying lines over.
   return [
     [selections, setSelections],
     [otherText, setOtherText],
-    { setPicks, setOther, seeds }
+    { setPicks, setOther, setOtherByKey, seeds }
   ] as const
 }

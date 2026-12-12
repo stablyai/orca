@@ -455,3 +455,54 @@ it('saves a late transcript to the ask draft after unmount and cleans up focused
   open('host\0bot\0item-voice-4', ask1, () => {}, read('e1'))
   expect(otherInput()?.props.value).toBe('Wait for CI first')
 })
+
+it('refuses a late transcript for a question answered elsewhere without corrupting remaining steps', () => {
+  const mic = { onMicPress: vi.fn(), micActive: false, micStarting: false, micProcessing: false }
+  const bothOpen: Ask = { askId: 'e12', shape: two, open: [0, 1] }
+  open('host\0bot\0item-voice-5', bothOpen, () => {}, read('e12'), { mic })
+  typeOther('draft for q0')
+  act(() => otherInput()!.props.onFocus())
+  const q0Destination = captureMobileNativeChatTextDestination()
+  expect(q0Destination).toBeDefined()
+
+  // Question 0 is answered elsewhere while recording: only question 1 remains open (without Other… selected).
+  const onlyQ1: Ask = { askId: 'e12', shape: two, open: [1] }
+  act(() => {
+    tree!.update(
+      queries!.wrap(
+        createElement(Card, {
+          itemKey: 'host\0bot\0item-voice-5',
+          ask: onlyQ1,
+          host: read('e12'),
+          send: () => {},
+          mic
+        })
+      )
+    )
+  })
+  expect(otherInput()).toBeUndefined()
+  expect(q0Destination?.insert('late words for q0')).toBe(false)
+  const otherRow = tree!.root.find((node) => node.props.label === 'Other…')
+  act(() => otherRow.props.onPress())
+  expect(otherInput()?.props.value).toBe('')
+})
+
+it('updates live Other… state when a retried transcript lands after toggling away and back', () => {
+  const mic = { onMicPress: vi.fn(), micActive: false, micStarting: false, micProcessing: false }
+  open('host\0bot\0item-voice-6', ask1, () => {}, read('e1'), { mic })
+  typeOther('start')
+  act(() => otherInput()!.props.onFocus())
+  const captured = captureMobileNativeChatTextDestination()
+  expect(captured).toBeDefined()
+
+  // Toggle to another option (unmounting AskOtherInput) and back to Other… while the card stays mounted.
+  act(() => tree!.root.find((node) => node.props.label === 'main').props.onPress())
+  expect(otherInput()).toBeUndefined()
+  act(() => tree!.root.find((node) => node.props.label === 'Other…').props.onPress())
+  expect(otherInput()?.props.value).toBe('start')
+
+  act(() => {
+    expect(captured?.insert('retried words')).toBe(true)
+  })
+  expect(otherInput()?.props.value).toBe('start retried words')
+})

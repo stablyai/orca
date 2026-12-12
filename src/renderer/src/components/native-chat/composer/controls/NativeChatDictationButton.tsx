@@ -59,7 +59,7 @@ export function NativeChatDictationButton({
               onHoldEnd()
             }
           }}
-          className={compact ? 'pointer-coarse:size-9' : 'pointer-coarse:size-11'}
+          className={compact ? 'pointer-coarse:size-8' : 'pointer-coarse:size-11'}
         >
           {isDictating ? (
             <Square className={compact ? 'size-3 fill-current' : 'size-3.5 fill-current'} />
