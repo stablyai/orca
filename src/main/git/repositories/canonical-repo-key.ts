@@ -76,12 +76,12 @@ export async function getCanonicalRepoKey(
       if (options.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
         throw error
       }
-      // Do not permanently cache transient failures; fall back to caller path for this call only.
+      // The caller path remains a safe serialization key when canonicalization fails.
     }
-    return cacheKey
+    return remember(cacheKey, { key: cacheKey })
   }
   if (options.signal || options.canStart) {
     return resolve()
   }
-  return inFlight.run(cacheKey, resolve)
+  return inFlight.run(JSON.stringify([cacheKey, options.admissionTier]), resolve)
 }
