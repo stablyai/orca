@@ -1,5 +1,5 @@
 import { textActionPickerEffectiveChoices } from './agent-launch-picker-text-action'
-import { agentPickerOptions } from './agent-launch-picker-catalog'
+import { agentPickerModelMenu, agentPickerOptions } from './agent-launch-picker-catalog'
 import { terminalAgentChoices, type AgentDedicatedChoices } from '../choices/agent-launch-choices'
 import {
   reconcileAgentChoiceArgs,
@@ -104,4 +104,53 @@ export function agentPickerLaunchChoices(draft: AgentPickerDraft) {
     argumentOwner: 'launch'
   })
   return result
+}
+
+// Codex inherits process-wide effort and speed on omission, even for a different model.
+export function codexChatPickDefaults(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft
+): Record<string, string> {
+  const model = draft.choices.model
+  if (
+    entry.agent !== 'codex' ||
+    !model ||
+    entry.textGeneration ||
+    entry.structuredDefaultsPending ||
+    entry.catalogRead === 'pending' ||
+    entry.catalog.origin === 'unknown' ||
+    draft.delegated?.includes('model')
+  ) {
+    return {}
+  }
+  const listed = entry.catalog.models.find((row) => row.id === model)
+  if (!listed) {
+    return {}
+  }
+  const effective = agentPickerEffectiveChoices(entry, draft).options
+  const defaults: Record<string, string> = {}
+  if (!draft.delegated?.includes('effort') && effective?.effort === undefined) {
+    const effort = agentPickerModelMenu(entry, 'chat', { model }).descriptors.find(
+      (row) => row.id === 'effort'
+    )
+    if (
+      effort?.valueSource === 'default' &&
+      effort.kind.type === 'select' &&
+      effort.kind.currentValue &&
+      effort.settable
+    ) {
+      defaults.effort = effort.kind.currentValue
+    }
+  }
+  if (
+    listed.serviceTiers?.length &&
+    !listed.defaultFastMode &&
+    effective?.serviceTier === undefined &&
+    effective?.fastMode === undefined &&
+    !draft.delegated?.includes('serviceTier') &&
+    !draft.delegated?.includes('fastMode')
+  ) {
+    defaults.serviceTier = 'default'
+  }
+  return defaults
 }
