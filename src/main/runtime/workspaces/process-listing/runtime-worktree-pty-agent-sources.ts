@@ -106,6 +106,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       state: entry.state,
       ...(entry.workingMode ? { workingMode: entry.workingMode } : {}),
       agentType: entry.agentType ?? null,
+      ...(entry.model ? { model: entry.model } : {}),
       ...(entry.providerSession?.id ? { providerSessionId: entry.providerSession.id } : {}),
       ...(orcaSessionId ? { orcaSessionId } : {}),
       prompt: entry.prompt,

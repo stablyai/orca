@@ -1,0 +1,97 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
+
+import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { noteStructuredAgentSessionRuntimeOptions } from '../options/structured-agent-session-ran-options'
+import { structuredAgentSessionStatusSummary } from './structured-agent-session-status-summary'
+
+const SESSION = '11111111-1111-4111-8111-111111111111'
+
+let server: AgentHookServer
+
+beforeEach(() => {
+  server = new AgentHookServer()
+})
+
+/** The model a chat's status row shows, from a ready child reporting `reported` and a record saving `saved`. */
+function rowModel(
+  reported: string | undefined,
+  saved: string | undefined,
+  withFallback = false
+): string | undefined {
+  const lease = agentSessionLeaseFixture({ sessionId: SESSION })
+  const base = agentSessionRecordFixture(lease)
+  const record = agentSessionConversationView({
+    ...base,
+    options: saved ? { model: saved } : {}
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; the summary reads only the child's phase and report
+  const child = { phase: 'ready', fence: 1, generation: 1 } as never
+  noteStructuredAgentSessionRuntimeOptions(
+    child,
+    {
+      ...(reported ? { model: reported } : {}),
+      ...(withFallback ? { fallbackModel: undefined } : {})
+    },
+    true
+  )
+  const summary = structuredAgentSessionStatusSummary({
+    sessionId: SESSION,
+    session: {
+      params: { location: base.location, provider: 'claude' },
+      child
+    },
+    lastActivityAt: 5,
+    record,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; only the projected status and prompt matter
+    state: { summary: { status: 'idle', latestPrompt: 'hi' } } as never,
+    stopping: false,
+    childWork: {},
+    namingFailure: undefined,
+    now: () => 5
+  })
+  server.ingestStructuredStatus(summary, {
+    kind: 'structured-session',
+    sessionId: SESSION,
+    ...base.location
+  })
+  return server.getPublicStatusSnapshotForPane(chatPaneKey(SESSION))[0]?.model
+}
+
+describe('a chat status row model', () => {
+  it('shows the model the session reports when nothing is saved', () => {
+    expect(rowModel('claude-opus-4', undefined)).toBe('claude-opus-4')
+  })
+
+  it('keeps the reported model when the report also carries fallbackModel', () => {
+    expect(rowModel('claude-opus-4', undefined, true)).toBe('claude-opus-4')
+  })
+
+  it('shows the reported model when it differs from the saved selection', () => {
+    expect(rowModel('claude-opus-4', 'claude-sonnet-4')).toBe('claude-opus-4')
+  })
+
+  it('falls back to the saved selection when nothing is reported', () => {
+    expect(rowModel(undefined, 'claude-sonnet-4')).toBe('claude-sonnet-4')
+  })
+
+  it('falls back to the saved selection when the report is default', () => {
+    expect(rowModel('default', 'claude-sonnet-4')).toBe('claude-sonnet-4')
+  })
+
+  it('falls back to the saved selection when the report is blank', () => {
+    expect(rowModel('  ', 'claude-sonnet-4')).toBe('claude-sonnet-4')
+  })
+
+  it('stays absent when neither exists', () => {
+    expect(rowModel(undefined, undefined)).toBeUndefined()
+  })
+})

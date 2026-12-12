@@ -1,6 +1,7 @@
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
+  structuredAgentSessionRuntimeReportedModel,
   structuredAgentSessionRuntimePermission
 } from '../options/structured-agent-session-ran-options'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -64,8 +65,15 @@ export function structuredAgentSessionStatusSummary({
   const { openAsyncQuestion, ...projected } = state.summary
   const skippedThrough = record?.asyncQuestionsSkippedThrough
   const providerSession = structuredAgentSessionProviderSessionMetadata(record)
-  // Acknowledged record options remain authoritative across model switches.
-  const model = normalizeOptionalField(record?.options?.model, AGENT_MODEL_MAX_LENGTH)
+  // Display-only: the model the session reports wins; sends still read the saved selection.
+  const reportedModel = session.child
+    ? normalizeOptionalField(
+        structuredAgentSessionRuntimeReportedModel(session.child),
+        AGENT_MODEL_MAX_LENGTH
+      )
+    : undefined
+  const savedModel = normalizeOptionalField(record?.options?.model, AGENT_MODEL_MAX_LENGTH)
+  const model = reportedModel ?? savedModel
   const permissionMode = record?.permissionMode
   // Published so another device's pick moves the client's option stamp.
   const effort = record?.options?.effort
@@ -100,6 +108,8 @@ export function structuredAgentSessionStatusSummary({
       ? { rewindBlockedReason: 'outcome-unknown' as const }
       : {}),
     ...(model ? { model } : {}),
+    ...(reportedModel ? { reportedModel } : {}),
+    ...(savedModel ? { savedModel } : {}),
     ...(fallbackModel ? { fallbackModel } : {}),
     ...(isAgentChatPermissionMode(permissionMode) ? { permissionMode } : {}),
     ...(session.child?.permissionMode
@@ -192,6 +202,7 @@ export function renamedStructuredStatusSummary(
     forkedFrom: _forkedFrom,
     sleptAt: _sleptAt,
     model: prevModel,
+    savedModel: prevSavedModel,
     effort: prevEffort,
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
@@ -202,6 +213,7 @@ export function renamedStructuredStatusSummary(
     ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
     : prevModel
   const effort = record ? record.options?.effort : prevEffort
+  const savedModel = record ? model : prevSavedModel
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
   const interactionMode = record
@@ -214,6 +226,7 @@ export function renamedStructuredStatusSummary(
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),
+    ...(savedModel ? { savedModel } : {}),
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
