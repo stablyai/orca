@@ -1868,6 +1868,23 @@
       "viewedFile": "{{path}} viewed"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} updates",
+        "memoryUpdated": "Memory updated",
+        "toolAdded": "Tool added",
+        "importDone": "Import finished",
+        "ran": "Ran",
+        "automationCreated": "Automation created",
+        "automationUpdated": "Automation updated",
+        "waitOver": "Wait over"
+      },
+      "botRequest": {
+        "asked": "Asked",
+        "handedTo": "Handed to"
+      },
+      "clientAsk": {
+        "pairedComputer": "Paired computer"
+      },
       "turnDiff": {
         "partial": "Partial diff",
         "changed_one": "Changed {{count}} file",

@@ -2088,6 +2088,23 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} 件の更新",
+        "memoryUpdated": "メモリを更新しました",
+        "toolAdded": "ツールを追加しました",
+        "importDone": "インポートが完了しました",
+        "ran": "実行済み",
+        "automationCreated": "オートメーションを作成しました",
+        "automationUpdated": "オートメーションを更新しました",
+        "waitOver": "待機完了"
+      },
+      "botRequest": {
+        "asked": "質問先",
+        "handedTo": "引き継ぎ先"
+      },
+      "clientAsk": {
+        "pairedComputer": "ペアリング済みのコンピュータ"
+      },
       "slashCommandDescriptions": {
         "newChat": "新しいチャットを開始",
         "compactContext": "会話のコンテキストを圧縮",
