@@ -30,6 +30,7 @@ const NO_CARDS: NativeChatDirectiveBotCard[] = []
 export type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
   githubRepo: GitHubRepoReference | null | undefined
+  linkInlineCodeGitHubReferences?: boolean
   slackMentions?: boolean
   slackPeople?: SlackPeople | null
 }
@@ -44,7 +45,13 @@ export function useMobileMarkdownTree(
   visuals: boolean,
   growing: boolean,
   chatMath: boolean,
-  { fileLinkExists, githubRepo, slackMentions = false, slackPeople = null }: MobileMarkdownTreeLinks
+  {
+    fileLinkExists,
+    githubRepo,
+    linkInlineCodeGitHubReferences,
+    slackMentions = false,
+    slackPeople = null
+  }: MobileMarkdownTreeLinks
 ): {
   root: Root
   directives: NativeChatVisualDirective[]
@@ -68,10 +75,10 @@ export function useMobileMarkdownTree(
         linkNativeChatFilePaths(tree, fileLinkExists)
       }
       if (githubRepo) {
-        linkGitHubReferences(tree, githubRepo)
+        linkGitHubReferences(tree, githubRepo, { linkInlineCode: linkInlineCodeGitHubReferences })
       }
     },
-    [fileLinkExists, githubRepo, slackMentions, slackPeople]
+    [fileLinkExists, githubRepo, linkInlineCodeGitHubReferences, slackMentions, slackPeople]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)

@@ -5,6 +5,11 @@ export type GitHubRepoReference = {
   repo: string
 }
 
+export type LinkGitHubReferencesOptions = {
+  /** Agents backtick refs like `#123`; GitHub's own text keeps code spans as code. */
+  linkInlineCode?: boolean
+}
+
 type MarkdownNode = {
   type: string
   value?: string
@@ -101,7 +106,8 @@ function splitGitHubReferenceText(
 /** Turns `#123` and `owner/repo#123` in an mdast tree's text into issue links, in place. */
 export function linkGitHubReferences(
   node: MarkdownNode,
-  defaultRepo: GitHubRepoReference | null
+  defaultRepo: GitHubRepoReference | null,
+  options?: LinkGitHubReferencesOptions
 ): void {
   if (
     !node.children ||
@@ -120,8 +126,18 @@ export function linkGitHubReferences(
       for (const part of splitGitHubReferenceText(child.value, defaultRepo)) {
         nextChildren.push(part)
       }
+    } else if (
+      options?.linkInlineCode &&
+      child.type === 'inlineCode' &&
+      child.value !== undefined &&
+      child.data === undefined
+    ) {
+      const [part, ...rest] = splitGitHubReferenceText(child.value.trim(), defaultRepo)
+      nextChildren.push(
+        part?.type === 'link' && rest.length === 0 ? { ...part, children: [child] } : child
+      )
     } else {
-      linkGitHubReferences(child, defaultRepo)
+      linkGitHubReferences(child, defaultRepo, options)
       nextChildren.push(child)
     }
   }
