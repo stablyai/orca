@@ -27566,7 +27566,9 @@
     },
     "insertPath": {
       "copiedFallback": "The paths were copied instead.",
-      "copiedPartialFallback": "Some paths were inserted, so the remaining paths were copied instead."
+      "copiedPartialFallback": "Some paths were inserted, so the remaining paths were copied instead.",
+      "copyFailed": "The paths could not be copied to the clipboard.",
+      "copyPartialFailed": "Some paths were inserted, but the remaining paths could not be copied to the clipboard."
     },
     "combinedSearch": {
       "files": "Files",

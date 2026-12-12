@@ -22,6 +22,8 @@ import type { TerminalDropWriteFailureReason } from './terminal-drop-write-failu
 import { getTerminalInternalFileDropRejectionMessage } from './terminal-drop-internal-rejection-message'
 import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-file-staging'
 import { useAppStore } from '@/store/index'
+import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getLocalWslDropTarget, toLocalWslDropPath } from './terminal-drop-local-wsl'
 import './terminal-native-file-drop-destination'
 import type { NativeTerminalFileDropArgs } from './terminal-native-file-drop-destination'
@@ -145,13 +147,22 @@ export async function writeWorkspaceFilePathsToTerminalPane({
         connectionId
       })
 
+  const runtimeHostStatus = runtimeEnvironmentId
+    ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(runtimeEnvironmentId))
+    : null
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
     dropTarget: dropTargetSnapshot,
     manager,
     paneTransports,
     paths: localWslDrop ? paths.map((path) => toLocalWslDropPath(path, localWslDrop)) : paths,
     targetShell,
-    ...(pathFormat ? { pathFormat } : {})
+    ...(pathFormat ? { pathFormat } : {}),
+    configuredShell: runtimeEnvironmentId
+      ? runtimeHostStatus?.terminalWindowsShell
+      : useAppStore.getState().settings?.terminalWindowsShell,
+    ...(runtimeHostStatus?.gitBashAvailable !== undefined
+      ? { gitBashAvailable: runtimeHostStatus.gitBashAvailable }
+      : {})
   })
   showTerminalDropWriteFailure(writeResult.failureReason)
   if (writeResult.sentAnyPath) {

@@ -24,7 +24,10 @@ vi.mock('@/runtime/hosts/preflight/local-preflight-context', () => ({
       : undefined
 }))
 
-import { handleInternalTerminalFileDrop } from './terminal-drop-handler'
+import {
+  handleInternalTerminalFileDrop,
+  writeWorkspaceFilePathsToTerminalPane
+} from './terminal-drop-handler'
 import {
   writeWorkspaceFileDragPaths,
   writeWorkspaceFileDragSource
@@ -223,6 +226,42 @@ async function dropOnTerminal(
   return { result, written: sent.join('') }
 }
 
+async function writeTypedPathsOnTerminal(shellOverride: string, paths: string[]) {
+  const sent: string[] = []
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const pane = {
+    id: 1,
+    leafId: 'leaf-1',
+    container,
+    terminal: { focus: vi.fn() }
+  }
+  const transport = {
+    getPtyId: () => 'pty-1',
+    isConnected: () => true,
+    getExecutionHostId: () => 'local',
+    getRuntimeEnvironmentId: () => undefined,
+    getLocalSessionMetadata: () => ({ shellOverride }),
+    sendInput: (data: string) => sent.push(data) > 0,
+    sendInputAccepted: (data: string) => sent.push(data) > 0,
+    isHoldingInput: () => false
+  }
+  const fakes = {
+    manager: { getPanes: () => [pane], getActivePane: () => pane },
+    paneTransports: new Map([[pane.id, transport]]),
+    worktreeId: 'wt-1',
+    tabId: 'tab-1',
+    cwd: undefined,
+    paths,
+    source: { executionHostId: 'local', workspaceId: 'ws-1' },
+    pathFormat: 'text',
+    paneLeafId: 'leaf-1'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only reads panes and transports through the members faked above.
+  const result = await writeWorkspaceFilePathsToTerminalPane(fakes as never)
+  return { result, written: sent.join('') }
+}
+
 describe('handleInternalTerminalFileDrop target paths', () => {
   beforeEach(() => {
     document.body.replaceChildren()
@@ -254,6 +293,21 @@ describe('handleInternalTerminalFileDrop target paths', () => {
       expect(drop.written).toBe(written)
     }
   )
+
+  it('uses PowerShell literal quoting for typed insertion and preserves cmd quoting', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(WINDOWS_UA)
+    mocks.worktreePath = 'C:\\repo'
+    mocks.wslRuntimeDistro = null
+    mocks.connectionId = null
+
+    const powershell = await writeTypedPathsOnTerminal('powershell.exe', ['C:\\repo\\a$h.txt'])
+    const cmd = await writeTypedPathsOnTerminal('cmd.exe', ['C:\\repo\\a$h.txt'])
+
+    expect(powershell.result.status).toBe('pasted')
+    expect(powershell.written).toBe("'C:\\repo\\a$h.txt' ")
+    expect(cmd.result.status).toBe('pasted')
+    expect(cmd.written).toBe('"C:\\repo\\a$h.txt" ')
+  })
 
   it('reports the written prefix when a later path write rejects', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(MAC_UA)

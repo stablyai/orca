@@ -316,6 +316,15 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
     expect(insertPaths).toHaveBeenCalledWith([node], 'absolute')
     expect(activateNode).not.toHaveBeenCalled()
 
+    const repeated = dispatchKey(rowButton, {
+      key: ' ',
+      code: 'Space',
+      metaKey: true,
+      repeat: true
+    })
+    expect(repeated.defaultPrevented).toBe(true)
+    expect(insertPaths).toHaveBeenCalledTimes(1)
+
     dispatchKey(rowButton, { key: ' ', code: 'Space' })
     expect(activateNode).toHaveBeenCalledWith(node)
     unmount()

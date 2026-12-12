@@ -1,8 +1,29 @@
 import { isTerminalDropWindowsPathLike } from '../../../../../../shared/terminal/input/image-path-paste'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import { isWindowsUserAgent } from '../../../../app-shell/platform/user-agent-platform'
+import {
+  resolveAvailableWindowsTerminalShell,
+  resolveWindowsShellStartupFamily
+} from '../../../../../../shared/shell/launch/windows-terminal-shell'
 
 export type TerminalTargetShell = 'posix' | 'windows'
+export type TerminalDropTextShellFamily = 'posix' | 'cmd' | 'powershell'
+
+export function resolveTerminalDropTextShellFamily({
+  targetShell,
+  shellOverride,
+  gitBashAvailable
+}: {
+  targetShell: TerminalTargetShell
+  shellOverride: string | null | undefined
+  gitBashAvailable?: boolean
+}): TerminalDropTextShellFamily {
+  if (targetShell === 'posix') {
+    return 'posix'
+  }
+  const availableShell = resolveAvailableWindowsTerminalShell(shellOverride, gitBashAvailable)
+  return resolveWindowsShellStartupFamily(availableShell ?? shellOverride)
+}
 
 export function getTerminalTargetShellForWorktreePath(worktreePath: string): TerminalTargetShell {
   if (isWslUncPath(worktreePath)) {

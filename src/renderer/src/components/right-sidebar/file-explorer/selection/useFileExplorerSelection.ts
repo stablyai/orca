@@ -125,48 +125,83 @@ export function useFileExplorerSelection(
     return selectedNodes.length > 0 ? selectedNodes : [node]
   }, [])
 
-  const copyPaths = useCallback((nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => {
-    void window.api.ui.writeClipboardText(
-      formatFileExplorerPathsForClipboard(nodes, pathKind, pathOwnerRef.current)
-    )
-  }, [])
+  const copyPaths = useCallback(
+    (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative'): Promise<void> =>
+      window.api.ui.writeClipboardText(
+        formatFileExplorerPathsForClipboard(nodes, pathKind, pathOwnerRef.current)
+      ),
+    []
+  )
 
   const copyPathsForNode = useCallback(
     (node: TreeNode, pathKind: 'absolute' | 'relative') => {
-      copyPaths(actionNodesForNode(node), pathKind)
+      void copyPaths(actionNodesForNode(node), pathKind).catch(() => {
+        toast.error(
+          translate(
+            'fileExplorer.insertPath.copyFailed',
+            'The paths could not be copied to the clipboard.'
+          )
+        )
+      })
     },
     [actionNodesForNode, copyPaths]
   )
 
   const insertPaths = useCallback(
     (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => {
-      const copyFallback = (nodesToCopy: readonly TreeNode[], partial: boolean): void => {
+      const copyFallback = async (
+        nodesToCopy: readonly TreeNode[],
+        partial: boolean
+      ): Promise<void> => {
         if (nodesToCopy.length === 0) {
           return
         }
-        copyPaths(nodesToCopy, pathKind)
-        toast.info(
+        const copied = await copyPaths(nodesToCopy, pathKind).then(
+          () => true,
+          () => false
+        )
+        if (copied) {
+          toast.info(
+            partial
+              ? translate(
+                  'fileExplorer.insertPath.copiedPartialFallback',
+                  'Some paths were inserted, so the remaining paths were copied instead.'
+                )
+              : translate(
+                  'fileExplorer.insertPath.copiedFallback',
+                  'The paths were copied instead.'
+                )
+          )
+          return
+        }
+        toast.error(
           partial
             ? translate(
-                'fileExplorer.insertPath.copiedPartialFallback',
-                'Some paths were inserted, so the remaining paths were copied instead.'
+                'fileExplorer.insertPath.copyPartialFailed',
+                'Some paths were inserted, but the remaining paths could not be copied to the clipboard.'
               )
-            : translate('fileExplorer.insertPath.copiedFallback', 'The paths were copied instead.')
+            : translate(
+                'fileExplorer.insertPath.copyFailed',
+                'The paths could not be copied to the clipboard.'
+              )
         )
       }
       if (!workspaceId) {
-        copyFallback(nodes, false)
+        void copyFallback(nodes, false)
         return
       }
-      void insertFileExplorerPathsInActivePane(nodes, pathKind, workspaceId)
-        .then((result) => {
+      void (async () => {
+        try {
+          const result = await insertFileExplorerPathsInActivePane(nodes, pathKind, workspaceId)
           if (result.status === 'partial') {
-            copyFallback(nodes.slice(result.insertedCount), true)
+            await copyFallback(nodes.slice(result.insertedCount), true)
           } else if (result.status === 'unavailable') {
-            copyFallback(nodes, false)
+            await copyFallback(nodes, false)
           }
-        })
-        .catch(() => copyFallback(nodes, false))
+        } catch {
+          await copyFallback(nodes, false)
+        }
+      })()
     },
     [copyPaths, workspaceId]
   )

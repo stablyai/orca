@@ -64,12 +64,16 @@ export function tryHandleFileExplorerPathShortcut({
   }
   if (wantsInsertRelativePath) {
     event.preventDefault()
-    insertPaths(fallbackNodes, 'relative')
+    if (!event.repeat) {
+      insertPaths(fallbackNodes, 'relative')
+    }
     return true
   }
   if (wantsInsertPath) {
     event.preventDefault()
-    insertPaths(fallbackNodes, 'absolute')
+    if (!event.repeat) {
+      insertPaths(fallbackNodes, 'absolute')
+    }
     return true
   }
   if (wantsCopyRelativePath) {

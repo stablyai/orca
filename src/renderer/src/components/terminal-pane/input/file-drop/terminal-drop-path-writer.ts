@@ -1,6 +1,7 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { separateImagePasteFromFollowingText } from '../../../../../../shared/terminal/input/image-paste-following-text'
 import { shellEscapePath } from '../../../../../../shared/shell/launch/shell-path-quoting'
+import { quotePowerShellLiteral } from '../../../../../../shared/shell/launch/powershell-native-argument'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import '../paste/terminal-bracketed-paste'
 import { wrapTerminalBracketedPasteText } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
@@ -13,7 +14,7 @@ import {
   type CapturedTerminalDropTarget,
   getCurrentTerminalDropTransport
 } from './terminal-drop-target'
-import type { TerminalTargetShell } from './terminal-drop-shell'
+import { resolveTerminalDropTextShellFamily, type TerminalTargetShell } from './terminal-drop-shell'
 import { TERMINAL_PASTE_OPERATION_TIMEOUT_MS } from '../paste/terminal-paste-limits'
 import { runTerminalPasteOperationWithTimeout } from '../paste/terminal-paste-operation-timeout'
 import { writeTerminalPastePtyInput } from '../paste/terminal-pty-paste-writer'
@@ -67,6 +68,23 @@ function formatDroppedPathForShell(path: string, targetShell: TerminalTargetShel
   return `${escaped}'`
 }
 
+function formatTypedPathForShell(
+  path: string,
+  targetShell: TerminalTargetShell,
+  shellOverride: string | null | undefined,
+  gitBashAvailable?: boolean
+): string {
+  const shellFamily = resolveTerminalDropTextShellFamily({
+    targetShell,
+    shellOverride,
+    ...(gitBashAvailable !== undefined ? { gitBashAvailable } : {})
+  })
+  if (shellFamily === 'powershell') {
+    return quotePowerShellLiteral(path)
+  }
+  return formatDroppedPathForShell(path, shellFamily === 'posix' ? 'posix' : 'windows')
+}
+
 type TerminalDropPathWriteResult = {
   sentAnyPath: boolean
   targetCurrent: boolean
@@ -81,6 +99,8 @@ export async function writeTerminalDropPathsToCapturedTarget({
   paths,
   targetShell,
   pathFormat = 'drop',
+  configuredShell,
+  gitBashAvailable,
   operationTimeoutMs = TERMINAL_PASTE_OPERATION_TIMEOUT_MS
 }: {
   dropTarget: CapturedTerminalDropTarget
@@ -90,6 +110,8 @@ export async function writeTerminalDropPathsToCapturedTarget({
   targetShell: TerminalTargetShell
   /** Drops use image paste frames; typed path insertion is plain shell text. */
   pathFormat?: 'drop' | 'text'
+  configuredShell?: string | null
+  gitBashAvailable?: boolean
   operationTimeoutMs?: number
 }): Promise<TerminalDropPathWriteResult> {
   let sentAnyPath = false
@@ -115,7 +137,12 @@ export async function writeTerminalDropPathsToCapturedTarget({
       nextPath !== undefined && !(pathIsRawPasteImage && nextPathIsRawPasteImage)
     const payload =
       pathFormat === 'text'
-        ? `${formatDroppedPathForShell(path, targetShell)} `
+        ? `${formatTypedPathForShell(
+            path,
+            targetShell,
+            liveTransport.getLocalSessionMetadata?.()?.shellOverride ?? configuredShell,
+            gitBashAvailable
+          )} `
         : imagePasteText !== null
           ? separateImagePasteFromFollowingText(
               wrapTerminalBracketedPasteText(imagePasteText),
