@@ -110,6 +110,7 @@ export function journalDomainStatusInputs(scope: JournalSqlScope) {
   add(
     scope.db
       .prepare(`SELECT payload_json,ordinal FROM journal_submission_attempts
+    INDEXED BY journal_submission_status_accepted
     WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state='accepted'
     ORDER BY submitted_at DESC,ordinal DESC,message_id DESC LIMIT 1`)
       .get(...scope.prefix)
@@ -133,6 +134,7 @@ export function journalDomainStatusInputAfter(scope: JournalSqlScope, sequence: 
   for (;;) {
     const rows = scope.db
       .prepare(`SELECT message_id,accepted_sequence,ordinal FROM journal_submission_attempts
+      INDEXED BY journal_submission_non_refused
       WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state<>'rejected'
       AND accepted_sequence IS NOT NULL AND accepted_sequence>?
       ${after ? 'AND (accepted_sequence,ordinal)>(?,?)' : ''}
