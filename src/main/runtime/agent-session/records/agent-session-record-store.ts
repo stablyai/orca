@@ -218,14 +218,13 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     this.updateRecord(sessionId, { kind: 'name', name, now: Date.now() })
 
   setUserConversationName: SetAgentSessionStoreUserName = (sessionId, name, write, expectation) =>
-    this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now(), expectation })
+    this.commitUserConversationName(sessionId, name, write, expectation)
 
   // A teammate's Home keeps the title reads give it: never renamed.
   compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
-    this.titles.isHome(id) ? Promise.resolve(null) : this.nameIfCurrent(id, ...rest)
-
-  private nameIfCurrent: CompareAndSetConversationName = (id, name, expected, contextId = null) =>
-    this.updateRecord(id, { kind: 'name-if-current', name, expected, contextId, now: Date.now() })
+    this.titles.isHome(id)
+      ? Promise.resolve(null)
+      : this.commitCompareAndSetConversationName(id, ...rest)
 
   pinLaunchDirectory = (sessionId: string, launchDirectory: string): Promise<AgentSessionRecord> =>
     this.updateRecord(sessionId, { kind: 'launch-directory', launchDirectory, now: Date.now() })
@@ -367,7 +366,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   queueTail = (): Promise<unknown> => this.transactions.queueTail()
 
-  drain = (): Promise<void> => this.transactions.drain()
+  drain = (): Promise<void> => this.drainRecordQueue()
 
   commitOperationReceipt = (receipt: JournalOperationReceipt) =>
     this.transactions.commitReceipt(receipt)

@@ -1,9 +1,18 @@
 import type { AgentSessionStoreCommand } from './agent-session-store-command'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
+import {
+  createNameIfCurrentCommand,
+  type AgentSessionUserNameExpectation,
+  type AgentSessionUserNameWrite,
+  type CompareAndSetConversationNameOptions
+} from './agent-session-record-conversation-name'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 export abstract class AgentSessionRecordPublication {
   constructor(protected readonly transactions: AgentSessionStoreTransactions) {}
+  private conversationNameQueue: Promise<unknown> = Promise.resolve()
+  private readonly userNameRevisions = new Map<string, number>()
   abstract holdsRecords(): boolean
 
   /** Notify committed death evidence from every transition; listeners must not throw. */
@@ -49,5 +58,64 @@ export abstract class AgentSessionRecordPublication {
 
   protected commitStoreCommand<C extends AgentSessionStoreCommand>(command: C, check?: () => void) {
     return this.transactions.command(command, check)
+  }
+
+  userNameRevision = (sessionId: string): number => this.userNameRevisions.get(sessionId) ?? 0
+
+  protected commitUserConversationName(
+    sessionId: string,
+    name: string,
+    write: AgentSessionUserNameWrite,
+    expectation?: AgentSessionUserNameExpectation
+  ): Promise<{ record: AgentSessionRecord; applied: boolean; changed: boolean }> {
+    const run = this.conversationNameQueue.then(async () => {
+      const result = await this.commitRecordCommand(sessionId, {
+        kind: 'user-name',
+        name,
+        write,
+        now: Date.now(),
+        expectation
+      })
+      if (result.applied) {
+        this.userNameRevisions.set(sessionId, this.userNameRevision(sessionId) + 1)
+      }
+      return result
+    })
+    this.conversationNameQueue = run.catch(() => {})
+    return run
+  }
+
+  protected commitCompareAndSetConversationName(
+    sessionId: string,
+    name: string | null,
+    expected?: string | null,
+    contextId?: string | null,
+    options?: CompareAndSetConversationNameOptions
+  ): Promise<AgentSessionRecord | null> {
+    const run = this.conversationNameQueue.then(() => {
+      if (
+        options?.expectedUserNameRevision !== undefined &&
+        this.userNameRevision(sessionId) !== options.expectedUserNameRevision
+      ) {
+        return null
+      }
+      return this.commitRecordCommand(
+        sessionId,
+        createNameIfCurrentCommand(name, expected, contextId, options)
+      )
+    })
+    this.conversationNameQueue = run.catch(() => {})
+    return run
+  }
+
+  protected async drainRecordQueue(): Promise<void> {
+    for (;;) {
+      const nameTail = this.conversationNameQueue
+      await nameTail
+      await this.transactions.drain()
+      if (this.conversationNameQueue === nameTail) {
+        return
+      }
+    }
   }
 }
