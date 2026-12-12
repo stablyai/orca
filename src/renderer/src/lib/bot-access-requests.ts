@@ -23,6 +23,17 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 export type HostAccessRequest = ConnectorAccessRequest & { hostId: ExecutionHostId }
 
 const NO_REQUESTS: readonly HostAccessRequest[] = []
+const MAX_TRACKED_REQUEST_IDS = 512
+
+function trimFifoSet(set: Set<string>, maxEntries: number): void {
+  while (set.size > maxEntries) {
+    const oldest = set.values().next().value
+    if (oldest === undefined) {
+      break
+    }
+    set.delete(oldest)
+  }
+}
 
 let requests: readonly HostAccessRequest[] = NO_REQUESTS
 // Each host's last listed requests; `requests` is them all, less what this run answered.
@@ -132,7 +143,13 @@ async function refreshHostAccessRequests(hostId: ExecutionHostId): Promise<void>
   }
   const listed = result.value.map((request) => ({ ...request, hostId }))
   const known = seenByHost.get(hostId)
-  seenByHost.set(hostId, new Set([...(known ?? []), ...listed.map((request) => request.requestId)]))
+  const nextSeen = new Set<string>(known)
+  for (const request of listed) {
+    nextSeen.delete(request.requestId)
+    nextSeen.add(request.requestId)
+  }
+  trimFifoSet(nextSeen, Math.max(MAX_TRACKED_REQUEST_IDS, listed.length))
+  seenByHost.set(hostId, nextSeen)
   show(hostId, listed)
   if (known) {
     announce(
@@ -168,7 +185,9 @@ export async function decideAccessRequest(
   request: HostAccessRequest,
   decision: BotAccessDecision
 ): Promise<void> {
+  decided.delete(request.requestId)
   decided.add(request.requestId)
+  trimFifoSet(decided, MAX_TRACKED_REQUEST_IDS)
   requests = requests.filter((entry) => !sameRequest(entry, request))
   if (review && sameRequest(review, request)) {
     review = null
