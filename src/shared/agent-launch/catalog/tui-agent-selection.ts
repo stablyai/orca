@@ -40,6 +40,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'reasonix',
   'qoder',
   'qoder-cn',
+  'oortcodex',
   'zcode',
   'pi',
   'omp',

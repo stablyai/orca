@@ -113,6 +113,12 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://docs.qoder.cn/cli/overview'
     },
     {
+      id: 'oortcodex',
+      label: translate('auto.lib.agent.catalog.oortcodex_label', 'OortCodex'),
+      cmd: 'oortcodex',
+      homepageUrl: 'https://gitcode.com/OortCloudGroup/OortCodex-Desktop'
+    },
+    {
       id: 'zcode',
       label: translate('auto.lib.agent.catalog.zcode_label', 'ZCode'),
       cmd: 'zcode',

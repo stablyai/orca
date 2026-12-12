@@ -324,6 +324,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitRetryDelayMs: 1000,
     submitRetryBudgetMs: 30_000
   },
+  // 与 ZCode 同源（@zcode/tui）：Banner 持续重绘，等输入框角标而不是等渲染静默。
+  // prettier-ignore
+  oortcodex: { detectCmd: 'oortcodex', promptInjectionMode: 'stdin-after-start', draftPasteReadySignal: 'zcode-composer-prompt' },
   zcode: {
     detectCmd: 'zcode',
     // ZCode sets process.title to zcode-cli; matching only its zcode launch name would reject dispatch as no_agent_detected.

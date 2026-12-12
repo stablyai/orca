@@ -50,6 +50,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   trae: 'trae',
   muse: 'muse',
   zcode: 'zcode',
+  oortcodex: 'oortcodex',
   dsh: 'dsh',
   reasonix: 'reasonix',
   jcode: 'jcode'

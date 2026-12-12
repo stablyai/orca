@@ -43,6 +43,7 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   dsh: require('../../../../src/shared/agent-icons/dsh.png'),
   reasonix: require('../../../../src/shared/agent-icons/reasonix.png'),
   zcode: require('../../../../src/shared/agent-icons/zcode.png'),
+  oortcodex: require('../../../../src/shared/agent-icons/oortcodex.png'),
   openclaw: require('../../../../src/shared/agent-icons/openclaw.png'),
   jcode: require('../../../../src/shared/agent-icons/jcode.png')
 }
