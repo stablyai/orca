@@ -24,7 +24,7 @@ import {
 import { recoverFromDegradedStartup } from '../../startup/startup-degraded-recovery'
 import { restoreSshConnectionsForStartup } from '../../startup/startup-ssh-connection-restore'
 import { collectActiveWorkspaceSshTargetIds } from '../../startup/active-workspace-ssh-targets'
-import { publishTerminalViewAttributesAtAppStart } from '../../components/terminal-pane/appearance/terminal-appearance'
+import { publishTerminalViewAttributesAtAppStart } from '../../components/terminal-pane/appearance/terminal-view-attributes-startup'
 import { getSystemPrefersDark } from '../../lib/terminal/appearance/terminal-theme'
 import { refreshTerminalProviderSnapshotCapabilities } from '../../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import { collectTerminalProviderSnapshotPtyIds } from '../../components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
@@ -75,23 +75,32 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         // Profiles need no synchronous read here; overlap their IPC with settings.
         void actions.fetchOrcaProfiles()
         // Publish local settings first; a remote owner’s defaults can wait a full connect timeout.
-        await timeRendererStartupStep('fetch-settings', () =>
+        const settingsPromise = timeRendererStartupStep('fetch-settings', () =>
           actions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
         )
-        // Publish composed terminal appearance before panes mount so hidden startup PTYs can answer queries.
-        const settings = useAppStore.getState().settings
-        publishTerminalViewAttributesAtAppStart(settings, getSystemPrefersDark())
-        // Overlap keybindings/onboarding with scans; mark rejections handled until their later awaits. Delay browser profiles until runtime connection, since failed reads clear them.
+        // Keybinding broadcasts are already subscribed and generations reject stale replies.
         const keybindingsPromise = timeRendererStartupStep('fetch-keybindings', () =>
           actions.fetchKeybindings()
         )
         keybindingsPromise.catch(() => {})
+        await settingsPromise
+        // Publish composed terminal appearance before panes mount so hidden startup PTYs can answer queries.
+        const settings = useAppStore.getState().settings
+        publishTerminalViewAttributesAtAppStart(settings, getSystemPrefersDark())
+        // Overlap onboarding with scans. Delay browser profiles until runtime connection, since failed reads clear them.
         const onboardingPromise = timeRendererStartupStep('onboarding-get', () =>
           window.api.onboarding.get()
         )
         onboardingPromise.catch(() => {})
         // Hydrate saved view settings before catalog/session work so first paint reflects them.
-        const persistedUI = await timeRendererStartupStep('ui-get', () => window.api.ui.get())
+        const persistedUIPromise = timeRendererStartupStep('ui-get', () => window.api.ui.get())
+        // Runtime session hosts need no UI or repo state; overlap their IPC and handle rejection until the later await.
+        const runtimeHostsPromise = timeRendererStartupStep(
+          'list-runtime-session-hosts',
+          listRuntimeSessionHostsForStartup
+        )
+        runtimeHostsPromise.catch(() => {})
+        const persistedUI = await persistedUIPromise
         uiHydrated = timeRendererStartupSyncStep('hydrate-persisted-ui', () =>
           hydratePersistedUIAfterStartupRead({
             persistedUI,
@@ -99,12 +108,6 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
             hydratePersistedUI: actions.hydratePersistedUI
           })
         )
-        // Runtime session hosts need no repo state; overlap their IPC and handle rejection until the later await.
-        const runtimeHostsPromise = timeRendererStartupStep(
-          'list-runtime-session-hosts',
-          listRuntimeSessionHostsForStartup
-        )
-        runtimeHostsPromise.catch(() => {})
         // Before the session read: a moved project's local rows must leave before the host's merge in.
         // Started before the repo list too; this startup load does not prune, so it need not wait.
         const wslMovedProjectsPromise = useAppStore.getState().fetchWslMovedProjects()
@@ -144,6 +147,11 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
             )
           )
         )
+        // Main already starts PATH/WSL setup. Overlap the barrier IPC with session reads.
+        const gitEnvironmentPromise = timeRendererStartupStep('git-environment-barrier-await', () =>
+          window.api.app.awaitGitEnvironmentStartupBarrier()
+        )
+        gitEnvironmentPromise.catch(() => {})
         const hydrationSessionChain = sessionReadPromise.then(async (sessionRead) => {
           const hydrationRepoIds = collectWorktreeHydrationRepoIdsFromSession(
             sessionRead.session,
@@ -156,10 +164,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
               // Disconnected SSH restores local metadata; only runtime-owned repos need placeholders.
               parseExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime'
           )
-          // Git refresh needs shell PATH/WSL CLI readiness, not PTY/hook services. prepare-terminal-startup-restoration fences those later.
-          await timeRendererStartupStep('git-environment-barrier-await', () =>
-            window.api.app.awaitGitEnvironmentStartupBarrier()
-          )
+          await gitEnvironmentPromise
           await timeRendererStartupStep('fetch-hydration-worktrees', () =>
             mapWithConcurrency(hydrationRepos, WORKTREE_REFRESH_CONCURRENCY, (repo) =>
               actions.fetchWorktrees(repo.id, { executionHostId: getRepoExecutionHostId(repo) })

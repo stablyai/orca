@@ -11,6 +11,7 @@ import {
   transformPierreHighlighterWasmBytes
 } from '../../../build-plugins/inlined-wasm-assets'
 import { createPierreHighlightsCoreAliasPlugin } from '../../../build-plugins/pierre-highlights-core-alias'
+import { createPierreDiffsShikiStubPlugin } from '../../../build-plugins/pierre-diffs-shiki-stub'
 
 const require = createRequire(import.meta.url)
 const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d])
@@ -87,7 +88,7 @@ describe('inlined-wasm-assets', () => {
       },
       {
         id: `${pierreHighlightsDistPath('highlights.wasm.mjs')}?v=123`,
-        assetName: 'pierre-highlights.wasm',
+        assetName: 'highlights.wasm',
         forbidden: ['atob(', BASE64_WASM_MAGIC]
       },
       {
@@ -153,7 +154,8 @@ describe('inlined-wasm-assets', () => {
               return null
             }
             return `import { codeToTokens, createHighlighter } from '@pierre/highlights'
-export { codeToTokens, createHighlighter }
+import highlightsWasmUrl from '@pierre/highlights/highlights.wasm?url'
+export { codeToTokens, createHighlighter, highlightsWasmUrl }
 `
           }
         }
@@ -175,13 +177,22 @@ export { codeToTokens, createHighlighter }
     const assets = outputs.filter((item) => item.type === 'asset')
     const chunks = outputs.filter((item) => item.type === 'chunk')
 
-    const highlightsAsset = assets.find(
-      (asset) => asset.fileName.includes('pierre-highlights-') && asset.fileName.endsWith('.wasm')
+    const highlightsAssets = assets.filter((asset) =>
+      /(?:^|\/)highlights-[^/]+\.wasm$/.test(asset.fileName)
+    )
+    const duplicatePierreHighlightsAssets = assets.filter(
+      (asset) =>
+        asset.fileName.includes('pierre-highlights-') &&
+        !asset.fileName.includes('pierre-highlights-emitter-') &&
+        asset.fileName.endsWith('.wasm')
     )
     const emitterAsset = assets.find(
       (asset) =>
         asset.fileName.includes('pierre-highlights-emitter-') && asset.fileName.endsWith('.wasm')
     )
+    expect(highlightsAssets).toHaveLength(1)
+    expect(duplicatePierreHighlightsAssets).toHaveLength(0)
+    const highlightsAsset = highlightsAssets[0]
     expect(highlightsAsset).toBeDefined()
     expect(emitterAsset).toBeDefined()
 
@@ -314,5 +325,81 @@ export { init, createHighlighter } from '@pierre/highlights/core'
       // The 397 KB highlights module stays a .wasm asset.
       expect(chunk.code).not.toMatch(/AGFzbQ[A-Za-z0-9+/=]{100000}/)
     }
+  })
+
+  it('stubs @pierre/diffs Shiki backend without affecting non-diffs Shiki importers', async () => {
+    const stubPlugin = createPierreDiffsShikiStubPlugin()
+    const resolveId =
+      typeof stubPlugin.resolveId === 'function'
+        ? stubPlugin.resolveId
+        : stubPlugin.resolveId?.handler
+    expect(resolveId).toBeDefined()
+    if (resolveId) {
+      expect(
+        Reflect.apply(resolveId, {}, [
+          'shiki/langs',
+          '/repo/src/renderer/src/lib/monaco-languages/markdown-textmate-tokens.ts'
+        ])
+      ).toBeNull()
+      expect(
+        Reflect.apply(resolveId, {}, [
+          'shiki/textmate',
+          'C:\\repo\\src\\renderer\\src\\lib\\monaco-languages\\plugin-grammar-tokenization.ts'
+        ])
+      ).toBeNull()
+      expect(
+        Reflect.apply(resolveId, {}, [
+          './backends/shiki.js',
+          'C:\\repo\\node_modules\\@pierre\\diffs\\dist\\highlighter\\shared_highlighter.js'
+        ])
+      ).toBe('\0orca-pierre-diffs-shiki-backend-stub')
+      expect(
+        Reflect.apply(resolveId, {}, [
+          './shiki-BiRzyv0z.js',
+          '/repo/node_modules/@pierre/diffs/dist/worker/workerHandlers-D3BjRv3K.js'
+        ])
+      ).toBe('\0orca-pierre-diffs-shiki-backend-stub')
+    }
+
+    const virtualEntry = '\0virtual-pierre-diffs-no-shiki'
+    const result = await viteBuild({
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [
+        createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
+        createPierreHighlightsCoreAliasPlugin(),
+        createPierreDiffsShikiStubPlugin(),
+        {
+          name: 'virtual-pierre-diffs-no-shiki',
+          resolveId(id) {
+            return id === virtualEntry ? virtualEntry : null
+          },
+          load(id) {
+            if (id !== virtualEntry) {
+              return null
+            }
+            return `export { preloadHighlighter, resolveLanguage } from '@pierre/diffs'
+export { WorkerPoolManager } from '@pierre/diffs/worker'
+`
+          }
+        }
+      ],
+      build: {
+        write: false,
+        target: 'es2022',
+        minify: 'oxc',
+        rollupOptions: { input: virtualEntry, preserveEntrySignatures: 'strict' }
+      }
+    })
+
+    const outputs = (Array.isArray(result) ? result : [result]).flatMap((entry) =>
+      'output' in entry ? entry.output : []
+    )
+    const assets = outputs.filter((item) => item.type === 'asset')
+    const chunks = outputs.filter((item) => item.type === 'chunk')
+
+    expect(assets.some((asset) => asset.fileName.includes('shiki-onig'))).toBe(false)
+    expect(chunks.some((chunk) => chunk.code.includes('createOnigurumaEngine'))).toBe(false)
+    expect(chunks.some((chunk) => chunk.code.includes('shiki-onig'))).toBe(false)
   })
 })
