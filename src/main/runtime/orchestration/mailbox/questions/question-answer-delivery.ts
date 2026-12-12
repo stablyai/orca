@@ -16,7 +16,10 @@ export function questionAnswerWaitPrefix(dispatchId: string): string {
 }
 
 /** A waiting ask listens on its question, not its Dispatch mailbox, so other mail still wakes the worker. */
-function questionAnswerWaitHandle(question: { dispatch_id: string; message_id: string }): string {
+export function questionAnswerWaitHandle(question: {
+  dispatch_id: string
+  message_id: string
+}): string {
   return `${questionAnswerWaitPrefix(question.dispatch_id)}${question.message_id}`
 }
 

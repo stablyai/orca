@@ -79,25 +79,38 @@ export function getQuestionRaw(this: OrchestrationDb, messageId: string): Questi
 }
 
 // Only the answer to this question may follow its asking chat past Dispatch completion.
-function answerMailbox(db: OrchestrationDb, question: QuestionRow): string {
+function answerMailbox(
+  db: OrchestrationDb,
+  question: QuestionRow,
+  hasAnswerWaiter = false
+): string {
   const id = question.dispatch_id
   const mailbox = `dispatch:${id}`
   const dispatch = db.getDispatchContextById(id)
   if (dispatch?.status !== 'completed') {
     return mailbox
   }
-  const terminal = db.getWorkerTerminalResourceByOwner(id)
+  const handle = dispatch.assignee_handle
+  const terminal =
+    db.getWorkerTerminalResourceByOwner(id) ?? db.getWorkerTerminalResourceFormerlyOwnedBy(id)
+  const superseded = handle && db.getLatestDispatchForTerminal(handle)?.id !== id
+  const resumed =
+    superseded &&
+    hasAnswerWaiter &&
+    handle === question.asker_handle &&
+    typeof structuredMailboxCustody(handle, db) === 'object'
   if (
     db.getWorkerDispatch(id)?.stage === 'released' ||
     (terminal &&
       terminal.release_state !== 'not_requested' &&
       terminal.release_state !== 'retained') ||
-    (!terminal && db.getWorkerTerminalResourceFormerlyOwnedBy(id))
+    (terminal && terminal.owner_dispatch_id !== id && !resumed)
   ) {
     throw new OrchestrationError('dispatch_inactive', `Dispatch ${id} no longer owns its terminal.`)
   }
-  const handle = dispatch.assignee_handle
+  // A resumed ask takes its answer from the original Dispatch without mailing the new one.
   if (
+    resumed ||
     !handle ||
     db.getFederatedDispatch(id) ||
     (!parseOrcaSessionAddress(handle) && !isStructuredWorkerHandle(handle))
@@ -106,7 +119,7 @@ function answerMailbox(db: OrchestrationDb, question: QuestionRow): string {
   }
   if (
     handle !== question.asker_handle ||
-    db.getLatestDispatchForTerminal(handle)?.id !== id ||
+    superseded ||
     typeof structuredMailboxCustody(handle, db) !== 'object'
   ) {
     throw new OrchestrationError(
@@ -124,6 +137,7 @@ export function answerQuestion(
     runId: string
     body: string
     captureSender?: () => string | undefined
+    hasAnswerWaiter?: boolean
   } & (
     | { consumerGeneration: number }
     /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
@@ -183,7 +197,7 @@ export function answerQuestion(
 
     const message = this.insertMessage({
       from: byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`,
-      to: answerMailbox(this, question),
+      to: answerMailbox(this, question, params.hasAnswerWaiter),
       subject: 'Re: Question',
       answerSenderSnapshot: params.captureSender?.(),
       body: params.body,

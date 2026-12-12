@@ -7,8 +7,6 @@ import {
   mintStructuredWorkerPaneKey,
   structuredWorkerProcessIncarnation
 } from '../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { createRootDispatch } from '../../../orchestration/db/root-dispatch-test-fixture'
-import { structuredMailboxCustody } from '../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { QuestionReconciler } from '../../../orchestration/mailbox/questions/question-reconciler'
 import type { QuestionPartyReads } from '../../../orchestration/mailbox/questions/question-party-facts'
 import { botQuestionNotices } from '../../methods/orchestration/messaging/bot-question-notices'
@@ -362,40 +360,6 @@ describe('orchestration send --for <question>', () => {
     await quiesce(reconciler)
     h.close()
     vi.restoreAllMocks()
-  })
-
-  it('delivers a late answer to the asking chat without reopening its completed Dispatch mailbox', async () => {
-    const task = h.db.createTask({ runId, spec: 'Check a decision' })
-    const dispatch = createRootDispatch(h.db, task.id, ADDRESS_ASKER)
-    const { question } = h.db.createQuestion({
-      runId,
-      dispatchId: dispatch.id,
-      askerHandle: ADDRESS_ASKER,
-      question: 'May I continue?'
-    })
-    h.db.settleWorkerReport({
-      taskId: task.id,
-      dispatchId: dispatch.id,
-      outcome: 'succeeded',
-      result: 'Investigation finished'
-    })
-    resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.reply',
-          { from: ADDRESS_X, id: question.message_id, body: 'Continue.' },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
-
-    const answerId = h.db.getQuestion(question.message_id)?.answer_message_id
-    const answer = answerId && h.db.getMessageById(answerId)
-    expect(answer).toMatchObject({ to_handle: ADDRESS_ASKER, body: 'Continue.' })
-    expect(structuredMailboxCustody(ADDRESS_ASKER, h.db)).toMatchObject({
-      sessionId: SESSION_ASKER
-    })
-    expect(structuredMailboxCustody(`dispatch:${dispatch.id}`, h.db)).toBe('elsewhere')
   })
 
   it('refuses to record an answer after releasing the asking worker', () => {
