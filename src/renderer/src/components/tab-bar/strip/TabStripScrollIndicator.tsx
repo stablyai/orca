@@ -34,10 +34,18 @@ export function TabStripScrollIndicator({
     if (!track || !thumb || !scrollContainer) {
       return
     }
+    let widthPx: number | undefined
+    let leftPx: number | undefined
     const syncThumb = (): void => {
       const layout = computeTabStripThumbLayout(track.clientWidth, scrollContainer)
-      thumb.style.width = `${layout.widthPx}px`
-      thumb.style.transform = `translateX(${layout.leftPx}px)`
+      if (widthPx !== layout.widthPx) {
+        widthPx = layout.widthPx
+        thumb.style.width = `${widthPx}px`
+      }
+      if (leftPx !== layout.leftPx) {
+        leftPx = layout.leftPx
+        thumb.style.transform = `translateX(${leftPx}px)`
+      }
     }
     syncThumb()
     scrollContainer.addEventListener('scroll', syncThumb, { passive: true })
@@ -57,11 +65,13 @@ export function TabStripScrollIndicator({
       return
     }
     const handleScroll = (): void => {
-      setIsScrolling(true)
       if (scrollTimeoutRef.current) {
         clearTimeout(scrollTimeoutRef.current)
+      } else {
+        setIsScrolling(true)
       }
       scrollTimeoutRef.current = setTimeout(() => {
+        scrollTimeoutRef.current = null
         setIsScrolling(false)
       }, 800)
     }
@@ -70,6 +80,7 @@ export function TabStripScrollIndicator({
       scrollContainer.removeEventListener('scroll', handleScroll)
       if (scrollTimeoutRef.current) {
         clearTimeout(scrollTimeoutRef.current)
+        scrollTimeoutRef.current = null
       }
     }
   }, [scrollContainerRef])
@@ -200,6 +211,7 @@ export function TabStripScrollIndicator({
     <div
       ref={trackRef}
       data-testid="tab-strip-scroll-indicator"
+      data-orca-history-swipe-ignore={disabled ? undefined : ''}
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       className={`absolute inset-x-0 bottom-0 z-[12] select-none transition-[height,background-color,opacity] duration-150 ease-out ${
         isExpanded ? 'h-[4px] bg-muted-foreground/15 cursor-pointer' : 'h-[3px] bg-transparent'

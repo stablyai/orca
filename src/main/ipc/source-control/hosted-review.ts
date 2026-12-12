@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { posix, resolve } from 'node:path'
 
@@ -17,7 +16,7 @@ import {
   type HostedReviewForBranchArgs,
   hostedReviewForBranchReply
 } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { CnbReviewFilesArgs } from '../../../shared/source-control/hosted-review/cnb-review-configuration'
+import { registerCnbReviewHandlers } from './cnb-review-handlers'
 import { readHostedReviewForBranch } from '../../source-control/hosted-review'
 import { resolveRegisteredWorktreePath } from '../worktrees/removal/registered-worktree-roots-cache'
 import {
@@ -28,7 +27,7 @@ import {
   getLocalProjectGhExecOptions,
   getLocalProjectWorktreeGitOptions
 } from '../../workspaces/execution-host/project-runtime-git-options'
-import { getWorktreeSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPathsAsync } from '../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId
@@ -80,7 +79,9 @@ function assertRegisteredRepoForBranch(
 async function resolveHostedReviewWorktreePath(
   repo: Repo,
   store: Store,
-  worktreePath?: string
+  worktreePath: string | undefined,
+  /** Read-only checks may trust a fresh catalog; creating a review re-lists Git first. */
+  membership: 'cached-ok' | 'live'
 ): Promise<string> {
   if (!worktreePath) {
     return repo.path
@@ -99,6 +100,7 @@ async function resolveHostedReviewWorktreePath(
   }
   const resolvedWorktreePath = await resolveRegisteredWorktreePath(worktreePath, store)
   if (
+    membership === 'cached-ok' &&
     isLocalPathInCurrentWorktreeCatalog(
       store,
       repo,
@@ -108,10 +110,13 @@ async function resolveHostedReviewWorktreePath(
     return resolvedWorktreePath
   }
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  const repoWorktrees =
-    Object.keys(localGitOptions).length > 0
-      ? await listRepoWorktreeGraph(repo, localGitOptions)
-      : await listRepoWorktreeGraph(repo)
+  // Why: a write refuses on a failed listing with Git's own error, not a false "does not belong".
+  const listing = { strict: membership === 'live' }
+  const repoWorktrees = await listRepoWorktreeGraph(
+    repo,
+    Object.keys(localGitOptions).length > 0 ? localGitOptions : undefined,
+    listing
+  )
   if (!repoWorktrees.some((worktree) => resolve(worktree.path) === resolvedWorktreePath)) {
     throw new Error('Access denied: worktree does not belong to repository')
   }
@@ -130,39 +135,14 @@ function normalizeRemoteHostedReviewPath(remotePath: string): string {
 export function registerHostedReviewHandlers(
   store: Store,
   stats: StatsCollector,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
-  ipc.handle('cnbReview:configuration', async () => {
-    const { getCnbReviewConfiguration } = await import('../../cnb/review-configuration')
-    return getCnbReviewConfiguration()
-  })
-  ipc.handle('cnbReview:setToken', async (_event, token: unknown) => {
-    const { setCnbReviewToken } = await import('../../cnb/review-configuration')
-    setCnbReviewToken(token)
-  })
-  ipc.handle('cnbReview:scopes', async () => {
-    const { getCnbReviewScopes } = await import('../../cnb/review-api')
-    return getCnbReviewScopes()
-  })
-  ipc.handle('cnbReview:files', async (_event, args: CnbReviewFilesArgs) => {
-    const repo = assertRegisteredRepoForBranch(args, store)
-    const localGitOptions = getLocalProjectGhExecOptions(store, repo)
-    return guardWslUncPathAccess(
-      repo.path,
-      async () => {
-        const repoPath = await resolveHostedReviewWorktreePath(repo, store, args.worktreePath)
-        const { getCnbReviewFiles } = await import('../../cnb/review-client')
-        return getCnbReviewFiles({
-          repoPath,
-          number: args.number,
-          reviewUrl: args.reviewUrl,
-          executionHostId: getStoredRepoExecutionHostId(repo),
-          localGitExecOptions: { ...localGitOptions, admissionTier: 'interactive' }
-        })
-      },
-      { wake: true, wslDistro: localGitOptions.wslDistro }
-    )
-  })
+  registerCnbReviewHandlers(
+    store,
+    ipc,
+    (args) => assertRegisteredRepoForBranch(args, store),
+    (repo, worktreePath) => resolveHostedReviewWorktreePath(repo, store, worktreePath, 'cached-ok')
+  )
   ipc.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
     const repo = assertRegisteredRepoForBranch(args, store)
     const localGitOptions = {
@@ -214,7 +194,12 @@ export function registerHostedReviewHandlers(
       return guardWslUncPathAccess(
         repo.path,
         async () => {
-          const worktreePath = await resolveHostedReviewWorktreePath(repo, store, args.worktreePath)
+          const worktreePath = await resolveHostedReviewWorktreePath(
+            repo,
+            store,
+            args.worktreePath,
+            'cached-ok'
+          )
           return getHostedReviewCreationEligibility({
             ...args,
             repoPath: worktreePath,
@@ -229,13 +214,20 @@ export function registerHostedReviewHandlers(
 
   ipc.handle('hostedReview:create', async (_event, args: CreateHostedReviewArgs) => {
     const repo = assertRegisteredRepo(args.repoPath, store, args.repoId)
-    const worktreePath = await resolveHostedReviewWorktreePath(repo, store, args.worktreePath)
+    const worktreePath = await resolveHostedReviewWorktreePath(
+      repo,
+      store,
+      args.worktreePath,
+      'live'
+    )
     const localGitOptions = {
       ...getLocalProjectGhExecOptions(store, repo),
       admissionTier: 'interactive' as const
     }
     // Exclude Orca-owned symlinks from local dirty checks; remote paths must never read or cache unrelated local orca.yaml files (#10451).
-    const sharedLinkPaths = getRepoSshConnectionId(repo) ? [] : getWorktreeSharedLinkPaths(repo)
+    const sharedLinkPaths = getRepoSshConnectionId(repo)
+      ? []
+      : await getWorktreeSharedLinkPathsAsync(repo)
     const executionOptions =
       Object.keys(localGitOptions).length > 0 || sharedLinkPaths.length > 0
         ? {
@@ -271,12 +263,19 @@ export function registerHostedReviewHandlers(
 
   ipc.handle('hostedReview:createStacked', async (_event, args: CreateStackedHostedReviewArgs) => {
     const repo = assertRegisteredRepo(args.repoPath, store, args.repoId)
-    const worktreePath = await resolveHostedReviewWorktreePath(repo, store, args.worktreePath)
+    const worktreePath = await resolveHostedReviewWorktreePath(
+      repo,
+      store,
+      args.worktreePath,
+      'live'
+    )
     const localGitOptions = {
       ...getLocalProjectGhExecOptions(store, repo),
       admissionTier: 'interactive' as const
     }
-    const sharedLinkPaths = getRepoSshConnectionId(repo) ? [] : getWorktreeSharedLinkPaths(repo)
+    const sharedLinkPaths = getRepoSshConnectionId(repo)
+      ? []
+      : await getWorktreeSharedLinkPathsAsync(repo)
     const executionOptions = {
       ...(Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}),
       ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})

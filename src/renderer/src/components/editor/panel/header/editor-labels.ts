@@ -70,6 +70,15 @@ export function getEditorDisplayLabel(
     return t('auto.components.editor.editorLabels.allChanges', 'All Changes')
   }
   if (source === 'combined-uncommitted') {
+    if (file.combinedAreaFilter === 'staged') {
+      return t('auto.components.editor.editorLabels.stagedChanges', 'Staged Changes')
+    }
+    if (file.combinedAreaFilter === 'unstaged') {
+      return t('auto.components.editor.EditorViewToggle.4837f3f578', 'Changes')
+    }
+    if (file.combinedAreaFilter === 'untracked') {
+      return t('auto.components.editor.CombinedDiffViewer.untrackedFiles', 'Untracked Files')
+    }
     return file.combinedAreaFilter
       ? getBaseLabel(file, variant)
       : t('auto.components.editor.editorLabels.uncommittedChanges', 'Uncommitted Changes')

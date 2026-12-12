@@ -250,13 +250,14 @@ export function OnboardingInlineCommandTerminal({
       if (canceled) {
         return
       }
-      const terminalElement = findTerminalTabElement(tabId)
-      const hasPty = Boolean(terminalElement?.querySelector('[data-pty-id]'))
-      if (terminalReadyForCommand(terminalElement)) {
-        scheduleInsert()
-        return
-      }
-      if (hasPty) {
+      const terminal =
+        terminalSectionRef.current?.querySelector<HTMLElement>('[data-terminal-tab-id]')
+      if (terminal?.dataset.terminalTabId === tabId && terminal.querySelector('[data-pty-id]')) {
+        // Wait for prompt text to avoid double-echoing pasted drafts before the login shell is ready.
+        if (terminal.querySelector('.xterm-rows')?.textContent?.trim()) {
+          scheduleInsert()
+          return
+        }
         if (ptyFirstSeenAt == null) {
           ptyFirstSeenAt = Date.now()
         }
@@ -342,24 +343,6 @@ export function OnboardingInlineCommandTerminal({
   )
 }
 
-function findTerminalTabElement(tabId: string): HTMLElement | null {
-  for (const element of document.querySelectorAll<HTMLElement>('[data-terminal-tab-id]')) {
-    if (element.dataset.terminalTabId === tabId) {
-      return element
-    }
-  }
-  return null
-}
-
 export function getNextTerminalReadyRetryAttempt(attempt: number): number | null {
   return attempt < READY_MAX_ATTEMPTS ? attempt + 1 : null
-}
-
-function terminalReadyForCommand(element: HTMLElement | null): boolean {
-  if (!element?.querySelector('[data-pty-id]')) {
-    return false
-  }
-  // Wait for prompt text to avoid double-echoing pasted drafts before the login shell is ready.
-  const renderedText = element.querySelector('.xterm-rows')?.textContent?.trim() ?? ''
-  return renderedText.length > 0
 }

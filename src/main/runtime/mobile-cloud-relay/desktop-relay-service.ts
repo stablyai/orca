@@ -24,6 +24,7 @@ import { pairingAuthorizationForContext } from './pairing/relay-pairing-authoriz
 import { deriveRelayHostId } from './director/relay-http-client'
 import { RelayDemandLedger } from './demand/relay-demand-ledger'
 import { createRelayRegionPreferenceReader } from './region-selection/relay-region-preference-reader'
+import { createRelayNetworkRoutes } from './relay-network-routes'
 
 type DesktopRelayServiceOptions = {
   authConfig: OrcaCloudAuthConfig
@@ -82,7 +83,8 @@ export class DesktopRelayService {
           resolvePreferredRegion: regionPreference.resolvePreferredRegion,
           measureRegionDecision: regionPreference.measureRegionDecision,
           onAssignedCellActive: regionPreference.noteAssignedCell,
-          onStatus: options.onStatus
+          onStatus: options.onStatus,
+          ...createRelayNetworkRoutes()
         })
         void this.flushRevokeOutbox(broker)
         return broker
@@ -156,7 +158,8 @@ export class DesktopRelayService {
       return { v: 1, relay: null }
     }
     return await this.withTransientDemand(`endpoints:${context.deviceId}`, async () => {
-      const broker = await this.requireActiveBroker(PHONE_REQUEST_READINESS_WAIT_MS).catch(
+      // A reconnecting control answers relay:null now; the phone asks again rather than block.
+      const broker = await this.requireActiveBroker(PHONE_REQUEST_READINESS_WAIT_MS, false).catch(
         () => null
       )
       if (!broker?.endpoint) {
@@ -296,8 +299,8 @@ export class DesktopRelayService {
     }
   }
 
-  private async requireActiveBroker(waitMs: number): Promise<RelaySessionBroker> {
-    const readiness = await this.coordinator.waitForReadiness(waitMs)
+  private async requireActiveBroker(waitMs: number, recover = true): Promise<RelaySessionBroker> {
+    const readiness = await this.coordinator.waitForReadiness(waitMs, recover)
     if (readiness.ready && readiness.broker instanceof RelaySessionBroker) {
       return readiness.broker
     }

@@ -312,12 +312,12 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
   })
   const openReview = (number: number) =>
     page
-      .getByRole('button', { name: `PR #${number}`, exact: true })
+      .getByRole('button', { name: new RegExp(`^PR #${number}(?: · |$)`) })
       .filter({ visible: true })
       .first()
       .click()
   await expect(
-    page.getByRole('button', { name: 'PR #18', exact: true }).filter({ visible: true }).first()
+    page.getByRole('button', { name: 'PR #18 · Checks passing', exact: true }).filter({ visible: true }).first()
   ).toBeVisible()
   await page.screenshot({ path: info.outputPath('native-source-control.png') })
   await openReview(18)
@@ -381,7 +381,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
     await page.getByRole('button', { name: 'Refresh', exact: true }).click()
     await expect(mergedTitle).toHaveCount(0)
     await sourceControl.click()
-    await expect(page.getByRole('button', { name: 'PR #23', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^PR #23(?: · |$)/ })).toHaveCount(0)
   } finally {
     await activateGoldenWorktree(page, seededRepoPath, seededRepoPath)
     git('worktree', 'remove', mergedWorktree, '--force')
@@ -424,7 +424,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
     }
     await withPushedBranch('fix/create-review', async () => {
       await page.getByRole('button', { name: /Source Control/ }).click()
-      await expect(page.getByRole('button', { name: 'PR #24', exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: /^PR #24(?: · |$)/ })).toBeVisible()
       await page.getByPlaceholder('Title', { exact: true }).fill('Create a fixture review')
       await page.getByPlaceholder('Description (optional)').fill('Fixture body')
       await page.getByRole('button', { name: 'Create PR', exact: true }).click()

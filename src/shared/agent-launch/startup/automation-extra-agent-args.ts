@@ -3,6 +3,10 @@ import {
   removeAgentArgOption
 } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
+import {
+  ANTIGRAVITY_EFFORT_FLAGS,
+  ANTIGRAVITY_MODEL_FLAGS
+} from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { COPILOT_EFFORT_LEVELS } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-copilot'
 import { PI_THINKING_LEVELS } from '../../agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { findOptionOccurrence } from '../../cli/command-option-occurrence'
@@ -38,7 +42,10 @@ const MODEL_OR_M_OPTION = { kind: 'model', aliases: ['-m', '--model'] } as const
 
 // Allowlist paired-client extras so they cannot alter permissions or Orca-owned prompt/resume/cwd/print/config/MCP flags.
 const EXTRA_AGENT_ARG_OPTIONS: Partial<Record<TuiAgent, readonly ExtraAgentArgOption[]>> = {
-  antigravity: [MODEL_OPTION, { kind: 'effort', aliases: ['--effort'] }],
+  antigravity: [
+    { kind: 'model', aliases: ANTIGRAVITY_MODEL_FLAGS },
+    { kind: 'effort', aliases: ANTIGRAVITY_EFFORT_FLAGS }
+  ],
   claude: [
     MODEL_OPTION,
     { kind: 'effort', aliases: ['--effort'] },
@@ -150,7 +157,9 @@ function allowedOptionList(options: readonly ExtraAgentArgOption[]): string {
   return [
     ...new Set(
       options.map((option) =>
-        option.valuePrefix ? `${option.aliases[0]} ${option.valuePrefix}…` : option.aliases.at(-1)
+        option.valuePrefix
+          ? `${option.aliases[0]} ${option.valuePrefix}…`
+          : (option.aliases.findLast((alias) => alias.startsWith('--')) ?? option.aliases.at(-1))
       )
     )
   ].join(', ')
@@ -289,14 +298,8 @@ export function mergeExtraAgentArgs(args: {
   if (!hasExtraAgentArgs(args.extraAgentArgs)) {
     return { ok: true, agentArgs: defaultArgs }
   }
-  const extras = parseExtraAgentArgs({
-    agent: args.agent,
-    extraAgentArgs: args.extraAgentArgs
-  })
-  if (!extras.ok) {
-    return extras
-  }
-  return mergeParsedExtraAgentArgs({ ...args, defaultArgs, extras })
+  const extras = parseExtraAgentArgs({ agent: args.agent, extraAgentArgs: args.extraAgentArgs })
+  return extras.ok ? mergeParsedExtraAgentArgs({ ...args, defaultArgs, extras }) : extras
 }
 
 /** Accepted saved POSIX tokens keep their meaning when rendered for the execution shell. */

@@ -25,7 +25,7 @@ import {
 import type { Translate } from '@/i18n/use-translate'
 
 function runtimeHostLabel(
-  settings: GlobalSettings | null,
+  settings: Pick<GlobalSettings, 'hostSettingOverrides'>,
   environmentId: string,
   environmentName: string | undefined
 ): string {
@@ -109,7 +109,7 @@ function EgressIndicatorButton({
   )
 }
 
-/** Local browser pages in an SSH workspace: routed through the host, or opted out. */
+/** Egress for desktop browser pages in local and remote workspaces. */
 export function SshEgressIndicator({
   worktreeId
 }: {
@@ -118,7 +118,13 @@ export function SshEgressIndicator({
   const t = useTranslate()
   const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const settings = useAppStore((s) => s.settings)
+  const hostSettingOverrides = useAppStore((s) => s.settings?.hostSettingOverrides)
+  const browserSshWorkspaceRoutingEnabled = useAppStore(
+    (s) => s.settings?.browserSshWorkspaceRoutingEnabled
+  )
+  const browserSshWorkspaceRoutingDisabledTargetIds = useAppStore(
+    (s) => s.settings?.browserSshWorkspaceRoutingDisabledTargetIds
+  )
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const host = parseExecutionHostId(executionHostId)
   const environment =
@@ -127,18 +133,26 @@ export function SshEgressIndicator({
       : undefined
   const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
     executionHostId,
-    settings,
+    { browserSshWorkspaceRoutingEnabled, browserSshWorkspaceRoutingDisabledTargetIds },
     runtimeEnvironments
   )
-  if (!routeEligibility) {
+  const targetId = routeEligibility?.targetId
+  const routed = routeEligibility?.eligible ?? false
+  const hostLabel =
+    host?.kind === 'runtime'
+      ? runtimeHostLabel({ hostSettingOverrides }, host.environmentId, environment?.name)
+      : targetId
+        ? (getHostSettingOverride(
+            { hostSettingOverrides },
+            toSshExecutionHostId(targetId),
+            'displayLabel'
+          ) ??
+          sshTargetLabels.get(targetId) ??
+          targetId)
+        : null
+  if (hostLabel === null) {
     return <Globe className="size-3.5 shrink-0 text-muted-foreground" />
   }
-  const { targetId, eligible: routed } = routeEligibility
-  const hostLabel = environment
-    ? runtimeHostLabel(settings, environment.id, environment.name)
-    : (getHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel') ??
-      sshTargetLabels.get(targetId) ??
-      targetId)
   return (
     <EgressIndicatorButton
       icon={routed ? <Server className="size-3.5" /> : <Monitor className="size-3.5" />}
@@ -160,7 +174,11 @@ export function SshEgressIndicator({
             )
           : t('browser.sshEgress.localDetail', 'Pages load from this machine and its network.')
       }
-      settingsSectionId={BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID}
+      settingsSectionId={
+        routeEligibility
+          ? BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID
+          : BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID
+      }
     />
   )
 }
@@ -222,12 +240,16 @@ export function RemoteRuntimeEgressIndicator({
   presentation: 'client-hosted' | 'streamed'
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const hostSettingOverrides = useAppStore((s) => s.settings?.hostSettingOverrides)
   const environmentName = useAppStore(
     (s) =>
       s.runtimeEnvironments.find((environment) => environment.id === runtimeEnvironmentId)?.name
   )
-  const hostLabel = runtimeHostLabel(settings, runtimeEnvironmentId, environmentName)
+  const hostLabel = runtimeHostLabel(
+    { hostSettingOverrides },
+    runtimeEnvironmentId,
+    environmentName
+  )
   const clientHosted = presentation === 'client-hosted'
   const viewer = useClientHostViewer(runtimeEnvironmentId, clientHosted)
   const copy = remoteRuntimeEgressCopy(t, { presentation, viewer, hostLabel })

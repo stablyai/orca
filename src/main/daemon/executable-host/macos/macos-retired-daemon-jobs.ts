@@ -1,4 +1,6 @@
+import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { resolveDaemonUnixSocketPath } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
@@ -10,10 +12,13 @@ import { macDaemonJobLabel } from './macos-daemon-job-label'
 export type RetiredMacDaemonJob = {
   service: string
   protocolVersion: number
+  labelSuffix?: string
   pid: number
   launchNonce: string
   socketPath: string
   pidPath: string
+  canonicalSocketPath: string
+  canonicalPidPath: string
 }
 
 async function launchctl(args: string[]): Promise<string | null> {
@@ -62,6 +67,23 @@ export async function listMacDaemonJobVersions(userDataPath: string): Promise<nu
 
 /** Lists profile-scoped Rust launchd labels (`<prefix><ver>.rust` and `<prefix><ver>.rust.<nonce>`). */
 export async function listMacRustDaemonJobLabels(userDataPath: string): Promise<string[]> {
+  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.rust(?:\.[a-zA-Z0-9]{1,16})?$/)
+}
+
+/** Lists profile-scoped relay launchd labels (`<prefix><ver>.relay`). */
+export async function listMacRelayDaemonJobLabels(userDataPath: string): Promise<string[]> {
+  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.relay$/)
+}
+
+/** Lists profile-scoped same-protocol handover launchd labels (`<prefix><ver>.primary-ho`). */
+export async function listMacHandoverDaemonJobLabels(userDataPath: string): Promise<string[]> {
+  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.primary-ho$/)
+}
+
+async function listMacSuffixedDaemonJobLabels(
+  userDataPath: string,
+  suffixPattern: RegExp
+): Promise<string[]> {
   const prefix = macDaemonJobLabel(userDataPath, 0).slice(0, -1)
   const labels = new Set<string>()
   for (const line of (await launchctl(['list']))?.split('\n') ?? []) {
@@ -70,7 +92,7 @@ export async function listMacRustDaemonJobLabels(userDataPath: string): Promise<
       continue
     }
     const suffix = label.slice(prefix.length)
-    const match = /^([1-9]\d*)\.rust(?:\.[a-zA-Z0-9]{1,16})?$/.exec(suffix)
+    const match = suffixPattern.exec(suffix)
     if (!match) {
       continue
     }
@@ -86,7 +108,8 @@ export async function listMacRustDaemonJobLabels(userDataPath: string): Promise<
 export async function readMacDaemonRecoveryJob(
   userDataPath: string,
   runtimeDir: string,
-  protocolVersion: number
+  protocolVersion: number,
+  labelSuffix?: string
 ): Promise<RetiredMacDaemonJob | null> {
   if (
     !Number.isSafeInteger(protocolVersion) ||
@@ -95,7 +118,7 @@ export async function readMacDaemonRecoveryJob(
   ) {
     return null
   }
-  const service = `gui/${process.getuid?.()}/${macDaemonJobLabel(userDataPath, protocolVersion)}`
+  const service = `gui/${process.getuid?.()}/${macDaemonJobLabel(userDataPath, protocolVersion, labelSuffix)}`
   const output = await launchctl(['print', service])
   if (!output || !/^\tstate = running$/m.test(output)) {
     return null
@@ -109,20 +132,48 @@ export async function readMacDaemonRecoveryJob(
       .map((line) => line.slice(2)) ?? []
   const argument = (flag: string): string | undefined =>
     args.filter((value) => value === flag).length === 1 ? args[args.indexOf(flag) + 1] : undefined
-  const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
-  const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
+  const canonicalSocketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
+  const canonicalTokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
+  const canonicalPidPath = getDaemonPidPath(runtimeDir, protocolVersion)
   const launchNonce = argument('--launch-nonce')
+  const argSocket = argument('--socket')
+  const argToken = argument('--token')
+  const argPid = argument('--pid-record')
   if (
     !Number.isSafeInteger(pid) ||
     pid <= 1 ||
     !launchNonce ||
     launchNonce.startsWith('--') ||
     !args.includes('--login-session-watch') ||
-    argument('--socket') !== socketPath ||
-    argument('--token') !== getDaemonTokenPath(runtimeDir, protocolVersion) ||
-    argument('--pid-record') !== pidPath
+    !argSocket ||
+    !argToken ||
+    !argPid
   ) {
     return null
   }
-  return { service, protocolVersion, pid, launchNonce, socketPath, pidPath }
+  const matchesCanonical =
+    argSocket === canonicalSocketPath &&
+    argToken === canonicalTokenPath &&
+    argPid === canonicalPidPath
+  const stagingMatch = /\.ho-([0-9a-f]{8})\.tok$/.exec(argToken)
+  const stagingId = stagingMatch?.[1]
+  const matchesStaging =
+    stagingId !== undefined &&
+    argToken === join(runtimeDir, `.ho-${stagingId}.tok`) &&
+    argPid === join(runtimeDir, `.ho-${stagingId}.pid`) &&
+    argSocket === resolveDaemonUnixSocketPath(runtimeDir, `.ho-${stagingId}.sock`)
+  if (!matchesCanonical && !matchesStaging) {
+    return null
+  }
+  return {
+    service,
+    protocolVersion,
+    ...(labelSuffix ? { labelSuffix } : {}),
+    pid,
+    launchNonce,
+    socketPath: argSocket,
+    pidPath: argPid,
+    canonicalSocketPath,
+    canonicalPidPath
+  }
 }
