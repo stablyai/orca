@@ -55,16 +55,11 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     ctrlEnterEncoding: 'csi-u',
     ctrlDeleteEncoding: 'esc-d'
   },
-  codebuddy: {
-    detectCmd: 'codebuddy',
-    detectCmdAliases: ['cbc'],
-    promptInjectionMode: 'argv'
-  },
-  openclaude: {
-    detectCmd: 'openclaude',
-    promptInjectionMode: 'argv',
-    draftPromptFlag: '--prefill'
-  },
+  // Why: their commander parsers read a dash-leading prompt (`- [ ] fix …`) as an unknown option.
+  // prettier-ignore
+  codebuddy: { detectCmd: 'codebuddy', detectCmdAliases: ['cbc'], promptInjectionMode: 'argv', argvPromptSeparator: '--' },
+  // prettier-ignore
+  openclaude: { detectCmd: 'openclaude', promptInjectionMode: 'argv', argvPromptSeparator: '--', draftPromptFlag: '--prefill' },
   codex: {
     detectCmd: 'codex',
     promptInjectionMode: 'argv',
@@ -149,6 +144,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   omp: {
     detectCmd: 'omp',
     promptInjectionMode: 'argv',
+    argvPromptSeparator: '--',
     draftPromptEnvVar: 'ORCA_OMP_PREFILL',
     // Why: while OMP starts it takes a pasted prompt but not the Enter written with it, so the prompt stays in its editor.
     submitRetryBudgetMs: 20_000,
@@ -232,7 +228,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'command-code',
     // Why: `--trust` skips the first-run trust prompt so it doesn't consume the task text.
     launchCmd: 'command-code --trust',
-    promptInjectionMode: 'argv'
+    promptInjectionMode: 'argv',
+    // Why: its parser allows unknown options, but a prompt starting with one of its own flags is read as that flag.
+    argvPromptSeparator: '--'
   },
   continue: {
     // Use the actual cn binary; continue resolves to a shell keyword.
@@ -242,6 +240,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   cursor: {
     detectCmd: 'cursor-agent',
     promptInjectionMode: 'argv',
+    argvPromptSeparator: '--',
     // Why: first-launch trust menu swallows the bracketed paste; pre-write the .workspace-trusted marker so it skips (agent-trust-presets.ts).
     preflightTrust: 'cursor'
   },
