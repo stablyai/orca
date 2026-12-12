@@ -209,7 +209,6 @@ function Harness({
       <NativeChatSessionOptionPickers
         surface={surface}
         snapshot={snapshot}
-        isWorking={false}
         harnessSwitch={harnessSwitch}
         defaultOpen={defaultOpen}
       />

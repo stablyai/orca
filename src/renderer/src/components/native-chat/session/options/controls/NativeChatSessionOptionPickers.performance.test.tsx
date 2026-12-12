@@ -101,7 +101,6 @@ function renderPicker(harnessSwitch: NativeChatHarnessSwitchControl, conversatio
         <NativeChatSessionOptionPickers
           surface={surface}
           snapshot={LIVE}
-          isWorking={false}
           harnessSwitch={harnessSwitch}
         />
       </NativeChatPaneLifetime>

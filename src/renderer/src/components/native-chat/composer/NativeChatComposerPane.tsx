@@ -219,13 +219,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onSubmitted,
       readTerminalDraft: launchSeed?.readTerminalDraft
     }
+    const workspace = { terminalTabId, structuredTransport, isWorking }
     const sessionOptions = useNativeChatComposerSessionOptions({
       ...ptyCommandTarget,
-      terminalTabId,
+      ...workspace,
       targetPtyId,
       onSwitchToTerminal,
-      paneKey,
-      structuredTransport
+      paneKey
     })
     const contextUsageSummary = useNativeChatContextUsageSummary(structuredTransport)
 
@@ -362,7 +362,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = { terminalTabId, structuredTransport, isWorking }
     const workspaceFooter =
       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     return (

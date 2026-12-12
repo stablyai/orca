@@ -18,7 +18,10 @@ import {
   createClaudeModelSwitchConfirmationObserver,
   type ClaudeModelSwitchConfirmationObserver
 } from './claude-model-switch-confirmation'
-import type { NativeChatSessionOptionDispatchCommand } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
+import {
+  NativeChatHeldPickDeferredError,
+  type NativeChatSessionOptionDispatchCommand
+} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
 import { translate } from '@/i18n/i18n'
 
 export function useNativeChatSessionOptionCommand(args: {
@@ -72,8 +75,10 @@ export function useNativeChatSessionOptionCommand(args: {
       let observer: ClaudeModelSwitchConfirmationObserver | null = null
       try {
         // Drain delayed chat Enter/Ctrl+U before observing so they cannot answer the model dialog or hide confirmation markers.
-        cancelNativeChatPtySends(target.ptyId)
-        await waitForNativeChatPtyIdle(target.ptyId)
+        if (!options?.afterQueuedSends) {
+          cancelNativeChatPtySends(target.ptyId)
+        }
+        const queuedSent = await waitForNativeChatPtyIdle(target.ptyId)
         if (!mountedRef.current || sendController.signal.aborted) {
           throw new Error(
             translate(
@@ -81,6 +86,10 @@ export function useNativeChatSessionOptionCommand(args: {
               'Chat UI command was canceled because the composer closed.'
             )
           )
+        }
+        // A queued message just started a turn: the held pick must not be typed into it.
+        if (options?.afterQueuedSends && queuedSent) {
+          throw new NativeChatHeldPickDeferredError()
         }
         const detectClaudeConfirmation =
           options?.detectAgentInteraction === 'claude-model-switch-confirmation'
