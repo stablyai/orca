@@ -390,7 +390,6 @@ function BotItemGroup({
             asks={asks}
             items={items}
             renderItem={row}
-            revealUid={focusUid}
             offline={offline}
             focusFallback={focusFallback}
           />

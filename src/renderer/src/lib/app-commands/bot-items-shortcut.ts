@@ -2,6 +2,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { requestBotItemsList } from '@/components/bots/items/bot-item-open'
+import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { getWorktreeVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 import { useAppStore } from '@/store'
@@ -65,7 +66,11 @@ export function botItemsShortcutHandlers(
         action,
         () => {
           const open = botItemsShortcut(action === 'botItem.focusList')
-          return open ? claim(action, open) : false
+          return open
+            ? claim(action, () => {
+                void leaveSettingsThen(() => useAppStore.getState().activeView === 'settings', open)
+              })
+            : false
         }
       ] as const
   )

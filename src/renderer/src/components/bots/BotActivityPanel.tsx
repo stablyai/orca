@@ -231,7 +231,7 @@ function BotActivityTab({
       activityRequest.focusFirst &&
       !offline &&
       shownRead.state !== 'failed' &&
-      (!list.read || seenAtOpen === null)
+      (!shownRead.landed || !list.read || seenAtOpen === null)
     ) {
       return
     }
@@ -252,7 +252,7 @@ function BotActivityTab({
   })
   useEffect(() => {
     openItemsList()
-  }, [activityRequest, walk.uid, list.read, seenAtOpen, shownRead.state, offline])
+  }, [activityRequest, walk.uid, list.read, seenAtOpen, shownRead.state, shownRead.landed, offline])
   const gutterResize = useRightSidebarGutterResize(scroll)
   useBotItemBackFocus(walk.uid !== null, scroll)
   const automationRows = useMemo(
