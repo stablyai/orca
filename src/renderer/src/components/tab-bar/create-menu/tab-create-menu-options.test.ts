@@ -41,6 +41,13 @@ describe('findMatchingTabCreateMenuOptions', () => {
     expect(matchingIds('İPHONE', options)).toEqual(['new-simulator'])
   })
 
+  it('recomposes the marks left on a dotted i once its dot is dropped', () => {
+    const options: TabCreateMenuOption[] = [
+      { id: 'new-terminal', kind: 'new-terminal', label: 'Ki\u0307\u0301lo', keywords: [] }
+    ]
+    expect(matchingIds('k\u00edlo', options)).toEqual(['new-terminal'])
+  })
+
   it('matches an accented query pasted in decomposed form', () => {
     const options: TabCreateMenuOption[] = [
       {

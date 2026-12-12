@@ -45,6 +45,18 @@ describe('editor tab absolute path as location evidence', () => {
   })
 })
 
+describe('editor tab titles with a Turkish İ', () => {
+  const NO_PATHS = { secondary: [], container: [] }
+
+  it.each([
+    ['ist', 'İstanbul.md', 3],
+    ['İst', 'istanbul.md', 3],
+    ['bil', 'BİLGİ.md', 3]
+  ])('matches %s against the Turkish title %s', (query, title, end) => {
+    expect(match(query, NO_PATHS, title)?.titleRanges).toEqual([{ start: 0, end }])
+  })
+})
+
 describe('editor tab titles with supplementary-plane letters', () => {
   const NO_PATHS = { secondary: [], container: [] }
 

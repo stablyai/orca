@@ -19,11 +19,24 @@ function isCombiningMark(codePoint: number): boolean {
   return COMBINING_MARK.test(String.fromCodePoint(codePoint))
 }
 
+/** Turkish İ lowercases to i + U+0307 (dot above). */
+export const LOWERCASE_DOTTED_I = 'i\u0307'
+
+/** Drop the dot of a lowercased Turkish İ so a plain-i query still matches; re-compose any other marks. */
+export function foldDottedI(lower: string): string {
+  if (lower === LOWERCASE_DOTTED_I) {
+    return 'i'
+  }
+  return lower.includes(LOWERCASE_DOTTED_I)
+    ? lower.replaceAll(LOWERCASE_DOTTED_I, 'i').normalize('NFC')
+    : lower
+}
+
 function foldChunk(chunk: string): string {
   if (UNICODE_SPACE.test(chunk) && chunk.trim() === '') {
     return ' '
   }
-  return chunk.normalize('NFC').toLowerCase()
+  return foldDottedI(chunk.normalize('NFC').toLowerCase())
 }
 
 /** Fold once; retain combining marks with their base so NFC ranges cannot split graphemes. */
