@@ -2,7 +2,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
-import { structuredSessionMailTarget } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
+import { structuredSessionMailCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import type { workerStartOptionsLaunch } from '../../../../orchestration/workers/launch/worker-launch-observation'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -66,7 +66,7 @@ export async function workerFacts(
     (isStructuredWorkerHandle(identity.handle) ? identity.orcaSessionId : null)
   const chat = chatSessionId ? readChatSummary(db, chatSessionId) : undefined
   const facts =
-    chat && chat !== 'unreachable'
+    typeof chat === 'object'
       ? liveChatFacts(chat, launch)
       : withLaunch(
           chatSessionId
@@ -127,8 +127,12 @@ function chatCoordinatorFacts(
   statusByPane: ReadonlyMap<string, FleetAgentStatusEvidence>
 ): LiveFacts {
   const chat = readChatSummary(db, orcaSessionId)
-  if (chat === 'unreachable') {
+  if (chat === 'elsewhere') {
     return { ...NO_FACTS, state: 'stopped' }
+  }
+  // An unreadable /clear successor never proves the conversation ended.
+  if (chat === 'unverifiable') {
+    return NO_FACTS
   }
   return chat
     ? chatFacts(chat)
@@ -154,13 +158,13 @@ async function terminalCoordinatorFacts(
 function readChatSummary(
   db: OrchestrationDb,
   orcaSessionId: string
-): AgentSessionStatusSummary | 'unreachable' | undefined {
+): AgentSessionStatusSummary | 'elsewhere' | 'unverifiable' | undefined {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return undefined
   }
-  const target = structuredSessionMailTarget(orcaSessionId, db)
-  return target ? host.readStatusSummary(target.sessionId) : 'unreachable'
+  const custody = structuredSessionMailCustody(orcaSessionId, db)
+  return typeof custody === 'object' ? host.readStatusSummary(custody.sessionId) : custody
 }
 
 function chatFacts(summary: AgentSessionStatusSummary): LiveFacts {

@@ -4,6 +4,10 @@ import type { RunRow } from '../orchestration-records'
 import { RUN_COLUMNS, selectColumns } from '../row-column-lists'
 import { DERIVED_TERMINAL_STATE_SQL } from '../worker-terminal/worker-terminal-inventory-counts'
 import { listWorkerTerminalResources } from '../worker-terminal/worker-terminal-listing'
+import {
+  readWorkerAttentionInputs,
+  type WorkerAttentionInput
+} from '../worker-terminal/worker-terminal-attention-query'
 import type { WorkerTerminalListRow } from '../worker-terminal/worker-terminal-list-page-read'
 import type { SqliteBindings } from '../../../../sqlite/sqlite-statement'
 
@@ -20,6 +24,7 @@ export type OrchestrationOverviewRows = {
   moreRuns: boolean
   taskCounts: { runId: string; status: string; count: number }[]
   workers: WorkerTerminalListRow[]
+  attention: Map<string, WorkerAttentionInput>
   moreWorkers: boolean
   workerDetails: {
     dispatchId: string
@@ -114,6 +119,7 @@ export function readOrchestrationOverviewRows(
       runIds
     ),
     workers: listWorkerTerminalResources.call(connection, { dispatchIds: shownIds }),
+    attention: readWorkerAttentionInputs(connection, shownIds),
     moreWorkers: dispatchIds.length > args.workerLimit,
     workerDetails: selectRows(
       connection,

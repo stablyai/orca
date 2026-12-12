@@ -56,7 +56,8 @@ async function readOrchestrationOverview(
   const fleet = await projectWorkerListFleet(runtime, rows.workers, {
     limit: Math.max(rows.workers.length, 1),
     completeProjection: true,
-    observeOnly: true
+    observeOnly: true,
+    attentionInputs: rows.attention
   })
   const statusByPane = new Map(
     runtime

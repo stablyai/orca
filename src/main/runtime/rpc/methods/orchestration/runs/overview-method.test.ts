@@ -6,7 +6,15 @@ import type { RpcContext } from '../../../core'
 import type { AgentStatusState } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { FleetAgentStatusEvidence } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { OrchestrationOverview } from '../../../../../../shared/orchestration/overview/orchestration-overview'
+import { createOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import {
   HOST_TEST_SESSION,
   hostTestOperationId
@@ -56,6 +64,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  setStructuredAgentSessionHost(null)
   harness.cleanup()
 })
 
@@ -337,6 +346,94 @@ describe('orchestration.overview', () => {
       prompt: 'agent-trust-workspace',
       queuedBehindPromptCount: 1
     })
+  })
+
+  it('reads worker outcomes in the same SQL snapshot as the Task counts', async () => {
+    const s = swarm()
+    statuses = statuses.map((status) =>
+      status.activity.paneKey === PANE.w4 ? hookStatus(PANE.w4, 'done', null, s.w4) : status
+    )
+    const reader = orchestrationReader()
+    const read = reader.read.bind(reader)
+    vi.spyOn(reader, 'read').mockImplementation(async (connection, name, args, signal) => {
+      const value = await read(connection, name, args, signal)
+      // A failed report commits just after the overview's own read.
+      if (name === 'orchestrationOverviewRows') {
+        expect(
+          db.settleWorkerReport({
+            taskId: db.getDispatchContextById(s.w4)!.task_id,
+            dispatchId: s.w4,
+            outcome: 'failed',
+            result: 'flake reproduced nowhere',
+            observation: { id: 'report_w4', authorityId: 'home', homeReceivedAt: OBSERVED_AT }
+          })
+        ).toMatchObject({ action: 'settled', outcome: 'failed' })
+      }
+      return value
+    })
+
+    const [runB] = (await overview()).runs
+
+    expect(runB.tasks).toMatchObject({ dispatched: 1, failed: 0 })
+    expect(runB.workers).toMatchObject([{ dispatchId: s.w4, state: 'idle' }])
+  })
+
+  it('reports a coordinator chat with an unreadable /clear successor as unknown, a closed one as stopped', async () => {
+    const chat = (uuid: string) => {
+      const sessionId = createOrcaSessionId(() => uuid)
+      return {
+        sessionId,
+        record: agentSessionConversationView(
+          agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+        )
+      }
+    }
+    const cleared = chat('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1')
+    const closed = chat('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2')
+    const records = [
+      {
+        ...cleared.record,
+        conversationCommand: {
+          command: 'clear' as const,
+          operationId: 'op-clear',
+          callerKey: 'caller-clear',
+          phase: 'committed' as const,
+          state: 'completed' as const,
+          replacementSessionId: createOrcaSessionId(() => 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3')
+        }
+      },
+      closed.record
+    ]
+    const host = {
+      deps: {
+        store: {
+          getConversation: (id: string) => records.find((r) => r.sessionId === id) ?? null,
+          listConversations: () => records,
+          isSessionTabRetired: (id: string) => id === closed.sessionId
+        }
+      },
+      readStatusSummary: () => undefined
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the record reads lineage and custody use.
+    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+    const chatRun = (objective: string, sessionId: typeof cleared.sessionId) => {
+      const runId = db.createRun({
+        objective,
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: sessionId
+      }).id
+      task(runId, objective, 'pending')
+      return runId
+    }
+    const unverifiable = chatRun('Cleared coordinator', cleared.sessionId)
+    const ended = chatRun('Closed coordinator', closed.sessionId)
+
+    const states = Object.fromEntries(
+      (await overview()).runs.map((r) => [r.runId, r.coordinator.state])
+    )
+
+    expect(states).toEqual({ [unverifiable]: 'unknown', [ended]: 'stopped' })
   })
 
   describe('with a live chat worker', () => {

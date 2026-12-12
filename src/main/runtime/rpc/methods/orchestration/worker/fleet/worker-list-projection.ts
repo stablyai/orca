@@ -128,6 +128,8 @@ export async function projectWorkerListFleet(
     signal?: AbortSignal
     /** Read-only callers: never install the chat host; uninstalled session records read unverifiable. */
     observeOnly?: true
+    /** Attention rows read in the caller's own snapshot of `rows`; skips this read. */
+    attentionInputs?: ReadonlyMap<string, WorkerAttentionInput>
   }
 ) {
   const db = runtime.getOrchestrationDb()
@@ -138,14 +140,15 @@ export async function projectWorkerListFleet(
   }
   // Off the runtime's thread: observation rows for every listed worker.
   const attention =
-    rows.length > 0
+    options.attentionInputs ??
+    (rows.length > 0
       ? await orchestrationReader().read(
           db,
           'workerAttentionInputs',
           { dispatchIds: rows.map((row) => row.dispatchId) },
           options.signal
         )
-      : new Map<string, WorkerAttentionInput>()
+      : new Map<string, WorkerAttentionInput>())
   const fleet = projectWorkerFleet({
     rows,
     attentionFacts: projectWorkerAttentionInputs(attention, now),
