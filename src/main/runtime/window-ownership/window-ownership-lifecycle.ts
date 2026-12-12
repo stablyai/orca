@@ -227,7 +227,12 @@ export function listDeadClaimedWindowKeys(
   const registered = new Set(ports.windows.listRegisteredWindowKeys())
   const dead: string[] = []
   for (const windowKey of state.claimsByWindow.keys()) {
-    if (!registered.has(windowKey) && !ports.windows.isLive(windowKey)) {
+    // Pending startup restore windows are not yet open; finishRestore drops any that never open.
+    if (
+      !state.restoredRecordsByKey.has(windowKey) &&
+      !registered.has(windowKey) &&
+      !ports.windows.isLive(windowKey)
+    ) {
       dead.push(windowKey)
     }
   }

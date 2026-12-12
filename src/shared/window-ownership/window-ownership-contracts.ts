@@ -114,6 +114,8 @@ export type OwnershipHeldInputSettledNotice = {
 export type OwnershipReleaseResponse = {
   readonly transferId: string
   readonly heldInput: Readonly<Record<string, readonly HeldPtyInputSegment[]>>
+  /** Set when the source renderer could not finish flushing drafts within budget or a flush failed. */
+  readonly flushIncomplete?: boolean
 }
 
 export type OwnershipMovedNotice = {

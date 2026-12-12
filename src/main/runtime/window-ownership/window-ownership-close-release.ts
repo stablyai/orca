@@ -4,7 +4,9 @@ import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   isNonFloatingWindowClaim,
-  type WindowClaim
+  workspaceIdentityOf,
+  type WindowClaim,
+  type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -32,6 +34,15 @@ function anyReleasedClaimReturnsToMain(
       continue
     }
     for (const claim of nonFloating) {
+      if (claim.kind === 'group') {
+        const wsOwner =
+          state.applied.get(workspaceIdentityOf(claim.hostId, claim.workspaceKey)) ??
+          MAIN_WINDOW_KEY
+        if (wsOwner === MAIN_WINDOW_KEY) {
+          return true
+        }
+        continue
+      }
       const parentKey =
         parentWindowKeyOfClaim(claim, windows, roots, sourceWindowKey) ?? MAIN_WINDOW_KEY
       if (parentKey === MAIN_WINDOW_KEY) {
@@ -42,30 +53,48 @@ function anyReleasedClaimReturnsToMain(
   return false
 }
 
-async function reopenMainWindowIfNeeded(params: {
+export async function reopenMainWindowIfNeeded(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
   readonly releasedByWindow: ReadonlyMap<string, readonly WindowClaim[]>
   readonly targetReadyTimeoutMs: number
   readonly logLabel: string
-}): Promise<void> {
+}): Promise<boolean> {
   const { state, ports, releasedByWindow, targetReadyTimeoutMs, logLabel } = params
   if (
     state.frozenForQuit ||
-    ports.windows.isLive(MAIN_WINDOW_KEY) ||
-    !ports.windows.openMainWindow ||
+    ports.windows.isReady(MAIN_WINDOW_KEY) ||
     !anyReleasedClaimReturnsToMain(state, ports, releasedByWindow)
   ) {
-    return
+    return true
   }
   try {
-    const opened = await Promise.resolve(ports.windows.openMainWindow())
-    if (opened) {
-      await ports.windows.waitUntilReady(MAIN_WINDOW_KEY, targetReadyTimeoutMs)
+    if (!ports.windows.isLive(MAIN_WINDOW_KEY)) {
+      if (!ports.windows.openMainWindow) {
+        return true
+      }
+      const opened = await Promise.resolve(ports.windows.openMainWindow())
+      if (!opened) {
+        return false
+      }
     }
+    return await ports.windows.waitUntilReady(MAIN_WINDOW_KEY, targetReadyTimeoutMs)
   } catch (error) {
     console.warn(`[window-ownership] Failed to reopen main window before ${logLabel}:`, error)
+    return false
   }
+}
+
+function workspacesOfClaims(claims: readonly WindowClaim[]): WorkspaceIdentity[] {
+  const workspaces: WorkspaceIdentity[] = []
+  for (const claim of claims) {
+    if (claim.kind === 'workspace' || claim.kind === 'group') {
+      workspaces.push(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
+    } else if (claim.kind === 'bot') {
+      workspaces.push(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
+    }
+  }
+  return [...new Set(workspaces)]
 }
 
 export async function runReleaseWindowClaims(params: {
@@ -79,6 +108,24 @@ export async function runReleaseWindowClaims(params: {
 }): Promise<void> {
   const { state, ports, windowKey, item, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (params.groups?.isTabWindow(windowKey)) {
+    const tabClaims = state.claimsByWindow.get(windowKey) ?? []
+    const mainReady = await reopenMainWindowIfNeeded({
+      state,
+      ports,
+      releasedByWindow: new Map([[windowKey, tabClaims]]),
+      targetReadyTimeoutMs,
+      logLabel: 'tab release'
+    })
+    if (!mainReady) {
+      if (ports.windows.isLive(windowKey)) {
+        ports.windows.sendMoveFailed(windowKey, {
+          workspaces: workspacesOfClaims(tabClaims),
+          targetWindowKey: MAIN_WINDOW_KEY,
+          reason: 'target_not_ready'
+        })
+      }
+      return
+    }
     await params.groups.releaseNow(windowKey, item, 'release', false)
     return
   }
@@ -97,13 +144,23 @@ export async function runReleaseWindowClaims(params: {
       ? claims
       : claims.filter((claim) => claimItemIdentity(claim) === targetItemId)
   // Reopen a closed main window whenever any released claim returns to main (toolbar or per-item, F1/F8).
-  await reopenMainWindowIfNeeded({
+  const mainReady = await reopenMainWindowIfNeeded({
     state,
     ports,
     releasedByWindow: new Map([[windowKey, releasedClaims]]),
     targetReadyTimeoutMs,
     logLabel: 'release'
   })
+  if (!mainReady) {
+    if (ports.windows.isLive(windowKey)) {
+      ports.windows.sendMoveFailed(windowKey, {
+        workspaces: workspacesOfClaims(releasedClaims),
+        targetWindowKey: MAIN_WINDOW_KEY,
+        reason: 'target_not_ready'
+      })
+    }
+    return
+  }
   await executeClaimMutationReconcile({
     state,
     ports,
@@ -144,13 +201,25 @@ export async function runReleaseWindowClaimItems(params: {
       releasedByWindow.set(windowKey, released)
     }
   }
-  await reopenMainWindowIfNeeded({
+  const mainReady = await reopenMainWindowIfNeeded({
     state,
     ports,
     releasedByWindow,
     targetReadyTimeoutMs,
     logLabel: 'batch release'
   })
+  if (!mainReady) {
+    for (const [sourceWindowKey, released] of releasedByWindow) {
+      if (ports.windows.isLive(sourceWindowKey)) {
+        ports.windows.sendMoveFailed(sourceWindowKey, {
+          workspaces: workspacesOfClaims(released),
+          targetWindowKey: MAIN_WINDOW_KEY,
+          reason: 'target_not_ready'
+        })
+      }
+    }
+    return
+  }
   await executeClaimMutationReconcile({
     state,
     ports,
@@ -167,19 +236,28 @@ export async function runWindowClosedTransfer(params: {
   readonly bounds: WindowBoundsRect | null
   readonly quiesceTimeoutMs: number
   readonly skipQuiesce: boolean
+  readonly beforeCommit?: () => boolean
   readonly groups?: WindowGroupOwnership
-}): Promise<void> {
-  const { state, ports, windowKey, quiesceTimeoutMs, skipQuiesce } = params
+}): Promise<boolean> {
+  const { state, ports, windowKey, quiesceTimeoutMs, skipQuiesce, beforeCommit } = params
   const claims = state.claimsByWindow.get(windowKey)
   if (state.frozenForQuit || !claims || claims.length === 0) {
-    return
+    return true
+  }
+  if (beforeCommit && !beforeCommit()) {
+    return false
   }
   // §6.2: a tab window's tabs go back to the workspace's owner.
   if (params.groups?.isTabWindow(windowKey)) {
-    await params.groups.releaseNow(windowKey, undefined, 'window-closed', skipQuiesce)
-    return
+    return await params.groups.releaseNow(
+      windowKey,
+      undefined,
+      'window-closed',
+      skipQuiesce,
+      beforeCommit
+    )
   }
-  await executeClaimMutationReconcile({
+  return await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey),
@@ -198,15 +276,19 @@ export async function runGuardedWindowClosing(params: {
   readonly quiesceTimeoutMs: number
   readonly enqueueMutation: (task: () => Promise<void>) => Promise<void>
   readonly groups?: WindowGroupOwnership
-}): Promise<void> {
+}): Promise<boolean> {
   const { state, ports, windowKey, bounds, quiesceTimeoutMs, enqueueMutation, groups } = params
-  if (windowKey === MAIN_WINDOW_KEY || state.frozenForQuit || state.closingWindows.has(windowKey)) {
-    return
+  if (windowKey === MAIN_WINDOW_KEY || state.frozenForQuit) {
+    return true
+  }
+  if (state.closingWindows.has(windowKey)) {
+    return false
   }
   state.closingWindows.add(windowKey)
+  let transferred = false
   try {
-    await enqueueMutation(() =>
-      runWindowClosedTransfer({
+    await enqueueMutation(async () => {
+      transferred = await runWindowClosedTransfer({
         state,
         ports,
         windowKey,
@@ -215,7 +297,8 @@ export async function runGuardedWindowClosing(params: {
         skipQuiesce: false,
         groups
       })
-    )
+    })
+    return transferred
   } finally {
     state.closingWindows.delete(windowKey)
   }

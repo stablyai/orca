@@ -16,6 +16,7 @@ import {
   noClaimChange,
   ownerOfWorkspace,
   quiesceTabs,
+  reportQuiesceTabsFailure,
   runCommit,
   moveSteps,
   type CommitExtra,
@@ -195,6 +196,7 @@ export async function executeGroupRelease(
     readonly item?: GroupWindowClaim
     readonly reason: TransferReason
     readonly skipQuiesce?: boolean
+    readonly beforeCommit?: () => boolean
   }
 ): Promise<boolean> {
   const { state, ports } = ctx
@@ -222,27 +224,53 @@ export async function executeGroupRelease(
   }
   state.lockWorkspaces([ws])
   try {
+    if (params.beforeCommit && !params.beforeCommit()) {
+      return false
+    }
     const held = params.skipQuiesce
-      ? { byPty: new Map(), delivered: new Set<string>(), transfers: [] }
+      ? {
+          byPty: new Map(),
+          delivered: new Set<string>(),
+          transfers: [],
+          failedSources: []
+        }
       : await quiesceTabs(ctx, ws, tabsOf(), new Set())
+    if (held.failedSources.length > 0) {
+      finishHeld(ctx, held, held.transfers, false)
+      reportQuiesceTabsFailure(
+        ctx,
+        ws,
+        ownerOfWorkspace(state, ws),
+        held.transfers,
+        held.failedSources
+      )
+      return false
+    }
     // Read after quiesce: tabs closed or opened in the window meanwhile go with it.
     const claims = claimsOf()
     const tabIds = tabsOf()
+    const commitExtra: CommitExtra = params.beforeCommit
+      ? { beforeCommit: params.beforeCommit }
+      : {}
     let committed: Committed = { ok: false, code: 'commit_failed' }
     try {
+      if (params.beforeCommit && !params.beforeCommit()) {
+        return false
+      }
       // Unknown layout (a paired host offline) or empty groups: the claims drop and nothing moves.
       committed =
         claims.length === 0
           ? { ok: true }
           : ports.layout.readWorkspace?.(ws) && tabIds.length > 0
-            ? await moveBack(ctx, ws, tabIds, held, params.reason)
+            ? await moveBack(ctx, ws, tabIds, held, params.reason, commitExtra)
             : await runCommit(
                 ctx,
                 ws,
                 null,
                 (windows) => releaseWindowClaims(windows, params.windowKey, params.item),
                 held,
-                params.reason
+                params.reason,
+                commitExtra
               )
     } finally {
       finishHeld(ctx, held, held.transfers, committed.ok)

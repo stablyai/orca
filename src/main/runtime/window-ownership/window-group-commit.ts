@@ -1,11 +1,5 @@
 // The commit of a tab or group move: quiesce the moved tabs, then claims, holders and the layout write in one task.
 
-import { randomUUID } from 'node:crypto'
-import {
-  appendMainHeldPtyInput,
-  settleHeldPtyInput,
-  type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
 import {
@@ -23,29 +17,23 @@ import type {
   LayoutCommandResult
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import {
-  commitOwnershipTransferSync,
-  deliverHeldInputToCurrentOwners
-} from './window-ownership-commit'
-import { ownerOfTab, ptyTabResolver, pruneMissingGroupClaims } from './window-group-ownership'
-import type { WindowOwnershipPorts } from './window-ownership-ports'
+import { commitOwnershipTransferSync } from './window-ownership-commit'
+import { pruneMissingGroupClaims } from './window-group-ownership'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
+import type { WindowOwnershipState } from './window-ownership-state'
+import type { GroupTransferContext, HeldInput } from './window-group-quiesce'
+
+export {
+  finishHeld,
+  quiesceTabs,
+  reportQuiesceTabsFailure,
+  type GroupTransferContext,
+  type HeldInput,
+  type QuiesceTabsFailure
+} from './window-group-quiesce'
 
 /** A command main applies inside a group commit; renames never move a tab. */
 export type GroupLayoutCommand = Exclude<WindowLayoutCommand, { type: 'renameTabs' }>
-import type { WindowOwnershipState } from './window-ownership-state'
-
-export type GroupTransferContext = {
-  readonly state: WindowOwnershipState
-  readonly ports: WindowOwnershipPorts
-  readonly quiesceTimeoutMs: number
-  readonly targetReadyTimeoutMs: number
-}
-
-export type HeldInput = {
-  readonly byPty: Map<string, MainHeldPtyInputSegment[]>
-  readonly delivered: Set<string>
-}
 
 export type Committed = { ok: true } | { ok: false; code: 'commit_failed' | 'target_failed' }
 
@@ -58,6 +46,8 @@ export type CommitExtra = {
     | undefined
   /** A window the commit gives tabs to: dead before or inside the write, nothing is written. */
   readonly liveTarget?: string
+  /** Optional revalidation run right before committing (e.g. crash recovery aborts if renderer recovered). */
+  readonly beforeCommit?: () => boolean
 }
 
 export function noClaimChange(windows: readonly WindowClaims[]): WindowClaimMutationResult {
@@ -91,55 +81,6 @@ export function activeGroupOf(
   return layout.groups.find((group) => held.has(group.id))?.id
 }
 
-/** Quiesce each live window that holds some of `tabIds` now (§6.1 step 2): only their panes hold input. */
-export async function quiesceTabs(
-  ctx: GroupTransferContext,
-  ws: WorkspaceIdentity,
-  tabIds: readonly string[],
-  skipWindows: ReadonlySet<string>
-): Promise<HeldInput & { readonly transfers: { windowKey: string; transferId: string }[] }> {
-  const { state, ports } = ctx
-  const read = state.readWorkspace
-  const sources = new Set(tabIds.map((tabId) => ownerOfTab(state, read, ws, tabId)))
-  const byPty = new Map<string, MainHeldPtyInputSegment[]>()
-  const transfers: { windowKey: string; transferId: string }[] = []
-  const moving = new Set(tabIds)
-  const tabOf = ptyTabResolver(state, read(ws))
-  await Promise.all(
-    [...sources].map(async (windowKey) => {
-      if (skipWindows.has(windowKey) || !ports.windows.isLive(windowKey)) {
-        return
-      }
-      const transferId = randomUUID()
-      transfers.push({ windowKey, transferId })
-      try {
-        const response = await ports.windows.requestRelease(
-          windowKey,
-          { transferId, workspaces: [ws], tabIds },
-          ctx.quiesceTimeoutMs
-        )
-        for (const [ptyId, segments] of Object.entries(response?.heldInput ?? {})) {
-          const tabId = tabOf(ptyId)
-          // A window that holds its whole workspace may answer for unmoved panes too (R5).
-          if (
-            segments.length > 0 &&
-            state.workspaceByPty.get(ptyId) === ws &&
-            tabId &&
-            moving.has(tabId)
-          ) {
-            appendMainHeldPtyInput(byPty, ptyId, segments)
-          } else {
-            settleHeldPtyInput(segments, false)
-          }
-        }
-      } catch {
-        // A crashed or closing source skips quiesce, as in a workspace move.
-      }
-    })
-  )
-  return { byPty, delivered: new Set(), transfers }
-}
-
 /**
  * The commit run inside a layout write (or alone when nothing in the layout moves): re-applies `mutate`
  * to the live claims, prunes claims on groups the write removed (S5), and re-resolves this workspace's
@@ -163,6 +104,9 @@ function commitGroups(
     state.readWorkspace = (key) => (key === ws ? written : previousRead(key))
   }
   try {
+    if (extra.beforeCommit && !extra.beforeCommit()) {
+      return { ok: false, code: 'commit_failed' }
+    }
     const result = commitOwnershipTransferSync({
       state,
       ports,
@@ -316,20 +260,4 @@ export function joinable(
     shown.add(key)
     return true
   })
-}
-
-export function finishHeld(
-  ctx: GroupTransferContext,
-  held: HeldInput,
-  transfers: readonly { windowKey: string; transferId: string }[],
-  ok: boolean
-): void {
-  deliverHeldInputToCurrentOwners(ctx.state, ctx.ports, held.byPty, held.delivered)
-  if (!ok) {
-    for (const { windowKey, transferId } of transfers) {
-      if (ctx.ports.windows.isLive(windowKey)) {
-        ctx.ports.windows.notifyReleaseAborted(windowKey, transferId)
-      }
-    }
-  }
 }

@@ -35,7 +35,7 @@ export function createNoopWindowOwnershipPorts(): WindowOwnershipPorts {
       destroyWindow: () => {},
       closeWindow: () => {},
       focusWindow: () => false,
-      requestRelease: async () => null,
+      requestRelease: async (_windowKey, req) => ({ transferId: req.transferId, heldInput: {} }),
       notifyReleaseAborted: () => {},
       broadcastChanged: () => {},
       sendMoved: () => {},

@@ -98,15 +98,24 @@ function collectPtyWorkspaceMap(
 function flushDraftsAndSessionForWorkspaces(
   workspaceKeys: ReadonlySet<string>,
   flushPendingSessionWrite: () => Promise<void>
-): { readonly promise: Promise<void>; readonly pendingLabels: () => string[] } {
+): {
+  readonly promise: Promise<void>
+  readonly pendingLabels: () => string[]
+  readonly hasFailed: () => boolean
+} {
   const pending = new Set<string>()
+  let failed = false
   const track = (label: string, work: Promise<unknown>): Promise<void> => {
     pending.add(label)
     return work.then(
-      () => {
+      (result) => {
+        if (result === false) {
+          failed = true
+        }
         pending.delete(label)
       },
       () => {
+        failed = true
         pending.delete(label)
       }
     )
@@ -122,7 +131,7 @@ function flushDraftsAndSessionForWorkspaces(
   try {
     flushNativeChatComposerDrafts()
   } catch {
-    // Never let a chat draft storage error prevent session persistence.
+    failed = true
   }
 
   const lanes: Promise<void>[] = [track('session-write', flushPendingSessionWrite())]
@@ -134,11 +143,12 @@ function flushDraftsAndSessionForWorkspaces(
     lanes.push(
       track(
         'editor-frames',
-        Promise.allSettled(
+        Promise.all(
           frameFileIds.map((fileId) => flushEditorFrames(useAppStore.getState(), fileId))
-        ).then(() => {
+        ).then(async (results) => {
           flushClosingEditorBuffers(useAppStore.getState(), frameFileIds)
-          return flushPendingSessionWrite()
+          await flushPendingSessionWrite()
+          return results.every(Boolean)
         })
       )
     )
@@ -148,7 +158,8 @@ function flushDraftsAndSessionForWorkspaces(
 
   return {
     promise: Promise.allSettled(lanes).then(() => {}),
-    pendingLabels: () => [...pending]
+    pendingLabels: () => [...pending],
+    hasFailed: () => failed
   }
 }
 
@@ -156,8 +167,8 @@ function waitWithBudget(
   work: Promise<unknown>,
   budgetMs: number,
   onExpired: () => void
-): Promise<void> {
-  return new Promise<void>((resolve) => {
+): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
     let settled = false
     const finish = (expired: boolean): void => {
       if (settled) {
@@ -168,7 +179,7 @@ function waitWithBudget(
       if (expired) {
         onExpired()
       }
-      resolve()
+      resolve(!expired)
     }
     const timer = setTimeout(() => finish(true), budgetMs)
     void work.then(
@@ -208,21 +219,31 @@ export function installWindowOwnershipReleaseListener(deps: {
     const workspaceByPtyId = collectPtyWorkspaceMap(workspaceKeys, request)
     beginOwnershipReleaseHold(request.transferId, workspaceByPtyId.keys(), workspaceByPtyId)
 
-    const { promise: flushWork, pendingLabels } = flushDraftsAndSessionForWorkspaces(
-      workspaceKeys,
-      deps.flushPendingSessionWrite
-    )
+    const {
+      promise: flushWork,
+      pendingLabels,
+      hasFailed
+    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, deps.flushPendingSessionWrite)
 
+    let flushIncomplete = false
     void waitWithBudget(flushWork, budgetMs, () => {
       const stillPending = pendingLabels()
       if (stillPending.length > 0) {
+        flushIncomplete = true
         console.warn(
           `[window-ownership] release flush exceeded ${budgetMs}ms budget with pending work: ${stillPending.join(', ')}`
         )
       }
     }).finally(() => {
+      if (hasFailed()) {
+        flushIncomplete = true
+      }
       const heldInput = takeOwnershipHeldInput(request.transferId)
-      ownership.replyReleased({ transferId: request.transferId, heldInput })
+      ownership.replyReleased({
+        transferId: request.transferId,
+        heldInput,
+        ...(flushIncomplete ? { flushIncomplete: true } : {})
+      })
     })
   })
 
