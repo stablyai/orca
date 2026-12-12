@@ -56,14 +56,14 @@ export function useAppSessionPersistence(): void {
     let runHydration: (apply: () => void) => void = (apply) => apply()
     const moveInRehydrator = createWindowOwnershipMoveInRehydrator({
       store: useAppStore,
-      getSession: (hostId) => window.api.session.get(hostId),
+      getSession: (hostId, options) => window.api.session.get(hostId, options),
       releaseRehydrationBarrier: (hostId) =>
         window.api.session.releaseRehydrationBarrier?.(hostId) ?? Promise.resolve(),
       acknowledged: windowAcknowledgedSessionEntries,
       onResumeAfterHold: () => resumeAfterHold(),
       runHydration: (apply) => runHydration(apply),
       onError: (hostId, error) =>
-        console.warn(`[session] Failed to re-hydrate moved-in runtime partition ${hostId}:`, error)
+        console.warn(`[session] Failed to re-hydrate moved-in partition ${hostId}:`, error)
     })
     const unsubscribePersistence = subscribeWorkspaceSessionHostWrites({
       store: useAppStore,

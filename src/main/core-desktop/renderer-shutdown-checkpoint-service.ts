@@ -173,7 +173,9 @@ export function createRendererShutdownCheckpointService(
                       hostId,
                       senderWindowKey,
                       gate.ownerOf,
-                      gate.hasSecondaryOrBarrier
+                      gate.hasSecondaryOrBarrier,
+                      undefined,
+                      gate.canDropStoredWorkspace
                     )
                     rejectedForeign = fenced.rejectedForeignWrite
                     if (fenced.windowViewUpdate && senderWindowKey !== MAIN_WINDOW_KEY) {
@@ -183,18 +185,26 @@ export function createRendererShutdownCheckpointService(
                   })()
                 : state
             const parsedView = withoutTeammateWindowView(parseWindowViewRecord(view))
-            const fencedView = ownershipFence
-              ? fenceWindowViewRecord(
-                  stored,
-                  parsedView,
-                  hostId,
-                  senderWindowKey,
-                  ownershipFence.ownerOf,
-                  secondaryClaims,
-                  ownershipFence.shareOf,
-                  store
-                )
-              : parsedView
+            const gatedShareOf =
+              ownershipFence?.shareOf &&
+              ((windowKey: string, ws: WorkspaceIdentity) =>
+                ownershipFence.runtimeRehydration?.isAwaitingRehydration(windowKey, ws)
+                  ? ({ kind: 'none' } as const)
+                  : ownershipFence.shareOf!(windowKey, ws))
+            const fencedView =
+              ownershipFence && gate
+                ? fenceWindowViewRecord(
+                    stored,
+                    parsedView,
+                    hostId,
+                    senderWindowKey,
+                    gate.ownerOf,
+                    gate.hasSecondaryOrBarrier,
+                    gatedShareOf,
+                    store,
+                    gate.canDropStoredWorkspace
+                  )
+                : parsedView
             const staged = stagedSessionForMain(
               store,
               fencedState,

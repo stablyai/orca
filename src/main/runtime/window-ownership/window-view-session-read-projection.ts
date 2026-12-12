@@ -19,6 +19,7 @@ import {
   isOwnedBySender,
   type WorkspaceOwnerLookup
 } from './window-view-record-fence'
+import { projectScopedWorkspacesForRead } from './window-view-session-scoped-read'
 
 function filterRecordByEntries<T>(
   record: Readonly<Record<string, T>> | undefined,
@@ -51,14 +52,18 @@ export function projectWindowSessionForRead(
   senderWindowKey: string,
   ownerOf: WorkspaceOwnerLookup,
   hasSecondaryClaims: boolean,
-  windowView?: WindowOwnershipView
+  windowView?: WindowOwnershipView,
+  onlyWorkspaceKeys?: ReadonlySet<string>
 ): WorkspaceSessionState {
-  if (!hasSecondaryClaims && senderWindowKey === MAIN_WINDOW_KEY) {
-    return stored
-  }
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   const ownsWorkspace = (ws: string): boolean =>
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
+  if (onlyWorkspaceKeys) {
+    return projectScopedWorkspacesForRead(stored, partition, ownsWorkspace, onlyWorkspaceKeys)
+  }
+  if (!hasSecondaryClaims && senderWindowKey === MAIN_WINDOW_KEY) {
+    return stored
+  }
   const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(stored, ownsWorkspace)
   const { ownedTabIds } = collectOwnedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
   const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)

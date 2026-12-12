@@ -18,8 +18,11 @@ import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-se
 
 export type WorkspaceSessionApi = {
   session: {
-    // Omitted hostId selects the local persistence partition.
-    get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
+    // Omitted hostId selects the local persistence partition; workspaceKeys scopes move-in reads to O(|keys|).
+    get: (
+      hostId?: ExecutionHostId,
+      options?: { readonly workspaceKeys?: readonly string[] }
+    ) => Promise<WorkspaceSessionState>
     /** Read persisted partitions at boot; the host catalog may omit some. */
     listHostIds: () => Promise<ExecutionHostId[]>
     /** `relays: 'separate'`: main keeps its relay ids, applying only `carried` by ownership. */

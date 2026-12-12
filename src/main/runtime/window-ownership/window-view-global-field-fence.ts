@@ -39,64 +39,56 @@ export const RUNTIME_LAYOUT_WORKSPACE_FIELD_SET: ReadonlySet<string> = new Set(
   RUNTIME_LAYOUT_WORKSPACE_FIELDS
 )
 
+function mergeHistoryByKey<
+  T extends { readonly title: string; readonly lastVisitedAt: number; readonly visitCount: number }
+>(
+  stored: readonly T[] | undefined,
+  incoming: readonly T[] | undefined,
+  keyOf: (entry: T) => string,
+  maxEntries: number
+): T[] | undefined {
+  if (!stored?.length && !incoming?.length) {
+    return incoming ? [...incoming] : stored ? [...stored] : undefined
+  }
+  const byKey = new Map<string, T>()
+  for (const entry of stored ?? []) {
+    byKey.set(keyOf(entry), entry)
+  }
+  for (const entry of incoming ?? []) {
+    const key = keyOf(entry)
+    const prev = byKey.get(key)
+    byKey.set(
+      key,
+      prev
+        ? {
+            ...entry,
+            title: entry.lastVisitedAt >= prev.lastVisitedAt ? entry.title : prev.title,
+            lastVisitedAt: Math.max(prev.lastVisitedAt, entry.lastVisitedAt),
+            visitCount: Math.max(prev.visitCount, entry.visitCount)
+          }
+        : entry
+    )
+  }
+  return [...byKey.values()].sort((a, b) => b.lastVisitedAt - a.lastVisitedAt).slice(0, maxEntries)
+}
+
 function mergeBrowserUrlHistory(
   stored: readonly BrowserHistoryEntry[] | undefined,
   incoming: readonly BrowserHistoryEntry[] | undefined
 ): BrowserHistoryEntry[] | undefined {
-  if (!stored?.length && !incoming?.length) {
-    return incoming ? [...incoming] : stored ? [...stored] : undefined
-  }
-  const byUrl = new Map<string, BrowserHistoryEntry>()
-  for (const entry of stored ?? []) {
-    byUrl.set(entry.url, entry)
-  }
-  for (const entry of incoming ?? []) {
-    const prev = byUrl.get(entry.url)
-    if (!prev) {
-      byUrl.set(entry.url, entry)
-    } else {
-      byUrl.set(entry.url, {
-        url: entry.url,
-        normalizedUrl: entry.normalizedUrl,
-        title: entry.lastVisitedAt >= prev.lastVisitedAt ? entry.title : prev.title,
-        lastVisitedAt: Math.max(prev.lastVisitedAt, entry.lastVisitedAt),
-        visitCount: Math.max(prev.visitCount, entry.visitCount)
-      })
-    }
-  }
-  return [...byUrl.values()]
-    .sort((a, b) => b.lastVisitedAt - a.lastVisitedAt)
-    .slice(0, MAX_BROWSER_URL_HISTORY_ENTRIES)
+  return mergeHistoryByKey(stored, incoming, (e) => e.url, MAX_BROWSER_URL_HISTORY_ENTRIES)
 }
 
 function mergeWorkspaceDocHistory(
   stored: readonly WorkspaceDocHistoryEntry[] | undefined,
   incoming: readonly WorkspaceDocHistoryEntry[] | undefined
 ): WorkspaceDocHistoryEntry[] | undefined {
-  if (!stored?.length && !incoming?.length) {
-    return incoming ? [...incoming] : stored ? [...stored] : undefined
-  }
-  const byLocation = new Map<string, WorkspaceDocHistoryEntry>()
-  for (const entry of stored ?? []) {
-    byLocation.set(JSON.stringify(entry.docLocation), entry)
-  }
-  for (const entry of incoming ?? []) {
-    const key = JSON.stringify(entry.docLocation)
-    const prev = byLocation.get(key)
-    if (!prev) {
-      byLocation.set(key, entry)
-    } else {
-      byLocation.set(key, {
-        docLocation: entry.docLocation,
-        title: entry.lastVisitedAt >= prev.lastVisitedAt ? entry.title : prev.title,
-        lastVisitedAt: Math.max(prev.lastVisitedAt, entry.lastVisitedAt),
-        visitCount: Math.max(prev.visitCount, entry.visitCount)
-      })
-    }
-  }
-  return [...byLocation.values()]
-    .sort((a, b) => b.lastVisitedAt - a.lastVisitedAt)
-    .slice(0, MAX_WORKSPACE_DOC_HISTORY_ENTRIES)
+  return mergeHistoryByKey(
+    stored,
+    incoming,
+    (e) => JSON.stringify(e.docLocation),
+    MAX_WORKSPACE_DOC_HISTORY_ENTRIES
+  )
 }
 
 function mergeActiveWorktreeIdsOnShutdown(
@@ -128,7 +120,8 @@ function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
   incomingMap: Readonly<Record<string, unknown>> | undefined,
   isOwned: (key: string) => boolean,
   isPatch: boolean,
-  onForeignRejected?: () => void
+  onForeignRejected?: () => void,
+  canDropStored?: (key: string) => boolean
 ): void {
   if (isPatch) {
     if (incomingMap === undefined) {
@@ -137,7 +130,14 @@ function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
   } else if (incomingMap === undefined && storedMap === undefined) {
     return
   }
-  const merged = mergeOwnedRecord(storedMap, incomingMap ?? {}, isOwned, onForeignRejected, isPatch)
+  const merged = mergeOwnedRecord(
+    storedMap,
+    incomingMap ?? {},
+    isOwned,
+    onForeignRejected,
+    isPatch,
+    canDropStored
+  )
   if (merged === undefined) {
     Reflect.deleteProperty(next, field)
   } else {
@@ -158,6 +158,9 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
   readonly ownerOf: WorkspaceOwnerLookup
   readonly ownsWorkspace: (key: string) => boolean
   readonly ownsTab: (tabId: string) => boolean
+  readonly canDropWorkspace?: (key: string) => boolean
+  readonly canDropTab?: (tabId: string) => boolean
+  readonly canDropOwnerOf?: WorkspaceOwnerLookup
   readonly isPatch: boolean
   readonly closeIntentProvenance?: CloseIntentProvenanceTracker
   readonly onForeignRejected?: () => void
@@ -171,6 +174,9 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
     ownerOf,
     ownsWorkspace,
     ownsTab,
+    canDropWorkspace,
+    canDropTab,
+    canDropOwnerOf,
     isPatch,
     closeIntentProvenance,
     onForeignRejected
@@ -186,11 +192,24 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
       senderWindowKey,
       partition
     )
+    const canDropFile = canDropOwnerOf
+      ? (() => {
+          const classifyDroppable = createMarkdownFileOwnershipClassifier(
+            stored,
+            incoming,
+            canDropOwnerOf,
+            senderWindowKey,
+            partition
+          )
+          return (fileId: string) => classifyDroppable(fileId) === 'owned'
+        })()
+      : undefined
     Object.assign(next, {
       markdownFrontmatterVisible: mergeMarkdownFrontmatterVisible(
         stored.markdownFrontmatterVisible,
         incoming.markdownFrontmatterVisible,
-        classify
+        classify,
+        canDropFile
       )
     })
   }
@@ -223,31 +242,27 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
     has('clientHostedBrowserCloseIntentsByEnvironment') &&
     incoming.clientHostedBrowserCloseIntentsByEnvironment !== undefined
   ) {
-    Object.assign(next, {
-      clientHostedBrowserCloseIntentsByEnvironment: mergeCloseIntentsByEnvironment(
-        stored.clientHostedBrowserCloseIntentsByEnvironment,
-        incoming.clientHostedBrowserCloseIntentsByEnvironment,
-        ownerOf,
-        senderWindowKey,
-        'clientHostedBrowserCloseIntentsByEnvironment',
-        closeIntentProvenance
-      )
-    })
+    next.clientHostedBrowserCloseIntentsByEnvironment = mergeCloseIntentsByEnvironment(
+      stored.clientHostedBrowserCloseIntentsByEnvironment,
+      incoming.clientHostedBrowserCloseIntentsByEnvironment,
+      ownerOf,
+      senderWindowKey,
+      'clientHostedBrowserCloseIntentsByEnvironment',
+      closeIntentProvenance
+    )
   }
   if (
     has('pairedTerminalTabCloseIntentsByEnvironment') &&
     incoming.pairedTerminalTabCloseIntentsByEnvironment !== undefined
   ) {
-    Object.assign(next, {
-      pairedTerminalTabCloseIntentsByEnvironment: mergeCloseIntentsByEnvironment(
-        stored.pairedTerminalTabCloseIntentsByEnvironment,
-        incoming.pairedTerminalTabCloseIntentsByEnvironment,
-        ownerOf,
-        senderWindowKey,
-        'pairedTerminalTabCloseIntentsByEnvironment',
-        closeIntentProvenance
-      )
-    })
+    next.pairedTerminalTabCloseIntentsByEnvironment = mergeCloseIntentsByEnvironment(
+      stored.pairedTerminalTabCloseIntentsByEnvironment,
+      incoming.pairedTerminalTabCloseIntentsByEnvironment,
+      ownerOf,
+      senderWindowKey,
+      'pairedTerminalTabCloseIntentsByEnvironment',
+      closeIntentProvenance
+    )
   }
 
   // Fence workspace-keyed layout maps on every partition so non-owning windows cannot write foreign tabs/groups.
@@ -262,7 +277,8 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
       incoming[field],
       ownsWorkspace,
       isPatch,
-      onForeignRejected
+      onForeignRejected,
+      canDropWorkspace
     )
   }
   if (has('terminalLayoutsByTabId')) {
@@ -273,7 +289,8 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
       incoming.terminalLayoutsByTabId,
       ownsTab,
       isPatch,
-      onForeignRejected
+      onForeignRejected,
+      canDropTab
     )
   }
 }

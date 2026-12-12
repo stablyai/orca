@@ -90,7 +90,8 @@ export function mergeOwnedRecord<T>(
   incoming: Readonly<Record<string, T>> | undefined,
   isOwned: (key: string) => boolean,
   onForeignRejected?: () => void,
-  omitIfUnchangedPatch?: boolean
+  omitIfUnchangedPatch?: boolean,
+  canDropStored?: (key: string) => boolean
 ): Record<string, T> | undefined {
   if (incoming === undefined) {
     return stored ? { ...stored } : undefined
@@ -98,7 +99,7 @@ export function mergeOwnedRecord<T>(
   const merged: Record<string, T> = {}
   let hasOwnedStored = false
   for (const [key, value] of Object.entries(stored ?? {})) {
-    if (!isOwned(key)) {
+    if (!isOwned(key) || (canDropStored && !canDropStored(key) && !Object.hasOwn(incoming, key))) {
       setSafeProp(merged, key, value)
     } else {
       hasOwnedStored = true
@@ -130,7 +131,9 @@ export function mergeOwnedWorkspaceMaps(
   ownsWorkspace: (key: string) => boolean,
   ownsTab: (tabId: string) => boolean,
   requireOwn: boolean,
-  onForeignRejected?: () => void
+  onForeignRejected?: () => void,
+  canDropWorkspace?: (key: string) => boolean,
+  canDropTab?: (tabId: string) => boolean
 ): void {
   let ownsBrowserWorkspaceCache: ((key: string) => boolean) | null = null
   const ownsBrowserWorkspace = (key: string): boolean => {
@@ -141,11 +144,23 @@ export function mergeOwnedWorkspaceMaps(
     )
     return ownsBrowserWorkspaceCache(key)
   }
+  let canDropBrowserWorkspaceCache: ((key: string) => boolean) | null = null
+  const canDropBrowserWorkspace = canDropWorkspace
+    ? (key: string): boolean => {
+        canDropBrowserWorkspaceCache ??= createBrowserWorkspaceOwnershipPredicate(
+          stored,
+          canDropWorkspace,
+          incoming
+        )
+        return canDropBrowserWorkspaceCache(key)
+      }
+    : undefined
   const mergeField = (
     field: keyof WorkspaceSessionPatch,
     storedMap: Readonly<Record<string, unknown>> | undefined,
     incomingMap: Readonly<Record<string, unknown>> | undefined,
-    isOwned: (key: string) => boolean
+    isOwned: (key: string) => boolean,
+    canDropStored?: (key: string) => boolean
   ): void => {
     if (requireOwn) {
       if ((requireOwn && !Object.hasOwn(incoming, field)) || incomingMap === undefined) {
@@ -159,7 +174,8 @@ export function mergeOwnedWorkspaceMaps(
       incomingMap ?? {},
       isOwned,
       onForeignRejected,
-      requireOwn
+      requireOwn,
+      canDropStored
     )
     if (merged === undefined) {
       Reflect.deleteProperty(next, field)
@@ -175,19 +191,21 @@ export function mergeOwnedWorkspaceMaps(
     'activeGroupIdByWorktree',
     'lastVisitedAtByWorktreeId'
   ] as const) {
-    mergeField(field, stored[field], incoming[field], ownsWorkspace)
+    mergeField(field, stored[field], incoming[field], ownsWorkspace, canDropWorkspace)
   }
   mergeField(
     'browserPagesByWorkspace',
     stored.browserPagesByWorkspace,
     incoming.browserPagesByWorkspace,
-    ownsBrowserWorkspace
+    ownsBrowserWorkspace,
+    canDropBrowserWorkspace
   )
   mergeField(
     'localOnlyScrollbackByTabId',
     stored.localOnlyScrollbackByTabId,
     incoming.localOnlyScrollbackByTabId,
-    ownsTab
+    ownsTab,
+    canDropTab
   )
 }
 

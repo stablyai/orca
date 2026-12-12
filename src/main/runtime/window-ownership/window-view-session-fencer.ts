@@ -77,7 +77,8 @@ export function createWindowSessionFencer(
         key,
         gate.ownerOf,
         gate.hasSecondaryOrBarrier,
-        closeIntentProvenance
+        closeIntentProvenance,
+        gate.canDropStoredWorkspace
       )
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()
@@ -100,7 +101,8 @@ export function createWindowSessionFencer(
         key,
         gate.ownerOf,
         gate.hasSecondaryOrBarrier,
-        closeIntentProvenance
+        closeIntentProvenance,
+        gate.canDropStoredWorkspace
       )
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()
@@ -123,7 +125,8 @@ export function createWindowSessionFencer(
         key,
         gate.ownerOf,
         gate.hasSecondaryOrBarrier,
-        closeIntentProvenance
+        closeIntentProvenance,
+        gate.canDropStoredWorkspace
       )
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()
@@ -136,16 +139,25 @@ export function createWindowSessionFencer(
       record: Parameters<typeof fenceWindowViewRecord>[1],
       hostId: string | null | undefined,
       key: string
-    ) =>
-      fenceWindowViewRecord(
+    ) => {
+      const gate = ownerLookupForWrite(key, hostId)
+      const gatedShareOf =
+        ownership.shareOf &&
+        ((windowKey: string, ws: Parameters<WorkspaceOwnerLookup>[0]) =>
+          ownership.runtimeRehydration?.isAwaitingRehydration(windowKey, ws)
+            ? ({ kind: 'none' } as const)
+            : ownership.shareOf!(windowKey, ws))
+      return fenceWindowViewRecord(
         stored,
         record,
         hostId,
         key,
-        ownerOf,
-        hasSecondary(),
-        ownership.shareOf && ((windowKey, ws) => ownership.shareOf!(windowKey, ws)),
-        cacheOwner
+        gate.ownerOf,
+        gate.hasSecondaryOrBarrier,
+        gatedShareOf,
+        cacheOwner,
+        gate.canDropStoredWorkspace
       )
+    }
   }
 }

@@ -5,7 +5,8 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
-  type WindowOwnershipView
+  type WindowOwnershipView,
+  type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { getActiveSidebarWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
 import type {
@@ -86,6 +87,49 @@ export function extractWindowSelectionUpdate(
   return update
 }
 
+const UNHYDRATED_DROP_SENTINEL = '__orca_unhydrated_workspace__'
+
+function buildCanDropHelpers(params: {
+  readonly stored: WorkspaceSessionState
+  readonly incomingTabsByWorktree: WorkspaceSessionState['tabsByWorktree'] | undefined
+  readonly ownerOf: WorkspaceOwnerLookup
+  readonly senderWindowKey: string
+  readonly partition: ExecutionHostId
+  readonly canDropStoredWorkspace?: (workspace: WorkspaceIdentity) => boolean
+}): {
+  readonly canDropOwnerOf?: WorkspaceOwnerLookup
+  readonly canDropWorkspace?: (ws: string) => boolean
+  readonly canDropTab?: (tabId: string) => boolean
+} {
+  const {
+    canDropStoredWorkspace,
+    ownerOf,
+    senderWindowKey,
+    partition,
+    stored,
+    incomingTabsByWorktree
+  } = params
+  if (!canDropStoredWorkspace) {
+    return {}
+  }
+  const canDropOwnerOf: WorkspaceOwnerLookup = (ws) =>
+    canDropStoredWorkspace(ws) ? ownerOf(ws) : UNHYDRATED_DROP_SENTINEL
+  const canDropWorkspace = (ws: string): boolean =>
+    isOwnedBySender(canDropOwnerOf, senderWindowKey, partition, ws)
+  let droppableTabIdsCache: Set<string> | null = null
+  const canDropTab = (id: string): boolean => {
+    droppableTabIdsCache ??= collectOwnedTabAndLeafIds(
+      stored,
+      canDropOwnerOf,
+      senderWindowKey,
+      partition,
+      incomingTabsByWorktree
+    ).ownedTabIds
+    return droppableTabIdsCache.has(id)
+  }
+  return { canDropOwnerOf, canDropWorkspace, canDropTab }
+}
+
 /** Fence a full session:set or shutdown save to only the sender's owned workspaces. */
 export function fenceWindowSessionStateSave(
   stored: WorkspaceSessionState,
@@ -94,7 +138,8 @@ export function fenceWindowSessionStateSave(
   senderWindowKey: string,
   ownerOf: WorkspaceOwnerLookup,
   hasSecondaryClaims?: boolean,
-  closeIntentProvenance?: CloseIntentProvenanceTracker
+  closeIntentProvenance?: CloseIntentProvenanceTracker,
+  canDropStoredWorkspace?: (workspace: WorkspaceIdentity) => boolean
 ): {
   readonly state: WorkspaceSessionState
   readonly windowViewUpdate: FencedWindowViewUpdate | null
@@ -115,12 +160,30 @@ export function fenceWindowSessionStateSave(
     incoming.tabsByWorktree
   )
   const ownsTab = (id: string): boolean => ownedTabIds.has(id)
+  const { canDropOwnerOf, canDropWorkspace, canDropTab } = buildCanDropHelpers({
+    stored,
+    incomingTabsByWorktree: incoming.tabsByWorktree,
+    ownerOf,
+    senderWindowKey,
+    partition,
+    canDropStoredWorkspace
+  })
   let rejectedForeignWrite = false
   const markRejected = (): void => {
     rejectedForeignWrite = true
   }
   const next: WorkspaceSessionState = { ...incoming }
-  mergeOwnedWorkspaceMaps(stored, incoming, next, ownsWorkspace, ownsTab, false, markRejected)
+  mergeOwnedWorkspaceMaps(
+    stored,
+    incoming,
+    next,
+    ownsWorkspace,
+    ownsTab,
+    false,
+    markRejected,
+    canDropWorkspace,
+    canDropTab
+  )
   fenceSharedGlobalAndRuntimeFields({
     stored,
     incoming,
@@ -130,6 +193,9 @@ export function fenceWindowSessionStateSave(
     ownerOf,
     ownsWorkspace,
     ownsTab,
+    canDropWorkspace,
+    canDropTab,
+    canDropOwnerOf,
     isPatch: false,
     closeIntentProvenance,
     onForeignRejected: markRejected
@@ -154,7 +220,8 @@ export function fenceWindowSessionPatch(
   senderWindowKey: string,
   ownerOf: WorkspaceOwnerLookup,
   hasSecondaryClaims?: boolean,
-  closeIntentProvenance?: CloseIntentProvenanceTracker
+  closeIntentProvenance?: CloseIntentProvenanceTracker,
+  canDropStoredWorkspace?: (workspace: WorkspaceIdentity) => boolean
 ): {
   readonly patch: WorkspaceSessionPatch
   readonly windowViewUpdate: FencedWindowViewUpdate | null
@@ -181,12 +248,30 @@ export function fenceWindowSessionPatch(
     ).ownedTabIds
     return ownedTabIdsCache.has(id)
   }
+  const { canDropOwnerOf, canDropWorkspace, canDropTab } = buildCanDropHelpers({
+    stored,
+    incomingTabsByWorktree: incoming.tabsByWorktree,
+    ownerOf,
+    senderWindowKey,
+    partition,
+    canDropStoredWorkspace
+  })
   let rejectedForeignWrite = false
   const markRejected = (): void => {
     rejectedForeignWrite = true
   }
   const next: WorkspaceSessionPatch = { ...incoming }
-  mergeOwnedWorkspaceMaps(stored, incoming, next, ownsWorkspace, ownsTab, true, markRejected)
+  mergeOwnedWorkspaceMaps(
+    stored,
+    incoming,
+    next,
+    ownsWorkspace,
+    ownsTab,
+    true,
+    markRejected,
+    canDropWorkspace,
+    canDropTab
+  )
   fenceSharedGlobalAndRuntimeFields({
     stored,
     incoming,
@@ -196,6 +281,9 @@ export function fenceWindowSessionPatch(
     ownerOf,
     ownsWorkspace,
     ownsTab,
+    canDropWorkspace,
+    canDropTab,
+    canDropOwnerOf,
     isPatch: true,
     closeIntentProvenance,
     onForeignRejected: markRejected

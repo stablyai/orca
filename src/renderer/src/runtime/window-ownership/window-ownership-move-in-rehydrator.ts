@@ -1,13 +1,11 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
-import {
-  isWorkspaceKey,
-  worktreeWorkspaceKey,
-  type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   currentWindowKey,
@@ -17,6 +15,7 @@ import {
 import type { AcknowledgedWorkspaceSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import type { AppState } from '@/store/types'
 import { isEmptyDefaultWorkspaceSession } from '../../../../shared/workspace-session/workspace-session-empty'
+import { applyMovedInSessionRehydration } from './window-ownership-move-in-apply'
 import {
   collectMovedInRuntimeWorkspaces,
   type MovedInRuntimeWorkspace
@@ -30,9 +29,13 @@ export const DEFAULT_REHYDRATION_RETRY_DELAYS_MS: readonly number[] = [100, 300,
 export type WindowOwnershipMoveInRehydratorDeps = {
   readonly store: {
     getState: () => AppState
+    setState?: (patch: Partial<AppState>) => void
     subscribe: (listener: (state: AppState) => void) => () => void
   }
-  readonly getSession: (hostId: ExecutionHostId) => Promise<WorkspaceSessionState>
+  readonly getSession: (
+    hostId: ExecutionHostId,
+    options?: { readonly workspaceKeys?: readonly string[] }
+  ) => Promise<WorkspaceSessionState>
   readonly releaseRehydrationBarrier?: (hostId: ExecutionHostId) => Promise<void>
   readonly acknowledged: Pick<AcknowledgedWorkspaceSessionEntries, 'forget'>
   readonly getSnapshot?: () => WindowOwnershipSnapshot
@@ -129,23 +132,15 @@ export function createWindowOwnershipMoveInRehydrator(
       deps.acknowledged.forget(hostId)
       return
     }
-    const validKeys: WorkspaceKey[] = stillOwned.map((key) =>
-      isWorkspaceKey(key) ? key : worktreeWorkspaceKey(key)
-    )
+    const isRuntimePartition = parseExecutionHostId(hostId)?.kind === 'runtime'
     deps.runHydration(() => {
-      const state = deps.store.getState()
-      state.hydrateWorkspaceSession(session, {
-        replaceWorkspaceKeys: stillOwned,
-        additionalValidWorkspaceKeys: validKeys,
-        preserveActiveSelection: true
-      })
-      state.hydrateTabsSession(session, {
-        replaceWorkspaceKeys: stillOwned,
-        additionalValidWorkspaceKeys: validKeys
-      })
-      state.hydrateBrowserSession(session, {
-        replaceWorkspaceKeys: stillOwned,
-        additionalValidWorkspaceKeys: validKeys
+      applyMovedInSessionRehydration({
+        store: deps.store,
+        isRuntimePartition,
+        snapshot: getSnapshot(),
+        entries,
+        stillOwned,
+        session
       })
       deps.acknowledged.forget(hostId)
     })
@@ -156,12 +151,16 @@ export function createWindowOwnershipMoveInRehydrator(
     entries: readonly MovedInRuntimeWorkspace[]
   ): Promise<void> => {
     let lastError: unknown = null
+    const isRuntimePartition = parseExecutionHostId(hostId)?.kind === 'runtime'
     for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
-      if (disposed || ownedWorkspaceKeysOf(entries).length === 0) {
+      const stillOwned = ownedWorkspaceKeysOf(entries)
+      if (disposed || stillOwned.length === 0) {
         return
       }
       try {
-        const session = await deps.getSession(hostId)
+        const session = isRuntimePartition
+          ? await deps.getSession(hostId)
+          : await deps.getSession(hostId, { workspaceKeys: stillOwned })
         if (!disposed) {
           applyHostRehydration(hostId, entries, session)
         }
