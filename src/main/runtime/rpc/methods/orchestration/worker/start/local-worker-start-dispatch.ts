@@ -12,7 +12,7 @@ import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/wor
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
-import type { WorkerEffect } from './placement/worker-placement-topology'
+import { placedWorktreeBranch, type WorkerEffect } from './placement/worker-placement-topology'
 
 export function createLocalWorkerStartDispatch(
   {
@@ -34,7 +34,7 @@ export function createLocalWorkerStartDispatch(
     requestedWorktree,
     createsWorktree,
     mode,
-    resolvedWorktreeId,
+    resolvedWorktree,
     repoSelector,
     agent,
     launchReceipt
@@ -43,7 +43,7 @@ export function createLocalWorkerStartDispatch(
     requestedWorktree: string
     createsWorktree: boolean
     mode: WorkerStartModeReceipt
-    resolvedWorktreeId: string | undefined
+    resolvedWorktree: { id: string; branch: string } | undefined
     repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
@@ -67,7 +67,7 @@ export function createLocalWorkerStartDispatch(
         runtime,
         db,
         followUp.retainedChat,
-        resolvedWorktreeId,
+        resolvedWorktree?.id,
         Boolean(params.terminal)
       )
     : undefined
@@ -79,16 +79,21 @@ export function createLocalWorkerStartDispatch(
     retained?.authority.paneKey
   )
   const run = retainedRun ?? bindRun()
-  const effects: WorkerEffect[] = resolvedWorktreeId
+  const effects: WorkerEffect[] = resolvedWorktree
     ? [
-        { kind: 'worktree', action: 'reused', id: resolvedWorktreeId },
+        {
+          kind: 'worktree',
+          action: 'reused',
+          id: resolvedWorktree.id,
+          branch: placedWorktreeBranch(resolvedWorktree)
+        },
         { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
       ]
     : []
   const startOptions = {
     worktree: requestedWorktree,
     mode,
-    resolvedWorktreeId: resolvedWorktreeId ?? null,
+    resolvedWorktreeId: resolvedWorktree?.id ?? null,
     name: params.name ?? null,
     repo: repoSelector ?? params.repo ?? null,
     baseBranch: params.baseBranch ?? null,

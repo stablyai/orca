@@ -16,6 +16,7 @@ import type {
 type WorkerShowFields = {
   dispatchId: string
   taskId?: string
+  taskTitle?: string
   runId?: string
   followUpOf?: string
   state: string
@@ -31,6 +32,8 @@ type WorkerShowFields = {
   terminalState?: string
   handedOnTo?: string
   workspace?: string
+  worktreePath?: string
+  branch?: string
   server?: string
   asOf?: string
   lastReport?: string
@@ -51,6 +54,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
     return {
       dispatchId: value.dispatch?.id ?? value.worker.dispatchId ?? 'unknown',
       taskId: value.dispatch?.taskId,
+      taskTitle: value.taskTitle ?? undefined,
       runId: value.dispatch?.runId ?? value.projection?.runId,
       followUpOf: value.dispatch?.followUpOf ?? undefined,
       state: value.worker.state,
@@ -72,6 +76,8 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
         value.projection?.resource?.terminalState ?? ownTerminal?.releaseState ?? undefined,
       handedOnTo: value.handedOnTo ?? undefined,
       workspace: value.projection?.workspace?.id ?? value.worker.worktreeId ?? undefined,
+      worktreePath: value.worktreePath ?? undefined,
+      branch: value.branch ?? undefined,
       server: value.server?.name,
       asOf: value.server?.asOf,
       lastReport: value.lastReport ?? undefined,
@@ -102,6 +108,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
 type WorkerListRow = {
   dispatchId: string
   taskId: string
+  taskTitle?: string
   state: string
   outcome?: string
   liveness?: string
@@ -111,6 +118,7 @@ type WorkerListRow = {
   terminal?: string
   terminalState?: string
   workspace?: string
+  worktreePath?: string
   host?: string
   coordinatedFrom?: string
   asOf?: string
@@ -135,6 +143,7 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
       return {
         dispatchId: worker.dispatchId,
         taskId: worker.taskId,
+        taskTitle: worker.taskTitle ?? undefined,
         state: worker.workerState,
         outcome:
           projection?.outcome && projection.outcome !== worker.workerState
@@ -149,6 +158,7 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
         terminalState: worker.terminalState ?? undefined,
         // Older runtimes send no projection; the terminal resource row still names both.
         workspace: projection?.workspace?.id ?? worker.resource?.worktreeId ?? undefined,
+        worktreePath: worker.worktreePath ?? undefined,
         host: projection?.host.id ?? remoteHost(worker.server),
         coordinatedFrom: worker.coordinatedFrom ?? undefined,
         asOf: worker.server?.asOf,

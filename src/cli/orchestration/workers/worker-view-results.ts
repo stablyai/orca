@@ -54,6 +54,9 @@ export type WorkerShowResult = {
   autoReleaseAt?: string | null
   /** The paired Orca whose Run here coordinates this worker. */
   coordinatedFrom?: string | null
+  taskTitle?: string | null
+  worktreePath?: string | null
+  branch?: string | null
 }
 
 /** A worker a paired server runs, as this Orca names that server and last heard from it. */
@@ -63,6 +66,7 @@ export type WorkerListResult = {
   workers: {
     dispatchId: string
     taskId: string
+    taskTitle?: string | null
     runId: string
     workerState: string
     dispatchStatus: string
@@ -70,6 +74,7 @@ export type WorkerListResult = {
     terminalState: string | null
     coordinatedFrom?: string | null
     resource?: { worktreeId?: string | null; autoReleaseAt?: string | null } | null
+    worktreePath?: string | null
     projection?: WorkerProjection
     /** Only on a worker a paired server runs, listed from this Orca's record of it. */
     server?: RemoteWorkerServer

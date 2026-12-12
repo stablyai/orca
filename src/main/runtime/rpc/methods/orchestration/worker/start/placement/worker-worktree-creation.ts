@@ -18,7 +18,11 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../../../../../shared/workspace/identity/workspace-scope'
-import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
+import {
+  placedWorktreeBranch,
+  type WorkerEffect,
+  type WorkerSetupReceipt
+} from './worker-placement-topology'
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../../../../../../../shared/worktree/types'
 import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
@@ -235,6 +239,7 @@ export async function createWorkerWorktree(args: {
     action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
     id: created.worktree.id,
     name: created.worktree.displayName,
+    branch: placedWorktreeBranch(created.worktree),
     createdAt: created.worktree.createdAt ?? Date.now(),
     hostScope: repoWorktreeHostScope(repo)
   })

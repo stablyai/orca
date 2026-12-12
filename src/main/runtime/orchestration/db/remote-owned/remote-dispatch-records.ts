@@ -79,6 +79,7 @@ export function getRemoteDispatch(
 type RemoteDispatchListRow = RemoteDispatchRow & {
   link_state: RemoteRunLinkRow['state'] | null
   server_name: string | null
+  task_title: string | null
 }
 
 /** Newest first, in one Run or every Run, with the state of the link each came home under. Two
@@ -87,10 +88,12 @@ export function listRemoteDispatches(
   db: OrchestrationDb,
   scope: { runId?: string; limit: number }
 ): RemoteDispatchListRow[] {
-  const select = `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS}, link.state AS link_state, link.server_name AS server_name
+  const select = `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS}, link.state AS link_state, link.server_name AS server_name,
+           task.task_title
     FROM remote_dispatches record
-    LEFT JOIN remote_run_links link ON link.conversation_id = record.conversation_id`
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's columns plus the joined link's state and name.
+    LEFT JOIN remote_run_links link ON link.conversation_id = record.conversation_id
+    LEFT JOIN tasks task ON task.id = record.task_id`
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's columns plus the joined link's state and name and its Task's title.
   return (
     scope.runId === undefined
       ? db.db.prepare(`${select} ORDER BY record.rowid DESC LIMIT ?`).all(scope.limit)

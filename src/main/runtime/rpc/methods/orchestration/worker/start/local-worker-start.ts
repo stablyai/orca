@@ -50,6 +50,7 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
+import { withWorkerStartTaskAndWorkspace } from '../observation/worker-task-and-workspace'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -107,7 +108,7 @@ export async function startLocalWorker(args: {
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
+  let resolvedWorktree: { id: string; repoId: string; branch: string } | undefined =
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     )
@@ -141,7 +142,7 @@ export async function startLocalWorker(args: {
     requestedWorktree,
     createsWorktree,
     mode,
-    resolvedWorktreeId: resolvedWorktree?.id,
+    resolvedWorktree,
     repoSelector: creationTarget?.repoSelector,
     agent,
     launchReceipt: launch.receipt
@@ -303,5 +304,5 @@ export async function startLocalWorker(args: {
     result = await failStart(error)
   }
   recordOutcome(result)
-  return result
+  return withWorkerStartTaskAndWorkspace(runtime, result)
 }

@@ -23,6 +23,7 @@ import { releaseStructuredWorkerSession } from '../structured-workers/orchestrat
 import { sessionIdFromStructuredWorkerIncarnation } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { readExactWorkerOutput } from './output/worker-output'
 import { projectWorkerShowCustody } from './observation/worker-show-custody'
+import { withWorkerShowTaskAndWorkspace } from './observation/worker-task-and-workspace'
 import { liveWorkerTerminalAutoReleaseAt } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { failedWorkerStartHasOutput } from '../../../../orchestration/workers/turn-stops/failed-worker-start-report'
 import { readFederatedWorkerOutput } from '../../../../orchestration/legacy-remote-home/federated-worker-read'
@@ -76,7 +77,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       }
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
       const resource = db.getWorkerTerminalResourceByOwner(params.dispatch)
-      return {
+      return withWorkerShowTaskAndWorkspace(runtime, {
         dispatch: exposeDispatchContext(dispatch),
         worker: exposeWorker(worker),
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource),
@@ -84,7 +85,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         observation: exposeObservation(observation),
         autoReleaseAt: liveWorkerTerminalAutoReleaseAt(resource),
         coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label ?? null
-      }
+      })
     }
   }),
   defineOrchestrationMethod({
