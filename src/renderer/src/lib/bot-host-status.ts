@@ -77,7 +77,7 @@ function runtimeEnvironmentId(hostId: ExecutionHostId): string | null {
 }
 
 const selectVerified = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
-  lastVerifiedRuntimeStatus(entry) != null
+  !isRuntimeHostContactRevoked(entry) && lastVerifiedRuntimeStatus(entry) != null
 
 /** Whether the host's status is known: always for this app's runtime, once verified for a server. */
 export function useBotHostVerified(hostId: ExecutionHostId): boolean {
@@ -89,7 +89,9 @@ export function useBotHostVerified(hostId: ExecutionHostId): boolean {
 export function useBotHostHas(hostId: ExecutionHostId, capability: string): boolean {
   const has = useRuntimeHostStatusSelector(
     runtimeEnvironmentId(hostId),
-    (entry) => lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(capability) === true
+    (entry) =>
+      !isRuntimeHostContactRevoked(entry) &&
+      lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(capability) === true
   )
   return parseRoutableExecutionHostId(hostId)?.kind === 'local' || has
 }

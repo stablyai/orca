@@ -31472,6 +31472,7 @@
       "stopCouldNotBeConfirmed": "Stop could not be confirmed.",
       "useEachBotSNativeSessionForCommands": "Use each bot’s native session for commands.",
       "attachmentsHostTooOld": "{{host}} needs an update to attach files in group chats.",
+      "attachmentsHostUnreachable": "Can't reach {{host}}. Check that it's online and connected, then try again.",
       "loadEarlierMessages": "Load earlier messages",
       "loadingGroup": "Loading group…",
       "manageMembers": "Manage members",

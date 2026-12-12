@@ -4,11 +4,14 @@ import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  isRuntimeHostContactRevoked,
+  lastVerifiedRuntimeStatus
+} from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BOTS_HOME_PIN_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 
-/** A paired server's last verified status; null for this app's own runtime, or before it is known. */
+/** A paired server's last verified status; null for this app's own runtime, before it is known, or once revoked. */
 export function pairedBotHostStatus(
   hostId: ExecutionHostId,
   statuses: RuntimeStatuses
@@ -17,7 +20,8 @@ export function pairedBotHostStatus(
   if (parsed?.kind !== 'runtime') {
     return null
   }
-  return lastVerifiedRuntimeStatus(statuses.get(parsed.environmentId)) ?? null
+  const entry = statuses.get(parsed.environmentId)
+  return isRuntimeHostContactRevoked(entry) ? null : (lastVerifiedRuntimeStatus(entry) ?? null)
 }
 
 /** Whether the host's Orca has `capability`; this app's own runtime is this build, so it does. */
