@@ -43,8 +43,14 @@ describe('TelegramBotApiClient', () => {
 
   it('calls getMe and classifies 429 retry_after, 409 conflict, and 401 unauthorized without leaking token', async () => {
     let mode: 'ok' | '429' | '409' | '401' = 'ok'
-    const server = await startMockServer((req, _body, res) => {
+    let lastSettingsBody: unknown
+    const server = await startMockServer((req, body, res) => {
       res.setHeader('content-type', 'application/json')
+      if (mode === 'ok' && req.url?.endsWith('/setMySettings')) {
+        lastSettingsBody = JSON.parse(body.toString('utf8'))
+        res.end(JSON.stringify({ ok: true, result: true }))
+        return
+      }
       if (mode === 'ok') {
         res.end(
           JSON.stringify({
@@ -93,6 +99,9 @@ describe('TelegramBotApiClient', () => {
     const me = await client.getMe()
     expect(me.username).toBe('scout_a8f29c_bot')
     expect(me.can_read_all_group_messages).toBe(false)
+
+    expect(await client.setMySettings({ canReadAllGroupMessages: true })).toBe(true)
+    expect(lastSettingsBody).toEqual({ can_read_all_group_messages: true })
 
     mode = '429'
     const err429 = await client.getMe().catch((e: unknown) => e)

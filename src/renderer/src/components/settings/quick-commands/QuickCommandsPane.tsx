@@ -254,7 +254,7 @@ export function QuickCommandsPane({
     const confirmed = await confirm({
       title: t('common.delete', 'Delete'),
       description: [
-        command.label || 'Untitled',
+        command.label || t('auto.components.settings.QuickCommandsPane.untitled', 'Untitled'),
         t(
           'auto.components.settings.QuickCommandsPane.3d9dc558e8',
           'This quick command will be removed from your saved list.'
