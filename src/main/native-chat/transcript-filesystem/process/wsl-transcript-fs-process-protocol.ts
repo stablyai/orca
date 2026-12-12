@@ -3,7 +3,7 @@ export type WslTranscriptFsProcessCall =
   | { operation: 'stat' | 'lstat' | 'readdir'; path: string }
   | { operation: 'bounded-directory-names'; path: string; limit: number }
   // Keep open separate so Exclude removes its whole union member.
-  | { operation: 'open'; path: string }
+  | { operation: 'open'; path: string; regularFile?: boolean }
   | { operation: 'readfile'; path: string; encoding: BufferEncoding }
   | { operation: 'read'; handleId: number; position: number; length: number }
   | { operation: 'close'; handleId: number }

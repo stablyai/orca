@@ -22,6 +22,7 @@ import {
 } from './ssh-transcript-fs-access'
 import { parseSshTranscriptPath } from './ssh-transcript-path'
 import { boundedDirectoryNames } from './bounded-directory-names'
+import { openPinnedRegularFile } from './process/pinned-regular-file'
 
 /** Never nest a gated call inside another — that deadlocks the scan slot. */
 
@@ -112,7 +113,8 @@ export function wslGatedReadFile(
 export function openTranscriptFile(
   path: string,
   priority: WslTranscriptFsTaskPriority,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  regularFile = false
 ): Promise<TranscriptFileHandle> {
   const ssh = parseSshTranscriptPath(path)
   if (ssh) {
@@ -120,7 +122,7 @@ export function openTranscriptFile(
   }
   if (!isWslUncPath(path)) {
     abort.throwIfSignalAborted(signal)
-    const pending = open(path, 'r')
+    const pending = regularFile ? openPinnedRegularFile(path) : open(path, 'r')
     return abort.waitForPromiseWithSignal(pending, signal).catch((error: unknown) => {
       void pending
         .then(
@@ -131,13 +133,14 @@ export function openTranscriptFile(
       throw error
     })
   }
-  return openAdmittedWslTranscriptFile(path, priority, signal)
+  return openAdmittedWslTranscriptFile(path, priority, signal, regularFile)
 }
 
 async function openAdmittedWslTranscriptFile(
   path: string,
   priority: WslTranscriptFsTaskPriority,
-  signal?: AbortSignal
+  signal: AbortSignal | undefined,
+  regularFile: boolean
 ): Promise<TranscriptFileHandle> {
   await abort.waitForPromiseWithSignal(admitWslTranscriptPath(path), signal)
   return runWslTranscriptFsTask<TranscriptFileHandle>(
@@ -151,7 +154,12 @@ async function openAdmittedWslTranscriptFile(
     },
     async (taskSignal) => {
       await abort.waitForPromiseWithSignal(admitWslTranscriptPath(path), taskSignal)
-      return openWslTranscriptFsProcess(path, taskSignal, wslTranscriptFsLaneKey(path, priority))
+      return openWslTranscriptFsProcess(
+        path,
+        taskSignal,
+        wslTranscriptFsLaneKey(path, priority),
+        regularFile
+      )
     }
   )
 }
@@ -253,6 +261,8 @@ export type TranscriptReadStreamOptions = {
   end?: number
   /** Without encoding, decode Buffer chunks incrementally; boundaries may split multibyte codepoints. */
   encoding?: BufferEncoding
+  /** Read only a singly linked regular file, from the handle whose identity was checked. */
+  regularFile?: boolean
 }
 
 async function* gatedChunks(
@@ -261,7 +271,7 @@ async function* gatedChunks(
   priority: WslTranscriptFsTaskPriority,
   signal?: AbortSignal
 ): AsyncGenerator<Buffer | string> {
-  const handle = await openTranscriptFile(path, priority, signal)
+  const handle = await openTranscriptFile(path, priority, signal, options.regularFile)
   // Decode across chunk boundaries to avoid replacement characters on split codepoints.
   const decoder = options.encoding ? new StringDecoder(options.encoding) : null
   try {
@@ -316,7 +326,7 @@ export function openTranscriptReadStream(
   priority: WslTranscriptFsTaskPriority,
   signal?: AbortSignal
 ): Readable {
-  if (!isWslUncPath(path) && !parseSshTranscriptPath(path)) {
+  if (!options.regularFile && !isWslUncPath(path) && !parseSshTranscriptPath(path)) {
     return createReadStream(path, { ...options, signal })
   }
   return Readable.from(gatedChunks(path, options, priority, signal))
