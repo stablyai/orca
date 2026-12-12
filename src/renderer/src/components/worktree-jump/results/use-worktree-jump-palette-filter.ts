@@ -86,10 +86,20 @@ export function useWorktreeJumpPaletteFilter({
         hostOptions,
         projects,
         projectHostSetups,
+        projectGroups,
         groupingSettings,
         defaultHostId
       }),
-    [workspaces, defaultHostId, hostOptions, projectHostSetups, groupingSettings, projects, repos]
+    [
+      workspaces,
+      defaultHostId,
+      hostOptions,
+      projectHostSetups,
+      projectGroups,
+      groupingSettings,
+      projects,
+      repos
+    ]
   )
   const filterActive = isPaletteFilterActive(filter)
   const hostFilterActive = filter.hostIds.length > 0
