@@ -38,13 +38,15 @@ function createCodexRestartStatusSelector() {
       return prevResult
     }
     prevNotices = notices
-    prevTabs = state.tabsByWorktree
-    prevPtys = state.ptyIdsByTabId
     prevResult = summarizeCodexRestartStatus({
       tabsByWorktree: state.tabsByWorktree,
       ptyIdsByTabId: state.ptyIdsByTabId,
       codexRestartNoticeByPtyId: notices
     })
+    // Dismissed and scheduled notices no longer depend on tab or PTY membership.
+    const needsMembership = prevResult.staleSessionCount > 0
+    prevTabs = needsMembership ? state.tabsByWorktree : undefined
+    prevPtys = needsMembership ? state.ptyIdsByTabId : undefined
     return prevResult
   }
 }
