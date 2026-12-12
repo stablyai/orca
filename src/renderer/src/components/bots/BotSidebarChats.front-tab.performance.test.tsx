@@ -158,11 +158,24 @@ it('reads the front tab once per store write for a list of six rows, and still m
   expect(container.querySelectorAll('[data-bot-sidebar-chat]')).toHaveLength(CHATS.length)
   expect(currentRows(container)).toEqual(['c'])
 
-  // A write the list doesn't draw: another bot's chat fold.
+  // A write the list doesn't draw: another bot's chat fold (field-keyed dispatch skips unrelated selectors).
   frontReads = 0
   act(() => {
     useAppStore.setState((state) => ({
       botChatFolds: { ...state.botChatFolds, 'other-bot-chat': 'folded' }
+    }))
+  })
+  expect(frontReads).toBe(0)
+  expect(currentRows(container)).toEqual(['c'])
+
+  // A write to groupsByWorktree (for another worktree) wakes the list's single front-tab selector once, not once per row.
+  frontReads = 0
+  act(() => {
+    useAppStore.setState((state) => ({
+      groupsByWorktree: {
+        ...state.groupsByWorktree,
+        'other-wt': []
+      }
     }))
   })
   expect(frontReads).toBe(1)
