@@ -126,6 +126,7 @@ export function RowFactsTooltipContent({
               {t('auto.components.status.bar.UsageDetails.readAgo', 'Read {{time}}', {
                 time: formatTimeAgo(account.updatedAt, t)
               })}
+              {account.staleReason ? ` · ${account.staleReason}` : null}
             </td>
           </tr>
         ) : null}
@@ -184,6 +185,7 @@ export function RingSegmentTooltipContent({
           {t('auto.components.status.bar.UsageDetails.readAgo', 'Read {{time}}', {
             time: formatTimeAgo(account.updatedAt, t)
           })}
+          {account.staleReason ? ` · ${account.staleReason}` : null}
         </div>
       ) : null}
     </div>
