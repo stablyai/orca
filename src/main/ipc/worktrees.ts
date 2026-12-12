@@ -51,6 +51,7 @@ const WORKTREE_HOOK_FILE_CHANNELS = ['hooks:readIssueCommand', 'hooks:writeIssue
 
 const WORKTREE_HOST_CATALOG_CHANNELS = [
   'worktrees:listKnownForExecutionHost',
+  'worktrees:listKnownForExecutionHosts',
   'worktrees:forgetRemovedForExecutionHost'
 ] as const
 const WORKTREE_METADATA_CHANNELS = [

@@ -8,9 +8,13 @@ import {
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
+import type { SshExecutionHostId } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import { getProjectHostSetupForRepoHost } from './worktree-host-ownership'
 import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
-import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
+import {
+  fetchKnownSshWorktreesForRepo,
+  prefetchKnownSshWorktreesForRepos
+} from './known-ssh-worktree-fetch'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { listingMetadataCoverage } from './workspace-metadata-coverage'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
@@ -37,6 +41,20 @@ export function createFetchAllWorktrees(
         })
       : get().repos
     const purgeRemovedWorktrees = get().hasHydratedWorktreePurge || !!options?.visibilityOwnerHostId
+    const connectingSshRequests: { repoId: string; executionHostId: SshExecutionHostId }[] = []
+    for (const repo of repos) {
+      const parsedHost = parseExecutionHostId(getRepoExecutionHostId(repo))
+      if (parsedHost?.kind === 'ssh' && !getCurrentDirectSshAuthority(get(), parsedHost.id)) {
+        connectingSshRequests.push({ repoId: repo.id, executionHostId: parsedHost.id })
+      }
+    }
+    let prefetchedKeys = new Set<string>()
+    try {
+      // Why: only repos whose metadata was admitted are covered; refused ones fall back to the per-repo read.
+      prefetchedKeys = await prefetchKnownSshWorktreesForRepos(set, connectingSshRequests)
+    } catch (err) {
+      console.error('Failed to fetch persisted SSH worktrees:', err)
+    }
     const results = await mapReposForWorktreeRefresh(
       repos,
       async (repo): Promise<WorktreeRefreshResult> => {
@@ -54,7 +72,10 @@ export function createFetchAllWorktrees(
               ? (getCurrentDirectSshAuthority(requestStartedState, hostId) ?? undefined)
               : undefined
           if (parsedHost?.kind === 'ssh' && !directSshAuthority) {
-            await fetchKnownSshWorktreesForRepo(set, repo.id, parsedHost.id)
+            // Why: a repo that lost authority after the prefetch snapshot was never covered, so read its metadata individually.
+            if (!prefetchedKeys.has(`${repo.id}\0${parsedHost.id}`)) {
+              await fetchKnownSshWorktreesForRepo(set, repo.id, parsedHost.id)
+            }
             return failed
           }
           const repoKind = getRepoKind(repo)
