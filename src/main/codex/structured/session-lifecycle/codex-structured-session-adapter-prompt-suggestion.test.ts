@@ -96,4 +96,50 @@ describe('Codex prompt suggestion around a dispatch', () => {
       expect(setPromptSuggestion).toHaveBeenLastCalledWith({ id: 'resp-b', text: 'About turn B' })
     )
   })
+
+  it('keeps a reply that arrived during a send the provider rejected, since no turn started', async () => {
+    const { adapter, request, replies, setPromptSuggestion, notify } = setup()
+    adapter.promptSuggestionInterestChanged(SESSION, true)
+    notify('turn/completed', 'turn-a')
+    expect(request).toHaveBeenCalledTimes(1)
+
+    const dispatching = startDispatch(adapter)
+    await vi.waitFor(() => expect(turnStart.finish).not.toBeNull())
+    replies[0]?.({ responseId: 'resp-a', text: 'About turn A' })
+    await Promise.resolve()
+    expect(setPromptSuggestion).not.toHaveBeenCalledWith({ id: 'resp-a', text: 'About turn A' })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a minimal outcome; the adapter only returns it.
+    turnStart.finish?.({ state: 'rejected' } as AgentSessionDispatchOutcome)
+    await dispatching
+    expect(setPromptSuggestion).toHaveBeenLastCalledWith({ id: 'resp-a', text: 'About turn A' })
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a reply that arrived during a send that started a turn', async () => {
+    const { adapter, request, replies, setPromptSuggestion, notify } = setup()
+    adapter.promptSuggestionInterestChanged(SESSION, true)
+    notify('turn/completed', 'turn-a')
+    expect(request).toHaveBeenCalledTimes(1)
+
+    const dispatching = startDispatch(adapter)
+    await vi.waitFor(() => expect(turnStart.finish).not.toBeNull())
+    replies[0]?.({ responseId: 'resp-a', text: 'About turn A' })
+    await Promise.resolve()
+
+    // The accept can settle before `turn/started` is read; the held reply must not flash meanwhile.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a minimal outcome; the adapter only returns it.
+    turnStart.finish?.({ state: 'admitted' } as AgentSessionDispatchOutcome)
+    await dispatching
+    notify('turn/started', 'turn-b')
+    expect(setPromptSuggestion).not.toHaveBeenCalledWith({ id: 'resp-a', text: 'About turn A' })
+  })
 })
+
+function startDispatch(adapter: CodexStructuredSessionAdapter) {
+  turnStart.finish = null
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked dispatch reads no input fields.
+  return adapter.dispatch({ sessionId: SESSION } as Parameters<
+    CodexStructuredSessionAdapter['dispatch']
+  >[0])
+}

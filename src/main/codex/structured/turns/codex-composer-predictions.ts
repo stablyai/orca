@@ -33,6 +33,8 @@ type PredictionState = {
   inFlight?: Promise<void>
   /** The turn the last sample was for and how many tries it took, so a failed one can retry once. */
   tries?: { turnId: string; count: number }
+  /** A reply that came while only a send was pending; shown if that send starts no turn. */
+  held?: { turnId: string; suggestion: { id: string; text: string } }
   unsupported?: true
 }
 
@@ -86,8 +88,21 @@ export class CodexComposerPredictions {
   /**
    * A dispatch held back the sample of a turn that finished while one was in flight; with no
    * further event to wake it, an attached reader would never see that turn's suggestion.
+   * A reply that came during a send is shown only if the provider rejected it: an accepted send
+   * can settle before its `turn/started` is read, and that turn makes the reply stale.
    */
-  readonly dispatchSettled = (sessionId: string): void => {
+  readonly dispatchSettled = (sessionId: string, startedNoTurn: boolean): void => {
+    const session = this.sessions.get(sessionId)
+    const state = session && this.states.get(session)
+    const held = state?.held
+    if (state) {
+      state.held = undefined
+    }
+    // A turn that finished after the held one is sampled next instead.
+    const latest = state?.sourceTurnId === held?.turnId && state?.unreadTurnId === undefined
+    if (session && held && startedNoTurn && latest && isIdle(session)) {
+      session.events?.setPromptSuggestion?.(held.suggestion)
+    }
     if (this.readers.has(sessionId)) {
       this.resumeUnread(sessionId)
     }
@@ -160,6 +175,7 @@ export class CodexComposerPredictions {
       state.sourceTurnId = null
       state.unreadTurnId = undefined
       state.tries = undefined
+      state.held = undefined
       session.events?.setPromptSuggestion?.(null)
       return
     }
@@ -196,6 +212,7 @@ export class CodexComposerPredictions {
     turnId: string
   ): void {
     state.unreadTurnId = undefined
+    state.held = undefined
     state.sourceTurnId = turnId
     const count = state.tries?.turnId === turnId ? state.tries.count + 1 : 1
     state.tries = { turnId, count }
@@ -261,12 +278,14 @@ export class CodexComposerPredictions {
     const suggestion = readSampleText(result)
     // A send, a new turn or a relaunch since the request makes the guess stale. A reader that left
     // meanwhile still gets it: delivery keeps the latest one and restates it when a reader opens.
-    if (
-      !suggestion ||
-      state.sourceTurnId !== turnId ||
-      this.sessions.get(sessionId) !== session ||
-      !isIdle(session)
-    ) {
+    if (!suggestion || state.sourceTurnId !== turnId || this.sessions.get(sessionId) !== session) {
+      return
+    }
+    if (!isIdle(session)) {
+      // Only a pending send stands in the way: keep the reply until it settles.
+      if (session.dispatchPending && !session.ended && (session.activeTurnIds?.size ?? 0) === 0) {
+        state.held = { turnId, suggestion }
+      }
       return
     }
     session.events?.setPromptSuggestion?.(suggestion)
