@@ -123,6 +123,7 @@ export function structuredAgentSessionStatusSummary({
       : {}),
     ...(model ? { model } : {}),
     ...(reportedModel ? { reportedModel } : {}),
+    ...(savedModel ? { savedModel } : {}),
     ...(fallbackModel ? { fallbackModel } : {}),
     ...(steering ? { steering } : {}),
     ...(isAgentChatPermissionMode(permissionMode) ? { permissionMode } : {}),
@@ -219,6 +220,7 @@ export function renamedStructuredStatusSummary(
     forkedFrom: _forkedFrom,
     sleptAt: _sleptAt,
     model: prevModel,
+    savedModel: prevSavedModel,
     effort: prevEffort,
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
@@ -230,6 +232,7 @@ export function renamedStructuredStatusSummary(
     ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
     : prevModel
   const effort = record ? record.options?.effort : prevEffort
+  const savedModel = record ? model : prevSavedModel
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
   const interactionMode = record
@@ -243,6 +246,7 @@ export function renamedStructuredStatusSummary(
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),
+    ...(savedModel ? { savedModel } : {}),
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),

@@ -20,6 +20,7 @@ const PLAIN_FIELDS = [
   'latestPrompt',
   'model',
   'reportedModel',
+  'savedModel',
   'fallbackModel',
   'steering',
   'permissionMode',
