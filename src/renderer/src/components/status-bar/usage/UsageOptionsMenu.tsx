@@ -93,7 +93,6 @@ export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): R
 }
 
 function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): React.JSX.Element {
-  const t = useTranslate()
   const options = useUsageMachineOptions(machine?.pickedHostId ?? null)
   // Why not the option count: an unreachable machine is left out, but a pick must stay changeable.
   const showMachine =
@@ -109,18 +108,8 @@ function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): R
       className={showMachine ? 'w-72' : 'w-60'}
     >
       {showMachine && machine ? <MachineSection machine={machine} options={options} /> : null}
-      <DropdownMenuLabel>
-        {t('auto.components.status.bar.UsageOptionsMenu.view', 'View')}
-      </DropdownMenuLabel>
-      <div className="px-2 pt-0.5 pb-1">
-        <ViewToggle />
-      </div>
-      <DropdownMenuLabel>
-        {t('auto.components.status.bar.UsageOptionsMenu.show', 'Show')}
-      </DropdownMenuLabel>
-      <div className="px-2 pt-0.5 pb-1">
-        <DisplayToggle />
-      </div>
+      <ViewToggle />
+      <DisplayToggle />
     </DropdownMenuContent>
   )
 }
@@ -221,6 +210,7 @@ function ViewToggle(): React.JSX.Element {
   const setMode = useAppStore((s) => s.setStatusBarUsageMode)
   return (
     <MenuSegmentedToggle
+      label={t('auto.components.status.bar.UsageOptionsMenu.view', 'View')}
       value={mode}
       onChange={setMode}
       options={[
@@ -237,6 +227,7 @@ function DisplayToggle(): React.JSX.Element {
   const setDisplay = useAppStore((s) => s.setUsagePercentageDisplay)
   return (
     <MenuSegmentedToggle<UsagePercentageDisplay>
+      label={t('auto.components.status.bar.UsageOptionsMenu.show', 'Show')}
       value={display}
       onChange={setDisplay}
       options={[
@@ -248,52 +239,61 @@ function DisplayToggle(): React.JSX.Element {
 }
 
 function MenuSegmentedToggle<T extends string>({
+  label,
   value,
   onChange,
   options
 }: {
+  label: string
   value: T
   onChange: (value: T) => void
   options: readonly (readonly [T, string])[]
 }): React.JSX.Element {
+  const labelId = React.useId()
   return (
-    <ToggleGroup
-      type="single"
-      value={value}
-      onValueChange={(next) => {
-        const match = options.find(([option]) => option === next)
-        if (match) {
-          onChange(match[0])
-        }
-      }}
-      variant="segmented-card"
-      size="sm"
-    >
-      {options.map(([option, text]) => (
-        <DropdownMenuItem
-          key={option}
-          asChild
-          onSelect={(event) => {
-            // Why: keep the menu open so the change is visible right away.
-            event.preventDefault()
-            onChange(option)
+    <>
+      <DropdownMenuLabel id={labelId}>{label}</DropdownMenuLabel>
+      <div className="px-2 pt-0.5 pb-1">
+        <ToggleGroup
+          aria-labelledby={labelId}
+          type="single"
+          value={value}
+          onValueChange={(next) => {
+            const match = options.find(([option]) => option === next)
+            if (match) {
+              onChange(match[0])
+            }
           }}
+          variant="segmented-card"
+          size="sm"
         >
-          <ToggleGroupItem
-            value={option}
-            // Why: the menu item's role would otherwise replace the toggle's.
-            role="radio"
-            // Capture primary pointer intent before Radix roving focus can consume the click.
-            onPointerDownCapture={(event) => {
-              if (event.button === 0) {
+          {options.map(([option, text]) => (
+            <DropdownMenuItem
+              key={option}
+              asChild
+              onSelect={(event) => {
+                // Why: keep the menu open so the change is visible right away.
+                event.preventDefault()
                 onChange(option)
-              }
-            }}
-          >
-            {text}
-          </ToggleGroupItem>
-        </DropdownMenuItem>
-      ))}
-    </ToggleGroup>
+              }}
+            >
+              <ToggleGroupItem
+                value={option}
+                // Why: the menu item's role would otherwise replace the toggle's.
+                role="radio"
+                // Capture primary pointer intent before Radix roving focus can consume the click.
+                onPointerDownCapture={(event) => {
+                  if (event.button === 0) {
+                    onChange(option)
+                  }
+                }}
+              >
+                {text}
+              </ToggleGroupItem>
+            </DropdownMenuItem>
+          ))}
+        </ToggleGroup>
+      </div>
+    </>
   )
 }
