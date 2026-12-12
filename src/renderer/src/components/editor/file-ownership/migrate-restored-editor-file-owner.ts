@@ -36,16 +36,17 @@ const inFlight = new Map<string, Promise<RestoredEditorOwnerMigrationResult>>()
 export function migrateRestoredEditorFileOwner(
   fileId: string,
   route: RuntimeWorkspaceFileRoute,
-  runtimeEnvironmentId: string | null
+  runtimeEnvironmentId: string | null,
+  options?: { clearReadOnly?: boolean }
 ): Promise<RestoredEditorOwnerMigrationResult> {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return migrateOnce(fileId, route, runtimeEnvironmentId)
+    return migrateOnce(fileId, route, runtimeEnvironmentId, options)
   }
   const running = inFlight.get(fileId)
   if (running) {
     return running
   }
-  const migration = migrateOnce(fileId, route, runtimeEnvironmentId).finally(() => {
+  const migration = migrateOnce(fileId, route, runtimeEnvironmentId, options).finally(() => {
     inFlight.delete(fileId)
   })
   inFlight.set(fileId, migration)
@@ -55,7 +56,8 @@ export function migrateRestoredEditorFileOwner(
 async function migrateOnce(
   fileId: string,
   route: RuntimeWorkspaceFileRoute,
-  runtimeEnvironmentId: string | null
+  runtimeEnvironmentId: string | null,
+  options?: { clearReadOnly?: boolean }
 ): Promise<RestoredEditorOwnerMigrationResult> {
   const state = useAppStore.getState()
   const source = state.openFiles.find((file) => file.id === fileId)
@@ -114,7 +116,8 @@ async function migrateOnce(
     targetRelativePath: route.relativePath,
     targetExecutionHostId: route.executionHostId,
     targetRuntimeEnvironmentId: runtimeEnvironmentId,
-    targetOperationProvenance
+    targetOperationProvenance,
+    ...(options?.clearReadOnly ? { clearReadOnly: true as const } : {})
   })
   // A successful main-owned move must arrive in its frame before callers use the rekeyed file.
   if (ORCA_LAYOUT_OWNER_IS_MAIN && result.ok && !(await contentRekeyOutcome([result.fileId]))) {

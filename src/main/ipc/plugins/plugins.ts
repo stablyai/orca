@@ -4,6 +4,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
+import { isPluginFrameIsolationEnabled } from '../../plugins/panels/guest-isolation/plugin-frame-isolation'
 import { takeRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
 import type { PluginService } from '../../plugins/plugin-service'
 import { rendererPanelOwner } from './plugin-panel-owner-key'
@@ -68,6 +69,9 @@ export function registerPluginHandlers(
 ): void {
   // All handlers must await startup discovery to avoid returning a pre-discovery empty list.
   ipcMain.handle('plugins:list', async () => listPluginsForClients(pluginService))
+  ipcMain.handle('plugins:isFrameIsolationEnabled', () =>
+    isPluginFrameIsolationEnabled(store.getSettings())
+  )
   ipcMain.handle('plugins:takeRequiredPluginFailures', () => takeRequiredPluginFailures())
   ipcMain.handle('plugins:getInstalledManifest', async (_event, args: unknown) => {
     const { pluginKey } = logsArgsSchema.parse(args)

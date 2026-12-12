@@ -229,6 +229,9 @@ export function buildRestoredEditorOwnerTransition(
                 relativePath: args.targetRelativePath,
                 runtimeEnvironmentId: args.targetRuntimeEnvironmentId,
                 externalSshTargetId,
+                ...(args.clearReadOnly && file.liveTail !== true
+                  ? { readOnly: undefined, terminalArtifactGrantId: undefined }
+                  : {}),
                 operationProvenance,
                 pendingOwnerMigration: undefined,
                 mirroredFromRuntimeSession: undefined

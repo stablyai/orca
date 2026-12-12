@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { usePluginFrameIsolationStore } from '@/store/plugins/frames/plugin-frame-isolation'
+import { useAppStore } from '@/store'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import {
   TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY,
@@ -74,6 +76,7 @@ function mockCapabilities(supported: readonly string[]): void {
 beforeEach(() => {
   vi.clearAllMocks()
   usePluginPanelsStore.setState({ plugins: [], fetchStatus: 'ready' })
+  usePluginFrameIsolationStore.setState({ isolated: null, learnedUnder: undefined })
   mockCapabilities([
     TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY,
     TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY,
@@ -82,7 +85,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   usePluginPanelsStore.setState({ plugins: [], fetchStatus: 'idle' })
+  usePluginFrameIsolationStore.setState({ isolated: null, learnedUnder: undefined })
 })
 
 function makeBytesEditorPlugin(overrides: Partial<PluginHostListEntry> = {}): PluginHostListEntry {
@@ -289,5 +294,70 @@ describe('resolveHostWorkspaceFile cross-workspace in-place preview grants', () 
       isDirectory: false,
       readOnly: true
     })
+  })
+
+  it('waits for a loading plugin catalog before deciding whether a bytes custom editor claims a preview file', async () => {
+    let resolveList: ((plugins: PluginHostListEntry[]) => void) | undefined
+    const list = vi.fn(
+      () =>
+        new Promise<PluginHostListEntry[]>((resolve) => {
+          resolveList = resolve
+        })
+    )
+    vi.stubGlobal('window', { api: { plugins: { list } } })
+    usePluginPanelsStore.setState({ plugins: [], fetchStatus: 'idle' })
+    const fetchPending = usePluginPanelsStore.getState().fetchPlugins()
+    expect(usePluginPanelsStore.getState().fetchStatus).toBe('loading')
+    vi.mocked(callHostRoute)
+      .mockResolvedValueOnce(holderResolution('/srv/repo-b/shot.png', 'shot.png'))
+      .mockResolvedValueOnce(
+        grantResolution('/srv/repo-b/shot.png', { byteLength: 2_500_000, binary: true })
+      )
+
+    let settled = false
+    const pending = resolveHostWorkspaceFile(CONTEXT, '/srv/repo-b/shot.png').then((value) => {
+      settled = true
+      return value
+    })
+    for (let i = 0; i < 10; i += 1) {
+      await Promise.resolve()
+    }
+    expect(settled).toBe(false)
+    resolveList?.([makeBytesEditorPlugin()])
+    await fetchPending
+
+    const result = await pending
+    expect(result).toEqual({
+      kind: 'host',
+      absolutePath: '/srv/repo-b/shot.png',
+      worktreeId: 'wt-repo-b',
+      worktreePath: '/srv/repo-b',
+      executionHostId: 'runtime:env-linux',
+      isDirectory: false
+    })
+  })
+
+  it('opens an isolated bytes custom editor file as an in-place read-only preview when effective frame isolation is disabled', async () => {
+    usePluginPanelsStore.setState({ plugins: [makeBytesEditorPlugin()], fetchStatus: 'ready' })
+    usePluginFrameIsolationStore.setState({ isolated: null, learnedUnder: undefined })
+    const isFrameIsolationEnabled = vi.fn(async () => false)
+    vi.stubGlobal('window', { api: { plugins: { isFrameIsolationEnabled } } })
+    vi.mocked(callHostRoute)
+      .mockResolvedValueOnce(holderResolution('/srv/repo-b/shot.png', 'shot.png'))
+      .mockResolvedValueOnce(
+        grantResolution('/srv/repo-b/shot.png', { byteLength: 2_500_000, binary: true })
+      )
+
+    const result = await resolveHostWorkspaceFile(CONTEXT, '/srv/repo-b/shot.png')
+
+    expect(isFrameIsolationEnabled).toHaveBeenCalledTimes(1)
+    expect(result).toEqual({
+      kind: 'grant',
+      absolutePath: '/srv/repo-b/shot.png',
+      grantId: 'grant-1',
+      isDirectory: false,
+      readOnly: true
+    })
+    expect(useAppStore.getState()).toBeDefined()
   })
 })

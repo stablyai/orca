@@ -30,11 +30,48 @@ export function notePluginFrameIsolation(isolated: boolean): void {
   }
 }
 
-export function isPluginFramesIsolatedNow(): boolean {
+let inFlightIsolationProbe: { setting: boolean | undefined; promise: Promise<boolean> } | null =
+  null
+
+/**
+ * Resolves the effective plugin frame isolation policy before routing a file that needs an
+ * isolated custom editor. Asks main once per setting value when the window has not learned it yet.
+ */
+export async function resolvePluginFramesIsolated(): Promise<boolean> {
+  if (isWebClientLocation()) {
+    return false
+  }
   const setting = isolatedFramesSetting(useAppStore.getState().settings)
   const state = usePluginFrameIsolationStore.getState()
   const known = state.learnedUnder === setting ? state.isolated : null
-  return !isWebClientLocation() && known !== false
+  if (known !== null) {
+    return known
+  }
+  const probe = typeof window !== 'undefined' ? window.api?.plugins?.isFrameIsolationEnabled : null
+  if (!probe) {
+    return setting !== false
+  }
+  if (!inFlightIsolationProbe || inFlightIsolationProbe.setting !== setting) {
+    const request = probe()
+      .then((isolated) => {
+        if (isolatedFramesSetting(useAppStore.getState().settings) === setting) {
+          notePluginFrameIsolation(isolated)
+        }
+        return isolated
+      })
+      .catch(() => setting !== false)
+      .finally(() => {
+        if (inFlightIsolationProbe?.promise === request) {
+          inFlightIsolationProbe = null
+        }
+      })
+    inFlightIsolationProbe = { setting, promise: request }
+  }
+  const isolated = await inFlightIsolationProbe.promise
+  if (isolatedFramesSetting(useAppStore.getState().settings) !== setting) {
+    return resolvePluginFramesIsolated()
+  }
+  return isolated
 }
 
 export function usePluginFramesIsolated(): boolean {

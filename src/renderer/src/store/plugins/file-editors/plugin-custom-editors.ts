@@ -14,7 +14,7 @@ import {
   usePluginPanelsStore
 } from '../catalog/plugin-contribution-catalog'
 import {
-  isPluginFramesIsolatedNow,
+  resolvePluginFramesIsolated,
   usePluginFramesIsolated
 } from '../frames/plugin-frame-isolation'
 
@@ -103,18 +103,52 @@ export function usePluginCustomEditors(): ActivePluginCustomEditor[] {
   return usePluginListDerived(collectActivePluginCustomEditors)
 }
 
+async function waitForPluginPanelsLoaded(): Promise<readonly PluginHostListEntry[]> {
+  while (true) {
+    const state = usePluginPanelsStore.getState()
+    if (state.fetchStatus === 'ready' || state.fetchStatus === 'error') {
+      return state.plugins
+    }
+    if (state.fetchStatus === 'idle') {
+      if (typeof window === 'undefined' || !window.api?.plugins?.list) {
+        return state.plugins
+      }
+      await state.fetchPlugins()
+      continue
+    }
+    await new Promise<void>((resolve) => {
+      const unsubscribe = usePluginPanelsStore.subscribe((next) => {
+        if (next.fetchStatus !== 'loading') {
+          unsubscribe()
+          resolve()
+        }
+      })
+      if (usePluginPanelsStore.getState().fetchStatus !== 'loading') {
+        unsubscribe()
+        resolve()
+      }
+    })
+  }
+}
+
 /** True when an enabled bytes custom editor can open `filePath` writably in this window. */
-export function hasActiveBytesCustomEditorForFile(filePath: string): boolean {
-  const plugins = usePluginPanelsStore.getState().plugins
+export async function hasActiveBytesCustomEditorForFile(filePath: string): Promise<boolean> {
+  const plugins = await waitForPluginPanelsLoaded()
   if (plugins.length === 0) {
     return false
   }
-  const isolatedFrames = isPluginFramesIsolatedNow()
-  return customEditorsForFile(
-    filePath,
-    collectActivePluginCustomEditors(plugins),
-    isolatedFrames
-  ).some(
+  const activeEditors = collectActivePluginCustomEditors(plugins)
+  const matchingBytes = customEditorsForFile(filePath, activeEditors, true).filter(
+    (editor) => editor.contentKind === 'bytes'
+  )
+  if (matchingBytes.length === 0) {
+    return false
+  }
+  if (matchingBytes.some((editor) => editor.frame !== 'isolated')) {
+    return true
+  }
+  const isolatedFrames = await resolvePluginFramesIsolated()
+  return customEditorsForFile(filePath, activeEditors, isolatedFrames).some(
     (editor) =>
       editor.contentKind === 'bytes' &&
       !editor.frameUnavailable &&

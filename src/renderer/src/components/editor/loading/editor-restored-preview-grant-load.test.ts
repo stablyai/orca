@@ -36,6 +36,7 @@ function makeRestoredTab(overrides: Partial<OpenFile> = {}): OpenFile {
 }
 
 function seedRemoteWorkspace(tab: OpenFile, draft?: string): void {
+  useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.setState({
     repos: [
       {
@@ -50,7 +51,7 @@ function seedRemoteWorkspace(tab: OpenFile, draft?: string): void {
     worktreesByRepo: {
       'repo-b': [
         makeWorktree({
-          id: 'wt-repo-b',
+          id: 'repo-b::/srv/repo-b',
           repoId: 'repo-b',
           path: '/srv/repo-b',
           hostId: 'runtime:env-linux',
@@ -73,16 +74,12 @@ function seedRemoteWorkspace(tab: OpenFile, draft?: string): void {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(placeAbsoluteTab).mockReset()
+  vi.mocked(readEditorCsvFileContent).mockReset()
 })
 
 afterEach(() => {
-  useAppStore.setState({
-    repos: initialState.repos,
-    worktreesByRepo: initialState.worktreesByRepo,
-    folderWorkspaces: initialState.folderWorkspaces,
-    openFiles: initialState.openFiles,
-    editorDrafts: initialState.editorDrafts
-  })
+  useAppStore.setState(initialState, true)
 })
 
 describe('useEditorPanelFileContentLoader restored read-only preview grant convergence', () => {
@@ -185,5 +182,170 @@ describe('useEditorPanelFileContentLoader restored read-only preview grant conve
     expect(updated?.isDirty).toBe(true)
     expect(useAppStore.getState().editorDrafts[tab.id]).toBe('local unsaved draft')
     expect(contents[tab.id]?.readOnly).toBe(true)
+  })
+
+  it('stamps verified runtimeEnvironmentId on a legacy paired tab so subsequent refreshes stay remote instead of falling back to local access', async () => {
+    const legacyTab = makeRestoredTab({
+      id: '/srv/repo-b/audio.wav',
+      runtimeEnvironmentId: undefined
+    })
+    seedRemoteWorkspace(legacyTab)
+    vi.mocked(placeAbsoluteTab)
+      .mockResolvedValueOnce({
+        kind: 'grant',
+        grantId: 'grant-first',
+        readOnly: true,
+        pairing: 7
+      })
+      .mockResolvedValueOnce({
+        kind: 'grant',
+        grantId: 'grant-second',
+        readOnly: true,
+        pairing: 7
+      })
+    vi.mocked(readEditorCsvFileContent)
+      .mockResolvedValueOnce({
+        content: '',
+        isBinary: true,
+        mimeType: 'audio/wav',
+        mediaUrl: 'orca-media://file/tok-1',
+        terminalArtifactGrantId: 'grant-first',
+        readOnly: true
+      })
+      .mockResolvedValueOnce({
+        content: '',
+        isBinary: true,
+        mimeType: 'audio/wav',
+        mediaUrl: 'orca-media://file/tok-2',
+        terminalArtifactGrantId: 'grant-second',
+        readOnly: true
+      })
+
+    let contents: Record<string, FileContent> = {}
+    const { result } = renderHook(() =>
+      useEditorPanelFileContentLoader({
+        fileLoadRetryAttemptsRef: { current: {} },
+        fileReadGenerationCounterRef: { current: 0 },
+        fileReadGenerationRef: { current: {} },
+        openFilesRef: { current: [legacyTab] },
+        outstandingFileReadsRef: { current: {} },
+        setFileContents: (update) => {
+          contents = typeof update === 'function' ? update(contents) : update
+        }
+      })
+    )
+
+    await result.current(
+      legacyTab.filePath,
+      legacyTab.id,
+      legacyTab.worktreeId,
+      legacyTab.relativePath,
+      { force: true }
+    )
+
+    const afterFirst = useAppStore.getState().openFiles.find((f) => f.id === legacyTab.id)
+    expect(afterFirst?.readOnly).toBe(true)
+    expect(afterFirst?.runtimeEnvironmentId).toBe('env-linux')
+    expect(contents[legacyTab.id]?.mediaUrl).toBe('orca-media://file/tok-1')
+
+    await result.current(
+      legacyTab.filePath,
+      legacyTab.id,
+      legacyTab.worktreeId,
+      legacyTab.relativePath,
+      { force: true }
+    )
+
+    expect(placeAbsoluteTab).toHaveBeenCalledTimes(2)
+    expect(readEditorCsvFileContent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        target: { kind: 'environment', environmentId: 'env-linux' },
+        access: undefined,
+        terminalArtifactGrantId: 'grant-second'
+      }),
+      true
+    )
+    expect(contents[legacyTab.id]?.mediaUrl).toBe('orca-media://file/tok-2')
+  })
+
+  it('clears preview readOnly when migrating a restored preview tab back to its holding workspace, while preserving genuine readOnly tabs', async () => {
+    const previewTab = makeRestoredTab({
+      id: 'folder:fw-chat::runtime:env-linux::/srv/repo-b/photo.png',
+      filePath: '/srv/repo-b/photo.png',
+      relativePath: '/srv/repo-b/photo.png',
+      terminalArtifactGrantId: 'grant-old-ro',
+      readOnly: true
+    })
+    seedRemoteWorkspace(previewTab)
+    vi.mocked(placeAbsoluteTab).mockResolvedValueOnce({
+      kind: 'move',
+      route: {
+        worktreeId: 'repo-b::/srv/repo-b',
+        relativePath: 'photo.png',
+        executionHostId: 'runtime:env-linux'
+      },
+      clearReadOnly: true
+    })
+
+    let contents: Record<string, FileContent> = {}
+    const { result } = renderHook(() =>
+      useEditorPanelFileContentLoader({
+        fileLoadRetryAttemptsRef: { current: {} },
+        fileReadGenerationCounterRef: { current: 0 },
+        fileReadGenerationRef: { current: {} },
+        openFilesRef: { current: [previewTab] },
+        outstandingFileReadsRef: { current: {} },
+        setFileContents: (update) => {
+          contents = typeof update === 'function' ? update(contents) : update
+        }
+      })
+    )
+
+    await result.current(
+      previewTab.filePath,
+      previewTab.id,
+      previewTab.worktreeId,
+      previewTab.relativePath,
+      { force: true }
+    )
+
+    const migratedPreview = useAppStore
+      .getState()
+      .openFiles.find((f) => f.filePath === '/srv/repo-b/photo.png')
+    expect(migratedPreview?.worktreeId).toBe('repo-b::/srv/repo-b')
+    expect(migratedPreview?.relativePath).toBe('photo.png')
+    expect(migratedPreview?.readOnly).toBeUndefined()
+    expect(migratedPreview?.terminalArtifactGrantId).toBeUndefined()
+
+    // A non-preview read-only tab moving without clearReadOnly retains readOnly: true.
+    const logTab = makeRestoredTab({
+      id: 'folder:fw-chat::runtime:env-linux::/srv/repo-b/app.log',
+      filePath: '/srv/repo-b/app.log',
+      relativePath: '/srv/repo-b/app.log',
+      readOnly: true,
+      liveTail: true
+    })
+    seedRemoteWorkspace(logTab)
+    vi.mocked(placeAbsoluteTab).mockResolvedValueOnce({
+      kind: 'move',
+      route: {
+        worktreeId: 'repo-b::/srv/repo-b',
+        relativePath: 'app.log',
+        executionHostId: 'runtime:env-linux'
+      }
+    })
+
+    await result.current(logTab.filePath, logTab.id, logTab.worktreeId, logTab.relativePath, {
+      force: true
+    })
+
+    const migratedLog = useAppStore
+      .getState()
+      .openFiles.find((f) => f.filePath === '/srv/repo-b/app.log')
+    expect(migratedLog?.worktreeId).toBe('repo-b::/srv/repo-b')
+    expect(migratedLog?.readOnly).toBe(true)
+    expect(migratedLog?.liveTail).toBe(true)
+    expect(contents).toEqual({})
   })
 })

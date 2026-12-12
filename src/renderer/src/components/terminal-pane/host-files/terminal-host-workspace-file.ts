@@ -150,7 +150,7 @@ async function resolveInClickedWorkspace(
   if (
     allowReadOnlyPreview &&
     grantServesReadOnlyPreviewInPlace(inPlace.openTarget.absolutePath) &&
-    !hasActiveBytesCustomEditorForFile(inPlace.openTarget.absolutePath) &&
+    !(await hasActiveBytesCustomEditorForFile(inPlace.openTarget.absolutePath)) &&
     (await canStreamGrantedFiles())
   ) {
     return {
