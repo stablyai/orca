@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import {
+  RoutePreferencesSchema,
+  type RoutePreferences
+} from '../../../src/shared/remote-runtime/routes/route-preferences'
+import {
   MobileRelayEndpointSchema,
   type MobileRelayEndpoint
 } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
@@ -25,6 +29,7 @@ export type HostProfile = {
    * yet seen in the desktop's list (pairing, or a row from before origins), so a tunnel is never followed.
    */
   directEndpointOrigin?: HostDirectEndpointOrigin
+  routePreferences?: RoutePreferences
   deviceToken: string
   publicKeyB64: string
   lastConnected: number
@@ -56,6 +61,10 @@ const directEndpointOriginField = salvagedOptional(
   'directEndpointOrigin',
   z.enum(['host', 'manual'])
 ).optional()
+const routePreferencesField = salvagedOptional(
+  'routePreferences',
+  RoutePreferencesSchema
+).optional()
 
 export const HostProfileSchema = z.object({
   id: z.string().min(1),
@@ -63,6 +72,7 @@ export const HostProfileSchema = z.object({
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),
   directEndpointOrigin: directEndpointOriginField,
+  routePreferences: routePreferencesField,
   deviceToken: z.string().min(1),
   publicKeyB64: z.string().min(1),
   lastConnected: z.number().finite(),
@@ -76,6 +86,7 @@ export const StoredHostProfileSchema = z.object({
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),
   directEndpointOrigin: directEndpointOriginField,
+  routePreferences: routePreferencesField,
   publicKeyB64: z.string().min(1),
   lastConnected: z.number().finite()
 })

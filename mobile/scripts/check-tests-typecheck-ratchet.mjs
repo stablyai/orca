@@ -16,6 +16,10 @@ const ERROR_LINE = /^(\S.*?)\(\d+,\d+\): error TS\d+:/
 // that strict program; the rest are legacy runtime-only allowances whose bodies nothing typechecks.
 export const TESTS_OUTSIDE_PROGRAM = new Map([
   [
+    'src/transport/connection/mobile-direct-dial-host.test.ts',
+    'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
+  ],
+  [
     'src/worktree/catalog/large-catalog-page.test.ts',
     'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
   ],

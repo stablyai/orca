@@ -3,20 +3,16 @@ import type { LivenessTimeoutEvidence } from '../../transport/rpc/rpc-session-li
 import type {
   ConnectionLogEntry,
   ConnectionLogLevel,
-  ConnectionLogSink,
-  MobileConnectionDiagnosticPath
+  ConnectionLogSink
 } from './connection-log-types'
 
 export class DirectConnectionLog {
   private sequence = 0
-  private readonly path: MobileConnectionDiagnosticPath
 
   constructor(
-    endpoint: string,
+    private readonly getEndpoint: () => string,
     private readonly sink?: ConnectionLogSink
-  ) {
-    this.path = isTailscaleEndpoint(endpoint) ? 'tailscale' : 'lan'
-  }
+  ) {}
 
   emit = (
     level: ConnectionLogLevel,
@@ -31,7 +27,7 @@ export class DirectConnectionLog {
       message,
       detail,
       ...evidence,
-      path: evidence?.path ?? this.path
+      path: evidence?.path ?? (isTailscaleEndpoint(this.getEndpoint()) ? 'tailscale' : 'lan')
     })
   }
 

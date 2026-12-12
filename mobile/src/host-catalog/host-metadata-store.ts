@@ -33,6 +33,8 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     lastKnownHostPlatform,
     lastKnownHostMachine,
     endpoint,
+    directEndpointOrigin,
+    routePreferences,
     publicKeyB64,
     lastConnected
   } = host
@@ -44,6 +46,8 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     ...(lastKnownHostPlatform !== undefined ? { lastKnownHostPlatform } : {}),
     ...(lastKnownHostMachine !== undefined ? { lastKnownHostMachine } : {}),
     endpoint,
+    ...(directEndpointOrigin ? { directEndpointOrigin } : {}),
+    ...(routePreferences ? { routePreferences } : {}),
     publicKeyB64,
     lastConnected
   }

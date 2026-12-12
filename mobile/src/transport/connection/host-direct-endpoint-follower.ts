@@ -1,7 +1,4 @@
-import {
-  PAIRING_GET_DIRECT_ENDPOINTS_METHOD,
-  PairingGetDirectEndpointsResultSchema
-} from '../../../../src/shared/remote-runtime/pairing/pairing-direct-endpoints-contract'
+import { pairingDirectEndpointsRead } from './host-direct-endpoints-read'
 import {
   directEndpointCandidates,
   directEndpointListedByHost,
@@ -15,20 +12,8 @@ import { peekHosts } from '../../host-catalog/host-store'
 import { isPairingRelayRpcUnavailable } from '../../pairing/pairing-relay-rpc-unavailable'
 import { openAuthenticatedDirectEndpoint } from '../relay/mobile-direct-endpoint-probe'
 import { directProbeTimeoutMsForEndpoint } from '../relay/mobile-direct-return-probe'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../rpc/rpc-operation'
-import { rpcResultVariant } from '../rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
-
-const pairingDirectEndpointsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'pairing.direct-endpoints',
-    method: PAIRING_GET_DIRECT_ENDPOINTS_METHOD,
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('direct-endpoints', PairingGetDirectEndpointsResultSchema)
-  })
-)
 
 // A round that moved nothing (misses, or the saved endpoint answered) is not redialed on every focus.
 const FAILED_REPLACEMENT_RETRY_MS = 60_000

@@ -45,12 +45,14 @@ export async function settleMobileRuntimeCapabilities(
 
 export function negotiateMobileRuntimeCapabilities(args: {
   sendRequest: CapabilityRequest
+  checkStatus?: (send: CapabilityRequest) => Promise<void>
   hostId?: string
   current: () => boolean
   onReady: () => void
   onFailure: () => void
 }): void {
   void settleMobileRuntimeCapabilities(args.sendRequest, args.hostId)
+    .then(() => (args.current() ? args.checkStatus?.(args.sendRequest) : undefined))
     .then(() => {
       if (args.current()) {
         args.onReady()

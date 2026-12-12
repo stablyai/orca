@@ -1,4 +1,7 @@
 import { AppState, Platform } from 'react-native'
+import { isDirectPairing } from '../../../../src/shared/remote-runtime/routes/direct-route-address'
+import { MobileHostRoutes } from './mobile-host-routes'
+import { MobileDirectDial } from './mobile-direct-dial'
 import { setKeptBotsRevoked } from '../../bots/kept-server-bot-listings'
 import { processDeviceStore } from '../../device-store/device-store'
 import { connect } from '../rpc/direct-rpc-connect'
@@ -22,35 +25,53 @@ import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-k
 export function openHostLogicalClient(
   host: HostProfile,
   onLog: ConnectionLogSink,
-  options?: { previouslyConnected?: boolean }
+  options?: { previouslyConnected?: boolean; invalidatePrimedHost?: () => void }
 ): RpcClient {
   // Keep app-visible RPC/subscription identity stable while replacing physical sockets.
   // Web runs no relay supervisor, so it must keep dialing whatever endpoint it has.
+  const auth =
+    Platform.OS === 'web'
+      ? undefined
+      : (allowDeviceKey: boolean) =>
+          prepareMobileDeviceKeyAuthSession({
+            hostId: host.id,
+            allowDeviceKey,
+            deviceToken: host.deviceToken
+          })
+  const routes =
+    Platform.OS !== 'web' && isDirectPairing(host.endpoint)
+      ? new MobileHostRoutes(
+          host,
+          (endpoint, dial) =>
+            connect(endpoint, host.deviceToken, host.publicKeyB64, {
+              onLog,
+              hostId: host.id,
+              prepareDeviceKeyAuth: auth,
+              routes: dial
+            }),
+          options?.invalidatePrimedHost
+        )
+      : undefined
+  const endpoint = routes?.directEndpoint() ?? host.endpoint
   const logical = createStableLogicalRpcClient(
     Platform.OS !== 'web' && skipsDirectEndpoint(host)
       ? createUndialableDirectClient()
-      : connect(host.endpoint, host.deviceToken, host.publicKeyB64, {
+      : connect(endpoint, host.deviceToken, host.publicKeyB64, {
           onLog,
           hostId: host.id,
           previouslyConnected: options?.previouslyConnected,
-          prepareDeviceKeyAuth:
-            Platform.OS === 'web'
-              ? undefined
-              : (allowDeviceKey) =>
-                  prepareMobileDeviceKeyAuthSession({
-                    hostId: host.id,
-                    allowDeviceKey,
-                    deviceToken: host.deviceToken
-                  })
+          prepareDeviceKeyAuth: auth,
+          routes: routes ? new MobileDirectDial(routes.controller) : undefined
         }),
-    directPathForEndpoint(host.endpoint)
+    directPathForEndpoint(endpoint)
   )
   if (Platform.OS === 'web') {
     return logical
   }
 
-  setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(host.endpoint))
-  const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog)
+  routes?.bind(logical)
+  setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(endpoint))
+  const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog, routes)
   let wasBackgrounded = AppState.currentState === 'background'
   endpointLifecycle.setForeground(AppState.currentState === 'active', false)
   const appStateSubscription = AppState.addEventListener('change', (state) => {

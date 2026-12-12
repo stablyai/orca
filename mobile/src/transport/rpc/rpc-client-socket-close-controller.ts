@@ -13,6 +13,7 @@ const UNAUTHORIZED_CLOSE_CODE = 4001
 type SocketCloseControllerOptions = {
   connectionState: RpcClientConnectionState
   reconnect: RpcClientReconnectSchedule
+  advanceRoute?: () => boolean
   requests: RpcClientRequestTracker
   streams: RpcClientStreamRegistry
   socketFactory: RpcClientSocketFactory
@@ -98,11 +99,12 @@ export class RpcClientSocketCloseController {
       { code: 'socket-closed' }
     )
     this.options.requests.rejectAll('Connection interrupted', { deliveryUnknown: true })
+    const nextRoute = this.options.advanceRoute?.()
     this.options.connectionState.publish('reconnecting')
     if (immediateResumeRedial) {
       this.options.reconnect.redialNow('app-resume', false)
     } else if (scheduleReconnect) {
-      this.options.reconnect.schedule()
+      this.options.reconnect.schedule(nextRoute)
     }
   }
 }

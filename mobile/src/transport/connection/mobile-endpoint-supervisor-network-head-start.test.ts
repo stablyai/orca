@@ -73,6 +73,28 @@ function createHarness(
 describe('direct-grace head start across network changes', () => {
   afterEach(() => vi.useRealTimers())
 
+  it('does not let a Relay hedge overtake a direct round or a pin, then recovers when released', async () => {
+    vi.useFakeTimers()
+    const h = createHarness({ initialState: 'connecting', localNetwork: null, directHere: false })
+    let held = true
+    Object.assign(h.logical, { holdsRelayForRoutes: () => held })
+    try {
+      await h.supervisor.start()
+      h.logical.publishState('reconnecting')
+      h.supervisor.nudge('network-change')
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(h.openRelay).not.toHaveBeenCalled()
+      held = false
+      h.logical.publishState('connecting')
+      h.logical.publishState('reconnecting')
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(h.openRelay).toHaveBeenCalledTimes(1)
+      expect(h.logical.getActivePath()).toBe('relay')
+    } finally {
+      h.supervisor.stop()
+    }
+  })
+
   it('races Relay at t=0 after leaving home Wi-Fi mid-session without poisoning path memory', async () => {
     vi.useFakeTimers()
     const h = createHarness()

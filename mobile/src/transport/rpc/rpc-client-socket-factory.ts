@@ -43,13 +43,13 @@ export class RpcClientSocketFactory {
     this.framingPolicy = createDirectE2EEFramingPolicy(options.serverPublicKeyB64)
   }
 
-  open(): RpcClientSocketSession {
+  open(endpoint = this.options.endpoint, connectTimeoutMs?: number): RpcClientSocketSession {
     const now = Date.now()
     const lastConnectedAt = this.options.getLastConnectedAt()
     this.constructionCount++
     console.log('[net] openConnection', {
       attempt: this.options.getReconnectAttempt(),
-      endpoint: redactSocketEndpoint(this.options.endpoint),
+      endpoint: redactSocketEndpoint(endpoint),
       wsCount: this.constructionCount,
       msSinceLastConnected: lastConnectedAt !== null ? now - lastConnectedAt : null,
       msSinceLastClose: this.lastSocketClosedAt !== null ? now - this.lastSocketClosedAt : null,
@@ -61,10 +61,11 @@ export class RpcClientSocketFactory {
       this.options.getReconnectAttempt() > 0
         ? `Reconnecting (attempt ${this.options.getReconnectAttempt() + 1})`
         : 'Opening WebSocket',
-      redactSocketEndpoint(this.options.endpoint)
+      redactSocketEndpoint(endpoint)
     )
     return new RpcClientSocketSession({
-      endpoint: this.options.endpoint,
+      endpoint,
+      connectTimeoutMs,
       deviceToken: this.options.deviceToken,
       serverPublicKeyB64: this.options.serverPublicKeyB64,
       prepareDeviceKeyAuth: this.options.prepareDeviceKeyAuth,

@@ -1,5 +1,8 @@
 import { classifyRemotePairingHostname } from '../../../../src/shared/remote-runtime/pairing/remote-pairing-address'
-import { openAuthenticatedDirectEndpoint } from './mobile-direct-endpoint-probe'
+import {
+  directPathForEndpoint,
+  openAuthenticatedDirectEndpoint
+} from './mobile-direct-endpoint-probe'
 import type { MobileEndpointHysteresis } from '../connection/mobile-endpoint-hysteresis'
 import { isDirectMeaningfullyFaster, sampleRoundTripMs } from './mobile-direct-path-latency'
 import type { RpcClient } from '../rpc/rpc-client-contract'
@@ -21,6 +24,8 @@ export function directProbeTimeoutMsForEndpoint(endpoint: string): number {
   }
 }
 
+export type DirectReturnCandidate = { session: RpcClient; isCurrent: () => boolean }
+
 export class DirectReturnProbe {
   private timer: ReturnType<typeof setTimeout> | null = null
 
@@ -33,6 +38,7 @@ export class DirectReturnProbe {
       setTimer: ScheduleTimer
       clearTimer: typeof clearTimeout
       openDirect: () => RpcClient
+      openDirectRoutes?: (signal: AbortSignal) => Promise<DirectReturnCandidate | null>
       directPath: Exclude<MobileConnectionPath, 'relay'>
       directProbeTimeoutMs: number
     },
@@ -124,12 +130,18 @@ export class DirectReturnProbe {
     this.hooks.beginOperation()
     let successful: Awaited<ReturnType<typeof openAuthenticatedDirectEndpoint>> = null
     try {
-      successful = await openAuthenticatedDirectEndpoint(
-        this.deps.openDirect,
-        this.deps.directProbeTimeoutMs,
-        controller.signal
-      )
-      if (this.stopped || controller.signal.aborted) {
+      const routed = await this.deps.openDirectRoutes?.(controller.signal)
+      const cancelled = (): boolean =>
+        this.stopped || controller.signal.aborted || !!(routed && !routed.isCurrent())
+      successful =
+        routed !== undefined
+          ? (routed?.session ?? null)
+          : await openAuthenticatedDirectEndpoint(
+              this.deps.openDirect,
+              this.deps.directProbeTimeoutMs,
+              controller.signal
+            )
+      if (cancelled()) {
         return
       }
       this.hooks.onProbeResult(successful !== null)
@@ -143,16 +155,21 @@ export class DirectReturnProbe {
       ) {
         return
       }
-      if (this.stopped || controller.signal.aborted) {
+      if (cancelled()) {
         return
       }
       const candidate = successful
       // Migration owns the candidate, including closing it if cutover is canceled.
       successful = null
       try {
-        await this.hooks.migrate(candidate, this.deps.directPath, () => this.stopped)
+        const endpoint = candidate.getDirectEndpoint?.()
+        await this.hooks.migrate(
+          candidate,
+          endpoint ? directPathForEndpoint(endpoint) : this.deps.directPath,
+          cancelled
+        )
       } catch (error) {
-        if (this.stopped) {
+        if (cancelled()) {
           return
         }
         throw error

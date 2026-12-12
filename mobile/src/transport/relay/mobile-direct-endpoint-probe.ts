@@ -2,6 +2,14 @@ import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remot
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { MobileConnectionPath } from '../connection/stable-logical-rpc-client'
 
+export function sessionPath(
+  session: RpcClient,
+  fallback: MobileConnectionPath
+): MobileConnectionPath {
+  const endpoint = session.getDirectEndpoint?.()
+  return endpoint ? directPathForEndpoint(endpoint) : fallback
+}
+
 export function directPathForEndpoint(endpoint: string): Exclude<MobileConnectionPath, 'relay'> {
   return isTailscaleEndpoint(endpoint) ? 'tailscale' : 'lan'
 }
@@ -9,10 +17,11 @@ export function directPathForEndpoint(endpoint: string): Exclude<MobileConnectio
 // Allow one redial to distinguish an access-point flap from a dead LAN without holding the recovery mutex for the full bound.
 const RECONNECT_GRACE_MS = 2_000
 
-function waitForAuthenticatedSession(
+export function waitForAuthenticatedSession(
   session: RpcClient,
   timeoutMs: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  singleAttempt = false
 ): Promise<void> {
   if (signal?.aborted) {
     return Promise.reject(new Error('probe cancelled'))
@@ -35,7 +44,7 @@ function waitForAuthenticatedSession(
         resolve()
         return
       }
-      if (state === 'reconnecting' && !graceTimer) {
+      if (state === 'reconnecting' && !graceTimer && !singleAttempt) {
         graceTimer = armGrace()
         return
       }

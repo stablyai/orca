@@ -1,4 +1,5 @@
 import type { ConnectionState } from './connection-state'
+import { sessionPath } from '../relay/mobile-direct-endpoint-probe'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import {
@@ -276,7 +277,9 @@ export function createStableLogicalRpcClient(
       previous.close()
     },
 
-    getActivePath: () => activePath,
+    getActivePath: () => sessionPath(activeSession, activePath),
+    getDirectEndpoint: () => activeSession.getDirectEndpoint?.() ?? null,
+    holdsRelayForRoutes: () => activeSession.holdsRelayForRoutes?.() ?? false,
     // Clear pending path when the previous session recovers mid-dial.
     getPendingPath: () => connectionPath.pending(),
     setRecoveryPath: (path, attempt) => connectionPath.setRecovery(path, attempt),

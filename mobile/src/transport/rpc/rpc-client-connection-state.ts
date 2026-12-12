@@ -1,3 +1,4 @@
+import { RPC_RECONNECT_ATTEMPT_LIMIT } from './rpc-client-reconnect-schedule'
 import { AUTH_REJECTED } from './rpc-client-authentication-retry'
 import { redactSocketEndpoint } from '../../diagnostics/connection/socket-event-debug'
 import type { ConnectionState } from '../connection/connection-state'
@@ -9,7 +10,7 @@ type ConnectWaiter = {
 }
 
 type ConnectionStateOptions = {
-  endpoint: string
+  getEndpoint: () => string
   initialListener?: (state: ConnectionState) => void
   getReconnectAttempt: () => number
   isClosed: () => boolean
@@ -49,7 +50,7 @@ export class RpcClientConnectionState {
       to: next,
       dweltMs,
       attempt: this.options.getReconnectAttempt(),
-      endpoint: redactSocketEndpoint(this.options.endpoint)
+      endpoint: redactSocketEndpoint(this.options.getEndpoint())
     })
     if (next === 'connected') {
       this.lastConnectedAt = Date.now()
@@ -65,6 +66,12 @@ export class RpcClientConnectionState {
   waitForConnected(timeoutMs?: number): Promise<void> {
     if (this.state === 'connected') {
       return Promise.resolve()
+    }
+    if (
+      this.state === 'reconnecting' &&
+      this.options.getReconnectAttempt() >= RPC_RECONNECT_ATTEMPT_LIMIT
+    ) {
+      return Promise.reject(new Error('Connection retry limit reached'))
     }
     if (this.options.isClosed()) {
       return Promise.reject(new Error('Client closed'))

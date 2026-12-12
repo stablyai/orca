@@ -4,10 +4,7 @@ import type { RpcClient } from './rpc-client-contract'
 import { DirectConnectionLog } from '../../diagnostics/connection/direct-connection-log'
 import { AUTH_REJECTED, RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'
 import { RpcClientConnectionState } from './rpc-client-connection-state'
-import {
-  RpcClientReconnectSchedule,
-  RPC_RECONNECT_ATTEMPT_LIMIT
-} from './rpc-client-reconnect-schedule'
+import { RpcClientReconnectSchedule } from './rpc-client-reconnect-schedule'
 import { buildDirectRpcWireRequest, type RpcRequestFrame } from './rpc-envelope-fields'
 import { RpcClientRequestTracker } from './rpc-client-request-tracker'
 import { RpcClientSocketCloseController } from './rpc-client-socket-close-controller'
@@ -15,23 +12,18 @@ import { RpcClientSocketFactory } from './rpc-client-socket-factory'
 import type { RpcClientSocketSession } from './rpc-client-socket-session'
 import { RpcClientStreamRegistry } from './rpc-client-stream-registry'
 import {
-  DECISIVE_PROBE_TIMEOUT_MS,
-  LAN_RESUME_PROBE_TIMEOUT_MS,
   livenessProbeFrame,
   LIVENESS_REQUEST_ID_PREFIX,
   RpcSessionLivenessWatchdog
 } from './rpc-session-liveness-watchdog'
-import { isStaleForegroundDial } from './rpc-stale-dial'
+import { isAppInBackground } from '../connection/socket-deadline-clock'
+import { isStaleForegroundDial, probeForegroundDirectSession } from './rpc-stale-dial'
 import type { ConnectionState, ForegroundNudgeReason } from '../connection/connection-state'
 import type { RpcResponse } from './rpc-wire-types'
 import { negotiateMobileRuntimeCapabilities } from '../connection/mobile-runtime-capability-negotiation'
 
 const DIRECT_FOREGROUND_PROBE_MIN_INTERVAL_MS = 10_000
-// Tailscale sockets survive Wi-Fi/cellular roams and direct<->DERP switches, which can pause traffic past one 4s window.
-const TAILNET_NETWORK_CHANGE_PROBE_LIMIT = 2
-
 export class DirectRpcClient implements RpcClient {
-  private readonly tailnetEndpoint: boolean
   private socketSession: RpcClientSocketSession | null = null
   private readonly connectionState: RpcClientConnectionState
   private readonly reconnect: RpcClientReconnectSchedule
@@ -48,15 +40,17 @@ export class DirectRpcClient implements RpcClient {
   private livenessSession: RpcClientSocketSession | null = null
 
   constructor(
-    private readonly endpoint: string,
+    private endpoint: string,
     private readonly deviceToken: string,
     serverPublicKeyB64: string,
     private readonly options: ConnectOptions
   ) {
-    this.tailnetEndpoint = isTailscaleEndpoint(endpoint)
-    this.connectionLog = new DirectConnectionLog(endpoint, options.onLog)
+    const getEndpoint = this.getDirectEndpoint
+    this.connectionLog = new DirectConnectionLog(getEndpoint, options.onLog)
     this.reconnect = new RpcClientReconnectSchedule({
-      tailnetEndpoint: this.tailnetEndpoint,
+      get tailnetEndpoint() {
+        return isTailscaleEndpoint(getEndpoint())
+      },
       previouslyConnected: options.previouslyConnected,
       openConnection: () => this.openConnection(),
       rejectConnectWaiters: (reason) => this.connectionState.rejectWaiters(reason),
@@ -64,7 +58,7 @@ export class DirectRpcClient implements RpcClient {
         this.connectionLog.emit('info', message, detail, { code: 'retry-scheduled' })
     })
     this.connectionState = new RpcClientConnectionState({
-      endpoint,
+      getEndpoint,
       initialListener: options.onStateChange,
       getReconnectAttempt: () => this.reconnect.getAttempt(),
       isClosed: () => this.intentionallyClosed
@@ -77,7 +71,7 @@ export class DirectRpcClient implements RpcClient {
     this.requests = new RpcClientRequestTracker({
       nextId: () => this.nextId(),
       getState: () => this.connectionState.get(),
-      waitForConnected: (timeoutMs) => this.waitForConnected(timeoutMs),
+      waitForConnected: (timeoutMs) => this.connectionState.waitForConnected(timeoutMs),
       sendFrame: (frame) => this.sendFrame(frame)
     })
     this.liveness = new RpcSessionLivenessWatchdog({
@@ -113,7 +107,7 @@ export class DirectRpcClient implements RpcClient {
       onForcedClose: (session) => this.socketClose.forceClose(session)
     })
     this.authenticationRetry = new RpcClientAuthenticationRetry({
-      endpoint,
+      getEndpoint,
       stopLiveness: () => this.stopLiveness(),
       emitWarning: (message, detail) =>
         this.connectionLog.emit('warn', message, detail, { code: 'authentication-rejected' }),
@@ -122,6 +116,7 @@ export class DirectRpcClient implements RpcClient {
     })
     this.socketClose = new RpcClientSocketCloseController({
       connectionState: this.connectionState,
+      advanceRoute: () => this.options.routes?.advance() ?? false,
       reconnect: this.reconnect,
       requests: this.requests,
       streams: this.streams,
@@ -146,6 +141,8 @@ export class DirectRpcClient implements RpcClient {
     this.streams.updateTerminalViewport(...args)
 
   getState = (): ConnectionState => this.connectionState.get()
+  getDirectEndpoint = (): string => this.endpoint
+  holdsRelayForRoutes = (): boolean => this.options.routes?.holdsRelay ?? false
 
   getReconnectAttempt = (): number => this.reconnect.getAttempt()
 
@@ -173,19 +170,11 @@ export class DirectRpcClient implements RpcClient {
     }
     const state = this.getState()
     if (state === 'connected') {
-      if (this.livenessSession && reason === 'app-resume') {
-        this.reconnect.noteConnectedAppResume()
-        this.liveness.probeAfterBackground(
-          this.livenessSession,
-          this.tailnetEndpoint ? DECISIVE_PROBE_TIMEOUT_MS : LAN_RESUME_PROBE_TIMEOUT_MS
-        )
-      } else if (this.livenessSession) {
-        const networkChange = reason === 'network-change'
-        this.liveness.probeNow(
-          this.livenessSession,
-          networkChange ? DECISIVE_PROBE_TIMEOUT_MS : null,
-          networkChange && this.tailnetEndpoint ? TAILNET_NETWORK_CHANGE_PROBE_LIMIT : 1
-        )
+      if (this.livenessSession) {
+        if (reason === 'app-resume') {
+          this.reconnect.noteConnectedAppResume()
+        }
+        probeForegroundDirectSession(this.liveness, this.livenessSession, this.endpoint, reason)
       }
       return
     }
@@ -235,8 +224,14 @@ export class DirectRpcClient implements RpcClient {
     if (this.intentionallyClosed) {
       return
     }
+    if (this.options.routes && isAppInBackground()) {
+      this.connectionState.publish('reconnecting')
+      return
+    }
+    const target = this.options.routes?.begin()
+    this.endpoint = target?.endpoint ?? this.endpoint
     this.connectionState.publish('connecting')
-    this.socketSession = this.socketFactory.open()
+    this.socketSession = this.socketFactory.open(this.endpoint, target?.timeoutMs)
   }
 
   private handleAuthenticated(session: RpcClientSocketSession): void {
@@ -246,13 +241,21 @@ export class DirectRpcClient implements RpcClient {
     negotiateMobileRuntimeCapabilities({
       sendRequest: (m, p) => this.requests.sendAuthenticatedRequest(m, p, 5_000),
       hostId: this.options.hostId,
+      checkStatus: this.options.routes?.checkStatus,
       current: () => this.socketSession === session && this.authenticationGeneration === generation,
       onReady: () => {
+        if (this.options.routes && !this.options.routes.accepts(this.endpoint)) {
+          this.socketClose.forceClose(session)
+          return
+        }
+        this.options.routes?.authenticated()
         this.reconnect.authenticated()
         this.authenticationRetry.accepted()
         this.connectionState.publish('connected')
         this.connectionLog.connected()
-        this.streams.replayAfterAuthentication()
+        if (!this.options.routes?.incompatible) {
+          this.streams.replayAfterAuthentication()
+        }
       },
       onFailure: () => this.socketClose.forceClose(session)
     })
@@ -282,6 +285,10 @@ export class DirectRpcClient implements RpcClient {
   }
 
   private retryAuthentication(reason: string): void {
+    if (this.options.routes?.refused()) {
+      this.latchAuthenticationFailure(reason)
+      return
+    }
     const closing = this.socketSession
     this.socketSession = null
     closing?.clearKey()
@@ -309,13 +316,6 @@ export class DirectRpcClient implements RpcClient {
 
   private sendLivenessProbe(id: string): boolean {
     return this.getState() === 'connected' && this.sendFrame(livenessProbeFrame(id))
-  }
-
-  private waitForConnected(timeoutMs?: number): Promise<void> {
-    return this.getState() === 'reconnecting' &&
-      this.getReconnectAttempt() >= RPC_RECONNECT_ATTEMPT_LIMIT
-      ? Promise.reject(new Error('Connection retry limit reached'))
-      : this.connectionState.waitForConnected(timeoutMs)
   }
 
   private nextId = (): string => `rpc-${++this.requestCounter}-${Date.now()}`

@@ -3,6 +3,11 @@ import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import type { MobileConnectionPath } from '../connection/stable-logical-rpc-client'
 import type { ConnectionState, ForegroundNudgeReason } from '../connection/connection-state'
 import type { UnvalidatedRpcRequestPort } from './unvalidated-rpc-request-port'
+import type {
+  RouteCommand,
+  RouteReply
+} from '../../../../src/shared/remote-runtime/routes/route-commands'
+import type { RouteSnapshot } from '../../../../src/shared/remote-runtime/routes/route-preferences'
 
 type StreamingListener = (result: unknown) => void
 
@@ -28,6 +33,13 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   getGeneration?: () => number
   // Logical clients name the path they use and the one they are dialing; physical clients have one path.
   getActivePath?: () => MobileConnectionPath
+  getDirectEndpoint?: () => string | null
+  holdsRelayForRoutes?: () => boolean
+  directRoutes?: {
+    read: () => RouteSnapshot
+    subscribe: (listener: () => void) => () => void
+    run: (command: RouteCommand) => Promise<RouteReply>
+  }
   getPendingPath?: () => MobileConnectionPath | null
   getRelayHostReachability?: () => RelayHostReachability
   onConnectionPathChange?: (listener: () => void) => () => void

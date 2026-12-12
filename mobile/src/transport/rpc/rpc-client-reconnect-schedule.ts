@@ -71,10 +71,15 @@ export class RpcClientReconnectSchedule {
     return true
   }
 
-  schedule(): void {
+  schedule(nextRoute = false): void {
     // Pause background reconnects without burning retry attempts or spinning timers; app-resume redials immediately.
     if (isAppInBackground()) {
       this.clearBackoff()
+      return
+    }
+    if (nextRoute) {
+      this.clearBackoff()
+      this.armBackoff(0)
       return
     }
     const retryDelay = RECONNECT_DELAYS[Math.min(this.attempt, RECONNECT_DELAYS.length - 1)]!

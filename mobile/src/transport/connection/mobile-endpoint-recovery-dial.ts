@@ -141,7 +141,9 @@ export async function executeRelayRecoveryDial(args: {
   }
   const recoveryNeeded =
     args.forceReplacement || args.relayReconnect.needsRecovery(args.logical.getState())
-  if (!args.isActive() || !recoveryNeeded || args.extraAbort?.()) {
+  const aborted = (): boolean =>
+    Boolean(args.logical.holdsRelayForRoutes?.() || args.extraAbort?.())
+  if (!args.isActive() || !recoveryNeeded || aborted()) {
     return {
       clearPendingReplace: false,
       setPendingReplace: false,
@@ -151,7 +153,7 @@ export async function executeRelayRecoveryDial(args: {
   }
   args.logical.setRecoveryPath('relay', args.relayReconnect.failureCount.current())
   args.relayReconnect.failureCount.handoffs.beginDial()
-  const dialed = await args.sessionEstablisher.dialEligible(selection.credentials, args.extraAbort)
+  const dialed = await args.sessionEstablisher.dialEligible(selection.credentials, aborted)
   if (dialed.outcome === 'established') {
     return {
       clearPendingReplace: true,

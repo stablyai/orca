@@ -116,7 +116,8 @@ export async function openHostClientEntry(
     try {
       recordConnectionClientSessionStart(hostId)
       client = openHostLogicalClient(host, (entry) => connectionLogStore.append(hostId, entry), {
-        previouslyConnected: state.previouslyConnectedHosts.has(hostId)
+        previouslyConnected: state.previouslyConnectedHosts.has(hostId),
+        invalidatePrimedHost: () => state.primedHosts.delete(hostId)
       })
     } catch {
       failCurrentOpen('client-construction')

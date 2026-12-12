@@ -1,10 +1,12 @@
 import { DirectRpcClient } from './direct-rpc-client'
+import type { MobileDirectDial } from '../connection/mobile-direct-dial'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
 import type { RpcClient } from './rpc-client-contract'
 
 export type ConnectOptions = {
+  routes?: MobileDirectDial
   onStateChange?: (state: ConnectionState) => void
   onLog?: ConnectionLogSink
   /** The paired host, so the capabilities its loaded page declares are advertised too. */

@@ -8,6 +8,7 @@
     "android",
     "ios",
     "src/worktree/catalog/large-catalog-page.test.ts",
+    "src/transport/connection/mobile-direct-dial-host.test.ts",
     "src/session/native-chat/input/session-options/mobile-session-option-picks-host.test.ts"
   ]
 }

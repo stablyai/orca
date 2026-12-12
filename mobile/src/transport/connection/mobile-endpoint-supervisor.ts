@@ -241,7 +241,7 @@ export class MobileEndpointSupervisor {
     ownsRecovery = false,
     extraAbort?: () => boolean
   ): Promise<void> {
-    if (!this.isActive()) {
+    if (!this.isActive() || this.logical.holdsRelayForRoutes?.()) {
       return
     }
     if (this.operationOwner !== 'none') {

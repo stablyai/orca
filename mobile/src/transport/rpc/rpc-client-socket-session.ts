@@ -22,6 +22,7 @@ const UNAUTHORIZED_CLOSE_CODE = 4001
 
 type SocketSessionOptions = {
   endpoint: string
+  connectTimeoutMs?: number
   deviceToken: string
   serverPublicKeyB64: string
   prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
@@ -69,7 +70,7 @@ export class RpcClientSocketSession {
       onExpired: () => this.options.onForcedClose(this)
     })
     this.attachHandlers()
-    this.deadlines.arm('connect', CONNECT_TIMEOUT_MS)
+    this.deadlines.arm('connect', options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS)
   }
 
   sendEncrypted(request: RpcRequest): boolean {
