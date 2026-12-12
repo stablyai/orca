@@ -592,10 +592,71 @@ export function GoodR4({ enabled }: { enabled: boolean }) {
 export function update(api: StoreApi<AppState>) {
   api.setState({ ...api.getState(), sortEpoch: 1 })
 }
+
+export function updateTerminal(set: TerminalStoreSet) {
+  set((s: any) => ({ ...s, sortEpoch: 2 }))
+}
 `
     )
     expect(storeR4.map((d) => d.code)).toEqual([
+      'app-store-performance(no-full-state-spread-in-set)',
       'app-store-performance(no-full-state-spread-in-set)'
     ])
+
+    const r5Edge = lintSnippet(
+      'src/renderer/src/components/r5-edge.tsx',
+      `
+import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+
+function idsOf(rs: any[]) {
+  const ids = rs.map((r) => r.id)
+  return ids
+}
+
+let cachedObj: { repos: any[]; ids: string[] } | null = null
+function selectCachedHelperObj(s: any) {
+  if (cachedObj?.repos === s.repos) return cachedObj.ids
+  const ids = idsOf(s.repos)
+  cachedObj = { repos: s.repos, ids }
+  return ids
+}
+
+const cachedMap = new WeakMap<any[], string[]>()
+function selectCachedHelperMap(s: any) {
+  const hit = cachedMap.get(s.repos)
+  if (hit) return hit
+  const ids = idsOf(s.repos)
+  cachedMap.set(s.repos, ids)
+  return ids
+}
+
+let condCached: { repos: any[]; ids: string[] } | null = null
+function selectConditionallyCached(s: any) {
+  if (condCached?.repos === s.repos) return condCached.ids
+  const ids = s.repos.map((r: any) => r.id)
+  if (ids.length) condCached = { repos: s.repos, ids }
+  return ids
+}
+
+export function R5Edge() {
+  const ok1 = useAppStore(selectCachedHelperObj)
+  const ok2 = useAppStore(selectCachedHelperMap)
+  const bad1 = useAppStore(selectConditionallyCached)
+  const bad2 = useAppStoreKey('repos', useShallow((rs) => {
+    const ids = idsOf(rs).sort()
+    return { ids }
+  }))
+  return [ok1, ok2, bad1, bad2]
+}
+`
+    )
+    expect(r5Edge.map((d) => d.code).toSorted()).toEqual(
+      [
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)'
+      ].toSorted()
+    )
   })
 })

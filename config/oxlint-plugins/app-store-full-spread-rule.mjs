@@ -210,7 +210,8 @@ function findFullStateSpread(objects, matchers, boundaryNode, sourceCode) {
 }
 
 const REACT_DISPATCH_TYPE = /\b(?:Dispatch|SetStateAction)\b/
-const STORE_SETTER_TYPE = /SliceSet\b|StateSetter\b|\b(?:StateCreator|StoreApi|AppState|SetState)\b/
+const STORE_SETTER_TYPE =
+  /(?:Slice|Store|State|Editor|Landing|Attention)Set(?:ter)?\b|\b(?:StateCreator|StoreApi|AppState|SetState)\b|:\s*Set\s*$/
 
 function unwrapParam(param) {
   return param?.type === 'AssignmentPattern' ? param.left : param

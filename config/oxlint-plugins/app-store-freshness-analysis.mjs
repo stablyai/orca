@@ -59,11 +59,14 @@ function propertyName(node) {
     : null
 }
 
-/** Local variable bindings written into an outer cache (e.g. `cached = { rows }` or `cache.set(k, rows)`). */
-export function cachedLocalVars(selector, state, variableFor) {
-  const cached = new Set()
+/**
+ * Earliest top-level statement index in `selector.body.body` where each local variable
+ * is unconditionally written into an outer cache (`cached = { rows }` or `cache.set(k, rows)`).
+ */
+export function cachedVarWriteIndices(selector, state, variableFor) {
+  const earliestWrite = new Map()
   if (!selector || selector.body?.type !== 'BlockStatement') {
-    return cached
+    return earliestWrite
   }
   const isLocalVar = (variable) => {
     const defNode = variable?.defs[0]?.node
@@ -81,14 +84,14 @@ export function cachedLocalVars(selector, state, variableFor) {
     }
     return cur?.type === 'Identifier' ? cur : null
   }
-  const collectLocalRefs = (node) => {
+  const collectLocalRefs = (node, stmtIndex) => {
     if (!node || typeof node !== 'object' || FUNCTION_NODES.has(node.type)) {
       return
     }
     if (node.type === 'Identifier') {
       const variable = variableFor(node, state)
-      if (variable && isLocalVar(variable)) {
-        cached.add(variable)
+      if (variable && isLocalVar(variable) && !earliestWrite.has(variable)) {
+        earliestWrite.set(variable, stmtIndex)
       }
       return
     }
@@ -97,52 +100,66 @@ export function cachedLocalVars(selector, state, variableFor) {
         continue
       }
       if (Array.isArray(child)) {
-        child.forEach(collectLocalRefs)
+        child.forEach((item) => collectLocalRefs(item, stmtIndex))
       } else {
-        collectLocalRefs(child)
+        collectLocalRefs(child, stmtIndex)
       }
     }
   }
-  const visit = (node) => {
-    if (!node || typeof node !== 'object') {
-      return
+  for (let i = 0; i < selector.body.body.length; i += 1) {
+    const stmt = selector.body.body[i]
+    if (stmt?.type !== 'ExpressionStatement') {
+      continue
     }
-    if (node !== selector.body && FUNCTION_NODES.has(node.type)) {
-      return
-    }
-    if (node.type === 'AssignmentExpression') {
-      const root = rootId(node.left)
+    const expr = unwrapExpression(stmt.expression)
+    if (expr?.type === 'AssignmentExpression' && expr.operator === '=') {
+      const root = rootId(expr.left)
       if (root && !isLocalVar(variableFor(root, state))) {
-        collectLocalRefs(node.right)
+        collectLocalRefs(expr.right, i)
       }
-    }
-    if (
-      node.type === 'CallExpression' &&
-      node.callee?.type === 'MemberExpression' &&
-      !node.callee.computed &&
-      identifierName(node.callee.property) === 'set'
+    } else if (
+      expr?.type === 'CallExpression' &&
+      !expr.optional &&
+      expr.callee?.type === 'MemberExpression' &&
+      !expr.callee.computed &&
+      identifierName(expr.callee.property) === 'set'
     ) {
-      const root = rootId(node.callee.object)
+      const root = rootId(expr.callee.object)
       if (root && !isLocalVar(variableFor(root, state))) {
-        const valueArg = node.arguments.at(-1)
+        const valueArg = expr.arguments.at(-1)
         if (valueArg) {
-          collectLocalRefs(valueArg)
+          collectLocalRefs(valueArg, i)
         }
       }
     }
-    for (const [key, child] of Object.entries(node)) {
-      if (key === 'parent') {
-        continue
-      }
-      if (Array.isArray(child)) {
-        child.forEach(visit)
-      } else {
-        visit(child)
-      }
-    }
   }
-  visit(selector.body)
-  return cached
+  return earliestWrite
+}
+
+export function isReturnPrecededByCacheWrite(
+  expression,
+  selector,
+  cachedWrites,
+  state,
+  variableFor
+) {
+  if (!cachedWrites || cachedWrites.size === 0 || selector?.body?.type !== 'BlockStatement') {
+    return false
+  }
+  const unwrapped = unwrapExpression(expression)
+  if (unwrapped?.type !== 'Identifier') {
+    return false
+  }
+  const writeIndex = cachedWrites.get(variableFor(unwrapped, state))
+  if (writeIndex === undefined) {
+    return false
+  }
+  let topStmt = unwrapped
+  while (topStmt && topStmt.parent !== selector.body) {
+    topStmt = topStmt.parent
+  }
+  const returnStmtIndex = topStmt ? selector.body.body.indexOf(topStmt) : -1
+  return returnStmtIndex !== -1 && writeIndex <= returnStmtIndex
 }
 
 export function resolveSelectorLocalConst(id, selector, state, variableFor) {
@@ -215,6 +232,19 @@ export function allocates(rawExpression, everyBranch, selector, state, helpers, 
   }
   if (callee?.type === 'MemberExpression' && ARRAY_CHAIN_PASSTHROUGH_METHODS.has(method)) {
     return allocates(callee.object, everyBranch, selector, state, helpers, seen)
+  }
+  if (callee?.type === 'Identifier' && helpers?.resolveSelector && state) {
+    const helper = helpers.resolveSelector(callee, state)
+    if (helper && !seen.has(helper)) {
+      const helperReturns = helpers.returnedExpressions(helper)
+      if (helperReturns.length > 0) {
+        const nextSeen = new Set(seen)
+        nextSeen.add(helper)
+        return helperReturns.every((entry) =>
+          allocates(entry, true, helper, state, helpers, nextSeen)
+        )
+      }
+    }
   }
   return false
 }

@@ -1,8 +1,9 @@
 import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
 import {
   allocates,
-  cachedLocalVars,
+  cachedVarWriteIndices,
   expandThroughNamedHelper,
+  isReturnPrecededByCacheWrite,
   nestedFreshValues
 } from './app-store-freshness-analysis.mjs'
 import { createNoFullStateSpreadInSetRule } from './app-store-full-spread-rule.mjs'
@@ -497,23 +498,22 @@ function noFreshSelectorResultRule(sourceCode, filename) {
       if (!canBeObjectIs || !selector) {
         return null
       }
-      const returns = returnedExpressions(selector).flatMap((expression) =>
+      // Check cache writes on the original returned binding BEFORE helper expansion so
+      // `const ids = idsOf(s.repos); cached = { ids }; return ids` is recognized as memoized,
+      // while uncached/conditional branches like `if (!s.repos.length) return []` still flag.
+      const cachedWrites = isModuleLevelSelector(selector)
+        ? cachedVarWriteIndices(selector, state, variableFor)
+        : null
+      const uncachedReturns = returnedExpressions(selector).filter(
+        (expression) =>
+          !isReturnPrecededByCacheWrite(expression, selector, cachedWrites, state, variableFor)
+      )
+      const returns = uncachedReturns.flatMap((expression) =>
         expandThroughNamedHelper(expression, selector, state, ANALYSIS_HELPERS)
       )
-      // Exempt only local bindings actually written into an outer module cache (e.g. `cached = { rows }; return rows`);
-      // uncached branches like `if (!s.repos.length) return []` in the same selector still get flagged.
-      const cachedVars = isModuleLevelSelector(selector)
-        ? cachedLocalVars(selector, state, variableFor)
-        : null
-      const freshResult = returns.find(({ expr, owner }) => {
-        if (cachedVars && cachedVars.size > 0 && owner === selector) {
-          const unwrapped = unwrapExpression(expr)
-          if (unwrapped?.type === 'Identifier' && cachedVars.has(variableFor(unwrapped, state))) {
-            return false
-          }
-        }
-        return allocates(expr, false, owner, state, ANALYSIS_HELPERS)
-      })
+      const freshResult = returns.find(({ expr, owner }) =>
+        allocates(expr, false, owner, state, ANALYSIS_HELPERS)
+      )
       if (!freshResult) {
         return null
       }
