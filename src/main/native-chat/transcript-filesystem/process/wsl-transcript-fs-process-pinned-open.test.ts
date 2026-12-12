@@ -11,16 +11,17 @@ it('opens only a singly linked regular file when the helper is asked for one', a
   let id = 0
   const open = (name: string, regularFile?: boolean) =>
     operations.execute({ id: ++id, operation: 'open', path: join(root, name), regularFile })
-  const read = async (opened: unknown) => {
-    const handleId = opened as number
-    const bytes = (await operations.execute({
+  const read = async (handleId: unknown) => {
+    expect.assert(typeof handleId === 'number')
+    const bytes = await operations.execute({
       id: ++id,
       operation: 'read',
       handleId,
       position: 0,
       length: 64
-    })) as Buffer
+    })
     await operations.execute({ id: ++id, operation: 'close', handleId })
+    expect.assert(Buffer.isBuffer(bytes))
     return bytes.toString('utf8')
   }
   try {
