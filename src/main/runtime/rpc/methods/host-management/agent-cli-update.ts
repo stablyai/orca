@@ -18,8 +18,12 @@ export const AGENT_CLI_UPDATE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentCliUpdateCheckParams,
-    handler: ({ agents }, { runtime }) =>
-      checkAgentCliUpdates(runtime.requireStore().getSettings(), agents)
+    handler: ({ agents, refreshModelList }, { runtime }) =>
+      checkAgentCliUpdates(
+        runtime.requireStore().getSettings(),
+        agents,
+        refreshModelList ? { refreshModelList: true } : undefined
+      )
   }),
   defineMethod({
     name: 'agentCliUpdate.run',

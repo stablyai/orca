@@ -91,7 +91,6 @@ function getLinkedWorkItemTitleSubject(item: { title: string }): string {
     .replace(LEADING_WORK_ITEM_REFERENCE, '')
     .replace(/^#\d+\s*[:-]\s*/, '')
     .replace(/\([#!]?\d+\)/g, '')
-    .replace(/\b#\d+\b/g, '')
     .trim()
 }
 

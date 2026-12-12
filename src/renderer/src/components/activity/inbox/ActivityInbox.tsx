@@ -64,6 +64,7 @@ import {
   sameActivityInboxRanks,
   type ActivityInboxRanks
 } from './activity-inbox-order'
+import { appStoreActions } from '@/store/actions'
 
 const NO_BOTS: readonly Bot[] = []
 const NO_KEYS: ReadonlySet<string> = new Set()
@@ -186,7 +187,7 @@ export default function ActivityInbox({
   const unreadsOnly = readFilter === 'unread'
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
   const statusFilter = useAppStore((s) => s.activityInboxStatusFilter)
-  const setStatusFilter = useAppStore((s) => s.setActivityInboxStatusFilter)
+  const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const [searchQuery, setSearchQuery] = useState('')
   // Rows opened while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)

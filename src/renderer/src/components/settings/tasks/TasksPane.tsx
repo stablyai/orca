@@ -12,7 +12,6 @@ import { GiteaIcon } from '@/components/icons/GiteaIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store/index'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { CodeHostSetupSteps } from './TaskSourceCodeHostSetup'
 import { GiteaSetupSteps } from './TaskSourceGiteaSetup'
@@ -34,6 +33,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { INTEGRATION_SETTING_TARGET_IDS } from '../integrations/integrations-search'
+import { appStoreActions } from '@/store/actions'
 
 type TasksPaneProps = {
   settings: GlobalSettings
@@ -113,11 +113,11 @@ const PROVIDER_META: Record<
 export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.JSX.Element {
   const t = useTranslate()
   const visibleProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
-  const refreshGiteaStatus = useAppStore((s) => s.refreshGiteaStatus)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const refreshGiteaStatus = appStoreActions.refreshGiteaStatus
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders)
   useIntegrationProviderStatusRefresh()
 

@@ -29,6 +29,10 @@ export type RemoteServerUpdatesSlice = {
   /** Bumped synchronously on every open/close, so results from an earlier opening can be told apart. */
   remoteServerUpdateDialogOpeningId: number
   remoteServerUpdatesLastCheckedAt: number | null
+  /** A re-check asked for while a check or update ran; it runs once both settle. */
+  remoteServerUpdatesRecheckOwed: boolean
+  /** Re-checks now, or once the running check or update settles, whether or not Settings is open. */
+  requestRemoteServerUpdatesRecheck: () => void
   setRemoteServerUpdateDialogOpen: (open: boolean) => void
   /** For servers the catalog just dropped or re-paired: their entries described the old pairing. */
   forgetRemoteServerUpdates: (environmentIds: readonly string[]) => void
@@ -43,13 +47,28 @@ export type RemoteServerUpdatesSlice = {
 
 type SliceCreator = StateCreator<AppState, [], [], RemoteServerUpdatesSlice>
 
-/** Kept per store, so separate stores (and tests) never share a running check. */
+/** Kept per store, so separate stores (and tests) never share a running check or batch. */
 type InFlight = {
   /** The running check's track (no `options` on the default one); the stored options lag behind it. */
   runningCheck?: { options?: UpdateCheckOptions }
+  /** Servers in the running batch, with the pairing revision its calls are pinned to. */
+  batchPairings: Map<string, number>
 }
 
-export const createRemoteServerUpdatesSlice: SliceCreator = (set, get) => createSlice(set, get, {})
+function runOwedRecheck(get: () => AppState, set: Parameters<SliceCreator>[0]): void {
+  const state = get()
+  if (
+    state.remoteServerUpdatesRecheckOwed &&
+    !state.remoteServerUpdatesChecking &&
+    !state.remoteServerUpdatesRunning
+  ) {
+    set({ remoteServerUpdatesRecheckOwed: false })
+    void state.refreshRemoteServerUpdates().catch(() => {})
+  }
+}
+
+export const createRemoteServerUpdatesSlice: SliceCreator = (set, get) =>
+  createSlice(set, get, { batchPairings: new Map() })
 
 const createSlice = (
   set: Parameters<SliceCreator>[0],
@@ -64,6 +83,12 @@ const createSlice = (
   remoteServerUpdateDialogOpen: false,
   remoteServerUpdateDialogOpeningId: 0,
   remoteServerUpdatesLastCheckedAt: null,
+  remoteServerUpdatesRecheckOwed: false,
+
+  requestRemoteServerUpdatesRecheck: () => {
+    set({ remoteServerUpdatesRecheckOwed: true })
+    runOwedRecheck(get, set)
+  },
 
   setRemoteServerUpdateDialogOpen: (open) =>
     set((state) => ({
@@ -153,6 +178,7 @@ const createSlice = (
     } finally {
       inFlight.runningCheck = undefined
       set({ remoteServerUpdatesChecking: false })
+      runOwedRecheck(get, set)
     }
   },
 
@@ -192,6 +218,13 @@ const createSlice = (
       remoteServerUpdates: new Map([...state.remoteServerUpdates, ...queued]),
       remoteServerUpdatesRunning: true
     }))
+    // Every row the batch owns, queued or finished, not just the ones running right now.
+    for (const entry of entries) {
+      const pinned = pairings.get(entry.environmentId)
+      if (pinned !== undefined) {
+        inFlight.batchPairings.set(entry.environmentId, pinned)
+      }
+    }
     try {
       await runRemoteServerUpdateBatch(
         entries,
@@ -210,7 +243,9 @@ const createSlice = (
         }
       )
     } finally {
+      inFlight.batchPairings.clear()
       set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
+      runOwedRecheck(get, set)
     }
   },
 
@@ -219,6 +254,16 @@ const createSlice = (
     const restarted: [AppState['runtimeEnvironments'][number], RemoteServerUpdateEntry][] = []
     for (const id of environmentIds.filter((item) => entries.has(item))) {
       const environment = get().runtimeEnvironments.find((item) => item.id === id)
+      const pinned = inFlight.batchPairings.get(id)
+      if (
+        environment &&
+        pinned !== undefined &&
+        (environment.pairingRevision ?? environment.createdAt) <= pinned
+      ) {
+        // No newer than the pairing a running update is pinned to: an out-of-order list, not a
+        // re-pair. The update keeps its row so its result still lands.
+        continue
+      }
       if (environment && isListedRemoteServer(environment)) {
         // Still listed, so re-paired: the new pairing starts from its own check.
         const own = checkingRemoteServerUpdateEntry(environment)
@@ -243,21 +288,29 @@ const createSlice = (
     void Promise.resolve()
       .then(async () => {
         const owned = restarted.filter(([, own]) => ownsEntry(get, own)())
-        const clientVersion = owned.length > 0 ? await window.api.updater.getVersion() : ''
+        // Async, so a synchronous throw also rejects into each row's catch.
+        const clientVersion =
+          owned.length > 0 ? (async () => window.api.updater.getVersion())() : undefined
         await Promise.all(
-          owned.map(async ([environment, own]) =>
-            replaceOwnEntry(
-              get,
-              set,
-              own,
-              await inspectRemoteServerUpdate(
+          owned.map(async ([environment, own]) => {
+            let next: RemoteServerUpdateEntry
+            try {
+              next = await inspectRemoteServerUpdate(
                 environment,
-                clientVersion,
+                (await clientVersion) ?? '',
                 createTransport(undefined, ownsEntry(get, own)),
                 checkOptions
               )
-            )
-          )
+            } catch (error) {
+              // A failed read would otherwise leave the row on "checking" until the next full check.
+              next = {
+                ...own,
+                phase: 'offline',
+                error: error instanceof Error ? error.message : String(error)
+              }
+            }
+            replaceOwnEntry(get, set, own, next)
+          })
         )
       })
       .catch(() => {})
