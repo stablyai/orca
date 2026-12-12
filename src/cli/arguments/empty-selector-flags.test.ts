@@ -310,6 +310,14 @@ describe('empty selector flags', () => {
       [['text', 'Notes attached']],
       `src/a.ts:1:looks good${REPEATED_FLAG_SEPARATOR}`
     ],
+    // A blank repeated --ref used to archive or label only the mails that survived the drop.
+    [
+      'gmail archive (blank among refs)',
+      'ref',
+      ['gmail', 'archive'],
+      [],
+      `gmail:thread:2${REPEATED_FLAG_SEPARATOR}`
+    ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     [
