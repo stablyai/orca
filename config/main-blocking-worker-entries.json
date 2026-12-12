@@ -34,6 +34,8 @@
   "src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts": "Dedicated worker-thread entry; orchestration read SQL stays off Electron main and orcad's loop.",
   "src/main/bots/bot-items-schema.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
   "src/main/bots/bot-items-tables.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
+  "src/main/bots/bot-items-transaction.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
+  "src/main/bots/bot-item-reminder-outbox.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
   "src/main/bots/bot-items-store.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
   "src/main/bots/bot-items-cleanup-holds-read.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",
   "src/main/bots/bot-items-open-chat-read.ts": "Bots DB worker; bot store SQL runs only inside this worker thread.",

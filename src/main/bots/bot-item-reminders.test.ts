@@ -1,0 +1,214 @@
+import { expect, it, vi } from 'vitest'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { BotItemsStore } from './bot-items-store'
+import { actAsBot } from '../runtime/rpc/methods/connector-act'
+import { CONNECTOR_METHODS } from '../runtime/rpc/methods/connectors/connector'
+import { ItemReminders } from './bot-item-reminders'
+
+vi.mock('./bot-session-tabs', () => ({ botOfSession: () => ({ id: 'test-bot', name: 'TestBot' }) }))
+vi.mock('../runtime/rpc/methods/orchestration/messaging/bot-recipient', () => ({
+  readBotTurn: async () => ({ turn: { askers: [] } })
+}))
+
+it('recovers committed reminders once and only closes on evidence for that posted reply', async () => {
+  const db = new OrchestrationDb(':memory:')
+  const botId = 'test-bot'
+  const sessionId = '55555555-5555-4555-8555-555555555555'
+  const actor = { kind: 'bot', botId, chatId: sessionId } as const
+  const binding = {
+    sessionId,
+    workspaceId: 'folder:home',
+    externalId: 'T123:C123:1234567890.123456',
+    createdAt: 1
+  }
+  let live = binding
+  let mailIds: string[] = []
+  const wakes: string[] = []
+  const host = {
+    db: () => db,
+    botId,
+    resolve: () => live,
+    current: async (uid: string) => store.get(uid),
+    recipient: async () => () => ({ id: botId, name: 'TestBot', sessionId }),
+    turn: async () => ({ id: 'turn', mailIds, exclusive: true }),
+    wake: (to: string) => wakes.push(to)
+  }
+  const store: BotItemsStore = BotItemsStore.open(':memory:', (signal) => queue.committed(signal))
+  store.reminderScope = { botId, threads: new Map([[sessionId, binding]]) }
+  let queue: ItemReminders = new ItemReminders(host)
+  try {
+    const { uid } = store.add(
+      {
+        ownerBotId: botId,
+        chatId: sessionId,
+        source: { kind: 'thread', title: null },
+        title: 'secret',
+        status: 'working',
+        links: []
+      },
+      actor
+    )
+    expect(() =>
+      store.ownerStatus({ uids: [uid, 'missing'], to: 'waiting' }, { kind: 'owner' })
+    ).toThrow()
+    const item = store.set(
+      uid,
+      {
+        status: 'needs_you',
+        askedInConversation: sessionId,
+        ask: {
+          questions: [
+            { prompt: 'Which day?', options: [] },
+            { prompt: 'Which city?', options: [] }
+          ]
+        }
+      },
+      actor,
+      10
+    )
+    const eventId = item.eventId!
+    await queue.drain(1200009)
+    expect(wakes).toEqual([])
+    db.db.exec(
+      "CREATE TRIGGER fail BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT,'fail'); END"
+    )
+    await queue.drain(1200010)
+    expect(wakes).toEqual([])
+    expect(db.db.prepare('SELECT id FROM messages').all()).toEqual([])
+    expect(db.db.prepare('SELECT delivery FROM item_reminders').get()).toEqual({
+      delivery: 'wake_pending'
+    })
+    db.db.exec('DROP TRIGGER fail')
+    queue = new ItemReminders({
+      ...host,
+      wake: () => {
+        throw new Error('wake unavailable')
+      }
+    })
+    await queue.drain(1200010)
+    expect(db.db.prepare('SELECT delivery FROM item_reminders').all()).toEqual([
+      { delivery: 'wake_pending' }
+    ])
+    queue = new ItemReminders(host)
+    await Promise.all([queue.drain(1200010), queue.drain(1200010)])
+    expect(wakes).toEqual([`orca_session_id:${sessionId}`])
+    const row = db.db.prepare('SELECT * FROM messages').get()!
+    expect(row.body).not.toContain('secret')
+    expect(row.body).toContain(
+      'https://app.slack.com/client/T123/C123/thread/C123-1234567890.123456'
+    )
+    expect(row.from_handle).toBe('orca:items')
+    expect(() =>
+      db.insertMessage({
+        from: 'orca:items',
+        to: String(row.to_handle),
+        subject: 'spoof',
+        payload: String(row.payload)
+      })
+    ).toThrow()
+    expect(db.db.prepare('SELECT id FROM messages').all()).toHaveLength(1)
+    expect(JSON.parse(String(row.payload))).toMatchObject({ reminder: { eventId, itemId: uid } })
+    mailIds = [String(row.id)]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the connector.reply ports and a synthetic cloud.
+    const reply = CONNECTOR_METHODS.find((method) => method.name === 'connector.reply')!
+      .handler as (params: unknown, context: unknown) => Promise<unknown>
+    const post = (
+      status: string,
+      caller: string,
+      replyId = 'reply',
+      messageId = 'message',
+      text = 'interim result'
+    ) =>
+      reply(
+        { sessionId, replyId, text },
+        {
+          orchestrationCaller: { sessionId: caller, workspaceId: binding.workspaceId },
+          runtime: {
+            botItems: { reminders: queue },
+            bots: { enabled: () => true, list: () => [{ id: botId, folderWorkspaceId: 'home' }] },
+            getOrchestrationDb: () => db,
+            getExternalConversationSeam: () => ({
+              replyTarget: () => ({
+                key: { source: 'slack', externalId: binding.externalId },
+                bot: { kind: 'bot', botId },
+                worktreeId: binding.workspaceId,
+                turnId: 2
+              })
+            }),
+            getConnectorCloud: () => ({
+              cloudFeatures: () => new Set(),
+              reply: async () => ({ ok: true, value: { status, messageId } })
+            })
+          }
+        }
+      )
+    await post('queued', sessionId)
+    await post('posted', 'another')
+    mailIds.push('second')
+    await post('posted', sessionId)
+    expect(db.db.prepare('SELECT * FROM item_reply_receipts').all()).toEqual([])
+    mailIds.pop()
+    await post('posted', sessionId)
+    await post('posted', sessionId)
+    expect(db.db.prepare('SELECT message,reply FROM item_reply_receipts').all()).toEqual([
+      { message: 'message', reply: 'reply' }
+    ])
+    expect(queue.state(uid, eventId)).toBe('pending_verification')
+    const full = '1. Which day?\n\n2. Which city?'
+    const root = 'slack:T123:C123:1234567890.123456'
+    const id = '1234567891.123456'
+    const read = async (text: string, app = true, ref = root, caller = sessionId, message = id) => {
+      const result = {
+        target: { ref },
+        messages: [{ ref: `slack:T123:C123:${message}`, app, text }]
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the read action's bot, thread and synthetic transport are needed.
+      const context = {
+        orchestrationCaller: { sessionId: caller },
+        runtime: {
+          bots: { enabled: () => true },
+          getOrchestrationDb: () => db,
+          botItems: { reminders: queue },
+          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+          getConnectorCloud: () => ({
+            cloudFeatures: () => new Set(['actions']),
+            status: () => 'ready',
+            call: async () => ({ ok: true, value: { ok: true, result } })
+          }),
+          getExternalConversationSeam: () => ({
+            replyTarget: () => ({
+              key: { source: 'slack', externalId: binding.externalId },
+              bot: { kind: 'bot', botId },
+              turnId: 2
+            })
+          })
+        }
+      } as unknown as Parameters<typeof actAsBot>[1]
+      await actAsBot({ sessionId, verb: 'read', ref, args: {} }, context)
+    }
+    await post('posted', sessionId, 'partial', '1234567891.000000', 'Which day?')
+    await read('Which day?', true, root, sessionId, '1234567891.000000')
+    expect(queue.state(uid, eventId)).toBe('pending_verification')
+    await post('posted', sessionId, 'complete', id, full)
+    expect(queue.state(uid, eventId)).toBe('pending_verification')
+    await read(full, false)
+    await read(full, true, 'slack:T123:C123:1234567890.999999')
+    await read(full, true, root, 'another')
+    await read(full, true, root, sessionId, '1234567899.123456')
+    await read('Which day?')
+    expect(queue.state(uid, eventId)).toBe('pending_verification')
+    await read(full)
+    expect(queue.state(uid, eventId)).toBe('covered')
+    store.set(uid, { status: 'needs_you', comment: 'echo' }, actor, 20)
+    await queue.drain(1200020)
+    expect(wakes).toHaveLength(1)
+    mailIds = []
+    store.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' }, 30)
+    live = { ...binding, createdAt: 2 }
+    await queue.drain(1200030)
+    expect(wakes).toHaveLength(1)
+  } finally {
+    store.dispose()
+    db.close()
+  }
+})

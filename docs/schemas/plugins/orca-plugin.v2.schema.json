@@ -208,9 +208,9 @@
         },
         "events": {
           "default": [],
-          "description": "Events delivered to the plugin worker. At most 5.",
+          "description": "Events delivered to the plugin worker. At most 6.",
           "x-orca-since": "1.4.160",
-          "maxItems": 5,
+          "maxItems": 6,
           "type": "array",
           "items": {
             "$ref": "#/$defs/EventContribution"
@@ -786,7 +786,8 @@
             "workspace.removed",
             "agent.status.changed",
             "workspace.changed",
-            "editor.typography.changed"
+            "editor.typography.changed",
+            "bot.item.committed"
           ],
           "description": "Event delivered to the plugin worker.",
           "x-orca-since": "1.4.160",
@@ -795,8 +796,43 @@
             "workspace.removed": "1.4.245",
             "agent.status.changed": "1.4.160",
             "workspace.changed": "1.4.246",
-            "editor.typography.changed": "1.4.257"
+            "editor.typography.changed": "1.4.257",
+            "bot.item.committed": "1.4.309"
           }
+        },
+        "scope": {
+          "description": "Required for bot.item.committed. Exact bot, Orca workspace and Slack team.",
+          "x-orca-since": "1.4.309",
+          "type": "object",
+          "properties": {
+            "botId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "description": "The Item owner bot ID.",
+              "x-orca-since": "1.4.309"
+            },
+            "workspaceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The bot folder workspace ID.",
+              "x-orca-since": "1.4.309"
+            },
+            "slackTeamId": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Z0-9]+$",
+              "description": "The Slack team ID.",
+              "x-orca-since": "1.4.309"
+            }
+          },
+          "required": [
+            "botId",
+            "workspaceId",
+            "slackTeamId"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

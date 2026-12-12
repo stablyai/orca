@@ -125,6 +125,10 @@ export function bindPluginRuntime(
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
   )
   service.setRuntimeDelegate(delegate)
+  runtime.botItems.publishCommittedTo(
+    (item) => service.emitEvent('bot.item.committed', item),
+    () => service.wantsEvent('bot.item.committed')
+  )
   installPluginHookRunner(service, runtime)
   installPluginOpenedTerminalPruning(service)
   installPluginAutomationOwnershipEnd(service, runtime)

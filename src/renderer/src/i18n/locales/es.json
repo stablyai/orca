@@ -14238,6 +14238,7 @@
           "agentStatusChanged": "Cuando cambia el estado de un Agent",
           "detail": "Se ejecuta código en segundo plano",
           "workspaceChanged": "Cuando cambias de espacio de trabajo o cambian sus terminales",
+          "botItemCommitted": "Cuando se guarda el estado de una tarea del bot",
           "editorTypographyChanged": "Cuando cambia la fuente o el zoom del editor"
         },
         "pluginInstallAction": {

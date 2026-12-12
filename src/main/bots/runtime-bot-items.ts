@@ -1,8 +1,13 @@
 // The runtime's items host, wired to its stores, chat records and bots.
-import type { Bot } from '../../shared/bot-types'
+import { botSlackApps, type Bot } from '../../shared/bot-types'
+import type { BotItemCommitted, ItemThreadBinding } from '../../shared/bots/bot-item-committed'
+import type { ItemReminders } from './bot-item-reminders'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
-import { allLinks } from '../external-conversations/external-conversation-links'
+import { slackPlaceOf } from '../../shared/connectors/slack-mirror-state'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { PluginEventPayload } from '../../shared/plugins/events/plugin-events'
+import { allLinks, readLinks } from '../external-conversations/external-conversation-links'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -29,7 +34,13 @@ export function runtimeBotItems(runtime: {
   notify: (scope: BotChangeScope) => void
   sendMail: BotItemsHostDeps['sendMail']
 }): BotItemsHost & {
+  reminders?: ItemReminders
+  threadOf: (event: BotItemCommitted) => ItemThreadBinding | null
   numbers: BotItemNumbers
+  publishCommittedTo: (
+    publish: (item: PluginEventPayload<'bot.item.committed'>) => void,
+    interested?: () => boolean
+  ) => void
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
 } {
   const rootOf = (sessionId: string) => {
@@ -77,10 +88,95 @@ export function runtimeBotItems(runtime: {
   })
   const refreshPrState = (ref: string, signal?: AbortSignal) =>
     fetchLiveBotItemPrState(ref, runtime.store(), Date.now, signal)
+  const threadsFor = (bot: Bot) => {
+    const store = runtime.store()
+    if (!store) {
+      return
+    }
+    const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+    const threads = new Map<string, ItemThreadBinding>()
+    const seen = new Set<string>()
+    for (const link of readLinks(store, { worktreeId: workspaceId, sshHostId: null })) {
+      if (link.source !== 'slack' || link.bot?.kind !== 'bot' || link.bot.botId !== bot.id) {
+        continue
+      }
+      const chatId = rootOf(link.sessionId)
+      if (seen.has(chatId)) {
+        threads.delete(chatId)
+        continue
+      }
+      seen.add(chatId)
+      if (link.muted || link.mirrorBlocked) {
+        continue
+      }
+      const slack = slackPlaceOf(link.externalId)
+      if (!slack?.threadTs || !botSlackApps(bot).some(({ teamId }) => teamId === slack.teamId)) {
+        continue
+      }
+      const { sessionId, externalId, createdAt } = link
+      threads.set(chatId, { workspaceId, sessionId, externalId, createdAt })
+    }
+    return threads
+  }
+  const threadOf = ({ botId, chatId }: BotItemCommitted) => {
+    const bot = runtime.bots().find(({ id }) => id === botId)
+    return (bot && threadsFor(bot)?.get(chatId)) ?? null
+  }
+  let publish: ((item: PluginEventPayload<'bot.item.committed'>) => void) | undefined
+  let interested: (() => boolean) | undefined
+  const publishCommittedTo = (listener: NonNullable<typeof publish>, wants?: () => boolean) => {
+    interested = wants
+    publish = listener
+  }
+  const result: ReturnType<typeof runtimeBotItems> = Object.assign(host, {
+    numbers,
+    refreshPrState,
+    publishCommittedTo,
+    threadOf
+  })
+  runtime.db.recoverReminders = () => result.reminders?.start()
+  runtime.db.reminderScope = (path) => {
+    if (!result.reminders || path !== botItemsStoreFile(getProfileUserDataPath())) {
+      return
+    }
+    const botId = result.reminders.activeBot()
+    const bot = runtime.bots().find(({ id }) => id === botId)
+    const threads = bot && !bot.paused && threadsFor(bot)
+    return botId && threads && threads.size ? { botId, threads } : undefined
+  }
+  runtime.db.onItemsCommitted = (path, event) => {
+    if (path !== botItemsStoreFile(getProfileUserDataPath())) {
+      return
+    }
+    try {
+      result.reminders?.committed(event)
+    } finally {
+      if (publish && result.reminders?.activeBot() !== event.botId && interested?.() !== false) {
+        const found = threadOf(event)
+        const slack = found && slackPlaceOf(found.externalId)
+        if (found && slack?.threadTs) {
+          const { itemId, eventId, botId, status, occurredAt } = event
+          publish({
+            itemId,
+            eventId,
+            botId,
+            status,
+            occurredAt,
+            workspaceId: found.workspaceId,
+            slack: { ...slack, threadTs: slack.threadTs }
+          })
+        }
+      }
+    }
+  }
   const disposeHost = host.dispose.bind(host)
   host.dispose = () => {
+    result.reminders?.stop()
+    runtime.db.recoverReminders = undefined
+    runtime.db.reminderScope = undefined
+    runtime.db.onItemsCommitted = undefined
     disposePrRefreshPool(refreshPrState)
     disposeHost()
   }
-  return Object.assign(host, { numbers, refreshPrState })
+  return result
 }

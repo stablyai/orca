@@ -326,7 +326,7 @@ function renderEvents({ events, eventContribution, typeText }, { services, frame
         '## Components panel events (`on(event, handler)` from `orca`)',
         '',
         ...services.literalMembers('OrcaEvents', { flatten: false }).map(bullet),
-        '- Every worker event above, with the same payload and capability; a panel needs no `contributes.events` entry, it subscribes while it is open. HTML panels get them on `orca.on` too.'
+        '- Every worker event above except `bot.item.committed`, with the same payload and capability; a panel needs no `contributes.events` entry, it subscribes while it is open. HTML panels get them on `orca.on` too.'
       ]
     ]
   )

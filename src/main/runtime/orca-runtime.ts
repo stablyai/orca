@@ -5,6 +5,7 @@ import * as botGroups from '../bots/bot-group-runtime'
 import * as botGroupRemote from '../bots/bot-group-remote-answers'
 import { chatReplyFollowUp } from './rpc/methods/orchestration/messaging/reply-follow-up'
 import type { SessionOptionValue } from '../../shared/native-chat/input/native-chat-session-options'
+import { installItemReminders } from '../bots/runtime-item-reminders'
 import { botSessionHooks } from '../bots/bot-turn-ended'
 import type { RuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
 import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
@@ -213,6 +214,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     publishEveryonesActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
     this.botSessions = botSessionHooks(this)
+    installItemReminders(this)
     this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
     watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)

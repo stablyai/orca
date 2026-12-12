@@ -237,12 +237,8 @@ export async function actAsBot(
   const scheduled = verb === 'post' && args.postAt !== undefined
   const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)
   const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target?.key) : ref
-  const actsFor = await botTurnFor(
-    runtime,
-    sessionId,
-    { verifiedSessionId: sessionCallerOf(context.orchestrationCaller)?.sessionId },
-    turn
-  )
+  const verifiedSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  const actsFor = await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn)
   // A post (its words, or a file and its comment) shows another Orca bot whom its turn acts for.
   // Any other verb says only owner: the cloud believes a host's other answer over its own record.
   const turnFor =
@@ -301,6 +297,9 @@ export async function actAsBot(
       server: orcaSignInServer(runtime),
       botName: bot.name
     })
+  }
+  if (verb === 'read' && answer.value.ok && verifiedSessionId === sessionId) {
+    runtime.botItems?.reminders?.readBack(bot.id, sessionId, target, answer.value.result)
   }
   if (verb === 'post' && !scheduled && answer.value.ok) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.

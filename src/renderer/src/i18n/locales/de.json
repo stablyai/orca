@@ -16416,6 +16416,7 @@
           "agentStatusChanged": "Wenn sich der Status eines Agenten ändert",
           "detail": "Hintergrundcode wird ausgeführt",
           "workspaceChanged": "Wenn du den Arbeitsbereich wechselst oder sich seine Terminals ändern",
+          "botItemCommitted": "Wenn der Status einer Bot-Aufgabe gespeichert wird",
           "editorTypographyChanged": "Wenn sich die Schriftart oder der Zoom des Editors ändert"
         },
         "PluginChips": {

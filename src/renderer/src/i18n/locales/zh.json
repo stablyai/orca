@@ -14026,6 +14026,7 @@
           "agentStatusChanged": "智能体状态变化时",
           "detail": "后台代码会运行",
           "workspaceChanged": "切换工作区或其终端发生变化时",
+          "botItemCommitted": "Bot 待办事项状态提交时",
           "editorTypographyChanged": "编辑器字体或缩放比例变化时"
         },
         "pluginInstallAction": {
