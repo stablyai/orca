@@ -10,7 +10,7 @@ describe('Command Code standing instructions', () => {
     try {
       const launch = await deliverCommandCodeInstructions.launch({
         text: 'Always end replies with "BANANA".',
-        env: {},
+        env: { HOME: join(folder, 'home') },
         cwd: folder,
         file: async () => '',
         folder: async () => '',

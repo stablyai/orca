@@ -1529,6 +1529,7 @@
     "components.native-chat.composer.permissionAskDescription",
     "components.native-chat.composer.permissionAskSharedDescription",
     "components.native-chat.composer.permissionAuto",
+    "components.native-chat.composer.permissionAutoCommandCodeDescription",
     "components.native-chat.composer.permissionAutoDescription",
     "components.native-chat.composer.permissionFromAgentSettings",
     "components.native-chat.composer.permissionFullAccess",

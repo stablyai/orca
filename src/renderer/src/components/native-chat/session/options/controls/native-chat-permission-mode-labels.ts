@@ -70,6 +70,12 @@ export function nativeChatPermissionModeDescription(
         'Approves file edits and file commands; asks for the rest'
       )
     case 'auto':
+      if (agent === 'command-code') {
+        return t(
+          'components.native-chat.composer.permissionAutoCommandCodeDescription',
+          'Runs only what its policy already allows; denies the rest'
+        )
+      }
       return t(
         'components.native-chat.composer.permissionAutoDescription',
         'Reviews approval requests for you'
