@@ -237,7 +237,8 @@ describe('wrapRuntimeHomeHookCommand', () => {
         wrapRuntimeHomeHookCommand('missing-orca-hook', { neutralJsonWhenMissing: true })
       ],
       env: { ...process.env, HOME: tmpDir.replaceAll('\\', '/') },
-      input: 'x'.repeat(1_000_000),
+      // Only POSIX drains abandoned stdin first; the Windows branch answers, then exits at its context guard without reading.
+      input: process.platform === 'win32' ? undefined : 'x'.repeat(1_000_000),
       timeoutMs: 5000
     })
 
