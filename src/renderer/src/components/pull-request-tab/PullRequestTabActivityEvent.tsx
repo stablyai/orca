@@ -106,13 +106,15 @@ export function PullRequestTabActivityEvent({
           : t('pullRequestTab.activity.pushedOneCommit', '<actor/> pushed 1 commit')
         : hasSha
           ? t(
-              'pullRequestTab.activity.pushedCommitsSha',
-              '<actor/> pushed {{count}} commits through <sha/>',
-              { count }
+              'pullRequestTab.activity.pushedManyCommitsSha',
+              '<actor/> pushed {{commitCount}} commits through <sha/>',
+              { commitCount: count }
             )
-          : t('pullRequestTab.activity.pushedCommits', '<actor/> pushed {{count}} commits', {
-              count
-            })
+          : t(
+              'pullRequestTab.activity.pushedManyCommits',
+              '<actor/> pushed {{commitCount}} commits',
+              { commitCount: count }
+            )
     return (
       <CompactTimelineRow
         icon={<GitCommitHorizontal className="size-3" />}
@@ -167,7 +169,7 @@ export function PullRequestTabActivityEvent({
   return (
     <CompactTimelineRow
       icon={<CheckCircle2 className="size-3" />}
-      iconClassName="text-emerald-600 dark:text-emerald-400"
+      iconClassName="text-status-success"
       timestamp={item.timestamp}
       intlLocale={intlLocale}
     >

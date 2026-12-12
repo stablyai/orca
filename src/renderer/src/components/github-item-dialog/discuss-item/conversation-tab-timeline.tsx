@@ -313,7 +313,7 @@ export function getTimelineActivityVisual(activity: GitHubIssueTimelineItem): {
 } {
   if (activity.event === 'reviewed') {
     if (activity.reviewState === 'approved') {
-      return { Icon: CheckCircle2, toneClass: 'text-emerald-600 dark:text-emerald-400' }
+      return { Icon: CheckCircle2, toneClass: 'text-status-success' }
     }
     if (activity.reviewState === 'changes_requested') {
       return { Icon: CircleX, toneClass: 'text-destructive' }

@@ -17,6 +17,20 @@ const makeComment = (id: number, createdAt: string, threadId?: string): PRCommen
   ...(threadId ? { threadId, path: 'src/a.ts', line: 10 } : {})
 })
 
+const makeCheck = (
+  name: string,
+  conclusion: PRCheckDetail['conclusion'],
+  checkRunId: number,
+  completedAt?: string
+): PRCheckDetail => ({
+  name,
+  status: conclusion ? 'completed' : 'in_progress',
+  conclusion,
+  url: '',
+  checkRunId,
+  ...(completedAt ? { completedAt } : {})
+})
+
 describe('buildPullRequestActivity', () => {
   it('merges opened, events, coalesced commits, check completions, and comment groups in monotonic chronological order', () => {
     const events: GitHubIssueTimelineItem[] = [
@@ -109,22 +123,8 @@ describe('buildPullRequestActivity', () => {
 
   it('emits one checks_passed summary only when all checks completed without failure', () => {
     const passing: PRCheckDetail[] = [
-      {
-        name: 'CI / lint',
-        status: 'completed',
-        conclusion: 'success',
-        url: '',
-        checkRunId: 1,
-        completedAt: '2026-01-05T08:10:00Z'
-      },
-      {
-        name: 'CI / build',
-        status: 'completed',
-        conclusion: 'success',
-        url: '',
-        checkRunId: 2,
-        completedAt: '2026-01-05T08:15:00Z'
-      }
+      makeCheck('CI / lint', 'success', 1, '2026-01-05T08:10:00Z'),
+      makeCheck('CI / build', 'success', 2, '2026-01-05T08:15:00Z')
     ]
     const allPassed = buildPullRequestActivity([], [], passing)
     expect(allPassed).toEqual([
@@ -135,49 +135,22 @@ describe('buildPullRequestActivity', () => {
         count: 2
       }
     ])
-
-    const stillRunning = buildPullRequestActivity(
-      [],
-      [],
-      [
-        ...passing,
-        { name: 'CI / e2e', status: 'in_progress', conclusion: null, url: '', checkRunId: 3 }
-      ]
+    expect(buildPullRequestActivity([], [], [...passing, makeCheck('CI / e2e', null, 3)])).toEqual(
+      []
     )
-    expect(stillRunning).toEqual([])
-
-    const withCancelled = buildPullRequestActivity(
-      [],
-      [],
-      [
-        ...passing,
-        {
-          name: 'CI / deploy',
-          status: 'completed',
-          conclusion: 'cancelled',
-          url: '',
-          checkRunId: 4,
-          completedAt: '2026-01-05T08:16:00Z'
-        }
-      ]
-    )
-    expect(withCancelled.map((i) => i.kind)).toEqual(['check'])
-
-    const awaitingApproval = buildPullRequestActivity(
-      [],
-      [],
-      [
-        ...passing,
-        {
-          name: 'CI / approve',
-          status: 'completed',
-          conclusion: 'action_required',
-          url: '',
-          checkRunId: 5,
-          completedAt: '2026-01-05T08:17:00Z'
-        }
-      ]
-    )
-    expect(awaitingApproval).toEqual([])
+    expect(
+      buildPullRequestActivity(
+        [],
+        [],
+        [...passing, makeCheck('CI / deploy', 'cancelled', 4, '2026-01-05T08:16:00Z')]
+      ).map((i) => i.kind)
+    ).toEqual(['check'])
+    expect(
+      buildPullRequestActivity(
+        [],
+        [],
+        [...passing, makeCheck('CI / approve', 'action_required', 5, '2026-01-05T08:17:00Z')]
+      )
+    ).toEqual([])
   })
 })
