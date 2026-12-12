@@ -283,6 +283,25 @@ describe('relayed provider output', () => {
     expect(acks).toEqual([12])
   })
 
+  it('a reconnect between release slices asks again only the requests still held', async () => {
+    const { output, seen } = rig(() => false)
+    output.restartAt(0)
+    output.line('relayPending', 100, 'ask-handed-on')
+    output.line('relayData', 1, 'x'.repeat(64 * 1024))
+    output.line('relayPending', 101, 'ask-still-held')
+    void output.release()
+    // The first slice handed on the first request; the connection drops before the next slice.
+    output.restartAt()
+    await settle()
+    output.line('relayPending', 100, 'ask-handed-on')
+    output.line('relayPending', 101, 'ask-still-held')
+    await settle()
+    expect(seen.filter((line) => line.startsWith('ask'))).toEqual([
+      'ask-handed-on',
+      'ask-still-held'
+    ])
+  })
+
   it("answers the daemon's ask while a replay is held by keeping it, never letting it go unsaved", async () => {
     const acks: string[] = []
     const output = new RelayedProviderOutput({

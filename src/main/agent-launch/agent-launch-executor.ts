@@ -283,8 +283,7 @@ async function createSurface(
       ...(intent.chatOptions ? { chatOptions: intent.chatOptions } : {}),
       ...(intent.sessionId ? { sessionId: intent.sessionId } : {}),
       ...(reservedTabId ? { tabId: reservedTabId } : {}),
-      ...launchPromptCreateInputs(intent, execution.signal),
-      ...(intent.prompt ? {} : { withoutPrompt: true as const })
+      ...launchPromptCreateInputs(intent, execution.signal)
     })
     return {
       outcome: {

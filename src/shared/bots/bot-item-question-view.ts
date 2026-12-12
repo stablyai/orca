@@ -1,0 +1,28 @@
+import { botItemQuestionLine, botItemQuestionShape, type BotItemDecision } from './bot-item-ask'
+import { botItemCommentImages, type BotItemCommentImage } from './bot-items'
+
+/** Needs you: the agent's comment asking the owner, carried on the item for list rows and hover cards. */
+export type BotItemQuestion = {
+  eventId: string
+  text: string
+  gist?: string
+  decisions?: BotItemDecision[]
+  images?: BotItemCommentImage[]
+}
+
+/** The open question as views get it with the item, so list rows and hover cards never wait on its
+ *  event page: its words, its body's first line as a gist, its question lines, and attached images. */
+export function botItemQuestionView(
+  eventId: string,
+  data: Record<string, unknown>
+): BotItemQuestion {
+  const shape = botItemQuestionShape(data)
+  const images = botItemCommentImages(data)
+  return {
+    eventId,
+    text: typeof data.text === 'string' ? data.text : '',
+    gist: botItemQuestionLine(shape.body),
+    ...(shape.decisions.length > 0 ? { decisions: shape.decisions } : {}),
+    ...(images.length > 0 ? { images } : {})
+  }
+}

@@ -33,8 +33,24 @@ runtime = load_runtime()
 
 
 class RuntimeKeyboardTest(unittest.TestCase):
+    def test_hotkey_spec_parsing_handles_plus_spaces_and_invalid_tokens(self):
+        self.assertEqual(runtime.parse_hotkey_spec("+"), ("plus", False, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec(" + "), ("plus", False, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec("CmdOrCtrl + A"), ("ctrl+a", True, "A"))
+        self.assertEqual(runtime.parse_hotkey_spec("cmd + c"), ("super+c", True, "c"))
+        self.assertEqual(runtime.parse_hotkey_spec("ctrl++"), ("ctrl+plus", True, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec("ctrl+shift++"), ("ctrl+shift+plus", True, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec("shift + +"), ("shift+plus", True, "+"))
+        self.assertEqual(runtime.parse_hotkey_spec(" space "), ("space", False, "space"))
+        self.assertEqual(runtime.key_name(" + "), "+")
+        self.assertEqual(runtime.key_name(" space "), "space")
+        self.assertEqual(runtime.key_name("\u0085XF86PowerOff\u0085"), "\u0085XF86PowerOff\u0085")
+        self.assertEqual(runtime.parse_hotkey_spec("ctrl+\u0085q"), ("ctrl+\u0085q", True, "\u0085q"))
 
-
+        for invalid in ("", "   ", "++", "+++", "+ +", "ctrl+", "ctrl + ", "+a", "ctrl++a", "a+b", "a++", "ctrl+shift"):
+            with self.subTest(spec=invalid):
+                with self.assertRaises(RuntimeError):
+                    runtime.parse_hotkey_spec(invalid)
 
     @unittest.skipIf(sys.platform == "win32", "the Linux bridge uses POSIX termination")
     def test_termination_stops_the_typing_child(self):

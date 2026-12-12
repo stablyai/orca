@@ -13,7 +13,7 @@ import { getReviewStateTone } from '@/components/github/review-state-presentatio
 import { workspaceAttachmentReferenceLabel } from '../../../../../shared/workspace-attachments/workspace-attachments'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { HostedReviewState } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { ReviewIcon } from '../../sidebar/workspace-card/review/worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
 import { workspaceAttachmentLabel } from '../../sidebar/workspace-card/metadata/worktree-attachment-editing'
 import type { WorkspaceLinkedItemRow } from '../../sidebar/workspace-card/review/workspace-hover-attachments'
 import { BrowserNewTabRow } from './browser-new-tab-row'

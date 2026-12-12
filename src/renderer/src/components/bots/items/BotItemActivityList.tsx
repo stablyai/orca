@@ -30,7 +30,7 @@ import {
 } from './BotItemActivityCard'
 import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItemEventCard'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
+import { botItemPendingCommentRow } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
@@ -61,7 +61,7 @@ function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
       : undefined
   return (
     <span
-      className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-sidebar group-hover/worker-start:bg-transparent"
+      className="flex h-[18px] w-5 shrink-0 items-center justify-center self-center bg-sidebar group-hover/worker-start:bg-transparent"
       role={name ? 'img' : undefined}
       title={name}
       aria-label={name}
@@ -165,6 +165,7 @@ export function BotItemActivityList({
   // The waiting entry shows last, as its card.
   const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
+  const wait = item.status === 'waiting' ? item.wait : null
   const rows = shown.map((entry) => ({
     key: entry.key,
     estimate:
@@ -258,7 +259,7 @@ export function BotItemActivityList({
             </div>
           )
         })}
-        {item.status === 'waiting' && item.wait ? (
+        {wait ? (
           <BotItemWaitCard
             bot={bot}
             item={item}
@@ -268,50 +269,31 @@ export function BotItemActivityList({
                 ? waitEntry.event
                 : undefined
             }
-            text={item.wait.text}
-            at={item.wait.at}
+            text={wait.text}
+            at={wait.at}
           />
         ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
-        {pending?.shown.map((sending) => {
-          const { event, failed, intent } = sending
-          const shown = intent && quickReplies?.sent?.get(intent.askId)
-          const ask = intent
-            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
-            : undefined
-          const onLines =
-            intent &&
-            shown &&
-            ask?.kind === 'comment' &&
-            ask.answers &&
-            intent.answers.every(
-              (words, index) =>
-                !words ||
-                (shown[index] === words &&
-                  (!ask.answers?.[index] ||
-                    (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
-            )
-          const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
+        {pending?.shown.map((comment) => {
+          const row = botItemPendingCommentRow(comment, {
+            entries,
+            shownAnswers: quickReplies?.sent
+          })
           return (
             <BotItemCommentCard
-              key={event.id}
+              key={comment.event.id}
               bot={bot}
               item={item}
-              entry={beside === null ? { event } : { event, beside }}
-              failed={
-                failed
-                  ? {
-                      retry: () => pending.retry(event.id),
-                      discard: () => pending.discard(event.id)
-                    }
-                  : undefined
-              }
+              entry={row.entry}
+              notice={row.notice}
+              onRetry={() => pending.retry(comment.event.id)}
+              onDiscard={() => pending.discard(comment.event.id)}
             />
           )
         })}
       </div>
-      {entries.some((entry) => entry.kind !== 'worker' && entry.kind !== 'event') ||
-      pending?.shown.length ? null : (
+      {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
+      {shown.length > 0 || wait || pending?.shown.length ? null : (
         <p className="pt-0.5 text-xs leading-[18px] text-muted-foreground">
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </p>

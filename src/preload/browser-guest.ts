@@ -14,7 +14,10 @@ import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../shared/browser/ident
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
 import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-page-visibility'
 import { installBrowserGuestLinkChordClickReport } from './browser/links/browser-guest-link-chord-click-report'
+import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import { installBrowserGuestNoOpenerNavigationReport } from './browser/links/browser-guest-noopener-navigation-report'
+import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 import {
   BROWSER_GUEST_NATIVE_THEME_UPDATED,
   BROWSER_TAB_SCROLLBARS_ARGUMENT
@@ -49,6 +52,12 @@ if (process.isMainFrame) {
       ipcRenderer.on(BROWSER_GUEST_NATIVE_THEME_UPDATED, listener)
     )
   }
+  if (process.platform === 'darwin') {
+    installHistorySwipeWheel({
+      send: (channel, wheel) => ipcRenderer.send(channel, wheel),
+      on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
+    })
+  }
   installBrowserGuestEditProtection({
     send: (channel, payload) => ipcRenderer.send(channel, payload),
     on: (channel, listener) =>
@@ -72,9 +81,12 @@ if (!process.isMainFrame) {
 installBrowserGuestPageVisibilityReport((state) =>
   ipcRenderer.send(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, state)
 )
-// Every frame's links can open popups, so every frame reports chord clicks.
+// Every frame's links can open popups, so every frame reports chord clicks and noopener navigations.
 installBrowserGuestLinkChordClickReport((click) =>
   ipcRenderer.send(BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, click)
+)
+installBrowserGuestNoOpenerNavigationReport((report) =>
+  ipcRenderer.send(BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, report)
 )
 
 // Why no contextBridge exposure: page script must not be able to call into the detector.

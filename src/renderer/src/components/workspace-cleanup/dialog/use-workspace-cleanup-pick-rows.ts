@@ -36,7 +36,8 @@ export function useWorkspaceCleanupPickRows({
   candidates: readonly WorkspaceCleanupCandidate[]
   open: boolean
   loading: boolean
-  gitEvidence: Pick<WorkspaceCleanupGitEvidenceState, 'pendingWorktreeIds' | 'totalCount'>
+  gitEvidence: Pick<WorkspaceCleanupGitEvidenceState, 'pendingWorktreeIds' | 'totalCount'> &
+    Partial<Pick<WorkspaceCleanupGitEvidenceState, 'checksSettled'>>
   selectedIds: ReadonlySet<string>
   deletingIdentities: ReadonlySet<string>
   shouldResortAtSettle: () => boolean
@@ -78,5 +79,21 @@ export function useWorkspaceCleanupPickRows({
       ),
     [deletingIdentities, rows, selectedIds, visibleIdentities]
   )
-  return { ...grouped, releaseRows, selectedCandidates }
+  const selectedSizeBytes = useMemo(() => {
+    let total = 0
+    let measured = 0
+    for (const row of rows) {
+      if (
+        visibleIdentities.has(row.identity) &&
+        selectedIds.has(row.identity) &&
+        !deletingIdentities.has(row.identity) &&
+        row.sizeBytes !== null
+      ) {
+        total += row.sizeBytes
+        measured += 1
+      }
+    }
+    return measured > 0 ? total : null
+  }, [deletingIdentities, rows, selectedIds, visibleIdentities])
+  return { ...grouped, releaseRows, selectedCandidates, selectedSizeBytes }
 }

@@ -123,6 +123,7 @@ async function listProtectedLfsPaths(
   env: NodeJS.ProcessEnv,
   effectiveAttrPaths: ReadonlySet<string>,
   liveAttrsEnv?: NodeJS.ProcessEnv,
+  liveAttrsGitArgs?: readonly string[],
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
 ): Promise<Set<string>> {
   const combined = await listUnionLfsFilteredPaths({
@@ -131,6 +132,7 @@ async function listProtectedLfsPaths(
     lfsFilters,
     env,
     liveAttrsEnv,
+    liveAttrsGitArgs,
     syncLiveAttributes
   })
   for (const attrPath of effectiveAttrPaths) {
@@ -148,6 +150,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   lfsFilters: readonly string[]
   protectedLfsPaths?: Set<string>
   liveAttrsEnv?: NodeJS.ProcessEnv
+  liveAttrsGitArgs?: readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   validateHostPaths?: boolean
 }): Promise<{ targets: string[]; skippedLfs: boolean; attrPaths: string[] }> {
@@ -203,6 +206,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     input.env,
     fileAttrs,
     input.liveAttrsEnv,
+    input.liveAttrsGitArgs,
     input.syncLiveAttributes
   )
   for (const file of fileCandidates) {
@@ -234,6 +238,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
       input.env,
       dirAttrs,
       input.liveAttrsEnv,
+      input.liveAttrsGitArgs,
       input.syncLiveAttributes
     )
     const allProtectedInDirs = new Set(lfsInDirs)

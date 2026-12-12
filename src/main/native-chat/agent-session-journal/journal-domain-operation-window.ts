@@ -57,9 +57,9 @@ export type JournalOperationWindowAnchors = {
    *  before the reader decodes a row: for readers that weigh who spoke and what ran, never what a
    *  tool printed, which is nearly all of a long chat's bytes. */
   withoutToolOutput?: boolean
-  /** With `operationIds` alone, for a reader of the anchored operations' own turns: the window ends where the next root turn
-   *  opens, and only the anchored operations' sends and those placed inside the window are read, so
-   *  its cost never grows with the chat after them. Unanswered sends outside it do not come along. */
+  /** With `operationIds` or `itemIds` alone, for a reader of those anchors' own turns: the window
+   *  ends where the next root turn opens, and only the anchored sends and those placed in it are read,
+   *  so its cost never grows with the chat after them. Unanswered sends outside it do not come along. */
   throughAnchoredTurns?: boolean
   /** Only the rows that say who opened and ran each turn: messages, turn and status rows, and any
    *  row of no known turn (it ends a turn's reach); never tool calls or diffs. */
@@ -90,14 +90,13 @@ export function readJournalDomainOperationWindow(
   const bounded = anchors.throughAnchoredTurns === true
   if (
     bounded &&
-    (anchors.itemIds?.length ||
-      anchors.turnIds?.length ||
+    (anchors.turnIds?.length ||
       anchors.latestEndedTurn ||
       anchors.latestTurns !== undefined ||
       anchors.afterSequence !== undefined ||
       anchors.observedSince !== undefined)
   ) {
-    throw new Error('a window through its anchored turns is anchored by operation ids alone')
+    throw new Error('a window through its anchored turns is anchored by operation or item ids')
   }
   // A window of the newest turns alone reads the sends placed in it and the unsettled ones, each by
   // index, so reading whom the newest turn acts for costs the same however long the chat ran before.
@@ -114,7 +113,7 @@ export function readJournalDomainOperationWindow(
   // turn (a turn row naming it, or its answeredInTurn), past the second when it doesn't (an older
   // import, placed by position, whose own turn may be that first one).
   const reaches: { last: number; placed: boolean }[] = []
-  const anchorAt = anchorPositions(scope, anchors)
+  const anchorAt = anchorPositions(scope, anchors, bounded ? reaches : undefined)
   const anchored = [
     ...sends.flatMap((send) => {
       if (operations.has(send.messageId)) {
@@ -260,16 +259,22 @@ function openedTurnPositions(scope: JournalSqlScope, send: Send): number[] {
     .map((row) => Number(scope.examined(row).sequence))
 }
 
-function anchorPositions(scope: JournalSqlScope, anchors: JournalOperationWindowAnchors): number[] {
+/** Where the anchors sit; `reaches` takes each row's turn: placed if a root turn, else a prompt's. */
+function anchorPositions(
+  scope: JournalSqlScope,
+  anchors: JournalOperationWindowAnchors,
+  reaches?: { last: number; placed: boolean }[]
+): number[] {
   const rows: SqliteRow[] = []
   // An id a provider echo named reads as the row the journal keeps it under (a Claude opener).
-  const item = scope.db.prepare(`SELECT sequence,opener_item_id FROM journal_items
-    WHERE session_id=? AND epoch=? AND hidden=0 AND item_id=COALESCE(
+  const item = scope.db.prepare(`SELECT sequence,opener_item_id,root AND turn_id NOT NULL AS turn
+    FROM journal_items WHERE session_id=? AND epoch=? AND hidden=0 AND item_id=COALESCE(
       (SELECT item_id FROM journal_item_aliases WHERE session_id=? AND epoch=? AND provider_item_id=?),?)`)
   const itemAt = (itemId: string) => item.get(...scope.prefix, ...scope.prefix, itemId, itemId)
   for (const itemId of anchors.itemIds ?? []) {
     const row = itemAt(itemId)
     rows.push(...(row ? [row] : []))
+    reaches?.push(...(row ? [{ last: Number(row.sequence), placed: Number(row.turn) === 1 }] : []))
   }
   for (const turnId of anchors.turnIds ?? []) {
     rows.push(

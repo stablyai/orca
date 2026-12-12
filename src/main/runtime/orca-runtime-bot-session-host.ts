@@ -2,7 +2,9 @@ import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-acce
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
+import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
 import type { RuntimeStore } from './construction/runtime-store-contract'
@@ -30,8 +32,14 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   /** The linked-project skills folder every chat of the bot homed at this workspace loads. */
   botLinkedSkillsFolderOfHome(workspaceId: string | null | undefined): string | null {
     const bot = this.wiredBotLookup.byHome(workspaceId)
+    if (!bot) {
+      return null
+    }
+    const effective = this.store
+      ? mergeBotEffectiveSkillRepoIds(bot, this.store)
+      : (bot.skillProjects ?? [])
     // Unlinking every project hides its skills at once, before the folder's links are removed.
-    return bot?.skillProjects?.length ? botLinkedSkillsFolder(bot.id) : null
+    return effective.length > 0 ? botLinkedSkillsFolder(bot.id) : null
   }
 
   /** The bots on this host's store, read per call. */
@@ -104,6 +112,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       readBotWorkspacePlace: (scope: Muted[1]) =>
         this.readBotWorkspacePlace(scope.workspaceId, scope.executionHostId),
       readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
+      isBotHome: (workspaceId: string) =>
+        this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId)) !== null,
       repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
     }
   }

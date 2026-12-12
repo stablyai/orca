@@ -7,6 +7,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupDelete } from './bot-group-operations'
 import { botFailureMessage } from './bot-failure-message'
 import { closeMobileNativeChatTabDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
+import { clearClosedBotGroupThreads } from './use-closed-bot-group-threads'
 import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
 
 /** Asks before deleting `group` on its host, drops its rooms' drafts, then runs `onDeleted`; a drawer,
@@ -58,6 +59,7 @@ export function MobileBotGroupDeleteConfirm({
                 mobileBotGroupDraftKey(draftHostId, group.id, room, executionHost)
               )
             }
+            void clearClosedBotGroupThreads(draftHostId, group.id, executionHost)
             onDeleted()
           })
           .catch((error: unknown) => onError(botFailureMessage(error) ?? String(error)))
