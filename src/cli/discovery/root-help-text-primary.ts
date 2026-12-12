@@ -205,6 +205,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  orchestration worker-stop Fence one Dispatch; stop its supervised worker and its helpers',
   '  orchestration worker-abandon Fence an uncertain worker without claiming it stopped',
   "  orchestration worker-release Release a settled worker's terminal after archiving its output",
+  '  orchestration worker-release-stuck Release stuck (release_unknown) worker terminals, one at a time',
   '  orchestration worker-keep-open Keep a worker open after it finishes',
   '  orchestration worker-list Report worker terminal resource accounting',
   '  orchestration gate-create Create a decision gate blocking a task',
