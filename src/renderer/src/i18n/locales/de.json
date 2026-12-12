@@ -23898,6 +23898,7 @@
         "expand": "Ausklappen"
       },
       "question": {
+        "addNote": "Notiz hinzufügen",
         "otherPlaceholder": "Antwort eingeben",
         "cancel": "Abbrechen",
         "send": "Absenden",

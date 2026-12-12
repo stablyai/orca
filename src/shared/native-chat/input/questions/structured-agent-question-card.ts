@@ -9,6 +9,7 @@ import {
 import type { AskAnswerSelection } from './native-chat-ask-answer'
 import type { AskPrompt } from './native-chat-ask-types'
 import { askTypedText } from './native-chat-ask-card-rules'
+import { nativeChatQuestionOptionLabel } from './native-chat-question-option-label'
 
 /** A structured prompt drawn with the same stepped card as a terminal ask. */
 type StructuredQuestionCard = {
@@ -50,15 +51,30 @@ export function structuredQuestionAnswers(
       selection?.other === undefined
         ? undefined
         : askTypedText(selection.other, question.freeTextInput)
+    const picks = (selection?.indices ?? []).flatMap(
+      (optionIndex) => question.options[optionIndex] ?? []
+    )
+    // Hosts refuse a single-select pick beside typed text, so both travel as one typed answer.
+    const combined = !question.multiSelect && other && picks.length > 0
     return {
       questionId: question.id,
-      optionIds: (selection?.indices ?? []).flatMap((optionIndex) => {
-        const id = question.options[optionIndex]?.id
-        return id ? [id] : []
-      }),
-      ...(other !== undefined && (other.length > 0 || question.freeTextInput?.allowEmpty)
-        ? { other }
-        : {}),
+      optionIds: combined ? [] : picks.flatMap((option) => (option.id ? [option.id] : [])),
+      ...(combined
+        ? {
+            other: [
+              ...picks.map((option) => {
+                // Same `label — description` a plain pick sends, so the note doesn't hide what the pick meant.
+                const label = nativeChatQuestionOptionLabel(option.label).shown
+                // The note follows after a comma, so a closing period would read as "changes., but".
+                const detail = option.description?.trim().replace(/[.。]$/, '')
+                return detail ? `${label} — ${detail}` : label
+              }),
+              other
+            ].join(', ')
+          }
+        : other !== undefined && (other.length > 0 || question.freeTextInput?.allowEmpty)
+          ? { other }
+          : {}),
       ...(selection?.attachments?.length ? { attachments: selection.attachments } : {})
     }
   })

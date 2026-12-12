@@ -23915,6 +23915,7 @@
         "expand": "Expand"
       },
       "question": {
+        "addNote": "Add a note",
         "otherPlaceholder": "Type your answer",
         "cancel": "Cancel",
         "send": "Submit",

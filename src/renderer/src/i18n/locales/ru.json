@@ -24779,6 +24779,7 @@
         "expand": "Развернуть"
       },
       "question": {
+        "addNote": "Добавить заметку",
         "otherPlaceholder": "Введите ответ",
         "cancel": "Отмена",
         "send": "Ответить",
