@@ -91,17 +91,13 @@ describe('createNativeChatFileLinkExistence', () => {
     })
   })
 
-  it('asks the paired host for out-of-workspace ~/ paths instead of statting the local machine', async () => {
+  it('asks the paired host for out-of-workspace ~/ paths with existenceOnly instead of statting the local machine', async () => {
     vi.mocked(callHostRoute).mockResolvedValueOnce({
       worktree: 'folder:fw-remote',
       relativePath: null,
+      absolutePath: '/home/dev/reports/preview.html',
       exists: true,
-      isDirectory: false,
-      openTarget: {
-        kind: 'absolute-file',
-        absolutePath: '/home/dev/reports/preview.html',
-        grantId: 'grant-1'
-      }
+      isDirectory: false
     })
 
     const existence = createNativeChatFileLinkExistence({
@@ -124,13 +120,78 @@ describe('createNativeChatFileLinkExistence', () => {
         'files.resolveTerminalPath',
         expect.objectContaining({
           pathText: '/home/dev/reports/preview.html',
-          crossWorkspace: true
+          crossWorkspace: true,
+          existenceOnly: true
         }),
         expect.anything()
       )
       expect(pathsExistMock).not.toHaveBeenCalled()
       expect(pathExistsMock).not.toHaveBeenCalled()
       expect(statRuntimePath).not.toHaveBeenCalled()
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('does not underline out-of-workspace directories on a paired host', async () => {
+    vi.mocked(callHostRoute).mockResolvedValueOnce({
+      worktree: 'folder:fw-remote',
+      relativePath: null,
+      absolutePath: '/home/dev/reports',
+      exists: true,
+      isDirectory: true
+    })
+
+    const existence = createNativeChatFileLinkExistence({
+      cwd: remoteWorktreePath,
+      worktreeId: 'folder:fw-remote',
+      worktreePath: remoteWorktreePath,
+      runtimeEnvironmentId: 'env-remote',
+      connectionId: null
+    })
+    const watcher = existence.watch()
+    const unsubscribe = watcher.subscribe(() => {})
+    try {
+      const link = linkFor('/home/dev/reports/subdir')
+      expect(watcher.getSnapshot().check(link)).toBe(false)
+      await flush()
+
+      expect(watcher.getSnapshot().check(link)).toBe(false)
+      expect(callHostRoute).toHaveBeenCalledTimes(1)
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('keeps working when an older paired host strips existenceOnly and returns a grant', async () => {
+    vi.mocked(callHostRoute).mockResolvedValueOnce({
+      worktree: 'folder:fw-remote',
+      relativePath: null,
+      absolutePath: '/home/dev/reports/legacy.html',
+      exists: true,
+      isDirectory: false,
+      openTarget: {
+        kind: 'absolute-file',
+        absolutePath: '/home/dev/reports/legacy.html',
+        grantId: 'grant-1'
+      }
+    })
+
+    const existence = createNativeChatFileLinkExistence({
+      cwd: remoteWorktreePath,
+      worktreeId: 'folder:fw-remote',
+      worktreePath: remoteWorktreePath,
+      runtimeEnvironmentId: 'env-remote',
+      connectionId: null
+    })
+    const watcher = existence.watch()
+    const unsubscribe = watcher.subscribe(() => {})
+    try {
+      const link = linkFor('/home/dev/reports/legacy.html')
+      expect(watcher.getSnapshot().check(link)).toBe(false)
+      await flush()
+
+      expect(watcher.getSnapshot().check(link)).toBe(true)
     } finally {
       unsubscribe()
     }

@@ -48,6 +48,11 @@ export const ResolveTerminalPath = lazyZodSchema(() =>
       .unknown()
       .transform((v) => v === true)
       .optional(),
+    // Older hosts strip it and fall back to minting a grant, which callers still accept for existence checks.
+    existenceOnly: z
+      .unknown()
+      .transform((v) => v === true)
+      .optional(),
     nativeChatContext: z
       .object({
         tabId: z.string().min(1),

@@ -150,7 +150,7 @@ export function openDetectedFilePath(
             connectionId: undefined
           }
           statResult = { isDirectory: linkOwner.isDirectory, escapesWorktree: false }
-        } else if (linkOwner) {
+        } else if (linkOwner?.kind === 'host') {
           hostWorkspaceFile = linkOwner
           // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
           ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)

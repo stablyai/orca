@@ -5,8 +5,10 @@ import {
   relativePathInsideRoot,
   resolveRuntimePath
 } from '../../../shared/file-access/cross-platform-path'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolveTerminalAbsolutePath } from './terminal-file-path'
+import { canonicalPathForArtifactComparison } from './artifacts/artifact-integrity'
 import { requireRuntimeFileProvider, runtimeFileRouteForTarget } from '../files/file-target'
 import { isSafeMobileRelativePath } from '../files/mobile-file-kind'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
@@ -39,7 +41,8 @@ export class RuntimeTerminalPathResolver {
     clientId?: string,
     terminalHandle?: string | null,
     crossWorkspace?: boolean,
-    nativeChatContext?: RuntimeNativeChatFileContext | null
+    nativeChatContext?: RuntimeNativeChatFileContext | null,
+    existenceOnly?: boolean
   ): Promise<RuntimeTerminalPathResolution> {
     // Why: an absent store fails as runtime_unavailable before target resolution.
     this.host.requireStore()
@@ -159,6 +162,25 @@ export class RuntimeTerminalPathResolver {
       // Why: grants read this machine; answering absent would let the client open its own same-path file instead.
       if (connectionId) {
         throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
+      }
+      if (existenceOnly) {
+        const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
+        const stats = await stat(canonicalPath)
+        if (!stats.isDirectory() && !stats.isFile()) {
+          return {
+            ...empty,
+            worktree: worktree.id,
+            relativePath: null,
+            absolutePath: canonicalPath
+          }
+        }
+        return {
+          worktree: worktree.id,
+          relativePath: null,
+          absolutePath: canonicalPath,
+          exists: true,
+          isDirectory: stats.isDirectory()
+        }
       }
       // Why: any caller allowed this method can already run commands as this host's user, so no path is off limits.
       return await this.artifacts.resolveAbsoluteFileGrant({
