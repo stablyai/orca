@@ -13,7 +13,7 @@ import {
   POST_REPLAY_MODE_RESET,
   RESET_GRAPHIC_RENDITION
 } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
+import type { PaneAttachReply } from '../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { createSeededHeadlessEmulator } from '../../../daemon/sessions/session-handover-state'
@@ -33,17 +33,25 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { PtyWindowHolderRegistry } from '../../../ipc/pty/delivery/pty-window-holder'
 import type { PtyRendererDelivery } from '../../../ipc/pty/session'
 import { attachPaneView } from '../../../ipc/pty/ipc/attach-pane'
+import { acknowledgePaintedColdRestore } from '../../../ipc/pty/ipc/painted-cold-restore-ack'
+import {
+  declarePendingPaneSerializer,
+  pendingPtyIdBySerializerGeneration,
+  settlePendingPaneSerializer
+} from '../../../ipc/pty/pane/serializer-state'
 import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../../../ipc/pty/ipc/spawn-types'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { WindowOwnershipService } from '../../window-ownership/window-ownership'
 import { createNoopWindowOwnershipPorts } from '../../window-ownership/window-ownership-validation'
 import { committingSpawn } from '../../terminal/layout/bind-first-pane.test-fixture'
+import {
+  formatParkedHeadlessSeed,
+  type PtyHistorySeedOutcome
+} from '../../terminal/recovery/parked-terminal-scrollback'
 
 const runPtyIpcSpawnMock: {
   handler: ((args: PtySpawnIpcArgs) => Promise<PtySpawnResult>) | null
-} = vi.hoisted(() => ({
-  handler: null
-}))
+} = vi.hoisted(() => ({ handler: null }))
 
 vi.mock('../../../ipc/pty/ipc/spawn-run', () => ({
   runPtyIpcSpawn: async (_deps: unknown, args: PtySpawnIpcArgs): Promise<PtySpawnResult> => {
@@ -68,29 +76,33 @@ const REPO_2 = {
   badgeColor: 'green',
   addedAt: 2
 }
-
 const WS_R1_MAIN = 'repo-1::/repos/repo-1'
 const WS_R1_FEAT = 'repo-1::/wt/repo-1/feat-0003'
 const WS_R2_MAIN = 'repo-2::/repos/repo-2'
 const WS_R2_FEAT = 'repo-2::/wt/repo-2/feat-0001'
-
 const TAB_R1_FEAT = 'd6ae94a7-4aa3-4d13-a140-e2f7859dda9d'
 const LEAF_R1_FEAT = '3485c544-8429-4199-ad3b-b9b5c97a8e1c'
 const TAB_R2_MAIN = 'b8645de0-8636-4882-a902-b6fa0674f3a2'
 const LEAF_R2_MAIN = 'd5e25733-016d-41f2-aa6d-a09c832d2edd'
 const TAB_R2_FEAT = 'c332b722-d82f-469e-a2bf-4acc1c2d12ee'
 const LEAF_R2_FEAT = 'a05aeb39-02b6-416c-a937-dc2a08c55a15'
+const PANE_R1_FEAT = { worktreeId: WS_R1_FEAT, tabId: TAB_R1_FEAT, leafId: LEAF_R1_FEAT }
+const PANE_R2_MAIN = { worktreeId: WS_R2_MAIN, tabId: TAB_R2_MAIN, leafId: LEAF_R2_MAIN }
 
 const MARKER = '2026-12-07T10:00:00Z'
 const SEED_LINES = 260
-const FRESH_SHELL_PROMPT = 'fresh-shell-prompt$'
+const FRESH_PROMPT = 'fresh-shell-prompt$'
+
+const tempDirs: string[] = []
+const terminals: Terminal[] = []
+const emulators: HeadlessEmulator[] = []
 
 function makeSeededHistory(tag: string): string {
-  const body = Array.from(
+  const lines = Array.from(
     { length: SEED_LINES },
     (_, i) => `${MARKER} [${tag}] line ${String(i).padStart(3, '0')} historical output`
-  ).join('\r\n')
-  return `${body}\r\n`
+  )
+  return `${lines.join('\r\n')}\r\n`
 }
 
 function makeFakeWindow(webContentsId: number): {
@@ -106,160 +118,101 @@ function makeFakeWindow(webContentsId: number): {
     once: () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the WebContents/BrowserWindow subset used by PtyWindowHolderRegistry and attachPaneView.
-  const win = { isDestroyed: () => false, webContents: wc } as unknown as PtyRendererDelivery
+  const window = { isDestroyed: () => false, webContents: wc } as unknown as PtyRendererDelivery
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies sender WebContents for IpcMainInvokeEvent.
   const event = { sender: wc } as unknown as IpcMainInvokeEvent
-  return { window: win, event }
+  return { window, event }
 }
 
-function writeTerminal(terminal: Terminal, data: string): Promise<void> {
-  return new Promise((resolve) => terminal.write(data, resolve))
-}
-
-function readNormalBufferLines(terminal: Terminal): string[] {
-  const buffer = terminal.buffer.normal
-  const lines: string[] = []
-  for (let i = 0; i < buffer.length; i += 1) {
-    const line = buffer.getLine(i)
-    if (line) {
-      lines.push(line.translateToString(true))
-    }
+function expectAttached(reply: PaneAttachReply<PtySpawnResult>): PtySpawnResult {
+  expect(reply.state).toBe('attached')
+  if (reply.state !== 'attached') {
+    throw new Error(`expected attached reply, got ${reply.state}`)
   }
-  return lines
+  return reply.terminal
 }
 
-async function paintAttachPayloadAndLiveOutput(
-  terminal: Terminal,
-  attached: PtySpawnResult,
-  liveAfterAttach: string
-): Promise<void> {
+async function attachAndPaint(
+  deps: PtySpawnIpcDeps,
+  pane: { worktreeId: string; tabId: string; leafId: string },
+  event: IpcMainInvokeEvent
+): Promise<{ terminal: PtySpawnResult; text: string }> {
+  const terminal = expectAttached(
+    await attachPaneView(deps, { ...pane, cols: 120, rows: 40 }, event)
+  )
+  return { terminal, text: await paintToXtermText(terminal) }
+}
+
+async function paintToXtermText(attached: PtySpawnResult): Promise<string> {
+  const xterm = new Terminal({ cols: 120, rows: 40, scrollback: 5_000, allowProposedApi: true })
+  terminals.push(xterm)
+  const write = (data: string) => new Promise<void>((resolve) => xterm.write(data, resolve))
   if (attached.snapshot) {
     if (attached.snapshotCols && attached.snapshotRows) {
-      terminal.resize(attached.snapshotCols, attached.snapshotRows)
+      xterm.resize(attached.snapshotCols, attached.snapshotRows)
     }
-    await writeTerminal(
-      terminal,
+    await write(
       `${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[3J\x1b[H${attached.snapshot}${POST_REPLAY_MODE_RESET}`
     )
   } else if (attached.coldRestore) {
-    await writeTerminal(terminal, `${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[H`)
     if (attached.coldRestore.cols && attached.coldRestore.rows) {
-      terminal.resize(attached.coldRestore.cols, attached.coldRestore.rows)
+      xterm.resize(attached.coldRestore.cols, attached.coldRestore.rows)
     }
-    await writeTerminal(
-      terminal,
+    await write(
       `${RESET_GRAPHIC_RENDITION}${attached.coldRestore.scrollback}${POST_REPLAY_MODE_RESET}`
     )
-    const position =
-      attached.coldRestore.shellPositionAnsi ??
-      buildFreshShellViewportSequence(terminal.rows, process.platform === 'win32')
-    await writeTerminal(terminal, position)
   }
-  if (liveAfterAttach) {
-    await writeTerminal(terminal, liveAfterAttach)
+  const buf = xterm.buffer.normal
+  const out: string[] = []
+  for (let i = 0; i < buf.length; i += 1) {
+    const line = buf.getLine(i)
+    if (line) {
+      out.push(line.translateToString(true))
+    }
+  }
+  return out.join('\n')
+}
+
+function makeWorktreeRow(
+  id: string,
+  repoId: string,
+  path: string,
+  isMainWorktree: boolean,
+  index: number
+) {
+  return {
+    id,
+    repoId,
+    path,
+    isMainWorktree,
+    hostId: 'local' as const,
+    head: '0000000000000000000000000000000000000000',
+    branch: isMainWorktree ? 'main' : `feat-${index}`,
+    isBare: false,
+    displayName: id,
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: index,
+    lastActivityAt: 0
   }
 }
 
-const tempDirs: string[] = []
-const terminals: Terminal[] = []
-const emulators: HeadlessEmulator[] = []
+type ProviderMode =
+  | 'seeded'
+  | 'declined-with-prompt'
+  | 'degraded-local-in-process'
+  | 'authoritative-reattach'
 
-function makeHarness(options: { providerSupportsHistorySeed?: boolean } = {}) {
-  const providerSupportsHistorySeed = options.providerSupportsHistorySeed ?? true
-  const dir = mkdtempSync(join(tmpdir(), 'orca-parked-history-'))
-  tempDirs.push(dir)
-  testState.dir = dir
-  const store = createStore()
-  const snapshotRoot = join(store.getProfileStorageDirectory(), 'terminal-scrollback')
-
-  const r1FeatHistory = makeSeededHistory('r1-feat')
-  const r2MainHistory = makeSeededHistory('r2-main')
-  const r2FeatHistory = makeSeededHistory('r2-feat')
-
-  const r2MainRef = writeTerminalScrollbackSnapshotSync({
-    tabId: TAB_R2_MAIN,
-    leafId: LEAF_R2_MAIN,
-    buffer: r2MainHistory,
-    storage: { snapshotRoot }
-  })
-  if (!r2MainRef) {
-    throw new Error('Failed to write test scrollback snapshot')
-  }
-
-  const initialSession: WorkspaceSessionState = {
-    activeRepoId: REPO_1.id,
-    activeWorktreeId: WS_R1_MAIN,
-    activeTabId: null,
-    tabsByWorktree: {
-      [WS_R1_MAIN]: [],
-      [WS_R1_FEAT]: [
-        {
-          id: TAB_R1_FEAT,
-          ptyId: null,
-          worktreeId: WS_R1_FEAT,
-          title: 'Terminal 1',
-          customTitle: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 100
-        }
-      ],
-      [WS_R2_MAIN]: [
-        {
-          id: TAB_R2_MAIN,
-          ptyId: null,
-          worktreeId: WS_R2_MAIN,
-          title: 'Terminal 1',
-          customTitle: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 100
-        }
-      ],
-      [WS_R2_FEAT]: [
-        {
-          id: TAB_R2_FEAT,
-          ptyId: null,
-          worktreeId: WS_R2_FEAT,
-          title: 'Terminal 1',
-          customTitle: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 100
-        }
-      ]
-    },
-    terminalLayoutsByTabId: {
-      [TAB_R1_FEAT]: {
-        root: { type: 'leaf', leafId: LEAF_R1_FEAT },
-        activeLeafId: LEAF_R1_FEAT,
-        expandedLeafId: null,
-        ptyIdsByLeafId: {}
-      },
-      [TAB_R2_MAIN]: {
-        root: { type: 'leaf', leafId: LEAF_R2_MAIN },
-        activeLeafId: LEAF_R2_MAIN,
-        expandedLeafId: null,
-        ptyIdsByLeafId: {},
-        scrollbackRefsByLeafId: { [LEAF_R2_MAIN]: r2MainRef }
-      },
-      [TAB_R2_FEAT]: {
-        root: { type: 'leaf', leafId: LEAF_R2_FEAT },
-        activeLeafId: LEAF_R2_FEAT,
-        expandedLeafId: null,
-        ptyIdsByLeafId: {}
-      }
-    },
-    localOnlyScrollbackByTabId: {
-      [TAB_R1_FEAT]: { [LEAF_R1_FEAT]: r1FeatHistory },
-      [TAB_R2_FEAT]: { [LEAF_R2_FEAT]: r2FeatHistory }
-    }
-  }
-
-  store.addRepo(REPO_1)
-  store.addRepo(REPO_2)
-  store.setWorkspaceSession(initialSession)
-
+function attachRuntimeAndPorts(
+  store: ReturnType<typeof createStore>,
+  options: { mode?: ProviderMode } = {}
+) {
+  const mode: ProviderMode = options.mode ?? 'seeded'
   const mainWin = makeFakeWindow(101)
   const wsWin = makeFakeWindow(202)
   const projWin = makeFakeWindow(303)
@@ -268,70 +221,45 @@ function makeHarness(options: { providerSupportsHistorySeed?: boolean } = {}) {
   ptyWindowHolders.registerWindow(wsWin.window)
   ptyWindowHolders.registerWindow(projWin.window)
 
+  const rows = [
+    makeWorktreeRow(WS_R1_MAIN, REPO_1.id, REPO_1.path, true, 0),
+    makeWorktreeRow(WS_R1_FEAT, REPO_1.id, '/wt/repo-1/feat-0003', false, 1),
+    makeWorktreeRow(WS_R2_MAIN, REPO_2.id, REPO_2.path, true, 2),
+    makeWorktreeRow(WS_R2_FEAT, REPO_2.id, '/wt/repo-2/feat-0001', false, 3)
+  ]
   const basePorts = createNoopWindowOwnershipPorts()
   const ownership = new WindowOwnershipService({
     ...basePorts,
     windows: {
       ...basePorts.windows,
-      isLive: (key) => windowByKey.has(key),
-      isReady: (key) => windowByKey.has(key),
+      isLive: (k) => windowByKey.has(k),
+      isReady: (k) => windowByKey.has(k),
       openWindow: ({ windowKey, kind }) => {
         windowByKey.set(windowKey, kind === 'project' ? projWin.window : wsWin.window)
         return true
       },
-      waitUntilReady: async (windowKey) => windowByKey.has(windowKey),
+      waitUntilReady: async (k) => windowByKey.has(k),
       listRegisteredWindowKeys: () => [...windowByKey.keys()]
     },
     ptys: {
       ...basePorts.ptys,
-      bindPtyToWindow: (ptyId, windowKey) => {
-        const target = windowByKey.get(windowKey)
+      bindPtyToWindow: (ptyId, key) => {
+        const target = windowByKey.get(key)
         if (target) {
           ptyWindowHolders.movePty(ptyId, target, () => {})
         }
       },
-      movePtyToWindow: (ptyId, windowKey) => {
-        const target = windowByKey.get(windowKey)
-        if (!target) {
-          return false
-        }
-        return ptyWindowHolders.movePty(ptyId, target, () => {})
+      movePtyToWindow: (ptyId, key) => {
+        const target = windowByKey.get(key)
+        return target ? ptyWindowHolders.movePty(ptyId, target, () => {}) : false
       }
     },
     catalog: {
       ...basePorts.catalog,
-      getMembershipInput: () => ({
-        rows: [
-          { id: WS_R1_MAIN, repoId: REPO_1.id, path: REPO_1.path, isMainWorktree: true },
-          {
-            id: WS_R1_FEAT,
-            repoId: REPO_1.id,
-            path: '/wt/repo-1/feat-0003',
-            isMainWorktree: false
-          },
-          { id: WS_R2_MAIN, repoId: REPO_2.id, path: REPO_2.path, isMainWorktree: true },
-          { id: WS_R2_FEAT, repoId: REPO_2.id, path: '/wt/repo-2/feat-0001', isMainWorktree: false }
-        ].map((row, index) => ({
-          ...row,
-          hostId: LOCAL_EXECUTION_HOST_ID,
-          head: '0000000000000000000000000000000000000000',
-          branch: row.isMainWorktree ? 'main' : `feat-${index}`,
-          isBare: false,
-          displayName: row.id,
-          comment: '',
-          linkedIssue: null,
-          linkedPR: null,
-          linkedLinearIssue: null,
-          isArchived: false,
-          isUnread: false,
-          isPinned: false,
-          sortOrder: index,
-          lastActivityAt: 0
-        }))
-      }),
-      hasProject: (_hostId, repoId) => repoId === REPO_1.id || repoId === REPO_2.id,
-      findWorkspaceRow: (_hostId, workspaceKey) => ({
-        exists: [WS_R1_MAIN, WS_R1_FEAT, WS_R2_MAIN, WS_R2_FEAT].includes(workspaceKey),
+      getMembershipInput: () => ({ rows }),
+      hasProject: (_h, repoId) => repoId === REPO_1.id || repoId === REPO_2.id,
+      findWorkspaceRow: (_h, key) => ({
+        exists: rows.some((r) => r.id === key),
         isArchived: false
       })
     }
@@ -339,82 +267,35 @@ function makeHarness(options: { providerSupportsHistorySeed?: boolean } = {}) {
 
   const runtime = new OrcaRuntimeService(store)
   Object.assign(runtime, { windowOwnership: ownership })
-  const worktreeMap = new Map([
-    [
-      WS_R1_MAIN,
+  const worktreeMap = new Map(
+    rows.map((r) => [
+      r.id,
       {
-        id: WS_R1_MAIN,
-        repoId: REPO_1.id,
-        path: REPO_1.path,
+        id: r.id,
+        repoId: r.repoId,
+        path: r.path,
         connectionId: null,
-        repo: REPO_1,
+        repo: r.repoId === REPO_1.id ? REPO_1 : REPO_2,
         folderWorkspace: null
       }
-    ],
-    [
-      WS_R1_FEAT,
-      {
-        id: WS_R1_FEAT,
-        repoId: REPO_1.id,
-        path: '/wt/repo-1/feat-0003',
-        connectionId: null,
-        repo: REPO_1,
-        folderWorkspace: null
-      }
-    ],
-    [
-      WS_R2_MAIN,
-      {
-        id: WS_R2_MAIN,
-        repoId: REPO_2.id,
-        path: REPO_2.path,
-        connectionId: null,
-        repo: REPO_2,
-        folderWorkspace: null
-      }
-    ],
-    [
-      WS_R2_FEAT,
-      {
-        id: WS_R2_FEAT,
-        repoId: REPO_2.id,
-        path: '/wt/repo-2/feat-0001',
-        connectionId: null,
-        repo: REPO_2,
-        folderWorkspace: null
-      }
-    ]
-  ])
+    ])
+  )
+  const resolveWs = async (selector: string) => {
+    const id = selector.startsWith('id:') ? selector.slice(3) : selector
+    const found = worktreeMap.get(id)
+    if (!found) {
+      throw new Error(`Unknown workspace: ${selector}`)
+    }
+    return found
+  }
   Object.assign(runtime, {
-    resolveWorkspaceSelector: async (selector: string) => {
-      const id = selector.startsWith('id:') ? selector.slice(3) : selector
-      const found = worktreeMap.get(id)
-      if (!found) {
-        throw new Error(`Unknown workspace: ${selector}`)
-      }
-      return found
-    },
-    resolveTerminalWorkspaceLaunchScope: async (selector: string) => {
-      const id = selector.startsWith('id:') ? selector.slice(3) : selector
-      const found = worktreeMap.get(id)
-      if (!found) {
-        throw new Error(`Unknown workspace: ${selector}`)
-      }
-      return found
-    },
+    resolveWorkspaceSelector: resolveWs,
+    resolveTerminalWorkspaceLaunchScope: resolveWs,
     getResolvedWorktreeMap: async () => worktreeMap
   })
 
   let minted = 0
-  const liveEmulators = new Map<string, HeadlessEmulator>()
-  const spawnCalls: {
-    tabId?: string
-    leafId?: string
-    historySeed?: PtyHistorySeed
-    cols: number
-    rows: number
-  }[] = []
-
+  const liveEmulators = new Map<string, { emulator: HeadlessEmulator; seq: number }>()
   const spawn = vi.fn(
     async (args: {
       worktreeId?: string
@@ -424,28 +305,26 @@ function makeHarness(options: { providerSupportsHistorySeed?: boolean } = {}) {
       rows: number
       isNewSession?: boolean
       historySeed?: PtyHistorySeed
-      onHistorySeeded?: (seeded: boolean) => void
+      onHistorySeeded?: (outcome: PtyHistorySeedOutcome) => void
     }): Promise<PtySpawnResult> => {
       const id = `pty-${++minted}`
-      spawnCalls.push({
-        tabId: args.tabId,
-        leafId: args.leafId,
-        historySeed: args.historySeed,
-        cols: args.cols,
-        rows: args.rows
-      })
-      const worktreeId = args.worktreeId
-      if (worktreeId && args.tabId && args.leafId) {
+      if (mode === 'degraded-local-in-process' && args.historySeed) {
+        runtime.seedHeadlessTerminal(id, formatParkedHeadlessSeed(args.historySeed), {
+          cols: args.historySeed.cols,
+          rows: args.historySeed.rows
+        })
+      }
+      if (args.worktreeId && args.tabId && args.leafId) {
         await store.persistPtyBinding({
-          worktreeId,
+          worktreeId: args.worktreeId,
           tabId: args.tabId,
           leafId: args.leafId,
           ptyId: id,
           mayCreate: false
         })
-        ownership.bindPty(id, workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))
+        ownership.bindPty(id, workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, args.worktreeId))
       }
-      if (providerSupportsHistorySeed) {
+      if (mode === 'seeded') {
         const segments = resolveHistorySeedSegments(
           null,
           { isNewSession: args.isNewSession ?? true, historySeed: args.historySeed },
@@ -459,20 +338,44 @@ function makeHarness(options: { providerSupportsHistorySeed?: boolean } = {}) {
           ...(segments ? { historySeedChunks: segments } : {}),
           ...(process.platform !== 'win32' && segments ? { historySeedAfterContent: true } : {})
         })
-        // Simulate the fresh shell printing its prompt right after spawn.
-        seeded.emulator.writeSync(FRESH_SHELL_PROMPT)
+        seeded.emulator.writeSync(FRESH_PROMPT)
         emulators.push(seeded.emulator)
-        liveEmulators.set(id, seeded.emulator)
+        liveEmulators.set(id, { emulator: seeded.emulator, seq: 100 })
         if (args.historySeed) {
-          args.onHistorySeeded?.(Boolean(seeded.historySeeded))
+          args.onHistorySeeded?.({
+            seeded: Boolean(seeded.historySeeded),
+            hasAuthoritativeHistory: false
+          })
         }
-        return {
-          id,
-          ...(seeded.historySeeded ? { historySeeded: true as const } : {})
-        }
+        return { id, ...(seeded.historySeeded ? { historySeeded: true as const } : {}) }
       }
+      if (mode === 'declined-with-prompt' || mode === 'authoritative-reattach') {
+        const emu = createSeededHeadlessEmulator({
+          cols: args.cols,
+          rows: args.rows,
+          recreateOptions: {}
+        })
+        emu.emulator.writeSync(
+          mode === 'authoritative-reattach'
+            ? `EXISTING_AUTHORITATIVE_OUTPUT\r\n${FRESH_PROMPT}`
+            : FRESH_PROMPT
+        )
+        emulators.push(emu.emulator)
+        liveEmulators.set(id, {
+          emulator: emu.emulator,
+          seq: mode === 'authoritative-reattach' ? 77 : 42
+        })
+        if (args.historySeed) {
+          args.onHistorySeeded?.({
+            seeded: false,
+            hasAuthoritativeHistory: mode === 'authoritative-reattach'
+          })
+        }
+        return mode === 'authoritative-reattach' ? { id, isReattach: true } : { id }
+      }
+      runtime.onPtyData(id, FRESH_PROMPT, Date.now(), FRESH_PROMPT.length)
       if (args.historySeed) {
-        args.onHistorySeeded?.(false)
+        args.onHistorySeeded?.({ seeded: false, hasAuthoritativeHistory: false })
       }
       return { id }
     }
@@ -487,17 +390,18 @@ function makeHarness(options: { providerSupportsHistorySeed?: boolean } = {}) {
 
   runPtyIpcSpawnMock.handler = async (args: PtySpawnIpcArgs): Promise<PtySpawnResult> => {
     const ptyId = args.sessionId!
-    const emulator = liveEmulators.get(ptyId)
-    if (!emulator) {
+    const live = liveEmulators.get(ptyId)
+    if (!live) {
       return { id: ptyId, isReattach: true }
     }
-    const snap = emulator.getSnapshot()
+    const snap = live.emulator.getSnapshot()
     return {
       id: ptyId,
       isReattach: true,
       snapshot: snap.snapshotAnsi,
       snapshotCols: snap.cols,
-      snapshotRows: snap.rows
+      snapshotRows: snap.rows,
+      snapshotSeq: live.seq
     }
   }
 
@@ -509,38 +413,93 @@ function makeHarness(options: { providerSupportsHistorySeed?: boolean } = {}) {
     runtime
   } as unknown as PtySpawnIpcDeps
 
+  return { runtime, ownership, ptyWindowHolders, mainWin, wsWin, projWin, attachDeps }
+}
+
+function makeHarness(options: { mode?: ProviderMode } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-parked-history-'))
+  tempDirs.push(dir)
+  testState.dir = dir
+  const store = createStore()
+  const snapshotRoot = join(store.getProfileStorageDirectory(), 'terminal-scrollback')
+
+  const r1FeatHistory = makeSeededHistory('r1-feat')
+  const r2MainHistory = makeSeededHistory('r2-main')
+  const r2FeatHistory = makeSeededHistory('r2-feat')
+  const r2MainRef = writeTerminalScrollbackSnapshotSync({
+    tabId: TAB_R2_MAIN,
+    leafId: LEAF_R2_MAIN,
+    buffer: r2MainHistory,
+    storage: { snapshotRoot }
+  })
+  if (!r2MainRef) {
+    throw new Error('Failed to write test scrollback snapshot')
+  }
   const r2MainFilePath = getTerminalScrollbackSnapshotPath(r2MainRef, { snapshotRoot })
   if (!r2MainFilePath) {
     throw new Error('Failed to resolve test scrollback snapshot path')
   }
 
+  const mkTab = (id: string, worktreeId: string) => ({
+    id,
+    ptyId: null,
+    worktreeId,
+    title: 'T1',
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 100
+  })
+  const mkLeaf = (leafId: string, scrollbackRef?: string) => ({
+    root: { type: 'leaf' as const, leafId },
+    activeLeafId: leafId,
+    expandedLeafId: null,
+    ptyIdsByLeafId: {},
+    ...(scrollbackRef ? { scrollbackRefsByLeafId: { [leafId]: scrollbackRef } } : {})
+  })
+  const initialSession: WorkspaceSessionState = {
+    activeRepoId: REPO_1.id,
+    activeWorktreeId: WS_R1_MAIN,
+    activeTabId: null,
+    tabsByWorktree: {
+      [WS_R1_MAIN]: [],
+      [WS_R1_FEAT]: [mkTab(TAB_R1_FEAT, WS_R1_FEAT)],
+      [WS_R2_MAIN]: [mkTab(TAB_R2_MAIN, WS_R2_MAIN)],
+      [WS_R2_FEAT]: [mkTab(TAB_R2_FEAT, WS_R2_FEAT)]
+    },
+    terminalLayoutsByTabId: {
+      [TAB_R1_FEAT]: mkLeaf(LEAF_R1_FEAT),
+      [TAB_R2_MAIN]: mkLeaf(LEAF_R2_MAIN, r2MainRef),
+      [TAB_R2_FEAT]: mkLeaf(LEAF_R2_FEAT)
+    },
+    localOnlyScrollbackByTabId: {
+      [TAB_R1_FEAT]: { [LEAF_R1_FEAT]: r1FeatHistory },
+      [TAB_R2_FEAT]: { [LEAF_R2_FEAT]: r2FeatHistory }
+    }
+  }
+  store.addRepo(REPO_1)
+  store.addRepo(REPO_2)
+  store.setWorkspaceSession(initialSession)
+
   return {
     dir,
     snapshotRoot,
     store,
-    runtime,
-    ownership,
-    ptyWindowHolders,
-    mainWin,
-    wsWin,
-    projWin,
-    attachDeps,
-    spawnCalls,
     r2MainRef,
     r2MainFilePath,
     r1FeatHistory,
-    r2MainHistory,
-    r2FeatHistory
+    r2FeatHistory,
+    ...attachRuntimeAndPorts(store, options)
   }
 }
 
 afterEach(async () => {
   runPtyIpcSpawnMock.handler = null
-  for (const terminal of terminals.splice(0)) {
-    terminal.dispose()
+  for (const t of terminals.splice(0)) {
+    t.dispose()
   }
-  for (const emulator of emulators.splice(0)) {
-    emulator.dispose()
+  for (const e of emulators.splice(0)) {
+    e.dispose()
   }
   await closeTestStores()
   for (const dir of tempDirs.splice(0)) {
@@ -549,116 +508,54 @@ afterEach(async () => {
 })
 
 describe('parked terminal history activation (multiwindow)', () => {
-  it('restores parked local-only scrollback before new output when activated in the main window without moving', async () => {
+  it('restores parked history before new output in main window without moving and after workspace/project transfers', async () => {
     const h = makeHarness()
 
-    const started = await h.runtime.ensureRestoredPaneStarted({
-      worktreeId: WS_R1_FEAT,
-      tabId: TAB_R1_FEAT,
-      leafId: LEAF_R1_FEAT
-    })
-    expect(started?.id).toBeTruthy()
-    const ptyId = started!.id
-
-    // A session save before the showing window attaches must not consume the parked record.
+    // (a) Main window without moving (localOnlyScrollbackByTabId).
+    const startedMain = await h.runtime.ensureRestoredPaneStarted(PANE_R1_FEAT)
+    const mainPtyId = startedMain!.id
     h.store.setWorkspaceSession({ ...h.store.getWorkspaceSession() })
     expect(
       h.store.getWorkspaceSession().localOnlyScrollbackByTabId?.[TAB_R1_FEAT]?.[LEAF_R1_FEAT]
     ).toBe(h.r1FeatHistory)
 
-    const reply = await attachPaneView(
-      h.attachDeps,
-      { worktreeId: WS_R1_FEAT, tabId: TAB_R1_FEAT, leafId: LEAF_R1_FEAT, cols: 120, rows: 40 },
-      h.mainWin.event
+    const { text: mainText } = await attachAndPaint(h.attachDeps, PANE_R1_FEAT, h.mainWin.event)
+    expect(mainText.split(MARKER).length - 1).toBe(SEED_LINES)
+    expect(mainText.lastIndexOf(MARKER)).toBeLessThan(mainText.indexOf(FRESH_PROMPT))
+
+    // Finding 5: pre-parse cold ack, stale generation, and wrong window cannot retire; only current post-parse generation from the holding window retires.
+    const mainPaneKey = makePaneKey(TAB_R1_FEAT, LEAF_R1_FEAT)
+    const gen = declarePendingPaneSerializer(mainPaneKey, h.mainWin.event.sender)
+    pendingPtyIdBySerializerGeneration.set(gen, mainPtyId)
+    acknowledgePaintedColdRestore({ id: mainPtyId, pane: PANE_R1_FEAT }, (p, id) =>
+      h.runtime.isRestoredPaneBoundTo(p, id)
     )
-    expect(reply.state).toBe('attached')
-    if (reply.state !== 'attached') {
-      throw new Error('expected attached reply')
-    }
-
-    const xterm = new Terminal({ cols: 120, rows: 40, scrollback: 5_000, allowProposedApi: true })
-    terminals.push(xterm)
-    await paintAttachPayloadAndLiveOutput(xterm, reply.terminal, '')
-
-    const lines = readNormalBufferLines(xterm)
-    const fullText = lines.join('\n')
-    expect(fullText.split(MARKER).length - 1).toBe(SEED_LINES)
-    expect(fullText).toContain(FRESH_SHELL_PROMPT)
-    expect(fullText.lastIndexOf(MARKER)).toBeLessThan(fullText.indexOf(FRESH_SHELL_PROMPT))
-
-    // Only after the showing window confirms delivery is the parked record retired.
-    h.runtime.confirmParkedScrollbackDelivered(
-      makePaneKey(TAB_R1_FEAT, LEAF_R1_FEAT),
-      ptyId,
-      h.mainWin.event.sender.id
-    )
+    expect(
+      h.store.getWorkspaceSession().localOnlyScrollbackByTabId?.[TAB_R1_FEAT]?.[LEAF_R1_FEAT]
+    ).toBe(h.r1FeatHistory)
+    expect(settlePendingPaneSerializer(mainPaneKey, gen - 1)).toBe(false)
+    expect(
+      h.runtime.confirmParkedScrollbackDelivered(mainPaneKey, mainPtyId, h.wsWin.event.sender.id)
+    ).toBe(false)
+    expect(settlePendingPaneSerializer(mainPaneKey, gen)).toBe(true)
+    expect(
+      h.runtime.confirmParkedScrollbackDelivered(mainPaneKey, mainPtyId, h.mainWin.event.sender.id)
+    ).toBe(true)
     expect(h.store.getWorkspaceSession().localOnlyScrollbackByTabId?.[TAB_R1_FEAT]).toBeUndefined()
-  })
 
-  it('restores parked local-only scrollback and snapshot files after moving a workspace and a project to their own windows', async () => {
-    const h = makeHarness()
-
-    // Move workspace repo-1/feat-0003 to its own window and project repo-2 to its own window.
-    const wsClaim = await h.ownership.claim(
-      { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: WS_R1_FEAT },
-      'new-window',
-      { cause: 'user', select: true }
-    )
-    expect(wsClaim.ok).toBe(true)
-    const projClaim = await h.ownership.claim(
+    // (b) Move project repo-2 (on-disk snapshot file) to its own window; wrong-window attach is refused without consuming.
+    const claim = await h.ownership.claim(
       { kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: REPO_2.id },
       'new-window',
       { cause: 'user', select: true }
     )
-    expect(projClaim.ok).toBe(true)
-
-    // 1. Activate repo-1/feat-0003 (local-only scrollback) in win-ws.
-    const startedWs = await h.runtime.ensureRestoredPaneStarted({
-      worktreeId: WS_R1_FEAT,
-      tabId: TAB_R1_FEAT,
-      leafId: LEAF_R1_FEAT
-    })
-    expect(startedWs?.id).toBeTruthy()
-    const wsPtyId = startedWs!.id
-
-    // Wrong window (main) is refused and cannot consume the parked record.
-    const wrongWinReply = await attachPaneView(
-      h.attachDeps,
-      { worktreeId: WS_R1_FEAT, tabId: TAB_R1_FEAT, leafId: LEAF_R1_FEAT, cols: 120, rows: 40 },
-      h.mainWin.event
-    )
-    expect(wrongWinReply).toEqual({ state: 'unknown' })
-    h.store.setWorkspaceSession({ ...h.store.getWorkspaceSession() })
-    expect(
-      h.store.getWorkspaceSession().localOnlyScrollbackByTabId?.[TAB_R1_FEAT]?.[LEAF_R1_FEAT]
-    ).toBe(h.r1FeatHistory)
-
-    const wsReply = await attachPaneView(
-      h.attachDeps,
-      { worktreeId: WS_R1_FEAT, tabId: TAB_R1_FEAT, leafId: LEAF_R1_FEAT, cols: 120, rows: 40 },
-      h.wsWin.event
-    )
-    expect(wsReply.state).toBe('attached')
-    if (wsReply.state !== 'attached') {
-      throw new Error('expected attached reply for workspace window')
-    }
-    const wsXterm = new Terminal({ cols: 120, rows: 40, scrollback: 5_000, allowProposedApi: true })
-    terminals.push(wsXterm)
-    await paintAttachPayloadAndLiveOutput(wsXterm, wsReply.terminal, '')
-    const wsText = readNormalBufferLines(wsXterm).join('\n')
-    expect(wsText.split(MARKER).length - 1).toBe(SEED_LINES)
-    expect(wsText.lastIndexOf(MARKER)).toBeLessThan(wsText.indexOf(FRESH_SHELL_PROMPT))
-
-    // 2. Activate repo-2 main (on-disk scrollback snapshot file) in win-proj.
-    const startedProj = await h.runtime.ensureRestoredPaneStarted({
-      worktreeId: WS_R2_MAIN,
-      tabId: TAB_R2_MAIN,
-      leafId: LEAF_R2_MAIN
-    })
-    expect(startedProj?.id).toBeTruthy()
+    expect(claim.ok).toBe(true)
+    const startedProj = await h.runtime.ensureRestoredPaneStarted(PANE_R2_MAIN)
     const projPtyId = startedProj!.id
 
-    // Intervening save before win-proj attaches must keep both the ref and the v1-*.bin file on disk.
+    expect(
+      await attachPaneView(h.attachDeps, { ...PANE_R2_MAIN, cols: 120, rows: 40 }, h.mainWin.event)
+    ).toEqual({ state: 'unknown' })
     h.store.setWorkspaceSession({ ...h.store.getWorkspaceSession() })
     expect(
       h.store.getWorkspaceSession().terminalLayoutsByTabId[TAB_R2_MAIN]?.scrollbackRefsByLeafId?.[
@@ -667,94 +564,169 @@ describe('parked terminal history activation (multiwindow)', () => {
     ).toBe(h.r2MainRef)
     expect(existsSync(h.r2MainFilePath)).toBe(true)
 
-    const projReply = await attachPaneView(
-      h.attachDeps,
-      { worktreeId: WS_R2_MAIN, tabId: TAB_R2_MAIN, leafId: LEAF_R2_MAIN, cols: 120, rows: 40 },
-      h.projWin.event
-    )
-    expect(projReply.state).toBe('attached')
-    if (projReply.state !== 'attached') {
-      throw new Error('expected attached reply for project window')
-    }
-    const projXterm = new Terminal({
-      cols: 120,
-      rows: 40,
-      scrollback: 5_000,
-      allowProposedApi: true
-    })
-    terminals.push(projXterm)
-    await paintAttachPayloadAndLiveOutput(projXterm, projReply.terminal, '')
-    const projText = readNormalBufferLines(projXterm).join('\n')
+    const { text: projText } = await attachAndPaint(h.attachDeps, PANE_R2_MAIN, h.projWin.event)
     expect(projText.split(MARKER).length - 1).toBe(SEED_LINES)
-    expect(projText.lastIndexOf(MARKER)).toBeLessThan(projText.indexOf(FRESH_SHELL_PROMPT))
+    expect(projText.lastIndexOf(MARKER)).toBeLessThan(projText.indexOf(FRESH_PROMPT))
 
-    // Confirm delivery for both destination windows: parked records retire while untouched repo-2/feat-0001 stays intact.
-    h.runtime.confirmParkedScrollbackDelivered(
-      makePaneKey(TAB_R1_FEAT, LEAF_R1_FEAT),
-      wsPtyId,
-      h.wsWin.event.sender.id
-    )
-    h.runtime.confirmParkedScrollbackDelivered(
-      makePaneKey(TAB_R2_MAIN, LEAF_R2_MAIN),
-      projPtyId,
-      h.projWin.event.sender.id
-    )
-    expect(h.store.getWorkspaceSession().localOnlyScrollbackByTabId?.[TAB_R1_FEAT]).toBeUndefined()
+    expect(
+      h.runtime.confirmParkedScrollbackDelivered(
+        makePaneKey(TAB_R2_MAIN, LEAF_R2_MAIN),
+        projPtyId,
+        h.projWin.event.sender.id
+      )
+    ).toBe(true)
     expect(
       h.store.getWorkspaceSession().terminalLayoutsByTabId[TAB_R2_MAIN]?.scrollbackRefsByLeafId
     ).toBeUndefined()
-    await vi.waitFor(() => {
-      expect(existsSync(h.r2MainFilePath)).toBe(false)
-    })
+    await vi.waitFor(() => expect(existsSync(h.r2MainFilePath)).toBe(false))
     expect(
       h.store.getWorkspaceSession().localOnlyScrollbackByTabId?.[TAB_R2_FEAT]?.[LEAF_R2_FEAT]
     ).toBe(h.r2FeatHistory)
   })
 
-  it('delivers parked history via coldRestore when the provider does not accept historySeed and preserves parked state if the PTY exits before delivery', async () => {
-    const h = makeHarness({ providerSupportsHistorySeed: false })
+  it('survives store flush and restart between bind and paint on an unseeded file-backed pane (finding 1)', async () => {
+    const h = makeHarness({ mode: 'declined-with-prompt' })
+    const started = await h.runtime.ensureRestoredPaneStarted(PANE_R2_MAIN)
+    const boundPtyId = started!.id
+    h.store.setWorkspaceSession({ ...h.store.getWorkspaceSession() })
+    await h.store.flush()
+    await closeTestStores()
+
+    testState.dir = h.dir
+    const reopenedStore = createStore()
+    const paneKey = makePaneKey(TAB_R2_MAIN, LEAF_R2_MAIN)
+    expect(
+      reopenedStore.getWorkspaceSession().terminalLayoutsByTabId[TAB_R2_MAIN]
+        ?.scrollbackRefsByLeafId?.[LEAF_R2_MAIN]
+    ).toBe(h.r2MainRef)
+    expect(
+      reopenedStore.getWorkspaceSession().pendingParkedScrollbackByPaneKey?.[paneKey]?.ptyId
+    ).toBe(boundPtyId)
+    expect(existsSync(h.r2MainFilePath)).toBe(true)
+
+    // Reattach to the already-bound PTY after restart and verify history delivers and retires on confirm.
+    const reopened = attachRuntimeAndPorts(reopenedStore, { mode: 'declined-with-prompt' })
+    reopened.runtime.registerPty(boundPtyId, WS_R2_MAIN, null, {
+      tabId: TAB_R2_MAIN,
+      leafId: LEAF_R2_MAIN
+    })
+    runPtyIpcSpawnMock.handler = async () => ({ id: boundPtyId, isReattach: true })
+
+    const { text: restartText } = await attachAndPaint(
+      reopened.attachDeps,
+      PANE_R2_MAIN,
+      reopened.mainWin.event
+    )
+    expect(restartText.split(MARKER).length - 1).toBe(SEED_LINES)
+    expect(
+      reopened.runtime.confirmParkedScrollbackDelivered(
+        paneKey,
+        boundPtyId,
+        reopened.mainWin.event.sender.id
+      )
+    ).toBe(true)
+    expect(
+      reopenedStore.getWorkspaceSession().pendingParkedScrollbackByPaneKey?.[paneKey]
+    ).toBeUndefined()
+    await vi.waitFor(() => expect(existsSync(h.r2MainFilePath)).toBe(false))
+  })
+
+  it('preserves prompt/seq on declined fresh seed, uses pre-seeded model for degraded local PTY, and leaves authoritative reattach untouched (finding 2)', async () => {
+    const declined = makeHarness({ mode: 'declined-with-prompt' })
+    await declined.runtime.ensureRestoredPaneStarted(PANE_R2_MAIN)
+    const { terminal: declinedTerminal, text: declinedText } = await attachAndPaint(
+      declined.attachDeps,
+      PANE_R2_MAIN,
+      declined.mainWin.event
+    )
+    expect(declinedTerminal.snapshotSeq).toBe(42)
+    expect(declinedTerminal.coldRestore).toBeUndefined()
+    expect(declinedText.split(MARKER).length - 1).toBe(SEED_LINES)
+    expect(declinedText.lastIndexOf(MARKER)).toBeLessThan(declinedText.indexOf(FRESH_PROMPT))
+
+    const degraded = makeHarness({ mode: 'degraded-local-in-process' })
+    await degraded.runtime.ensureRestoredPaneStarted(PANE_R1_FEAT)
+    const { terminal: degradedTerminal, text: degradedText } = await attachAndPaint(
+      degraded.attachDeps,
+      PANE_R1_FEAT,
+      degraded.mainWin.event
+    )
+    expect(degradedTerminal.snapshot).toBeTruthy()
+    expect(degradedText.split(MARKER).length - 1).toBe(SEED_LINES)
+    expect(degradedText.lastIndexOf(MARKER)).toBeLessThan(degradedText.indexOf(FRESH_PROMPT))
+
+    const auth = makeHarness({ mode: 'authoritative-reattach' })
+    await auth.runtime.ensureRestoredPaneStarted(PANE_R1_FEAT)
+    const { terminal: authTerminal, text: authText } = await attachAndPaint(
+      auth.attachDeps,
+      PANE_R1_FEAT,
+      auth.mainWin.event
+    )
+    expect(authTerminal.snapshotSeq).toBe(77)
+    expect(authText).toContain('EXISTING_AUTHORITATIVE_OUTPUT')
+    expect(authText.split(MARKER).length - 1).toBe(0)
+  })
+
+  it('releases durable metadata on remote/mobile snapshot delivery for seeded sessions without a local window (finding 3)', async () => {
+    const h = makeHarness({ mode: 'seeded' })
+    const started = await h.runtime.ensureRestoredPaneStarted({
+      worktreeId: WS_R2_MAIN,
+      tabId: TAB_R2_MAIN,
+      leafId: LEAF_R2_MAIN
+    })
+    const ptyId = started!.id
+    const paneKey = makePaneKey(TAB_R2_MAIN, LEAF_R2_MAIN)
+    expect(h.store.getWorkspaceSession().pendingParkedScrollbackByPaneKey?.[paneKey]).toMatchObject(
+      {
+        ptyId,
+        providerSeeded: true
+      }
+    )
+
+    expect(h.runtime.confirmParkedScrollbackDeliveredRemotely(ptyId)).toBe(true)
+    expect(
+      h.store.getWorkspaceSession().pendingParkedScrollbackByPaneKey?.[paneKey]
+    ).toBeUndefined()
+    expect(
+      h.store.getWorkspaceSession().terminalLayoutsByTabId[TAB_R2_MAIN]?.scrollbackRefsByLeafId
+    ).toBeUndefined()
+    await vi.waitFor(() => expect(existsSync(h.r2MainFilePath)).toBe(false))
+  })
+
+  it('protects the snapshot ref before I/O and preserves it across saves and settle on transient read failure (finding 4)', async () => {
+    const h = makeHarness({ mode: 'declined-with-prompt' })
+    const readSpy = vi
+      .spyOn(h.store, 'readTerminalScrollbackSnapshotAsync')
+      .mockResolvedValueOnce(null)
 
     const started = await h.runtime.ensureRestoredPaneStarted({
       worktreeId: WS_R2_MAIN,
       tabId: TAB_R2_MAIN,
       leafId: LEAF_R2_MAIN
     })
-    expect(started?.id).toBeTruthy()
     const ptyId = started!.id
+    expect(readSpy).toHaveBeenCalledTimes(1)
 
-    // Delivery fallback gives the showing window a coldRestore payload painted before new output.
-    const reply = await attachPaneView(
+    h.store.setWorkspaceSession({ ...h.store.getWorkspaceSession() })
+    const paneKey = makePaneKey(TAB_R2_MAIN, LEAF_R2_MAIN)
+    expect(
+      h.store.getWorkspaceSession().pendingParkedScrollbackByPaneKey?.[paneKey]?.readFailed
+    ).toBe(true)
+    expect(
+      h.store.getWorkspaceSession().terminalLayoutsByTabId[TAB_R2_MAIN]?.scrollbackRefsByLeafId?.[
+        LEAF_R2_MAIN
+      ]
+    ).toBe(h.r2MainRef)
+    expect(existsSync(h.r2MainFilePath)).toBe(true)
+
+    await attachPaneView(
       h.attachDeps,
       { worktreeId: WS_R2_MAIN, tabId: TAB_R2_MAIN, leafId: LEAF_R2_MAIN, cols: 120, rows: 40 },
       h.mainWin.event
     )
-    expect(reply.state).toBe('attached')
-    if (reply.state !== 'attached') {
-      throw new Error('expected attached reply')
-    }
-    expect(reply.terminal.coldRestore?.scrollback).toContain(MARKER)
-
-    const xterm = new Terminal({ cols: 120, rows: 40, scrollback: 5_000, allowProposedApi: true })
-    terminals.push(xterm)
-    await paintAttachPayloadAndLiveOutput(xterm, reply.terminal, FRESH_SHELL_PROMPT)
-    const text = readNormalBufferLines(xterm).join('\n')
-    expect(text.split(MARKER).length - 1).toBe(SEED_LINES)
-    expect(text.lastIndexOf(MARKER)).toBeLessThan(text.indexOf(FRESH_SHELL_PROMPT))
-
-    // Before confirmation, the snapshot file is still on disk.
-    expect(existsSync(h.r2MainFilePath)).toBe(true)
-
-    // If the PTY crashes/exits before confirmation (leaving the pane open), the parked ref and file stay intact for the next activation.
-    await h.runtime.onPtyExit(ptyId, 1)
-    // Even an intervening save before retirePtyBinding finishes cannot prune the unconfirmed parked record.
-    h.store.setWorkspaceSession({ ...h.store.getWorkspaceSession() })
-    await h.store.retirePtyBinding({
-      worktreeId: WS_R2_MAIN,
-      tabId: TAB_R2_MAIN,
-      leafId: LEAF_R2_MAIN,
-      ptyId
-    })
-    h.store.setWorkspaceSession({ ...h.store.getWorkspaceSession() })
+    expect(
+      h.runtime.confirmParkedScrollbackDelivered(paneKey, ptyId, h.mainWin.event.sender.id)
+    ).toBe(false)
     expect(
       h.store.getWorkspaceSession().terminalLayoutsByTabId[TAB_R2_MAIN]?.scrollbackRefsByLeafId?.[
         LEAF_R2_MAIN
@@ -763,14 +735,13 @@ describe('parked terminal history activation (multiwindow)', () => {
     expect(existsSync(h.r2MainFilePath)).toBe(true)
   })
 
-  it('preserves a dormant split sibling leaf when the first leaf activates and retires', async () => {
-    const h = makeHarness()
+  it('keeps parked state across unconfirmed exit and preserves dormant split sibling leaves', async () => {
+    const h = makeHarness({ mode: 'seeded' })
     const siblingLeafId = '8f39246c-5ea8-41d5-9382-7f0518bb109b'
-    const siblingHistory = makeSeededHistory('r2-main-sibling')
     const siblingRef = writeTerminalScrollbackSnapshotSync({
       tabId: TAB_R2_MAIN,
       leafId: siblingLeafId,
-      buffer: siblingHistory,
+      buffer: makeSeededHistory('r2-main-sibling'),
       storage: { snapshotRoot: h.snapshotRoot }
     })
     if (!siblingRef) {
@@ -780,8 +751,9 @@ describe('parked terminal history activation (multiwindow)', () => {
       snapshotRoot: h.snapshotRoot
     })
     if (!siblingFilePath) {
-      throw new Error('Failed to resolve sibling scrollback snapshot path')
+      throw new Error('Failed to resolve sibling path')
     }
+
     const current = h.store.getWorkspaceSession()
     h.store.setWorkspaceSession({
       ...current,
@@ -798,59 +770,64 @@ describe('parked terminal history activation (multiwindow)', () => {
           activeLeafId: LEAF_R2_MAIN,
           expandedLeafId: null,
           ptyIdsByLeafId: {},
-          scrollbackRefsByLeafId: {
-            [LEAF_R2_MAIN]: h.r2MainRef,
-            [siblingLeafId]: siblingRef
-          }
+          scrollbackRefsByLeafId: { [LEAF_R2_MAIN]: h.r2MainRef, [siblingLeafId]: siblingRef }
         }
       }
     })
 
-    // Activate and confirm delivery for leaf 1; sibling leaf 2's snapshot ref and file must stay intact.
-    const started1 = await h.runtime.ensureRestoredPaneStarted({
+    const first = await h.runtime.ensureRestoredPaneStarted({
       worktreeId: WS_R2_MAIN,
       tabId: TAB_R2_MAIN,
       leafId: LEAF_R2_MAIN
     })
-    expect(started1?.id).toBeTruthy()
-    const reply1 = await attachPaneView(
+    await h.runtime.onPtyExit(first!.id, 1)
+    h.store.setWorkspaceSession({ ...h.store.getWorkspaceSession() })
+    await h.store.retirePtyBinding({
+      worktreeId: WS_R2_MAIN,
+      tabId: TAB_R2_MAIN,
+      leafId: LEAF_R2_MAIN,
+      ptyId: first!.id
+    })
+    h.store.setWorkspaceSession({ ...h.store.getWorkspaceSession() })
+    expect(
+      h.store.getWorkspaceSession().terminalLayoutsByTabId[TAB_R2_MAIN]?.scrollbackRefsByLeafId
+    ).toEqual({ [LEAF_R2_MAIN]: h.r2MainRef, [siblingLeafId]: siblingRef })
+    expect(existsSync(h.r2MainFilePath)).toBe(true)
+
+    const retry = await h.runtime.ensureRestoredPaneStarted({
+      worktreeId: WS_R2_MAIN,
+      tabId: TAB_R2_MAIN,
+      leafId: LEAF_R2_MAIN
+    })
+    await attachPaneView(
       h.attachDeps,
       { worktreeId: WS_R2_MAIN, tabId: TAB_R2_MAIN, leafId: LEAF_R2_MAIN, cols: 120, rows: 40 },
       h.mainWin.event
     )
-    expect(reply1.state).toBe('attached')
-    h.runtime.confirmParkedScrollbackDelivered(
-      makePaneKey(TAB_R2_MAIN, LEAF_R2_MAIN),
-      started1!.id,
-      h.mainWin.event.sender.id
-    )
+    expect(
+      h.runtime.confirmParkedScrollbackDelivered(
+        makePaneKey(TAB_R2_MAIN, LEAF_R2_MAIN),
+        retry!.id,
+        h.mainWin.event.sender.id
+      )
+    ).toBe(true)
     expect(
       h.store.getWorkspaceSession().terminalLayoutsByTabId[TAB_R2_MAIN]?.scrollbackRefsByLeafId
     ).toEqual({ [siblingLeafId]: siblingRef })
     expect(existsSync(siblingFilePath)).toBe(true)
 
-    // Now activate sibling leaf 2 and verify all 260 lines are painted before the fresh shell prompt.
-    const started2 = await h.runtime.ensureRestoredPaneStarted({
+    await h.runtime.ensureRestoredPaneStarted({
       worktreeId: WS_R2_MAIN,
       tabId: TAB_R2_MAIN,
       leafId: siblingLeafId
     })
-    expect(started2?.id).toBeTruthy()
-    const reply2 = await attachPaneView(
+    const { text: siblingText } = await attachAndPaint(
       h.attachDeps,
-      { worktreeId: WS_R2_MAIN, tabId: TAB_R2_MAIN, leafId: siblingLeafId, cols: 120, rows: 40 },
+      { worktreeId: WS_R2_MAIN, tabId: TAB_R2_MAIN, leafId: siblingLeafId },
       h.mainWin.event
     )
-    expect(reply2.state).toBe('attached')
-    if (reply2.state !== 'attached') {
-      throw new Error('expected attached reply for sibling leaf')
-    }
-    const xterm2 = new Terminal({ cols: 120, rows: 40, scrollback: 5_000, allowProposedApi: true })
-    terminals.push(xterm2)
-    await paintAttachPayloadAndLiveOutput(xterm2, reply2.terminal, '')
-    const text2 = readNormalBufferLines(xterm2).join('\n')
-    expect(text2.split(MARKER).length - 1).toBe(SEED_LINES)
-    expect(text2).toContain('[r2-main-sibling] line 259')
-    expect(text2.lastIndexOf(MARKER)).toBeLessThan(text2.indexOf(FRESH_SHELL_PROMPT))
+    expect(siblingText.split(MARKER).length - 1).toBe(SEED_LINES)
+    expect(siblingText).toContain('[r2-main-sibling] line 259')
+    expect(siblingText.lastIndexOf(MARKER)).toBeLessThan(siblingText.indexOf(FRESH_PROMPT))
   })
 })

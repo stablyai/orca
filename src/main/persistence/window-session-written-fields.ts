@@ -64,7 +64,8 @@ const KEYED_BY = {
   terminalTopologyRevisionByRepoId: 'none',
   terminalSurfaceTombstonesByPaneKey: 'whole',
   closedTerminalTabTombstonesByTabId: 'closed-tab',
-  closedTerminalPanesByPaneKey: 'none'
+  closedTerminalPanesByPaneKey: 'none',
+  pendingParkedScrollbackByPaneKey: 'pane'
 } as const satisfies Record<keyof WorkspaceSessionState, KeyedBy>
 
 // Every field `partitionHoldsWorktree` inspects must report workspace additions/removals so scoped

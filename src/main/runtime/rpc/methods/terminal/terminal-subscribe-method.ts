@@ -114,7 +114,8 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           supportsDesktopViewportClaims: params.capabilities?.desktopViewportClaims === 1,
           supportsWriteUnavailable: params.capabilities?.writeUnavailable === 1,
           // Only a full stream that published its snapshot counts; the lease under a chat view never does.
-          onEstablished: () =>
+          onEstablished: () => {
+            runtime.confirmParkedScrollbackDeliveredRemotely?.(ptyId)
             recordMobileViewOpened(
               { clientKind, pairedDeviceId },
               {
@@ -122,7 +123,8 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
                 viewKey: `terminal:${ptyId}`,
                 agent: () => runtime.getPaneTerminalAgent(ptyId)
               }
-            ),
+            )
+          },
           rendererMountRequestedBeforePty,
           missingHeadlessStateBeforeMobileFit,
           serializerGenerationBeforeMobileFit: missingHeadlessStateBeforeMobileFit

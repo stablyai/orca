@@ -38,6 +38,7 @@ import { localProvider } from '../provider/registry'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import type { PtyHistorySeedOutcome } from '../../../runtime/terminal/recovery/parked-terminal-scrollback'
 
 export type RuntimePtySpawnState = {
   deps: PtyRuntimeControllerDeps
@@ -160,7 +161,7 @@ export type RuntimePtySpawnArgs = {
   launchRuntime?: AgentLaunchRuntime
   isNewSession?: boolean
   historySeed?: PtyHistorySeed
-  onHistorySeeded?: (seeded: boolean) => void
+  onHistorySeeded?: (outcome: PtyHistorySeedOutcome) => void
   /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
   initiallyHidden?: boolean
   persistHostSessionBinding?: boolean

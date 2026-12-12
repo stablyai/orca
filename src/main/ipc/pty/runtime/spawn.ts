@@ -11,6 +11,7 @@ import {
   takeRuntimeWindowsFallbackSpawn
 } from '../host-env/codex-restart-runtime'
 import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
+import { formatParkedHeadlessSeed } from '../../../runtime/terminal/recovery/parked-terminal-scrollback'
 import {
   commitRuntimeSpawnHiddenDelivery,
   markRuntimeSpawnHiddenBeforeSpawn,
@@ -46,6 +47,14 @@ export async function spawnPtyFromRuntimeController(
       replacedPaneOwner: ctx.replacedPaneOwner,
       beforeProviderSpawn: () => {
         args.onBeforeProviderSpawn?.()
+        // For degraded in-process providers, seed main's headless model before live output can race it.
+        if (args.historySeed && !ctx.isDaemonHostSpawn && ctx.sessionId) {
+          deps.runtime?.seedHeadlessTerminal(
+            ctx.sessionId,
+            formatParkedHeadlessSeed(args.historySeed),
+            { cols: args.historySeed.cols, rows: args.historySeed.rows }
+          )
+        }
         markRuntimeSpawnHiddenBeforeSpawn(ctx)
       },
       reportPtySpawnCommitted: () => ctx.reportPtySpawnCommitted()

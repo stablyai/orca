@@ -244,6 +244,12 @@ export const WORKSPACE_SESSION_FIELD_DISPOSITION = {
     onRepoRemoval: 'notRepoScoped',
     onTransfer: 'notTransferred',
     onWorkspaceRemoval: 'ownerRow'
+  },
+  // Transient recovery holds are pruned when their tab/pane closes and do not transfer across profiles.
+  pendingParkedScrollbackByPaneKey: {
+    onRepoRemoval: 'notRepoScoped',
+    onTransfer: 'notTransferred',
+    onWorkspaceRemoval: 'ownerPaneKey'
   }
 } as const satisfies Record<keyof WorkspaceSessionState, SessionFieldDisposition>
 

@@ -27,7 +27,13 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
       )
     }
     if (args.historySeed) {
-      args.onHistorySeeded?.(ctx.result.historySeeded === true)
+      args.onHistorySeeded?.({
+        seeded: ctx.result.historySeeded === true,
+        hasAuthoritativeHistory:
+          ctx.result.isReattach === true ||
+          ensure?.disposition === 'adopted' ||
+          Boolean(ctx.result.snapshot || ctx.result.replay || ctx.result.coldRestore)
+      })
     }
     return commitPtySpawn({
       state: ctx,

@@ -56,7 +56,8 @@ export const WORKSPACE_SESSION_FIELD_OWNERSHIP = {
   terminalSurfaceTombstonesByPaneKey: 'surfaceTombstoneKeyed',
   // Closed tabs no longer appear in worktreeIdByTabId; route tombstones by their recorded workspace, as for closed panes.
   closedTerminalTabTombstonesByTabId: 'surfaceTombstoneKeyed',
-  closedTerminalPanesByPaneKey: 'surfaceTombstoneKeyed'
+  closedTerminalPanesByPaneKey: 'surfaceTombstoneKeyed',
+  pendingParkedScrollbackByPaneKey: 'paneKeyed'
 } as const satisfies Record<keyof WorkspaceSessionState, WorkspaceSessionFieldOwnership>
 
 // Why: an unclassified persisted field would otherwise disappear from every non-local host.

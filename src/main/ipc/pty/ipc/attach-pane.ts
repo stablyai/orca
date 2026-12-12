@@ -72,11 +72,11 @@ export async function attachPaneView(
         return { state: 'exited' }
       }
       const delivered =
-        deps.runtime.prepareParkedScrollbackForPaneAttach?.(
-          terminal.id,
+        (await deps.runtime.prepareParkedScrollbackForPaneAttach?.(
+          { worktreeId, tabId, leafId },
           terminal,
           event?.sender.id ?? 0
-        ) ?? terminal
+        )) ?? terminal
       return { state: 'attached', terminal: delivered }
     } catch (error) {
       const miss = attachRaceMiss(error)

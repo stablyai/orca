@@ -33,7 +33,6 @@ import {
   type WrittenWorkspaceScope
 } from './workspace-session-write-listeners'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
-import { preservePendingParkedScrollback } from '../../../../shared/workspace-session/parked-scrollback-delivery-preservation'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
@@ -49,15 +48,7 @@ export function setLocalWorkspaceSession(
   // A prune can strip scrollback from workspaces the caller never named.
   let pruned = false
   const pruneScrollback = (next: WorkspaceSessionState): WorkspaceSessionState => {
-    const heldPaneKeys =
-      context.runtime.pendingParkedScrollbackDeliveryRefs.size > 0
-        ? new Set(context.runtime.pendingParkedScrollbackDeliveryRefs.keys())
-        : undefined
-    const kept = pruneLocalTerminalScrollbackBuffers(
-      next,
-      context.runtime.state.repos,
-      heldPaneKeys
-    )
+    const kept = pruneLocalTerminalScrollbackBuffers(next, context.runtime.state.repos)
     pruned ||= kept !== next
     return kept
   }
@@ -69,11 +60,6 @@ export function setLocalWorkspaceSession(
     rewrites?.worktreeIds
   )
   session = sanitizeWorkspaceSessionTerminalRetirements(session, prior, rewrites)
-  session = preservePendingParkedScrollback(
-    session,
-    prior,
-    context.runtime.pendingParkedScrollbackDeliveryRefs
-  )
   const afterFirstPrune = pruneScrollback(session)
   const tabsAfterFirstPrune = afterFirstPrune.tabsByWorktree
   const layoutsAfterFirstPrune = afterFirstPrune.terminalLayoutsByTabId
@@ -249,17 +235,45 @@ export function deleteRetiredTerminalScrollbackSnapshots(
   })
 }
 
+export function applyScopedParkedScrollbackUpdate(
+  owner: SessionSnapshotOperations,
+  pane: { worktreeId: string; tabId: string; hostId?: WorkspaceSessionPartitionId | null },
+  resolved: WorkspaceSessionPartitionId,
+  transform: (prev: WorkspaceSessionState) => WorkspaceSessionState,
+  publish: (
+    next: WorkspaceSessionState,
+    hostId: WorkspaceSessionPartitionId,
+    scope: WrittenWorkspaceScope,
+    previous: WorkspaceSessionState
+  ) => void,
+  deleteRetiredFiles = false
+): boolean {
+  const { runtime, sessions } = getSessionSnapshotOperationsContext(owner)
+  if (runtime.writesFrozen || runtime.profileMaintenancePending || runtime.quitFlushStarted) {
+    return false
+  }
+  const previous = sessions.getWorkspaceSession(resolved)
+  const updated = transform(previous)
+  if (updated === previous) {
+    return false
+  }
+  const local = resolved === LOCAL_EXECUTION_HOST_ID
+  const next = local ? keepWslMoveFrozenSessionsForStore(updated, previous) : updated
+  if (local && deleteRetiredFiles) {
+    deleteRetiredTerminalScrollbackSnapshots(owner, previous, next)
+  }
+  const scope: WrittenWorkspaceScope = {
+    workspaces: new Set([pane.worktreeId]),
+    refs: new Set([`row:tab:${pane.tabId}`])
+  }
+  publish(next, resolved, scope, previous)
+  return true
+}
+
 function retainedScrollbackRefs(runtime: {
   retainedScrollbackRefsByMigrationId: ReadonlyMap<string, ReadonlySet<string>>
-  pendingParkedScrollbackDeliveryRefs: ReadonlyMap<string, string | null>
 }): ReadonlySet<string> {
-  const refs = new Set(
-    [...runtime.retainedScrollbackRefsByMigrationId.values()].flatMap((entries) => [...entries])
+  return new Set(
+    [...runtime.retainedScrollbackRefsByMigrationId.values()].flatMap((refs) => [...refs])
   )
-  for (const ref of runtime.pendingParkedScrollbackDeliveryRefs.values()) {
-    if (ref) {
-      refs.add(ref)
-    }
-  }
-  return refs
 }

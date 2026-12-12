@@ -1,5 +1,8 @@
 import type { Repo } from '../repository/repo-types'
-import type { WorkspaceSessionState } from './workspace-session-state-types'
+import type {
+  PendingParkedScrollbackRecord,
+  WorkspaceSessionState
+} from './workspace-session-state-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import { getRepoIdFromWorktreeId } from '../worktree/id'
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../terminal/replay/terminal-scrollback-limits'
@@ -114,9 +117,13 @@ function leafPreserved(
   tabId: string | undefined,
   leafId: string,
   layout: TerminalLayout | undefined,
-  preservePaneKeys: ReadonlySet<string> | undefined
+  pendingByPaneKey: Readonly<Record<string, PendingParkedScrollbackRecord>> | undefined
 ): boolean {
-  if (tabId !== undefined && preservePaneKeys?.has(`${tabId}:${leafId}`)) {
+  if (
+    tabId !== undefined &&
+    pendingByPaneKey !== undefined &&
+    Object.hasOwn(pendingByPaneKey, `${tabId}:${leafId}`)
+  ) {
     return true
   }
   const bound = layout?.ptyIdsByLeafId
@@ -150,7 +157,7 @@ export function pruneTerminalLayoutScrollbackForTab(
   tab: { worktreeId: string; ptyId: string | null } | undefined,
   repoById: ReadonlyMap<string, RepoTerminalScrollbackOwner>,
   tabId?: string,
-  preservePaneKeys?: ReadonlySet<string>
+  pendingByPaneKey?: Readonly<Record<string, PendingParkedScrollbackRecord>>
 ): TerminalLayout {
   if (!layout.buffersByLeafId && !layout.scrollbackRefsByLeafId) {
     return layout
@@ -170,13 +177,13 @@ export function pruneTerminalLayoutScrollbackForTab(
     }))
   }
   const hasSelectivePreservation =
-    (preservePaneKeys !== undefined && preservePaneKeys.size > 0) ||
+    (pendingByPaneKey !== undefined && Object.keys(pendingByPaneKey).length > 0) ||
     (layout.ptyIdsByLeafId !== undefined && Object.keys(layout.ptyIdsByLeafId).length > 0)
   if (!hasSelectivePreservation) {
     return layoutWithoutBuffers(layout)
   }
   const keepLeaf = (leafId: string): boolean =>
-    leafPreserved(tabId, leafId, layout, preservePaneKeys)
+    leafPreserved(tabId, leafId, layout, pendingByPaneKey)
   const keptBuffers = pruneLeafRecordByPredicate(layout.buffersByLeafId, keepLeaf)
   const keptRefs = pruneLeafRecordByPredicate(layout.scrollbackRefsByLeafId, keepLeaf)
   if (!keptBuffers.record && !keptRefs.record) {
@@ -202,9 +209,9 @@ export function pruneTerminalLayoutScrollbackForTab(
 
 export function pruneLocalTerminalScrollbackBuffers(
   session: WorkspaceSessionState,
-  repos: readonly RepoConnection[],
-  preservePaneKeys?: ReadonlySet<string>
+  repos: readonly RepoConnection[]
 ): WorkspaceSessionState {
+  const pendingByPaneKey = session.pendingParkedScrollbackByPaneKey
   let repoById: Map<string, RepoConnection> | null = null
   let tabById: Map<string, { worktreeId: string; ptyId: string | null }> | null = null
   const tabsByWorktree = session.tabsByWorktree ?? {}
@@ -241,7 +248,7 @@ export function pruneLocalTerminalScrollbackBuffers(
       tabById!.get(tabId),
       repoById!,
       tabId,
-      preservePaneKeys
+      pendingByPaneKey
     )
     if (next !== layout) {
       terminalLayoutsByTabId ??= { ...terminalLayoutsByTabIdForRead }
@@ -262,7 +269,7 @@ export function pruneLocalTerminalScrollbackBuffers(
     } else {
       const layout = terminalLayoutsByTabIdForRead[tabId]
       const kept = pruneLeafRecordByPredicate(buffers, (leafId) =>
-        leafPreserved(tabId, leafId, layout, preservePaneKeys)
+        leafPreserved(tabId, leafId, layout, pendingByPaneKey)
       )
       const capped = capTerminalScrollbackLeafBuffers(kept.record)
       nextBuffers = capped.buffers

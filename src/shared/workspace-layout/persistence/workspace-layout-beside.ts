@@ -54,7 +54,9 @@ export const SESSION_FIELD_OWNERS = {
   // Applied and cleared by the Loader; never written again.
   terminalSurfaceTombstonesByPaneKey: 'legacy',
   closedTerminalTabTombstonesByTabId: 'layout',
-  closedTerminalPanesByPaneKey: 'layout'
+  closedTerminalPanesByPaneKey: 'layout',
+  // Main-authored recovery holds carried untouched through layout saves until delivered or closed.
+  pendingParkedScrollbackByPaneKey: 'carried'
 } as const satisfies Record<keyof WorkspaceSessionState, SessionFieldOwner>
 
 type FieldsOwnedBy<Owner extends SessionFieldOwner> = {

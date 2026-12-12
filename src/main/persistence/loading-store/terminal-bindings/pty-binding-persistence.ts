@@ -4,6 +4,7 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../restoring-sessions/workspace-session-write-rollback'
 import { clearReplacedPaneBinding, replacedPaneBindingState } from './replaced-pane-binding'
+import { clearPendingParkedScrollbackBindingForLeaf } from '../../../../shared/workspace-session/parked-scrollback-delivery-preservation'
 
 import type { PtyBindingSourceExpectation } from '../store'
 
@@ -71,7 +72,6 @@ type PtyBindingPersistenceOperationsRuntime = Pick<
   | 'writeGeneration'
   | 'writeTimer'
   | 'ptyBindingGenerations'
-  | 'pendingParkedScrollbackDeliveryRefs'
 >
 
 export type PersistPtyBindingArgs = {
@@ -143,11 +143,14 @@ export class PtyBindingPersistenceOperations {
       ) {
         return { value: false, persist: false, writtenHostIds: [] }
       }
-      const retired = clearReplacedPaneBinding(session, { ...binding, parentTabId: binding.tabId })
+      const retired = clearPendingParkedScrollbackBindingForLeaf(
+        clearReplacedPaneBinding(session, { ...binding, parentTabId: binding.tabId }),
+        binding.tabId,
+        binding.leafId,
+        binding.ptyId
+      )
       // Publish directly: renderer snapshot repair would revive the retired binding.
       publish(retired)
-      // Once unbound, the leaf is dormant again and preserved by pruning without a delivery hold.
-      runtime.pendingParkedScrollbackDeliveryRefs.delete(makePaneKey(binding.tabId, binding.leafId))
       bumpPtyBindingGeneration(runtime, resolved, binding.leafId)
       return {
         value: true,

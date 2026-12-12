@@ -1,7 +1,13 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { PROCESS_BOUNDARY_GROUND } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  PROCESS_BOUNDARY_GROUND,
+  RESET_GRAPHIC_RENDITION
+} from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import {
+  buildFreshShellViewportBlankingSequence,
+  buildFreshShellViewportSequence
+} from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 
 const ALT_SCREEN_ON = '\x1b[?1049h'
@@ -9,24 +15,22 @@ const ALT_SCREEN_OFF = '\x1b[?1049l'
 const DEFAULT_SEED_COLS = 80
 const DEFAULT_SEED_ROWS = 24
 
-export type ResolvedParkedScrollback = {
-  readonly worktreeId: string
-  readonly tabId: string
-  readonly leafId: string
-  readonly paneKey: string
-  readonly hostId: WorkspaceSessionPartitionId
-  readonly cwd: string
-  readonly data: string
-  readonly cols: number
-  readonly rows: number
-  readonly snapshotRef?: string
+export type PtyHistorySeedOutcome = {
+  readonly seeded: boolean
+  readonly hasAuthoritativeHistory: boolean
 }
 
-export type PendingParkedScrollbackDelivery = ResolvedParkedScrollback & {
-  readonly ptyId: string
-  readonly providerSeeded: boolean
-  readonly deliveredToSenderIds: Set<number>
+export type ResolvedParkedScrollback = {
+  readonly data: string
+  readonly cwd: string
+  readonly cols: number
+  readonly rows: number
 }
+
+export type ParkedScrollbackLookupResult =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'read-failed' }
+  | ({ readonly kind: 'ready' } & ResolvedParkedScrollback)
 
 export function stripUnclosedAltScreen(buffer: string): string {
   const lastOn = buffer.lastIndexOf(ALT_SCREEN_ON)
@@ -34,32 +38,63 @@ export function stripUnclosedAltScreen(buffer: string): string {
   return lastOn > lastOff ? buffer.slice(0, lastOn) : buffer
 }
 
+/** Synchronous presence check so we can durably hold the leaf before any snapshot file I/O. */
+export function hasParkedScrollbackInSession(
+  session: WorkspaceSessionState | null | undefined,
+  tabId: string,
+  leafId: string
+): boolean {
+  if (!session) {
+    return false
+  }
+  const inlineLocal = session.localOnlyScrollbackByTabId?.[tabId]?.[leafId]
+  if (typeof inlineLocal === 'string' && inlineLocal.length > 0) {
+    return true
+  }
+  const layout = session.terminalLayoutsByTabId?.[tabId]
+  const inlineBuf = layout?.buffersByLeafId?.[leafId]
+  if (typeof inlineBuf === 'string' && inlineBuf.length > 0) {
+    return true
+  }
+  const snapshotRef = layout?.scrollbackRefsByLeafId?.[leafId]
+  return typeof snapshotRef === 'string' && snapshotRef.length > 0
+}
+
 export async function resolveParkedScrollbackForPane(args: {
-  readonly session: WorkspaceSessionState | undefined
-  readonly worktreeId: string
+  readonly session: WorkspaceSessionState | null | undefined
   readonly tabId: string
   readonly leafId: string
-  readonly hostId: WorkspaceSessionPartitionId
   readonly cwd?: string | null
   readonly readSnapshot?: (ref: string) => Promise<string | null>
-}): Promise<ResolvedParkedScrollback | null> {
-  const { session, worktreeId, tabId, leafId, hostId, cwd, readSnapshot } = args
+}): Promise<ParkedScrollbackLookupResult> {
+  const { session, tabId, leafId, cwd, readSnapshot } = args
   if (!session) {
-    return null
+    return { kind: 'none' }
   }
   const layout = session.terminalLayoutsByTabId?.[tabId]
   const snapshotRef = layout?.scrollbackRefsByLeafId?.[leafId]
   let raw =
     session.localOnlyScrollbackByTabId?.[tabId]?.[leafId] ?? layout?.buffersByLeafId?.[leafId]
-  if ((!raw || raw.length === 0) && snapshotRef && readSnapshot) {
-    raw = (await readSnapshot(snapshotRef).catch(() => null)) ?? undefined
+  if ((!raw || raw.length === 0) && snapshotRef) {
+    if (!readSnapshot) {
+      return { kind: 'read-failed' }
+    }
+    try {
+      const loaded = await readSnapshot(snapshotRef)
+      if (loaded === null) {
+        return { kind: 'read-failed' }
+      }
+      raw = loaded
+    } catch {
+      return { kind: 'read-failed' }
+    }
   }
   if (!raw || raw.length === 0) {
-    return null
+    return { kind: 'none' }
   }
   const data = stripUnclosedAltScreen(raw)
   if (data.length === 0) {
-    return null
+    return { kind: 'none' }
   }
   const savedGrid = layout?.lastGridsByLeafId?.[leafId]
   const cols =
@@ -70,94 +105,65 @@ export async function resolveParkedScrollbackForPane(args: {
     savedGrid && Number.isFinite(savedGrid.rows) && savedGrid.rows > 0
       ? Math.floor(savedGrid.rows)
       : DEFAULT_SEED_ROWS
-  return {
-    worktreeId,
-    tabId,
-    leafId,
-    paneKey: makePaneKey(tabId, leafId),
-    hostId,
-    cwd: cwd ?? '',
-    data,
-    cols,
-    rows,
-    ...(snapshotRef ? { snapshotRef } : {})
-  }
+  return { kind: 'ready', data, cwd: cwd ?? '', cols, rows }
 }
 
-export class ParkedScrollbackDeliveryCoordinator {
-  private readonly pendingByPtyId = new Map<string, PendingParkedScrollbackDelivery>()
+/** Format parked scrollback for pre-seeding main's in-process headless model before live output. */
+export function formatParkedHeadlessSeed(seed: Pick<PtyHistorySeed, 'data' | 'rows'>): string {
+  const position = buildFreshShellViewportSequence(seed.rows, process.platform === 'win32')
+  return `${seed.data}${PROCESS_BOUNDARY_GROUND}${position}`
+}
 
-  registerSpawned(ptyId: string, parked: ResolvedParkedScrollback, providerSeeded: boolean): void {
-    this.pendingByPtyId.set(ptyId, {
-      ...parked,
-      ptyId,
-      providerSeeded,
-      deliveredToSenderIds: new Set()
-    })
+/** Narrow fallback for degraded in-process providers or declined fresh seeds; never wipes live output or seq. */
+export function applyParkedScrollbackFallbackToAttach(
+  terminal: PtySpawnResult,
+  parked: ResolvedParkedScrollback | null,
+  headlessSnapshot: { data: string; cols: number; rows: number; seq?: number } | null
+): PtySpawnResult {
+  if (terminal.coldRestore) {
+    return terminal
   }
-
-  prepareForAttach(ptyId: string, terminal: PtySpawnResult, senderId: number): PtySpawnResult {
-    const entry = this.pendingByPtyId.get(ptyId)
-    if (!entry) {
+  if (typeof terminal.snapshot === 'string' && terminal.snapshot.length > 0) {
+    if (!parked) {
       return terminal
     }
-    if (
-      entry.providerSeeded &&
-      typeof terminal.snapshot === 'string' &&
-      terminal.snapshot.length > 0
-    ) {
-      entry.deliveredToSenderIds.add(senderId)
-      return terminal
-    }
-    entry.deliveredToSenderIds.add(senderId)
+    const rows = terminal.snapshotRows ?? parked.rows
+    const prefix = `${parked.data}${PROCESS_BOUNDARY_GROUND}${buildFreshShellViewportBlankingSequence(rows)}${RESET_GRAPHIC_RENDITION}`
+    // Drop split-frame hints so the renderer paints the full ordered history + live suffix in one pass.
     const {
-      snapshot: _snapshot,
       snapshotPrefixAnsi: _prefix,
       snapshotFrameAnsi: _frame,
       snapshotFrameRestoreAnsi: _restore,
-      snapshotSeq: _seq,
-      snapshotCols: _cols,
-      snapshotRows: _rows,
-      snapshotKittyKeyboardFlags: _kitty,
-      snapshotTerminalOwner: _owner,
       ...rest
     } = terminal
+    return { ...rest, snapshot: `${prefix}${terminal.snapshot}` }
+  }
+  if (typeof terminal.replay === 'string' && terminal.replay.length > 0) {
+    if (!parked) {
+      return terminal
+    }
+    const prefix = `${parked.data}${PROCESS_BOUNDARY_GROUND}${buildFreshShellViewportBlankingSequence(parked.rows)}${RESET_GRAPHIC_RENDITION}`
+    return { ...terminal, replay: `${prefix}${terminal.replay}` }
+  }
+  if (headlessSnapshot && headlessSnapshot.data.length > 0) {
     return {
-      ...rest,
-      coldRestore: {
-        scrollback: `${entry.data}${PROCESS_BOUNDARY_GROUND}`,
-        cwd: entry.cwd,
-        cols: entry.cols,
-        rows: entry.rows
-      }
+      ...terminal,
+      snapshot: headlessSnapshot.data,
+      snapshotCols: headlessSnapshot.cols,
+      snapshotRows: headlessSnapshot.rows,
+      ...(typeof headlessSnapshot.seq === 'number' ? { snapshotSeq: headlessSnapshot.seq } : {})
     }
   }
-
-  confirmDelivered(
-    paneKey: string,
-    ptyId: string,
-    senderId: number,
-    isBound: (entry: PendingParkedScrollbackDelivery, ptyId: string) => boolean
-  ): PendingParkedScrollbackDelivery | null {
-    const entry = this.pendingByPtyId.get(ptyId)
-    if (
-      !entry ||
-      entry.paneKey !== paneKey ||
-      !entry.deliveredToSenderIds.has(senderId) ||
-      !isBound(entry, ptyId)
-    ) {
-      return null
-    }
-    this.pendingByPtyId.delete(ptyId)
-    return entry
+  if (!parked) {
+    return terminal
   }
-
-  releaseOnPtyExit(ptyId: string): PendingParkedScrollbackDelivery | null {
-    const entry = this.pendingByPtyId.get(ptyId)
-    if (!entry) {
-      return null
+  return {
+    ...terminal,
+    coldRestore: {
+      scrollback: `${parked.data}${PROCESS_BOUNDARY_GROUND}`,
+      cwd: parked.cwd,
+      cols: parked.cols,
+      rows: parked.rows
     }
-    this.pendingByPtyId.delete(ptyId)
-    return entry
   }
 }

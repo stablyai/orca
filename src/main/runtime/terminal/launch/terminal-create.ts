@@ -169,13 +169,6 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             }),
             ...this.paneStartStatusArgs(launchOpts)
           })
-          if (
-            launchOpts.historySeed &&
-            'historySeeded' in result &&
-            result.historySeeded === true
-          ) {
-            launchOpts.onHistorySeeded?.(true)
-          }
         } finally {
           releaseStablePaneCreate?.()
         }

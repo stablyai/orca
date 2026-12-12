@@ -1,5 +1,6 @@
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import { preservePendingParkedScrollback } from '../../shared/workspace-session/parked-scrollback-delivery-preservation'
 
 // Renderer snapshots omit runtime-owned fields; Store must preserve them, including before-unload writes.
 function unionWriteOnceDefaultTerminalTabsApplied(
@@ -73,5 +74,6 @@ export function preserveRuntimeAuthoredWorkspaceSessionFields(
   }
   // Union write-once markers or omitted renderer maps would respawn defaults on every attach.
   result = keepPtyIncarnationsForUnchangedBindings(result, prior)
+  result = preservePendingParkedScrollback(result, prior)
   return unionWriteOnceDefaultTerminalTabsApplied(result, prior)
 }

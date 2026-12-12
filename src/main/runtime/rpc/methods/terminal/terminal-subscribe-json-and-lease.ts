@@ -85,6 +85,9 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
     displayMode,
     seq
   })
+  if (serialized?.data) {
+    runtime.confirmParkedScrollbackDeliveredRemotely?.(ptyId)
+  }
   outputBatcher = createTerminalOutputBatcher((chunk) => {
     emit({ type: 'data', chunk })
   })

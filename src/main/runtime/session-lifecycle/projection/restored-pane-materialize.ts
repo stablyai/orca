@@ -331,7 +331,6 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithPa
       }
       return created
     } catch (err) {
-      parkedSpawn?.releaseOnFailure()
       resumeClaim?.settleFailure(dispatched, err)
       if (
         !(automatic && isWorktreeTerminalsSleepingError(err)) &&

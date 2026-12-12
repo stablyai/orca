@@ -49,6 +49,17 @@ export type PersistedOpenFile = {
 /** A saved page carries its unsent notes; the store keeps them in browserAnnotationsByPageId. */
 export type PersistedBrowserPage = BrowserPage & { annotations?: BrowserPageAnnotation[] }
 
+export type PendingParkedScrollbackRecord = {
+  /** Bound PTY ID once spawned; omitted while pre-spawn I/O/spawn runs or after an unconfirmed exit. */
+  ptyId?: string
+  /** Host-issued incarnation matching `ptyId`, when present. */
+  incarnationId?: string
+  /** True when the provider seeded this binding or already owned authoritative history. */
+  providerSeeded?: boolean
+  /** True when a transient read error prevented loading the snapshot file; preserve for retry. */
+  readFailed?: boolean
+}
+
 export type WorkspaceSessionState = {
   activeRepoId: string | null
   /** Scope-aware active owner for folder workspaces. Legacy worktree UI still reads activeWorktreeId. */
@@ -138,6 +149,8 @@ export type WorkspaceSessionState = {
   /** Layout-owner builds: panes main's layout dropped while their terminals may run on. See
    *  shared/closed-terminal-panes.ts. */
   closedTerminalPanesByPaneKey?: ClosedTerminalPanesByPaneKey
+  /** Durable parked-scrollback recovery holds keyed by paneKey (`tabId:leafId`) until delivered or closed. */
+  pendingParkedScrollbackByPaneKey?: Record<string, PendingParkedScrollbackRecord>
 }
 
 export type WorkspaceSessionPatch = Partial<WorkspaceSessionState>

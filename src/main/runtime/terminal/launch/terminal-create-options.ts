@@ -16,6 +16,7 @@ import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/ru
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
+import type { PtyHistorySeedOutcome } from '../recovery/parked-terminal-scrollback'
 
 export type TerminalCreateOptions = {
   command?: string
@@ -102,7 +103,7 @@ export type TerminalCreateOptions = {
   sessionId?: string
   isNewSession?: boolean
   historySeed?: PtyHistorySeed
-  onHistorySeeded?: (seeded: boolean) => void
+  onHistorySeeded?: (outcome: PtyHistorySeedOutcome) => void
   preAllocatedHandle?: string
   persistHostSessionBinding?: boolean
   /** A teammate's own terminal in a shared agent's Home (teammate-rules.ts, rule 4): no pane in any

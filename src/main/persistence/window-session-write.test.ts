@@ -265,7 +265,9 @@ const FIELDS: {
       ws,
       (w) => `${w.n}-closed:${leaf(w)}`,
       (w) => ({ ptyId: `${w.n}-pty`, incarnationId: `${w.n}-inc`, worktreeId: w.id, closedAt: NOW })
-    )
+    ),
+  pendingParkedScrollbackByPaneKey: (ws) =>
+    by(ws, pane, (w) => ({ ptyId: `${w.n}-pty`, providerSeeded: true }))
 }
 
 function sessionOf(ws: readonly Workspace[]): WorkspaceSessionState {

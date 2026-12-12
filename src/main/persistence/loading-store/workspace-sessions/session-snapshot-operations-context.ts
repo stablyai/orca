@@ -12,7 +12,6 @@ export type SessionSnapshotOperationsRuntime = Pick<
   | 'state'
   | 'terminalScrollbackSnapshotStorage'
   | 'retainedScrollbackRefsByMigrationId'
-  | 'pendingParkedScrollbackDeliveryRefs'
   | 'writesFrozen'
 >
 

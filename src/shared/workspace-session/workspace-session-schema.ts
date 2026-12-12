@@ -181,6 +181,18 @@ export const workspaceSessionStateSchema: z.ZodType<WorkspaceSessionState> = laz
     closedTerminalPanesByPaneKey: salvagedOptional(
       'closedTerminalPanesByPaneKey',
       salvagingRecord(z.string().min(1), closedTerminalPaneSchema)
+    ),
+    pendingParkedScrollbackByPaneKey: salvagedOptional(
+      'pendingParkedScrollbackByPaneKey',
+      salvagingRecord(
+        z.string().min(1),
+        z.object({
+          ptyId: z.string().min(1).max(256).optional(),
+          incarnationId: z.string().min(1).max(128).optional(),
+          providerSeeded: z.boolean().optional(),
+          readFailed: z.boolean().optional()
+        })
+      )
     )
   })
 )

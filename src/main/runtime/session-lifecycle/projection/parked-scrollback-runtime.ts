@@ -1,137 +1,222 @@
 import { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from './build-headless-mobile-session-browser-tabs'
-import { PROCESS_BOUNDARY_GROUND } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
+import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
+import type { PendingParkedScrollbackRecord } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
 import {
-  ParkedScrollbackDeliveryCoordinator,
+  applyParkedScrollbackFallbackToAttach,
+  hasParkedScrollbackInSession,
   resolveParkedScrollbackForPane,
-  type ResolvedParkedScrollback
+  type PtyHistorySeedOutcome
 } from '../../terminal/recovery/parked-terminal-scrollback'
 
 export type ParkedScrollbackSpawnSession = {
-  readonly spawnSeed: {
+  readonly spawnSeed?: {
     readonly historySeed: PtyHistorySeed
-    readonly onHistorySeeded: (seeded: boolean) => void
+    readonly onHistorySeeded: (outcome: PtyHistorySeedOutcome) => void
   }
   readonly finishAfterSpawn: (ptyId: string | null | undefined) => void
-  readonly releaseOnFailure: () => void
 }
 
 export abstract class OrcaRuntimeWithParkedScrollback extends OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs {
-  protected abstract seedHeadlessTerminal(
+  protected abstract serializeHeadlessTerminalBuffer(
     ptyId: string,
-    data: string,
-    size?: { cols: number; rows: number },
-    metadata?: { preferProviderIfExisting?: boolean }
-  ): void
+    opts?: { scrollbackRows?: number; includeEmpty?: boolean }
+  ): Promise<{ data: string; cols: number; rows: number; seq?: number } | null>
 
   abstract isRestoredPaneBoundTo(pane: RestoredPane, ptyId: string): boolean
 
-  private readonly parkedScrollbackDeliveries = new ParkedScrollbackDeliveryCoordinator()
+  /** Senders that received a delivered attach payload for a pending PTY; never stores scrollback bytes. */
+  private readonly deliveredSendersByPtyId = new Map<string, Set<number>>()
 
   protected async beginParkedScrollbackSpawn(
     worktreeId: string,
     tab: { parentTabId: string; leafId: string; startupCwd?: string | null }
   ): Promise<ParkedScrollbackSpawnSession | null> {
-    const parked = await resolveParkedScrollbackForPane({
-      session: this.getWorkspaceSessionForWorktree(worktreeId) ?? undefined,
-      worktreeId,
-      tabId: tab.parentTabId,
-      leafId: tab.leafId,
-      hostId: this.getWorkspaceSessionHostIdForWorktree(worktreeId),
+    const session = this.getWorkspaceSessionForWorktree(worktreeId)
+    const tabId = tab.parentTabId
+    const leafId = tab.leafId
+    if (!hasParkedScrollbackInSession(session, tabId, leafId)) {
+      return null
+    }
+    const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
+    const paneTarget = { worktreeId, tabId, leafId, hostId }
+    // Persist the hold before reading the snapshot file so transient I/O errors or intervening saves cannot prune it.
+    this.store?.setPendingParkedScrollbackForPane?.(paneTarget, {})
+
+    const resolved = await resolveParkedScrollbackForPane({
+      session,
+      tabId,
+      leafId,
       cwd: tab.startupCwd,
       readSnapshot: this.store?.readTerminalScrollbackSnapshotAsync
         ? (ref) => this.store!.readTerminalScrollbackSnapshotAsync!(ref)
         : undefined
     })
-    if (!parked) {
+
+    if (resolved.kind === 'read-failed') {
+      this.store?.setPendingParkedScrollbackForPane?.(paneTarget, { readFailed: true })
+      return {
+        finishAfterSpawn: (ptyId) => {
+          if (!ptyId) {
+            return
+          }
+          const incarnationId = this.ptysById.get(ptyId)?.incarnationId ?? undefined
+          this.store?.setPendingParkedScrollbackForPane?.(paneTarget, {
+            ptyId,
+            ...(incarnationId ? { incarnationId } : {}),
+            readFailed: true
+          })
+        }
+      }
+    }
+
+    if (resolved.kind === 'none') {
       return null
     }
-    this.store?.holdParkedScrollbackForDelivery?.(parked.paneKey, parked.snapshotRef)
-    let providerSeeded = false
+
+    let providerAuthoritative = false
     return {
       spawnSeed: {
-        historySeed: { data: parked.data, cols: parked.cols, rows: parked.rows },
-        onHistorySeeded: (seeded) => {
-          providerSeeded ||= seeded
+        historySeed: { data: resolved.data, cols: resolved.cols, rows: resolved.rows },
+        onHistorySeeded: (outcome) => {
+          providerAuthoritative ||= outcome.seeded || outcome.hasAuthoritativeHistory
         }
       },
       finishAfterSpawn: (ptyId) => {
-        if (ptyId) {
-          this.registerSpawnedParkedScrollback(ptyId, parked, providerSeeded)
-        } else {
-          this.store?.releaseParkedScrollbackDeliveryHold?.(parked.paneKey)
+        if (!ptyId) {
+          return
         }
-      },
-      releaseOnFailure: () => {
-        this.store?.releaseParkedScrollbackDeliveryHold?.(parked.paneKey)
+        const incarnationId = this.ptysById.get(ptyId)?.incarnationId ?? undefined
+        const record: PendingParkedScrollbackRecord = {
+          ptyId,
+          ...(incarnationId ? { incarnationId } : {}),
+          ...(providerAuthoritative ? { providerSeeded: true } : {})
+        }
+        this.store?.setPendingParkedScrollbackForPane?.(paneTarget, record)
       }
     }
   }
 
-  private registerSpawnedParkedScrollback(
-    ptyId: string,
-    parked: ResolvedParkedScrollback,
-    providerSeeded: boolean
-  ): void {
-    this.parkedScrollbackDeliveries.registerSpawned(ptyId, parked, providerSeeded)
-    if (!providerSeeded) {
-      const position = buildFreshShellViewportSequence(parked.rows, process.platform === 'win32')
-      this.seedHeadlessTerminal(
-        ptyId,
-        `${parked.data}${PROCESS_BOUNDARY_GROUND}${position}`,
-        { cols: parked.cols, rows: parked.rows },
-        { preferProviderIfExisting: true }
-      )
-    }
-  }
-
   protected releaseParkedScrollbackOnPtyExit(ptyId: string): void {
-    const released = this.parkedScrollbackDeliveries.releaseOnPtyExit(ptyId)
-    if (
-      released &&
-      !this.isRestoredPaneBoundTo(
-        { worktreeId: released.worktreeId, tabId: released.tabId, leafId: released.leafId },
-        ptyId
-      )
-    ) {
-      // Unconfirmed exits keep the parked record and snapshot file intact for the next activation.
-      this.store?.releaseParkedScrollbackDeliveryHold?.(released.paneKey)
-    }
+    // Only drop in-RAM sender tracking; the durable pending record stays across exit/restart until delivered or closed.
+    this.deliveredSendersByPtyId.delete(ptyId)
   }
 
-  /** Attach fallback coldRestore when the provider did not seed parked history, and track delivery to this window. */
-  prepareParkedScrollbackForPaneAttach(
-    ptyId: string,
+  /** Track delivery to the showing window and compose narrow fallback history when the provider did not seed. */
+  async prepareParkedScrollbackForPaneAttach(
+    pane: RestoredPane,
     terminal: PtySpawnResult,
     senderId: number
-  ): PtySpawnResult {
-    return this.parkedScrollbackDeliveries.prepareForAttach(ptyId, terminal, senderId)
+  ): Promise<PtySpawnResult> {
+    const session = this.getWorkspaceSessionForWorktree(pane.worktreeId)
+    const paneKey = makePaneKey(pane.tabId, pane.leafId)
+    const pending = session?.pendingParkedScrollbackByPaneKey?.[paneKey]
+    if (!pending || pending.readFailed) {
+      return terminal
+    }
+    if (pending.ptyId && pending.ptyId !== terminal.id) {
+      return terminal
+    }
+    let senders = this.deliveredSendersByPtyId.get(terminal.id)
+    if (!senders) {
+      senders = new Set()
+      this.deliveredSendersByPtyId.set(terminal.id, senders)
+    }
+    senders.add(senderId)
+    if (pending.providerSeeded) {
+      return terminal
+    }
+    const headlessSnapshot =
+      !terminal.snapshot && !terminal.replay && !terminal.coldRestore
+        ? await this.serializeHeadlessTerminalBuffer(terminal.id, {
+            scrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
+          })
+        : null
+    if (headlessSnapshot && headlessSnapshot.data.length > 0) {
+      return applyParkedScrollbackFallbackToAttach(terminal, null, headlessSnapshot)
+    }
+    const resolved = await resolveParkedScrollbackForPane({
+      session,
+      tabId: pane.tabId,
+      leafId: pane.leafId,
+      readSnapshot: this.store?.readTerminalScrollbackSnapshotAsync
+        ? (ref) => this.store!.readTerminalScrollbackSnapshotAsync!(ref)
+        : undefined
+    })
+    if (resolved.kind === 'read-failed') {
+      const hostId = this.getWorkspaceSessionHostIdForWorktree(pane.worktreeId)
+      this.store?.setPendingParkedScrollbackForPane?.(
+        { worktreeId: pane.worktreeId, tabId: pane.tabId, leafId: pane.leafId, hostId },
+        { ...pending, readFailed: true }
+      )
+      return terminal
+    }
+    return applyParkedScrollbackFallbackToAttach(
+      terminal,
+      resolved.kind === 'ready' ? resolved : null,
+      headlessSnapshot
+    )
   }
 
-  /** Retire a pane's parked scrollback record and snapshot file once the showing window confirms delivery. */
+  /** Single post-parse desktop retirement path, called after xterm parses and generation/holder checks pass. */
   confirmParkedScrollbackDelivered(paneKey: string, ptyId: string, senderId: number): boolean {
-    const delivered = this.parkedScrollbackDeliveries.confirmDelivered(
-      paneKey,
-      ptyId,
-      senderId,
-      (entry, boundPtyId) =>
-        this.isRestoredPaneBoundTo(
-          { worktreeId: entry.worktreeId, tabId: entry.tabId, leafId: entry.leafId },
-          boundPtyId
-        )
-    )
-    if (!delivered) {
+    if (!this.deliveredSendersByPtyId.get(ptyId)?.has(senderId)) {
       return false
     }
-    this.store?.retireParkedScrollbackForPane?.({
-      worktreeId: delivered.worktreeId,
-      tabId: delivered.tabId,
-      leafId: delivered.leafId,
-      hostId: delivered.hostId
-    })
-    return true
+    const retired = this.retirePendingParkedScrollback(paneKey, ptyId, false)
+    if (retired) {
+      this.deliveredSendersByPtyId.delete(ptyId)
+    }
+    return retired
+  }
+
+  /** Retire durable recovery metadata after a seeded session delivers its initial snapshot to a remote/mobile client. */
+  confirmParkedScrollbackDeliveredRemotely(ptyId: string): boolean {
+    const pty = this.ptysById.get(ptyId)
+    const paneKey = pty ? this.paneOfPty(pty).paneKey : null
+    return paneKey ? this.retirePendingParkedScrollback(paneKey, ptyId, true) : false
+  }
+
+  private retirePendingParkedScrollback(
+    paneKey: string,
+    ptyId: string,
+    requireProviderSeeded: boolean
+  ): boolean {
+    const parsed = parsePaneKey(paneKey)
+    const pty = this.ptysById.get(ptyId)
+    if (!parsed || !pty) {
+      return false
+    }
+    const pane: RestoredPane = {
+      worktreeId: pty.worktreeId,
+      tabId: parsed.tabId,
+      leafId: parsed.leafId
+    }
+    if (!this.isRestoredPaneBoundTo(pane, ptyId)) {
+      return false
+    }
+    const pending = this.getWorkspaceSessionForWorktree(pty.worktreeId)
+      ?.pendingParkedScrollbackByPaneKey?.[paneKey]
+    if (
+      !pending ||
+      pending.readFailed ||
+      (requireProviderSeeded && !pending.providerSeeded) ||
+      (pending.ptyId && pending.ptyId !== ptyId)
+    ) {
+      return false
+    }
+    return (
+      this.store?.retireParkedScrollbackForPane?.({
+        worktreeId: pty.worktreeId,
+        tabId: parsed.tabId,
+        leafId: parsed.leafId,
+        hostId: this.getWorkspaceSessionHostIdForWorktree(pty.worktreeId),
+        expectedPtyId: ptyId,
+        expectedIncarnationId: pending.incarnationId
+      }) ?? false
+    )
   }
 }

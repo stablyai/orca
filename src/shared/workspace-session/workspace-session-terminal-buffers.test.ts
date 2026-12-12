@@ -301,11 +301,13 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
       }
     })
 
-    // Pinning leaf-1 keeps both leaf-1 (awaiting delivery) and leaf-2 (still dormant).
+    // Durable pendingParkedScrollbackByPaneKey hold keeps both leaf-1 (awaiting delivery) and leaf-2 (still dormant).
     const pinned = pruneLocalTerminalScrollbackBuffers(
-      session,
-      [{ id: 'local-repo', connectionId: null }],
-      new Set(['split-tab:leaf-1'])
+      {
+        ...session,
+        pendingParkedScrollbackByPaneKey: { 'split-tab:leaf-1': { ptyId: 'pty-leaf-1' } }
+      },
+      [{ id: 'local-repo', connectionId: null }]
     )
     expect(pinned.terminalLayoutsByTabId['split-tab'].buffersByLeafId).toEqual({
       'leaf-1': 'leaf-1-buf',
@@ -320,7 +322,7 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
       'leaf-2': 'leaf-2-local'
     })
 
-    // Unpinning leaf-1 prunes only bound leaf-1 while keeping dormant sibling leaf-2.
+    // Once the durable hold is retired, pruning drops bound leaf-1 while keeping dormant sibling leaf-2.
     const retired = pruneLocalTerminalScrollbackBuffers(session, [
       { id: 'local-repo', connectionId: null }
     ])

@@ -20,18 +20,17 @@ function isPane(value: unknown): value is PaintedRestorePane {
 export function acknowledgePaintedColdRestore(
   args: Partial<PaintedRestoreAck> | null | undefined,
   isPaneBoundTo: ((pane: PaintedRestorePane, ptyId: string) => boolean) | undefined
-): boolean {
+): void {
   const id = args?.id
   if (typeof id !== 'string' || !id) {
-    return false
+    return
   }
   // A stale view cannot release the current pane terminal's restore cache.
   if (!(isPane(args?.pane) && isPaneBoundTo?.(args.pane, id))) {
-    return false
+    return
   }
   const provider = tryGetProviderForPty(id)
   if (provider && 'ackColdRestore' in provider && typeof provider.ackColdRestore === 'function') {
     provider.ackColdRestore(id)
   }
-  return true
 }

@@ -105,30 +105,36 @@ export async function publishMultiplexInitialSnapshot(
     // Truncated retained history does not invalidate the authoritative latest-screen fallback.
     truncated: initialOutputOverflowed
   })
-  sendSnapshotFrames((opcode, payload) => state.sendFrame(request.streamId, opcode, payload), {
-    kind: 'scrollback',
-    cols: serialized?.cols ?? size?.cols ?? 80,
-    rows: serialized?.rows ?? size?.rows ?? 24,
-    displayMode,
-    seq: snapshotOutputSeq,
-    cwd: serialized?.cwd,
-    truncated: initialOutputOverflowed,
-    truncatedByByteBudget: serialized?.truncatedByByteBudget,
-    scrollbackRows: serialized?.scrollbackRows,
-    source: serialized?.source,
-    kittyKeyboardFlags: serialized?.kittyKeyboardFlags,
-    alternateScreen: serialized?.alternateScreen,
-    terminalOwner: serialized?.terminalOwner,
-    lastTitle: serialized?.lastTitle,
-    oscLinks: serialized?.oscLinks,
-    pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
-    // E2E: a forced-unavailable host retains nothing, so it has no tail to fall back on either.
-    data:
-      serialized?.data ??
-      (read.tail.length > 0 && !isTerminalSnapshotForcedUnavailable()
-        ? `${read.tail.join('\r\n')}\r\n`
-        : '')
-  })
+  const stats = sendSnapshotFrames(
+    (opcode, payload) => state.sendFrame(request.streamId, opcode, payload),
+    {
+      kind: 'scrollback',
+      cols: serialized?.cols ?? size?.cols ?? 80,
+      rows: serialized?.rows ?? size?.rows ?? 24,
+      displayMode,
+      seq: snapshotOutputSeq,
+      cwd: serialized?.cwd,
+      truncated: initialOutputOverflowed,
+      truncatedByByteBudget: serialized?.truncatedByByteBudget,
+      scrollbackRows: serialized?.scrollbackRows,
+      source: serialized?.source,
+      kittyKeyboardFlags: serialized?.kittyKeyboardFlags,
+      alternateScreen: serialized?.alternateScreen,
+      terminalOwner: serialized?.terminalOwner,
+      lastTitle: serialized?.lastTitle,
+      oscLinks: serialized?.oscLinks,
+      pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
+      // E2E: a forced-unavailable host retains nothing, so it has no tail to fall back on either.
+      data:
+        serialized?.data ??
+        (read.tail.length > 0 && !isTerminalSnapshotForcedUnavailable()
+          ? `${read.tail.join('\r\n')}\r\n`
+          : '')
+    }
+  )
+  if (stats.published && stats.bytes > 0) {
+    runtime.confirmParkedScrollbackDeliveredRemotely?.(ptyId)
+  }
   // Seed resize re-stream columns from the initial snapshot the client already rewrapped.
   stream.lastResizeCols = serialized?.cols ?? size?.cols
   stream.buffering = false

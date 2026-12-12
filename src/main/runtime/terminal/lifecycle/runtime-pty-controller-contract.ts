@@ -37,6 +37,7 @@ import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PtyHistorySeedOutcome } from '../recovery/parked-terminal-scrollback'
 
 export type PtyInventoryRefreshOptions = {
   includeForegroundProcessEvidence?: boolean
@@ -116,7 +117,7 @@ export type RuntimePtyController = {
     launchRuntime?: AgentLaunchRuntime
     isNewSession?: boolean
     historySeed?: PtyHistorySeed
-    onHistorySeeded?: (seeded: boolean) => void
+    onHistorySeeded?: (outcome: PtyHistorySeedOutcome) => void
     /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
     initiallyHidden?: boolean
     /** The grid is a default nothing measured; the pane must not save it. */

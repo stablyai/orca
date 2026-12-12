@@ -26,7 +26,6 @@ import {
   type HiddenRendererPtyClaim
 } from '../delivery/hidden-transition'
 import { acknowledgePaintedColdRestore } from './painted-cold-restore-ack'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { PaintedRestoreAck } from '../../../../shared/terminal/replay/painted-restore-ack'
 import type { PtyIpcSession } from '../session'
 
@@ -97,16 +96,9 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     ) {
       return
     }
-    const accepted = acknowledgePaintedColdRestore(args, (pane, ptyId) =>
+    acknowledgePaintedColdRestore(args, (pane, ptyId) =>
       Boolean(runtime?.isRestoredPaneBoundTo(pane, ptyId))
     )
-    if (accepted && args.pane) {
-      runtime?.confirmParkedScrollbackDelivered?.(
-        makePaneKey(args.pane.tabId, args.pane.leafId),
-        args.id,
-        event.sender.id
-      )
-    }
   })
 
   // Snapshot requests may outlive their pane; retire drop memory only after painted restore (#15504).

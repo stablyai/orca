@@ -63,7 +63,8 @@ export const WORKSPACE_SESSION_WORKTREE_REFERENCE_KIND = {
   terminalTopologyRevisionByRepoId: 'none',
   terminalSurfaceTombstonesByPaneKey: 'row-record',
   closedTerminalTabTombstonesByTabId: 'row-record',
-  closedTerminalPanesByPaneKey: 'row-record'
+  closedTerminalPanesByPaneKey: 'row-record',
+  pendingParkedScrollbackByPaneKey: 'none'
 } as const satisfies Record<keyof WorkspaceSessionState, WorkspaceSessionWorktreeReferenceKind>
 
 type WorktreeRow = { worktreeId?: string | null }
