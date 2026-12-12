@@ -108,7 +108,6 @@ export function NativeChatToolLine({
   }
   // A call opens to its output; its arguments are the row's own words, bar a shortened command.
   const fullCommand = label?.commandDetail ?? null
-  const commandAlone = label?.command === true && label.verb !== null && label.target.length > 0
 
   return (
     <div>
@@ -133,20 +132,15 @@ export function NativeChatToolLine({
           <span aria-hidden className="size-3.5 shrink-0" />
         )}
         {label?.verb && label.verb !== name ? <span className="sr-only">{name} </span> : null}
-        {commandAlone ? (
-          // The run's header already says these ran; the row is the command itself.
-          <span className="sr-only">{label?.verb} </span>
-        ) : (
-          <span
-            className={cn(
-              'text-chat-foreground-faint transition-colors group-hover/tool-line:text-chat-foreground',
-              label?.verb ? 'shrink-0' : 'min-w-0 truncate'
-            )}
-          >
-            {label?.verb ??
-              (isCall ? <NativeChatToolName name={name} mcpIdentity={block.mcpIdentity} /> : name)}
-          </span>
-        )}
+        <span
+          className={cn(
+            'text-chat-foreground-faint transition-colors group-hover/tool-line:text-chat-foreground',
+            label?.verb ? 'shrink-0' : 'min-w-0 truncate'
+          )}
+        >
+          {label?.verb ??
+            (isCall ? <NativeChatToolName name={name} mcpIdentity={block.mcpIdentity} /> : name)}
+        </span>
         {label?.filePath ? (
           <NativeChatToolFileTarget
             path={label.filePath}
