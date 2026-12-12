@@ -1,4 +1,5 @@
 import { useAppStoreKeysWhen } from '@/store/use-app-store-keys'
+import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields'
 import { cn } from '@/lib/class-names'
 import { Timer } from 'lucide-react'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
@@ -11,7 +12,7 @@ import {
 } from './prompt-cache-timer-selection'
 import { useTranslate } from '@/i18n/use-translate'
 
-const CACHE_WORKTREE_KEYS = ['settings', 'tabsByWorktree', 'cacheTimerByKey'] as const
+const CACHE_WORKTREE_KEYS = ['settings', SEAM_TAB_MAP_FIELDS[0], 'cacheTimerByKey'] as const
 const CACHE_PANE_KEYS = ['settings', 'cacheTimerByKey'] as const
 
 /** Resolve the soonest-expiring Claude cache once for both row visibility and countdown rendering. */

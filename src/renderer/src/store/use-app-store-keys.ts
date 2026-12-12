@@ -4,19 +4,47 @@ import type { AppState } from './types'
 
 export type AppStoreKey = keyof AppState
 
-/** Keys guaranteed to be subscribed in every branch of `K`; rejects dynamic union tuples and wide `AppStoreKey[]`. */
-type GuaranteedKeys<K extends readonly AppStoreKey[]> = (
-  K extends readonly AppStoreKey[]
-    ? (k: number extends K['length'] ? never : K[number]) => void
+declare const UNSUBSCRIBED_APP_STORE_KEY: unique symbol
+
+type SingleLiteral<T> = [T] extends [never]
+  ? never
+  : (T extends unknown ? (k: T) => void : never) extends (k: infer U) => void
+    ? [T] extends [U]
+      ? T
+      : never
     : never
+
+type GuaranteedTupleKeys<K extends readonly AppStoreKey[]> = K extends readonly []
+  ? never
+  : K extends readonly [
+        infer Head extends AppStoreKey,
+        ...infer Tail extends readonly AppStoreKey[]
+      ]
+    ? SingleLiteral<Head> | GuaranteedTupleKeys<Tail>
+    : never
+
+/** Keys guaranteed to be subscribed across every union branch and fixed tuple element of `K`. */
+type GuaranteedKeys<K extends readonly AppStoreKey[]> = (
+  K extends readonly AppStoreKey[] ? (k: GuaranteedTupleKeys<K>) => void : never
 ) extends (k: infer U extends AppStoreKey) => void
   ? U
   : never
+
+/**
+ * Compile-time slice passed to multi-key selectors: exposes only `GuaranteedKeys<K>` and marks
+ * unsubscribed keys with a private brand so `Partial<...>` selectors fail at compile time when a
+ * key they read is omitted from `keys`.
+ */
+type SubscribedSlice<K extends readonly AppStoreKey[]> = Pick<AppState, GuaranteedKeys<K>> &
+  Readonly<
+    Partial<Record<Exclude<AppStoreKey, GuaranteedKeys<K>>, typeof UNSUBSCRIBED_APP_STORE_KEY>>
+  >
 
 const EMPTY_KEYS: readonly AppStoreKey[] = []
 const MAX_KEY_TUPLE_CACHE_ENTRIES = 512
 const singleKeyTupleCache = new Map<AppStoreKey, readonly [AppStoreKey]>()
 const multiKeyTupleCache = new Map<string, readonly AppStoreKey[]>()
+const sliceCacheByState = new WeakMap<AppState, Map<readonly AppStoreKey[], Partial<AppState>>>()
 
 const noopUnsubscribe = (): void => {}
 const subscribeToNothing = (): (() => void) => noopUnsubscribe
@@ -67,6 +95,33 @@ function canonicalizeKeyList(keys: readonly AppStoreKey[]): readonly AppStoreKey
     multiKeyTupleCache.set(signature, snapshot)
   }
   return snapshot
+}
+
+/** Shared per-(state, keys) object containing ONLY the subscribed keys so unsubscribed state cannot leak at runtime. */
+function pickSubscribedSlice<K extends readonly AppStoreKey[]>(
+  state: AppState,
+  keys: readonly AppStoreKey[]
+): SubscribedSlice<K> {
+  let byKeys = sliceCacheByState.get(state)
+  if (!byKeys) {
+    byKeys = new Map()
+    sliceCacheByState.set(state, byKeys)
+  }
+  let slice = byKeys.get(keys)
+  if (!slice) {
+    const picked: Record<string, unknown> = {}
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i]
+      picked[key] = state[key]
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `picked` populates every key in `keys` from `state` and omits unsubscribed keys.
+    slice = picked as Partial<AppState>
+    if (byKeys.size < MAX_KEY_TUPLE_CACHE_ENTRIES) {
+      byKeys.set(keys, slice)
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every key in `GuaranteedKeys<K>` is present in `keys` and populated on `slice`.
+  return slice as SubscribedSlice<K>
 }
 
 /**
@@ -128,19 +183,25 @@ export function useAppStoreKeyWhen<K extends AppStoreKey, R, F = R>(
 
 /**
  * Subscribes to an explicit set of top-level AppState keys via `useAppStore.subscribeKeys`.
- * TypeScript enforces that `selector` only reads keys guaranteed to be listed in `keys`.
+ * TypeScript and runtime slicing enforce that `selector` only reads keys guaranteed to be in `keys`.
  */
 export function useAppStoreKeys<const K extends readonly AppStoreKey[], R>(
   keys: K,
-  selector: (slice: Pick<AppState, GuaranteedKeys<K>>) => R
+  selector: (slice: SubscribedSlice<K>) => R
 ): R {
   const stableKeys = canonicalizeKeyList(keys)
   const subscribe = useCallback(
     (listener: () => void) => subscribeAppStoreKeys(stableKeys, listener),
     [stableKeys]
   )
-  const getSnapshot = useCallback((): R => selector(getAppStoreState()), [selector])
-  const getServerSnapshot = useCallback((): R => selector(getInitialAppStoreState()), [selector])
+  const getSnapshot = useCallback(
+    (): R => selector(pickSubscribedSlice<K>(getAppStoreState(), stableKeys)),
+    [selector, stableKeys]
+  )
+  const getServerSnapshot = useCallback(
+    (): R => selector(pickSubscribedSlice<K>(getInitialAppStoreState(), stableKeys)),
+    [selector, stableKeys]
+  )
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
 
@@ -151,7 +212,7 @@ export function useAppStoreKeys<const K extends readonly AppStoreKey[], R>(
 export function useAppStoreKeysWhen<const K extends readonly AppStoreKey[], R, F = R>(
   enabled: boolean,
   keys: K,
-  selector: (slice: Pick<AppState, GuaranteedKeys<K>>) => R,
+  selector: (slice: SubscribedSlice<K>) => R,
   fallback: F
 ): R | F {
   const stableKeys = canonicalizeKeyList(keys)
@@ -160,12 +221,14 @@ export function useAppStoreKeysWhen<const K extends readonly AppStoreKey[], R, F
     [stableKeys]
   )
   const getSnapshot = useCallback(
-    (): R | F => (enabled ? selector(getAppStoreState()) : fallback),
-    [enabled, fallback, selector]
+    (): R | F =>
+      enabled ? selector(pickSubscribedSlice<K>(getAppStoreState(), stableKeys)) : fallback,
+    [enabled, fallback, selector, stableKeys]
   )
   const getServerSnapshot = useCallback(
-    (): R | F => (enabled ? selector(getInitialAppStoreState()) : fallback),
-    [enabled, fallback, selector]
+    (): R | F =>
+      enabled ? selector(pickSubscribedSlice<K>(getInitialAppStoreState(), stableKeys)) : fallback,
+    [enabled, fallback, selector, stableKeys]
   )
   return useSyncExternalStore(
     enabled ? subscribeEnabled : subscribeToNothing,

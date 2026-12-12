@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { selectEphemeralVmWorkspaceWaking } from './slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { useAppStore } from './index'
 import { useShallow } from './shallow'
 import {
@@ -166,15 +167,22 @@ describe('useAppStoreKey / useAppStoreKeys', () => {
     expect(observed).toBe('wt-inline')
   })
 
-  it('rejects dynamic union key tuples and widened key arrays at compile time', () => {
+  it('rejects union elements, union tuples, widened arrays, and unsubscribed Partial reads at compile time and isolates runtime slices', () => {
     function TypeChecks({ flag }: { flag: boolean }): null {
       const unionKeys = flag ? (['activeTabId'] as const) : (['activeWorktreeId'] as const)
       useAppStoreKeys(unionKeys, (s) => {
         // @ts-expect-error union key tuple cannot guarantee activeTabId is subscribed
-        void s.activeTabId
+        const tabId: string | null = s.activeTabId
         // @ts-expect-error union key tuple cannot guarantee activeWorktreeId is subscribed
-        void s.activeWorktreeId
-        return null
+        const worktreeId: string | null = s.activeWorktreeId
+        return [tabId, worktreeId]
+      })
+
+      const unionElementKey = flag ? 'activeWorktreeId' : 'activeTabId'
+      useAppStoreKeys([unionElementKey], (s) => {
+        // @ts-expect-error union-valued tuple element cannot guarantee activeTabId is subscribed
+        const tabId: string | null = s.activeTabId
+        return tabId
       })
 
       const overlapKeys = flag
@@ -184,10 +192,10 @@ describe('useAppStoreKey / useAppStoreKeys', () => {
         true,
         overlapKeys,
         (s) => {
-          void s.settings
+          const compact: boolean = s.settings?.compactWorktreeCards === true
           // @ts-expect-error activeTabId is not guaranteed across both union branches
-          void s.activeTabId
-          return null
+          const tabId: string | null = s.activeTabId
+          return [compact, tabId]
         },
         null
       )
@@ -195,12 +203,43 @@ describe('useAppStoreKey / useAppStoreKeys', () => {
       const wideKeys: ('activeTabId' | 'activeWorktreeId')[] = ['activeTabId']
       useAppStoreKeys(wideKeys, (s) => {
         // @ts-expect-error non-tuple arrays cannot guarantee any specific key is subscribed
-        void s.activeTabId
-        return null
+        const tabId: string | null = s.activeTabId
+        return tabId
       })
+
+      const variadicKeys: readonly ['activeTabId', ...'activeWorktreeId'[]] = ['activeTabId']
+      useAppStoreKeys(variadicKeys, (s) => {
+        const tabId: string | null = s.activeTabId
+        // @ts-expect-error rest elements of a variadic tuple are not guaranteed to be subscribed
+        const worktreeId: string | null = s.activeWorktreeId
+        return [tabId, worktreeId]
+      })
+
+      useAppStoreKeys(['ephemeralVmRuntimesByWorkspaceId'], (s) =>
+        // @ts-expect-error Partial selector reading unsubscribed wakingEphemeralVmWorkspaceIds is rejected
+        selectEphemeralVmWorkspaceWaking(s, 'w')
+      )
       return null
     }
 
     expect(typeof TypeChecks).toBe('function')
+
+    let observedSliceKeys: string[] = []
+    let observedUnsubscribed: unknown = 'sentinel'
+    function RuntimeSliceProbe(): null {
+      useAppStoreKeys(['activeTabId'], (s) => {
+        observedSliceKeys = Object.keys(s)
+        observedUnsubscribed = Reflect.get(s, 'activeWorktreeId')
+        return s.activeTabId
+      })
+      return null
+    }
+
+    act(() => {
+      useAppStore.setState({ activeTabId: 'tab-x', activeWorktreeId: 'wt-secret' })
+    })
+    render(<RuntimeSliceProbe />)
+    expect(observedSliceKeys).toEqual(['activeTabId'])
+    expect(observedUnsubscribed).toBeUndefined()
   })
 })

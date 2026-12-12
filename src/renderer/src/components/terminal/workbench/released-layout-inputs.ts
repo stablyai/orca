@@ -3,10 +3,14 @@ import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
+import {
+  SEAM_TAB_MAP_FIELDS,
+  SEAM_WORKSPACE_RECORD_FIELDS
+} from '../../../store/workspace-layout/seam-record-fields'
 
 type Inputs = Pick<AppState, 'groupsByWorktree' | 'unifiedTabsByWorktree'>
 
-const RELEASED_LAYOUT_KEYS = ['groupsByWorktree', 'unifiedTabsByWorktree'] as const
+const RELEASED_LAYOUT_KEYS = [SEAM_WORKSPACE_RECORD_FIELDS[0], SEAM_TAB_MAP_FIELDS[1]] as const
 const listenersByWorktree = new Map<string, Set<() => void>>()
 let unsubscribeStore: (() => void) | null = null
 

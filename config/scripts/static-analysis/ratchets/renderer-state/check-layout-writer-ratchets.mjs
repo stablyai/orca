@@ -12,10 +12,6 @@ import {
   pruneCountBaseline,
   totalCount
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
-import {
-  collectVerifiedStoreSubscriptionBindings,
-  isStoreKeySubscriptionLiteral
-} from './store-key-subscription-literal.mjs'
 
 // Ratchet layout writers downward: main Store/session-partition writes and renderer layout/selection keys/spreads.
 // Exclude existing-entry content updates; shorthand counts only in store writes, and deleted symbols stay compiler-owned.
@@ -367,7 +363,6 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
     true,
     fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   )
-  const storeSubscriptionBindings = collectVerifiedStoreSubscriptionBindings(sourceFile, fileName)
   let count = 0
   const visit = (node) => {
     if (
@@ -429,8 +424,7 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
         node.parent.expression.name.text === 'hasOwn'
       ) &&
       !ts.isLiteralTypeNode(node.parent) &&
-      !isSeamFieldNameConstant(node) &&
-      !isStoreKeySubscriptionLiteral(node, sourceFile, storeSubscriptionBindings)
+      !isSeamFieldNameConstant(node)
     ) {
       count += 1
     }
