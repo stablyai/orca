@@ -8,6 +8,7 @@ import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { getWslGuestEnvironment, type WslGuestEnvironment } from './wsl-guest-environment'
 import { resolveWslExecutablePath } from './wsl-executable-path'
+import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
 /** Shared WSL argv/environment/payload rules; see docs/reference/wsl-command-execution.md. */
 
@@ -224,8 +225,12 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     input: delivery === 'stdin' ? spec.script : spec.input,
     timeoutMs: remainingMs,
     maxOutputBytes: spec.maxOutputBytes,
-    signal: spec.signal
+    signal: spec.signal,
+    // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
+    terminationBarrier: true
   })
+  // Any run starts its distro; a background gate must stop holding "stopped" for it.
+  signalWslDistroLaunched(spec.distro)
 
   return {
     environmentResolved: !wantsEnvironment || environment !== null,

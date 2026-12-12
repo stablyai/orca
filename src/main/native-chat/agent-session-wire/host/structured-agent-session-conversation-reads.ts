@@ -40,7 +40,10 @@ type ReadContext = {
   sessions: Map<string, StructuredAgentSessionHostSession>
   serialize: <T>(id: string, task: () => Promise<T>) => Promise<T>
   seal: (id: string) => void
-  readCommands: StructuredAgentSessionClientDelivery['readCommandsSettled']
+  clientDelivery: Pick<
+    StructuredAgentSessionClientDelivery,
+    'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork'
+  >
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
   runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights'>
@@ -205,7 +208,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         messageId
       ),
     readCommands: (id: string, commandsOnRequest = false) =>
-      context().readCommands(id, commandsOnRequest),
+      context().clientDelivery.readCommandsSettled(id, commandsOnRequest),
     supportsCreate: (location: AgentSessionExecutionLocation, agent: string) =>
       providerSupport.adapterSupportsCreate(context().deps.adapter, location, agent),
     knownAgentIds: () => providerSupport.knownAgentIds(context().deps),
@@ -276,6 +279,13 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     },
     /** A cancelled start's provider work, including releasing what it acquired, has ended. */
     startAttemptsEnded: (id: string) => context().runtimeState.startFlights.attemptsEnded(id),
-    onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener)
+    onSessionsHeld: (listener: () => void) => context().deps.store.onHeldChange(listener),
+    subscriberCount: (id: string) => context().clientDelivery.subscribers.subscriberCount(id),
+    readChildWork: (id: string) => context().clientDelivery.readChildWork(id),
+    readBackgroundWork: (id: string) => context().clientDelivery.backgroundWork.read(id),
+    subscribeBackgroundWork: (
+      fn: Parameters<StructuredAgentSessionClientDelivery['backgroundWork']['subscribe']>[0],
+      id?: string
+    ) => context().clientDelivery.backgroundWork.subscribe(fn, id)
   }
 }

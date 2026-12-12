@@ -18,36 +18,62 @@ function clearStaleBodyPointerEvents(): void {
   document.body.style.pointerEvents = ''
 }
 
-export function useRadixBodyPointerEventsRecovery(): void {
-  useEffect(() => {
-    let frameId: number | null = null
+function attachRadixBodyPointerEventsRecovery(): () => void {
+  let frameId: number | null = null
+  let observingPortals = false
 
-    const scheduleRecovery = (): void => {
-      if (frameId !== null) {
-        return
-      }
-      frameId = requestAnimationFrame(() => {
-        frameId = null
-        clearStaleBodyPointerEvents()
-      })
+  const scheduleRecovery = (): void => {
+    if (frameId !== null) {
+      return
     }
-
-    scheduleRecovery()
-
-    const observer = new MutationObserver(scheduleRecovery)
-    // Observe body styles and portal removal to release pointer-events locks Radix leaves after modal unmount.
-    observer.observe(document.body, {
-      attributes: true,
-      attributeFilter: ['style'],
-      childList: true,
-      subtree: true
+    frameId = requestAnimationFrame(() => {
+      frameId = null
+      clearStaleBodyPointerEvents()
+      syncPortalObserver()
     })
+  }
 
-    return () => {
-      observer.disconnect()
-      if (frameId !== null) {
-        cancelAnimationFrame(frameId)
-      }
+  const portalObserver = new MutationObserver(scheduleRecovery)
+
+  const syncPortalObserver = (): void => {
+    const bodyLocked = document.body.style.pointerEvents === 'none'
+    if (bodyLocked && !observingPortals) {
+      observingPortals = true
+      // Only watch subtree portal removals while Radix actually holds a body pointer-events lock.
+      portalObserver.observe(document.body, {
+        childList: true,
+        subtree: true
+      })
+    } else if (!bodyLocked && observingPortals) {
+      observingPortals = false
+      portalObserver.disconnect()
     }
-  }, [])
+  }
+
+  const onBodyStyleMutation = (): void => {
+    syncPortalObserver()
+    if (document.body.style.pointerEvents === 'none') {
+      scheduleRecovery()
+    }
+  }
+
+  onBodyStyleMutation()
+
+  const bodyStyleObserver = new MutationObserver(onBodyStyleMutation)
+  bodyStyleObserver.observe(document.body, {
+    attributes: true,
+    attributeFilter: ['style']
+  })
+
+  return () => {
+    bodyStyleObserver.disconnect()
+    portalObserver.disconnect()
+    if (frameId !== null) {
+      cancelAnimationFrame(frameId)
+    }
+  }
+}
+
+export function useRadixBodyPointerEventsRecovery(): void {
+  useEffect(() => attachRadixBodyPointerEventsRecovery(), [])
 }

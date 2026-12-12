@@ -56,9 +56,24 @@ export function reserveNativeChatAttachmentChips(
 }
 
 type NativeChatAttachmentUploadResult = {
-  uploaded: { sourcePath: string; path: string }[]
-  skipped: { sourcePath: string; reason: string }[]
-  failed: { sourcePath: string; reason: string }[]
+  uploaded: { sourcePath: string; path: string; sourceIndex?: number }[]
+  skipped: { sourcePath: string; reason: string; sourceIndex?: number }[]
+  failed: { sourcePath: string; reason: string; sourceIndex?: number }[]
+}
+
+type PendingUploadOutcome = { kind: 'uploaded'; path: string } | { kind: 'failed'; reason: string }
+
+function pushQueuedOutcome(
+  queues: Map<string, PendingUploadOutcome[]>,
+  sourcePath: string,
+  outcome: PendingUploadOutcome
+): void {
+  const existing = queues.get(sourcePath)
+  if (existing) {
+    existing.push(outcome)
+  } else {
+    queues.set(sourcePath, [outcome])
+  }
 }
 
 /** Upload paired-server files behind pending chips; Send waits, and removed chips must never attach. */
@@ -137,8 +152,19 @@ async function attachNativeChatUploadedPaths(args: {
       args.chips.drop(chipId)
     }
   }
-  let stored: Map<string, string>
-  let reasons: Map<string, string>
+  const outcomesByIndex = new Map<number, PendingUploadOutcome>()
+  const fallbackByPath = new Map<string, PendingUploadOutcome[]>()
+  const recordOutcome = (
+    sourcePath: string,
+    sourceIndex: number | undefined,
+    outcome: PendingUploadOutcome
+  ): void => {
+    if (sourceIndex !== undefined && sourceIndex >= 0 && sourceIndex < pending.length) {
+      outcomesByIndex.set(sourceIndex, outcome)
+    } else {
+      pushQueuedOutcome(fallbackByPath, sourcePath, outcome)
+    }
+  }
   try {
     const result = await args.upload(pending.map(({ path }) => path))
     if (!result.ok) {
@@ -146,18 +172,23 @@ async function attachNativeChatUploadedPaths(args: {
       args.setNotice(result.notice)
       return
     }
-    stored = new Map(result.uploaded.map(({ sourcePath, path }) => [sourcePath, path]))
-    reasons = new Map([
-      ...result.skipped.map(({ sourcePath, reason }): [string, string] => [
-        sourcePath,
-        describeDropSkipReason(reason) ?? reason
-      ]),
-      ...result.failed.map(({ sourcePath, reason }): [string, string] => [sourcePath, reason])
-    ])
+    for (const { sourcePath, path, sourceIndex } of result.uploaded) {
+      recordOutcome(sourcePath, sourceIndex, { kind: 'uploaded', path })
+    }
+    for (const { sourcePath, reason, sourceIndex } of result.skipped) {
+      recordOutcome(sourcePath, sourceIndex, {
+        kind: 'failed',
+        reason: describeDropSkipReason(reason) ?? reason
+      })
+    }
+    for (const { sourcePath, reason, sourceIndex } of result.failed) {
+      recordOutcome(sourcePath, sourceIndex, { kind: 'failed', reason })
+    }
   } catch (error) {
-    stored = new Map()
     const cause = extractIpcErrorMessage(error, '')
-    reasons = new Map(pending.map(({ path }) => [path, cause]))
+    for (let index = 0; index < pending.length; index += 1) {
+      outcomesByIndex.set(index, { kind: 'failed', reason: cause })
+    }
   }
   if (args.isAbandoned()) {
     dropAll()
@@ -170,19 +201,19 @@ async function attachNativeChatUploadedPaths(args: {
   }
   const notAttached: { name: string; reason: string }[] = []
   const references: { id: string; path: string }[] = []
-  for (const { path, chipId } of pending) {
-    const storedPath = stored.get(path)
-    if (!storedPath) {
+  for (const [index, { path, chipId }] of pending.entries()) {
+    const outcome = outcomesByIndex.get(index) ?? fallbackByPath.get(path)?.shift()
+    if (!outcome || outcome.kind !== 'uploaded') {
       if (args.chips.drop(chipId)) {
-        notAttached.push({ name: basename(path), reason: reasons.get(path) ?? '' })
+        notAttached.push({ name: basename(path), reason: outcome?.reason ?? '' })
       }
       continue
     }
-    if (isAgentInlineImagePath(storedPath)) {
-      args.chips.resolve(chipId, storedPath, null, args.options)
+    if (isAgentInlineImagePath(outcome.path)) {
+      args.chips.resolve(chipId, outcome.path, null, args.options)
       continue
     }
-    references.push({ id: chipId, path: storedPath })
+    references.push({ id: chipId, path: outcome.path })
   }
   // Insertions clear notices, so report failures afterward.
   if (references.length > 0) {

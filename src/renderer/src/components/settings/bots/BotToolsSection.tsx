@@ -1,9 +1,10 @@
-import React, { useId, useState } from 'react'
+import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Plus, Puzzle, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
+import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
 import { AddBotToolDialog } from '@/components/bots/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
 import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/BotToolKeyEntry'
@@ -48,9 +49,44 @@ function OwnToolRow(props: {
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setBusy(false))
   }
+  const checking = !tool.signIn && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail
   // A problem the sign-in doesn't explain: the server won't start, or the check didn't finish.
-  const other = problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
+  const other = !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
   const otherText = botToolProblemText(other, t)
+  const editButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+  const hasCheckAgain = Boolean(other)
+  // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
+  const checkAgainRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) {
+      return
+    }
+    return () => {
+      restoreFocus.current = document.activeElement === node
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!hasCheckAgain && restoreFocus.current) {
+      restoreFocus.current = false
+      const active = document.activeElement
+      if (!active || active === document.body) {
+        editButtonRef.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [hasCheckAgain])
+  const signInPicker =
+    !keyFix && signIn.action?.choices ? (
+      <ConnectorPageBrowserPicker
+        bot={bot}
+        service={botToolTitle(tool.name)}
+        label={signIn.action.label}
+        choices={signIn.action.choices}
+        onChoose={signIn.action.run}
+        size="xs"
+        className="relative w-auto"
+        disabled={busy || signIn.action.busy}
+      />
+    ) : null
   return (
     <BotConnectorRowFrame
       icon={null}
@@ -68,6 +104,7 @@ function OwnToolRow(props: {
             }
           : null
       }
+      checking={checking}
       notice={
         keyFix ? (
           <ConnectorStatus label={keyFix.line} tone="attention" checking={false} />
@@ -78,16 +115,16 @@ function OwnToolRow(props: {
       fix={
         keyFix
           ? keyFix.fix
-          : signIn.action
+          : signIn.action && !signInPicker
             ? {
                 label: signIn.action.label,
                 disabled: busy || signIn.action.busy,
-                onClick: signIn.action.run,
+                onClick: () => signIn.action?.run(),
                 opensRow: true
               }
             : null
       }
-      trailing={null}
+      trailing={signInPicker}
       defaultOpen={signIn.started}
     >
       <div className="flex items-center gap-2 pt-4">
@@ -95,11 +132,23 @@ function OwnToolRow(props: {
           {tool.detail}
         </p>
         {other ? (
-          <Button variant="ghost" size="xs" disabled={busy} onClick={retryBotToolCheck}>
+          <Button
+            ref={checkAgainRef}
+            variant="ghost"
+            size="xs"
+            disabled={busy}
+            onClick={retryBotToolCheck}
+          >
             {t('settings.bots.tools.details.checkAgain', 'Check again')}
           </Button>
         ) : null}
-        <Button variant="ghost" size="xs" disabled={busy} onClick={() => setEditing(true)}>
+        <Button
+          ref={editButtonRef}
+          variant="ghost"
+          size="xs"
+          disabled={busy}
+          onClick={() => setEditing(true)}
+        >
           {t('settings.bots.edit', 'Edit')}
         </Button>
         <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
@@ -126,7 +175,7 @@ function OwnToolRow(props: {
         <p
           className={cn(
             'mt-2 text-xs leading-5 text-muted-foreground',
-            !botToolProblemOwnWords(other) && 'font-mono'
+            !botToolProblemOwnWords(other) && other?.kind !== 'unconfirmed' && 'font-mono'
           )}
         >
           {otherText}
@@ -258,7 +307,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         {/* Present only from a host that serves MCP servers. */}
         {tools?.hostMcpServers !== undefined ? (
-          <BotHostMcpServersRow bot={bot} enabled={tools.hostMcpServers} />
+          <BotHostMcpServersRow
+            bot={bot}
+            enabled={tools.hostMcpServers}
+            workspaceKey={tools.hostMcpWorkspaceKey ?? null}
+          />
         ) : null}
         <ComposioToolRow bot={bot} />
         {tools

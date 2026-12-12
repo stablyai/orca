@@ -95,6 +95,12 @@ const COPY: Record<
       ? translate('automations.runFailures.wslDistroStopped', EN.wslDistroStopped, { distro })
       : null
   },
+  wslBridgeOffline: (params) => {
+    const distro = params?.distro
+    return typeof distro === 'string'
+      ? translate('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
+      : null
+  },
   botsOff: () => translate('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: () => translate('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: () => translate('automations.runFailures.botMissing', EN.botMissing),
@@ -109,6 +115,7 @@ const COPY: Record<
   },
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params) =>
     withSeconds(params, (seconds) =>
       translate('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })

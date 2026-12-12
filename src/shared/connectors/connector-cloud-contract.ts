@@ -18,6 +18,7 @@ export {
   ConnectorErrorResponse,
   ConnectorHelloResponse,
   ConnectorConversation,
+  ConnectorChoiceRef,
   ConnectorActsFor,
   cloudConversation,
   ConnectorDelivery,
@@ -34,8 +35,8 @@ export const CONNECTOR_CONTRACT_VERSION = 1
 
 export { CONNECTOR_PATHS } from './connector-cloud-paths'
 
-/** The services a person connects in one browser trip (connect-messages.ts in the cloud contract;
- *  connector-mirrored-constants.test.ts keeps them equal). */
+/** The services a person connects in one browser trip (subset of connect-messages.ts in the
+ *  cloud contract; checked by connector-mirrored-constants.test.ts). */
 export { CONNECTOR_CONNECT_SOURCES, type ConnectorConnectSource } from './connector-return-link-url'
 
 /** An operation fenced to an Orca account that is no longer active. */
@@ -63,6 +64,9 @@ export { CONNECTOR_CLIENT_LIMITS } from './connector-client-limits'
 export {
   CONNECTOR_CLOUD_FEATURES,
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
+  CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
+  CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE,
+  CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
   CONNECTOR_RESUME_FEATURE,
   type ConnectorCloudFeature
@@ -198,8 +202,14 @@ export type ConnectorEvent =
       /** A no_answer turn that ran a tool call that may have acted; an older cloud ignores it. */
       toolsRan?: true
     } & { /** How long an answered turn ran. */ tookMs?: number })
-  /** Whether workers its agent started still run; only to a cloud that lists `workers`. */
-  | (PaneEvent & { kind: 'workers'; running: boolean })
+  /** Whether workers its agent started still run; `{ open, active, tasks }` sent to a cloud listing `workers.status`. */
+  | (PaneEvent & {
+      kind: 'workers'
+      running: boolean
+      open?: number
+      active?: number
+      tasks?: number
+    })
   /** Only to a cloud that lists `turn.activity`. */
   | (PaneEvent & ConnectorTurnActivity)
   | {
@@ -212,5 +222,7 @@ export type ConnectorEvent =
         turnId?: number
         /** Absent while this Orca hasn't read them yet. */
         workersRunning?: boolean
+        /** Counts for a cloud listing `workers.status`; absent while this Orca hasn't read them yet. */
+        workers?: { open: number; active: number; tasks?: number }
       })[]
     }

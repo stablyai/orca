@@ -20,10 +20,9 @@ import {
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
 import { describeWslProcessFailure } from '../../wsl/execution/wsl-process-failure'
 import type { WorktreeProofAccess } from './worktree-orphan-gitdir-proof'
+import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 
-export type LocalWorktreeFilesystemOptions = {
-  wslDistro?: string
-}
+export type LocalWorktreeFilesystemOptions = { wslDistro?: string }
 
 export type CheckoutMarkerState =
   | { kind: 'absent' }
@@ -66,9 +65,12 @@ async function runWslCommand(
   const result = await runProcess({
     program: windowsSystem32Binary('wsl.exe'),
     args: buildWslExecArgs(distro, ['sh', '-c', command]),
+    // wsl.exe writes its own errors as UTF-16 unless asked for UTF-8.
+    env: { ...process.env, WSL_UTF8: '1' },
     cwd,
     timeoutMs: WSL_FILE_OPERATION_TIMEOUT_MS
   })
+  signalWslDistroLaunched(distro)
   if (result.timedOut) {
     throw new Error(`WSL filesystem command timed out after ${WSL_FILE_OPERATION_TIMEOUT_MS}ms`)
   }
@@ -274,7 +276,7 @@ export async function removeLocalWorktreePath(
   if (!distro) {
     await (markerLast
       ? removeUnregisteredHostCheckout(targetPath, signal, markerOptions)
-      : removeHostTree(targetPath, { signal }))
+      : removeHostTree(targetPath, { signal, identifyBlockingProcesses: true }))
     return
   }
 

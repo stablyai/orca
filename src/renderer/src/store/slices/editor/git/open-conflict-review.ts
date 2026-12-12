@@ -2,7 +2,7 @@ import { editorPlacementIntent } from '../tabs/editor-placement-intent'
 import { buildEditorActiveResult } from '../tabs/editor-open-target-group'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '../types/open-file'
 import type { ConflictReviewState } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { toOpenConflictMetadata } from './git-status-reconciliation'
@@ -16,7 +16,7 @@ export function createOpenConflictReview(
 ): Pick<EditorSlice, 'openConflictReviewFile' | 'openConflictReview'> {
   return {
     openConflictReviewFile: (reviewFileId, worktreeId, worktreePath, entry, language) => {
-      const absolutePath = joinPath(worktreePath, entry.path)
+      const absolutePath = joinGitFilePath(worktreePath, entry.path)
       const reviewTab = Object.values(get().unifiedTabsByWorktree ?? {})
         .flat()
         .find((tab) => tab.entityId === reviewFileId && tab.contentType === 'conflict-review')
@@ -25,7 +25,6 @@ export function createOpenConflictReview(
       let openedConflictFile = true
       let conflictFileId = absolutePath
       set((s) => {
-        const conflict = toOpenConflictMetadata(entry)
         const reviewFile = s.openFiles.find((file) => file.id === reviewFileId)
         const contentOwner = reviewFile
           ? {
@@ -46,6 +45,7 @@ export function createOpenConflictReview(
         conflictFileId = fileId
         intent.register(fileId)
         const existing = s.openFiles.find((f) => f.id === fileId)
+        const conflict = toOpenConflictMetadata(entry, existing)
         const nextTracked =
           entry.conflictStatus === 'unresolved' && entry.conflictKind
             ? {

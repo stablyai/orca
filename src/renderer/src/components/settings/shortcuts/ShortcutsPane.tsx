@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +20,14 @@ import { KeybindingFileDiagnostics } from './KeybindingFileDiagnostics'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useKeybindingActionEditor } from './use-keybinding-action-editor'
 import { useShortcutRecorderFocus } from './use-shortcut-recorder-focus'
-import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
+import type {
+  KeybindingActionId,
+  KeybindingInput,
+  KeybindingOverrides
+} from '../../../../../shared/keybindings/types'
+import { appStoreActions } from '@/store/actions'
+
+const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
 
 export function ShortcutsPane(): React.JSX.Element {
   const t = useTranslate()
@@ -29,8 +36,8 @@ export function ShortcutsPane(): React.JSX.Element {
   const terminalShortcutPolicy = useAppStore(
     (state) => state.settings?.terminalShortcutPolicy ?? 'orca-first'
   )
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const disableKeybindingAction = useAppStore((state) => state.disableKeybindingAction)
+  const updateSettings = appStoreActions.updateSettings
+  const disableKeybindingAction = appStoreActions.disableKeybindingAction
   const {
     platform,
     catalog,
@@ -71,12 +78,14 @@ export function ShortcutsPane(): React.JSX.Element {
   useShortcutRecorderFocus(recordingActionId !== null)
 
   const { groups, conflictByAction } = catalog
+  const commonOverrides = keybindingSnapshot?.commonOverrides ?? EMPTY_COMMON_OVERRIDES
   const { filterCounts, shortcutRows, visibleShortcutCount, visibleShortcutGroups } = useMemo(
     () =>
       buildShortcutRowVisibility(
         {
           groups,
           keybindings,
+          commonOverrides,
           conflictByAction,
           terminalShortcutPolicy,
           platform,
@@ -91,6 +100,7 @@ export function ShortcutsPane(): React.JSX.Element {
       ),
     [
       agentDashboardEnabled,
+      commonOverrides,
       conflictByAction,
       groups,
       keybindings,
@@ -144,7 +154,13 @@ export function ShortcutsPane(): React.JSX.Element {
       if (mountedRef.current) {
         setErrors((prev) => ({
           ...prev,
-          [actionId]: error instanceof Error ? error.message : 'Failed to disable shortcut.'
+          [actionId]:
+            error instanceof Error
+              ? error.message
+              : t(
+                  'auto.components.settings.ShortcutsPane.errors.disableFailed',
+                  'Failed to disable shortcut.'
+                )
         }))
       }
     }

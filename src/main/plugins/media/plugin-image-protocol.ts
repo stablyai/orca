@@ -11,9 +11,12 @@ import { declaredPluginImages } from './plugin-image-artifact-validation'
 import type { PluginImageCache } from './plugin-image-cache'
 import { readPluginFontSlot, type CheckedPluginFont } from './plugin-font-files'
 import { parsePluginFontSlot } from '../../../shared/plugins/contributions/plugin-font-contribution'
+import { createMediaRangeResponse } from '../../media/media-range-response'
 
 export type PluginImageProtocolDependencies = {
-  cache: PluginImageCache
+  cache: Pick<PluginImageCache, 'get'>
+  /** Reads a listed catalog image the cache lacks. */
+  loadCatalogImage?: (sha256: string) => Promise<CheckedPluginImage | null>
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   /** Enabled and consented; fonts are served only for these. */
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -59,7 +62,10 @@ export function createPluginImageRequestHandler(
       let asset: CheckedPluginImage | CheckedPluginFont | null = null
       const isFont = reference?.kind === 'installed' && parsePluginFontSlot(reference.slot) !== null
       if (reference?.kind === 'sha') {
-        asset = await dependencies.cache.get(reference.sha256)
+        asset =
+          (await dependencies.cache.get(reference.sha256)) ??
+          (await dependencies.loadCatalogImage?.(reference.sha256)) ??
+          null
       } else if (reference?.kind === 'installed' && isFont) {
         const plugin = dependencies.findApprovedPlugin(reference.pluginKey)
         asset =
@@ -74,6 +80,18 @@ export function createPluginImageRequestHandler(
       }
       if (!asset) {
         return new Response(null, { status: 404 })
+      }
+      if (asset.mimeType.startsWith('video/')) {
+        // Why ranges: for non-HTTP schemes Chromium writes the body at the requested offset, so a
+        // mid-file request must get only that slice.
+        const { bytes } = asset
+        const response = await createMediaRangeResponse(request, asset.mimeType, {
+          size: bytes.byteLength,
+          read: async (offset, length) => bytes.subarray(offset, offset + length),
+          close: async () => {}
+        })
+        response.headers.set('X-Content-Type-Options', 'nosniff')
+        return response
       }
       return new Response(request.method === 'HEAD' ? null : new Uint8Array(asset.bytes), {
         headers: {

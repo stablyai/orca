@@ -37,6 +37,7 @@ import { addLocalRepoFromPath } from './local-repo-registration'
 import { ProjectHostSetupFindExistingCheckouts } from '../../../shared/rpc-contract/projects/project-runtime-params'
 import { findExistingCheckouts } from '../../git/repositories/discovery/existing-checkout-discovery'
 import type { ExistingCheckoutSuggestion } from '../../../shared/project/host-setup/existing-checkout-suggestions'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { sshHostWithoutServerMessage } from '../../../shared/project/host-setup/project-host-setup-target'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
@@ -199,6 +200,9 @@ export function registerProjectHostSetupHandlers(
       emitRepoAdded('folder_picker', result.alreadyExisted)
       if (result.alreadyExisted) {
         await prepareLocalWorktreeRootForRepo(store, aligned.repo)
+      } else {
+        // Only now: a failed link above deletes the new row without a removal tombstone.
+        void restoreOrphanedChats(store, aligned.repo)
       }
       return aligned
     }

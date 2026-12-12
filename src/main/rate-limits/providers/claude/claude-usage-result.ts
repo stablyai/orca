@@ -3,6 +3,8 @@ import type {
   UsageRateLimitMetadata
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
+export const CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE = 'No subscription plan — API key billing'
+
 export function abortedClaudeRateLimitResult(): ProviderRateLimits {
   return {
     provider: 'claude',
@@ -44,4 +46,13 @@ export function claudeUsageUnavailable(): ProviderRateLimits {
     failureKind: 'usage-unavailable',
     attemptedSources: []
   })
+}
+
+/** The reading for a Claude setup whose billing has no usage windows to show. */
+export function isClaudeNonSubscriptionUsage(limits: ProviderRateLimits): boolean {
+  return (
+    limits.provider === 'claude' &&
+    limits.usageMetadata?.failureKind === 'usage-unavailable' &&
+    limits.error === CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE
+  )
 }

@@ -2,8 +2,10 @@ import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remo
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   getOrcadSshDeployment,
+  isWslHostRuntimeEnvironment,
   type OrcadDeploymentLink
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
@@ -26,6 +28,14 @@ export function serverSshForwardTargetId(environmentId: string): string | null {
     (candidate) => candidate.id === environmentId
   )
   return (environment && getOrcadSshDeployment(environment)?.sshTargetId) || null
+}
+
+/** A WSL distro of this computer added as a host; its loopback can be Windows' own. */
+export function serverIsWslHost(environmentId: string): boolean {
+  const environment = readOwnerState?.()?.runtimeEnvironments?.find(
+    (candidate) => candidate.id === environmentId
+  )
+  return environment ? isWslHostRuntimeEnvironment(environment) : false
 }
 
 /** Whether this desktop can forward an SSH host's localhost ports over its own connection to it. */
@@ -57,7 +67,8 @@ export function serverForwardsPorts(environmentId: string): boolean {
 /** The workspace runs on the paired server itself; one on an SSH host or WSL distro the server reaches has another localhost. */
 export function workspaceRunsOnServer(
   environmentId: string,
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): boolean {
   const state = readOwnerState?.()
   if (!state || !worktreeId) {
@@ -65,7 +76,7 @@ export function workspaceRunsOnServer(
   }
   // The owner keeps a nested SSH target as its place; `local` is the server's own machine.
   // Match resolveNativeChatHttpLinkSourceOwner so restored folder sessions on a paired server resolve here too.
-  const owner = resolveOwnerOrLocal(state, { workspaceId: worktreeId })
+  const owner = resolveOwnerOrLocal(state, { workspaceId: worktreeId, hostId })
   return (
     owner.kind === 'resolved' &&
     owner.owner.endpoint.kind === 'environment' &&
@@ -77,7 +88,10 @@ export function workspaceRunsOnServer(
 /** A system-browser open of this workspace's server localhost can go through a forward of that port. */
 export function serverForwardsWorkspacePorts(
   environmentId: string,
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): boolean {
-  return serverForwardsPorts(environmentId) && workspaceRunsOnServer(environmentId, worktreeId)
+  return (
+    serverForwardsPorts(environmentId) && workspaceRunsOnServer(environmentId, worktreeId, hostId)
+  )
 }

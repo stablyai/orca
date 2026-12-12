@@ -1,5 +1,5 @@
 // The pieces a connector row's header is made of, shared by the row in a list and its own page.
-import React, { useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   CircleStop,
   Ellipsis,
@@ -265,16 +265,39 @@ export function RowName({ name }: { name: string | BotConnectorTitle }): React.R
 /** The fix when the row needs the owner, else its status, if any. */
 export function RowFixOrStatus({
   props,
-  onOpen
+  onOpen,
+  fallbackFocusRef
 }: {
   props: BotConnectorRowFrameProps
   onOpen: () => void
+  fallbackFocusRef?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element | null {
   const { fix, actions } = props
+  const restoreFocus = useRef(false)
+  const hasFix = Boolean(fix && !fix.listOnly)
+  // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
+  const fixButtonRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) {
+      return
+    }
+    return () => {
+      restoreFocus.current = document.activeElement === node
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!hasFix && restoreFocus.current) {
+      restoreFocus.current = false
+      const active = document.activeElement
+      if (!active || active === document.body) {
+        fallbackFocusRef?.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [hasFix, fallbackFocusRef])
   if (fix && !fix.listOnly) {
     return (
       <span className="relative shrink-0">
         <Button
+          ref={fixButtonRef}
           variant={actions ? 'outline' : 'link'}
           size="xs"
           disabled={fix.disabled}

@@ -16,7 +16,8 @@ import {
 import {
   deriveGeneratedTabTitle,
   GENERATED_TAB_TITLE_MAX_LENGTH,
-  GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT
+  GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT,
+  LEADING_CLAUSE_PUNCT_RE
 } from './agent-tab-title'
 import { formatAgentTypeLabel } from './agent-type-label'
 import {
@@ -72,7 +73,6 @@ const FALLBACK_TITLE = 'Terminal'
 const WINDOWS_SHELL_EXT_RE = /\.(?:exe|cmd|bat|ps1)$/i
 const PROMPT_CLAUSE_SPLIT_RE =
   /(?:[.!?;](?:\s|$)|[\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029])/u
-const LEADING_CLAUSE_PUNCT_RE = /^[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]+/u
 
 function extractShellDisplayName(value: string): string {
   const unquoted = value.trim().replace(/^["']|["']$/g, '')

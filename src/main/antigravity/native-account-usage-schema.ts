@@ -7,7 +7,11 @@ import type {
   RateLimitWindow
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
-import type { AntigravityNativeCredential } from './native-credential-codec'
+import {
+  resolveAntigravityLoginEmail,
+  resolveStoredAntigravityEmail,
+  type AntigravityNativeCredential
+} from './native-credential-codec'
 
 export type StoredAntigravityUsage = {
   target: RateLimitRuntimeTarget
@@ -210,10 +214,59 @@ export function buildAntigravityAccountUsageList(
 ): AntigravityAccountUsage[] {
   return vault.accounts.map((account) => ({
     accountId: account.id,
-    email: account.email,
+    email: resolveStoredAntigravityEmail(account),
     ...(account.displayName ? { displayName: account.displayName } : {}),
     active: activeAccountId === account.id,
     ...(vault.selectedAccountId === account.id ? { selected: true as const } : {}),
     rateLimits: storedAntigravityReading(account, target)
   }))
+}
+
+export function resolveRecordedAntigravityAccount(
+  vault: AntigravityAccountVault,
+  before:
+    | {
+        kind: 'credential'
+        credential: AntigravityNativeCredential
+        accountId: string | null
+        email: string | null
+      }
+    | { kind: 'keychain'; accountId: string | null; email: string | null },
+  after: {
+    activeAccountId: string | null
+    subjectKnown?: boolean
+    login:
+      | { kind: 'credential'; credential: AntigravityNativeCredential }
+      | { kind: 'keychain'; email: string | null }
+  }
+): { id: string | null; email: string | null } {
+  const saved =
+    (after.activeAccountId
+      ? vault.accounts.find((e) => e.id === after.activeAccountId)
+      : undefined) ??
+    (before.accountId ? vault.accounts.find((e) => e.id === before.accountId) : undefined)
+  const id = saved?.id ?? null
+  if (after.login.kind === 'credential') {
+    const beforeIdentity = before.kind === 'credential' ? before.credential.identity : null
+    const hasSubject =
+      after.login.credential.identity !== null || beforeIdentity !== null || Boolean(saved?.subject)
+    if (hasSubject) {
+      return {
+        id,
+        email:
+          after.login.credential.identity?.email ?? saved?.email ?? beforeIdentity?.email ?? null
+      }
+    }
+    return {
+      id,
+      email: resolveAntigravityLoginEmail(after.login.credential, saved) ?? before.email
+    }
+  }
+  const hasSubject = after.subjectKnown === true || Boolean(saved?.subject)
+  const savedEmail = saved
+    ? hasSubject
+      ? saved.email
+      : resolveStoredAntigravityEmail(saved)
+    : null
+  return { id, email: after.login.email ?? savedEmail ?? (hasSubject ? null : before.email) }
 }

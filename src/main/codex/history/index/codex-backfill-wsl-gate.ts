@@ -9,7 +9,9 @@ export type BackfillDistroState = 'running' | 'stopped' | 'unverifiable'
 /** Recovery's wsl.exe spawns and UNC reads start a stopped distro (E9); host homes always run. */
 export async function readBackfillDistroState(codexHomePath: string): Promise<BackfillDistroState> {
   // The gate already re-reads an unverifiable answer once past the failure backoff.
-  return (await blockedWslDistroForPath(codexHomePath))?.state ?? 'running'
+  const state = (await blockedWslDistroForPath(codexHomePath))?.state ?? 'running'
+  // A Codex home is never a bridge project, but an offline path holds like a stopped one.
+  return state === 'offline' ? 'stopped' : state
 }
 
 export async function isBackfillDistroBlocked(codexHomePath: string): Promise<boolean> {
