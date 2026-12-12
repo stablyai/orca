@@ -12,6 +12,8 @@ type UsagePolicySettings = {
   disabledTuiAgents: GlobalSettings['disabledTuiAgents']
   claudeManagedAccounts: readonly unknown[]
   codexManagedAccounts: readonly unknown[]
+  codexUsagePollingEnabled?: boolean
+  antigravityUsagePollingEnabled?: boolean
   geminiCliOAuthEnabled?: boolean
 }
 
@@ -27,6 +29,12 @@ export function resolveProviderUsagePolicy(
   ui: UsagePolicyUI | undefined,
   context: ProviderUsagePolicyContext
 ): ProviderUsagePolicy {
+  if (
+    (provider === 'codex' && settings.codexUsagePollingEnabled === false) ||
+    (provider === 'antigravity' && settings.antigravityUsagePollingEnabled === false)
+  ) {
+    return 'polling-paused'
+  }
   const statusBarVisible = ui?.statusBarVisible !== false
   const statusBarItems = ui?.statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS
   const statusBarItemShown = statusBarItems.includes(provider)

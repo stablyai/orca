@@ -42,6 +42,12 @@ When polling is enabled, Orca uses the token from your existing Claude Code logi
 - Expanding the account list in the status bar's Claude account switcher, which fetches your other saved Claude accounts. The list opens expanded when an account needs sign-in.
 - Orca Mobile or the web client connecting to this host or refreshing usage, which also fetches your other saved Claude accounts.
 
+### Codex and Antigravity usage polling
+
+Under **Settings → AI Provider Accounts**, use **Codex usage polling** or **Antigravity usage polling** to control quota checks on the selected execution host. Both settings are on by default.
+
+Turning polling off cancels pending quota checks for that provider and stops scheduled checks and manual refreshes. Chats and terminals can still run. Orca may wait at a usage limit when it needs a fresh quota check to switch accounts.
+
 ## Multi-account accounting
 
 The status bar always reflects the _active_ account. Other configured accounts are visible in the account switcher with their own usage.

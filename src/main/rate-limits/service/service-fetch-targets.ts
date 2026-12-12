@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { RateLimitServiceResultPolicy } from './service-result-policy'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import {
@@ -26,10 +27,6 @@ import { getHostKimiHome } from '../../kimi/kimi-runtime-home'
 
 const CODEX_RESET_REFRESH_RETRIES = 3
 const CODEX_RESET_REFRESH_DELAY_MS = 250
-
-function waitForCodexResetRefresh(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, CODEX_RESET_REFRESH_DELAY_MS))
-}
 
 function codexResetUsageVisible(
   fresh: ProviderRateLimits,
@@ -156,6 +153,10 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     stateBeforeReset: RateLimitState,
     outcome: CodexRateLimitResetOutcome
   ): Promise<RateLimitState> {
+    const usageSignal = this.providerUsageGate.signal('codex')
+    const isPollingStopped = () =>
+      usageSignal.aborted ||
+      this.providerUsageGate.getPolicy('codex', this.usageViewers > 0) === 'polling-paused'
     let fresh: ProviderRateLimits = stateBeforeReset.codex ?? {
       provider: 'codex',
       session: null,
@@ -170,15 +171,21 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       attempt += 1
     ) {
       if (attempt > 0) {
-        await waitForCodexResetRefresh()
+        await delay(CODEX_RESET_REFRESH_DELAY_MS)
+      }
+      if (isPollingStopped()) {
+        return this.getState()
       }
       const controller = this.beginFetchCycle()
       try {
         const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
+        if (isPollingStopped()) {
+          return this.getState()
+        }
         fresh = await fetchCodexRateLimits({
           codexHomePath,
           networkProxySettings: this.networkProxySettingsResolver?.(),
-          signal: controller.signal
+          signal: AbortSignal.any([controller.signal, usageSignal])
         })
       } catch (error) {
         fresh = {
@@ -197,7 +204,13 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       }
     }
 
+    if (isPollingStopped()) {
+      return this.getState()
+    }
     const currentCodexHome = await this.resolveCodexHome(target)
+    if (isPollingStopped()) {
+      return this.getState()
+    }
     // Skips carry no provenance; never publish them as System Default usage.
     const stillActive =
       !currentCodexHome.skip &&

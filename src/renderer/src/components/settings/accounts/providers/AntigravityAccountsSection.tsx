@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -55,7 +55,8 @@ export function AntigravityAccountsSection({
   pausedAccounts,
   target,
   label,
-  ownerPlatform
+  ownerPlatform,
+  children
 }: {
   owner: RuntimeClientTarget
   accountSwitchingEnabled: boolean
@@ -64,6 +65,7 @@ export function AntigravityAccountsSection({
   target: AntigravityAccountTarget
   label: string
   ownerPlatform?: string | null
+  children?: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const runningSessionsPolicy = useAppStore(
@@ -281,6 +283,7 @@ export function AntigravityAccountsSection({
           </Tooltip>
         }
       >
+        {children}
         {chatsHere ? <AntigravityChatAuthRows owner={owner} onSaved={reread} /> : null}
         <AntigravityAgyAccountRows
           state={state}

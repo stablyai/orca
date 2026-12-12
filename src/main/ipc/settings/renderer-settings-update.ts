@@ -35,6 +35,11 @@ export function sanitizeRendererSettingsUpdate(
   ) {
     delete sanitizedArgs.browserPasswordsFillRequiresReauth
   }
+  for (const key of ['codexUsagePollingEnabled', 'antigravityUsagePollingEnabled'] as const) {
+    if (typeof sanitizedArgs[key] !== 'boolean') {
+      delete sanitizedArgs[key]
+    }
+  }
   for (const key of Object.values(NEW_TAB_MENU_LAYOUT_SETTING)) {
     if (key in sanitizedArgs) {
       sanitizedArgs[key] = normalizeNewTabMenuLayout(sanitizedArgs[key])

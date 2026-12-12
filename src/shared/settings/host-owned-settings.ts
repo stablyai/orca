@@ -152,6 +152,8 @@ const HostOwnedSettingsSchema = z.object({
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
+  codexUsagePollingEnabled: z.boolean(),
+  antigravityUsagePollingEnabled: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
   automaticAccountSwitching: z.boolean(),
   pausedAccounts: PausedAccountsSchema,
@@ -194,6 +196,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   refreshLocalBaseRefOnWorktreeCreate: false,
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
+  codexUsagePollingEnabled: true,
+  antigravityUsagePollingEnabled: true,
   providerAccountOrder: {},
   automaticAccountSwitching: false,
   pausedAccounts: {},
@@ -225,16 +229,17 @@ export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
 /** A host without the service behind one of these leaves it out of its reply. */
 export type WithholdableHostOwnedSettingKey = 'artifactSharingEnabled' | 'agentSkillSharingEnabled'
 
+type HostSettingWriteKey =
+  | HostOwnedSettingKey
+  | HostOwnedIntegration
+  | 'experimentalAccountSwitching'
+
 /** What a host reports: every key it has, each one it also accepts listed in `hostSettingWrites`. */
 export type ReportedHostOwnedSettings = Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey> &
   Partial<Pick<HostOwnedSettings, WithholdableHostOwnedSettingKey>> & {
     // COMPAT: older desktop clients read/clear this key to opt out of automaticAccountSwitching on an upgraded host.
     experimentalAccountSwitching?: boolean
-    hostSettingWrites: (
-      | HostOwnedSettingKey
-      | HostOwnedIntegration
-      | 'experimentalAccountSwitching'
-    )[]
+    hostSettingWrites: HostSettingWriteKey[]
   }
 
 /** These limit what agents and the CLI may do, so only a person at a paired Orca desktop app may change them. */
@@ -274,18 +279,16 @@ const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOw
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
  *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */
-export function settingScope(key: keyof GlobalSettings): SettingScope {
-  return key in HostOwnedSettingsSchema.shape ? 'host' : 'this-computer'
-}
+export const settingScope = (key: keyof GlobalSettings): SettingScope =>
+  key in HostOwnedSettingsSchema.shape ? 'host' : 'this-computer'
 
 /** Whether the host that sent `settings` accepts a write to `key` (settings.update is strict). */
 export function hostAcceptsSettingWrite(
   settings: Readonly<Record<string, unknown>>,
   key: HostOwnedSettingKey
 ): boolean {
-  const accepted = settings.hostSettingWrites
-  return Array.isArray(accepted)
-    ? accepted.includes(key)
+  return Array.isArray(settings.hostSettingWrites)
+    ? settings.hostSettingWrites.includes(key)
     : HOST_SETTINGS_WRITABLE_WHEN_REPORTED.has(key)
 }
 
