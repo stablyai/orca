@@ -121,6 +121,7 @@ export function buildDispatchPreamble(params: PreambleParams): string {
   })
 
   // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
+  // Why: "not done yet" is not a failure. An unblocked worker keeps working (#45187).
   const header = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
 ${dispatchIdentityLines(params)}
 
@@ -144,11 +145,13 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   ${cli} orchestration send --from ${params.workerHandle} --type escalation --subject "Blocked: <reason>" --body "<details>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId}
 
   # Finish: send exactly once. --body is three sentences: what you did, what
-  # you found, what is left. --outcome failed means only that you could not
-  # finish (e.g. no access to the repo). Finished work is succeeded even when
-  # results are bad (e.g. tests found bugs); list the problems in --body.
-  # Add --files-modified or --report-path only with real values. You are
-  # done when it confirms; if it fails, follow the recovery it prints.
+  # you found, what is left. If work remains and nothing blocks you, keep
+  # working; do not report it as failed. --outcome failed means only that you
+  # tried but cannot continue (e.g. no access to the repo); say why. Finished
+  # work is succeeded even when results are bad (e.g. tests found bugs); list
+  # the problems in --body. Never hide a real failure in prose. Add
+  # --files-modified or --report-path only with real values. You are done
+  # when it confirms; if it fails, follow the recovery it prints.
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 
   # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note "<status>"
