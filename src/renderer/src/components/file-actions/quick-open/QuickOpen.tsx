@@ -1,5 +1,5 @@
 import { useQuickOpenInteraction } from './use-quick-open-interaction'
-import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
@@ -19,10 +19,7 @@ import {
   isQuickOpenAbsolutePath
 } from '../../../../../shared/quick-open/quick-open-query-target'
 import { openQuickOpenFile } from './quick-open-file-navigation'
-import {
-  hasAvailableQuickOpenFile,
-  rankQuickOpenFilesWithHistory
-} from './quick-open-history-ranking'
+import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
@@ -96,11 +93,11 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   }
 
   const effectiveTarget = useMemo(() => {
-    if (parsedTarget.line === undefined && parsedTarget.column === undefined) {
+    const trimmed = deferredQuery.trim()
+    if (parsedTarget.pathQuery === trimmed) {
       return parsedTarget
     }
-    const trimmed = deferredQuery.trim()
-    return hasAvailableQuickOpenFile(files, trimmed) ? { pathQuery: trimmed } : parsedTarget
+    return files.includes(trimmed) ? { pathQuery: trimmed } : parsedTarget
   }, [files, deferredQuery, parsedTarget])
   const filtered = useMemo(() => {
     if (absoluteQuery) {
@@ -229,7 +226,39 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
             {t('auto.components.QuickOpen.74e2e1b3e4', 'No matching files.')}
           </CommandEmpty>
         ) : (
-          <QuickOpenFileRows filtered={filtered} opening={opening} onSelect={handleSelect} />
+          filtered.map((item) => {
+            const { directory, filename } = splitTrailingSegment(item.path)
+
+            return (
+              <CommandItem
+                key={item.path}
+                value={item.path}
+                onSelect={() => {
+                  void handleSelect(item.path)
+                }}
+                disabled={opening}
+                // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.
+                className="min-w-0 !p-0"
+              >
+                {/* Use an inner tooltip trigger: cmdk overwrites CommandItem’s onPointerMove after spreading props. */}
+                <FilePathCursorTooltip path={item.path}>
+                  <div className="flex w-full min-w-0 items-center gap-2 px-3 py-1">
+                    <FileTypeIcon
+                      filePath={item.path}
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                    />
+                    {/* Let the directory shrink before the filename. */}
+                    <span className="min-w-0 max-w-full shrink-0 truncate text-foreground">
+                      {filename}
+                    </span>
+                    {directory ? (
+                      <span className="min-w-0 truncate text-muted-foreground">{directory}</span>
+                    ) : null}
+                  </div>
+                </FilePathCursorTooltip>
+              </CommandItem>
+            )
+          })
         )}
         {truncated && !loading && !loadError ? (
           <div className="px-3 py-2 text-center text-xs text-muted-foreground">
@@ -262,50 +291,3 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     </CommandDialog>
   )
 }
-
-const QuickOpenFileRows = memo(function QuickOpenFileRows({
-  filtered,
-  opening,
-  onSelect
-}: {
-  filtered: readonly { path: string; score: number }[]
-  opening: boolean
-  onSelect: (path: string) => Promise<void>
-}): React.JSX.Element {
-  return (
-    <>
-      {filtered.map((item) => {
-        const { directory, filename } = splitTrailingSegment(item.path)
-        return (
-          <CommandItem
-            key={item.path}
-            value={item.path}
-            onSelect={() => {
-              void onSelect(item.path)
-            }}
-            disabled={opening}
-            // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.
-            className="min-w-0 !p-0"
-          >
-            {/* Use an inner tooltip trigger: cmdk overwrites CommandItem’s onPointerMove after spreading props. */}
-            <FilePathCursorTooltip path={item.path}>
-              <div className="flex w-full min-w-0 items-center gap-2 px-3 py-1">
-                <FileTypeIcon
-                  filePath={item.path}
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                />
-                {/* Let the directory shrink before the filename. */}
-                <span className="min-w-0 max-w-full shrink-0 truncate text-foreground">
-                  {filename}
-                </span>
-                {directory ? (
-                  <span className="min-w-0 truncate text-muted-foreground">{directory}</span>
-                ) : null}
-              </div>
-            </FilePathCursorTooltip>
-          </CommandItem>
-        )
-      })}
-    </>
-  )
-})

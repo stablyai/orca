@@ -1,5 +1,4 @@
 import { WorktreeJumpPaletteTaskRow } from '../tasks/worktree-jump-palette-task-row'
-import { memo } from 'react'
 import type React from 'react'
 import { LayoutTemplate, Search } from 'lucide-react'
 import { flushSync } from 'react-dom'
@@ -146,53 +145,3 @@ export function WorktreeJumpPaletteEntry({
     <WorktreeJumpPaletteBrowserRow entry={entry} renderKey={renderKey} controller={controller} />
   )
 }
-
-function areEntryListPropsEqual(
-  prev: { controller: WorktreeJumpPaletteController },
-  next: { controller: WorktreeJumpPaletteController }
-): boolean {
-  const a = prev.controller
-  const b = next.controller
-  // Ignore urgent query / selectedItemId / commandSelectedItemId so arrow keys and urgent keystrokes skip row re-renders.
-  return (
-    a.listEntries === b.listEntries &&
-    a.listEntryRenderKeys === b.listEntryRenderKeys &&
-    a.selectionItemIds === b.selectionItemIds &&
-    a.createWorktreeName === b.createWorktreeName &&
-    a.currentLinearIssuePreview === b.currentLinearIssuePreview &&
-    a.linearIssueUrlIntent === b.linearIssueUrlIntent &&
-    a.showLinearLoadingFeedback === b.showLinearLoadingFeedback &&
-    a.taskUrlCreatePreview === b.taskUrlCreatePreview &&
-    a.paletteNowMs === b.paletteNowMs &&
-    a.hasQuery === b.hasQuery &&
-    a.hostFilterActive === b.hostFilterActive &&
-    a.activeWorktreeId === b.activeWorktreeId &&
-    a.activeWorkspaceExecutionHostId === b.activeWorkspaceExecutionHostId &&
-    a.repoMap === b.repoMap &&
-    a.repoByHostIdentity === b.repoByHostIdentity &&
-    a.hostOptions === b.hostOptions &&
-    a.sshConnectionStates === b.sshConnectionStates &&
-    a.lastVisitedAtByWorktreeId === b.lastVisitedAtByWorktreeId &&
-    a.recentTabRowByItem === b.recentTabRowByItem &&
-    a.handleSelectItem === b.handleSelectItem
-  )
-}
-
-export const WorktreeJumpPaletteEntryList = memo(function WorktreeJumpPaletteEntryList({
-  controller
-}: {
-  controller: WorktreeJumpPaletteController
-}): React.JSX.Element {
-  return (
-    <>
-      {controller.listEntries.map((entry, index) => (
-        <WorktreeJumpPaletteEntry
-          key={controller.listEntryRenderKeys[index] ?? entry.id}
-          entry={entry}
-          renderKey={controller.listEntryRenderKeys[index] ?? entry.id}
-          controller={controller}
-        />
-      ))}
-    </>
-  )
-}, areEntryListPropsEqual)
