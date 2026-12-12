@@ -29,7 +29,6 @@ import {
 import type { StagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
 import { throwIfE2eWebRuntimeBrowserCapabilityUnavailable } from './testing/web-runtime-browser-creation-e2e-fault'
 import { expectsBrowserClientHosting } from '../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -113,15 +112,14 @@ export function createWebRuntimeBrowserCreationContext(
   const hostSupportsKnownPageId = advertisedCapabilities.includes(
     BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
   )
-  // Match main’s placement predicate (server for a paired machine's WSL host) for early staging; restage from the live verdict.
-  const expectsClientHosting =
-    !parseRelayedWslHostEnvironmentId(environmentId) &&
-    expectsBrowserClientHosting({
-      enabled: useAppStore.getState().settings?.browserClientHostedRemoteEnabled !== false,
-      preference: args.placementPreference,
-      deviceScope: hostStatus?.deviceScope,
-      capabilities: advertisedCapabilities
-    })
+  // Match main’s placement predicate for early staging; restage from the live verdict when cached status disagrees.
+  const expectsClientHosting = expectsBrowserClientHosting({
+    environmentId,
+    enabled: useAppStore.getState().settings?.browserClientHostedRemoteEnabled !== false,
+    preference: args.placementPreference,
+    deviceScope: hostStatus?.deviceScope,
+    capabilities: advertisedCapabilities
+  })
   return {
     args,
     environmentId,

@@ -36,24 +36,28 @@ describe('prepareRuntimeEnvironmentBrowserPlacement', () => {
     })
   })
 
-  it("places a paired machine's WSL host pages on that machine without touching the store or probing", async () => {
-    const selector = toRelayedWslHostEnvironmentId({
-      pairedEnvironmentId: 'machine-1',
-      hostEnvironmentId: 'wsl:Ubuntu'
-    })
-
-    await expect(
-      prepareRuntimeEnvironmentBrowserPlacement('/user-data', {
-        selector,
-        expectedPairingRevision: 3,
-        preference: 'auto',
-        enabled: true
+  // 'client' too: an explicit move here gets server back, which the renderer refuses as unavailable.
+  it.each(['auto', 'client'] as const)(
+    "places a paired machine's WSL host pages on that machine (%s) without touching the store or probing",
+    async (preference) => {
+      const selector = toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: 'machine-1',
+        hostEnvironmentId: 'wsl:Ubuntu'
       })
-    ).resolves.toEqual({ kind: 'server' })
-    expect(mocks.resolveEnvironment).not.toHaveBeenCalled()
-    expect(mocks.getRuntimeEnvironmentStatus).not.toHaveBeenCalled()
-    expect(mocks.startHost).not.toHaveBeenCalled()
-  })
+
+      await expect(
+        prepareRuntimeEnvironmentBrowserPlacement('/user-data', {
+          selector,
+          expectedPairingRevision: 3,
+          preference,
+          enabled: true
+        })
+      ).resolves.toEqual({ kind: 'server' })
+      expect(mocks.resolveEnvironment).not.toHaveBeenCalled()
+      expect(mocks.getRuntimeEnvironmentStatus).not.toHaveBeenCalled()
+      expect(mocks.startHost).not.toHaveBeenCalled()
+    }
+  )
 
   it('still resolves an ordinary selector through the store', async () => {
     await expect(
