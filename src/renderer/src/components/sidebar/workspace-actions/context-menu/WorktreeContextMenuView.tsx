@@ -44,7 +44,9 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   // Capture and portal opens see the row's report on opposite sides of the open, so match by event.
   const [openEvent, setOpenEvent] = useState<Event | null>(null)
   const [reportedRow, reportAgentRow] = useState<AgentRowMenuTarget | null>(null)
-  const agentRow = menuOpen && reportedRow?.event === openEvent ? reportedRow : null
+  // Kept past close so the closing popup can still return focus to its row.
+  const matchedRow = reportedRow?.event === openEvent ? reportedRow : null
+  const agentRow = menuOpen ? matchedRow : null
   useEffect(() => {
     const row = agentRow?.element
     row?.setAttribute(AGENT_ROW_MENU_OPEN_ATTR, '')
@@ -109,7 +111,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
           <LazyWorktreeContextMenuPopup
             model={model}
             openedFromAgentRow={openedFromAgentRow}
-            agentRow={agentRow}
+            agentRow={matchedRow}
             // Keyboard-opened contextmenu events carry no pointer type.
             openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}
           />
