@@ -168,7 +168,7 @@ overrides:
   minimatch@>=7.4.0 <=11.0.9: ^11.0.10
 
 patchedDependencies:
-  '@xterm/addon-webgl@0.20.0-beta.333': 9dba958ac9d9b8ce2a7b9eaa73cf9174d272645f948649172a3f4abcc00b0654
+  '@xterm/addon-webgl@0.20.0-beta.333': faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383
   braces@3.0.3: c07bb14cec04bc891e1fe529720444cc9729a25117f9aaf24253cfe3132a34fd
   deepmerge@4.3.1: 5371a4fe16a3e7446d4718575820cf706b1ccafa19d2f5eeea9225df692f07b5
   picomatch@2.3.2: 1b0c918c7e8adbecf3de8436239bca899127fd7f80fdfa49dfbe76b352a0e254
@@ -209,7 +209,7 @@ importers:
         version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340)
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(patch_hash=9dba958ac9d9b8ce2a7b9eaa73cf9174d272645f948649172a3f4abcc00b0654)(@xterm/xterm@6.1.0-beta.340)
+        version: 0.20.0-beta.333(patch_hash=faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383)(@xterm/xterm@6.1.0-beta.340)
       '@xterm/xterm':
         specifier: 6.1.0-beta.340
         version: 6.1.0-beta.340
@@ -8970,7 +8970,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340
 
-  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=9dba958ac9d9b8ce2a7b9eaa73cf9174d272645f948649172a3f4abcc00b0654)(@xterm/xterm@6.1.0-beta.340)':
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383)(@xterm/xterm@6.1.0-beta.340)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340
 
