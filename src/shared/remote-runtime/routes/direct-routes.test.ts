@@ -168,6 +168,38 @@ it('does not interrupt a healthy stream to pin its current address, even with co
   expect(changes).toHaveLength(2)
 })
 
+it('rechecks priority after a pending reorder before switching back to LAN', async () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+  const saving = Promise.withResolvers<void>()
+  const persisted = Promise.withResolvers<void>()
+  const prefs = discovered()
+  const routes = new DirectRouteController(paired, prefs, {
+    probe: async (value) => ({ value }),
+    discover: async () => [],
+    save: () => {
+      saving.resolve()
+      return persisted.promise
+    },
+    changed: () => {}
+  })
+  try {
+    routes.connected('paired')
+    await routes.considerReturn()
+    clock.mockReturnValue(31_000)
+    const ids = ['paired', ...prefs.routes.filter((r) => r.id !== 'paired').map((r) => r.id)]
+    const edit = routes.edit({ kind: 'reorder', ids }, prefs.revision)
+    await saving.promise
+    const returning = routes.considerReturn()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    persisted.resolve()
+    await Promise.all([edit, returning])
+    expect(routes.activeId).toBe('paired')
+  } finally {
+    persisted.resolve()
+    clock.mockRestore()
+  }
+})
+
 it('requires repeat success and a cooldown before returning to LAN without stealing a manual choice', async () => {
   const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   const wall = vi.spyOn(Date, 'now').mockReturnValue(0)

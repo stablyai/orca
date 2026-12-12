@@ -4,7 +4,10 @@ import {
 } from './runtime-environment-usage-response'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { prepareRoutedConnection } from '../connections/runtime-environment-direct-routes'
+import {
+  observeRoutedConnection,
+  prepareRoutedConnection
+} from '../connections/runtime-environment-direct-routes'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
@@ -136,25 +139,27 @@ export async function callPairedRuntimeEnvironment(
                 }
               }
             }
-            const connection = await prepareRoutedConnection(
+            const readTimeout = timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS
+            return observeRoutedConnection(
               userDataPath,
               current,
               options.signal,
-              timeoutMs,
-              'observe'
-            )
-            endpoint = connection.endpoint
-            return sendRemoteRuntimeRequestAbortable(
-              connection,
-              method,
-              rawParams,
-              timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
-              envelope,
-              options.signal,
-              ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
-              undefined,
-              undefined,
-              options.responseTimeoutMs
+              readTimeout,
+              (connection, signal) => {
+                endpoint = connection.endpoint
+                return sendRemoteRuntimeRequestAbortable(
+                  connection,
+                  method,
+                  rawParams,
+                  readTimeout,
+                  envelope,
+                  signal,
+                  ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+                  undefined,
+                  undefined,
+                  options.responseTimeoutMs
+                )
+              }
             )
           }
           const prepared = await prepareFencedRuntimeRequest(

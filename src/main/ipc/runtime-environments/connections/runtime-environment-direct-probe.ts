@@ -13,15 +13,8 @@ import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { sendRemoteRuntimeRequestOnOwnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-own-socket'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import {
-  RouteError,
-  routeCandidates
-} from '../../../../shared/remote-runtime/routes/route-preferences'
-import {
-  firstVerifiedRoute,
-  type VerifiedRoute
-} from '../../../../shared/remote-runtime/routes/route-dial'
-import type { DirectRouteController } from '../../../../shared/remote-runtime/routes/direct-route-controller'
+import { RouteError } from '../../../../shared/remote-runtime/routes/route-preferences'
+import type { VerifiedRoute } from '../../../../shared/remote-runtime/routes/route-dial'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export class DirectProbeFailure extends RouteError {
@@ -104,53 +97,4 @@ export async function discoverDesktopRoutes(
     throw new RouteError('unsupported')
   }
   return parsed.data.endpoints
-}
-
-/** Reads and forward tunnels must not take over the control socket or start discovery. */
-export async function independentDesktopEndpoint(
-  connection: PairedRuntimeConnection,
-  routes: DirectRouteController<RuntimeHostStatusResponse>,
-  signal: AbortSignal,
-  failed?: ReadonlySet<string>
-): Promise<string> {
-  signal.throwIfAborted()
-  const { paired, prefs, activeId } = routes
-  const candidates = [...routeCandidates(prefs)]
-  if (candidates.length === 1) {
-    return candidates[0]!.url ?? paired
-  }
-  if (activeId && !failed) {
-    return routes.endpoint()
-  }
-  if (failed?.size) {
-    const attempts = [...failed]
-    candidates.sort((a, b) => attempts.indexOf(a.url ?? paired) - attempts.indexOf(b.url ?? paired))
-  } else if (activeId) {
-    // A live control socket is not proof the same address still accepts new tunnels.
-    candidates.sort((a, b) => Number(b.id === activeId) - Number(a.id === activeId))
-  }
-  try {
-    const choice = await firstVerifiedRoute({
-      paired,
-      candidates,
-      quick: true,
-      signal,
-      // The independent caller has one deadline for the whole list, including status replies.
-      probe: (endpoint, timeout, abort) =>
-        probeDesktopRoute(connection, endpoint, timeout, abort, timeout),
-      trying: () => {},
-      result: () => {}
-    })
-    if (!routeCandidates(routes.prefs).some((r) => (r.url ?? routes.paired) === choice.endpoint)) {
-      throw new RouteError('cancelled')
-    }
-    return choice.endpoint
-  } catch (error) {
-    signal.throwIfAborted()
-    if (error instanceof DirectProbeFailure) {
-      const { code, message } = error.failure.error
-      throw new RemoteRuntimeClientError(code, message)
-    }
-    throw error
-  }
 }

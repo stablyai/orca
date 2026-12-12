@@ -5,13 +5,21 @@ import type {
 } from '../e2ee/paired-e2ee-client-handshake'
 import type { PairingOffer } from './mobile-relay-pairing-offer'
 
+/** Only for read-only requests and opening a tunnel before its first stream. */
+export type IndependentRouteDial<T> = {
+  signal: AbortSignal
+  deadline: number
+  failed?: Set<string>
+  open: (endpoint: string, signal: AbortSignal) => Promise<T>
+}
+
 // Connections carry credentials that may evolve beyond tokens; PairingOffer describes pairing input instead.
 export type PairedRuntimeConnection = {
   endpoint: string
   /** Desktop-only dial policy. The saved endpoint still identifies the pairing in connection caches. */
   directRoute?: {
     endpoint(): string
-    independentEndpoint?(signal: AbortSignal, failed?: ReadonlySet<string>): Promise<string>
+    independent?<T>(dial: IndependentRouteDial<T>): Promise<T>
     prepare(signal?: AbortSignal): Promise<void>
     disconnected(): void
     connected(): void

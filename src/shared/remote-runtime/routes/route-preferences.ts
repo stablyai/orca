@@ -162,6 +162,11 @@ export function findRoute(prefs: RoutePreferences, id: string): DirectRoute {
   return route
 }
 
-export function routeCandidates(prefs: RoutePreferences): DirectRoute[] {
-  return prefs.pinnedId ? [findRoute(prefs, prefs.pinnedId)] : prefs.routes
+export function routeCandidates(prefs: RoutePreferences, activeId?: string | null): DirectRoute[] {
+  if (prefs.pinnedId) {
+    return [findRoute(prefs, prefs.pinnedId)]
+  }
+  return activeId
+    ? [...prefs.routes].sort((a, b) => Number(b.id === activeId) - Number(a.id === activeId))
+    : prefs.routes
 }

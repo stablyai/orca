@@ -1,4 +1,5 @@
 import { BrowserNetworkTunnelEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
@@ -159,7 +160,20 @@ export class PairedRuntimeBrowserNetworkTransport {
             this.tunnelValue.handleBinary(bytes)
           },
           onError: (error) => this.fail(error, rejectReady),
-          onClose: () => this.fail(new Error('Browser network route transport closed'), rejectReady)
+          onClose: () => {
+            const signal = this.options.subscription?.signal
+            if (signal?.aborted) {
+              this.fail(abortSignalReason(signal), rejectReady)
+              return
+            }
+            const message = 'Browser network route transport closed'
+            this.fail(
+              this.tunnelValue
+                ? new Error(message)
+                : new RemoteRuntimeClientError('remote_runtime_unavailable', message),
+              rejectReady
+            )
+          }
         },
         {
           ...this.options.subscription,
@@ -180,6 +194,7 @@ export class PairedRuntimeBrowserNetworkTransport {
       )
       if (this.closed) {
         subscription.close()
+        await ready
         throw new Error('Browser network route closed during startup')
       }
       this.subscription = subscription

@@ -27,9 +27,9 @@ import {
 import {
   DirectProbeFailure,
   discoverDesktopRoutes,
-  independentDesktopEndpoint,
   probeDesktopRoute
 } from './runtime-environment-direct-probe'
+import { IndependentDesktopRoutes } from './runtime-environment-independent-routes'
 
 type Controller = DirectRouteController<RuntimeHostStatusResponse>
 const owners = new Map<string, DesktopDirectRoutes>()
@@ -83,31 +83,19 @@ export function routedConnection(
   return desktopRoutes(root, env)?.connection ?? getPreferredPairedRuntimeConnection(env)
 }
 
-export async function prepareRoutedConnection(
-  root: string,
-  env: KnownRuntimeEnvironment,
-  signal?: AbortSignal,
-  timeoutMs = 15_000,
-  mode: 'shared' | 'observe' = 'shared'
-): Promise<PairedRuntimeConnection> {
-  const connection = routedConnection(root, env)
-  if (!connection.directRoute) {
-    return connection
-  }
+async function withRouteDeadline<T>(
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  run: (waiter: AbortSignal) => Promise<T>
+): Promise<T> {
   if (!isSafeTimerDelayMs(timeoutMs)) {
     throw new RemoteRuntimeClientError('invalid_argument', 'Invalid route timeout.')
   }
   const deadline = AbortSignal.timeout(timeoutMs)
   const waiter = signal ? AbortSignal.any([signal, deadline]) : deadline
   try {
-    if (mode === 'observe' && connection.directRoute.independentEndpoint) {
-      const endpoint = await waitForPromiseWithSignal(
-        connection.directRoute.independentEndpoint(waiter),
-        waiter
-      )
-      return { ...connection, endpoint, directRoute: undefined }
-    }
-    await waitForPromiseWithSignal(connection.directRoute.prepare(waiter), waiter)
+    waiter.throwIfAborted()
+    return await waitForPromiseWithSignal(run(waiter), waiter)
   } catch (error) {
     if (deadline.aborted && !signal?.aborted) {
       throw new RemoteRuntimeClientError(
@@ -117,11 +105,46 @@ export async function prepareRoutedConnection(
     }
     throw error
   }
+}
+
+export async function prepareRoutedConnection(
+  root: string,
+  env: KnownRuntimeEnvironment,
+  signal?: AbortSignal,
+  timeoutMs = 15_000
+): Promise<PairedRuntimeConnection> {
+  const connection = routedConnection(root, env)
+  const route = connection.directRoute
+  if (route) {
+    await withRouteDeadline(timeoutMs, signal, (waiter) => route.prepare(waiter))
+  }
   return connection
+}
+
+export function observeRoutedConnection<T>(
+  root: string,
+  env: KnownRuntimeEnvironment,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  read: (connection: PairedRuntimeConnection, signal?: AbortSignal) => Promise<T>
+): Promise<T> {
+  const connection = routedConnection(root, env)
+  const independent = connection.directRoute?.independent
+  if (!independent) {
+    return read(connection, signal)
+  }
+  return withRouteDeadline(timeoutMs, signal, (waiter) =>
+    independent({
+      signal: waiter,
+      deadline: performance.now() + timeoutMs,
+      open: (endpoint, abort) => read({ ...connection, endpoint, directRoute: undefined }, abort)
+    })
+  )
 }
 
 export class DesktopDirectRoutes {
   readonly connection: PairedRuntimeConnection
+  private readonly independent = new IndependentDesktopRoutes()
   private current?: Controller
   private loading?: Promise<Controller>
   private choosing?: Promise<RuntimeHostStatusResponse>
@@ -139,12 +162,13 @@ export class DesktopDirectRoutes {
       ...raw,
       directRoute: {
         endpoint: () => this.current?.endpoint() ?? raw.endpoint,
-        independentEndpoint: async (signal, failed) => {
-          const routes = await waitForPromiseWithSignal(this.controller(), signal)
+        independent: async (dial) => {
+          const routes = await waitForPromiseWithSignal(this.controller(), dial.signal)
+          while (routes.pendingWrite) {
+            await waitForPromiseWithSignal(routes.pendingWrite, dial.signal)
+          }
           this.assertLive()
-          const selected = await independentDesktopEndpoint(raw, routes, signal, failed)
-          this.assertLive()
-          return selected
+          return this.independent.connect(raw, routes, dial)
         },
         prepare: async (signal) => {
           const routes = await this.controller()
@@ -215,6 +239,7 @@ export class DesktopDirectRoutes {
             }
             throw new RouteError('conflict')
           }
+          this.independent.retain(prefs, paired)
           if (replacement) {
             this.binding = environmentRouteBinding(env, replacement)
           }
@@ -289,6 +314,7 @@ export class DesktopDirectRoutes {
 
   dispose(): void {
     this.retired = true
+    this.independent.dispose()
     this.current?.dispose()
   }
 }

@@ -236,10 +236,7 @@ export class DirectRouteController<T> {
   async select(quick: boolean, notify = false): Promise<T> {
     await this.writes
     const active = notify ? null : this.activeId
-    const candidates = [...routeCandidates(this.prefs)]
-    if (active) {
-      candidates.sort((a, b) => Number(b.id === active) - Number(a.id === active))
-    }
+    const candidates = routeCandidates(this.prefs, active)
     return this.attempt(candidates, quick, (attempt, signal) =>
       this.activate(attempt, signal, this.temporary && attempt.id === active, notify)
     )
@@ -265,8 +262,11 @@ export class DirectRouteController<T> {
 
   /** Only on a foreground/network event. Two successful checks, never a background polling loop. */
   async considerReturn(): Promise<void> {
+    while (this.writes) {
+      await this.writes
+    }
     const candidates = automaticReturnCandidates(this.prefs, this.activeId)
-    if (this.selection.running || this.temporary || !candidates.length) {
+    if (this.disposed || this.selection.running || this.temporary || !candidates.length) {
       return
     }
     const active = this.liveEndpoint
