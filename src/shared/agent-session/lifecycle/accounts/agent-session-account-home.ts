@@ -102,9 +102,12 @@ export type AgentSessionLaunchedAccount = {
   fence: number
   accountHome: AgentSessionAccountHome
   accountId?: string
+  /** Run placement identity whose launch produced this attribution; verified on reattach. */
+  runKey?: string
 }
 
 const MAX_LAUNCHED_ACCOUNT_ID_CHARS = 200
+export const MAX_LAUNCHED_RUN_KEY_CHARS = 1024
 
 export function isOptionalAgentSessionLaunchedAccount(
   value: unknown
@@ -121,7 +124,10 @@ export function isOptionalAgentSessionLaunchedAccount(
       isAgentSessionAccountHome(value.accountHome) &&
       (!('accountId' in value) ||
         value.accountId === undefined ||
-        isBoundedAccountString(value.accountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)))
+        isBoundedAccountString(value.accountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)) &&
+      (!('runKey' in value) ||
+        value.runKey === undefined ||
+        isBoundedAccountString(value.runKey, MAX_LAUNCHED_RUN_KEY_CHARS)))
   )
 }
 

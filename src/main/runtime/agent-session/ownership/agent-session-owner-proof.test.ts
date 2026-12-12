@@ -1,7 +1,19 @@
 import { expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { launchedAgentSessionAccount, withMovedAccountHome } from './agent-session-owner-proof'
-import { isOptionalAgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  applyAgentSessionOwnerProof,
+  launchedAgentSessionAccount,
+  launchedRunKey,
+  withMovedAccountHome
+} from './agent-session-owner-proof'
+import {
+  isOptionalAgentSessionLaunchedAccount,
+  MAX_LAUNCHED_RUN_KEY_CHARS
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  acquiredAgentSessionAccount,
+  type ClaudeAccountRecipe
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 
 const agyHome = { variable: 'GEMINI_HOME', path: '/home/u/.gemini' }
 const orcaHome = { variable: 'GEMINI_HOME', path: '/data/antigravity-agy-chat' }
@@ -9,6 +21,62 @@ const orcaHome = { variable: 'GEMINI_HOME', path: '/data/antigravity-agy-chat' }
 function record(providerHandleChain: unknown[]): AgentSessionRecord {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the two fields the rule reads matter here.
   return { accountHome: agyHome, providerHandleChain } as unknown as AgentSessionRecord
+}
+
+function relayedPlacement(
+  fence: number,
+  relayId: string,
+  options: { instance?: string; workload?: string } = {}
+): NonNullable<AgentSessionRecord['lastRunPlacement']> {
+  return {
+    fence,
+    kind: 'relayed',
+    relayId,
+    daemon: { instance: options.instance ?? 'daemon-1', pid: 400, startedAtMs: 1_000 },
+    agent: { hostId: 'host-1', pid: 401, processStartTimeMs: 1_001, spawnToken: 'spawn-1' },
+    ...(options.workload ? { workload: options.workload } : {})
+  }
+}
+
+function claudeReservedRecord(overrides: Partial<AgentSessionRecord> = {}): AgentSessionRecord {
+  const baseHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/a/home' }
+  return {
+    schemaVersion: 2,
+    sessionId: 'session-claude',
+    location: {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'ws-1',
+      workspaceKind: 'git-worktree'
+    },
+    provider: 'claude',
+    providerHandleChain: [],
+    accountHome: baseHome,
+    lease: {
+      sessionId: 'session-claude',
+      runtimeKind: 'native',
+      runtimeFence: 1,
+      handoffStage: 'new-owner-proving',
+      provenHandleLinkId: null,
+      ownerProcess: {
+        hostId: 'host-1',
+        pid: 401,
+        processStartTimeMs: 1_001,
+        spawnToken: 'spawn-1'
+      },
+      reservedSpawnToken: 'spawn-1',
+      leaseDeadlineAt: 10_000,
+      lastRenewedAt: 1_000,
+      handoffOperationId: null,
+      claimKeyId: 'key-1',
+      claimStatus: 'reserved',
+      unreconciled: false,
+      deathEvidence: null
+    },
+    createdAt: 1_000,
+    updatedAt: 1_000,
+    ...overrides
+  }
 }
 
 it('moves only a chat with no conversation yet; one with history stays where it lives', () => {
@@ -80,4 +148,200 @@ it('keeps the account a reattached agent launched under, whatever the launch res
   expect(
     launchedAgentSessionAccount(kept, { fence: 10, launchedAccountHome: selectedNow })
   ).toEqual({ fence: 10, accountHome: selectedNow })
+})
+
+it('verifies runKey on reattach, preserves or clears acquiredAccount, upgrades legacy records, and omits over-cap keys', () => {
+  const homeA = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/a/home' }
+  const homeB = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/b/home' }
+  const recipeA: ClaudeAccountRecipe = { route: 'managed', accountId: 'a', home: homeA.path }
+  const recipeB: ClaudeAccountRecipe = { route: 'managed', accountId: 'b', home: homeB.path }
+
+  const launched = applyAgentSessionOwnerProof(
+    claudeReservedRecord({ lastRunPlacement: relayedPlacement(1, 'relay-a') }),
+    {
+      sessionId: 'session-claude',
+      fence: 1,
+      now: 1_500,
+      launchedAccountHome: homeA,
+      accountAcquisition: { generation: 'g1', recipe: recipeA }
+    },
+    30_000
+  )
+  const expectedRunKey = JSON.stringify(['daemon-1', 'relay-a'])
+  expect(launched.launchedAccount).toEqual({
+    fence: 1,
+    accountHome: homeA,
+    accountId: 'a',
+    runKey: expectedRunKey
+  })
+  expect(acquiredAgentSessionAccount(launched)?.recipe).toEqual(recipeA)
+
+  const reattachRecord = (
+    base: AgentSessionRecord,
+    placement: NonNullable<AgentSessionRecord['lastRunPlacement']>,
+    fence: number
+  ): AgentSessionRecord => ({
+    ...base,
+    lastRunPlacement: placement,
+    acquiredAccount:
+      base.acquiredAccount && typeof base.acquiredAccount === 'object'
+        ? { ...base.acquiredAccount, observedThroughFence: fence }
+        : base.acquiredAccount,
+    lease: {
+      ...base.lease,
+      runtimeFence: fence,
+      handoffStage: 'new-owner-proving',
+      claimStatus: 'reserved',
+      ownerProcess: {
+        hostId: 'host-1',
+        pid: 401,
+        processStartTimeMs: 1_001,
+        spawnToken: `spawn-${fence}`
+      },
+      reservedSpawnToken: `spawn-${fence}`
+    }
+  })
+
+  // Matching runKey preserves both launchedAccount and prior acquiredAccount recipe.
+  const matched = applyAgentSessionOwnerProof(
+    reattachRecord(launched, relayedPlacement(3, 'relay-a'), 3),
+    {
+      sessionId: 'session-claude',
+      fence: 3,
+      now: 2_000,
+      launchedAccountHome: homeB,
+      accountAcquisition: { generation: 'g3', recipe: recipeB },
+      reattached: true
+    },
+    30_000
+  )
+  expect(matched.launchedAccount).toEqual({
+    fence: 3,
+    accountHome: homeA,
+    accountId: 'a',
+    runKey: expectedRunKey
+  })
+  expect(acquiredAgentSessionAccount(matched)?.recipe).toEqual(recipeA)
+
+  // Mismatched relayId clears both launchedAccount and acquiredAccount.
+  const mismatchedRelay = applyAgentSessionOwnerProof(
+    reattachRecord(launched, relayedPlacement(4, 'relay-b'), 4),
+    {
+      sessionId: 'session-claude',
+      fence: 4,
+      now: 2_500,
+      launchedAccountHome: homeB,
+      accountAcquisition: { generation: 'g4', recipe: recipeB },
+      reattached: true
+    },
+    30_000
+  )
+  expect(mismatchedRelay.launchedAccount).toBeUndefined()
+  expect(mismatchedRelay.acquiredAccount).toBeUndefined()
+
+  // Mismatched pooled workload on the same relayId also clears attribution.
+  const pooled = applyAgentSessionOwnerProof(
+    claudeReservedRecord({
+      lastRunPlacement: relayedPlacement(1, 'relay-shared', { workload: 'wl-a' })
+    }),
+    {
+      sessionId: 'session-claude',
+      fence: 1,
+      now: 1_500,
+      launchedAccountHome: homeA,
+      accountAcquisition: { generation: 'g1', recipe: recipeA }
+    },
+    30_000
+  )
+  const mismatchedWorkload = applyAgentSessionOwnerProof(
+    reattachRecord(pooled, relayedPlacement(3, 'relay-shared', { workload: 'wl-b' }), 3),
+    {
+      sessionId: 'session-claude',
+      fence: 3,
+      now: 2_000,
+      launchedAccountHome: homeB,
+      accountAcquisition: { generation: 'g3', recipe: recipeB },
+      reattached: true
+    },
+    30_000
+  )
+  expect(mismatchedWorkload.launchedAccount).toBeUndefined()
+  expect(mismatchedWorkload.acquiredAccount).toBeUndefined()
+
+  // Direct child attribution is rejected when a replacement relayed child reattaches.
+  const direct = applyAgentSessionOwnerProof(
+    claudeReservedRecord({ lastRunPlacement: { fence: 1, kind: 'direct' } }),
+    {
+      sessionId: 'session-claude',
+      fence: 1,
+      now: 1_500,
+      launchedAccountHome: homeA
+    },
+    30_000
+  )
+  expect(direct.launchedAccount?.runKey).toBe('direct')
+  const directToRelayed = applyAgentSessionOwnerProof(
+    reattachRecord(direct, relayedPlacement(3, 'relay-b'), 3),
+    {
+      sessionId: 'session-claude',
+      fence: 3,
+      now: 2_000,
+      launchedAccountHome: homeB,
+      reattached: true
+    },
+    30_000
+  )
+  expect(directToRelayed.launchedAccount).toBeUndefined()
+
+  // Legacy keyless launchedAccount upgrades cleanly with runKey on reattach.
+  const legacy: AgentSessionRecord = {
+    ...launched,
+    launchedAccount: { fence: 1, accountHome: homeA, accountId: 'a' }
+  }
+  const upgraded = applyAgentSessionOwnerProof(
+    reattachRecord(legacy, relayedPlacement(3, 'relay-a'), 3),
+    {
+      sessionId: 'session-claude',
+      fence: 3,
+      now: 2_000,
+      launchedAccountHome: homeB,
+      accountAcquisition: { generation: 'g3', recipe: recipeB },
+      reattached: true
+    },
+    30_000
+  )
+  expect(upgraded.launchedAccount).toEqual({
+    fence: 3,
+    accountHome: homeA,
+    accountId: 'a',
+    runKey: expectedRunKey
+  })
+  expect(acquiredAgentSessionAccount(upgraded)?.recipe).toEqual(recipeA)
+
+  // Over-cap serialized runKey is omitted at write time so it never invalidates a valid record.
+  const escapedSegment = '"'.repeat(256)
+  const overCapPlacement = relayedPlacement(1, escapedSegment, {
+    instance: escapedSegment,
+    workload: escapedSegment
+  })
+  expect(launchedRunKey({ lastRunPlacement: overCapPlacement }, 1)).toBeUndefined()
+  const overCapRecord = applyAgentSessionOwnerProof(
+    claudeReservedRecord({ lastRunPlacement: overCapPlacement }),
+    {
+      sessionId: 'session-claude',
+      fence: 1,
+      now: 1_500,
+      launchedAccountHome: homeA
+    },
+    30_000
+  )
+  expect(overCapRecord.launchedAccount).toEqual({ fence: 1, accountHome: homeA })
+  expect(isOptionalAgentSessionLaunchedAccount(overCapRecord.launchedAccount)).toBe(true)
+  expect(
+    isOptionalAgentSessionLaunchedAccount({
+      fence: 1,
+      accountHome: homeA,
+      runKey: 'x'.repeat(MAX_LAUNCHED_RUN_KEY_CHARS + 1)
+    })
+  ).toBe(false)
 })

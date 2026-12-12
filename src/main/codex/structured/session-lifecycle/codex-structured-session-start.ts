@@ -3,6 +3,7 @@ import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordin
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import { codexLiveAccount } from '../launch/codex-structured-launch-resolution'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
@@ -55,6 +56,7 @@ type CodexOpenContext = {
   deps: CodexStructuredSessionAdapterDeps
   launch: CodexStructuredLaunch
   account: AgentSessionAccountKind | undefined
+  setAccount?: (account: AgentSessionAccountKind | undefined) => void
   sessions: Map<string, CodexSession>
   acquisitions: CodexAcquisitionRegistry
   attempt: CodexAcquisitionAttempt
@@ -131,6 +133,7 @@ export async function openCodexStructuredSession(
   // A kept run on a shared server replays nothing: it catches up from history, then reads its
   // running state (numbering, commands, helpers) as a replayed one does.
   const rebuilt = connection.relay?.rebuilt === true
+  const live = codexLiveAccount(keptRunning || rebuilt, start, openInput.accountHome)
   const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
   const catchUp = codexOpenCatchUps(attempt, openInput.signal, {
     connection,
@@ -210,13 +213,13 @@ export async function openCodexStructuredSession(
     openInput.signal
   )
   current()
-  const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
+  const catalogAccess = codexAcquireCatalogAccess(deps, { codexHome: live.codexHome }, sessionId)
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     ...(opened.ephemeral ? { ephemeral: true as const } : {}),
     events: input.events,
-    account: start.account,
-    codexHome: launch.codexHome,
+    account: live.account,
+    codexHome: live.codexHome,
     connection,
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,
