@@ -143,7 +143,8 @@ export function createAutomaticSwitchNoteWriter(
         }
         return true
       }
-      let ok = true
+      // A cut still waiting has no reason yet, so the sweep must not back off from it.
+      let ok = !result.deferred?.length
       for (const { cut, reason, onwardFrom, hop } of result.reasons) {
         if (canWriteReason(cut)) {
           const text = onwardFrom

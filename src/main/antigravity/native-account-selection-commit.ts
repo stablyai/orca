@@ -16,7 +16,53 @@ export type AntigravityAccountSwitchedCallback = (
   previous: string | null,
   details?: AntigravityAccountSwitchDetails
 ) => void
-export class AntigravitySelectionSuperseded extends Error {}
+export class AntigravitySelectionSuperseded extends Error {
+  /** `busy`: other account work held the service; a later attempt may run. */
+  constructor(readonly busy = false) {
+    super()
+  }
+}
+/** Automatic selection needs a person first: a brief keychain read failed, or the backend can't
+ *  switch without one. */
+export class AntigravityAutomaticSelectionBlocked extends AntigravitySelectionSuperseded {}
+
+/** Why an automatic selection can't run now: `busy` passes once other account work ends;
+ *  `keychain` waits for a person. */
+export type AntigravityAutomaticSelectionBlock = 'busy' | 'keychain' | null
+
+export function antigravityAutomaticSelectionGate(
+  state: () => {
+    backend: AntigravityCredentialBackend
+    briefAccessFailed: boolean
+    pending: number
+  }
+) {
+  const now = (): AntigravityAutomaticSelectionBlock => {
+    const { backend, briefAccessFailed, pending } = state()
+    if (!backend.automaticSelection || briefAccessFailed) {
+      return 'keychain'
+    }
+    return pending > 0 ? 'busy' : null
+  }
+  return {
+    now,
+    /** Also asks the backend; a check that didn't answer in time counts as busy. */
+    check: async (): Promise<AntigravityAutomaticSelectionBlock> => {
+      const before = now()
+      if (before) {
+        return before
+      }
+      const ready = await state().backend.automaticSelection!()
+      return ready === 'timeout' ? 'busy' : ready ? now() : 'keychain'
+    },
+    rejection: (block: 'busy' | 'keychain') =>
+      Promise.reject(
+        block === 'busy'
+          ? new AntigravitySelectionSuperseded(true)
+          : new AntigravityAutomaticSelectionBlocked()
+      )
+  }
+}
 
 export function runBriefKeychainSelection<T>(
   logins: { briefAccessFailed: boolean },
@@ -45,8 +91,9 @@ export type AntigravitySelectionGuard = {
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {
   parse?(contents: string): AntigravityNativeCredential
   write(contents: string, expected: string | null, beforeWrite?: () => void): Promise<void>
-  /** Prompt-free publication that honors beforeWrite at the credential boundary. */
-  automaticSelection?: () => Promise<boolean>
+  /** Prompt-free publication that honors beforeWrite at the credential boundary; `timeout` when
+   *  the check didn't answer in time, so a later one may pass. */
+  automaticSelection?: () => Promise<boolean | 'timeout'>
 }
 export type AntigravityAccountLogin = {
   vault: AntigravityAccountVault
@@ -157,13 +204,11 @@ export async function commitAntigravityAccountSelection(
   let publishing = false
   if (guard) {
     const pending = vault.pendingAutomaticSelection || !current
-    if (
-      !deps.accountSwitchingEnabled() ||
-      pending ||
-      !deps.stillIdle() ||
-      deps.matches(selected, current)
-    ) {
+    if (!deps.accountSwitchingEnabled() || pending || deps.matches(selected, current)) {
       throw new AntigravitySelectionSuperseded()
+    }
+    if (!deps.stillIdle()) {
+      throw new AntigravitySelectionSuperseded(true)
     }
     deps.parseCredential(selected.credentials)
     const { source } = guard
@@ -174,14 +219,20 @@ export async function commitAntigravityAccountSelection(
       Boolean(sourceAccount) &&
       initialGrant !== undefined &&
       initialGrant === antigravityOAuthGrant(deps.parseCredential(sourceAccount!.credentials))
-    const commit = sourceMatchesInitial && deps.stillIdle() && (await guard.prepare())
+    if (sourceMatchesInitial && !deps.stillIdle()) {
+      throw new AntigravitySelectionSuperseded(true)
+    }
+    const commit = sourceMatchesInitial && (await guard.prepare())
     if (!commit || !deps.accountSwitchingEnabled()) {
       throw new AntigravitySelectionSuperseded()
     }
     await deps.store.write({ ...vault, pendingAutomaticSelection: id })
     beforeWrite = () => {
-      if (!deps.accountSwitchingEnabled() || !deps.stillIdle()) {
+      if (!deps.accountSwitchingEnabled()) {
         throw new AntigravitySelectionSuperseded()
+      }
+      if (!deps.stillIdle()) {
+        throw new AntigravitySelectionSuperseded(true)
       }
       commit()
       publishing = true

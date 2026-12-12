@@ -53,7 +53,11 @@ export type AutomaticAccountSwitchResult =
       handled?: readonly AutomaticAccountSwitchCut[]
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
-  | { reasons: readonly AutomaticAccountSwitchSkip[] }
+  | {
+      reasons: readonly AutomaticAccountSwitchSkip[]
+      /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
+      deferred?: readonly AutomaticAccountSwitchCut[]
+    }
 
 export type AutomaticSwitchTerminalPane = {
   agent: TuiAgent

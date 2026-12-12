@@ -1,47 +1,32 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { renameSync } from 'node:fs'
 import { runProcess } from '@orca/process-host'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '../../../shared/settings/host-owned-settings'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
-import { credential } from '../../antigravity/native-account-test-fixtures'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'
-import {
-  ANTIGRAVITY_CREDENTIAL_CONFLICT,
-  markPublishedError
-} from '../../antigravity/native-file-credential-stage'
-import { AntigravityKeychainAccessError } from '../../antigravity/native-macos-credentials'
-import { AntigravityAccountService } from '../../antigravity/native-account-service'
-import type {
-  AntigravityAccountStore,
-  AntigravityAccountVault
-} from '../../antigravity/native-account-store'
+import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from '../../antigravity/native-file-credential-stage'
 import {
   parseAntigravityUsageEnvelope,
   projectAntigravityUsageLimits
 } from '../../rate-limits/providers/antigravity/antigravity-usage-response'
-import { createAntigravityAccountUsageRecorderForService } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import { fetchInactiveAntigravityAccountUsage } from '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage'
 import { prepareHostAntigravityRunner } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
-import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { HOST_TEST_NOW as NOW } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import type { HostAutomaticAccountSwitchRequest } from './automatic-antigravity-account-switch'
 import {
-  switchAntigravityAfterLimit,
-  type HostAutomaticAccountSwitchRequest
-} from './automatic-antigravity-account-switch'
-
-const RESET = NOW + 60_000
-const FENCE = 1
-const SOURCE = credential('a', 1)
-const DESTINATION = credential('b', 2)
-const THIRD = credential('c', 3)
-const FOURTH = credential('d', 4)
-const TARGET = { runtime: 'host', wslDistro: null } as const
+  DESTINATION,
+  FOURTH,
+  RESET,
+  SOURCE,
+  THIRD,
+  createAgyHarness as createHarness,
+  stopAgyHarnessRateLimits,
+  storedAccount
+} from './automatic-antigravity-account-switch.test-fixture'
 
 vi.mock('../../antigravity/agy-login-change-watch', async (orig) => ({
   ...(await orig()),
@@ -69,10 +54,10 @@ const exchangeSupported =
     .catch(() => false))
 
 let root: string
-let activeRateLimits: RateLimitService[] = []
+const createAgyHarness = (options?: Parameters<typeof createHarness>[1]) =>
+  createHarness(root, options)
 
 beforeEach(async () => {
-  activeRateLimits = []
   // Match the fixture's file-backed login on hosts with a keyring.
   vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
@@ -88,10 +73,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  for (const rl of activeRateLimits) {
-    rl.stop()
-  }
-  activeRateLimits = []
+  stopAgyHarnessRateLimits()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
@@ -116,188 +98,6 @@ it.runIf(exchangeSupported)(
     expect(await readFile(kept, 'utf8')).toBe(THIRD)
   }
 )
-
-function storedAccount(
-  id: string,
-  credentials: string,
-  usage?: ReturnType<typeof projectAntigravityUsageLimits>
-) {
-  return {
-    id,
-    email: `${id}@example.invalid`,
-    subject: id,
-    credentials,
-    authMethod: 'consumer',
-    createdAt: NOW,
-    updatedAt: NOW,
-    ...(usage ? { usage: [{ target: TARGET, rateLimits: usage }] } : {})
-  }
-}
-
-async function createAgyHarness(
-  options: {
-    accounts?: ReturnType<typeof storedAccount>[]
-    selectedAccountId?: string
-    failWrite?: boolean
-    conflictAfterBeforeWrite?: boolean
-    keychainReadbackTimeout?: boolean
-    onVaultRead?: () => void
-    onSwitched?: () => void
-    onFlushState?: () => void
-    now?: () => number
-    withRateLimits?: boolean
-  } = {}
-) {
-  const home = antigravityHostAccountHome(root)
-  const directory = join(root, '.gemini', 'antigravity-cli')
-  const path = join(directory, 'antigravity-oauth-token')
-  await mkdir(directory, { recursive: true })
-  let vault: AntigravityAccountVault = {
-    selectedAccountId: options.selectedAccountId ?? 'a',
-    accounts: options.accounts ?? [
-      storedAccount('a', SOURCE),
-      storedAccount('b', DESTINATION),
-      storedAccount('c', THIRD)
-    ]
-  }
-  const activeCred =
-    vault.accounts.find((a) => a.id === vault.selectedAccountId)?.credentials ?? SOURCE
-  await writeFile(path, activeCred, { mode: 0o600 })
-  let settings = getDefaultSettings(root)
-  settings.automaticAccountSwitching = true
-  const store: AntigravityAccountStore = {
-    read: async () => {
-      options.onVaultRead?.()
-      return structuredClone(vault)
-    },
-    write: async (next) => {
-      vault = structuredClone(next)
-    }
-  }
-  const backend = createAntigravityFileCredentialBackend(path)
-  const service = new AntigravityAccountService(
-    store,
-    {
-      ...backend,
-      write: async (contents, expected, beforeWrite) => {
-        if (options.failWrite) {
-          throw new Error('credential write failed')
-        }
-        if (options.conflictAfterBeforeWrite) {
-          beforeWrite?.()
-          throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-        }
-        if (options.keychainReadbackTimeout) {
-          await backend.write(contents, expected, beforeWrite)
-          throw markPublishedError(new AntigravityKeychainAccessError('readback timed out'))
-        }
-        await backend.write(contents, expected, beforeWrite)
-      }
-    },
-    () => NOW,
-    undefined,
-    undefined,
-    () => true
-  )
-  const rateLimits = options.withRateLimits ? new RateLimitService() : null
-  if (rateLimits) {
-    activeRateLimits.push(rateLimits)
-    rateLimits.setAntigravityAccountUsageRecorder(
-      createAntigravityAccountUsageRecorderForService(service)
-    )
-    await rateLimits.syncAntigravityAccountsSnapshot()
-  }
-  const makeCut = async (
-    id: string,
-    accountId: string,
-    model: string | undefined,
-    resetsAt: number | null = RESET
-  ) => {
-    const transcriptDir = join(directory, 'brain', id, '.system_generated', 'logs')
-    await mkdir(transcriptDir, { recursive: true })
-    await writeFile(join(transcriptDir, 'transcript.jsonl'), '{}\n')
-    const record = agentSessionRecordFixture({
-      sessionId: id,
-      provider: 'antigravity',
-      accountHome: home,
-      launchedAccount: { accountHome: home, accountId, fence: FENCE },
-      providerHandleChain: [
-        {
-          linkId: id,
-          origin: 'created',
-          mintedAtFence: FENCE,
-          observedAt: NOW,
-          handle: {
-            agent: 'antigravity',
-            transport: 'acp',
-            nativeId: id,
-            resumeCursor: JSON.stringify({
-              v: 1,
-              auth: 'agy-login',
-              ...(model ? { model } : {})
-            })
-          }
-        }
-      ]
-    })
-    return {
-      id,
-      record,
-      home,
-      cut: {
-        chain: 0,
-        turnItemId: id,
-        fence: FENCE,
-        turnEndedAt: NOW - 1,
-        ...(resetsAt !== null ? { resetsAt } : {})
-      }
-    }
-  }
-  const runSwitch = async (cuts: HostAutomaticAccountSwitchRequest['cuts'], now = NOW) =>
-    switchAntigravityAfterLimit(
-      {
-        provider: 'antigravity',
-        hostId: cuts[0].record?.location.executionHostId ?? 'local',
-        cuts,
-        isCurrent: () => true,
-        commitAtCut: async (_, run) => run()
-      },
-      {
-        runtime: {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime only reads getSettings.
-          requireStore: () => ({ getSettings: () => settings }) as never,
-          getUsageRateLimits: () => rateLimits,
-          onAntigravityAccountSwitched: async () => {
-            options.onSwitched?.()
-            return {}
-          }
-        },
-        settings: () => settings,
-        saveState: (patch) => {
-          settings = { ...settings, ...patch }
-        },
-        flushState: async () => options.onFlushState?.(),
-        launchEnvironment: async () => ({ HOME: root }),
-        now: options.now ?? (() => now),
-        service
-      }
-    )
-
-  return {
-    makeCut,
-    runSwitch,
-    settleRateLimits: async () => {
-      await rateLimits?.syncAntigravityAccountsSnapshot()
-      await vi.waitFor(() => expect(service.automaticSelectionIdle()).toBe(true))
-    },
-    settings: () => settings,
-    setPaused: (ids: string[]) => {
-      settings = { ...settings, pausedAccounts: { antigravity: ids } }
-    },
-    vault: () => vault,
-    tokenContents: () => readFile(path, 'utf8')
-  }
-}
 
 it('switches on any model without usage evidence and scopes cooldowns per Antigravity quota group (gemini vs 3p vs all)', async () => {
   // Two accounts [a, b]: Gemini cut on a -> switches to b and cools a:gemini.
