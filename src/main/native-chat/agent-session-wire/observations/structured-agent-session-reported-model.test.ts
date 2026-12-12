@@ -75,8 +75,20 @@ describe('a chat status row model', () => {
     expect(rowModel('claude-opus-4', undefined, true)).toBe('claude-opus-4')
   })
 
-  it('keeps the saved selection over a different reported model', () => {
-    expect(rowModel('claude-opus-4', 'claude-sonnet-4')).toBe('claude-sonnet-4')
+  it('shows the reported model when it differs from the saved selection', () => {
+    expect(rowModel('claude-opus-4', 'claude-sonnet-4')).toBe('claude-opus-4')
+  })
+
+  it('falls back to the saved selection when nothing is reported', () => {
+    expect(rowModel(undefined, 'claude-sonnet-4')).toBe('claude-sonnet-4')
+  })
+
+  it('falls back to the saved selection when the report is default', () => {
+    expect(rowModel('default', 'claude-sonnet-4')).toBe('claude-sonnet-4')
+  })
+
+  it('falls back to the saved selection when the report is blank', () => {
+    expect(rowModel('  ', 'claude-sonnet-4')).toBe('claude-sonnet-4')
   })
 
   it('stays absent when neither exists', () => {
