@@ -212,6 +212,9 @@ export function FileExplorerFilesTreePane({
           onViewFile={handleClick}
           onContextMenuSelect={preserveSelectionForContextMenu}
           onCopyPaths={copyPathsForNode}
+          onPasteIntoDir={
+            paneState.paste.canPasteUI ? paneState.paste.pasteInto : undefined
+          }
           onStartNew={startNew}
           onStartRename={handleStartRename}
           onDuplicate={handleDuplicate}
