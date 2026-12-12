@@ -227,14 +227,16 @@ export function resolve(
   if (!entry) {
     return { state, outcome: { ok: false, refusal: 'not_found' } }
   }
-  if (entry.status !== 'open') {
+  // An open one past its age expires now, so clients re-read Up next and drop it.
+  const late = entry.status === 'open' && now - entry.createdAt > OPEN_FOR_MS
+  if (entry.status !== 'open' || late) {
     const refusal =
       entry.status === 'started'
         ? 'already_started'
         : entry.status === 'dismissed'
           ? 'already_dismissed'
           : 'no_longer_listed'
-    return { state, outcome: { ok: false, refusal } }
+    return { state: late ? expired(state, now) : state, outcome: { ok: false, refusal } }
   }
   const resolved = { ...entry, status: to, resolvedAt: now }
   const key = suggestionKey(entry)
@@ -273,6 +275,17 @@ export function upNextItems(state: BotLookState, now: number): Suggestion[] {
   return expired(state, now)
     .suggestions.filter((entry) => entry.status === 'open')
     .map(visible)
+}
+
+/** Suggestions once expired, without Up next's open-only and Look-around-on filters. */
+export function listedSuggestions(
+  state: BotLookState,
+  now: number,
+  status: SuggestionStatus | 'all'
+) {
+  return expired(state, now)
+    .suggestions.filter((entry) => status === 'all' || entry.status === status)
+    .map(({ runSessionId: _run, ...entry }) => entry)
 }
 
 export function upNextState(state: BotLookState, nextAt: number | undefined): UpNextState {
