@@ -9,7 +9,9 @@ import {
   validatePathExistenceBatch,
   type PathExistenceResult
 } from '../../../shared/file-access/path-existence-batch'
-import { readRuntimeFilePathExistence } from './file-path-existence'
+import { readHostFilePathsExistence, readRuntimeFilePathExistence } from './file-path-existence'
+import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
 import {
   isMobileBinaryPath,
   isMobileMarkdownPath,
@@ -23,7 +25,8 @@ import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-contain
 import {
   requireRuntimeFileProvider,
   resolveFileExplorerPath,
-  resolveFileExplorerPaths
+  resolveFileExplorerPaths,
+  runtimeFileRouteForTarget
 } from './file-target'
 import {
   parseExecutionHostId,
@@ -143,6 +146,32 @@ export class RuntimeFileAccess {
       await assertRuntimeReadWslDistroRunning(targets[0])
     }
     return readRuntimeFilePathExistence(targets, this.host)
+  }
+
+  async hostPathsExistRuntimeFiles(
+    worktreeSelector: string,
+    paths: string[],
+    options: { filesOnly?: boolean } = {}
+  ): Promise<PathExistenceResult[]> {
+    validatePathExistenceBatch(paths)
+    this.host.requireStore()
+    const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
+    if (runtimeFileRouteForTarget(target).kind === 'ssh') {
+      throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
+    }
+    if (paths.length === 0) {
+      return []
+    }
+    const wsl = parseWslPath(target.worktree.path)
+    // Link checks on render and retry timers: never start a stopped WSL distro (E9).
+    if (wsl) {
+      await assertRuntimeReadWslDistroRunning(target)
+    }
+    return readHostFilePathsExistence(paths, {
+      worktreePath: target.worktree.path,
+      wslDistro: wsl?.distro ?? null,
+      filesOnly: options.filesOnly === true
+    })
   }
 
   async statRuntimeFile(
