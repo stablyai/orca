@@ -1,5 +1,6 @@
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
 import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
+import { composeQuickOpenText } from '../../../../shared/quick-open/quick-open-path-search'
 
 export type GitHubPRReviewerQueryState = {
   query: string
@@ -15,12 +16,16 @@ function isGitHubPRReviewerQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
+function normalizeReviewerSearchText(text: string): string {
+  return composeQuickOpenText(text.toLowerCase())
+}
+
 export function getGitHubPRReviewerQueryState(input: string): GitHubPRReviewerQueryState {
   const query = input.trim().replace(/^@/, '')
   if (query && isGitHubPRReviewerQueryTooLarge(query)) {
     return { query: '', isTooLarge: true }
   }
-  return { query: query.toLowerCase(), isTooLarge: false }
+  return { query: normalizeReviewerSearchText(query), isTooLarge: false }
 }
 
 export function filterGitHubPRReviewerCandidates({
@@ -34,19 +39,19 @@ export function filterGitHubPRReviewerCandidates({
     return []
   }
 
-  const query = queryState.query
+  const query = normalizeReviewerSearchText(queryState.query)
   return [...candidates]
     .filter((user) => {
-      const login = user.login.toLowerCase()
+      const login = normalizeReviewerSearchText(user.login)
       return (
         query.length === 0 ||
         login.includes(query) ||
-        (user.name ?? '').toLowerCase().includes(query)
+        normalizeReviewerSearchText(user.name ?? '').includes(query)
       )
     })
     .sort((a, b) => {
-      const aLogin = a.login.toLowerCase()
-      const bLogin = b.login.toLowerCase()
+      const aLogin = normalizeReviewerSearchText(a.login)
+      const bLogin = normalizeReviewerSearchText(b.login)
       const aStarts = aLogin.startsWith(query)
       const bStarts = bLogin.startsWith(query)
       if (aStarts !== bStarts) {
