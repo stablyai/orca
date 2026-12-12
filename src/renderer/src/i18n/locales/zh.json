@@ -47,7 +47,7 @@
       "description": "选择聊天的外观和行为方式",
       "names": {
         "title": "聊天名称",
-        "description": "使用各聊天的智能体根据首条消息命名。可在高级设置中选择其他命名智能体。名称生成前，聊天会显示首条消息",
+        "description": "新聊天会使用首条消息作为标题。如需自动生成名称，请为 Antigravity 聊天开启“用 Antigravity 生成聊天标题”，或在“高级”中设置自定义命名方案。",
         "enable": "自动为聊天命名",
         "recipe": "聊天名称",
         "useChatAgent": "使用聊天智能体",
