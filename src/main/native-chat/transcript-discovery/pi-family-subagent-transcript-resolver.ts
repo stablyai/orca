@@ -99,7 +99,7 @@ export async function resolvePiFamilySubagentSessionFile(
   const parentFilePath = await resolveParentTranscriptFile(
     subagent.parentSessionId,
     options,
-    !jsonlHookPath,
+    !jsonlHookPath && !options.hostOnly,
     resolveParentFile,
     onRefusal,
     signal
@@ -134,7 +134,7 @@ async function resolveParentTranscriptFile(
     if (
       row.providerSession?.id !== parentSessionId ||
       !rawPath ||
-      (row.connectionId && !isWslHookRelayConnectionId(row.connectionId))
+      (row.connectionId && (options.hostOnly || !isWslHookRelayConnectionId(row.connectionId)))
     ) {
       continue
     }

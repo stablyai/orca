@@ -90,7 +90,6 @@ function subagentTranscriptPathOnExecutionHost(
     ) ??
     attestedRequested ??
     deriveOmpSubagentTranscriptPath(row.providerSession?.transcriptPath, subagent.subagentId) ??
-    normalizedRequested ??
     `/${subagent.subagentId}.jsonl`
   return toSshTranscriptPath(row.connectionId, remotePath)
 }

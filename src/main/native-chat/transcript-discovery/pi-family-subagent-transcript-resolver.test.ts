@@ -335,6 +335,24 @@ describe('pi-family subagent transcript resolution and decoding', () => {
       )
       const symlinkSessionId = encodeSubagentTranscriptSessionId(parentId, 'EscapedLink')
       expect(await resolveSessionFilePath('omp', symlinkSessionId, { ompSessionsDir })).toBeNull()
+
+      const outsideDir = join(ompSessionsDir, 'outside-stem')
+      await mkdir(outsideDir, { recursive: true })
+      await writeFile(join(outsideDir, 'EscapedStem.jsonl'), '{"type":"session"}\n')
+      const symlinkParentId = '55555555-5555-4555-8555-555555555556'
+      const symlinkParentStem = `2026-04-01T12-11-00-000Z_${symlinkParentId}`
+      await writeFile(
+        join(bucketDir, `${symlinkParentStem}.jsonl`),
+        `${JSON.stringify({ type: 'session', version: 3, id: symlinkParentId, cwd: '/workspace/orca' })}\n`
+      )
+      await symlink(outsideDir, join(bucketDir, symlinkParentStem))
+      expect(
+        await resolveSessionFilePath(
+          'omp',
+          encodeSubagentTranscriptSessionId(symlinkParentId, 'EscapedStem'),
+          { ompSessionsDir }
+        )
+      ).toBeNull()
     }
   })
 
@@ -391,6 +409,19 @@ describe('pi-family subagent transcript resolution and decoding', () => {
       openNativeChatTranscript(encodedId, join(ompSessionsDir, 'outside.jsonl'), false)
     ).toEqual({
       transcriptPath: toSshTranscriptPath('ssh:prod-box', localLookAlikeChild),
+      waking: null
+    })
+
+    // Without host transcriptPath evidence, an SSH row must not mint an arbitrary client-supplied path.
+    vi.spyOn(agentHookServer, 'getProviderSessionSourceRowsForSessionId').mockReturnValueOnce([
+      makeStatusRow({
+        connectionId: 'ssh:prod-box',
+        agentType: 'omp',
+        providerSession: { key: 'session_id', id: parentId }
+      })
+    ])
+    expect(openNativeChatTranscript(encodedId, '/etc/unattested.jsonl', false)).toEqual({
+      transcriptPath: toSshTranscriptPath('ssh:prod-box', '/FixP4.jsonl'),
       waking: null
     })
 

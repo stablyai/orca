@@ -18,13 +18,17 @@ export type SubagentFsProbeBudget = {
 }
 
 export type SubagentStemScope = {
+  readonly parentDir: string
   readonly stemDir: string
   realStemDirPromise?: Promise<string | null>
+  wslStemDirOkPromise?: Promise<boolean>
 }
 
 export function createSubagentStemScope(parentFilePath: string): SubagentStemScope | null {
   const stemDir = parentStemDir(parentFilePath)
-  return stemDir ? { stemDir } : null
+  return stemDir
+    ? { parentDir: pathModuleFor(parentFilePath).dirname(parentFilePath), stemDir }
+    : null
 }
 
 export function consumeSubagentProbe(budget?: SubagentFsProbeBudget): boolean {
@@ -90,8 +94,31 @@ function resolveRealStemDir(
   scope: SubagentStemScope,
   signal?: AbortSignal
 ): Promise<string | null> {
-  scope.realStemDirPromise ??= probeSubagentTranscriptFs(() => realpath(scope.stemDir), signal)
+  scope.realStemDirPromise ??= (async () => {
+    const stemStats = await probeSubagentTranscriptFs(
+      () => wslGatedLstat(scope.stemDir, 'exact', signal),
+      signal
+    )
+    if (!stemStats || stemStats.isSymbolicLink() || !stemStats.isDirectory()) {
+      return null
+    }
+    const [realParentDir, realStem] = await Promise.all([
+      probeSubagentTranscriptFs(() => realpath(scope.parentDir), signal),
+      probeSubagentTranscriptFs(() => realpath(scope.stemDir), signal)
+    ])
+    return realParentDir && realStem && isContainedInStemDir(realParentDir, realStem)
+      ? realStem
+      : null
+  })()
   return scope.realStemDirPromise
+}
+
+function verifyWslStemDir(scope: SubagentStemScope, signal?: AbortSignal): Promise<boolean> {
+  scope.wslStemDirOkPromise ??= probeSubagentTranscriptFs(
+    () => wslGatedLstat(scope.stemDir, 'exact', signal),
+    signal
+  ).then((stats) => Boolean(stats && !stats.isSymbolicLink() && stats.isDirectory()))
+  return scope.wslStemDirOkPromise
 }
 
 async function verifyLocalRealpathContained(
@@ -137,6 +164,9 @@ export async function existingContainedChildFile(
     )
     return stats?.isFile() ? candidate : null
   }
+  if (!(await verifyWslStemDir(scope, signal))) {
+    return null
+  }
   const stats = await probeSubagentTranscriptFs(
     () => wslGatedLstat(candidate, 'exact', signal),
     signal
@@ -166,6 +196,9 @@ export async function readContainedSubagentDir(
     return realDir
       ? probeSubagentTranscriptFs(() => wslGatedReaddir(realDir, 'exact', signal), signal)
       : null
+  }
+  if (!(await verifyWslStemDir(scope, signal))) {
+    return null
   }
   if (dirPath !== scope.stemDir) {
     const dirStats = await probeSubagentTranscriptFs(
