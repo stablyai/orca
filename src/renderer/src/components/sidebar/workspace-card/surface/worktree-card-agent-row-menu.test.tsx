@@ -83,7 +83,7 @@ function renderAgentCard(mode: 'compact' | 'full') {
 }
 
 it.each(['compact', 'full'] as const)(
-  'keeps Delete and its shortcut on the card header after opening the menu from a %s agent row',
+  'gives a %s agent row its own menu and keeps Delete with its shortcut on the card header',
   async (mode) => {
     const { container } = renderAgentCard(mode)
     const agentRowChild = container.querySelector('.agent-disclosure-row span')
@@ -93,7 +93,10 @@ it.each(['compact', 'full'] as const)(
     expect(
       rowMenu.queryByRole('menuitem', { name: /^(Delet|Remove (Workspace|Project))/ })
     ).toBeNull()
-    const rowSeparators = rowMenu.getAllByRole('separator').length
+    // The row leads with its own agent and nests the workspace items.
+    expect(rowMenu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(
+      expect.arrayContaining(['Open', 'Workspace'])
+    )
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
 
     const title = container.querySelector('[data-worktree-title-inline-rename]')
@@ -104,7 +107,7 @@ it.each(['compact', 'full'] as const)(
     expect(deleteItem.querySelector('[data-slot="dropdown-menu-shortcut"]')?.textContent).toMatch(
       /^(⌘⇧⌫|Ctrl\+⇧\+Backspace)$/
     )
-    expect(headerMenu.getAllByRole('separator')).toHaveLength(rowSeparators + 1)
+    expect(headerMenu.queryByRole('menuitem', { name: 'Open' })).toBeNull()
   }
 )
 
