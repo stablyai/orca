@@ -1,7 +1,12 @@
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { WebRuntimeClient } from '../web/runtime/client/web-runtime-client'
-import { webRuntimeCredentialFor } from '../web/runtime/client/web-runtime-credentials'
+import {
+  peekWebRuntimeCredential,
+  webRuntimeCredentialFor
+} from '../web/runtime/client/web-runtime-credentials'
+import type { StoredWebRuntimeEnvironment } from '../web/pairing/web-runtime-environment'
+import type { WebRuntimeCredentialSource } from '../web/runtime/security/web-runtime-credential-source'
 import {
   closeActiveRuntimeClients,
   getClientForEnvironment,
@@ -10,6 +15,26 @@ import {
 import { setEndpointOverride } from '../web/pairing/web-runtime-endpoint-overrides'
 
 const HEAL_PROBE_TIMEOUT_MS = 8_000
+
+// Why: reuse the shared source when it exists — it alone holds a session pairing's
+// in-memory device key — but strip its write paths so a refused or foreign probe
+// cannot mutate keys, tokens, or the pairing itself.
+function probeCredentialFor(environment: StoredWebRuntimeEnvironment): WebRuntimeCredentialSource {
+  const inner =
+    peekWebRuntimeCredential(environment) ??
+    webRuntimeCredentialFor(
+      environment,
+      { forgetStoredToken: () => {}, forgetPairing: () => {} },
+      { cache: false }
+    )
+  return {
+    ...(inner.tryV2Token ? { tryV2Token: true } : {}),
+    nextPlan: (allowMigration) => inner.nextPlan(allowMigration),
+    migrated: async () => {},
+    migrationUnavailable: () => {},
+    deviceRevoked: async () => false
+  }
+}
 
 // Why: the web bundle is served by an orcad — `ws(s)://<origin>` reaches that host by
 // construction, so it is always a candidate endpoint for the stored pairing.
@@ -54,14 +79,9 @@ export async function healUnreachableActiveEnvironment(args: {
     }),
     {
       reconnect: false,
-      // Why: probe callbacks are no-ops — a foreign host rejecting the token must not
-      // forget the pairing — and cache:false keeps this source out of the shared map
-      // the real client's credentialFor reads.
-      credential: webRuntimeCredentialFor(
-        environment,
-        { forgetStoredToken: () => {}, forgetPairing: () => {} },
-        { cache: false }
-      )
+      // Why: a probe against a guessed origin must not write — no key migration,
+      // no token forget, no pairing drop on device_revoked.
+      credential: probeCredentialFor(environment)
     }
   )
   try {
