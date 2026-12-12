@@ -26,7 +26,7 @@ import { FakeWakeSockets } from './fake-wake-socket.test-fixture'
 
 const AUTH = 'https://auth.proxy.invalid'
 const CONNECTOR = 'https://connector.proxy.invalid'
-const HOUR_MS = 3_600_000
+const FUTURE_EXPIRES_AT_MS = Date.UTC(2099, 0, 1)
 
 const authConfig: OrcaCloudAuthConfig = {
   apiBaseUrl: AUTH,
@@ -101,13 +101,13 @@ describe('connector cloud proxy-aware networking', () => {
     signInCloudSession(profileId, userDataPath, {
       accessToken: 'access-1',
       refreshToken: 'refresh-1',
-      expiresAt: Date.now() + HOUR_MS,
+      expiresAt: FUTURE_EXPIRES_AT_MS,
       capabilities: { flags: {}, refreshedAt: 1 },
       cloud: { ...cloudSummary, linkedAt: 1 }
     })
     linkOrcaProfileToCloud(profileId, { ...cloudSummary, linkedAt: 1 }, userDataPath)
     const seen = recordMainHttpClient(() =>
-      Response.json({ connectorToken: 'ctok-1', expiresAt: Date.now() + HOUR_MS })
+      Response.json({ connectorToken: 'ctok-1', expiresAt: FUTURE_EXPIRES_AT_MS })
     )
 
     const result = await desktopConnectorTokenMint(authConfig, userDataPath, 'ada')()
@@ -120,7 +120,7 @@ describe('connector cloud proxy-aware networking', () => {
     const seen = recordMainHttpClient(() => Response.json({ ok: true }))
     const transport = new ConnectorAccountTransport(CONNECTOR, async () => ({
       ok: true,
-      value: { connectorToken: 'ctok-1', expiresAt: Date.now() + HOUR_MS }
+      value: { connectorToken: 'ctok-1', expiresAt: FUTURE_EXPIRES_AT_MS }
     }))
 
     const result = await transport.call(
@@ -145,7 +145,7 @@ describe('connector cloud proxy-aware networking', () => {
       signIn: {
         call: async (operation) => ({ status: 'ok', value: await operation('access-1') }),
         machineId: async () => 'machine-1',
-        freshWakeToken: async () => ({ token: 'wake-1', expiresAt: Date.now() + HOUR_MS })
+        freshWakeToken: async () => ({ token: 'wake-1', expiresAt: FUTURE_EXPIRES_AT_MS })
       },
       wakeSocketFactory: new FakeWakeSockets().factory
     })
