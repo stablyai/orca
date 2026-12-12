@@ -1,5 +1,6 @@
 import { botItemLinksOnePerChain, type BotItemLinkView } from '../../../../shared/bots/bot-items'
 import { inlineUntrusted } from '../../../../shared/quoted-text-fence'
+import { SETTLED_WORKER_STATES } from '../../../../shared/orchestration/fleet/orchestration-fleet-next-action'
 import type {
   BotItemReassignNotice,
   BotItemReportDestination,
@@ -11,7 +12,10 @@ import {
   sessionCallerOf,
   type OrchestrationSessionCaller
 } from '../../orchestration/addressing/orchestration-caller-identity'
-import { getRemoteDispatch } from '../../orchestration/db/remote-owned/remote-dispatch-records'
+import {
+  getRemoteDispatch,
+  isRemoteDispatchTerminal
+} from '../../orchestration/db/remote-owned/remote-dispatch-records'
 import { activeCreatorDispatch } from '../../orchestration/workers/reports/dispatch-report-mailbox'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { BotItemReassignOutcome } from '../../../bots/bot-items-input'
@@ -114,15 +118,27 @@ function botItemReassignNotice(
       if (link.kind !== 'dispatch' || (link.state !== 'working' && link.state !== 'unknown')) {
         continue
       }
+      const id = link.latest ?? link.ref
+      const db = runtime.getOrchestrationDb()
+      const local = db.getDispatchContextById(id)
+      const remote = local ? undefined : getRemoteDispatch(db, id)
+      // The linked attempt may have settled while the reassign note and owed mail were delivered.
+      if (local) {
+        if (local.status !== 'pending' && local.status !== 'dispatched') {
+          continue
+        }
+        const worker = db.getWorkerDispatch(id)
+        if (worker && SETTLED_WORKER_STATES.has(worker.state)) {
+          continue
+        }
+      } else if (remote && isRemoteDispatchTerminal(remote)) {
+        continue
+      }
       if (!targetChat) {
         unknownRoute = true
         unknownState = true
         break
       }
-      const id = link.latest ?? link.ref
-      const db = runtime.getOrchestrationDb()
-      const local = db.getDispatchContextById(id)
-      const remote = local ? undefined : getRemoteDispatch(db, id)
       const dispatch = local ?? remote
       if (!dispatch) {
         unknownRoute = true
