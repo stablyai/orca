@@ -87,7 +87,6 @@ describe('activity bar arrangement', () => {
       t: translate,
       explorerShortcut: '',
       sourceControlShortcut: '',
-      checksShortcut: '',
       portsShortcut: ''
     })
     const plugin = {
@@ -112,7 +111,6 @@ describe('activity bar arrangement', () => {
       t: translate,
       explorerShortcut: '',
       sourceControlShortcut: '',
-      checksShortcut: '',
       portsShortcut: ''
     })
     const plugin = {
@@ -124,7 +122,7 @@ describe('activity bar arrangement', () => {
     }
     const available = [
       ...defaults.filter((item) =>
-        ['explorer', 'vault', 'pr-checks', 'source-control', 'checks'].includes(item.id)
+        ['explorer', 'vault', 'pr-checks', 'source-control'].includes(item.id)
       ),
       plugin
     ]
@@ -133,17 +131,15 @@ describe('activity bar arrangement', () => {
         'explorer',
         'plugin:test/panel',
         'vault',
-        'source-control',
-        'checks'
+        'source-control'
       ]).map((item) => item.id)
-    ).toEqual(['explorer', 'plugin:test/panel', 'vault', 'pr-checks', 'source-control', 'checks'])
+    ).toEqual(['explorer', 'plugin:test/panel', 'vault', 'pr-checks', 'source-control'])
   })
   it('keeps bot-page tabs in their page order and lets a saved order move them', () => {
     const defaults = getDefaultRightSidebarActivityItems({
       t: translate,
       explorerShortcut: '',
       sourceControlShortcut: '',
-      checksShortcut: '',
       portsShortcut: '',
       isBot: true,
       needsYou: 0,

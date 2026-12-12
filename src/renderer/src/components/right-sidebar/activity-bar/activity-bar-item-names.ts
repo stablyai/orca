@@ -16,12 +16,12 @@ export function activityItemTooltip(item: ActivityBarItem): string {
   return item.shortcut ? `${name} (${item.shortcut})` : name
 }
 
-/** The item's own status, else the PR checks status for the Checks tab. */
+/** The item's own status, else the PR checks status for the Source Control tab. */
 export function activityItemStatus(
   item: ActivityBarItem,
   checksStatus: ActivityItemStatus | null | undefined
 ): ActivityItemStatus | null {
-  return item.statusIndicator ?? (item.id === 'checks' ? (checksStatus ?? null) : null)
+  return item.statusIndicator ?? (item.id === 'source-control' ? (checksStatus ?? null) : null)
 }
 
 /** The status word announced after the name; empty when the status needs no word. */

@@ -7,6 +7,8 @@ import { SourceControlPanelDialogs } from './panel-dialogs'
 import { SourceControlChangeScopeBar } from './change-scope-bar'
 import { GitGraphOpenButton, useGitGraphSupport } from '../sync/git-graph-open-button'
 import type { SourceControlRowOpenEvent } from '../listing/split-open'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import {
   openPullRequestTab,
@@ -112,7 +114,16 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
         if (focus === 'checks') {
           consumePendingPullRequestTabFixChecks(currentWorktreeId)
         }
-        openHostedReviewInChecks()
+        if (scope) {
+          openHostedReviewInChecks()
+        } else {
+          toast.info(
+            translate(
+              'pullRequestTab.updateHost',
+              'Update Orca on the remote host to open the Pull Request tab.'
+            )
+          )
+        }
       }
     })
   }
