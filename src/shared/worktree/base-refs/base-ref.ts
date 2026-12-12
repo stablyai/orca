@@ -1,3 +1,57 @@
+export const EXACT_COMMIT_REF_FOR_EACH_FORMAT =
+  '%(refname)%09%(objecttype)%09%(objectname)%09%(*objecttype)%09%(*objectname)'
+
+/** Build a `git for-each-ref` pattern that matches only the exact ref without descending into child refs. */
+export function exactForEachRefPattern(qualifiedRef: string): string {
+  const lastCodePointMatch = /.$/su.exec(qualifiedRef)
+  if (!lastCodePointMatch) {
+    return qualifiedRef
+  }
+  const last = lastCodePointMatch[0]
+  const prefix = qualifiedRef
+    .slice(0, qualifiedRef.length - last.length)
+    .replace(/[\\*?[]/g, '\\$&')
+  if ((last.codePointAt(0) ?? 0) > 0x7f) {
+    // Git's wildmatch treats bracket classes as single bytes; backslash-escape the final UTF-8 code point instead.
+    return `${prefix}\\${last}`
+  }
+  const escapedLast =
+    last === '\\' || last === ']' || last === '!' || last === '-' || last === '^'
+      ? `\\${last}`
+      : last
+  return `${prefix}[${escapedLast}]`
+}
+
+export function buildExactCommitRefForEachArgs(qualifiedRef: string): string[] {
+  return [
+    'for-each-ref',
+    '--count=1',
+    `--format=${EXACT_COMMIT_REF_FOR_EACH_FORMAT}`,
+    '--',
+    exactForEachRefPattern(qualifiedRef)
+  ]
+}
+
+/** Parse one `git for-each-ref --count=1` line and return its peeled commit OID only on exact refname match. */
+export function parseExactCommitRefLine(stdout: string, qualifiedRef: string): string | null {
+  const line = stdout.trim()
+  if (!line) {
+    return null
+  }
+  const [refname = '', objectType = '', objectName = '', peeledType = '', peeledName = ''] =
+    line.split('\t')
+  if (refname !== qualifiedRef) {
+    return null
+  }
+  if (objectType === 'commit' && objectName) {
+    return objectName
+  }
+  if (objectType === 'tag' && peeledType === 'commit' && peeledName) {
+    return peeledName
+  }
+  return null
+}
+
 export type WorktreeBaseRefExists = (qualifiedRef: string) => Promise<boolean>
 
 export async function resolveWorktreeAddBaseRef(

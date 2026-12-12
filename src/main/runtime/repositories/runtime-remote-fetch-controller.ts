@@ -11,9 +11,12 @@ import {
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { setBoundedMapEntry } from './remote-fetch-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
+import { probeExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { resolveRemoteTrackingBase } from './remote-tracking-base-resolution'
 
-export type RemoteFetchResult = { ok: true } | { ok: false; errorKind: 'git_error' }
+export type RemoteFetchResult =
+  | { ok: true; cached?: boolean }
+  | { ok: false; errorKind: 'git_error' }
 
 export type RemoteTrackingBase = {
   remote: string
@@ -157,7 +160,7 @@ export class RuntimeRemoteFetchController {
       gitOptions
     )
     if (this.getFreshFetchCompletedAt(key) !== null) {
-      return { ok: true }
+      return { ok: true, cached: true }
     }
     const existing = this.fetchInflight.get(key)
     if (existing) {
@@ -165,7 +168,7 @@ export class RuntimeRemoteFetchController {
     }
     const promise = this.enqueueRemoteFetch(remoteKey, async () => {
       if (this.getFreshFetchCompletedAt(key) !== null) {
-        return { ok: true }
+        return { ok: true, cached: true }
       }
       return this.runExactBaseRefresh(repoPath, base, key, gitOptions)
     }).finally(() => {
@@ -270,20 +273,16 @@ export class RuntimeRemoteFetchController {
     base: RemoteTrackingBase,
     gitOptions: LocalGitExecOptions = {}
   ): Promise<boolean> {
-    try {
-      await withRepositoryGitCause(
-        repoPath,
-        gitOptions,
-        { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
-        () =>
-          gitExecFileAsync(['rev-parse', '--verify', `${base.ref}^{commit}`], {
-            cwd: repoPath,
-            ...gitOptions
-          })
-      )
-      return true
-    } catch {
-      return false
-    }
+    const probe = await withRepositoryGitCause(
+      repoPath,
+      gitOptions,
+      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+      () =>
+        probeExactCommitRef(
+          (gitArgs) => gitExecFileAsync(gitArgs, { cwd: repoPath, ...gitOptions }),
+          base.ref
+        )
+    )
+    return probe.status === 'present'
   }
 }

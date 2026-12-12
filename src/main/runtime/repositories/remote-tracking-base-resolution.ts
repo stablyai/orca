@@ -1,3 +1,4 @@
+import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import {
@@ -22,7 +23,11 @@ export async function resolveRemoteTrackingBase(
   const shortBaseBranch = baseBranch.startsWith(remoteRefPrefix)
     ? baseBranch.slice(remoteRefPrefix.length)
     : baseBranch
-  if (shortBaseBranch.indexOf('/') <= 0 || shortBaseBranch.endsWith('/')) {
+  if (
+    shortBaseBranch.indexOf('/') <= 0 ||
+    shortBaseBranch.endsWith('/') ||
+    !isSafeGitRefName(`${remoteRefPrefix}${shortBaseBranch}`)
+  ) {
     return null
   }
   try {
