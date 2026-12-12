@@ -7,7 +7,7 @@ import {
 import type { ContextMenuSpelling } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
 import { translateMain } from '../../i18n/main-i18n'
 import { editableContextMenuLabels } from './editable-context-menu-labels'
-import { sendAppMenuPasteRequest } from './app-menu-paste-request'
+import { authorizePendingNativePaste } from './app-menu-paste-request'
 
 type EditableContextMenuWebContents = Pick<
   Electron.WebContents,
@@ -43,7 +43,7 @@ function editableContextPasteItem(
     label,
     click: () => {
       // Use renderer paste ownership for chunked text controls and to avoid duplicate native terminal paste.
-      sendAppMenuPasteRequest(webContents)
+      authorizePendingNativePaste(webContents)
       webContents.send('ui:editableContextPaste', {
         plainTextOnly: options?.plainTextOnly === true
       })
