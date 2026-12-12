@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import type { AcpDialect } from './acp-dialect'
+import {
+  SessionConfigSelectOptionSchema,
+  type ModelInfo,
+  type ToolCallUpdate
+} from '../generated/acp-protocol.generated'
+import type { AcpAdvertisedEfforts, AcpDialect } from './acp-dialect'
 
 const toolMetaSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -73,8 +77,32 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   }
 }
 
+function modelEfforts(
+  model: ModelInfo,
+  hasLiveEffortMenu: boolean
+): AcpAdvertisedEfforts | undefined {
+  const advertised = model._meta?.effortOptions
+  if (hasLiveEffortMenu || !Array.isArray(advertised)) {
+    return undefined
+  }
+  const efforts = advertised.flatMap((entry) => {
+    const choice = SessionConfigSelectOptionSchema.safeParse(entry).data
+    return choice?.value && choice.name
+      ? [
+          {
+            value: choice.value,
+            label: choice.name,
+            ...(choice.description ? { description: choice.description } : {})
+          }
+        ]
+      : []
+  })
+  return efforts.length > 0 || advertised.length === 0 ? { efforts } : undefined
+}
+
 export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
+  modelEfforts,
   // Titles carry the call's input (`` `ls` ``); the tool itself is in `_meta`.
   toolName: (update) => toolMetaSchema.safeParse(update).data?._meta['codebuddy.ai/toolName'],
   skillDescription: (command) =>
