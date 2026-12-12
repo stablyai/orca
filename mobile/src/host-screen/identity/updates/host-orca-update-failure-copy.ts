@@ -44,6 +44,7 @@ export function hostUpdaterFailureText(failure: CodedUpdaterFailure, t: Translat
           )
         : failure.message
     }
+    case undefined:
     default:
       return failure.message
   }

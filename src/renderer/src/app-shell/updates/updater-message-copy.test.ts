@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import {
   UPDATER_FAILURE_COPY,
-  updaterCodedMessage
+  updaterCodedMessage,
+  type UpdaterFailureCode
 } from '../../../../shared/updater/updater-failure-copy'
 import { updaterMessageText } from './updater-message-copy'
 
@@ -24,30 +25,41 @@ Object.assign(
 )
 
 // The English hosts sent before these sentences had codes; older clients still show it.
-const SENT_ENGLISH = {
-  restartToInstallFailedMac:
-    'Could not restart to install the update. Quit and reopen Orca, then try again.',
-  installerStartFailed: 'Could not start the update installer. Orca remains open.',
-  runningInstancesCheckFailed:
-    'Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.',
-  serveRestartPrepareFailed:
-    'Could not prepare the supervised server restart. Orca remains running.',
-  serveNotSupervised:
-    'This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.',
-  serveUpdateIncomplete: 'The server update did not complete: Could not invoke the native updater.'
-} as const
+const SENT_ENGLISH: [UpdaterFailureCode, string][] = [
+  [
+    'restartToInstallFailedMac',
+    'Could not restart to install the update. Quit and reopen Orca, then try again.'
+  ],
+  ['installerStartFailed', 'Could not start the update installer. Orca remains open.'],
+  [
+    'runningInstancesCheckFailed',
+    'Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.'
+  ],
+  [
+    'serveRestartPrepareFailed',
+    'Could not prepare the supervised server restart. Orca remains running.'
+  ],
+  [
+    'serveNotSupervised',
+    'This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.'
+  ],
+  [
+    'serveUpdateIncomplete',
+    'The server update did not complete: Could not invoke the native updater.'
+  ]
+]
 
 const REASON = { reason: 'Could not invoke the native updater.' }
 
 describe('updater install and serve failure codes', () => {
-  it.each(Object.entries(SENT_ENGLISH))('%s keeps the English hosts sent', (code, english) => {
-    const coded = updaterCodedMessage(code as keyof typeof SENT_ENGLISH, REASON)
+  it.each(SENT_ENGLISH)('%s keeps the English hosts sent', (code, english) => {
+    const coded = updaterCodedMessage(code, REASON)
     expect(coded.message).toBe(english)
     expect(coded.messageCode).toBe(code)
   })
 
-  it.each(Object.keys(SENT_ENGLISH))('translates %s on the desktop', (code) => {
-    const coded = updaterCodedMessage(code as keyof typeof SENT_ENGLISH, REASON)
+  it.each(SENT_ENGLISH.map(([code]) => code))('translates %s on the desktop', (code) => {
+    const coded = updaterCodedMessage(code, REASON)
     const text = updaterMessageText(coded)
     expect(text).toBe(zhHant[code]?.replace('{{reason}}', REASON.reason))
     expect(text).not.toBe(coded.message)
