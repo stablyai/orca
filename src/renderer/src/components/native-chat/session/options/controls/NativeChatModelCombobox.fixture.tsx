@@ -4,12 +4,39 @@ import type {
   SessionOptionSelectChoice
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
+import { parseClaudeModelList } from '../../../../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 
 const claudeChoices: SessionOptionSelectChoice[] = [
   { value: 'claude-opus-5', label: 'Opus 5' },
   { value: 'claude-sonnet-5', label: 'Sonnet 5' },
   { value: 'claude-opus-4-8', label: 'Opus 4.8', legacy: true }
 ]
+const ccSwitchRows = parseClaudeModelList(
+  JSON.stringify({
+    type: 'control_response',
+    response: {
+      subtype: 'success',
+      response: {
+        models: [
+          {
+            value: 'default',
+            displayName: 'Default (recommended)',
+            resolvedModel: 'ccs-claude-example--claude-opus-5-5'
+          },
+          {
+            value: 'ccs-claude-example--claude-opus-5-5[1m]',
+            displayName: 'Opus 5.5 (Example Gateway)',
+            resolvedModel: 'ccs-claude-example--claude-opus-5-5'
+          }
+        ]
+      }
+    }
+  })
+)
+const ccSwitchChoices: SessionOptionSelectChoice[] = ccSwitchRows.map(({ id, label }) => ({
+  value: id,
+  label
+}))
 const codexChoices: SessionOptionSelectChoice[] = [
   { value: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' },
   { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
@@ -28,6 +55,14 @@ const claudeUpdate = (
   start: noop,
   openFailure: noop
 })
+const noClaudeUpdate: SessionOptionsCliUpdate = {
+  agent: 'claude',
+  models: [],
+  runnable: true,
+  phase: 'idle',
+  start: noop,
+  openFailure: noop
+}
 const codexUpdate = (
   phase: SessionOptionsCliUpdate['phase'],
   runnable = true
@@ -82,3 +117,5 @@ export const codexUpdating = picker(codexChoices, codexUpdate('running'))
 export const codexUpdateFailed = picker(codexChoices, codexUpdate('failed'))
 export const codexManualUpdate = picker(codexChoices, codexUpdate('idle', false))
 export const codexTooOldTooltip = picker(codexChoices, codexUpdate('idle'), hoverModelName)
+
+export const ccSwitchGateway = picker(ccSwitchChoices, noClaudeUpdate)
