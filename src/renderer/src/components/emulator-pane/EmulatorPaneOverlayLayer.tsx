@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import EmulatorPane from './EmulatorPane'

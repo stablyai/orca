@@ -7,11 +7,13 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
+import { BROWSER_COOKIE_IMPORT_HANDLERS } from './browser-cookie-import'
 
 function getOptionalCookieExpiry(flags: Map<string, string | boolean>): number | undefined {
   if (!flags.has('expires')) {
@@ -29,6 +31,7 @@ function getOptionalCookieExpiry(flags: Map<string, string | boolean>): number |
 }
 
 export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
+  ...BROWSER_COOKIE_IMPORT_HANDLERS,
   'cookie get': async ({ flags, client, cwd, json }) => {
     const url = getOptionalStringFlag(flags, 'url')
     const target = await getBrowserCommandTarget(flags, cwd, client)
@@ -48,7 +51,7 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     // An empty cookie value clears its content without removing the cookie.
     const value = getRequiredStringFlagAllowingEmpty(flags, 'value')
     const params: Record<string, unknown> = { name, value }
-    const domain = getOptionalStringFlag(flags, 'domain')
+    const domain = getPresentStringFlag(flags, 'domain')
     const path = getOptionalStringFlag(flags, 'path')
     const sameSite = getOptionalStringFlag(flags, 'sameSite')
     const expires = getOptionalCookieExpiry(flags)
@@ -79,8 +82,8 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
   'cookie delete': async ({ flags, client, cwd, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     const params: Record<string, unknown> = { name }
-    const domain = getOptionalStringFlag(flags, 'domain')
-    const url = getOptionalStringFlag(flags, 'url')
+    const domain = getPresentStringFlag(flags, 'domain')
+    const url = getPresentStringFlag(flags, 'url')
     if (domain) {
       params.domain = domain
     }

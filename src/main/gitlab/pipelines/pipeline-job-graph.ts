@@ -7,6 +7,7 @@ import {
 } from '../requests/gitlab-paginated-list'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
+import { resolveGitLabRemoteProjectPath } from '../projects/gitlab-project-ref-resolution'
 import { isSameGitLabProjectRef } from '../../../shared/gitlab/gitlab-project-ref'
 
 // Child CI jobs live under bridge pipelines, not the parent pipeline's jobs endpoint.
@@ -123,7 +124,9 @@ async function fetchPipelineBridges(
 
 function childPipelineTarget(
   bridge: GitLabRawBridge,
-  parentProjectRef: ProjectRef
+  parentProjectRef: ProjectRef,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
 ): { projectRef: ProjectRef; pipelineId: number } | null {
   const childId = bridge.downstream_pipeline?.id
   if (typeof childId !== 'number') {
@@ -136,12 +139,17 @@ function childPipelineTarget(
       const url = new URL(webUrl)
       const marker = url.pathname.indexOf('/-/pipelines/')
       if (marker > 0) {
-        const path = url.pathname.slice(1, marker).replace(/\/$/, '')
-        if (path) {
-          return {
-            projectRef: { host: url.host || parentProjectRef.host, path },
-            pipelineId: childId
-          }
+        const projectRef = resolveGitLabRemoteProjectPath(
+          {
+            host: url.host || parentProjectRef.host,
+            path: url.pathname.slice(1, marker).replace(/\/$/, '')
+          },
+          webUrl,
+          connectionId,
+          localGitOptions
+        )
+        if (projectRef.path) {
+          return { projectRef, pipelineId: childId }
         }
       }
     } catch {
@@ -212,7 +220,7 @@ export async function fetchPipelineJobs(
   const childTargets: { projectRef: ProjectRef; pipelineId: number }[] = []
   const seenChildIds = new Set<number>()
   for (const bridge of bridges) {
-    const target = childPipelineTarget(bridge, projectRef)
+    const target = childPipelineTarget(bridge, projectRef, connectionId, localGitOptions)
     if (!target || seenChildIds.has(target.pipelineId)) {
       continue
     }

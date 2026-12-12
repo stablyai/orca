@@ -1,10 +1,17 @@
 import { z } from 'zod'
-import { WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import {
+  WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
+} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import {
+  callerStopUnsupportedError,
+  type CallerInRemovalTarget
+} from './worktree-removal-caller-in-target'
 
 export type WorktreeRemovalRequest = {
   worktree: string
@@ -13,6 +20,8 @@ export type WorktreeRemovalRequest = {
   deleteBranch?: boolean
   runHooks: boolean
   allowFailedArchiveHook: boolean
+  /** The caller's own terminal or session belongs to the target; the host must answer before stopping it. */
+  caller?: CallerInRemovalTarget
 }
 
 /** Callers act on the exit status, so ask the host for Git's outcome rather than acceptance. */
@@ -21,7 +30,7 @@ export async function requestWorktreeRemoval(
   request: WorktreeRemovalRequest
 ): Promise<RuntimeRpcSuccess<RuntimeWorktreeRemoveResult>> {
   let dispatched = false
-  const { deleteBranch, ...legacyRequest } = request
+  const { deleteBranch, caller, ...legacyRequest } = request
   const legacy = {
     ...legacyRequest,
     // --force also waives PTY-stop proof.
@@ -40,15 +49,22 @@ export async function requestWorktreeRemoval(
               'The Orca host returned an invalid status response.'
             )
           }
+          const capabilities = parsed.data.capabilities ?? []
           if (
-            parsed.data.capabilities?.includes(WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY)
+            caller &&
+            !capabilities.includes(WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY)
           ) {
-            return deleteBranch === undefined ? legacy : { ...legacy, deleteBranch }
+            throw callerStopUnsupportedError(caller, request.worktree)
+          }
+          // The host answers once every refusal passed, then stops the caller and deletes.
+          const params = caller ? { ...legacy, replyBeforeCallerStop: true } : legacy
+          if (capabilities.includes(WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY)) {
+            return deleteBranch === undefined ? params : { ...params, deleteBranch }
           }
           console.error(
             'warning: This Orca host is older and uses its existing branch policy. Keep-by-default and --delete-branch do not apply.'
           )
-          return legacy
+          return params
         },
         onDispatch: () => {
           dispatched = true

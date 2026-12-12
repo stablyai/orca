@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { getCompanionFileDiff } from './project-worktree-companion-actions'
+import { getCompanionFileDiff, pushCompanionMember } from './project-worktree-companion-actions'
 
 const tempDirs: string[] = []
 
@@ -19,6 +19,38 @@ function git(cwd: string, ...args: string[]): void {
     cwd,
     stdio: 'ignore'
   })
+}
+
+function gitOutput(cwd: string, ...args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8' })
+}
+
+function companionStore(root: string) {
+  const meta: WorktreeMeta = {
+    displayName: 'task',
+    comment: '',
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    isArchived: false,
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    lastActivityAt: 1,
+    taskFolderMembers: [
+      {
+        memberId: 'web',
+        displayName: 'web',
+        kind: 'git',
+        sourcePath: root,
+        checkoutPath: root,
+        relativePath: 'web'
+      }
+    ]
+  }
+  return {
+    getWorktreeMetaForHost: (worktreeId: string) => (worktreeId === 'task-ws' ? meta : undefined)
+  }
 }
 
 function diffHeaders(diff: string): string[] {
@@ -46,34 +78,8 @@ it('diffs a bracketed path literally instead of as a glob', async () => {
     await fs.writeFile(path.join(pagesDir, name), 'unstaged\n')
   }
 
-  const meta: WorktreeMeta = {
-    displayName: 'task',
-    comment: '',
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    isArchived: false,
-    linkedIssue: null,
-    linkedPR: null,
-    linkedLinearIssue: null,
-    lastActivityAt: 1,
-    taskFolderMembers: [
-      {
-        memberId: 'web',
-        displayName: 'web',
-        kind: 'git',
-        sourcePath: root,
-        checkoutPath: root,
-        relativePath: 'web'
-      }
-    ]
-  }
-  const store = {
-    getWorktreeMetaForHost: (worktreeId: string) => (worktreeId === 'task-ws' ? meta : undefined)
-  }
-
   const { diff } = await getCompanionFileDiff({
-    store,
+    store: companionStore(root),
     worktreeId: 'task-ws',
     memberRootPath: root,
     filePath: 'pages/[id].tsx'
@@ -85,4 +91,36 @@ it('diffs a bracketed path literally instead of as a glob', async () => {
   expect(diffHeaders(unstaged)).toEqual([expectedHeader])
   expect(staged).toContain('+staged')
   expect(unstaged).toContain('+unstaged')
+})
+
+it.each([
+  { name: 'a branch no other ref shares', tag: null },
+  // `rev-parse --abbrev-ref HEAD` prints `heads/release` here.
+  { name: 'a branch a tag shares its name with', tag: 'release' }
+])('pushes $name to the remote branch of the same name', async ({ tag }) => {
+  const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-push-')))
+  tempDirs.push(parent)
+  const remote = path.join(parent, 'remote.git')
+  const root = path.join(parent, 'web')
+  git(parent, 'init', '-q', '--bare', remote)
+  git(parent, 'init', '-q', '-b', 'release', root)
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'init')
+  git(root, 'remote', 'add', 'origin', remote)
+  if (tag) {
+    git(root, 'tag', tag)
+  }
+
+  const result = await pushCompanionMember({
+    store: companionStore(root),
+    worktreeId: 'task-ws',
+    memberRootPath: root
+  })
+
+  expect(result.branch).toBe('release')
+  expect(gitOutput(remote, 'for-each-ref', '--format=%(refname)', 'refs/heads/')).toBe(
+    'refs/heads/release\n'
+  )
+  expect(gitOutput(root, 'rev-parse', '--symbolic-full-name', 'release@{upstream}')).toBe(
+    'refs/remotes/origin/release\n'
+  )
 })

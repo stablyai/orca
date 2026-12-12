@@ -1,4 +1,4 @@
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { structuredAgentSessionRewindView } from './structured-agent-session-rewind-view'
 import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
@@ -8,6 +8,7 @@ import {
   independentAgentModelCatalog,
   fillsLiveModelsFromCatalog
 } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import {
   readStructuredAgentSessionOptionsAtRest,
   type StructuredAgentSessionOptionsReader
@@ -154,14 +155,6 @@ export async function readStructuredAgentSessionOptions(
   const permissionMode = record
     ? structuredAgentSessionImmediatePermission(context.deps, record)
     : null
-  const phase = record?.rewind?.phase
-  const unsupported = { supported: false, reason: 'unsupported' } as const
-  const rewind =
-    phase === 'prepared' || phase === 'provider-succeeded'
-      ? ({ supported: false, reason: 'outcome-unknown' } as const)
-      : (adapter.rewindSupport?.(sessionId, agent) ?? unsupported)
-  const nativeId =
-    record && agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId
   const selected = resting ?? options
   const independent = independentAgentModelCatalog(agent)
   const displayDefault =
@@ -171,16 +164,24 @@ export async function readStructuredAgentSessionOptions(
         )?.id
       : undefined
   const stored = record?.options ?? {}
-  const saved =
+  const { effort: storedEffort, ...choices } =
     agents.definition(agent)?.restingOptions.listedSelection?.(stored, options.models) ?? stored
-  const model = saved.model ?? (options.current.model || selected.current.model || displayDefault)
+  const model = choices.model ?? (options.current.model || selected.current.model || displayDefault)
+  // A saved effort the saved model's listing lacks is no input; that model's own default runs.
+  const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
+  const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
   const current = {
     ...selected.current,
     ...options.current,
     ...(model !== undefined ? { model } : {}),
-    effort: saved.effort ?? options.current.effort,
+    // Another running model's reported effort counts only if the selected model's listing offers it.
+    effort:
+      effort ??
+      (model === options.current.model
+        ? options.current.effort
+        : savedEffectiveEffort({ model, effort: options.current.effort }, agent, restingOptions)),
     // A running model's Fast says nothing about another selected model, which keeps its own default.
     fastMode:
       selected.current.fastMode ??
@@ -285,12 +286,7 @@ export async function readStructuredAgentSessionOptions(
         ? { reportedPermissionMode: options.current.reportedPermissionMode }
         : { reportedPermissionMode: undefined })
     },
-    rewind:
-      rewind.supported && agent === 'mistral-vibe'
-        ? nativeId
-          ? { ...rewind, vibe: { sessionId, nativeId } }
-          : unsupported
-        : rewind,
+    rewind: structuredAgentSessionRewindView(adapter, sessionId, agent, record),
     conversationCommands: capabilities?.compact ? ['clear', 'compact'] : ['clear'],
     ...(capabilities?.compact && capabilities.compactInstructions
       ? { compactInstructions: true }
@@ -302,11 +298,10 @@ export async function readStructuredAgentSessionOptions(
         ? 'inject'
         : 'queue'
       : undefined,
-    ...structuredAgentSessionThreadGoalReport(
-      capabilities?.threadGoal === true,
-      goalSource.goal,
-      contextFloor
-    ),
+    ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
+      ...contextFloor,
+      afterFence: record?.providerContextBoundary?.afterFence
+    }),
     ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
   }
 }

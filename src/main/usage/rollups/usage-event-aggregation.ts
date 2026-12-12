@@ -154,7 +154,8 @@ export function createUsageEventAggregation<
     eventCount: number
   ): void {
     const modelKey = event.model ?? 'unknown'
-    const existing = index.get(usageLocationModelKey(event.projectKey, modelKey))
+    const key = usageLocationModelKey(event.projectKey, modelKey)
+    const existing = index.get(key)
     if (existing) {
       existing.eventCount += eventCount
       existing.inputTokens += event.inputTokens
@@ -181,7 +182,7 @@ export function createUsageEventAggregation<
       ...eventMetric
     }
     target.push(entry)
-    index.set(usageLocationModelKey(event.projectKey, modelKey), entry)
+    index.set(key, entry)
   }
 
   function finalizeSessions(

@@ -1,6 +1,6 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import { botMemberSource, type Bot } from '../../shared/bot-types'
-import type { TelegramMessage, TelegramUpdate } from './telegram-api-types'
+import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
   displayNameOf,
@@ -33,6 +33,8 @@ export class TelegramRouter {
       stateStore: TelegramStateStore
       recentContext: TelegramRecentContext
       getBot: (botId: string) => Bot | null
+      /** A bot connected by token has no owner yet: true when this DM's text is its pair code. */
+      claimOwner?: (telegramBotId: string, from: TelegramUser, text: string) => Promise<boolean>
       onChatMigrated?: (oldId: string, newId: string) => void
       now?: () => number
     }
@@ -56,6 +58,9 @@ export class TelegramRouter {
       return { kind: 'ignore' }
     }
     const botRef = toTelegramBotRef(cred)
+    if (!cred.ownerUserId) {
+      return this.routeUnclaimed(botRef, bot, update.message)
+    }
     if (update.callback_query) {
       const role =
         this.authorize(botRef, bot, String(update.callback_query.from.id)) ?? 'unauthorized'
@@ -243,15 +248,37 @@ export class TelegramRouter {
     }
   }
 
+  /** Until someone claims it, the bot answers no one; only its pair code in a DM is read. */
+  private async routeUnclaimed(
+    botRef: TelegramBotRef,
+    bot: Bot,
+    msg: TelegramMessage | undefined
+  ): Promise<TelegramRouteDecision> {
+    const from = msg?.from
+    if (!msg || msg.chat.type !== 'private' || !from || from.is_bot || !msg.text) {
+      return { kind: 'ignore' }
+    }
+    if (!(await this.deps.claimOwner?.(botRef.telegramBotId, from, msg.text))) {
+      return { kind: 'ignore' }
+    }
+    return {
+      kind: 'notice',
+      botRef,
+      chatId: msg.chat.id,
+      text: `Hi ${displayNameOf(from)}! Send me a message anytime to ask ${bot.name}.`
+    }
+  }
+
   private authorize(botRef: TelegramBotRef, bot: Bot, senderId: string) {
     if (botRef.ownerUserId && senderId === botRef.ownerUserId) {
       return 'owner' as const
     }
+    // A grant is one Telegram bot's: one with no link id applies to none.
     const ok = bot.members.some(
       (m) =>
         botMemberSource(m) === 'telegram' &&
         m.id === senderId &&
-        (!m.workspaceId || m.workspaceId === botRef.telegramBotId)
+        m.workspaceId === botRef.telegramBotId
     )
     return ok ? ('member' as const) : null
   }
@@ -273,6 +300,7 @@ export class TelegramRouter {
       kind: 'notice',
       botRef,
       chatId: msg.chat.id,
+      chatType: msg.chat.type,
       messageThreadId: threadId,
       replyToMessageId: msg.message_id,
       text: `Only the owner or invited people can ask ${bot.name}.`

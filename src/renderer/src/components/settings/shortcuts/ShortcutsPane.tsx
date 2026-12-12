@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -153,7 +153,13 @@ export function ShortcutsPane(): React.JSX.Element {
       if (mountedRef.current) {
         setErrors((prev) => ({
           ...prev,
-          [actionId]: error instanceof Error ? error.message : 'Failed to disable shortcut.'
+          [actionId]:
+            error instanceof Error
+              ? error.message
+              : t(
+                  'auto.components.settings.ShortcutsPane.errors.disableFailed',
+                  'Failed to disable shortcut.'
+                )
         }))
       }
     }

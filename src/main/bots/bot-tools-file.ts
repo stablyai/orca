@@ -295,15 +295,18 @@ export function botOwnTools(
 
 /**
  * `botOwnTools` for a tools list: a tool whose saved login is lost says how to replace it, as its
- * server last answered; the list never waits on a server.
+ * server last answered; the list never waits on a server. `unreadable` as in `botOwnTools`, so an
+ * entry that doesn't open here reads as lost whatever the server answered (a key server is also
+ * `keyMissing`), and Sign out and re-entering its values don't wait on that answer.
  */
 export async function listedBotOwnTools(
   servers: readonly BotToolServer[],
-  folder: string
+  folder: string,
+  { unreadable = false }: { unreadable?: boolean } = {}
 ): Promise<BotOwnTool[]> {
   const reader = await readBotToolCredentialsReader(folder, servers)
   const lost = knownLostBotToolLogins(reader, servers, folder)
-  return servers.map((server) => ownTool(server, reader, false, lost))
+  return servers.map((server) => ownTool(server, reader, unreadable, lost))
 }
 
 function ownTool(

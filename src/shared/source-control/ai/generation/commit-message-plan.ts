@@ -9,6 +9,7 @@ import {
 } from '../../../text-generation/text-generation-failure-copy'
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import { planAgentBinary } from '../../../agent-launch/startup/agent-command-plan'
+import { withStartupUpdatePromptSuppressionEnv } from '../../../agent-launch/startup/agent-startup-update-prompt'
 
 import type { CommandTemplateBackslash } from './commit-message-prompt'
 import {
@@ -256,6 +257,7 @@ export function planCommitMessageGeneration(
     launcherBoundary === null
       ? merged.nativePrefixOptions
       : [...merged.nativePrefixOptions, ...merged.nativePrefixArgs.slice(launcherBoundary)]
+  const env = withStartupUpdatePromptSuppressionEnv(input.agentId, command.env)
   return {
     ok: true,
     localArgs: generationArgs,
@@ -313,7 +315,7 @@ export function planCommitMessageGeneration(
       ...(input.agentId === 'antigravity'
         ? { outputFormat: 'antigravity-stream-json' as const }
         : {}),
-      ...(command.env ? { env: command.env } : {})
+      ...(env ? { env } : {})
     }
   }
 }

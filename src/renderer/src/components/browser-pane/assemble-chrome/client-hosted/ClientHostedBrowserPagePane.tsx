@@ -45,6 +45,7 @@ import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
 import type { ClientHostedBrowserPagePaneProps as Props } from '../../describe-page/browser-page-types'
 import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from '../../host-guest/viewport/browser-page-viewport'
+import { useHasFixedPageViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
 import { BrowserDevToolsDock } from '../../devtools-dock/BrowserDevToolsDock'
 import { useBrowserDevToolsDockPageFlex } from '../../devtools-dock/browser-devtools-docked-pages'
 import { useClientHostedPageSidePanelRoom } from './use-client-hosted-page-side-panel-room'
@@ -63,6 +64,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
     onSetUrl
   } = props
   const viewportPresetId = browserTab.viewportPresetId ?? null
+  const hasFixedViewport = useHasFixedPageViewport(browserTab.id, viewportPresetId)
   const pageBox = useClientHostedBrowserPageViewport(browserTab.id, viewportPresetId)
   const devToolsPageFlex = useBrowserDevToolsDockPageFlex(browserTab.id)
   const sidePanelRoom = useClientHostedPageSidePanelRoom(browserTab.id)
@@ -151,7 +153,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
     initialization,
     webviewRef,
     viewportContainerRef,
-    viewportPresetId ? paneRoot : null,
+    hasFixedViewport ? paneRoot : null,
     pageBox.content,
     pageBox.scroller
   )

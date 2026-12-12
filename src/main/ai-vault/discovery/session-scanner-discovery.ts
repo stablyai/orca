@@ -1,5 +1,6 @@
+import { forEachSessionFile } from './session-file-walk'
+export { walkSessionFiles, forEachSessionFile } from './session-file-walk'
 import type { Dirent } from 'node:fs'
-import { extname, join } from 'node:path'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -15,7 +16,7 @@ import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault
 import type {
   FileWithMtime,
   SessionFileDiscovery,
-  SessionFileWalkOptions
+  UnlimitedOverflowSink
 } from '../session-scanner-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
@@ -24,7 +25,6 @@ import {
   noteAiVaultScanWorkChanged,
   openAiVaultScanSource
 } from '../scan-lifecycle/ai-vault-scan-progress'
-import { isMissingTranscriptPathError } from './session-path-absence'
 import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
   directoryMtime,
@@ -61,6 +61,8 @@ export async function discoverFiles(args: {
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
   // A scoped scan walks every file this agent has, not only the newest `limit`.
   keepScopeFiles?: boolean
+  // Unlimited scans stream files past `limit` here instead of keeping them.
+  overflow?: UnlimitedOverflowSink
   statCache?: SessionDiscoveryStatCache
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
@@ -104,15 +106,15 @@ export async function discoverFiles(args: {
         } else if (
           Number.isNaN(modifiedAt.getTime()) ||
           files.wouldRetain(observation.file.mtimeMs) ||
-          scopeFiles
+          scopeFiles ||
+          args.overflow
         ) {
-          const left = files.add({
-            ...observation.file,
-            modifiedAt: modifiedAt.toISOString()
-          })
-          if (left) {
-            scopeFiles?.push(left)
-          }
+          keepOverflow(
+            files.add({
+              ...observation.file,
+              modifiedAt: modifiedAt.toISOString()
+            })
+          )
         }
       } catch (err) {
         recordSessionScanIssue(args.issues, {
@@ -125,10 +127,19 @@ export async function discoverFiles(args: {
     noteAiVaultScanWorkChanged(args.signal)
   }
 
+  function keepOverflow(left: FileWithMtime | null): void {
+    if (left && args.overflow) {
+      args.overflow.add(left)
+    } else if (left) {
+      scopeFiles?.push(left)
+    }
+  }
+
   async function finishPending(): Promise<void> {
     if (pending) {
       consume(await pending)
       pending = null
+      await args.overflow?.settle()
     }
   }
 
@@ -216,13 +227,19 @@ export async function discoverFiles(args: {
           signal: args.signal,
           readDirectory
         },
-        native ? queueNativeFile : async (path) => consume([await observe(path)])
+        native
+          ? queueNativeFile
+          : async (path) => {
+              consume([await observe(path)])
+              await args.overflow?.settle()
+            }
       )
     } finally {
       // One read batch overlaps directory traversal; commit in traversal order.
       await finishPending()
       if (paths.length) {
         consume(await readBatch(paths))
+        await args.overflow?.settle()
       }
     }
   } catch (err) {
@@ -242,76 +259,11 @@ export async function discoverFiles(args: {
   }
   if (selectFiles && collectedForSelect) {
     for (const file of selectFiles(collectedForSelect)) {
-      if (files.wouldRetain(file.mtimeMs) || scopeFiles) {
-        const left = files.add(file)
-        if (left) {
-          scopeFiles?.push(left)
-        }
+      if (files.wouldRetain(file.mtimeMs) || scopeFiles || args.overflow) {
+        keepOverflow(files.add(file))
+        await args.overflow?.settle()
       }
     }
   }
   return { agent: args.agent, rootDir: args.rootDir, files: files.newest(), scopeFiles }
-}
-
-/** Collecting form for callers that want every match; bounded scans stream. */
-export async function walkSessionFiles(
-  dirPath: string,
-  agent: AiVaultAgent,
-  issues: AiVaultScanIssue[],
-  options: SessionFileWalkOptions
-): Promise<string[]> {
-  const files: string[] = []
-  await forEachSessionFile(dirPath, agent, issues, options, async (path) => {
-    files.push(path)
-  })
-  return files
-}
-
-/** Streams matches to `onFile` so a bounded consumer never retains the whole tree. */
-export async function forEachSessionFile(
-  dirPath: string,
-  agent: AiVaultAgent,
-  issues: AiVaultScanIssue[],
-  options: SessionFileWalkOptions,
-  onFile: (path: string) => void | Promise<void>,
-  depth = 0
-): Promise<void> {
-  options.signal?.throwIfAborted()
-  let entries
-  try {
-    entries = options.readDirectory
-      ? await options.readDirectory(dirPath)
-      : await wslGatedReaddir(dirPath, 'scan', options.signal)
-  } catch (error) {
-    options.signal?.throwIfAborted()
-    // Propagate gate refusal so stalled distros are not reported as empty trees.
-    if (
-      error instanceof WslTranscriptFsError ||
-      (options.strictErrors && !isMissingTranscriptPathError(error))
-    ) {
-      throw error
-    }
-    return
-  }
-
-  for (const entry of entries) {
-    options.signal?.throwIfAborted()
-    const fullPath = join(dirPath, entry.name)
-    if (entry.isDirectory()) {
-      if (options.directoryPredicate?.(entry.name, depth) ?? true) {
-        await forEachSessionFile(fullPath, agent, issues, options, onFile, depth + 1)
-      }
-      continue
-    }
-    if (
-      entry.isFile() &&
-      options.extensions.has(extname(entry.name).toLowerCase()) &&
-      (options.filePredicate?.(fullPath) ?? true)
-    ) {
-      const observation = onFile(fullPath)
-      if (observation) {
-        await observation
-      }
-    }
-  }
 }

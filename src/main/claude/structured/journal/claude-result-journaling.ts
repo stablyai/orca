@@ -95,7 +95,8 @@ export function journalClaudeResult(
     return
   }
   // Orca interrupted the retries of a rejected credential, so the cut-short result is that failure.
-  const authRetry = settlesTurn && !command ? assistantFailures.takeAuthFailure(turnId) : null
+  const authRetry =
+    settlesTurn && !command ? assistantFailures.takeAuthFailure(turnId, message) : null
   if (
     settlesTurn &&
     !command &&
@@ -104,6 +105,7 @@ export function journalClaudeResult(
     steerAwaitingEcho()
   ) {
     // The steer continues this open turn, so only the cut-off step's streamed output ends here.
+    assistantFailures.clearRootAuthFailure(turnId)
     corrections.abandon()
     endClaudeStreams(
       streamedThinking,
@@ -116,6 +118,13 @@ export function journalClaudeResult(
     return
   }
   if (settlesTurn && !command) {
+    const reclassifiedAuth = assistantFailures.reclassifyFromResult(message, turnId)
+    if (reclassifiedAuth) {
+      sink.appendItem(reclassifiedAuth.identity, reclassifiedAuth.row, {
+        turnScope: endedTurnScope,
+        lifecycle: true
+      })
+    }
     writeClaudeAutoCompactionFailure(sink, turn, message)
   }
   const failure = claudeResultFailure(message)
@@ -135,9 +144,11 @@ export function journalClaudeResult(
         compactionFailure
       )
     : null
-  // A sign-in notice from the hidden reply outranks quota, as on an ordinary send. Claude also
-  // labels a 403 access denial authentication_failed; its result, not sign-in guidance, says why.
-  const notice = compactionFailure && message.api_error_status !== 403 ? command?.notice : null
+  // A sign-in or model notice from the hidden reply outranks quota, as on an ordinary send.
+  // Non-401 denials, external-auth errors, and upstream api_errors leave the failure to the result.
+  const notice = compactionFailure
+    ? assistantFailures.commandNotice(command?.notice ?? null, message)
+    : null
   // A retry that got through before the interrupt landed is no failure.
   const authFailure = claudeResultOutcome(message) === 'success' ? null : authRetry
   const terminalFailure =

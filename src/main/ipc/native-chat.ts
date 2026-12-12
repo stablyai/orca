@@ -16,6 +16,8 @@ import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abo
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { openNativeChatTranscript } from '../native-chat/transcript-discovery/native-chat-open-wake'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
+import type { GrokTranscriptLookup } from '../../shared/native-chat/grok-transcript-lookup'
 
 export type NativeChatReadSessionArgs = {
   agent: AgentType
@@ -280,6 +282,9 @@ export function clearNativeChatSubscriptions(): void {
 export function registerNativeChatHandleChannels(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle('nativeChat:readSession', (_event, args: NativeChatReadSessionArgs) =>
     readSession(args)
+  )
+  ipc.handle('nativeChat:resolveGrokTranscriptPath', (_event, lookup: GrokTranscriptLookup) =>
+    resolveSessionFilePath('grok', lookup.sessionId, { cwd: lookup.cwd, hostOnly: true })
   )
   // Failure output is local-only because paired hosts do not transmit agent output.
   ipc.handle('nativeChat:conversationNameFailureOutput', (_event, sessionId: unknown) => {

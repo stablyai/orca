@@ -30,6 +30,7 @@ import {
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
+  MobileNativeChatAutomaticSwitchDivider,
   MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
   mobileNativeChatDividerStylesSheet
@@ -128,7 +129,7 @@ export function MobileNativeChatNoticeRow({
   if (botCard) {
     return botCard
   }
-  const look = nativeChatNoticeLook(notice)
+  const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const failureDetail = agentSessionFailureDetailText(failure)
@@ -202,6 +203,8 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatCompactionDivider look={look} failureText={lineText} />
     case 'harness-switched':
       return <MobileNativeChatDivider label={notice.text} />
+    case 'automatic-switch':
+      return <MobileNativeChatAutomaticSwitchDivider look={look} />
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
       return (

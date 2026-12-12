@@ -11,7 +11,12 @@ import { botToolProblems, listBotTools } from '../bots/bot-tools-host'
 import { writeBotToolServers } from '../bots/bot-tools-file'
 import { botToolsEpoch } from '../bots/bot-tools-revision'
 import { ALL_MCP_SERVER_WORKSPACES } from '../../shared/mcp-servers/mcp-servers'
-import { listMcpServers, setMcpServerAgentEnabled, setMcpServerWorkspaces } from './mcp-host-list'
+import {
+  listMcpServers,
+  setMcpAgentFileAllowed,
+  setMcpServerAgentEnabled,
+  setMcpServerWorkspaces
+} from './mcp-host-list'
 import { addMcpServers } from './mcp-host-list-add'
 
 let opened = 0
@@ -149,4 +154,11 @@ it('opens each credential a fixed number of times per write that replaces every 
     writeBotToolServers(folder, withHeaders(count, 'rotated'))
   expect(await opensFor(10, replaceAll(10))).toBe(20)
   expect(await opensFor(100, replaceAll(100))).toBe(200)
+})
+
+// Guards PR #62033: toggling agent-file consent writes top-level metadata only and must open zero credentials.
+it('opens zero credentials when toggling agent-file sync consent', async () => {
+  const toggle = (folder: string) => setMcpAgentFileAllowed('cursor', true, folder)
+  expect(await opensFor(10, toggle)).toBe(0)
+  expect(await opensFor(100, toggle)).toBe(0)
 })

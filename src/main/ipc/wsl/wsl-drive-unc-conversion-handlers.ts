@@ -19,10 +19,6 @@ import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/executi
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
-import {
-  lastWslDriveUncConversionOutcomes,
-  type WslDriveUncConversionOutcome
-} from '../../wsl/filesystem/wsl-drive-unc-conversion-startup'
 import { wslHostsGateOpen, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
 import { getTrustedUIRendererWebContents } from '../ui'
@@ -38,7 +34,6 @@ import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mou
 
 export const WSL_DRIVE_UNC_CONVERSION_CHANNELS = [
   'wslDriveUnc:convert',
-  'wslDriveUnc:lastOutcomes',
   'wslDriveUnc:listPendingRendererRewrites',
   'wslDriveUnc:recordStoreRewritten'
 ] as const
@@ -93,9 +88,6 @@ export function registerWslDriveUncConversionHandlers(
     }
   )
   // The rest follow the journal, which only Windows writes, so they answer on any platform.
-  ipcMain.handle('wslDriveUnc:lastOutcomes', (): WslDriveUncConversionOutcome[] =>
-    wslHostsGateOpen() ? lastWslDriveUncConversionOutcomes() : []
-  )
   ipcMain.handle(
     'wslDriveUnc:listPendingRendererRewrites',
     (): WslDriveUncPendingRendererRewrite[] =>

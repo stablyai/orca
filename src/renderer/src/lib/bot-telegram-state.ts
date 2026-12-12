@@ -42,10 +42,13 @@ const telegram = createConnectorHostState<BotTelegramView>({
             b.ownerTelegramUserId
           ])
         ),
-  returnUrl: () => null
+  returnUrl: () => null,
+  // A failed read tries again too, so the card recovers once the host answers; off hosts are skipped.
+  followBotsSettings: (view) => view.status === 'ready' || view.status === 'failed'
 })
 
 export const readBotTelegram = telegram.read
 export const refreshBotTelegram = telegram.refresh
 export const subscribeBotTelegram = telegram.subscribe
+/** The host's Telegram bots, read when shown and again when one's connection changes. */
 export const useBotTelegram = telegram.useView

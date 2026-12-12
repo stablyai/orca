@@ -17,6 +17,7 @@ import {
   BotGitHubSchema,
   BotDiscordServerSchema,
   BotTelegramBotSchema,
+  BotLarkAppSchema,
   BotLinearSchema,
   BotSlackAppSchema
 } from '../bot-types'
@@ -180,6 +181,7 @@ export const BotUpdate = lazyZodSchema(() =>
         github: BotGitHubSchema.nullable().optional(),
         discordServers: z.array(BotDiscordServerSchema).max(BOT_MAX_DISCORD_SERVERS).optional(),
         telegramBots: z.array(BotTelegramBotSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
+        larkApps: z.array(BotLarkAppSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),

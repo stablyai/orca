@@ -106,7 +106,8 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
         .object({
           state: z.enum(['open', 'serve-only', 'closed']),
           policy: z.enum(['allow', 'block', 'missing']).nullable(),
-          movedProjects: z.enum(['keep', 'bring-back'])
+          movedProjects: z.enum(['keep', 'bring-back']),
+          bridgeOffline: z.boolean().optional()
         })
         .optional(),
       // Linux only: lets the backend stop once main is gone.

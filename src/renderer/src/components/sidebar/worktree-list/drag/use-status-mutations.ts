@@ -28,6 +28,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getDragGroupHostHeaderKey, hostScopedDragGroupKey } from './groups'
 import {
   collectDropWrites,
   dropWriteRows,
@@ -116,9 +117,13 @@ export function useWorktreeStatusMutations(args: {
       // Sidebar lanes key their cards by host identity: rank only the copies this drop writes.
       const draggedKeys = uniqueDraggedKeys(dropArgs.worktreeIds.flatMap(rowsFor.status))
       const manualOrderCatalog = readManualOrderCatalog()
+      const targetGroupKey = hostScopedDragGroupKey(
+        getWorkspaceStatusGroupKey(dropArgs.status),
+        dropArgs.sourceGroupKey ? getDragGroupHostHeaderKey(dropArgs.sourceGroupKey) : null
+      )
       const order = buildManualOrderUpdatesForGroupDrop({
         groups: dropArgs.groups,
-        targetGroupKey: getWorkspaceStatusGroupKey(dropArgs.status),
+        targetGroupKey,
         draggedIds: draggedKeys,
         dropIndex: dropArgs.dropIndex,
         now: Date.now(),
