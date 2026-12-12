@@ -10,7 +10,8 @@ import { BrowserClientHostAuthorityReplacementWait } from './browser-client-host
 import {
   asCompositionError,
   closeBrowserClientHostComposition,
-  fenceBrowserClientHostComposition
+  fenceBrowserClientHostComposition,
+  retireComposedPage
 } from './paired-runtime-browser-client-host-teardown'
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import type { BrowserClientPageAuthorityIdentity as BrowserClientHostAuthorityTransitionInput } from '../../client-pages/execution/browser-client-page-command-executor-dependencies'
@@ -78,6 +79,8 @@ type PairedRuntimeBrowserClientHostCompositionOptions<
   ): ComposedPageExecutor
   createHost(input: Start, callbacks: ClientHostCallbacks): ComposedClientHost
   onError?: (error: Error) => void
+  /** A command or inventory refresh settled; the host may have just become idle. */
+  onActivitySettled?: () => void
   /** Runs before teardown to relinquish composition ownership. */
   onClosing?: () => void
   createAuthorityReplacementWait?: () => BrowserClientHostAuthorityReplacementWait
@@ -96,6 +99,7 @@ export class PairedRuntimeBrowserClientHostComposition<
   private closed = false
   private errorReported = false
   private inventoryRefreshPromise: Promise<void> | null = null
+  private commandsInFlight = 0
   private readonly authorityReplacementWait: BrowserClientHostAuthorityReplacementWait
 
   constructor(private readonly options: PairedRuntimeBrowserClientHostCompositionOptions<Start>) {
@@ -142,23 +146,15 @@ export class PairedRuntimeBrowserClientHostComposition<
     return !this.closed && this.executor.hostsPage(browserPageId)
   }
 
-  async retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean> {
-    if (this.closed) {
-      throw new Error('paired_runtime_browser_client_host_composition_closed')
-    }
-    if (!(await this.host.retirePage(browserPageId, pageHostGeneration))) {
-      return false
-    }
-    if (
-      !(await this.executor.retirePage(browserPageId, pageHostGeneration)) &&
-      this.executor.hasUnresolvedPage(browserPageId, pageHostGeneration)
-    ) {
-      throw new Error('browser_client_page_retirement_cleanup_pending')
-    }
-    if (!this.host.forgetPage(browserPageId, pageHostGeneration)) {
-      throw new Error('browser_client_page_retirement_forget_failed')
-    }
-    return true
+  /** No page (live, creating, freed or failed), command or inventory refresh: the lease only holds the host awake. */
+  isIdle(): boolean {
+    const quiet = !this.closed && this.commandsInFlight === 0 && !this.inventoryRefreshPromise
+    return quiet && this.executor.snapshotPageInventory().length === 0
+  }
+
+  retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean> {
+    const host = () => this.host
+    return retireComposedPage(this.closed, host, this.executor, browserPageId, pageHostGeneration)
   }
 
   close(error = new Error('Browser client host composition is closed')): Promise<boolean> {
@@ -266,11 +262,17 @@ export class PairedRuntimeBrowserClientHostComposition<
     if (this.hostGeneration !== generation) {
       throw new Error('browser_client_host_command_aborted')
     }
-    await this.routeSets.waitForRecovery(signal)
-    if (this.closed || signal.aborted || this.hostGeneration !== generation) {
-      throw new Error('browser_client_host_command_aborted')
+    this.commandsInFlight += 1
+    try {
+      await this.routeSets.waitForRecovery(signal)
+      if (this.closed || signal.aborted || this.hostGeneration !== generation) {
+        throw new Error('browser_client_host_command_aborted')
+      }
+      return await this.executor.handle(event, signal, closeInitialization)
+    } finally {
+      this.commandsInFlight -= 1
+      this.options.onActivitySettled?.()
     }
-    return this.executor.handle(event, signal, closeInitialization)
   }
 
   private requestPageInventoryRefresh(): void {
@@ -284,6 +286,7 @@ export class PairedRuntimeBrowserClientHostComposition<
       .finally(() => {
         if (this.inventoryRefreshPromise === refresh) {
           this.inventoryRefreshPromise = null
+          this.options.onActivitySettled?.()
         }
       })
   }

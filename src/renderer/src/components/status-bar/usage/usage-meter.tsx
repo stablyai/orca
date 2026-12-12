@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { usageBarClass, type UsageBarTone } from './usage-health-tone'
+import { appStoreActions } from '@/store/actions'
 
 /**
  * Track stays neutral; the fill is the displayed %. Only a provider's details card passes
@@ -79,7 +80,7 @@ export function UsageDisplayToggle({
 }): React.JSX.Element {
   const t = useTranslate()
   const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
-  const setDisplay = useAppStore((s) => s.setUsagePercentageDisplay)
+  const setDisplay = appStoreActions.setUsagePercentageDisplay
   const label = useUsageDisplayLabel(display)
   const next: UsagePercentageDisplay = display === 'used' ? 'remaining' : 'used'
   const actionLabel =

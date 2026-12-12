@@ -4,6 +4,7 @@ import { BarChart3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 const SHOW_DELAY_MS = 1_800
 const ANCHOR_GAP_PX = 10
@@ -13,11 +14,11 @@ type AnchorPosition = { bottom: number; left: number }
 
 function measureAnchorPosition(anchor: HTMLElement): AnchorPosition {
   const rect = anchor.getBoundingClientRect()
-  const maxLeft = Math.max(8, window.innerWidth - CARD_WIDTH_PX - 16)
+  const maxLeft = Math.max(16, window.innerWidth - CARD_WIDTH_PX - 8)
   return {
     // Anchor fixed positioning above the meters through viewport resizing.
     bottom: Math.max(8, window.innerHeight - rect.top + ANCHOR_GAP_PX),
-    left: Math.min(Math.max(8, rect.left), maxLeft)
+    left: Math.min(Math.max(16, rect.left), maxLeft)
   }
 }
 
@@ -94,7 +95,7 @@ export function StatusBarUsageChangeNoticeCard({
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       // Why: an Escape already consumed by a menu, dialog or the chat composer must not dismiss this for good.
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !isImeOwnedKeyboardEvent(event)) {
         event.preventDefault()
         dismiss()
       }
@@ -112,7 +113,7 @@ export function StatusBarUsageChangeNoticeCard({
             role="status"
             aria-label={title}
             // Stay below provider menus so they remain clickable.
-            className="status-bar-change-notice-card fixed z-[50] w-[320px] max-w-[calc(100vw-16px)] rounded-lg p-3.5"
+            className="status-bar-change-notice-card fixed z-[50] w-[320px] max-w-[calc(100vw-24px)] rounded-lg p-3.5"
             style={{
               bottom: anchorPosition.bottom,
               left: anchorPosition.left

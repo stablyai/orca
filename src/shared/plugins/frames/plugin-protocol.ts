@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /**
  * The one wire envelope between Orca and plugin code: worker fork channel, panel frames and custom
@@ -54,7 +55,7 @@ export function pluginError(code: unknown, message: string, retryAfterMs?: numbe
   const known = normalizePluginErrorCode(code)
   return {
     code: known,
-    message: message.slice(0, 8192),
+    message: sliceAtCodeUnitLimit(message, 8192),
     retryable: RETRYABLE_ERROR_CODES.has(known),
     ...(retryAfterMs === undefined ? {} : { retryAfterMs })
   }

@@ -25,6 +25,8 @@ import type { BotRunFields } from '../bots/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
 import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '../../shared/errors/error-message'
 
 /** Where a bot run's prompt goes; each resolves to the structured session and message that took it. */
 export type BotAutomationSessions = {
@@ -89,11 +91,6 @@ export type BotRunChat =
 
 // Shown word for word; bounded like the chat's other recorded errors.
 const MAX_NOT_STARTED_ERROR_LENGTH = 2000
-
-function notStartedError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.slice(0, MAX_NOT_STARTED_ERROR_LENGTH)
-}
 
 /** Links a run's chat to the cloud conversation its event came in; false when it couldn't. */
 export type BotRunThreads = {
@@ -335,7 +332,7 @@ export function createBotAutomationDispatcher(
             kind: 'automation-run-not-started',
             run: automationRun,
             actsFor,
-            error: notStartedError(error),
+            error: sliceAtCodeUnitLimit(errorMessage(error), MAX_NOT_STARTED_ERROR_LENGTH),
             ...(error instanceof BotSessionRefusedError ? { refusal: error.data.refusal } : {}),
             text,
             at: Date.now()

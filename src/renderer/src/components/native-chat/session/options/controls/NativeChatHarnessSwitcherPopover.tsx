@@ -221,6 +221,7 @@ function HarnessSwitcherBody({
       selectAgentOnTab
       browseOnTab
       variant="switcher"
+      inPopover
       effortDefault={false}
       agentDisabledReason={agentDisabledReason}
       onPaneChange={onPaneChange}
