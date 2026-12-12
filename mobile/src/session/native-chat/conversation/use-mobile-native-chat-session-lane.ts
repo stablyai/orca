@@ -146,7 +146,8 @@ export function useMobileNativeChatSessionLane({
     epoch: structuredSession.journal.epoch,
     settled: useLiveReadSettled(transcriptKey, structuredSession.session),
     link: itemLink?.subagent,
-    loadEarlier: structured ? loadEarlierNow(structuredSession.session) : undefined
+    loadEarlier: structured ? loadEarlierNow(structuredSession.session) : undefined,
+    historyFailed: structured && structuredSession.session.olderPages === 'failed'
   })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
   const pairedServerAsks = useMobilePairedServerAsks({

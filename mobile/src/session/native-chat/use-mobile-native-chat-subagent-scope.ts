@@ -43,6 +43,8 @@ export type MobileNativeChatSubagentScopeArgs = {
   link: MobileSessionSubagentLink | undefined
   /** Asks for an older page; undefined unless one may be requested now. */
   loadEarlier?: () => void
+  /** The last older page failed, so a search for a requested child cannot go on by itself. */
+  historyFailed?: boolean
 }
 
 export type MobileNativeChatSubagentScope = {
@@ -77,7 +79,7 @@ export function useMobileNativeChatSubagentScope(
   // Fences first: they act on the last render's state, before this commit's request applies.
   useWaitingFence(state, paneKey, link?.shown ?? true, dispatch)
   useSupersededFence(state, request === null ? (link?.intentId ?? null) : null, dispatch)
-  useWaitingHistorySearch(state, args.loadEarlier, binding, drawable, dispatch)
+  useWaitingHistorySearch(state, args, binding, drawable, dispatch)
 
   // A pane without a binding sends no rows, so leaving the open sheet's pane closes it here.
   const openPane = state.kind === 'open' ? state.binding.paneKey : null
@@ -145,7 +147,7 @@ const MAX_SEARCH_PAGES = 10
  *  the last search ends it as unavailable instead of leaving it waiting. */
 function useWaitingHistorySearch(
   state: SubagentTranscriptState,
-  loadEarlier: (() => void) | undefined,
+  older: Pick<MobileNativeChatSubagentScopeArgs, 'loadEarlier' | 'historyFailed'>,
   binding: SubagentTranscriptBinding | null,
   drawable: ReadonlySet<string>,
   dispatch: React.Dispatch<SubagentTranscriptEvent>
@@ -155,20 +157,22 @@ function useWaitingHistorySearch(
   const targetsPane =
     waiting !== null && binding !== null && (waiting.paneKey ?? binding.paneKey) === binding.paneKey
   const waitingId = targetsPane ? waiting.intentId : null
+  const { loadEarlier, historyFailed = false } = older
   useEffect(() => {
-    if (waitingId === null || !loadEarlier || !binding) {
+    if (waitingId === null || !binding || (!loadEarlier && !historyFailed)) {
       return
     }
     if (searched.current?.intentId !== waitingId) {
       searched.current = { intentId: waitingId, pages: 0 }
     }
-    if (searched.current.pages >= MAX_SEARCH_PAGES) {
+    // A failed page ends the search rather than leaving the tap waiting on the list's own Retry.
+    if (historyFailed || !loadEarlier || searched.current.pages >= MAX_SEARCH_PAGES) {
       dispatch({ type: 'rows', binding, drawable, settled: true })
       return
     }
     searched.current.pages += 1
     loadEarlier()
-  }, [waitingId, loadEarlier, binding, drawable, dispatch])
+  }, [waitingId, loadEarlier, historyFailed, binding, drawable, dispatch])
 }
 
 /** Drops a waiting request once the user leaves its pane or the screen; a structured chat's pane

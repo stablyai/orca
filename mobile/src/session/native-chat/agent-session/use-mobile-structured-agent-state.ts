@@ -18,7 +18,7 @@ import { subscribeConnectionRevival } from '../../../diagnostics/connection/conn
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   createPromptSuggestionGate,
-  olderHistoryPageParams,
+  olderHistoryPage,
   liveStructuredPromptSuggestion,
   type PromptSuggestionNegotiation
 } from './mobile-structured-subscribe-capabilities'
@@ -240,11 +240,15 @@ export function useMobileStructuredAgentState(
       }
       let result: AgentSessionHistoryResult
       try {
+        const page = await olderHistoryPage(client, sessionId, cursor, timeoutMs)
+        if (!page) {
+          return 'failed'
+        }
         result = await callAgentSession<AgentSessionHistoryResult>(
           client,
           'agentSession.history',
-          await olderHistoryPageParams(client, sessionId, cursor),
-          timeoutMs
+          page.params,
+          page.timeoutMs
         )
       } catch (error) {
         return isFinalAgentSessionReadRefusal(agentSessionReadFailureRefusal(error))

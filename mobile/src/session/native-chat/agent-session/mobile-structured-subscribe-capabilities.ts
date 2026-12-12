@@ -24,6 +24,7 @@ import {
 } from '../../../transport/connection/runtime-status-probe'
 import { hostStatusSchema } from '../../../transport/hosts/host-status-reply-schema'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { RPC_REQUEST_MIN_ACK_MS } from '../../../transport/rpc/rpc-request-budget'
 
 export type HostSubscribeCapabilities = {
   textAppend: AgentSessionTextAppendCapabilities | null
@@ -62,14 +63,15 @@ export function cachedHostSubscribeCapabilities(
 
 // Read alongside or before subscribe so the first open knows which capabilities the host accepts.
 export async function hostSubscribeCapabilities(
-  client: RpcClient
+  client: RpcClient,
+  timeoutMs = 15_000
 ): Promise<HostSubscribeCapabilities> {
   const cached = cachedHostSubscribeCapabilities(client)
   if (cached) {
     return cached
   }
   const reply = await readHostStatusReply(client, {
-    timeoutMs: 15_000,
+    timeoutMs,
     failWhenDisconnected: true
   }).catch(() => null)
   const landed = reply ? decodeHostStatusReply(reply) : null
@@ -79,21 +81,29 @@ export async function hostSubscribeCapabilities(
   return decodeSubscribeCapabilities(landed?.status?.capabilities ?? [])
 }
 
-/** An older page before `cursor`; every agent's rows where the host takes the ask, as the live read gets them.
- *  Waits for capability discovery rather than reading an empty cache, so a page never drops child rows the live read keeps. */
-export async function olderHistoryPageParams(
+/** An older page before `cursor`, with what is left of the tap's budget once discovery has spent its share; null when too
+ *  little is left. Every agent's rows where the host takes the ask, as the live read gets them, decided after discovery
+ *  rather than from a possibly empty cache, so a page never drops child rows the live read keeps. */
+export async function olderHistoryPage(
   client: RpcClient,
   sessionId: string,
-  cursor: AgentJournalCursor
+  cursor: AgentJournalCursor,
+  timeoutMs: number
 ) {
-  const { subagentRows } = await hostSubscribeCapabilities(client)
-  return {
+  const deadline = Date.now() + timeoutMs
+  const { subagentRows } = await hostSubscribeCapabilities(client, timeoutMs)
+  const left = deadline - Date.now()
+  if (left < RPC_REQUEST_MIN_ACK_MS) {
+    return null
+  }
+  const params = {
     sessionId,
     direction: 'before' as const,
     cursor,
     limit: AGENT_SESSION_HISTORY_MAX_LIMIT,
     ...(subagentRows ? { subagentRows: 1 as const } : {})
   }
+  return { params, timeoutMs: left }
 }
 
 export type PromptSuggestionNegotiation = {
