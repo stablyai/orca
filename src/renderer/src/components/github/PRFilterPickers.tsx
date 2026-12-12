@@ -50,8 +50,7 @@ export function filterPullRequestPickerOptions(
   if (!trimmedQuery) {
     return options
   }
-  // Why: macOS stores a contributor's display name decomposed (NFD) while the keyboard types it
-  // composed (NFC); without composing, typing the name the way it looks finds nobody in the filter.
+  // Why: macOS stores names decomposed while keyboards type them composed, so compose the query.
   const q = toComposedSearchQuery(trimmedQuery)
   return options.filter(
     (o) =>
