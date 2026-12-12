@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { DROID_ACP_DIALECT } from '../acp-dialects/droid-dialect'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { createAgyHarness, disposeAgyHarnesses } from './acp-structured-turns-steer.test-support'
 
@@ -91,6 +92,32 @@ describe('a message sent after a step whose tool calls all finished', () => {
     h.reply('Answer to m2.')
     await tick()
     expect(h.turns.heldSends).not.toContain('m2')
+  })
+})
+
+describe('an agent that answers overlapping prompts only together', () => {
+  it('ends the running turn at the read point, so the steer is answered in its own turn', async () => {
+    const h = await createAgyHarness({ answersEarlier: false, dialect: DROID_ACP_DIALECT })
+    h.send('m1', 'write an essay')
+    await tick()
+    h.reply('Essay.')
+    await tick()
+    h.send('m2', 'stop and reply STEERED')
+    await tick()
+    h.usage()
+    h.reply('STEERED')
+    await tick()
+    expect(h.endedTurns()).toEqual(['m1'])
+
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    h.agent.reply(h.prompts[1]!, { stopReason: 'end_turn' })
+    await tick()
+    expect(h.endedTurns()).toEqual(['m1', 'm2'])
+    expect(h.replies()).toEqual([
+      { text: 'Essay.', turn: 'm1' },
+      { text: 'STEERED', turn: 'm2' }
+    ])
+    expect(h.turns.running).toBe(false)
   })
 })
 

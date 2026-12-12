@@ -50,5 +50,8 @@ export const DROID_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
   toolSubagents: droidToolSubagents,
   // Droid's commands are all skills: its own, the user's and the project's.
-  skillDescription: ({ description }) => description
+  skillDescription: ({ description }) => description,
+  // Droid 1.33 reads a prompt sent mid-turn at its next model step, then answers both together.
+  promptSteers: true,
+  steerReadEndsPrompt: true
 }

@@ -1,3 +1,4 @@
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import {
@@ -21,7 +22,10 @@ export function disposeAgyHarnesses(): void {
 
 /** agy as observed: a prompt that overlaps a running one has the running one answered at once, and
  *  the step in flight goes on streaming. `answersEarlier: false` leaves every answer to the test. */
-export async function createAgyHarness({ answersEarlier = true } = {}) {
+export async function createAgyHarness({
+  answersEarlier = true,
+  dialect = ANTIGRAVITY_ACP_DIALECT
+}: { answersEarlier?: boolean; dialect?: AcpDialect } = {}) {
   const agent = new AcpScriptedAgent()
   const prompts: FakeFrame[] = []
   agent.on('initialize', (frame) =>
@@ -62,7 +66,7 @@ export async function createAgyHarness({ answersEarlier = true } = {}) {
     agentName: 'Antigravity',
     generation: 'gen-1',
     providerSessionId: PROVIDER_SESSION_ID,
-    dialect: ANTIGRAVITY_ACP_DIALECT,
+    dialect,
     logger: createStructuredAgentSessionLogger(),
     now: () => ++clock,
     onInputAccepted: (clientMessageId) => turns.accept(clientMessageId),
@@ -77,7 +81,7 @@ export async function createAgyHarness({ answersEarlier = true } = {}) {
     withdrawPromptRequests: () => {},
     lane,
     agentName: 'Antigravity',
-    dialect: ANTIGRAVITY_ACP_DIALECT,
+    dialect,
     now: () => ++clock,
     settle: (settlement) => settlements.push(settlement),
     sessionLost: (error) => {
