@@ -5,10 +5,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import * as gitRunner from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
-import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
+import { createWorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { resolveRuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
 
-// Perf contract: a local base is probed once before naming and that verified ref/OID is reused by `worktree add`.
+// Perf contract (#65450 regression): a local base is probed once before naming and that verified ref/OID is reused by `worktree add`.
 
 const roots: string[] = []
 afterEach(async () => {
@@ -52,10 +52,6 @@ function countBaseProbes(): () => number {
   return () => probes
 }
 
-const timing = {
-  time: (_stage: string, run: () => Promise<unknown>) => run()
-} as unknown as WorktreeCreateTimingRecorder
-
 async function createFromLocalBase(repoPath: string, worktreePath: string, baseBranch: string) {
   const base = await resolveRuntimeLocalWorktreeCreateBase({
     repoPath,
@@ -64,8 +60,8 @@ async function createFromLocalBase(repoPath: string, worktreePath: string, baseB
     allowLocalBaseFallback: false,
     resolveRemoteTrackingBase: async () => null,
     hasRemoteTrackingRef: async () => false,
-    refreshRemoteTrackingBase: async () => ({ ok: true }) as never,
-    timing
+    refreshRemoteTrackingBase: async () => ({ ok: true }),
+    timing: createWorktreeCreateTimingRecorder()
   })
   expect(base.deferredRefresh).toBeNull()
   await addWorktree(repoPath, worktreePath, 'created', base.baseBranch, false, false, {
