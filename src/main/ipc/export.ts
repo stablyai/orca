@@ -2,6 +2,7 @@ import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { writeFile } from 'node:fs/promises'
 import { ExportTimeoutError, htmlToPdf } from '../lib/html-to-pdf'
+import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
@@ -53,7 +54,17 @@ export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void 
         }
 
         lifetime.dispose()
-        await writeFile(filePath, pdfBuffer)
+        const written = await replaceLocalFileBytesIfUnchanged(
+          filePath,
+          (tempPath) => writeFile(tempPath, pdfBuffer, { flag: 'wx', mode: 0o600 }),
+          {}
+        )
+        if (!written.ok) {
+          return {
+            success: false,
+            error: 'The destination has too many symbolic links to resolve.'
+          }
+        }
         return { success: true, filePath }
       } catch (error) {
         if (lifetime.signal.aborted) {
