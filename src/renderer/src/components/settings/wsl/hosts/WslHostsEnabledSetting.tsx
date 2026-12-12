@@ -5,13 +5,14 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { Switch } from '@/components/ui/switch'
 import { getWslHostsSearchEntry } from './wsl-hosts-search'
 import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { appStoreActions } from '@/store/actions'
 
 /** The user's kill switch for WSL hosts; on by default. */
 export function WslHostsEnabledSetting(): React.JSX.Element {
   const t = useTranslate()
   const entry = getWslHostsSearchEntry()
   const enabled = useAppStore((s) => isWslHostsSettingOn(s.settings))
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   return (
     <SearchableSetting
       title={entry.title}

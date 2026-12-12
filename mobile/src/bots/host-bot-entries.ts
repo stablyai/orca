@@ -1,40 +1,23 @@
-import {
-  botPreviewFacts,
-  botStatusNeedsAttention
-} from '../../../src/shared/bots/bot-collapsed-preview'
+import { botPreviewFacts } from '../../../src/shared/bots/bot-collapsed-preview'
 import { hostBotActivity } from './host-bot-activity'
-import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
-import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import {
   botFoldLiveStatus,
   countLiveBotWorkspaces
 } from '../../../src/shared/bots/bot-sidebar-workspaces'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
-import type {
-  Section,
-  WorkspaceListItem,
-  Worktree
-} from '../worktree/workspace-list/workspace-list-types'
+import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
-import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
-import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
-import {
-  botPurposeSnippet,
-  matchBotSearchText,
-  type BotSearchRange
-} from '../../../src/shared/bots/bot-sidebar-search'
+import { matchBotSearchText } from '../../../src/shared/bots/bot-sidebar-search'
+import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
-import type { ListedHostBots, HostBotListing } from './host-bot-listing'
+import type { ListedHostBots } from './host-bot-listing'
 import {
   drawHostBotGroupEntry,
   hostAgentsByPaneKey,
@@ -43,99 +26,23 @@ import {
 } from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
 import { readersRows } from './mobile-bot-row-line'
-import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
 import { hostBotChatItems } from './host-bot-chat-items'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
-import { hostBotTreeKey, type HostBotChatTrees } from './bot-chat-tree-reads'
+import { hostBotTreeKey } from './bot-chat-tree-reads'
 
-export type HostBotSectionInputs = {
-  /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
-  rows: readonly Worktree[]
-  listings: readonly HostBotListing[]
-  collapsedGroups: ReadonlySet<string>
-  repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
-  search: string
-  /** The search shows paused bots the Bot options hide. */
-  showPaused?: boolean
-  /** The Paused section lists its bots; folded, it is its header alone. */
-  pausedOpen?: boolean
-  /** What this computer's bots are for, by id, read while searching; a bot also matches by it. */
-  purposes?: ReadonlyMap<string, string>
-  /** How the list draws a row, e.g. this phone's highlight. */
-  drawRow: (row: Worktree) => WorkspaceListItem
-  lineageStores?: MobileLineageStores
-  /** The paired host's route id, which each host's chat folds are kept under (`hostBotsKey`). */
-  pairedHostId: string
-  /** Each unfolded bot's chats; a bot with none read lists its workspaces flat. */
-  chatTrees: HostBotChatTrees
-  /** This phone's chat folds and worker paging steps, by `botChatFoldKey`. */
-  chatFolds: Readonly<Record<string, BotChatFold>>
-  chatSteps: Readonly<Record<string, number>>
-  t: Translate
-}
+import {
+  isLiveStatus,
+  phonePurposeSnippet,
+  matches,
+  placeWorkerLine,
+  type HostBotSectionInputs,
+  type DrawnBotEntry,
+  type BotHostNames
+} from './host-bot-entries-shared'
 
-/** One bot or group of one host, drawn, before the one list arranges them. */
-export type DrawnBotEntry = {
-  entry:
-    | { kind: 'bot'; bot: { name: string; paused: boolean } }
-    | { kind: 'group'; group: { name: string } }
-  items: WorkspaceListItem[]
-  preview?: NonNullable<Section['botPreview']>[number]
-  activity: BotSidebarEntryActivity
-  /** Its agents or any workspace it lists are working or asking now, so a capped list keeps it. */
-  live: boolean
-}
-
-/** A host's name and down word by id, for worker lines on another computer than their bot's. */
-export type BotHostNames = ReadonlyMap<ExecutionHostId, { label: string; offline?: string }>
-
-/** Work a capped list never hides: running, or a needs-you dot (asking, failed, unconfirmed). */
-function isLiveStatus(status: WorktreeStatus): boolean {
-  return status === 'working' || status === 'monitoring' || botStatusNeedsAttention(status)
-}
-
-/** About what a row's line shows of a purpose before it cuts. */
-const PURPOSE_SHOWN = 32
-
-function phonePurposeSnippet(
-  purpose: string,
-  ranges: BotSearchRange[]
-): { text: string; ranges: BotSearchRange[] } {
-  if ((ranges[0]?.start ?? 0) <= PURPOSE_SHOWN) {
-    return { text: purpose, ranges }
-  }
-  const cut = botPurposeSnippet(purpose, ranges)
-  // The snippet leads with a one-unit "…" when it cuts.
-  return cut.text.startsWith('…')
-    ? {
-        text: cut.text.slice(1),
-        ranges: cut.ranges.map(({ start, end }) => ({ start: start - 1, end: end - 1 }))
-      }
-    : cut
-}
-
-const matches = (row: Worktree, query: string): boolean =>
-  row.displayName.toLowerCase().includes(query)
-
-/** A worker line on a server other than its bot's names it; one on a down server dims. */
-function placeWorkerLine(
-  line: WorkspaceListItem,
-  lineHost: ExecutionHostId,
-  botHost: ExecutionHostId,
-  hosts: BotHostNames
-): WorkspaceListItem {
-  const host = hosts.get(lineHost)
-  const named =
-    lineHost !== botHost && lineHost !== LOCAL_EXECUTION_HOST_ID && host
-      ? { hostContextLabel: host.label, hostContextHostId: lineHost }
-      : {}
-  return {
-    row: line.row,
-    view: { ...line.view, ...named, ...(host?.offline ? { dimmed: true as const } : {}) }
-  }
-}
+export type { HostBotSectionInputs, DrawnBotEntry, BotHostNames }
 
 /** One host's bots and groups, drawn as rows, and every row identity they take from the projects. */
 export function drawHostBotEntries(
@@ -163,6 +70,7 @@ export function drawHostBotEntries(
   const agentByPaneKey = hostAgentsByPaneKey(hostRows)
   const botsById = (listing.groups?.length ?? 0) > 0 ? hostBotsById(listing.bots) : listing.bots
   const query = inputs.search.trim().toLowerCase()
+  const lineQuery = toComposedSearchQuery(query)
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
   const drawn: DrawnBotEntry[] = []
@@ -239,9 +147,9 @@ export function drawHostBotEntries(
     const drawnHome = shown(home.row)
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
-    // Searching lists the matching workspaces flat, as before chats; otherwise its chats, once read. A
-    // down host's last tree is not live, and its bot lists nothing.
-    const tree = query || offline ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
+    // Searching lists matching workspaces flat; a folded or down host's bot lists nothing.
+    const tree =
+      !listsUnder || query ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
     // Until its first read lands it lists nothing, so its rows don't swap under you.
     const chatItems =
       tree === 'loading'
@@ -280,6 +188,7 @@ export function drawHostBotEntries(
       ...(upNext > 0 ? { upNext } : {}),
       line: {
         chatSessionId: bot.chatSessionId ?? null,
+        chatStartedAt: bot.chatStartedAt,
         links: listing.links?.[home.id] ?? [],
         ...(listing.ownChats?.[bot.id] ? { chats: listing.ownChats[bot.id] } : {}),
         waits: listing.waits?.[bot.id] ?? [],
@@ -311,7 +220,7 @@ export function drawHostBotEntries(
       }
     }
     const placed = chatItems ?? lines.map(place)
-    const shownLines = query ? placed.filter((line) => matches(line.row, query)) : placed
+    const shownLines = query ? placed.filter((line) => matches(line.row, lineQuery)) : placed
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }

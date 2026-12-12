@@ -6,7 +6,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
-import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoSearchQueryTooLarge, searchRepos } from '@/lib/workspace/catalog/repo-search'
@@ -28,6 +27,7 @@ import { BotAvatar } from '@/components/bots/BotAvatar'
 import { AutomationBotTargetOptions } from './AutomationBotTargetOptions'
 import { botTargetLabel } from './automation-bot-target-label'
 import type { BotRef } from '@/lib/bot-hosts'
+import { appStoreActions } from '@/store/actions'
 
 type BotTargetOption = Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>
 
@@ -74,8 +74,8 @@ export default function AutomationProjectCombobox({
     row: boolean
     content: boolean
   }>({ projectKey: null, row: false, content: false })
-  const addRepo = useAppStore((s) => s.addRepo)
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const addRepo = appStoreActions.addRepo
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const [isAdding, setIsAdding] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const focusFrameRef = useRef<number | null>(null)

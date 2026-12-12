@@ -109,6 +109,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     controller.submissions.some(
       (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
     )
+  const pairedAsks = { bot: chatBot, sessionId: props.sessionId, session: controller }
   const startFailures = useStructuredAgentSessionStartFailureFacts(
     controller.journalItems,
     needsFailureFacts || activeAgent === 'claude' || activeAgent === 'antigravity',
@@ -154,7 +155,15 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
   const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
-  const install = useNativeChatInstallSlot(activeProps, agentLabel, installLayout, sessionActive)
+  const harnessSwitch = useNativeChatHarnessSwitch({
+    sessionId: props.sessionId,
+    target: props.target,
+    activeAgent,
+    worktreeId: ownerWorktreeId ?? undefined,
+    transportEnabled: provisionalLaunch.transportEnabled,
+    queuedCards: submits.queuedMessages.cards
+  })
+  const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
@@ -176,14 +185,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     surface.find.isOpen
   )
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
-  const harnessSwitch = useNativeChatHarnessSwitch({
-    sessionId: props.sessionId,
-    target: props.target,
-    activeAgent,
-    worktreeId: ownerWorktreeId ?? undefined,
-    transportEnabled: provisionalLaunch.transportEnabled,
-    queuedCards: submits.queuedMessages.cards
-  })
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,
     controller,
@@ -278,7 +279,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                       kind={viewState.kind}
                       readFailure={readFailure}
                       cue={historyPhase !== 'unread'}
-                      pane={{ slot: install.slot, agent: activeAgent, home }}
+                      pane={{ slot: install.slot, agent: install.agent, home }}
                     />
                   ) : (
                     <NativeChatRowActionsProvider
@@ -331,7 +332,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
             </NativeChatDockTranscript>
             <NativeChatUsageLimitActionsProvider {...usageProviderProps}>
               {subagents.dock}
-              <NativeChatPairedServerAskStack bot={chatBot} sessionId={props.sessionId} />
+              <NativeChatPairedServerAskStack {...pairedAsks} />
               {prompt ? null : (
                 <NativeChatStructuredComposerTabStrips
                   runtimeContext={imageRuntimeContext}
@@ -349,8 +350,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               {subagents.promptSlot(
                 <NativeChatStructuredPromptCard
                   key={prompt ? `${prompt.itemId}:${prompt.revision}` : undefined}
-                  prompt={prompt}
-                  promptResponse={promptResponse}
+                  {...{ prompt, promptResponse }}
                   awaitingAuthority={controller.awaitingPromptAuthority}
                   declineReply={{ send: transport.send, sessionId: props.sessionId, agentLabel }}
                   onCancel={() => cancelStructuredPrompt(controller, prompt)}
@@ -390,7 +390,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 botServerDown={botServerDown}
                 hostOutage={hostOutage}
                 install={install}
-                agentLabel={agentLabel}
                 setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                 composerStopControls={bot.stopControls.composer}
                 steerHead={bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead}

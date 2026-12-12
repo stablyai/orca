@@ -23,6 +23,7 @@ import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '../source-control/listing/so
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../terminal/replay/terminal-scrollback-policy'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import { getDefaultWorkspaceCleanupRules } from '../workspace-cleanup/workspace-cleanup-policy'
+import { buildDefaultLinkOpenSettings } from './default-link-open-settings'
 
 export function buildDefaultSettings(args: {
   workspaceDir: string
@@ -75,6 +76,7 @@ export function buildDefaultSettings(args: {
     // Why empty: the editor keeps following the terminal font unless the user opts in.
     editorFontFamily: '',
     editorWordWrap: true,
+    editorRemoteJsonSchemas: true,
     richMarkdownSpellcheckEnabled: true,
     markdownDefaultViewMode: 'rich',
     markdownReviewToolsEnabled: true,
@@ -149,15 +151,7 @@ export function buildDefaultSettings(args: {
     httpProxyBypassRules: '',
     nodeDistMirrorUrl: '',
     electronHttp1CompatibilityMode: false,
-    openLinksInApp: false,
-    localhostWorktreeLabelsEnabled: false,
-    openLinksInAppPreferencePrompted: false,
-    openLinksInAppModifierInverts: false,
-    openLinksInAppInBackground: false,
-    terminalLinkActionPopoverEnabled: true,
-    terminalLinkClickBehavior: 'actions',
-    terminalUrlMiddleClickBehavior: 'open',
-    browserExtensionsEnabled: true,
+    ...buildDefaultLinkOpenSettings(),
     agentDefaultSurface: 'terminal',
     nativeChatResumeWorkOnRestart: true,
     nativeChatAutoContinueAfterUsageLimit: true,

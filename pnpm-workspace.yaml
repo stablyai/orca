@@ -136,8 +136,10 @@ overrides:
   'node-gyp@12.4.0>tar': 8.0.2
 
 patchedDependencies:
+  '@vscode/tree-sitter-wasm@0.3.1': config/patches/@vscode__tree-sitter-wasm@0.3.1.patch
   '@radix-ui/react-collapsible@1.1.20': config/patches/@radix-ui__react-collapsible@1.1.20.patch
   '@xterm/addon-image@0.10.0-beta.335': config/patches/@xterm__addon-image@0.10.0-beta.335.patch
+  app-builder-lib@26.15.3: config/patches/app-builder-lib@26.15.3.patch
   node-pty@1.1.0: config/patches/node-pty@1.1.0.patch
   '@xterm/addon-ligatures@0.11.0-beta.334': config/patches/@xterm__addon-ligatures@0.11.0-beta.334.patch
   '@xterm/addon-webgl@0.20.0-beta.333': config/patches/@xterm__addon-webgl@0.20.0-beta.333.patch

@@ -1,4 +1,5 @@
 import { redactString } from '../../../../../shared/observability/redactor'
+import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
@@ -158,7 +159,7 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
   // A provider's stderr can be long; its end names the failure.
   const cause =
     fullCause && fullCause.length > LAST_OUTPUT_MAX_CHARS
-      ? `…${fullCause.slice(-LAST_OUTPUT_MAX_CHARS)}`
+      ? `…${sliceTailAtCodeUnitLimit(fullCause, LAST_OUTPUT_MAX_CHARS)}`
       : fullCause
   const leftover = stop.leftover && redactFailure(stop.leftover)
   const what =
@@ -202,7 +203,7 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
             ? "Worker's screen:"
             : 'Last output:',
           output.length > LAST_OUTPUT_MAX_CHARS
-            ? `…${output.slice(-LAST_OUTPUT_MAX_CHARS)}`
+            ? `…${sliceTailAtCodeUnitLimit(output, LAST_OUTPUT_MAX_CHARS)}`
             : output
         ]
       : []),

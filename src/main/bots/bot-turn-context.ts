@@ -28,6 +28,7 @@ import {
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
 import { readBotHomeFiles } from './bot-preamble'
+import { botTurnFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
 
@@ -35,11 +36,11 @@ export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-no
 
 export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 
-const NO_FIRST_RUN: BotFirstRun = { rules: () => null, ownerTurnEnded: () => {} }
+const NO_FIRST_RUN: BotFirstRun = { active: () => false, turnReplied: () => null }
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
-    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory'>>,
+    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory' | 'fileMissing'>>,
   /** A new bot's first run in a session: its rules ride each turn there, until the owner's turn ends. */
   firstRun: BotFirstRun = NO_FIRST_RUN,
   /** Any conversation's rows, so a turn end hears of outside turns still running beside it. */
@@ -70,6 +71,11 @@ export function createBotTurnContext(
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
   const turnEnd = createBotTurnEndWait(given, turnEndWaitMs)
+  const firstRunEnd = createBotTurnEndWait(given, turnEndWaitMs)
+  const storedAfterTurn = async (sessionId: string) => {
+    await Promise.all([turnEnd.stored(sessionId), firstRunEnd.stored(sessionId)])
+    return given.get(sessionId)
+  }
   const update = (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>): void => {
     const entry = given.get(sessionId)
     if (entry) {
@@ -93,6 +99,7 @@ export function createBotTurnContext(
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
       if (!resumed) {
         turnEnd.clear(sessionId)
+        firstRunEnd.clear(sessionId)
       }
       record.started(botId, files.memory)
       given.set(
@@ -133,7 +140,7 @@ export function createBotTurnContext(
       return entry ? botLaunchedInstructions(entry.orcaRules) : null
     },
     launchUpdate: async (sessionId, message, held) => {
-      const stored = await turnEnd.stored(sessionId)
+      const stored = await storedAfterTurn(sessionId)
       if (!stored) {
         return null
       }
@@ -152,7 +159,7 @@ export function createBotTurnContext(
         ...(entry.topics ? {} : { topics })
       })
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false)
-      const rules = firstRun.rules(stored.botId, sessionId)
+      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
       const skillsNow = skillsUpdate(entry)
       const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
       const taken = withNoteGiven(unanswered, () =>
@@ -165,7 +172,7 @@ export function createBotTurnContext(
       return withOrcaRules(sessionId, entry, held, plan)
     },
     plan: async (sessionId, message, held, clientMessageId) => {
-      const stored = await turnEnd.stored(sessionId)
+      const stored = await storedAfterTurn(sessionId)
       if (!stored) {
         return null
       }
@@ -187,7 +194,7 @@ export function createBotTurnContext(
       })
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true)
       const skillsNow = skillsUpdate(entry)
-      const rules = firstRun.rules(entry.botId, sessionId)
+      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
       const others = recent && recent.key !== entry.recentChats ? recent.text : null
       const workNotes = [work, unanswered?.text].filter(Boolean)
       const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
@@ -208,8 +215,15 @@ export function createBotTurnContext(
     },
     handedOver: (sessionId) =>
       update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
+    turnReplied: (sessionId, turnId, readItems) => {
+      const entry = given.get(sessionId)
+      const done = entry ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems) : null
+      if (done) {
+        firstRunEnd.track(sessionId, done)
+      }
+    },
     turnEnded: (sessionId, turnId, readItems, writeNote) => {
-      const memory = { fs, firstRun, chats, record, given, update, readTopics }
+      const memory = { fs, chats, record, given, update, readTopics }
       const done = endBotTurnMemory(memory, sessionId, turnId, readItems, writeNote)
       if (done) {
         turnEnd.track(sessionId, done)

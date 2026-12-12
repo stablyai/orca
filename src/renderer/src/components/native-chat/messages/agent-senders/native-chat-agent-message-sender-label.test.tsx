@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import * as botCatalogSnapshot from '@/lib/bot-catalog-snapshot'
+import * as crossHostResolver from './resolve-cross-host-sender-bot'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import {
   clearBotHostListing,
@@ -49,6 +51,13 @@ function renderSender() {
 afterEach(() => {
   cleanup()
   clearBotHostListing()
+  useAppStore.setState({
+    ownLineageInstallationId: undefined,
+    runtimeEnvironments: [],
+    runtimeStatusByEnvironmentId: new Map(),
+    removedRuntimeEnvironmentIds: new Set()
+  })
+  vi.restoreAllMocks()
 })
 
 it("names a paired worker's sender by the bot on the paired host, not a local copy sharing its home", () => {
@@ -63,4 +72,119 @@ it('keeps the saved name while the paired host lists no matching bot', () => {
   const result = renderSender()
   expect(result.current.bot).toBeNull()
   expect(result.current.name).toBe('Saved Bot')
+})
+
+it('resolves a cross-machine bot sender from the paired host catalog without subscribing for non-bot rows', () => {
+  listTwinBots([movedBot])
+  const pairedStatus = {
+    runtimeId: 'rt-env-1',
+    rendererGraphEpoch: 1,
+    graphStatus: 'ready' as const,
+    authoritativeWindowId: null,
+    liveTabCount: 0,
+    liveLeafCount: 0,
+    machineName: 'Studio Mac',
+    hostDescriptor: { installationId: 'install-paired' }
+  }
+  useAppStore.setState({
+    ownLineageInstallationId: 'install-local',
+    runtimeEnvironments: [],
+    runtimeStatusByEnvironmentId: new Map([
+      [
+        'env-1',
+        {
+          checkedAt: 1,
+          status: pairedStatus,
+          snapshot: {
+            environmentId: 'env-1',
+            pairingRevision: 1,
+            sequence: 1,
+            checkedAt: 1,
+            verification: 'verified',
+            transport: 'ready',
+            status: pairedStatus
+          }
+        }
+      ]
+    ])
+  })
+
+  const crossHostSender: AgentMessageSender = {
+    party: { address: 'bot:moved on Studio Mac', terminalHandle: null, orcaSessionId: null },
+    name: 'Bot',
+    bot: true,
+    botId: movedBot.id,
+    botHostId: 'install-paired',
+    host: 'Studio Mac'
+  }
+  let renders = 0
+  const { result } = renderHook(() => {
+    renders += 1
+    return useAgentMessageSenderBot(crossHostSender, HOME, { kind: 'local' })
+  })
+  expect(result.current).toBe(movedBot)
+  const rendersAfterMount = renders
+
+  // Also resolves when chatWorktreeId is null (e.g. collapsed fold mark with target only).
+  const nullWorktree = renderHook(() =>
+    useAgentMessageSenderBot(crossHostSender, null, { kind: 'local' })
+  )
+  expect(nullWorktree.result.current).toBe(movedBot)
+  nullWorktree.unmount()
+
+  // Unrelated useAppStore mutations must NOT wake useCrossHostSenderBot or trigger reads.
+  const resolveSpy = vi.spyOn(crossHostResolver, 'resolveCrossHostSenderBotWithIndex')
+  act(() => {
+    useAppStore.setState({ activeWorktreeId: 'unrelated-worktree' })
+  })
+  expect(resolveSpy).not.toHaveBeenCalled()
+  expect(renders).toBe(rendersAfterMount)
+
+  // Unrelated host status probe update must NOT re-render the cross-host row.
+  act(() => {
+    const nextStatuses = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
+    nextStatuses.set('env-other', {
+      checkedAt: 2,
+      status: {
+        ...pairedStatus,
+        runtimeId: 'rt-other',
+        machineName: 'Other Box',
+        hostDescriptor: { installationId: 'install-other' }
+      }
+    })
+    useAppStore.setState({ runtimeStatusByEnvironmentId: nextStatuses })
+  })
+  expect(renders).toBe(rendersAfterMount)
+
+  // Revoking the matching host triggers a re-render and clears the resolved bot.
+  act(() => {
+    const nextStatuses = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
+    nextStatuses.set('env-1', {
+      checkedAt: 3,
+      status: null,
+      snapshot: {
+        environmentId: 'env-1',
+        pairingRevision: 1,
+        sequence: 2,
+        checkedAt: 3,
+        verification: 'blocked',
+        transport: 'disconnected',
+        status: pairedStatus
+      }
+    })
+    useAppStore.setState({ runtimeStatusByEnvironmentId: nextStatuses })
+  })
+  expect(result.current).toBeNull()
+  expect(renders).toBe(rendersAfterMount + 1)
+
+  // Non-bot rows must not subscribe to the bot catalog at all.
+  const subscribeSpy = vi.spyOn(botCatalogSnapshot, 'subscribeToBotChanges')
+  const plainSender: AgentMessageSender = {
+    party: { address: 'term_1 on Studio Mac', terminalHandle: null, orcaSessionId: null },
+    name: 'Worker',
+    host: 'Studio Mac'
+  }
+  const nonBot = renderHook(() => useAgentMessageSenderBot(plainSender, HOME, { kind: 'local' }))
+  expect(nonBot.result.current).toBeNull()
+  expect(subscribeSpy).not.toHaveBeenCalled()
 })

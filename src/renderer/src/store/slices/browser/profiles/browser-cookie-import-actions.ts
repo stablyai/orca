@@ -19,6 +19,7 @@ import {
 } from './browser-page-cookie-import-route'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { clearPairedServerProfileCookies } from './browser-paired-server-cookie-clear'
+import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 
 /** Chosen sites use their own method, so a server too old to scope refuses instead of importing all. */
 async function importOnServer(
@@ -62,7 +63,7 @@ export function createBrowserCookieImportActions(
     ) => {
       const siteScope = sites ? { sites: [...sites] } : {}
       if (pageRoute?.kind === 'ssh') {
-        return importSshPageCookies(get, pageRoute, () =>
+        const sshResult = await importSshPageCookies(get, pageRoute, () =>
           window.api.browser.sessionImportFromBrowser({
             profileId,
             browserFamily,
@@ -71,6 +72,10 @@ export function createBrowserCookieImportActions(
             ...siteScope
           })
         )
+        if (sshResult.ok) {
+          notifyCookieRefreshSourcesChanged()
+        }
+        return sshResult
       }
       const initialState = get()
       const hostId = pageCookieImportHostId(pageRoute) ?? getBrowserSettingsHostId(initialState)
@@ -125,6 +130,7 @@ export function createBrowserCookieImportActions(
             await get()
               .fetchBrowserSessionProfiles(hostId)
               .catch(() => {})
+            notifyCookieRefreshSourcesChanged()
           } else {
             set((state) =>
               browserImportStateForHostUpdate(state, hostId, {
@@ -191,6 +197,7 @@ export function createBrowserCookieImportActions(
           await get()
             .fetchBrowserSessionProfiles(hostId)
             .catch(() => {})
+          notifyCookieRefreshSourcesChanged()
         } else {
           set((state) =>
             browserImportStateForHostUpdate(state, hostId, {
@@ -257,6 +264,7 @@ export function createBrowserCookieImportActions(
       await get()
         .fetchBrowserSessionProfiles(hostId)
         .catch(() => {})
+      notifyCookieRefreshSourcesChanged()
       return ok
     }
   }

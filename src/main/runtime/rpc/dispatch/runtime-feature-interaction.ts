@@ -9,7 +9,8 @@ export function getRuntimeFeatureInteractionId(
 ): FeatureInteractionId | null {
   if (
     method === 'browser.profileImportFromBrowser' ||
-    method === 'browser.profileImportSitesFromBrowser'
+    method === 'browser.profileImportSitesFromBrowser' ||
+    method === 'browser.profileRefreshCookies'
   ) {
     return hasBooleanResult(result, 'ok') ? 'cookie-import' : null
   }

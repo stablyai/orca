@@ -6,6 +6,7 @@ import { Plus } from 'lucide-react'
 import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
+import { Switch } from '../../../ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { BrowserProfileRow, type BrowserProfileRowProps } from './BrowserProfileRow'
@@ -15,6 +16,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
+import { useIsCookieRefreshActive } from '../../../browser-pane/assemble-chrome/profile-routing/use-browser-cookie-refresh'
 
 type BrowserSessionCookiesSectionProps = {
   defaultProfile: BrowserSessionProfile | undefined
@@ -28,6 +30,8 @@ type BrowserSessionCookiesSectionProps = {
   onSelectHost: (hostId: ExecutionHostId) => void
   onSelectDefaultProfile: () => void
   onSelectProfile: (profileId: string) => void
+  suggestSignInImport: boolean
+  onToggleSuggestSignInImport: () => void
 }
 
 export function BrowserSessionCookiesSection({
@@ -41,7 +45,9 @@ export function BrowserSessionCookiesSection({
   onAddProfile,
   onSelectHost,
   onSelectDefaultProfile,
-  onSelectProfile
+  onSelectProfile,
+  suggestSignInImport,
+  onToggleSuggestSignInImport
 }: BrowserSessionCookiesSectionProps): React.JSX.Element {
   const t = useTranslate()
   const activeProfile = [defaultProfile, ...nonDefaultProfiles].find(
@@ -66,7 +72,11 @@ export function BrowserSessionCookiesSection({
           hostLabel: selectedHost.label
         } as const)
       : parsedSelectedHost?.kind === 'runtime' && selectedHost
-        ? ({ kind: 'remote-runtime', hostLabel: selectedHost.label } as const)
+        ? ({
+            kind: 'remote-runtime',
+            hostLabel: selectedHost.label,
+            environmentId: parsedSelectedHost.environmentId
+          } as const)
         : ({ kind: 'local' } as const)
   const profileCookieClear = useProfileCookieClear(
     selectedHost ?? { id: selectedHostId, kind: 'local', label: '' },
@@ -76,6 +86,10 @@ export function BrowserSessionCookiesSection({
       activeProfileId
     )
   )
+  const activeProfileRefreshing = useIsCookieRefreshActive({
+    profileId: activeProfileId,
+    destinationRoute: importDestinationRoute
+  })
   return (
     <SearchableSetting
       id="browser-session-cookies"
@@ -94,6 +108,12 @@ export function BrowserSessionCookiesSection({
         ...translateSearchKeyword(
           'browser.googleCookieClear.signInKeyword',
           'sign-in',
+          undefined,
+          t
+        ),
+        ...translateSearchKeyword(
+          'browser.signInImport.settingLabel',
+          'Suggest importing logins on sign-in pages',
           undefined,
           t
         ),
@@ -183,6 +203,7 @@ export function BrowserSessionCookiesSection({
           onSelect={onSelectDefaultProfile}
           sshRoute={sshRoute}
           destinationRoute={importDestinationRoute}
+          clearingCookies={activeProfileId === 'default' && profileCookieClear.busy}
         />
         {nonDefaultProfiles.map((profile) => (
           <BrowserProfileRow
@@ -194,8 +215,27 @@ export function BrowserSessionCookiesSection({
             onSelect={() => onSelectProfile(profile.id)}
             sshRoute={sshRoute}
             destinationRoute={importDestinationRoute}
+            clearingCookies={activeProfileId === profile.id && profileCookieClear.busy}
           />
         ))}
+      </div>
+      <div className="flex items-center justify-between gap-3 pt-3">
+        <div className="min-w-0 space-y-0.5">
+          <Label htmlFor="browser-suggest-sign-in-import">
+            {t('browser.signInImport.settingLabel', 'Suggest importing logins on sign-in pages')}
+          </Label>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'browser.signInImport.settingDescription',
+              'When a sign-in page opens and another browser on this computer has newer cookies for that site, offer to import just that site.'
+            )}
+          </p>
+        </div>
+        <Switch
+          id="browser-suggest-sign-in-import"
+          checked={suggestSignInImport}
+          onCheckedChange={onToggleSuggestSignInImport}
+        />
       </div>
       <div className="flex items-center justify-between gap-3 pt-3">
         <div className="min-w-0 space-y-0.5">
@@ -214,7 +254,9 @@ export function BrowserSessionCookiesSection({
           variant="destructive"
           size="xs"
           className="shrink-0"
-          disabled={!profileCookieClear.available || profileCookieClear.busy}
+          disabled={
+            !profileCookieClear.available || profileCookieClear.busy || activeProfileRefreshing
+          }
           onClick={() => void profileCookieClear.onClick()}
         >
           {t('browser.profileCookieClear.action', 'Clear cookies…')}

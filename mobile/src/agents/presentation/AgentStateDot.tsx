@@ -56,7 +56,7 @@ export function WorkingRing({
   const contextActive = useAgentSpinnerActive()
   const rowVisible = useAgentRowVisible(visibilityKey)
   // Unknown counts as reduced, the same as LoadingSpinner.
-  const reduced = useReduceMotion() !== false
+  const reduced = useReduceMotion()
   const animate = !reduced && !paused && contextActive && rowVisible
   const ring = useWorkingRingRotation(animate)
   return (

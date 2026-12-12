@@ -2,14 +2,8 @@ import type {
   BrowserCookieImportResult,
   BrowserSessionProfileSource
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import {
-  browserCookieImportFailure,
-  type BrowserCookieImportFailure
-} from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import {
-  detectInstalledBrowserByFamily,
-  selectBrowserProfile
-} from '../sources/browser-cookie-detection'
+import type { BrowserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { resolveCookieImportBrowser } from '../sources/resolve-cookie-import-browser'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -106,34 +100,6 @@ export async function importIntoRoutePartition(
     return result
   }
   return { ok: true, result, partition, source }
-}
-
-/** The detected browser profile an import or listing reads, or why it can't be read. */
-export async function resolveCookieImportBrowser(request: {
-  browserFamily: string
-  browserProfile?: string
-}): Promise<DetectedBrowser | BrowserCookieImportFailure> {
-  // Profile names become filesystem path segments.
-  if (
-    request.browserProfile &&
-    (/[/\\]/.test(request.browserProfile) || request.browserProfile.includes('..'))
-  ) {
-    return browserCookieImportFailure('invalidBrowserProfile')
-  }
-  const detected = await detectInstalledBrowserByFamily(request.browserFamily)
-  if (!detected) {
-    return browserCookieImportFailure('browserNotFound')
-  }
-  if (!request.browserProfile || request.browserProfile === detected.selectedProfile) {
-    return detected
-  }
-  const reselected = await selectBrowserProfile(detected, request.browserProfile)
-  return (
-    reselected ??
-    browserCookieImportFailure('browserProfileDatabaseMissing', {
-      profile: request.browserProfile
-    })
-  )
 }
 
 export async function browserCookieImportSource(request: {

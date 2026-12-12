@@ -22,7 +22,7 @@ jobs:
   code_paths:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: detect changes and check repository guards
-    # Hosted runners start faster than Blacksmith's (~5s vs ~13s) and this sparse checkout fits one vCPU.
+    # Sparse checkout fits one vCPU on ubuntu-slim.
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -699,14 +699,17 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install fish
+        id: install-fish
+        background: true
+        run: sudo apt-get update && sudo apt-get install -y fish
+
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
           node-version: '24'
-          cache-electron-package: 'true'
 
-      - name: Install fish
-        run: sudo apt-get update && sudo apt-get install -y fish
+      - wait: install-fish
 
       - name: Run fish shell test
         env:

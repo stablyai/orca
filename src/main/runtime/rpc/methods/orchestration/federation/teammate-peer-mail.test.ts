@@ -470,9 +470,6 @@ describe("a teammate's bots and the agent shared with them", () => {
     )
   }
   const rangerHears = () => owner.db.getUnreadMessages(RANGER_ASKS).map((mail) => mail.body)
-  const BLOCKED_HERE =
-    "Dana's Mac doesn't let agents on Jinwoo’s computer message its bots. The owner can turn it on in Settings → Bots → Messages from other computers."
-
   it("lists the shared agent's host under Messages from other computers, named as Dana's Orca names it, off", async () => {
     await vi.waitFor(async () =>
       expect(await serverRows()).toEqual([
@@ -542,24 +539,31 @@ describe("a teammate's bots and the agent shared with them", () => {
     await vi.waitFor(() => expect(rangerHears()).toContain('Approved.'))
   })
 
-  it('Not now declines what waited and later messages, telling the shared agent where access is turned on', async () => {
+  it('Not now declines only that ask and turning the switch off keeps asking instead of blocking', async () => {
     await danaListens()
     const first = await ask('Review this PR?')
     await vi.waitFor(async () => expect(await prompts()).toHaveLength(1))
 
     await call('pairedServerAsks.decide', { messageId: first.message.id, decision: 'not_now' })
 
-    await vi.waitFor(() => expect(rangerHears()).toEqual([BLOCKED_HERE]))
-    expect((await serverRows())[0]?.access).toBe('dismissed')
-    await ask('And this one?')
-    await vi.waitFor(() => expect(rangerHears()).toEqual([BLOCKED_HERE, BLOCKED_HERE]))
+    await vi.waitFor(() => expect(rangerHears()).toEqual(["Declined on Dana's Mac."]))
+    expect((await serverRows())[0]?.access).toBeNull()
     expect(dana.db.getUnreadMessages(DOCS_HOME)).toEqual([])
     expect(await prompts()).toEqual([])
 
-    // Turned on later in Settings, the next message goes in.
+    // Turning the switch off means ask each time (never declines silently).
+    await setSwitch(SHARED_ENVIRONMENT, false)
+    expect((await serverRows())[0]?.access).toBe('dismissed')
+    const second = await ask('And this one?')
+    await vi.waitFor(async () =>
+      expect((await prompts()).map((card) => card.messageId)).toEqual([second.message.id])
+    )
+    expect(rangerHears()).toEqual(["Declined on Dana's Mac."])
+
+    // Turned on later in Settings, the waiting and next messages go in.
     await setSwitch(SHARED_ENVIRONMENT, true)
     await ask('A third?')
-    await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(2))
   })
 
   it("lets Dana's bots message the shared agent with no question, whatever its switch", async () => {

@@ -22,4 +22,8 @@ export type CookieImportOptions = {
   saveSessionCookies?: boolean
   /** Sites (registrable domains, from parseCookieImportSites) to import; undefined imports all. */
   sites?: readonly string[]
+  /** Re-import the jar's recorded sites from their recorded source instead of a normal import. */
+  refresh?: { includeChanged: boolean }
+  /** Optional fence checked inside the jar mutation lock right before writing cookies. */
+  shouldWrite?: () => boolean
 }

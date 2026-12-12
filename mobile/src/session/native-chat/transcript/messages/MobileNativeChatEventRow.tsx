@@ -195,7 +195,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     position: 'relative',
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: spacing.xsm
   },
   toggle: {

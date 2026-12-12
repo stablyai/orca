@@ -3,13 +3,16 @@ import { CommitArea } from './commit-area'
 import { resolveCommitAreaPrimaryAction } from '../review/source-control-primary-action'
 import type { PrimaryActionInputs } from '../review/source-control-primary-action-types'
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
+import { resolveRemoteActionError } from '../sync/remote-refresh'
 
 function PublishState({
   anotherWorkspace,
-  publishing = true
+  publishing = true,
+  remoteActionError = null
 }: {
   anotherWorkspace: boolean
   publishing?: boolean
+  remoteActionError?: string | null
 }) {
   const inputs = {
     stagedCount: 0,
@@ -33,7 +36,7 @@ function PublishState({
       commitError={null}
       commitFailureRecoveryPrompt={null}
       pushRecovery={null}
-      remoteActionError={null}
+      remoteActionError={remoteActionError}
       isCommitting={false}
       isFixingCommitFailureWithAI={false}
       isFixingPushFailureWithAI={false}
@@ -101,4 +104,24 @@ export const narrowAnotherWorkspacePublishing = defineFixture({
 export const narrowAnotherWorkspacePublishingTooltip = defineFixture({
   ...anotherWorkspacePublishingTooltip,
   width: 220
+})
+
+const LONG_REMOTE_URL =
+  'https://git.example.com/acme_platform/services_billing_reconciliation_worker_ledger_snapshot_exports_2024_q3_archive_v2.git/'
+
+// A fetch failure quoting a long remote URL wraps inside the sidebar.
+export const longFetchError = defineFixture({
+  width: 310,
+  render: () => (
+    <PublishState
+      anotherWorkspace={false}
+      publishing={false}
+      remoteActionError={resolveRemoteActionError(
+        'fetch',
+        new Error(
+          `fatal: unable to access '${LONG_REMOTE_URL}': Could not resolve host: git.example.com`
+        )
+      )}
+    />
+  )
 })

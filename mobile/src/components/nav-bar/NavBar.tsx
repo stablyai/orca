@@ -10,14 +10,16 @@ import {
 } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
+import { layout, pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useWorkingSweep } from '../motion/use-working-motion'
 import { MiddleCutFileName } from '../text/MiddleCutFileName'
-import { NAV_BAR_BUTTON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
+import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
 
 export const NAV_BAR_HEIGHT = 52
+/** Puts a trailing icon's edge, not its button's, on the page margin. */
+const BAR_INSET = layout.screenInset - (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
 type NavBarProps = {
   /** Usually the back button; a side-panel or close button where a screen has no back. */
@@ -74,7 +76,7 @@ export function NavBar({
         ]}
       >
         <View style={styles.bar}>
-          <View style={styles.side}>{leading}</View>
+          <View style={[styles.side, styles.leading]}>{leading}</View>
           <Animated.View style={[styles.center, titleOpacity && { opacity: titleOpacity }]}>
             {center ?? (
               <>
@@ -129,11 +131,7 @@ export function NavBar({
 export function NavBarRefreshLine() {
   const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReduceMotion()
-  const sweep = useWorkingSweep(reducedMotion === false)
-  // Draw nothing until the preference is known, so a reveal never swaps shapes.
-  if (reducedMotion === null) {
-    return null
-  }
+  const sweep = useWorkingSweep(!reducedMotion)
   return (
     <View
       pointerEvents="none"
@@ -237,7 +235,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md
+    paddingHorizontal: BAR_INSET
   },
   accessory: {
     paddingBottom: spacing.sm
@@ -283,6 +281,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
+  },
+  // The chevron is narrower than its box, so it moves out as far as its 44 pt target allows; `left` keeps the title centred.
+  leading: {
+    left: spacing.xs - BAR_INSET
   },
   trailing: {
     justifyContent: 'flex-end'

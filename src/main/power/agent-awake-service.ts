@@ -175,6 +175,11 @@ export class AgentAwakeService {
     return this.statusLease.countEligible()
   }
 
+  /** Working agents across both native and WSL hosts (shared Windows drives may be mutated by WSL-host agents). */
+  getMaintenanceWorkingAgentCount(): number {
+    return this.getEligibleRunningStatusCount()
+  }
+
   subscribe(listener: (status: ComputerAwakeStatus) => void): () => void {
     this.statusListeners.add(listener)
     return () => this.statusListeners.delete(listener)
@@ -246,7 +251,10 @@ export class AgentAwakeService {
       }
     }
     try {
-      const id = this.blocker.start('prevent-display-sleep')
+      // Windows ignores display-only power requests when RDP is disconnected; prevent-app-suspension holds PowerRequestSystemRequired (#63214).
+      const blockerType =
+        this.platform === 'win32' ? 'prevent-app-suspension' : 'prevent-display-sleep'
+      const id = this.blocker.start(blockerType)
       this.blockerId = id
       return this.reconcileBlocker('post-start')
     } catch (err) {

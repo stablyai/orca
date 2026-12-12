@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { workerActivityBadgeLabel } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { cn } from '@/lib/class-names'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
@@ -170,19 +171,18 @@ export function NativeChatAgentMessageRow({
     const measure = () => setPreviewCut(previewCutShort(node, chevron, end, actionRef.current))
     measure()
     // A narrower chat cuts the line; a wider one can show it whole again.
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    observer.observe(end)
+    const targets: Element[] = [node, end]
     if (row.parentElement) {
-      observer.observe(row.parentElement)
+      targets.push(row.parentElement)
     }
+    const stopObservingResize = observeElementsResize(targets, measure)
     // Hidden actions take no width, so a button coming or going (Edit, Steer ↔ Send) resizes nothing.
     const actions = new MutationObserver(measure)
     if (actionRef.current) {
       actions.observe(actionRef.current, { childList: true, subtree: true, characterData: true })
     }
     return () => {
-      observer.disconnect()
+      stopObservingResize()
       actions.disconnect()
     }
   }, [measures, preview])
