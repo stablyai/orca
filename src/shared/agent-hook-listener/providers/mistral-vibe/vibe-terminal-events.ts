@@ -150,10 +150,14 @@ export function normalizeVibeTerminalEvent(
         : [...children, child]
     })
   }
+  const directory = readString(hook, 'transcript_path')
+  if (!directory) {
+    return null
+  }
   const same =
     previous &&
     previous.providerSession?.id === hook.session_id &&
-    previous.providerSession?.transcriptPath === `${hook.transcript_path}/CURRENT`
+    previous.providerSession?.transcriptPath === `${directory}/CURRENT`
       ? previous.payload
       : undefined
   // A startup hook can arrive after pre_agent; it must not finish that turn.
