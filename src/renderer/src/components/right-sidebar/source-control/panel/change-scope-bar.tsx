@@ -5,6 +5,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
+import { useLineTotalSplitRows } from './branch-line-total-chip'
 import { formatSourceControlRefLabel } from './branch-context-stats'
 import { SourceControlChangeScopeMenuContent, commitMetaLine } from './change-scope-menu'
 import {
@@ -146,6 +147,15 @@ export function SourceControlChangeScopeBar({
   const scopeLabel = scopeTriggerLabel(t, changeScope)
   const commitMeta =
     changeScope.kind === 'commit' ? commitMetaLine(changeScope.commit, intlLocale) : null
+  // Same Source/Tests split as the branch chip; only the merge-base total carries it.
+  const splitRows = useLineTotalSplitRows(
+    changeScope.kind === 'all' &&
+      branchReady &&
+      all?.lines &&
+      (branchLineTotal?.added || branchLineTotal?.removed)
+      ? branchLineTotal
+      : null
+  )
   const countTitle = scoped ? scopeCountTitle(t, scoped.files, scoped.lines, intlLocale) : null
   return (
     <DropdownMenu open={changeScopeMenuOpen} onOpenChange={setChangeScopeMenuOpen}>
@@ -179,6 +189,12 @@ export function SourceControlChangeScopeBar({
                 {scopeLabel}
                 {commitMeta ? <div>{commitMeta}</div> : null}
                 {countTitle ? <div>{countTitle}</div> : null}
+                {splitRows.map((row) => (
+                  <div key={row.key} className="tabular-nums">
+                    {row.label} +{row.added.toLocaleString(intlLocale)} −
+                    {row.removed.toLocaleString(intlLocale)}
+                  </div>
+                ))}
               </TooltipContent>
             </Tooltip>
             {/* Hidden when narrow: the scope menu's All changes item does the same, and the label needs the room. */}

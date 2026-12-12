@@ -32,7 +32,86 @@ function appendGeneratedSplitToLabel(
   )
 }
 
-type LineTotalSplitRow = { key: string; label: string; added: number; removed: number }
+export type LineTotalSplitRow = { key: string; label: string; added: number; removed: number }
+
+export function useLineTotalSplitRows(
+  branchLineTotal: GitBranchLineTotal | null | undefined
+): LineTotalSplitRow[] {
+  const t = useTranslate()
+  const languageRevision = useUiLanguageRevision()
+  const added = branchLineTotal?.added ?? 0
+  const removed = branchLineTotal?.removed ?? 0
+  const testAdded = branchLineTotal?.test?.added
+  const testRemoved = branchLineTotal?.test?.removed
+  const generatedAdded = branchLineTotal?.generated?.added
+  const generatedRemoved = branchLineTotal?.generated?.removed
+  return useMemo<LineTotalSplitRow[]>(() => {
+    // Splits can arrive independently across host versions; render either one alone.
+    const hasTest = testAdded != null && testRemoved != null
+    const hasGenerated = generatedAdded != null && generatedRemoved != null
+    if (!hasTest && !hasGenerated) {
+      return []
+    }
+
+    const rows: LineTotalSplitRow[] = [
+      {
+        key: 'source',
+        // Call the remainder Source only with both splits; an omitted bucket may still be included.
+        label:
+          hasTest && hasGenerated
+            ? t(
+                'auto.components.right.sidebar.source.control.branch.line.total.chip.c8d5b21e07',
+                'Source'
+              )
+            : hasTest
+              ? t(
+                  'auto.components.right.sidebar.source.control.branch.line.total.chip.9e4a3c5081',
+                  'Non-test'
+                )
+              : t(
+                  'auto.components.right.sidebar.source.control.branch.line.total.chip.3d7e9b1042',
+                  'Non-generated'
+                ),
+        added: added - (testAdded ?? 0) - (generatedAdded ?? 0),
+        removed: removed - (testRemoved ?? 0) - (generatedRemoved ?? 0)
+      }
+    ]
+    if (hasTest) {
+      rows.push({
+        key: 'test',
+        label: t(
+          'auto.components.right.sidebar.source.control.branch.line.total.chip.6b2d0f14a7',
+          'Tests'
+        ),
+        added: testAdded,
+        removed: testRemoved
+      })
+    }
+    // Show measured zero tests, but omit zero generated lines because that is the normal case.
+    if (hasGenerated && (generatedAdded > 0 || generatedRemoved > 0)) {
+      rows.push({
+        key: 'generated',
+        label: t(
+          'auto.components.right.sidebar.source.control.branch.line.total.chip.7a04c6f8b3',
+          'Generated'
+        ),
+        added: generatedAdded,
+        removed: generatedRemoved
+      })
+    }
+    return rows
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
+  }, [
+    added,
+    removed,
+    testAdded,
+    testRemoved,
+    generatedAdded,
+    generatedRemoved,
+    languageRevision,
+    t
+  ])
+}
 
 function LineCountPair({
   added,
@@ -100,7 +179,6 @@ export const SourceControlBranchLineTotalChip = React.memo(
   }): React.JSX.Element | null {
     const intlLocale = useIntlLocale()
     const t = useTranslate()
-    const languageRevision = useUiLanguageRevision()
     const added = branchLineTotal?.added ?? 0
     const removed = branchLineTotal?.removed ?? 0
     const hasAdded = added > 0
@@ -131,72 +209,7 @@ export const SourceControlBranchLineTotalChip = React.memo(
       }
       return label
     }, [added, removed, testAdded, testRemoved, generatedAdded, generatedRemoved, t])
-    const splitRows = useMemo<LineTotalSplitRow[]>(() => {
-      // Splits can arrive independently across host versions; render either one alone.
-      const hasTest = testAdded != null && testRemoved != null
-      const hasGenerated = generatedAdded != null && generatedRemoved != null
-      if (!hasTest && !hasGenerated) {
-        return []
-      }
-
-      const rows: LineTotalSplitRow[] = [
-        {
-          key: 'source',
-          // Call the remainder Source only with both splits; an omitted bucket may still be included.
-          label:
-            hasTest && hasGenerated
-              ? t(
-                  'auto.components.right.sidebar.source.control.branch.line.total.chip.c8d5b21e07',
-                  'Source'
-                )
-              : hasTest
-                ? t(
-                    'auto.components.right.sidebar.source.control.branch.line.total.chip.9e4a3c5081',
-                    'Non-test'
-                  )
-                : t(
-                    'auto.components.right.sidebar.source.control.branch.line.total.chip.3d7e9b1042',
-                    'Non-generated'
-                  ),
-          added: added - (testAdded ?? 0) - (generatedAdded ?? 0),
-          removed: removed - (testRemoved ?? 0) - (generatedRemoved ?? 0)
-        }
-      ]
-      if (hasTest) {
-        rows.push({
-          key: 'test',
-          label: t(
-            'auto.components.right.sidebar.source.control.branch.line.total.chip.6b2d0f14a7',
-            'Tests'
-          ),
-          added: testAdded,
-          removed: testRemoved
-        })
-      }
-      // Show measured zero tests, but omit zero generated lines because that is the normal case.
-      if (hasGenerated && (generatedAdded > 0 || generatedRemoved > 0)) {
-        rows.push({
-          key: 'generated',
-          label: t(
-            'auto.components.right.sidebar.source.control.branch.line.total.chip.7a04c6f8b3',
-            'Generated'
-          ),
-          added: generatedAdded,
-          removed: generatedRemoved
-        })
-      }
-      return rows
-      // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
-    }, [
-      added,
-      removed,
-      testAdded,
-      testRemoved,
-      generatedAdded,
-      generatedRemoved,
-      languageRevision,
-      t
-    ])
+    const splitRows = useLineTotalSplitRows(branchLineTotal)
 
     if (!hasAdded && !hasRemoved) {
       return null
