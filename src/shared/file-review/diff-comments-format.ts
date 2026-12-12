@@ -1,11 +1,20 @@
-import type { DiffComment } from './diff-comment-types'
+import type { DiffComment, ReviewedCommit } from './diff-comment-types'
+import { parseReviewedCommit } from './diff-comment-schema'
+
+function commitHeading({ commitOid, parentOid }: ReviewedCommit): string {
+  return `Review notes on commit ${commitOid} (${parentOid === null ? 'empty tree' : `parent ${parentOid}`}):`
+}
+
+export function formatDiffComment(comment: DiffComment): string {
+  return formatDiffComments([comment])
+}
 
 function isMarkdownComment(comment: Pick<DiffComment, 'source'>): boolean {
   return comment.source === 'markdown'
 }
 
 // Keep the pasted review-note contract deterministic and quote-safe across clients/agents.
-export function formatDiffComment(c: DiffComment): string {
+function formatDiffCommentBody(c: DiffComment): string {
   const escaped = c.body
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
@@ -36,5 +45,25 @@ export function quoteMarkdownNoteExcerpt(text: string): string {
 }
 
 export function formatDiffComments(comments: readonly DiffComment[]): string {
-  return comments.map(formatDiffComment).join('\n\n')
+  const unanchored: string[] = []
+  const groups = new Map<string, string[]>()
+  for (const comment of comments) {
+    const body = formatDiffCommentBody(comment)
+    const reviewedCommit = comment.reviewedCommit && parseReviewedCommit(comment.reviewedCommit)
+    if (!reviewedCommit) {
+      unanchored.push(body)
+      continue
+    }
+    const heading = commitHeading(reviewedCommit)
+    const group = groups.get(heading)
+    if (group) {
+      group.push(body)
+    } else {
+      groups.set(heading, [body])
+    }
+  }
+  return [
+    ...unanchored,
+    ...Array.from(groups, ([heading, bodies]) => `${heading}\n${bodies.join('\n\n')}`)
+  ].join('\n\n')
 }
