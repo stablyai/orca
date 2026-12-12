@@ -64,8 +64,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           await this.waitForPagePaint(wc, target.webContentsId)
           await this.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
           // Only a phone's tap (it sends a radius) can focus its target while hit testing.
-          const hitTestCanFocus = radius !== undefined
-          if (hitTestCanFocus) {
+          if (radius !== undefined) {
             releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
           }
           // Hit testing can activate an element; recheck access and held buttons before touching the page.
@@ -80,8 +79,13 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             )
           }
           // A DOM-activated tap fires no guest input event, so credit it before it can open a link.
-          this.browserManager.creditPageInput(target.webContentsId)
-          forgetBrowserGuestInputGestures(wc)
+          const creditClick = (): void => {
+            this.browserManager.creditPageInput(target.webContentsId)
+            forgetBrowserGuestInputGestures(wc)
+          }
+          if (radius !== undefined) {
+            creditClick()
+          }
           const point =
             cdpButton === 'left'
               ? // DOM activation drops modifiers; let CDP dispatch modifier clicks.
@@ -105,11 +109,13 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             // The page's pointer is here now, even if the guard refuses the press.
             state.x = point.x
             state.y = point.y
-            if (!hitTestCanFocus) {
+            if (radius === undefined) {
               // Guard at the press: a hidden page answers the move slowly, and a guard taken before
               // it misses an IME composition the user starts meanwhile (#60396).
               releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
               assertRemoteCliBrowserAccess(target.webContentsId)
+              // A refused click must leave the person's earlier input in the page as it was.
+              creditClick()
             }
             // Not awaited: its viewport read would reopen the gap between the guard and the press.
             void this.browserManager.showAgentPointer(wc, pressPointer).catch(() => {})
