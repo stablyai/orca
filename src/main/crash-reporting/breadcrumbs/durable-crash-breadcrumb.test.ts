@@ -6,6 +6,7 @@ import {
 } from './durable-crash-breadcrumb'
 import { recordFatalMainProcessError } from '../../startup/process-failure/main-process-error-guards'
 import { attachProcessGoneMinidumpSignature } from '../process-exits/process-gone-minidump-attachment'
+import { recordUpdaterLifecycle } from '../../updater/updater-lifecycle-diagnostics'
 
 function createSpySink(): {
   sink: TracerSink
@@ -113,5 +114,24 @@ describe('durable crash breadcrumb flush modes', () => {
     expect(spy.syncFlushes).toBe(0)
     expect(spy.asyncFlushes).toBe(1)
     expect(spy.pushed).toHaveLength(1)
+  })
+
+  it('flushes synchronously when a forced-exit boundary requests sync mode', () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const spy = createSpySink()
+    setActiveSink(spy.sink)
+
+    recordUpdaterLifecycle('update_downloaded', { version: '1.0.0' })
+    expect(spy.syncFlushes).toBe(0)
+    expect(spy.asyncFlushes).toBe(1)
+
+    recordUpdaterLifecycle(
+      'install_exit_watchdog_fired',
+      { timeoutMs: 8_000 },
+      { level: 'warn', flushMode: 'sync' }
+    )
+    expect(spy.syncFlushes).toBe(1)
+    expect(spy.asyncFlushes).toBe(1)
   })
 })
