@@ -176,10 +176,39 @@ export async function withParsedTree<T>(
   }
 }
 
+function pythonScope(node: Node | null): Node | null {
+  for (let current = node; current; current = current.parent) {
+    if (current.type === 'block') {
+      const owner = current.parent
+      if (owner?.type === 'function_definition' || owner?.type === 'class_definition') {
+        return owner
+      }
+    }
+    if (current.type === 'module') {
+      return current
+    }
+  }
+  return null
+}
+
+function pythonVisibleScopes(root: Node, row: number, column: number): number[] {
+  const scopes: number[] = []
+  let scope = pythonScope(root.descendantForPosition({ row, column }))
+  while (scope) {
+    // In Python, a class namespace isn't visible as an enclosing scope inside its methods.
+    if (scopes.length === 0 || scope.type !== 'class_definition') {
+      scopes.push(scope.id)
+    }
+    scope = pythonScope(scope.parent)
+  }
+  return scopes
+}
+
 export async function findDefinitionsInText(
   grammarId: TreeSitterGrammarId,
   sourceText: string,
-  symbolName: string
+  symbolName: string,
+  cursor?: { lineNumber: number; column: number }
 ): Promise<SymbolDefinitionSite[]> {
   if (!symbolName || !sourceText.includes(symbolName)) {
     return []
@@ -188,11 +217,28 @@ export async function findDefinitionsInText(
     grammarId,
     sourceText,
     (tree, grammar) => {
+      const scopes =
+        grammarId === 'python' && cursor
+          ? pythonVisibleScopes(tree.rootNode, cursor.lineNumber - 1, cursor.column - 1)
+          : null
+      let nearestScope = Infinity
       const seen = new Set<string>()
       const matches: SymbolDefinitionSite[] = []
       for (const capture of grammar.query.captures(tree.rootNode)) {
         if (capture.name !== 'name' || capture.node.text !== symbolName) {
           continue
+        }
+        if (scopes) {
+          const scope = pythonScope(capture.node)?.id
+          const rank = scope === undefined ? -1 : scopes.indexOf(scope)
+          if (rank < 0 || rank > nearestScope) {
+            continue
+          }
+          if (rank < nearestScope) {
+            nearestScope = rank
+            matches.length = 0
+            seen.clear()
+          }
         }
         const site = nodeToSite(capture.node)
         const key = `${site.line}:${site.column}`

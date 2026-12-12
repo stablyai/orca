@@ -1,4 +1,5 @@
 import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
+import { findEcmascriptSymbolImport } from './ecmascript-symbol-import'
 import { joinWorktreePath, resolveFirstExistingCandidatePaths } from './import-candidate-paths'
 import { findLocalSymbolImport, resolveImportTargetPath } from './import-path-resolver'
 import {
@@ -26,6 +27,7 @@ export type ResolveDirectImportParams = {
   sourceText: string
   symbolName: string
   family: LanguageFamilyId
+  grammarId: TreeSitterGrammarId
   cacheScopeKey: string
   signal?: AbortSignal
   host: DefinitionSearchHost
@@ -56,7 +58,6 @@ export async function resolveDirectImportDefinitions(
     signal,
     host
   } = params
-  const allowAliasImports = family === 'ecmascript'
 
   const resolveSpecifierFrom = (fromRel: string, specifier: string) =>
     resolveImportTargetPath(
@@ -71,9 +72,13 @@ export async function resolveDirectImportDefinitions(
     )
 
   // 1. ECMAScript / Python / C++ explicit local import (+ multi-hop barrel re-exports for JS/TS).
-  const localImport = findLocalSymbolImport(sourceText, symbolName, family, {
-    allowNonRelative: allowAliasImports
-  })
+  const localImport =
+    family === 'ecmascript'
+      ? await findEcmascriptSymbolImport(params.grammarId, sourceText, symbolName)
+      : findLocalSymbolImport(sourceText, symbolName, family)
+  if (signal?.aborted) {
+    return []
+  }
   if (localImport) {
     const resolvedImport = await resolveSpecifierFrom(relativePath, localImport.specifier)
     if (signal?.aborted) {

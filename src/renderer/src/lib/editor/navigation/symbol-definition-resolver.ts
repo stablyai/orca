@@ -47,7 +47,8 @@ export type DefinitionSearchHost = {
   findDefinitions?: (
     grammarId: TreeSitterGrammarId,
     sourceText: string,
-    symbolName: string
+    symbolName: string,
+    cursor?: { lineNumber: number; column: number }
   ) => Promise<SymbolDefinitionSite[]>
   findDefaultExport?: (
     grammarId: TreeSitterGrammarId,
@@ -159,7 +160,7 @@ export async function resolveSymbolDefinitions(
     targets: SymbolDefinitionTarget[]
     ownDeclTargets: SymbolDefinitionTarget[]
   }> => {
-    const sites = await findDefs(grammar.id, request.sourceText, request.symbolName)
+    const sites = await findDefs(grammar.id, request.sourceText, request.symbolName, request)
     const targets: SymbolDefinitionTarget[] = []
     const ownDeclTargets: SymbolDefinitionTarget[] = []
     for (const site of sites) {
@@ -203,6 +204,7 @@ export async function resolveSymbolDefinitions(
       sourceText: request.sourceText,
       symbolName: request.symbolName,
       family: grammar.family,
+      grammarId: grammar.id,
       cacheScopeKey,
       signal: request.signal,
       host,
