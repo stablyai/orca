@@ -13,6 +13,7 @@ const terminal = makeUnifiedTab({
   groupId: 'g',
   contentType: 'terminal'
 })
+const terminalRow = { paneKey: 'term-1:leaf-1', tab: { id: 'term-1' } }
 
 function resolve(tabs: Tab[], agent: Parameters<typeof resolveAgentRowMenuTab>[2]) {
   useAppStore.setState({ unifiedTabsByWorktree: { wt: tabs } })
@@ -25,7 +26,7 @@ beforeEach(() => {
 
 describe('resolveAgentRowMenuTab', () => {
   it('copies the terminal tab behind a terminal agent and offers no chat fork', () => {
-    expect(resolve([terminal], { paneKey: 'term-1:leaf-1', tab: { id: 'term-1' } })).toEqual({
+    expect(resolve([terminal], terminalRow)).toEqual({
       reference: { unifiedTabId: 'unified-1', kind: 'terminal', terminalTabId: 'term-1' },
       localChat: null
     })
@@ -51,12 +52,7 @@ describe('resolveAgentRowMenuTab', () => {
   })
 
   it('has no tab for a sub-agent row or a closed tab', () => {
-    const subagent = {
-      paneKey: 'term-1:leaf-1',
-      tab: { id: 'term-1' },
-      rowSource: 'subagent' as const
-    }
-    expect(resolve([terminal], subagent)).toBeNull()
-    expect(resolve([], { paneKey: 'term-1:leaf-1', tab: { id: 'term-1' } })).toBeNull()
+    expect(resolve([terminal], { ...terminalRow, rowSource: 'subagent' })).toBeNull()
+    expect(resolve([], terminalRow)).toBeNull()
   })
 })

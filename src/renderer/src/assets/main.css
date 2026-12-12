@@ -3299,8 +3299,7 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
-/* Active and selected cards already use box-shadow. An agent row's own menu outlines just that row,
-   including a row portaled into the card's details hover. */
+/* Active and selected cards already use box-shadow. An agent row's menu outlines only that row. */
 :not([data-agent-row-menu-scope]) > [data-worktree-card-surface][data-worktree-card-menu-open] {
   outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent);
   outline-offset: -1px;
