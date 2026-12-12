@@ -9,8 +9,9 @@ import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../shared/file-access
 import { getAllowedRoots } from './filesystem-allowed-roots'
 import { assertWslBridgePathOnline } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
-  isDescendantOrEqual,
+  isDescendantOrEqualAsync,
   isDescendantOrEqualExact,
+  isDescendantOrEqualToAnyAsync,
   isENOENT,
   normalizeExistingPath
 } from '../../../filesystem/local-file-io/filesystem-path-containment'
@@ -51,8 +52,9 @@ export async function isPathAllowed(
   ) {
     return true
   }
-  return (await (allowedRoots?.getCanonicalizable() ?? getAllowedRoots(store))).some((root) =>
-    isDescendantOrEqual(resolvedTarget, root)
+  return isDescendantOrEqualToAnyAsync(
+    resolvedTarget,
+    await (allowedRoots?.getCanonicalizable() ?? getAllowedRoots(store))
   )
 }
 
@@ -183,7 +185,7 @@ async function isPathAllowedIncludingRegisteredWorktrees(
     return true
   }
 
-  if (isRegisteredWorktreePath(targetPath, store)) {
+  if (await isRegisteredWorktreePath(targetPath, store)) {
     return true
   }
 
@@ -208,7 +210,7 @@ async function isPathAllowedIncludingRegisteredWorktrees(
 
   // Reuse git-trusted registered roots without spawning git worktree list on each read.
   return (
-    isRegisteredWorktreePath(targetPath, store) ||
+    (await isRegisteredWorktreePath(targetPath, store)) ||
     (await isPathAllowedByCanonicalRegisteredRoot(targetPath, options.canonicalSourcePath, store))
   )
 }
@@ -224,12 +226,12 @@ async function isPathAllowedByCanonicalAllowedRoot(
   }
   for (const root of await (allowedRoots?.getCanonicalizable() ?? getAllowedRoots(store))) {
     const resolvedRoot = resolve(root)
-    if (!isDescendantOrEqual(sourcePath, resolvedRoot)) {
+    if (!(await isDescendantOrEqualAsync(sourcePath, resolvedRoot))) {
       continue
     }
     // Resolve macOS /var symlinks only for the matching root, not every repo.
     const canonicalRoot = await normalizeExistingPath(resolvedRoot)
-    if (isDescendantOrEqual(targetPath, canonicalRoot)) {
+    if (await isDescendantOrEqualAsync(targetPath, canonicalRoot)) {
       return true
     }
   }
