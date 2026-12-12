@@ -5,7 +5,10 @@ import type { AutomationRunUsage } from '../../../shared/automations/history/aut
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { createUsageService } from '../../backend/usage-service'
 import { claudeProfileTranscriptDirs } from '../../claude-usage/transcript-file-discovery'
+import { homedir } from 'node:os'
+import { resolveQwenScanRoots } from '../../../shared/agent-usage/analytics/qwen-usage-path'
 import { managedOpenCodeAccountDataDirs } from '../../opencode/accounts/opencode-managed-account-data-dirs'
+import { resolveManagedQwenAccountHomes } from '../../qwen-code/qwen-managed-account-homes'
 import { provideHostUsageAnalytics } from '../../usage/host-usage-analytics'
 import { UsageWorktreeHistory } from '../../usage/worktree-attribution/usage-worktree-history'
 import { readUsageWorktreeCatalog } from '../../usage/worktree-attribution/usage-worktree-metadata'
@@ -44,6 +47,8 @@ export function installOrcadUsageService(
         readCatalog: () => readUsageWorktreeCatalog(worktrees),
         claudeProfileDirs: async () => claudeProfileTranscriptDirs(),
         openCodeAccountDataDirs: async () => managedOpenCodeAccountDataDirs(),
+        qwenAccountHomes: async () =>
+          resolveQwenScanRoots(process.env, homedir(), await resolveManagedQwenAccountHomes()),
         // Product telemetry is reported by desktops, not by the hosts they pair with.
         telemetry: { isEnabled: async () => false, capture: async () => false }
       })

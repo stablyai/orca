@@ -3562,7 +3562,7 @@
         "94a5afe910": "Hosts SSH",
         "40d80bad8a": "Beta",
         "de0c2907a1": "Servidores remotos de Orca",
-        "b351014180": "Estadísticas de Orca más análisis de tokens de Claude, Codex, OpenCode y Muse y uso de suscripción de Grok.",
+        "b351014180": "Estadísticas de Orca más análisis de tokens de Claude, Codex, OpenCode, Muse y Qwen Code y uso de suscripción de Grok.",
         "d72a58b5b9": "Estadísticas y uso",
         "dcd0d9b74f": "Atajos de teclado para acciones comunes.",
         "94295ebfb3": "Atajos",
@@ -7019,7 +7019,8 @@
           "c760c481c5": "Resumen de uso",
           "55c910f4f1": "- algunos precios de modelos no están disponibles",
           "enableMuse": "Activar Muse",
-          "noLocalUsageYet": "Aún no se encontró uso local de Claude, Codex, OpenCode ni Muse. El resumen se completará después de que la próxima sesión de agente escriba registros de tokens.",
+          "enableQwen": "Activar Qwen Code",
+          "noLocalUsageYet": "Aún no se encontró uso local de Claude, Codex, OpenCode, Muse ni Qwen Code. El resumen se completará después de que la próxima sesión de agente escriba registros de tokens.",
           "providersEnabledWithData": "Habilitados: {{enabled}} - con datos: {{withData}}",
           "sessionCount_one": "{{formatted}} sesión",
           "sessionCount_other": "{{formatted}} sesiones",
@@ -7054,14 +7055,15 @@
             "0bba8ca244": "estadísticas",
             "0e2a0b6431": "uso",
             "372debfac0": "estadísticas",
-            "26bb901fcd": "Estadísticas de Orca más análisis de tokens de Claude, Codex, OpenCode y Muse y uso de suscripción de Grok.",
+            "26bb901fcd": "Estadísticas de Orca más análisis de tokens de Claude, Codex, OpenCode, Muse y Qwen Code y uso de suscripción de Grok.",
             "cb2430ae6a": "Estadísticas y uso",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "suscripción",
             "d6e9f0a1b2": "créditos",
             "a3b6c7d8e9": "uso de grok",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "qwenKeyword": "qwen"
           }
         },
         "usage": {
@@ -7087,7 +7089,7 @@
               "7f270458af": "Salida",
               "9365b14a4e": "Nueva entrada",
               "3de9bf87fc": "Aún no hay modelo",
-              "recentCombinedActivity": "Actividad combinada reciente de tokens de Claude, Codex, OpenCode y Muse.",
+              "recentCombinedActivity": "Actividad combinada reciente de tokens de Claude, Codex, OpenCode, Muse y Qwen Code.",
               "statusScanning": "Exploración",
               "statusEnabled": "Activado",
               "statusOff": "Apagado",
@@ -7130,6 +7132,18 @@
           "emptyMessage": "Aún no se encontró uso local de Muse para este ámbito.",
           "noCostNote": "Los registros de sesión de Muse registran tokens pero no el costo, por lo que no se muestra una estimación de costo.",
           "recentSessionsDescription": "Sesiones locales de Muse más recientes en este ámbito."
+        },
+        "QwenUsagePane": {
+          "title": "Seguimiento de uso de Qwen Code",
+          "enableLabel": "Activar análisis de uso de Qwen Code",
+          "disabledDescription": "Lee los registros locales de tokens de Qwen Code para mostrar estadísticas de tokens, modelos y sesiones.",
+          "scopeAll": "Todo el uso local de Qwen Code",
+          "optionsLabel": "Opciones de uso de Qwen Code",
+          "refreshAriaLabel": "Actualizar uso de Qwen Code",
+          "emptyMessage": "Aún no se encontró uso local de Qwen Code para este ámbito.",
+          "estApiCost": "Costo equivalente de API estimado",
+          "apiCostNote": "Estimado a partir de los precios de lista internacionales de DashScope / QwenCloud para los tokens usados — no es facturación de suscripción u OAuth. Usa los tramos base de entrada publicados; las solicitudes de contexto largo pueden costar más en la API. Los aciertos de caché se valoran al precio de entrada de lista cuando no hay columna pública de caché, lo que puede sobrestimar el costo. Solo los tokens de razonamiento usan tarifas de modo thinking; los tokens de respuesta de solicitudes thinking usan tarifas no thinking, lo que puede subestimar el costo.",
+          "recentSessionsDescription": "Sesiones locales de Qwen Code más recientes en este ámbito."
         },
         "usageFormatters": {
           "notScannedYet": "Aún no se ha escaneado",
@@ -10809,7 +10823,7 @@
           "c40dadaac8": "Móvil",
           "c2ee313198": "Usa máquinas existentes por SSH para archivos, terminales, Git y espacios de trabajo.",
           "7686cb5c36": "Conecta este navegador a un servidor Orca guardado.",
-          "8acf3f22e0": "Estadísticas de Orca más análisis de tokens de Claude, Codex, OpenCode y Muse y uso de suscripción de Grok.",
+          "8acf3f22e0": "Estadísticas de Orca más análisis de tokens de Claude, Codex, OpenCode, Muse y Qwen Code y uso de suscripción de Grok.",
           "a737a4bb22": "Atajos de teclado para acciones comunes.",
           "23bf7a1ad4": "Atajos",
           "7210ac09c4": "Notificaciones de escritorio nativas para la actividad de los agentes y eventos de terminal.",

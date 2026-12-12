@@ -760,6 +760,7 @@
 4 src/main/observability/local-file-sink.ts
 2 src/main/omp/omp-transcript-import.ts
 2 src/main/opencode-usage/store.ts # scanOpenCodeUsageDatabasesViaWorker moved here from the deleted opencode-usage-provider.ts; net-neutral, matches claude-usage/store.ts
+2 src/main/qwen-usage/store.ts # scanQwenUsageFilesViaWorker + splitUsageCacheFileViaWorker; matches claude/opencode usage stores (existsSync only at worker spawn)
 1 src/main/opencode/model-launch/opencode-launch-capabilities.ts
 1 src/main/opencode/model-launch/opencode-launch-model-context.ts
 2 src/main/opencode/opencode-private-server.ts
@@ -1349,7 +1350,7 @@
 8 src/main/updater/serve-update-handoff.ts
 1 src/main/updater/update-install-exit-watchdog.ts
 3 src/main/updater/updater-events.ts
-6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
+7 src/main/usage/scan-worker/usage-scan-worker-spawn.ts # Qwen scan now shares getSharedClient/existsSync with Claude/Codex/Muse/OpenCode (L-2); spawn-time sync existsSync only
 1 src/main/warp-themes/auto-discovered-theme-files.ts
 6 src/main/warp-themes/discovery.ts
 1 src/main/warp-themes/index.ts

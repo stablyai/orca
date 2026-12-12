@@ -4486,7 +4486,7 @@
         "94a5afe910": "SSH Sunucuları",
         "40d80bad8a": "Beta",
         "de0c2907a1": "Uzak Orca Sunucuları",
-        "b351014180": "Orca istatistikleri; Claude, Codex, OpenCode ve Muse token analizleri ile Grok abonelik kullanımı.",
+        "b351014180": "Orca istatistikleri; Claude, Codex, OpenCode, Muse ve Qwen Code token analizleri ile Grok abonelik kullanımı.",
         "d72a58b5b9": "İstatistikler ve Kullanım",
         "dcd0d9b74f": "Sık kullanılan eylemler için klavye kısayolları.",
         "94295ebfb3": "Kısayollar",
@@ -7884,7 +7884,8 @@
           "c760c481c5": "Kullanım Genel Bakışı",
           "55c910f4f1": "- bazı model fiyatları kullanılamıyor",
           "enableMuse": "Muse'u etkinleştir",
-          "noLocalUsageYet": "Henüz yerel Claude, Codex, OpenCode veya Muse kullanımı bulunamadı. Bir sonraki ajan oturumu token günlüklerini yazdığında genel görünüm doldurulacak.",
+          "enableQwen": "Qwen Code’u etkinleştir",
+          "noLocalUsageYet": "Henüz yerel Claude, Codex, OpenCode, Muse veya Qwen Code kullanımı bulunamadı. Bir sonraki ajan oturumu token günlüklerini yazdığında genel görünüm doldurulacak.",
           "providersEnabledWithData": "{{enabled}} etkin - {{withData}} tanesinde veri var",
           "sessionCount_other": "{{formatted}} oturum",
           "sessionCount_one": "{{formatted}} oturum"
@@ -7918,14 +7919,15 @@
             "0bba8ca244": "istatistikler",
             "0e2a0b6431": "kullanım",
             "372debfac0": "istatistikler",
-            "26bb901fcd": "Orca istatistikleri; Claude, Codex, OpenCode ve Muse token analizleri ile Grok abonelik kullanımı.",
+            "26bb901fcd": "Orca istatistikleri; Claude, Codex, OpenCode, Muse ve Qwen Code token analizleri ile Grok abonelik kullanımı.",
             "cb2430ae6a": "İstatistikler ve Kullanım",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "abonelik",
             "d6e9f0a1b2": "kredi",
             "a3b6c7d8e9": "grok kullanımı",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "qwenKeyword": "qwen"
           }
         },
         "usage": {
@@ -7954,7 +7956,7 @@
               "statusScanning": "Taranıyor",
               "statusEnabled": "Etkin",
               "statusOff": "Kapalı",
-              "recentCombinedActivity": "Son Claude, Codex, OpenCode ve Muse token etkinliklerinin toplamı.",
+              "recentCombinedActivity": "Son Claude, Codex, OpenCode, Muse ve Qwen Code token etkinliklerinin toplamı.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} token",
               "sessionCount_other": "{{formatted}} oturum",
@@ -7991,6 +7993,18 @@
           "emptyMessage": "Bu kapsam için henüz yerel Muse kullanımı bulunamadı.",
           "noCostNote": "Muse oturum günlükleri token'ları kaydeder ancak maliyeti kaydetmez; bu nedenle maliyet tahmini gösterilmez.",
           "recentSessionsDescription": "Bu kapsamdaki en son yerel Muse oturumları."
+        },
+        "QwenUsagePane": {
+          "title": "Qwen Code kullanım takibi",
+          "enableLabel": "Qwen Code kullanım analizini etkinleştir",
+          "disabledDescription": "Yerel Qwen Code token günlüklerini okuyarak token, model ve oturum istatistiklerini gösterir.",
+          "scopeAll": "Tüm yerel Qwen Code kullanımı",
+          "optionsLabel": "Qwen Code kullanım seçenekleri",
+          "refreshAriaLabel": "Qwen Code kullanımını yenile",
+          "emptyMessage": "Bu kapsam için henüz yerel Qwen Code kullanımı bulunamadı.",
+          "estApiCost": "Tahmini API eşdeğer maliyeti",
+          "apiCostNote": "Kullanılan token’lar için DashScope / QwenCloud International liste fiyatlarından tahmin edilir — abonelik veya OAuth faturalandırması değildir. Yayınlanan temel girdi katmanlarını kullanır; uzun bağlam istekleri API’de daha pahalı olabilir. Herkese açık bir önbellek sütunu yoksa önbellek isabetleri liste girdi fiyatıyla hesaplanır ve maliyeti abartabilir. Thinking modu ücretleri yalnızca akıl yürütme token’larına uygulanır; thinking isteklerinin yanıt token’ları thinking dışı ücretlerle hesaplanır ve maliyeti düşük gösterebilir.",
+          "recentSessionsDescription": "Bu kapsamdaki en son yerel Qwen Code oturumları."
         },
         "usageFormatters": {
           "notScannedYet": "Henüz taranmadı",
@@ -11646,7 +11660,7 @@
           "c40dadaac8": "Mobil",
           "c2ee313198": "Dosyalar, terminaller, Git ve çalışma alanları için SSH üzerinden mevcut makineleri kullanın.",
           "7686cb5c36": "Kayıtlı bir Orca sunucusuna bağlanın.",
-          "8acf3f22e0": "Orca istatistikleri; Claude, Codex, OpenCode ve Muse token analizleri ile Grok abonelik kullanımı.",
+          "8acf3f22e0": "Orca istatistikleri; Claude, Codex, OpenCode, Muse ve Qwen Code token analizleri ile Grok abonelik kullanımı.",
           "a737a4bb22": "Yaygın eylemler için klavye kısayolları.",
           "23bf7a1ad4": "Kısayollar",
           "7210ac09c4": "Ajan etkinliği ve terminal olayları için yerel masaüstü bildirimleri.",

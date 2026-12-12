@@ -8,7 +8,8 @@ import {
   createClaudeProvider,
   createCodexProvider,
   createMuseProvider,
-  createOpenCodeProvider
+  createOpenCodeProvider,
+  createQwenProvider
 } from './usage-provider-normalization'
 import { getIntlLocale } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -18,7 +19,9 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     createClaudeProvider(input.claude, t),
     createCodexProvider(input.codex, t),
     createOpenCodeProvider(input.opencode, t),
-    createMuseProvider(input.muse, t)
+    createMuseProvider(input.muse, t),
+    // An older remote host has no Qwen provider: omit it rather than list it as disabled.
+    ...(input.qwen.scanState?.hostUnsupported ? [] : [createQwenProvider(input.qwen, t)])
   ]
   const daily = buildDailyOverview(input)
   const bestDay =

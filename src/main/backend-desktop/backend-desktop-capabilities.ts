@@ -5,10 +5,13 @@ import {
   type WebContents,
   type WebFrameMain
 } from 'electron'
+import { homedir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
 import { managedOpenCodeAccountDataDirs } from '../opencode/accounts/opencode-managed-account-data-dirs'
+import { resolveManagedQwenAccountHomes } from '../qwen-code/qwen-managed-account-homes'
+import { resolveQwenScanRoots } from '../../shared/agent-usage/analytics/qwen-usage-path'
 import { readUsageWorktreeCatalog } from '../usage/worktree-attribution/usage-worktree-metadata'
 import { isTelemetryEnabled } from '../telemetry/client'
 import { captureAgentTokenUsageDaily } from '../telemetry/agent-token-usage-capture'
@@ -91,6 +94,9 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.openCodeAccountDataDirs') {
       return managedOpenCodeAccountDataDirs()
+    }
+    if (method === 'usage.qwenAccountHomes') {
+      return resolveQwenScanRoots(process.env, homedir(), await resolveManagedQwenAccountHomes())
     }
     if (method === 'usage.telemetry.enabled') {
       return isTelemetryEnabled()

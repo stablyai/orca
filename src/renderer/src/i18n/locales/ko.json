@@ -3505,7 +3505,7 @@
         "94a5afe910": "SSH 호스트",
         "40d80bad8a": "베타",
         "de0c2907a1": "원격 Orca 서버",
-        "b351014180": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량.",
+        "b351014180": "Orca 통계와 Claude, Codex, OpenCode, Muse, Qwen Code 토큰 분석 및 Grok 구독 사용량.",
         "d72a58b5b9": "통계 및 사용량",
         "dcd0d9b74f": "일반 작업에 대한 키보드 단축키입니다.",
         "94295ebfb3": "단축키",
@@ -6888,7 +6888,8 @@
           "c760c481c5": "사용량 개요",
           "55c910f4f1": "- 일부 모델 가격 확인 불가",
           "enableMuse": "Muse 활성화",
-          "noLocalUsageYet": "아직 로컬 Claude, Codex, OpenCode 또는 Muse 사용량을 찾지 못했습니다. 다음 에이전트 세션이 토큰 로그를 기록하면 개요가 채워집니다.",
+          "enableQwen": "Qwen Code 사용 설정",
+          "noLocalUsageYet": "아직 로컬 Claude, Codex, OpenCode, Muse 또는 Qwen Code 사용량을 찾지 못했습니다. 다음 에이전트 세션이 토큰 로그를 기록하면 개요가 채워집니다.",
           "providersEnabledWithData": "{{enabled}}개 활성화 - {{withData}}개에 데이터 있음",
           "sessionCount_one": "세션 {{formatted}}개",
           "sessionCount_other": "세션 {{formatted}}개"
@@ -6922,14 +6923,15 @@
             "0bba8ca244": "통계",
             "0e2a0b6431": "사용량",
             "372debfac0": "통계",
-            "26bb901fcd": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량.",
+            "26bb901fcd": "Orca 통계와 Claude, Codex, OpenCode, Muse, Qwen Code 토큰 분석 및 Grok 구독 사용량.",
             "cb2430ae6a": "통계 및 사용량",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "구독",
             "d6e9f0a1b2": "크레딧",
             "a3b6c7d8e9": "grok 사용량",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "qwenKeyword": "qwen"
           }
         },
         "usage": {
@@ -6955,7 +6957,7 @@
               "7f270458af": "출력",
               "9365b14a4e": "새 입력",
               "3de9bf87fc": "아직 모델이 없습니다.",
-              "recentCombinedActivity": "최근 Claude, Codex, OpenCode, Muse의 통합 토큰 활동입니다.",
+              "recentCombinedActivity": "최근 Claude, Codex, OpenCode, Muse, Qwen Code의 통합 토큰 활동입니다.",
               "sessionCount_one": "세션 {{formatted}}개",
               "statusScanning": "스캐닝",
               "statusEnabled": "활성화됨",
@@ -6995,6 +6997,18 @@
           "emptyMessage": "이 범위에서 아직 로컬 Muse 사용량을 찾지 못했습니다.",
           "noCostNote": "Muse 세션 로그에는 토큰만 기록되고 비용은 기록되지 않으므로 비용 추정치를 표시하지 않습니다.",
           "recentSessionsDescription": "이 범위에서 가장 최근의 로컬 Muse 세션입니다."
+        },
+        "QwenUsagePane": {
+          "title": "Qwen Code 사용량 추적",
+          "enableLabel": "Qwen Code 사용 분석 사용",
+          "disabledDescription": "로컬 Qwen Code 토큰 사용 로그를 읽어 토큰, 모델, 세션 통계를 표시합니다.",
+          "scopeAll": "모든 로컬 Qwen Code 사용",
+          "optionsLabel": "Qwen Code 사용 옵션",
+          "refreshAriaLabel": "Qwen Code 사용량 새로고침",
+          "emptyMessage": "이 범위에서 아직 로컬 Qwen Code 사용을 찾지 못했습니다.",
+          "estApiCost": "예상 API 등가 비용",
+          "apiCostNote": "사용된 토큰에 대한 DashScope / QwenCloud International 정가 기준 추정치이며, 구독 또는 OAuth 청구가 아닙니다. 공개된 기본 입력 티어를 사용하며, 긴 컨텍스트 요청은 API에서 더 비쌀 수 있습니다. 공개 캐시 열이 없으면 캐시 히트를 정가 입력으로 계산해 비용을 과대평가할 수 있습니다. Thinking 모드 요금은 추론 토큰에만 적용되며, Thinking 요청의 응답 토큰은 비 Thinking 요금으로 계산되어 비용을 과소평가할 수 있습니다.",
+          "recentSessionsDescription": "이 범위에서 가장 최근 로컬 Qwen Code 세션."
         },
         "usageFormatters": {
           "notScannedYet": "아직 스캔하지 않음",
@@ -10587,7 +10601,7 @@
           "c40dadaac8": "모바일",
           "c2ee313198": "SSH를 통해 기존 머신의 파일, 터미널, Git, 워크스페이스를 사용합니다.",
           "7686cb5c36": "이 브라우저를 저장된 Orca 서버에 연결하세요.",
-          "8acf3f22e0": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량.",
+          "8acf3f22e0": "Orca 통계와 Claude, Codex, OpenCode, Muse, Qwen Code 토큰 분석 및 Grok 구독 사용량.",
           "a737a4bb22": "일반 작업에 대한 키보드 단축키입니다.",
           "23bf7a1ad4": "단축키",
           "7210ac09c4": "에이전트 활동과 터미널 이벤트에 대한 네이티브 데스크톱 알림입니다.",

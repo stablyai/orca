@@ -132,6 +132,20 @@ export function peekOpenedAgentSessionRecordStore(): AgentSessionRecordStore | n
   return opening?.store ?? null
 }
 
+/** Waits out an in-flight startup open when projection readers still see null. */
+export function awaitOpenedAgentSessionRecordStoreIfStarting(): Promise<AgentSessionRecordStore | null> {
+  const immediate = peekOpenedAgentSessionRecordStore()
+  if (immediate) {
+    return Promise.resolve(immediate)
+  }
+  if (!opening) {
+    return Promise.resolve(null)
+  }
+  return opening.opened
+    .then((opened) => peekOpenedAgentSessionRecordStore() ?? opened.store)
+    .catch(() => null)
+}
+
 // The Resource Manager names a chat's row from its record, read only for chats with a live process.
 setAgentProcessChatReader((agentSessionId) => {
   const record = peekOpenedAgentSessionRecordStore()?.getRecord(agentSessionId)

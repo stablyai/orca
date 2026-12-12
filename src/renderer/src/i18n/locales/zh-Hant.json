@@ -4486,7 +4486,7 @@
         "94a5afe910": "SSH 主機",
         "40d80bad8a": "Beta",
         "de0c2907a1": "遠端 Orca 伺服器",
-        "b351014180": "Orca 統計、Claude／Codex／OpenCode／Muse Token 分析及 Grok 訂閱用量。",
+        "b351014180": "Orca 統計、Claude／Codex／OpenCode／Muse／Qwen Code Token 分析及 Grok 訂閱用量。",
         "d72a58b5b9": "統計與用量",
         "dcd0d9b74f": "常見操作的鍵盤快速鍵。",
         "94295ebfb3": "快速鍵",
@@ -7884,7 +7884,8 @@
           "c760c481c5": "用量概覽",
           "55c910f4f1": "- 部分模型價格不詳",
           "enableMuse": "啟用 Muse",
-          "noLocalUsageYet": "目前尚未找到本機 Claude、Codex、OpenCode 或 Muse 用量。下一次代理程式工作階段寫入 Token 記錄後，這裡就會顯示資料。",
+          "enableQwen": "啟用 Qwen Code",
+          "noLocalUsageYet": "目前尚未找到本機 Claude、Codex、OpenCode、Muse 或 Qwen Code 用量。下一次代理程式工作階段寫入 Token 記錄後，這裡就會顯示資料。",
           "providersEnabledWithData": "{{enabled}} 個已啟用 - {{withData}} 個有資料",
           "sessionCount_other": "{{formatted}} 個工作階段",
           "sessionCount_one": "{{formatted}} 個工作階段"
@@ -7918,14 +7919,15 @@
             "0bba8ca244": "統計資料",
             "0e2a0b6431": "用量",
             "372debfac0": "統計資料",
-            "26bb901fcd": "Orca 統計、Claude／Codex／OpenCode／Muse Token 分析及 Grok 訂閱用量。",
+            "26bb901fcd": "Orca 統計、Claude／Codex／OpenCode／Muse／Qwen Code Token 分析及 Grok 訂閱用量。",
             "cb2430ae6a": "統計和用量",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "訂閱",
             "d6e9f0a1b2": "額度",
             "a3b6c7d8e9": "grok 用量",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "qwenKeyword": "qwen"
           }
         },
         "usage": {
@@ -7954,7 +7956,7 @@
               "statusScanning": "掃描",
               "statusEnabled": "啟用",
               "statusOff": "關",
-              "recentCombinedActivity": "近期 Claude、Codex、OpenCode 與 Muse 的 Token 活動。",
+              "recentCombinedActivity": "近期 Claude、Codex、OpenCode、Muse 與 Qwen Code 的 Token 活動。",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} token",
               "sessionCount_other": "{{formatted}} 個工作階段",
@@ -7991,6 +7993,18 @@
           "emptyMessage": "此範圍目前沒有本機 Muse 用量資料。",
           "noCostNote": "Muse 工作階段記錄包含 Token 數量，但不包含費用，因此不顯示費用估計。",
           "recentSessionsDescription": "此範圍內最近的本機 Muse 工作階段。"
+        },
+        "QwenUsagePane": {
+          "title": "Qwen Code 用量追蹤",
+          "enableLabel": "啟用 Qwen Code 用量分析",
+          "disabledDescription": "讀取本機 Qwen Code 權杖用量記錄，顯示權杖、模型與工作階段統計。",
+          "scopeAll": "所有本機 Qwen Code 用量",
+          "optionsLabel": "Qwen Code 用量選項",
+          "refreshAriaLabel": "重新整理 Qwen Code 用量",
+          "emptyMessage": "此範圍內尚未找到本機 Qwen Code 用量。",
+          "estApiCost": "預估 API 等值費用",
+          "apiCostNote": "依所用權杖的 DashScope / QwenCloud 國際標價估算——不是訂閱或 OAuth 計費。使用已公布的基礎輸入級距；長上下文請求在 API 上可能更貴。若無公開快取欄，快取命中按標價輸入計費，可能高估費用。僅推理權杖使用 thinking 模式費率；thinking 請求的回答權杖按非 thinking 費率計費，可能低估費用。",
+          "recentSessionsDescription": "此範圍內最近的本機 Qwen Code 工作階段。"
         },
         "usageFormatters": {
           "notScannedYet": "尚未掃描",
@@ -11643,7 +11657,7 @@
           "c40dadaac8": "行動版",
           "c2ee313198": "透過 SSH 使用已有機器處理檔案、終端機、Git 和工作區。",
           "7686cb5c36": "將此瀏覽器連線到已儲存的 Orca 伺服器。",
-          "8acf3f22e0": "Orca 統計、Claude／Codex／OpenCode／Muse token 分析及 Grok 訂閱用量。",
+          "8acf3f22e0": "Orca 統計、Claude／Codex／OpenCode／Muse／Qwen Code token 分析及 Grok 訂閱用量。",
           "a737a4bb22": "常見操作的鍵盤快速鍵。",
           "23bf7a1ad4": "快速鍵",
           "7210ac09c4": "針對代理程式活動和終端機事件的原生桌面通知。",

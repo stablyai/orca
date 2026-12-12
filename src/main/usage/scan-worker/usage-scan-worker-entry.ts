@@ -4,6 +4,8 @@ import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
+import { scanQwenUsageFiles } from '../../qwen-usage/scanner'
+import { normalizeQwenUsagePersistedFiles } from '../../qwen-usage/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
 import {
   readClaudeUsageSourceCache,
@@ -14,6 +16,7 @@ import {
 import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
 import type { MuseUsagePersistedFile } from '../../muse-usage/types'
+import type { QwenUsagePersistedFile } from '../../qwen-usage/types'
 import type {
   UsageScanWorkerProgress,
   UsageScanWorkerRequest,
@@ -145,6 +148,23 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'muse',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'qwen': {
+      const result = await scanQwenUsageFiles(
+        request.worktrees,
+        normalizeQwenUsagePersistedFiles(
+          await readUsageSourceCache<QwenUsagePersistedFile>(request.sourceCache)
+        ),
+        onFilesScanned,
+        request.qwenHomes
+      )
+      await persistSourceCache(request.sourceCache, result.processedFiles)
+      return {
+        operation: 'scan',
+        providerId: 'qwen',
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

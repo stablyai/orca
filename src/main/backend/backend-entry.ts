@@ -218,6 +218,10 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           const dirs = await call('usage.openCodeAccountDataDirs')
           return Array.isArray(dirs) ? dirs.filter((dir) => typeof dir === 'string') : []
         },
+        qwenAccountHomes: async () => {
+          const homes = await call('usage.qwenAccountHomes')
+          return Array.isArray(homes) ? homes.filter((home) => typeof home === 'string') : []
+        },
         telemetry: {
           isEnabled: async () => (await call('usage.telemetry.enabled')) === true,
           capture: async (totals) =>
