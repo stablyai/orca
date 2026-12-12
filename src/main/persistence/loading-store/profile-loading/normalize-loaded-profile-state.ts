@@ -11,6 +11,7 @@ import { normalizeWorkspaceLineageByChildKey } from '../../applying-settings/ui-
 import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folder-parent-lineage-persistence'
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { normalizePersistedBots } from '../../../../shared/bot-types'
+import { migrateLegacyVibeBotPermissions } from '../../../../shared/bots/bot-vibe-permission-migration'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
 import {
   moveRecordSharesToStore,
@@ -106,6 +107,10 @@ export function normalizeLoadedProfileState(
     }
     markNeedsSave()
   }
+  migrateLegacyVibeBotPermissions(
+    [...(allBots ?? []), ...Object.values(parsed.botOfferDrafts ?? {})],
+    markNeedsSave
+  )
   const workspaceLineageByChildKey = normalizeWorkspaceLineageByChildKey(
     parsed.workspaceLineageByChildKey
   )

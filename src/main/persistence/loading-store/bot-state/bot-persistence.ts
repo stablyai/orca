@@ -1,4 +1,5 @@
 import type { Bot } from '../../../../shared/bot-types'
+import { withExplicitVibeBotPermission } from '../../../../shared/bots/bot-vibe-permission-migration'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
 import {
   removeBotShares,
@@ -104,7 +105,7 @@ export class BotPersistence {
     if ('botId' in draft) {
       delete drafts[draft.botId]
     } else {
-      drafts[draft.id] = draft
+      drafts[draft.id] = withExplicitVibeBotPermission(draft)
     }
     runtime.state.botOfferDrafts = drafts
     scheduleSave(scheduling, ['botOfferDrafts'])
@@ -221,13 +222,14 @@ export class BotPersistence {
 
   /** Replaces by id in place, or appends: the cloud's older hello takes the first bots in this order. */
   saveBot(bot: Bot): void {
+    const saved = withExplicitVibeBotPermission(bot)
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
     const { runtime, scheduling } = this[botPersistenceContext]
     const bots = this.getBots()
     this.setBots(
       bots.some((entry) => entry.id === bot.id)
-        ? bots.map((entry) => (entry.id === bot.id ? bot : entry))
-        : [...bots, bot]
+        ? bots.map((entry) => (entry.id === bot.id ? saved : entry))
+        : [...bots, saved]
     )
     runtime.state.botsPermissionDefaultMigrated = true
     scheduleSave(scheduling, BOT_SAVE_DOMAINS)
