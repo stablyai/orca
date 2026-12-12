@@ -10,6 +10,9 @@ const SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH =
 const ORCA_AGENT_HOOKS_SEGMENT = /(?:^|[\\/])\.orca[\\/]agent-hooks[\\/][^\\/\s"']+$/i
 
 const GUARDED_CMD_PATTERN =
+  /^([^\s;&|<>\r\n"']+)\s+\/d\s+\/v:off\s+\/c\s+if exist ([^\s;&|<>\r\n"'()^%!]+) \(call ([^\s;&|<>\r\n"'()^%!]+) 2\^>nul \^\|\^\| exit \/b 0\)(?: else \(echo \{\}\))?$/i
+// Quoted form from #56312: still Orca-owned, but always repaired (see the builder below).
+const LEGACY_QUOTED_GUARDED_CMD_PATTERN =
   /^([^\s;&|<>\r\n"']+)\s+\/d\s+\/v:off\s+\/c\s+"if exist ([^\s;&|<>\r\n"'()^%!]+) \(call ([^\s;&|<>\r\n"'()^%!]+) 2>nul \|\| exit \/b 0\)(?: else \(echo \{\}\))?"$/i
 
 const ENCODED_POWERSHELL_PAYLOAD = /-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i
@@ -20,9 +23,14 @@ function resolveSafeWindowsCmdExe(env: NodeJS.ProcessEnv = process.env): string 
 }
 
 /**
- * Wraps a cmd-safe drive-letter `.cmd` path in an inline `cmd.exe /d /v:off /c "if exist ..."`
+ * Wraps a cmd-safe drive-letter `.cmd` path in an inline `cmd.exe /d /v:off /c if exist ...`
  * guard so a missing or blocked script exits 0 instead of failing the hook host. Returns null
  * when either the script path or SystemRoot cannot be carried safely unquoted by cmd.exe.
+ *
+ * agy runs the command through an outer `cmd /s /c "..."` (hooks) or Go
+ * `exec.Command("cmd", "/c", command)` (statusline, and hooks before agy 1.5.8), which escapes
+ * embedded `"` as `\"` that cmd.exe then runs as a command name. So the guard carries no quotes;
+ * carets keep `>` and `||` for the inner cmd.exe instead of the outer one.
  */
 export function buildWindowsGuardedCmdHookCommand(
   scriptPath: string,
@@ -36,7 +44,7 @@ export function buildWindowsGuardedCmdHookCommand(
     return null
   }
   const elseClause = options.fallbackJsonObject ? ' else (echo {})' : ''
-  return `${cmdExe} /d /v:off /c "if exist ${scriptPath} (call ${scriptPath} 2>nul || exit /b 0)${elseClause}"`
+  return `${cmdExe} /d /v:off /c if exist ${scriptPath} (call ${scriptPath} 2^>nul ^|^| exit /b 0)${elseClause}`
 }
 
 /**
@@ -49,7 +57,7 @@ export function wrapWindowsGuardedBatchHookCommand(
 ): string {
   return (
     buildWindowsGuardedCmdHookCommand(scriptPath, {
-      // cmd.exe /c "..." cannot carry nested double quotes; {} is a valid neutral JSON reply.
+      // The guard cannot carry double quotes; {} is a valid neutral JSON reply.
       fallbackJsonObject: options.fallbackStdout !== undefined,
       env: options.env
     }) ??
@@ -65,9 +73,8 @@ export function wrapWindowsGuardedBatchHookCommand(
   )
 }
 
-/** Recovers the guarded script path only when the entire command is Orca's guarded cmd wrapper. */
-export function parseWindowsGuardedCmdHookCommand(command: string): string | null {
-  const match = command.trim().match(GUARDED_CMD_PATTERN)
+function matchGuardedCmdScriptPath(command: string, pattern: RegExp): string | null {
+  const match = command.match(pattern)
   if (!match) {
     return null
   }
@@ -80,6 +87,15 @@ export function parseWindowsGuardedCmdHookCommand(command: string): string | nul
     return null
   }
   return checkPath
+}
+
+/** Recovers the guarded script path only when the entire command is Orca's guarded cmd wrapper. */
+export function parseWindowsGuardedCmdHookCommand(command: string): string | null {
+  const trimmed = command.trim()
+  return (
+    matchGuardedCmdScriptPath(trimmed, GUARDED_CMD_PATTERN) ??
+    matchGuardedCmdScriptPath(trimmed, LEGACY_QUOTED_GUARDED_CMD_PATTERN)
+  )
 }
 
 function isSafeEncodedPowerShellGuard(command: string): boolean {
@@ -98,13 +114,16 @@ function isSafeEncodedPowerShellGuard(command: string): boolean {
 
 /**
  * True when an already-matched managed Windows command points into Orca's `.orca/agent-hooks`
- * directory and lacks a non-hanging missing-script guard (so startup refresh should repair it
- * even after `~/.orca/agent-hooks` has been removed).
+ * directory and lacks a non-hanging missing-script guard that agy can launch (so startup refresh
+ * should repair it even after `~/.orca/agent-hooks` has been removed).
  */
 export function shouldRepairOrphanedWindowsHookCommand(command: string): boolean {
   const trimmed = command.trim()
+  if (matchGuardedCmdScriptPath(trimmed, LEGACY_QUOTED_GUARDED_CMD_PATTERN) !== null) {
+    return true
+  }
   if (
-    parseWindowsGuardedCmdHookCommand(trimmed) !== null ||
+    matchGuardedCmdScriptPath(trimmed, GUARDED_CMD_PATTERN) !== null ||
     isSafeEncodedPowerShellGuard(trimmed)
   ) {
     return false
