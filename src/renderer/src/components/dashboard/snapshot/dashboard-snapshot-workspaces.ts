@@ -45,7 +45,7 @@ export type DashboardWorkspaceState = Pick<AppState, 'repos' | 'worktreesByRepo'
     >
   >
 
-function buildHostLabelLookup(
+export function buildDashboardHostLabelLookup(
   state: DashboardWorkspaceState
 ): ReadonlyMap<ExecutionHostId, string> {
   const labels = new Map<ExecutionHostId, string>()
@@ -107,7 +107,7 @@ export function collectActiveDashboardWorkspaces(
     if (parsed?.kind !== 'ssh' && parsed?.kind !== 'runtime') {
       return undefined
     }
-    hostLabels ??= buildHostLabelLookup(state)
+    hostLabels ??= buildDashboardHostLabelLookup(state)
     const label =
       hostLabels.get(executionHostId) ??
       (parsed.kind === 'ssh' ? parsed.targetId : parsed.environmentId)

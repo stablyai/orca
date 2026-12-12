@@ -14,7 +14,10 @@ const countInputsChanged = (a: DashboardCard, b: DashboardCard) =>
   a.hasReview !== b.hasReview ||
   a.workspaceStatusId !== b.workspaceStatusId ||
   a.workspaceStatusLabel !== b.workspaceStatusLabel ||
-  a.workspaceStatusColor !== b.workspaceStatusColor
+  a.workspaceStatusColor !== b.workspaceStatusColor ||
+  a.bot?.key !== b.bot?.key ||
+  a.bot?.name !== b.bot?.name ||
+  a.bot?.hostLabel !== b.bot?.hostLabel
 
 export function createDashboardBoardProjection() {
   let previous:

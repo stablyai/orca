@@ -1,5 +1,7 @@
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '@/store/types'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   DASHBOARD_MAX_MAP_WORKSPACES,
   type DashboardCard,
@@ -16,19 +18,22 @@ import {
   type DashboardCardContextState
 } from './dashboard-card-context'
 import {
+  buildDashboardHostLabelLookup,
   collectActiveDashboardWorkspaces,
   dashboardCardMapWorkspaceMetadata,
   type ActiveDashboardWorkspace
 } from './dashboard-snapshot-workspaces'
 import { boundedLabel } from './dashboard-card-labels'
 import { buildDashboardSnapshotCard } from './dashboard-snapshot-card'
-import { replaceDashboardCards } from './dashboard-card-changes'
+import { resolveDashboardRowBot, resolveDashboardSnapshotBot } from './dashboard-snapshot-bot'
+import type { DashboardBotLineage } from './dashboard-bot-lineage'
 import { buildDashboardSnapshotFilterOptions } from './dashboard-snapshot-filter-options'
 import { groupSubagentsByParentPaneKey } from './dashboard-subagent-cards'
 import type { Translate } from '@/i18n/use-translate'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../shared/collections/structural-value-equality'
 import {
   dashboardSnapshotReuseInputs,
+  updateDashboardSnapshotReuse,
   type DashboardSnapshotReuse,
   type DashboardWorkspaceBuild
 } from './dashboard-snapshot-reuse'
@@ -61,7 +66,12 @@ export type DashboardSnapshotState = Pick<
       >
   >
 
-export type DashboardSnapshotInput = DashboardSnapshotState & { chatNames: StructuredChatTabNames }
+export type DashboardSnapshotInput = DashboardSnapshotState & {
+  chatNames: StructuredChatTabNames
+  botCatalog?: readonly Bot[]
+  botFolderAncestors?: ReadonlyMap<string, readonly FolderWorkspace[]>
+  botLineage?: DashboardBotLineage
+}
 
 /** Reuse sidebar row/index derivation for serializable cards; fold terminal-less subagents into their spawning card. */
 export function buildDashboardSnapshot(
@@ -102,10 +112,10 @@ export function buildDashboardSnapshot(
       dirtyWorktrees!.add(worktreeId)
     }
   }
-  let cards: DashboardCard[] = []
+  const cards: DashboardCard[] = []
   const workspaces: DashboardWorkspace[] | undefined =
     options.includeCardDetails === false ? undefined : []
-  let repoIconsByRepoId: Record<string, RepoIcon | null> = {}
+  const repoIconsByRepoId: Record<string, RepoIcon | null> = {}
   const includeCardDetails = options.includeCardDetails !== false
   const showIdle = state.settings?.experimentalAgentDashboardShowIdle === true
   const activeWorktrees =
@@ -117,17 +127,35 @@ export function buildDashboardSnapshot(
     dirtyWorktrees && reuse
       ? Array.from(dirtyWorktrees).flatMap((id) => reuse.workspacesById.get(id) ?? [])
       : activeWorktrees
+  const botHostLabels =
+    includeCardDetails && state.botCatalog?.length ? buildDashboardHostLabelLookup(state) : null
   const filterOptions =
     dirtyWorktrees && reuse
       ? reuse.filterOptions
       : options.includeFilterOptions === false
         ? undefined
-        : buildDashboardSnapshotFilterOptions(state, activeWorktrees)
+        : buildDashboardSnapshotFilterOptions(state, activeWorktrees, botHostLabels, t)
+  const workspacesById = reuse?.workspacesById ?? new Map<string, ActiveDashboardWorkspace[]>()
+  if (!dirtyWorktrees && (reuse || botHostLabels)) {
+    workspacesById.clear()
+    for (const workspace of activeWorktrees) {
+      const occurrences = workspacesById.get(workspace.worktree.id) ?? []
+      occurrences.push(workspace)
+      workspacesById.set(workspace.worktree.id, occurrences)
+    }
+  }
 
   for (const workspace of rebuildWorkspaces) {
     const { repo, worktree } = workspace
     const worktreeId = worktree.id
     const previous = dirtyWorktrees ? reuse?.workspaces.get(workspace) : undefined
+    const bot = previous
+      ? previous.bot
+      : botHostLabels
+        ? resolveDashboardSnapshotBot(state, workspace, botHostLabels, t)
+        : undefined
+    const sameIdWorkspaces = botHostLabels ? workspacesById.get(worktreeId) : undefined
+    const twins = sameIdWorkspaces && sameIdWorkspaces.length > 1 ? sameIdWorkspaces : undefined
     const firstCard = cards.length
     const nextRows: DashboardWorkspaceBuild['rows'] = new Map()
     const terminalLayoutsByTabId = selectTerminalLayoutsForWorktree(state, worktreeId)
@@ -174,12 +202,26 @@ export function buildDashboardSnapshot(
       const activationStatus = row.activationPaneKey
         ? state.agentStatusByPaneKey.get(row.activationPaneKey)
         : undefined
+      const rowBot = resolveDashboardRowBot(
+        state,
+        workspace,
+        row,
+        activationStatus ?? status ?? row.entry,
+        twins,
+        bot,
+        botHostLabels,
+        t
+      )
+      if (rowBot === null) {
+        continue
+      }
       const children = subagentsByParentPaneKey?.get(row.paneKey)
       if (
         prior &&
         prior.row === row &&
         prior.status === status &&
         prior.activationStatus === activationStatus &&
+        prior.card.bot?.key === rowBot?.key &&
         !changed?.has(row.paneKey) &&
         !changed?.has(row.activationPaneKey ?? '') &&
         equal(children, prior.card.subagents)
@@ -200,6 +242,9 @@ export function buildDashboardSnapshot(
         terminalLayoutsByTabId,
         paneTitlesByTabId
       })
+      if (rowBot) {
+        card.bot = rowBot
+      }
       repoIconsByRepoId[workspace.projectId] = workspace.repoIcon
       cards.push(card)
       nextRows.set(row.paneKey, { row, status, activationStatus, card })
@@ -208,89 +253,9 @@ export function buildDashboardSnapshot(
       start: previous?.start ?? firstCard,
       cards: cards.slice(firstCard),
       rows: nextRows,
-      context
+      context,
+      bot
     })
-  }
-  if (reuse) {
-    if (!dirtyWorktrees) {
-      reuse.owners.clear()
-    } else {
-      for (const worktreeId of dirtyWorktrees) {
-        for (const workspace of reuse.workspacesById.get(worktreeId) ?? []) {
-          for (const [key, row] of reuse.workspaces.get(workspace)?.rows ?? []) {
-            for (const source of row.row.activationPaneKey
-              ? [key, row.row.activationPaneKey]
-              : [key]) {
-              const owners = reuse.owners.get(source)
-              owners?.delete(worktreeId)
-              if (!owners?.size) {
-                reuse.owners.delete(source)
-              }
-            }
-          }
-        }
-      }
-    }
-    if (!dirtyWorktrees) {
-      reuse.workspacesById.clear()
-      for (const workspace of activeWorktrees) {
-        const occurrences = reuse.workspacesById.get(workspace.worktree.id) ?? []
-        occurrences.push(workspace)
-        reuse.workspacesById.set(workspace.worktree.id, occurrences)
-      }
-    }
-    for (const [workspace, built] of nextWorkspaces) {
-      const worktreeId = workspace.worktree.id
-      for (const [key, row] of built.rows) {
-        for (const source of row.row.activationPaneKey ? [key, row.row.activationPaneKey] : [key]) {
-          const owners = reuse.owners.get(source) ?? new Set<string>()
-          owners.add(worktreeId)
-          reuse.owners.set(source, owners)
-        }
-      }
-    }
-    reuse.inputs = inputs
-    reuse.projection = projection
-    reuse.cursor = projection.changeCursor()
-    if (dirtyWorktrees && reuse.snapshot) {
-      const replacements = new Map<number, DashboardCard>()
-      let stablePositions = true
-      for (const [workspace, next] of nextWorkspaces) {
-        const prior = reuse.workspaces.get(workspace)!
-        if (
-          next.cards.length !== prior.cards.length ||
-          next.cards.some((card, index) => card.paneKey !== prior.cards[index].paneKey)
-        ) {
-          stablePositions = false
-        } else {
-          next.cards.forEach((card, index) => {
-            if (card !== prior.cards[index]) {
-              replacements.set(next.start + index, card)
-            }
-          })
-        }
-        reuse.workspaces.set(workspace, next)
-      }
-      if (stablePositions) {
-        cards = replaceDashboardCards(reuse.snapshot.cards, replacements)
-        repoIconsByRepoId = reuse.snapshot.repoIconsByRepoId ?? {}
-      } else {
-        cards = []
-        repoIconsByRepoId = {}
-        for (const workspace of activeWorktrees) {
-          const built = reuse.workspaces.get(workspace)!
-          built.start = cards.length
-          cards.push(...built.cards)
-          if (built.cards.length) {
-            repoIconsByRepoId[workspace.projectId] = workspace.repoIcon
-          }
-        }
-      }
-    } else {
-      reuse.workspaces = nextWorkspaces
-    }
-    reuse.activeWorktrees = activeWorktrees
-    reuse.filterOptions = filterOptions
   }
 
   const snapshot: DashboardSnapshot = {
@@ -304,7 +269,10 @@ export function buildDashboardSnapshot(
     repoIconsByRepoId
   }
   if (reuse) {
-    reuse.snapshot = snapshot
+    reuse.inputs = inputs
+    reuse.projection = projection
+    reuse.cursor = projection.changeCursor()
+    updateDashboardSnapshotReuse(reuse, snapshot, activeWorktrees, nextWorkspaces, dirtyWorktrees)
   }
   return snapshot
 }
