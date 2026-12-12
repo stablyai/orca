@@ -18,6 +18,8 @@ export type StructuredAgentSessionCloseOutcome = {
   /** The close cut a start whose acquire had not returned: true once that start has ended and its
    *  exit is proven, false when it ended without that proof. */
   whenStartEnds?: Promise<boolean>
+  /** When `deferTabRetirement` was requested, runs the deferred tab close once the caller commits. */
+  retireTabs?: () => Promise<void>
 }
 
 export type StructuredSessionSurfaceRuntime = Pick<
@@ -52,6 +54,8 @@ export type StructuredAgentSessionCloseOptions = {
   skipBotHandover?: boolean
   /** The chat stops existing (it is deleted): its tab closes in every person's list. */
   chatGone?: true
+  /** Leave tab retirement to the caller (e.g. chat delete, which may still refuse on a kept run). */
+  deferTabRetirement?: true
 }
 
 export async function closeStructuredAgentSessionChild(
@@ -104,6 +108,9 @@ export async function closeStructuredAgentSessionChild(
       options.afterClose?.()
     }
   }
+  const retireTabs = () =>
+    retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
+  const defer = options.deferTabRetirement === true
   if (
     admitted &&
     // A start may also have registered after that read, before this close's lane cut it.
@@ -116,14 +123,7 @@ export async function closeStructuredAgentSessionChild(
       stopped: false,
       closeAttempted: true,
       reason: STARTING_AGENT_STOPPING_REASON,
-      whenStartEnds: settleCancelledStart(
-        host,
-        sessionId,
-        surface,
-        options.runtime,
-        options.chatGone,
-        handOver
-      )
+      whenStartEnds: settleCancelledStart(host, sessionId, defer ? null : retireTabs, handOver)
     }
   }
   if (!admitted || !structuredSessionCloseSettled(sessionId)) {
@@ -136,12 +136,15 @@ export async function closeStructuredAgentSessionChild(
         'The structured session is still attached after close.'
     }
   }
-  await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
+  if (!defer) {
+    await retireTabs()
+  }
   await handOver?.()
   return {
     stopped: true,
     closeAttempted: true,
-    ...(wasStarting ? { reason: STARTING_AGENT_STOPPED_REASON } : {})
+    ...(wasStarting ? { reason: STARTING_AGENT_STOPPED_REASON } : {}),
+    ...(defer ? { retireTabs } : {})
   }
 }
 
@@ -154,9 +157,7 @@ export const STARTING_AGENT_STOPPING_REASON =
 async function settleCancelledStart(
   host: StructuredAgentSessionHost,
   sessionId: string,
-  surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime | undefined,
-  chatGone: true | undefined,
+  retireTabs: (() => Promise<void>) | null,
   handOver: (() => Promise<unknown>) | null
 ): Promise<boolean> {
   try {
@@ -164,7 +165,7 @@ async function settleCancelledStart(
     if (!structuredSessionCloseSettled(sessionId)) {
       return false
     }
-    await retireClosedChatTabs(host, sessionId, surface, runtime, chatGone)
+    await retireTabs?.()
     await handOver?.()
     return true
   } catch (error) {

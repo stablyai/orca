@@ -146,18 +146,21 @@ function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promis
   })
 }
 
+type StopChatResult = 'stopped' | 'reopened' | 'refused'
+
 /** Stops each session of the chat, dropping queued follow-ups first and covering unopened kept Codex runs,
  *  and closes its tab in every person's list on every client: a deleted chat can't stay open anywhere. */
 async function stopChat(
   runtime: OrcaRuntimeService,
   host: ChatHost,
   records: readonly AgentSessionRecord[]
-): Promise<boolean> {
+): Promise<StopChatResult> {
   for (const { sessionId } of records) {
     if (host.hasSession(sessionId)) {
       await dropQueuedFollowUpsForDelete(host, sessionId)
     }
   }
+  const retireTabs: { sessionId: string; retire: () => Promise<void> }[] = []
   for (const record of records) {
     const { sessionId } = record
     if (
@@ -174,11 +177,15 @@ async function stopChat(
       const closed = await closeStructuredAgentSessionChild(sessionId, {
         runtime,
         chatGone: true,
-        skipBotHandover: true
+        skipBotHandover: true,
+        deferTabRetirement: true
       })
       if (!closed.stopped) {
         console.warn('[chat-delete] could not stop the chat', closed.reason)
-        return false
+        return 'refused'
+      }
+      if (closed.retireTabs) {
+        retireTabs.push({ sessionId, retire: closed.retireTabs })
       }
     }
     if (record.provider === 'codex') {
@@ -192,18 +199,29 @@ async function stopChat(
         })
         if (!stopped) {
           console.warn('[chat-delete] could not stop kept Codex chat on shared server', sessionId)
-          return false
+          return 'refused'
         }
       } else if (providerRelayPlacedRun(current) || keptProviderRelay(sessionId)) {
         const stopped = await stopListedDedicatedProviderRelay(sessionId)
         if (!stopped) {
           console.warn('[chat-delete] could not stop kept dedicated Codex chat', sessionId)
-          return false
+          return 'refused'
         }
       }
     }
   }
-  return true
+  // Retire tabs only once every session and kept run stopped; if a send reopened the chat meanwhile,
+  // retry instead of committing without retiring tabs.
+  if (records.some(({ sessionId }) => host.hasSession(sessionId))) {
+    return 'reopened'
+  }
+  for (const { sessionId, retire } of retireTabs) {
+    if (host.hasSession(sessionId)) {
+      return 'reopened'
+    }
+    await retire()
+  }
+  return records.some(({ sessionId }) => host.hasSession(sessionId)) ? 'reopened' : 'stopped'
 }
 
 /** A teammate's Home deletes like any chat; its pointer goes too, by the whole /clear chain read
@@ -253,8 +271,12 @@ export async function deleteOrcaChat(
   }
   let committed: Commit = 'reopened'
   for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
-    if (!(await stopChat(runtime, host, chat.records))) {
+    const stopped = await stopChat(runtime, host, chat.records)
+    if (stopped === 'refused') {
       return { outcome: 'refused', reason: 'unavailable' }
+    }
+    if (stopped === 'reopened') {
+      continue
     }
     committed = await commitChatDeletion(host, chat.root, chat.records)
   }
