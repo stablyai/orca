@@ -271,7 +271,7 @@ export function UsageDetailsDialog({
     resolveHostAccountLabel: (id) => claudeInfo.group?.targets.find((item) => item.id === id)?.label
   })
 
-  const { sections, oldestUpdatedAt, isUpdating } = useMemo(
+  const { sections, lastUpdatedAt, isUpdating } = useMemo(
     () =>
       open
         ? buildUsageDetailsSubmenuData({
@@ -286,7 +286,7 @@ export function UsageDetailsDialog({
             now,
             t
           })
-        : { sections: [], oldestUpdatedAt: null, isUpdating: false },
+        : { sections: [], lastUpdatedAt: null, isUpdating: false },
     [
       antigravityRoster,
       chartState.readings,
@@ -314,7 +314,7 @@ export function UsageDetailsDialog({
         view={chartState.view}
         onViewChange={chartState.setView}
         hasCharts={!waitingForRoster && sections.some(hasUsageDetailsChart)}
-        oldestUpdatedAt={oldestUpdatedAt}
+        lastUpdatedAt={lastUpdatedAt}
         isUpdating={waitingForRoster || isUpdating}
         onCloseAutoFocus={onCloseAutoFocus}
       >

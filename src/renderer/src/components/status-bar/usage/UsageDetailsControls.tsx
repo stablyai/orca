@@ -157,13 +157,13 @@ export function UsageDetailsDialogHeader({
   view,
   onViewChange,
   hasCharts,
-  oldestUpdatedAt,
+  lastUpdatedAt,
   isUpdating
 }: {
   view: UsageDetailsView
   onViewChange: (view: UsageDetailsView) => void
   hasCharts: boolean
-  oldestUpdatedAt: number | null
+  lastUpdatedAt: number | null
   isUpdating?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -177,10 +177,10 @@ export function UsageDetailsDialogHeader({
           <span data-usage-details-updating className="truncate text-xs text-muted-foreground">
             {t('auto.components.status.bar.UsageDetails.updating', 'Updating…')}
           </span>
-        ) : oldestUpdatedAt !== null ? (
+        ) : lastUpdatedAt !== null ? (
           <span className="truncate text-xs text-muted-foreground">
             {t('auto.components.status.bar.UsageDetails.updatedAgo', 'Updated {{time}}', {
-              time: formatTimeAgo(oldestUpdatedAt, t)
+              time: formatTimeAgo(lastUpdatedAt, t)
             })}
           </span>
         ) : null}

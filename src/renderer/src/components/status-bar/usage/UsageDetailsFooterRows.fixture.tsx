@@ -132,7 +132,7 @@ function ViewSwitchFixture({
           view={view}
           onViewChange={setView}
           hasCharts
-          oldestUpdatedAt={NOW - 2 * MIN}
+          lastUpdatedAt={NOW - 2 * MIN}
         >
           <UsageDetailsSubContentView
             sections={sections}

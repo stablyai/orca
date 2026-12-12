@@ -7,12 +7,12 @@ import {
 } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import {
   buildUsageDetailsSubmenuData,
-  hasUsageDetailsChart,
-  hydrateLimitsFromReadings
+  hasUsageDetailsChart
 } from './usage-details-readings-fallback'
 import { translate } from '@/i18n/i18n'
 import { buildSingleProviderAccountRow, type UsageDetailsWindowPool } from './usage-details-model'
 import { buildWindowElapsedTip } from './usage-window-elapsed-tip'
+import { hydrateLimitsFromReadings } from './usage-details-history-fill'
 
 const HOUR_SEC = 3600
 const NOW_SEC = Math.floor(Date.UTC(2026, 4, 10, 12, 0, 0) / 1000)
@@ -65,6 +65,7 @@ describe('hydrateLimitsFromReadings', () => {
     const agy = hydrateLimitsFromReadings('antigravity', 'delta', 'local', snapshot, NOW_MS)
     expect(agy?.buckets).toEqual([
       {
+        id: 'Gemini · Weekly',
         name: 'Gemini · Weekly',
         usedPercent: 38,
         windowMinutes: 10_080,
