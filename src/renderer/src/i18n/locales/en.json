@@ -1551,7 +1551,56 @@
         "permission": {
           "label": "Permissions for new chats",
           "description": "Orca answers the agent’s permission requests. Each chat can change its own from the composer."
-        }
+        },
+        "health": {
+          "signedIn": "Signed in",
+          "needsSignIn": "Needs sign-in",
+          "authUnknown": "Sign-in not known",
+          "checkedAt": "Checked {{value0}}",
+          "never": "Not checked yet. Checking starts the agent on its host and opens a session in an empty folder.",
+          "check": "Check",
+          "spawned": "Starts",
+          "initializedAs": "Answers ACP as {{value0}}",
+          "initialized": "Answers ACP",
+          "lastError": "Last error: {{value0}}",
+          "terminalSignIn": "Run this in a terminal on the agent’s host:",
+          "signIn": "Sign in",
+          "signInOnHost": "Sign-in runs on the agent’s host; a browser sign-in opens there.",
+          "hide": "Hide health",
+          "show": "Health and sign-in"
+        },
+        "fromRegistry": "From the ACP registry, {{value0}}"
+      },
+      "acpRegistry": {
+        "status": {
+          "installed": "Installed",
+          "updateAvailable": "Update available",
+          "notInstalled": "Not installed",
+          "unavailable": "Not available for this host"
+        },
+        "unsupportedBuild": "Its build for this host comes in a form Orca can’t unpack yet.",
+        "packageRunner": "Published as an npx or uvx package only. Add it under Custom ACP agents with the command its README gives.",
+        "noBuild": "No build for this host’s platform.",
+        "downloadingPercent": "Downloading… {{value0}}%",
+        "downloading": "Downloading…",
+        "extracting": "Unpacking…",
+        "verifying": "Verifying…",
+        "removing": "Removing…",
+        "failed": "It didn’t finish.",
+        "health": "Health",
+        "remove": "Remove",
+        "update": "Update",
+        "install": "Install",
+        "title": "ACP Registry",
+        "description": "Agents published in the Agent Client Protocol registry. Installing one downloads its build to this host, checks its checksum, and adds it as a custom ACP agent for Chat.",
+        "hide": "Hide",
+        "browse": "Browse ACP registry",
+        "updateHost": "Update Orca on this server to browse the ACP registry here.",
+        "search": "Search agents",
+        "refresh": "Refresh",
+        "hostTarget": "Builds for this host: {{value0}}",
+        "loading": "Reading the ACP registry…",
+        "empty": "No agents match."
       },
       "clearDefault": "Clear default agent"
     },

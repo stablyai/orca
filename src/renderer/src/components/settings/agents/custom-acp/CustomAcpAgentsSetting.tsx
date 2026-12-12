@@ -17,7 +17,8 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { reloadLocalHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { reloadHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
@@ -66,7 +67,7 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
       return false
     }
     // New chats list this machine's agents from its runtime, which reads the saved settings.
-    void reloadLocalHostStructuredAgents()
+    void reloadHostStructuredAgents()
     return true
   }
   const openDraft = (next: CustomAcpAgentDraft | null): void => {
@@ -144,7 +145,18 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
                 })
               )
             }
-            onRemove={() => void save(saved.filter(({ id }) => id !== agent.id))}
+            onRemove={() =>
+              // A registry install also removes Orca's copy of its build, which then drops the row.
+              agent.registry
+                ? void callRuntimeRpc({ kind: 'local' }, 'acpRegistry.remove', {
+                    id: agent.registry.id
+                  })
+                    .catch((error: unknown) =>
+                      console.error('Failed to remove ACP registry agent:', error)
+                    )
+                    .then(() => reloadHostStructuredAgents())
+                : void save(saved.filter(({ id }) => id !== agent.id))
+            }
           />
         )
       )}

@@ -108,6 +108,7 @@ export function saveCustomAcpAgentDraft(
   draft: CustomAcpAgentDraft,
   randomSuffix: () => string
 ): CustomAcpAgent[] {
+  const registry = saved.find(({ id }) => id === draft.id)?.registry
   const agent: CustomAcpAgent = {
     id: draft.id ?? createCustomAcpAgentId(randomSuffix),
     name: draft.name.trim(),
@@ -121,7 +122,9 @@ export function saveCustomAcpAgentDraft(
     ),
     ...(draft.disabled ? { disabled: draft.disabled } : {}),
     ...(draft.defaultModel.trim() ? { defaultModel: draft.defaultModel.trim() } : {}),
-    newChatPermission: draft.newChatPermission
+    newChatPermission: draft.newChatPermission,
+    // An edit keeps the registry link, so Update still finds the agent it installed.
+    ...(registry ? { registry } : {})
   }
   return draft.id && saved.some(({ id }) => id === draft.id)
     ? saved.map((existing) => (existing.id === draft.id ? agent : existing))

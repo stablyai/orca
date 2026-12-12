@@ -33,6 +33,7 @@ import { MANAGED_SERVER_METHODS } from './host-management/managed-server'
 import { AI_VAULT_METHODS } from './history/ai-vault'
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './host-management/managed-runtime-install'
 import { AGENT_CLI_UPDATE_METHODS } from './host-management/agent-cli-update'
+import { ACP_REGISTRY_METHODS } from './host-management/acp-registry'
 import { SSH_METHODS } from './ssh/ssh'
 import { PLUGIN_METHODS } from './plugins/plugins'
 import { PLUGIN_VIEW_METHODS } from './plugins/plugin-view'
@@ -107,6 +108,7 @@ const CORE_RPC_METHODS = [
   ...AI_VAULT_METHODS,
   ...MANAGED_RUNTIME_INSTALL_METHODS,
   ...AGENT_CLI_UPDATE_METHODS,
+  ...ACP_REGISTRY_METHODS,
   ...PAIRED_SERVER_ASKS_METHODS,
   ...REFERENCE_METHODS,
   ...ORCAD_MIGRATION_METHODS,

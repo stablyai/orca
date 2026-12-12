@@ -28,7 +28,11 @@ export type CustomAcpAgent = {
   /** How new chats answer the agent's permission requests; absent is full access. Each chat's
    *  picker can still change its own. */
   newChatPermission?: CustomAcpNewChatPermission
+  /** Installed from the ACP Registry: the listing and version whose release `command` runs. */
+  registry?: CustomAcpRegistrySource
 }
+
+export type CustomAcpRegistrySource = { id: string; version: string }
 
 export type CustomAcpNewChatPermission = 'ask' | 'full-access'
 
@@ -105,7 +109,11 @@ const customAcpAgentSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     // A value this build can't read asks: a malformed row never grants more access.
-    newChatPermission: z.enum(['ask', 'full-access']).optional().catch('ask')
+    newChatPermission: z.enum(['ask', 'full-access']).optional().catch('ask'),
+    registry: z
+      .object({ id: z.string().min(1).max(128), version: z.string().min(1).max(128) })
+      .optional()
+      .catch(undefined)
   })
 )
 
@@ -121,13 +129,14 @@ export function normalizeCustomAcpAgents(value: unknown): CustomAcpAgent[] {
     const id = parsed?.id
     if (parsed && isCustomAcpAgentId(id) && !seen.has(id)) {
       seen.add(id)
-      const { disabled, defaultModel, newChatPermission, ...rest } = parsed
+      const { disabled, defaultModel, newChatPermission, registry, ...rest } = parsed
       agents.push({
         ...rest,
         id,
         ...(disabled ? { disabled } : {}),
         ...(defaultModel ? { defaultModel } : {}),
-        ...(newChatPermission ? { newChatPermission } : {})
+        ...(newChatPermission ? { newChatPermission } : {}),
+        ...(registry ? { registry } : {})
       })
     }
   }

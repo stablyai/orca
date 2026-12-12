@@ -57,6 +57,10 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     { streamingNames: ['managedRuntime.subscribe'] }
   ),
   group(
+    ['acpRegistry.', 'customAcpAgent.'],
+    async () => (await import('./host-management/acp-registry')).ACP_REGISTRY_METHODS
+  ),
+  group(
     ['agentCliUpdate.'],
     async () => (await import('./host-management/agent-cli-update')).AGENT_CLI_UPDATE_METHODS,
     { streamingNames: ['agentCliUpdate.subscribe'] }

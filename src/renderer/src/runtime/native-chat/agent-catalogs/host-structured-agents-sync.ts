@@ -11,6 +11,8 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { AppState } from '@/store/types'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   forgetHostStructuredAgents,
   loadHostStructuredAgents,
@@ -45,14 +47,28 @@ async function syncLocalHost(settings: AppState['settings']): Promise<void> {
   )
 }
 
-/** Re-reads this machine's agents after its custom ACP agents were saved. */
-export async function reloadLocalHostStructuredAgents(): Promise<void> {
-  await loadHostStructuredAgents(
-    LOCAL_EXECUTION_HOST_ID,
-    await ensureLocalRuntimeCapabilities(),
-    null,
-    true
-  )
+/** Re-reads a host's agents after its custom ACP agents were saved. */
+export async function reloadHostStructuredAgents(
+  target: RuntimeClientTarget = { kind: 'local' }
+): Promise<void> {
+  if (target.kind === 'local') {
+    await loadHostStructuredAgents(
+      LOCAL_EXECUTION_HOST_ID,
+      await ensureLocalRuntimeCapabilities(),
+      null,
+      true
+    )
+    return
+  }
+  const status = lastVerifiedRuntimeStatus(readRuntimeStatuses().get(target.environmentId))
+  if (status) {
+    await loadHostStructuredAgents(
+      toRuntimeExecutionHostId(target.environmentId),
+      status.capabilities,
+      status.runtimeId,
+      true
+    )
+  }
 }
 
 function loadPairedHost(environmentId: string, statuses: RuntimeStatuses): void {
