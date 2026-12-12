@@ -3,6 +3,16 @@ import {
   releaseBrowserAttachmentFiles
 } from '@/lib/files/drop/browser-attachment-files'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
+import { decodeBase64Bytes } from '@/lib/base64-bytes'
+import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
+import {
+  CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
+  assertClipboardImageBase64LengthWithinLimit,
+  assertClipboardImageByteLengthWithinLimit,
+  assertClipboardImageDimensionsWithinLimit
+} from '../../../../../../shared/clipboard/clipboard-image'
+import { detectImageFileSignature } from '../../../../../../shared/file-content/image-file-signature'
+import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
 import {
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatAttachmentUnreadableNotice
@@ -89,6 +99,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       return
     }
     const readable: typeof pending = []
+    const copiesImages = owner.kind === 'local' && Boolean(owner.structuredSessionId)
     for (const entry of pending) {
       if (isAbandoned()) {
         return
@@ -98,10 +109,21 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         return
       }
       try {
-        if (!readBrowserAttachmentFile(entry.path)) {
-          await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+        let path = entry.path
+        if (!readBrowserAttachmentFile(path)) {
+          const stat = await window.api.fs.stat({ filePath: path, access: userNamedFileAccess() })
+          // Only a PNG or JPEG within the paste byte limit is read in full; any other file is checked and left where it is.
+          if (
+            copiesImages &&
+            !stat.isDirectory &&
+            stat.size <= CLIPBOARD_IMAGE_MAX_SOURCE_BYTES &&
+            /\.(png|jpe?g)$/i.test(path) &&
+            !isAgentSessionAttachmentStorePath(path)
+          ) {
+            path = await storedImagePath(path)
+          }
         }
-        readable.push(entry)
+        readable.push(path === entry.path ? entry : { ...entry, path })
       } catch {
         // Skip unreadable paths, matching workspace composer drops.
         chips.drop(entry.chipId)
@@ -176,5 +198,44 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     for (const { chipId } of pending) {
       chips.drop(chipId)
     }
+  }
+}
+
+/** A local structured chat keeps its own copy of an attached PNG or JPEG, as it does of a pasted
+ *  picture: the source (a screenshot tool's temporary cache) can be gone by Send. Any other file,
+ *  or a failed copy, keeps the path it came with. */
+async function storedImagePath(path: string): Promise<string> {
+  try {
+    const file = await window.api.fs.readFile({ filePath: path, access: userNamedFileAccess() })
+    if (!file.isBinary) {
+      return path
+    }
+    assertClipboardImageBase64LengthWithinLimit(file.content.length)
+    const bytes = decodeBase64Bytes(file.content)
+    assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
+    const kind = detectImageFileSignature(bytes)?.extension
+    if (kind !== 'png' && kind !== 'jpg') {
+      return path
+    }
+    const dimensions = readRasterImageDimensions(bytes)
+    if (!dimensions) {
+      return path
+    }
+    assertClipboardImageDimensionsWithinLimit(dimensions)
+    // Main reads the clipboard when it cannot decode the bytes, so send only a picture that decodes.
+    const decoded = await createImageBitmap(new Blob([bytes]))
+    try {
+      assertClipboardImageDimensionsWithinLimit(decoded)
+    } finally {
+      decoded.close()
+    }
+    const stored = await window.api.ui.saveClipboardImageAsTempFile({
+      forNativeChatDraft: true,
+      forStructuredChat: true,
+      eventImageBytes: bytes
+    })
+    return stored ?? path
+  } catch {
+    return path
   }
 }
