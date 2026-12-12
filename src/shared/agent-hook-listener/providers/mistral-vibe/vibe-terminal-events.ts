@@ -19,28 +19,57 @@ import {
 
 const MAX_CHILDREN_PER_PANE = 256
 
-/** Only a native session_start identifies a fork, which also has a parent, as the pane's new root. */
+/** Only a native session_start identifies a fork, which also has a parent, as the pane's new root.
+ *  `hostToken` is the launch token the host spawned the pane with, when it recorded one. */
 export function vibeTerminalEventName(
   hook: Record<string, unknown>,
   previous: AgentHookEventPayload | undefined,
   token: string | undefined,
-  replay: boolean | undefined
+  replay: boolean | undefined,
+  hostToken?: string
 ): string | null {
   const id = readString(hook, 'session_id')
   const event = hook.hook_event_name
   if (
     !token ||
     !id ||
+    (hostToken !== undefined && token !== hostToken) ||
     !readString(hook, 'cwd')?.startsWith('/') ||
     !isVibeSessionDirectory(hook.transcript_path, id)
   ) {
     return null
   }
-  const owner =
-    previous?.source === 'mistral-vibe' && previous.launchToken === token
-      ? previous.providerSession
-      : undefined
+  const shown = previous?.source === 'mistral-vibe' ? previous : undefined
+  const owner = shown?.launchToken === token ? shown.providerSession : undefined
   if (isVibeRootSessionId(id)) {
+    const opensTurn = event === 'pre_agent' && hook.input_kind === 'user'
+    if (owner?.id !== id) {
+      // Spooled hooks are history: they may restore an empty pane, never displace its owner.
+      if (replay && shown) {
+        return null
+      }
+      if (owner && event !== 'session_start') {
+        // A user turn before its session_start: vibe run again in this shell, or a fork's first turn.
+        if (
+          !opensTurn ||
+          (hook.parent_session_id !== null && hook.parent_session_id !== owner.id)
+        ) {
+          return null
+        }
+      } else if (
+        !owner &&
+        event !== 'session_start' &&
+        (hook.parent_session_id !== null || (shown && !opensTurn))
+      ) {
+        // Without a host record, another launch's status yields only to an opening event.
+        return null
+      }
+    } else if (
+      event !== 'session_start' &&
+      owner.transcriptPath !== `${hook.transcript_path}/CURRENT`
+    ) {
+      return null
+    }
     if (event === 'session_start') {
       return (hook.parent_session_id === null ||
         (typeof hook.parent_session_id === 'string' &&
@@ -50,15 +79,11 @@ export function vibeTerminalEventName(
         ? event
         : null
     }
-    if (
-      (hook.parent_session_id !== null && owner?.id !== id) ||
-      (owner && (owner.id !== id || owner.transcriptPath !== `${hook.transcript_path}/CURRENT`))
-    ) {
-      return null
-    }
     switch (event) {
       case 'pre_agent':
-        return hook.input_kind === 'user' ? event : 'internal_turn_start'
+        return opensTurn ? event : 'internal_turn_start'
+      case 'pre_llm':
+        return 'model_call'
       case 'pre_tool':
       case 'post_tool':
         return event
@@ -162,6 +187,10 @@ export function normalizeVibeTerminalEvent(
       : undefined
   // A startup hook can arrive after pre_agent; it must not finish that turn.
   if (event === 'session_start' && same) {
+    return null
+  }
+  // A denied tool runs no post_tool: the main agent's next model call ends the wait.
+  if (event === 'model_call' && (same?.mainAgent?.state ?? same?.state) !== 'waiting') {
     return null
   }
   const finished = event === 'turn_completed' || event === 'turn_failed'

@@ -16,6 +16,7 @@ import { probeAgentProcessPresence } from '../../../shared/agent-status/process/
 import { readHostAgentProcess } from './windows-hook-agent-process'
 import { followPaneClaudeContinuation } from './server-claude-continuation'
 import { AgentHookServerLifecycle } from './server-lifecycle'
+import { recordVibeHostLaunchToken } from '../../../shared/agent-hook-listener/providers/mistral-vibe/vibe-host-launch-tokens'
 
 export class AgentHookServer extends AgentHookServerLifecycle {
   private readonly presenceChecks = new WeakMap<
@@ -34,6 +35,13 @@ export class AgentHookServer extends AgentHookServerLifecycle {
   /** The runtime that answers workers' Claude PermissionRequests; null passes them all. */
   setClaudePermissionHolds(holds: ClaudePermissionHolds | null): void {
     this.claudePermissionHooks.set(holds)
+  }
+
+  /** Record the launch token a local spawn gave the pane, so Vibe hooks of earlier launches lose. */
+  recordPaneLaunchToken(paneKey: string | undefined, launchToken: string | undefined): void {
+    if (paneKey?.trim()) {
+      recordVibeHostLaunchToken(this.state, this.resolvePaneKeyAlias(paneKey.trim()), launchToken)
+    }
   }
 
   /** Issue pane-root bindings for a relay's request on the link generation current when it

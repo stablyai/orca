@@ -1,4 +1,5 @@
 import { vibeTerminalEventName } from './providers/mistral-vibe/vibe-terminal-events'
+import { readVibeHostLaunchToken } from './providers/mistral-vibe/vibe-host-launch-tokens'
 import { Buffer } from 'node:buffer'
 import type { IncomingHttpHeaders } from 'node:http'
 
@@ -238,7 +239,8 @@ export function parseHookEnvelope(
           hookPayload as Record<string, unknown>,
           state.lastStatusByPaneKey.get(paneKey),
           launchToken,
-          isReplay
+          isReplay,
+          readVibeHostLaunchToken(state, paneKey)
         )
       : eventName
   if (source === 'mistral-vibe' && !admittedEvent) {

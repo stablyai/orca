@@ -127,6 +127,7 @@ export async function buildPtyHostEnv(
   if (opts.agentStatusHooksEnabled) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv())
     await enableVibeTerminalHooks(baseEnv, opts)
+    agentHookServer.recordPaneLaunchToken(baseEnv.ORCA_PANE_KEY, baseEnv.ORCA_AGENT_LAUNCH_TOKEN)
     if (opts.isWsl !== true && isTuiAgentEnabled('claude', opts.disabledTuiAgents)) {
       baseEnv[CLAUDE_HOOK_PLUGIN_DIR_ENV] = getClaudeHookPluginDir(opts.userDataPath)
     }
