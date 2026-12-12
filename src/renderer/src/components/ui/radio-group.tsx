@@ -8,6 +8,7 @@ const radioGroupVariants = cva('', {
   variants: {
     layout: {
       default: 'grid gap-2',
+      inset: 'grid gap-0 divide-y overflow-hidden rounded-lg border',
       // Sidebar-style rows carry their own padding.
       // Why: an auto column widens to a row's nowrap text; grid-cols-1 lets rows truncate.
       rows: 'grid grid-cols-1 gap-0.5',
@@ -23,6 +24,8 @@ const radioGroupItemVariants = cva(
   {
     variants: {
       variant: {
+        inset:
+          'mt-0.5 size-[15px] rounded-full border border-muted-foreground text-primary data-[state=checked]:border-foreground',
         default: 'size-4 rounded-full border border-input text-primary',
         card: 'size-auto overflow-hidden rounded-xl border border-border p-3 text-left text-foreground transition-colors hover:bg-accent/60 data-[state=checked]:border-foreground/60 data-[state=checked]:bg-accent',
         // Preview tile above a caption; children read the checked state via group-data-[state=checked].

@@ -4,6 +4,15 @@ import type { Reply, attemptReply } from './selfchat-engine'
 
 export type Setup = SelfChat & { botId: string }
 export type Binding = { generation: string; botId: string; owner: string; dedicated: boolean }
+export type Claim = { file: string; baseline: number; issued: number; code: string }
+export type Probe = { kind: 'probe'; target?: Setup; claim?: Claim }
+export type Evidence = {
+  file: string
+  high: number
+  chatGuid?: string
+  attempts?: number
+  matched?: boolean
+}
 export type Command =
   | { kind: 'open'; setup?: Setup }
   | { kind: 'scan'; generation: string; signature: string }
@@ -12,6 +21,7 @@ export type Command =
   | { kind: 'disconnect'; generation: string }
 
 export type Result = {
+  evidence?: Evidence
   binding?: Binding
   rows?: SelfRow[]
   outcome?: Awaited<ReturnType<typeof attemptReply>>
