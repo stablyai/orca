@@ -1,5 +1,6 @@
 // Match child endings by generation/fence so stale exits cannot end newer children; conversation state outlives them.
 
+import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
@@ -38,10 +39,14 @@ export function indexProviderChild(
 
 export function markProviderChildStarted(
   session: ChildBearer,
-  identity: StructuredAgentSessionProviderChildIdentity
+  identity: StructuredAgentSessionProviderChildIdentity,
+  permissionMode?: AgentChatPermissionChoice
 ): boolean {
   const child = matchingChild(session, identity)
   if (child) {
+    if (permissionMode !== undefined) {
+      child.permissionMode = permissionMode
+    }
     child.phase = 'ready'
     session.workChanged?.()
   }

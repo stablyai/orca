@@ -10,10 +10,18 @@ import {
 
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const OPTION_LINE_RE = new RegExp(String.raw`^([>\u276F]\s+)?([1-9])\.\s+(.+)$`)
-const FOOTER_HINT_RE = new RegExp(String.raw`\u2191\/\u2193|esc to cancel|enter\s+confirm`, 'i')
+const FOOTER_HINT_RE = new RegExp(
+  String.raw`\u2191\/\u2193|esc to cancel|enter\s+(?:select|confirm)`,
+  'i'
+)
+const PICKER_NAVIGATION_FOOTER_RE = new RegExp(
+  String.raw`\u2191\/\u2193|enter\s+(?:select|confirm)`,
+  'i'
+)
 const IDLE_COMPOSER_HINT_RE = /^\? for shortcuts|^>$/i
 const LEADING_NON_ASCII_RE = /^[^\x20-\x7e]+\s*/
 const DECLINED_LINE_RE = /User declined the tool call/i
+const LOGIN_METHOD_TITLE_RE = /^select login method\b/i
 
 const MAX_FOOTER_LINES = 5
 const MAX_WRAP_LINES_PER_OPTION = 4
@@ -147,11 +155,13 @@ type ParsedPermissionDialog = {
   rows: string[]
   rowMeta: readonly RuntimeTerminalRowMetadata[] | undefined
   questionIndex: number
+  lastOptionIndex: number
+  /** ASCII-stripped title for matching English confirmation/login headers; may be empty for pure non-ASCII questions. */
   title: string
   options: ParsedOption[]
 }
 
-function parseAntigravityPermissionDialog(
+function parseAntigravityNumberedDialog(
   lines: readonly string[],
   tailRows?: readonly RuntimeTerminalRowMetadata[]
 ): ParsedPermissionDialog | null {
@@ -186,11 +196,20 @@ function parseAntigravityPermissionDialog(
     return null
   }
   const questionIndex = parsed.firstOptionIndex - 1
-  const title = rows[questionIndex].replace(LEADING_NON_ASCII_RE, '').trim()
-  if (!PERMISSION_QUESTION_RE.test(title)) {
+  const rawTitle = rows[questionIndex]
+  if (!rawTitle || HORIZONTAL_RULE_RE.test(rawTitle)) {
     return null
   }
-  return { rawRows, rows, rowMeta, questionIndex, title, options: parsed.options }
+  const title = rawTitle.replace(LEADING_NON_ASCII_RE, '').trim()
+  return { rawRows, rows, rowMeta, questionIndex, lastOptionIndex, title, options: parsed.options }
+}
+
+function parseAntigravityPermissionDialog(
+  lines: readonly string[],
+  tailRows?: readonly RuntimeTerminalRowMetadata[]
+): ParsedPermissionDialog | null {
+  const dialog = parseAntigravityNumberedDialog(lines, tailRows)
+  return dialog && PERMISSION_QUESTION_RE.test(dialog.title) ? dialog : null
 }
 
 /** Parses an active Antigravity permission prompt at the bottom of the screen, or null if absent. */
@@ -242,6 +261,23 @@ export function parseAntigravityPermissionPrompt(
 /** True for any active agy permission confirmation dialog, including standing-only or elevation prompts. */
 export function hasAntigravityPermissionDialog(lines: readonly string[]): boolean {
   return parseAntigravityPermissionDialog(lines) !== null
+}
+
+/** True for any active agy numbered interactive dialog (permission confirmation or ask_question picker). */
+export function hasAntigravityInteractiveDialog(lines: readonly string[]): boolean {
+  const dialog = parseAntigravityNumberedDialog(lines)
+  if (!dialog) {
+    return false
+  }
+  if (PERMISSION_QUESTION_RE.test(dialog.title)) {
+    return true
+  }
+  if (LOGIN_METHOD_TITLE_RE.test(dialog.title)) {
+    return false
+  }
+  return dialog.rows
+    .slice(dialog.lastOptionIndex + 1)
+    .some((line) => PICKER_NAVIGATION_FOOTER_RE.test(line))
 }
 
 export function showsAntigravityPermissionPrompt(lines: readonly string[]): boolean {

@@ -1,0 +1,130 @@
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { BrowserWindow } from 'electron'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { rekeyAgentSessionRecordWorkspaces } from '../../runtime/agent-session/records/agent-session-workspace-rekey'
+
+const { chatHost, ipcHandlers } = vi.hoisted(() => {
+  const chatHost: { current: unknown } = { current: null }
+  const ipcHandlers = new Map<string, (event: unknown, args: unknown) => Promise<unknown>>()
+  return { chatHost, ipcHandlers }
+})
+
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, handler: (event: unknown, args: unknown) => Promise<unknown>) =>
+      ipcHandlers.set(channel, handler)
+  },
+  BrowserWindow: class {}
+}))
+vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => chatHost.current
+}))
+vi.mock('./repos-changed-notification', () => ({ notifyReposChanged: () => undefined }))
+vi.mock('./repo-added-telemetry', () => ({ emitRepoAdded: () => undefined }))
+vi.mock('../../workspaces/catalog/repo-git-remote-identity', () => ({
+  readCurrentGitRemoteIdentity: async (repo: Repo) => repo
+}))
+vi.mock('../../workspaces/catalog/imported-folder-project-link', () => ({
+  linkImportedFolderToProject: async (_getStore: unknown, repo: Repo) => {
+    // Fail only after the identity read a restore started by the add would also make.
+    await readProjectIdentity(repo)
+    await new Promise((resolve) => setImmediate(resolve))
+    throw new Error('link failed')
+  }
+}))
+
+import { Store } from '../../persistence/loading-store/store'
+import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import { registerProjectHostSetupHandlers } from './project-host-setup-handlers'
+import { registerRepoCreationHandlers } from './repo-creation-handlers'
+import {
+  beginProjectRemoval,
+  readProjectIdentity
+} from '../../runtime/repositories/removed-project-ledger'
+
+const OLD = '382f7d9d-4836-4375-9a02-529501637cc7'
+
+/** One saved chat at `workspaceId`, rekeyed by the record store's real workspace rekey rule. */
+function savedChatStore(workspaceId: string) {
+  const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'chat-1' }))
+  const records = new Map<string, AgentSessionRecord>([
+    ['chat-1', { ...record, location: { ...record.location, workspaceId } }]
+  ])
+  return {
+    readOnly: false,
+    locations: () =>
+      [...records.values()].map(({ location }) => ({
+        workspaceId: location.workspaceId,
+        workspaceKind: location.workspaceKind
+      })),
+    listRecords: (): AgentSessionRecord[] => [...records.values()],
+    rekeyWorkspaceLocations: async (
+      rekeys: Parameters<typeof rekeyAgentSessionRecordWorkspaces>[1]
+    ): Promise<string[]> =>
+      rekeyAgentSessionRecordWorkspaces(records, rekeys).map((entry) => entry.sessionId)
+  }
+}
+
+/** The desktop Add project and Set up existing folder handlers over one store. */
+function registerHandlers(store: Store): void {
+  const window = new BrowserWindow()
+  registerRepoCreationHandlers(window, store, () => undefined)
+  registerProjectHostSetupHandlers(window, store, {
+    enqueueRepositoryMetadata: () => undefined,
+    resolveRepositoryMetadata: async () => false
+  })
+}
+
+describe('desktop re-add of a removed project (#40409)', () => {
+  let sandbox = ''
+
+  afterEach(async () => {
+    chatHost.current = null
+    ipcHandlers.clear()
+    await closeTestStores()
+    await rm(sandbox, { recursive: true, force: true, maxRetries: 3 })
+  })
+
+  it('a failed Set up existing folder leaves the chats on the tombstone; a later Add project moves them', async () => {
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-readd-')))
+    const dir = join(sandbox, 'project')
+    await mkdir(dir)
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const chats = savedChatStore(`${OLD}::${dir}`)
+    const shown = new Promise<string[]>((resolve) => {
+      chatHost.current = { deps: { store: chats }, tabs: { rekeyWorkspaceLocations: resolve } }
+    })
+    beginProjectRemoval({ id: OLD, path: dir, kind: 'folder' })()
+    registerHandlers(store)
+
+    await expect(
+      ipcHandlers.get('projectHostSetups:setupExistingFolder')?.(null, {
+        projectId: 'project-1',
+        hostId: 'local',
+        path: dir,
+        kind: 'folder'
+      })
+    ).rejects.toThrow('link failed')
+    expect(store.getRepos()).toEqual([])
+    expect(chats.locations()).toEqual([
+      { workspaceId: `${OLD}::${dir}`, workspaceKind: 'git-worktree' }
+    ])
+
+    await ipcHandlers.get('repos:add')?.(null, { path: dir, kind: 'folder' })
+    const [repo] = store.getRepos()
+    expect(await shown).toEqual(['chat-1'])
+    expect(repo.id).not.toBe(OLD)
+    // A folder project's root id is `<repoId>::<path>`, which Orca records as a git-worktree location.
+    expect(chats.locations()).toEqual([
+      { workspaceId: `${repo.id}::${dir}`, workspaceKind: 'git-worktree' }
+    ])
+  })
+})

@@ -1,3 +1,6 @@
+import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
+import { createNoZustandShallowRule, isLocalShallowSource } from './app-store-shallow-rule.mjs'
+
 const ALLOCATING_METHODS = new Set([
   'filter',
   'flat',
@@ -215,7 +218,9 @@ function recordImports(node, state) {
       continue
     }
     const imported = identifierName(specifier.imported)
-    const shallow = source === 'zustand/react/shallow' && imported === 'useShallow'
+    const shallow =
+      imported === 'useShallow' &&
+      (source === 'zustand/react/shallow' || isLocalShallowSource(source))
     // useAppStore is the app store wherever it is re-exported from; sibling
     // stores are trusted by naming convention only when they come from this codebase.
     const store =
@@ -560,6 +565,8 @@ export default {
     'no-identity-selector': { create: bindContext(noIdentitySelectorRule) },
     'no-fresh-selector-result': { create: bindContext(noFreshSelectorResultRule) },
     'no-whole-hot-map-selector': { create: bindContext(noWholeHotMapSelectorRule) },
-    'no-nested-fresh-under-shallow': { create: bindContext(noNestedFreshUnderShallowRule) }
+    'no-nested-fresh-under-shallow': { create: bindContext(noNestedFreshUnderShallowRule) },
+    'no-zustand-shallow': { create: createNoZustandShallowRule },
+    'no-action-selector': { create: createNoActionSelectorRule }
   }
 }
