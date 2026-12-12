@@ -20,6 +20,8 @@ export function MobileNativeChatQuietNotice({
     <Text
       selectable={INLINE_TEXT_SELECTION}
       numberOfLines={whole ? undefined : 1}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: whole }}
       onPress={() => setWhole(!whole)}
       style={[styles.notice, scaledType(fontSize, fontScale, type.chatRow.lineHeight - fontSize)]}
     >
