@@ -1,9 +1,16 @@
-// Monaco's JSON worker internals that jsonc-aware-json-worker-class.ts subclasses. Keep this file a script so the declarations stay ambient.
+// Monaco's JSON worker internals that jsonc-aware-json-worker-class.ts and json-schema-host-boundary.ts extend. Keep this file a script so the declarations stay ambient.
 declare module 'monaco-editor/esm/vs/language/json/jsonWorker.js' {
   type JsonSeverityLevel = 'error' | 'warning' | 'ignore'
-  type JsonLanguageSettings = { comments?: JsonSeverityLevel; trailingCommas?: JsonSeverityLevel }
+  type JsonLanguageSettings = {
+    validate?: boolean
+    comments?: JsonSeverityLevel
+    trailingCommas?: JsonSeverityLevel
+    schemaValidation?: JsonSeverityLevel
+    schemaRequest?: JsonSeverityLevel
+    schemas?: { uri: string; fileMatch?: string[]; schema?: unknown }[]
+  }
   type JsonTextDocument = { readonly uri: string }
-  type JsonDiagnostic = { code?: number | string; severity?: number }
+  type JsonDiagnostic = { code?: number | string; severity?: number; message?: string }
   export type JsonWorkerContext = {
     getMirrorModels(): { uri: { toString(): string }; version: number; getValue(): string }[]
   }
@@ -25,6 +32,13 @@ declare module 'monaco-editor/esm/vs/language/json/jsonWorker.js' {
     }
     protected _getTextDocument(uri: string): JsonTextDocument | null
     doValidation(uri: string): Promise<JsonDiagnostic[]>
+  }
+}
+
+declare module 'monaco-editor/esm/external/vscode-json-languageservice/lib/esm/services/jsonSchemaService.js' {
+  export class JSONSchemaService {
+    getSchemaFromProperty(resource: string, document: unknown): string | undefined
+    loadSchema(url: string): PromiseLike<{ schema: unknown; errors: string[] }>
   }
 }
 

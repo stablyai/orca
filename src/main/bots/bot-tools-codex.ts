@@ -67,7 +67,7 @@ export async function codexThread(
   const { opened, leftOut } = await openWithoutRefusedCodexServers(
     codexBotToolsThreadConfig(tools, ownerStdioNames),
     (config) => rpc.request('thread/start', { cwd: cli.folder, ephemeral: true, config }),
-    onRefused
+    { onRefused }
   )
   const id = StartedThread.safeParse(opened).data?.thread.id
   if (!id) {

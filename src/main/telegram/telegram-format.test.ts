@@ -10,6 +10,21 @@ import {
 } from './telegram-format'
 
 describe('telegram-format', () => {
+  it('keeps prose after a tilde-fenced block in the reply document caption', () => {
+    const markdown = [
+      'Summary before.',
+      '',
+      '~~~sh',
+      'echo sample\n'.repeat(12),
+      '~~~',
+      '',
+      'Next: check results.'
+    ].join('\n')
+    expect(buildReplyDocumentSummary(markdown, 80)).toBe(
+      'Summary before. [code block] Next: check results.'
+    )
+  })
+
   it('escapes HTML, formats inline markdown, rejects unsafe URL schemes, and converts tables into phone cards', () => {
     expect(escapeTelegramHtml('<script>&"test"</script>')).toBe(
       '&lt;script&gt;&amp;"test"&lt;/script&gt;'
@@ -81,6 +96,78 @@ describe('telegram-format', () => {
     expect(fenced).toBe('<pre><code>one\n```not-a-close\ntwo</code></pre>\n<b>after</b>')
 
     expect(markdownToTelegramHtml('[x](https://example.com/`a`)')).not.toContain('href=')
+  })
+
+  it('parses CommonMark code fences without swallowing prose on inline backticks or rich info strings', () => {
+    expect(markdownToTelegramHtml('``` foo ```\n\n**Next step:** run tests')).toBe(
+      '<code>foo</code>\n\n<b>Next step:</b> run tests'
+    )
+    expect(markdownToTelegramHtml('```c#\nConsole.WriteLine("hi");\n```\n\n**Done.**')).toBe(
+      '<pre><code class="language-c#">Console.WriteLine("hi");</code></pre>\n\n<b>Done.</b>'
+    )
+    expect(
+      markdownToTelegramHtml('```ts:src/app.ts\nexport const ok = true\n```\n\n**Done.**')
+    ).toBe('<pre><code class="language-ts">export const ok = true</code></pre>\n\n<b>Done.</b>')
+    expect(markdownToTelegramHtml('```jsx{1-3}\n<App />\n```\n\n**Done.**')).toBe(
+      '<pre><code class="language-jsx">&lt;App /&gt;</code></pre>\n\n<b>Done.</b>'
+    )
+    expect(markdownToTelegramHtml('```js title=`a.js`\nconst a = 1\n```\n\n**Done.**')).toBe(
+      '<pre><code class="language-js">const a = 1</code></pre>\n\n<b>Done.</b>'
+    )
+    expect(markdownToTelegramHtml('``` ts\nconst x = 1\n```')).toBe(
+      '<pre><code class="language-ts">const x = 1</code></pre>'
+    )
+    expect(markdownToTelegramHtml('```{r}\nx <- 1\n```\n\n**Done.**')).toBe(
+      '<pre><code>x &lt;- 1</code></pre>\n\n<b>Done.</b>'
+    )
+    expect(
+      markdownToTelegramHtml('````markdown\n```ts\nconst x = 1\n```\n````\n\n**After.**')
+    ).toBe(
+      '<pre><code class="language-markdown">```ts\nconst x = 1\n```</code></pre>\n\n<b>After.</b>'
+    )
+    expect(markdownToTelegramHtml('~~~markdown\n```ts\nconst x = 1\n```\n~~~~\n\n**After.**')).toBe(
+      '<pre><code class="language-markdown">```ts\nconst x = 1\n```</code></pre>\n\n<b>After.</b>'
+    )
+  })
+
+  it('parses multi-backtick inline code spans per CommonMark rules', () => {
+    expect(markdownToTelegramHtml('Use `` `foo` `` or ``a`b`` here')).toBe(
+      'Use <code>`foo`</code> or <code>a`b</code> here'
+    )
+    expect(markdownToTelegramHtml('Wrap in ```code``` here')).toBe('Wrap in <code>code</code> here')
+    expect(markdownToTelegramHtml('Spaces: `` ` `` and ``  `` and ``  a  ``')).toBe(
+      'Spaces: <code>`</code> and <code>  </code> and <code> a </code>'
+    )
+    expect(markdownToTelegramHtml('`foo``bar``')).toBe('`foo<code>bar</code>')
+    expect(markdownToTelegramHtml('``open `a`')).toBe('``open <code>a</code>')
+    expect(markdownToTelegramHtml('`a `` b`')).toBe('<code>a `` b</code>')
+    expect(markdownToTelegramHtml('[run `` `cmd` ``](https://example.com)')).toBe(
+      '<a href="https://example.com">run <code>`cmd`</code></a>'
+    )
+  })
+
+  it('keeps balanced and escaped parentheses in link destinations', () => {
+    expect(
+      markdownToTelegramHtml('[f](https://en.wikipedia.org/wiki/Function_(mathematics)).')
+    ).toBe('<a href="https://en.wikipedia.org/wiki/Function_(mathematics)">f</a>.')
+    expect(markdownToTelegramHtml('[x](https://a.example/b\\(c)')).toBe(
+      '<a href="https://a.example/b(c">x</a>'
+    )
+    expect(markdownToTelegramHtml('[x](https://a.example/(b) more')).toBe(
+      '[x](https://a.example/(b) more'
+    )
+    expect(markdownToTelegramHtml('[cfg](C:\\Users\\me\\.config)')).toBe(
+      'cfg (C:\\Users\\me\\.config)'
+    )
+    expect(markdownToTelegramHtml('[see [docs](https://a.example/d)')).toBe(
+      '[see <a href="https://a.example/d">docs</a>'
+    )
+    expect(markdownToTelegramHtml('[a\\[b](https://a.example)')).toBe(
+      '<a href="https://a.example">a\\[b</a>'
+    )
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe(
+      'log (C:\\logs\\(old)\\a.txt)'
+    )
   })
 
   it('never cuts a surrogate pair or an opening tag when chunking', () => {
