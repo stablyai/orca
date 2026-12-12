@@ -137,6 +137,7 @@ describe('Claude compaction rows on transcript catch-up', () => {
         prompt('u1', null, 1),
         boundary('b1', 'u1', 2),
         { ...prompt('s1', 'b1', 3), isCompactSummary: true },
+        boundary('b1', 'u1', 2),
         boundary('b2', 's1', 4),
         { ...prompt('s2', 'unrelated', 5), isCompactSummary: true }
       ],

@@ -1,7 +1,11 @@
 import type { CodexHistoryRecord } from '../../transcript-history/codex/codex-local-history'
 import { readRecord } from '../../../codex/app-server/codex-item-field-readers'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { compactionSummary } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
+import {
+  compactionSummary,
+  preserveCompactionSummary
+} from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 /** Local Codex checkpoints can carry plain text just before the divider. Ignore replacement_history. */
 export class CodexCompactionHistory {
@@ -28,8 +32,15 @@ export class CodexCompactionHistory {
     }
   }
 
-  attach(body: AgentJournalItemBody): void {
+  attach(row: JournalReplacementItem, previous?: JournalReplacementItem): void {
+    const { body } = row
     if (!this.current) {
+      if (
+        previous &&
+        agentJournalItemKey(row.identity) === agentJournalItemKey(previous.identity)
+      ) {
+        row.body = preserveCompactionSummary(body, previous.body)
+      }
       return
     }
     if (body.kind === 'status' && body.presentation === 'compaction') {

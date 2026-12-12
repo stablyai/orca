@@ -94,6 +94,26 @@ export function isAgentSessionCompactionRow(
   return body?.kind === 'status' && body.presentation === 'compaction'
 }
 
+// Multiple reports for one journal identity can arrive with or without their summary.
+export function preserveCompactionSummary(
+  next: AgentJournalItemBody,
+  previous?: AgentJournalItemBody
+): AgentJournalItemBody {
+  if (
+    !isAgentSessionCompactionRow(next) ||
+    next.compaction?.summary ||
+    !isAgentSessionCompactionRow(previous) ||
+    !previous.compaction?.summary
+  ) {
+    return next
+  }
+  const { summary, summaryTruncated } = previous.compaction
+  return {
+    ...next,
+    compaction: { ...next.compaction, summary, ...(summaryTruncated ? { summaryTruncated } : {}) }
+  }
+}
+
 /** A saved compaction row keeps the sizes live delivery recorded; history replays carry none. */
 export function savedAgentSessionCompactionRow(saved: AgentJournalItemBody | undefined) {
   return isAgentSessionCompactionRow(saved) ? saved : agentSessionCompactionRow()
