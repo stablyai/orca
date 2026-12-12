@@ -4,6 +4,10 @@ import type { TaskSourceContext } from '../../../../../../shared/work-items/task
 import { readLinkedTaskIssuesWithLimit } from '../../linked-issues/read-linked-task-issues'
 import { createTaskPageJiraLoadFailureState } from './task-page-jira-load-state'
 import { translate } from '@/i18n/i18n'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 
 export async function readLinkedJiraIssues(
   refs: readonly LinkedJiraIssueRef[],
@@ -53,12 +57,14 @@ export async function readLinkedJiraIssues(
 }
 
 export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: string): JiraIssue[] {
-  const needle = query.trim().toLowerCase()
-  return issues.filter(
-    (issue) =>
-      !needle ||
-      [issue.key, issue.title, issue.project.name, issue.assignee?.displayName ?? ''].some(
-        (value) => value.toLowerCase().includes(needle)
-      )
+  const trimmed = query.trim()
+  if (!trimmed) {
+    return [...issues]
+  }
+  const needle = toComposedSearchQuery(trimmed)
+  return issues.filter((issue) =>
+    [issue.key, issue.title, issue.project.name, issue.assignee?.displayName ?? ''].some((value) =>
+      includesComposedSearchText(value.toLowerCase(), needle)
+    )
   )
 }
