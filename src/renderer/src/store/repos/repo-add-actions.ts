@@ -31,6 +31,7 @@ import { readWslHostWindowsDriveRefusal } from '../../../../shared/remote-runtim
 import { showWslHostWindowsDriveRefusal } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import { selectWslHostEnvironmentUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
 import { oneClickAddHost, pickDefaultWslHostFolder } from './pick-default-wsl-host-folder'
+import { showAddProjectFailure } from './wsl-host-ready-for-add'
 
 export function createRepoAddActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -178,12 +179,7 @@ export function createRepoAddActions(
           }
           return null
         }
-        const message = err instanceof Error ? err.message : String(err)
-        const duration = ERROR_TOAST_DURATION
-        toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
-          description: message,
-          duration
-        })
+        showAddProjectFailure(err instanceof Error ? err.message : String(err))
         return null
       }
     },
@@ -193,8 +189,9 @@ export function createRepoAddActions(
       const state = get()
       const { settings, runtimeEnvironments } = state
       const target = defaultCreationHost(settings)
+      const unavailable = selectWslHostEnvironmentUnavailableReason(state)
       const host = oneClickAddHost(target, settings, runtimeEnvironments, {
-        connect: selectWslHostEnvironmentUnavailableReason(state) === null,
+        connect: unavailable === null,
         statuses: state.wslHostStatuses
       })
       if (host) {
@@ -204,15 +201,12 @@ export function createRepoAddActions(
           picked = await pickDefaultWslHostFolder(
             host,
             runtimeEnvironments,
-            state.wslHostStatuses[host.environmentId]?.state
+            state.wslHostStatuses[host.environmentId],
+            unavailable
           )
         } catch (err) {
-          // A failed add is always told; only a cancel is silent.
           console.error('Failed to add project:', err)
-          toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
-            description: err instanceof Error ? err.message : String(err),
-            duration: ERROR_TOAST_DURATION
-          })
+          showAddProjectFailure(err instanceof Error ? err.message : String(err))
           return null
         }
         if (picked.kind === 'picked') {

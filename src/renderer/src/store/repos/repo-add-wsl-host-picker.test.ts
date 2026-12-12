@@ -9,6 +9,8 @@ const rpc = vi.hoisted(() => {
   return { calls }
 })
 const toastError = vi.hoisted(() => vi.fn())
+const toastLoading = vi.hoisted(() => vi.fn(() => 'starting-toast'))
+const toastDismiss = vi.hoisted(() => vi.fn())
 vi.mock('../../runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (target: unknown, method: string, params: unknown) => {
     rpc.calls.push({ target, method, params })
@@ -18,7 +20,9 @@ vi.mock('../../runtime/rpc/calls/runtime-rpc-call', () => ({
     throw new Error('stop after the add request is built')
   }
 }))
-const connectHost = vi.hoisted(() => vi.fn<(environmentId: string) => Promise<boolean>>())
+const connectHost = vi.hoisted(() =>
+  vi.fn<(environmentId: string, failureMessage?: string | null) => Promise<boolean>>()
+)
 vi.mock('@/components/status-bar/host-connections/runtime-environment-explicit-connect', () => ({
   connectRuntimeHostAndReloadProjects: connectHost
 }))
@@ -27,7 +31,14 @@ vi.mock('sonner', async (importOriginal) => {
   return {
     ...actual,
     toast: new Proxy(actual.toast, {
-      get: (target, key) => (key === 'error' ? toastError : Reflect.get(target, key))
+      get: (target, key) =>
+        key === 'error'
+          ? toastError
+          : key === 'loading'
+            ? toastLoading
+            : key === 'dismiss'
+              ? toastDismiss
+              : Reflect.get(target, key)
     })
   }
 })
@@ -35,6 +46,7 @@ vi.mock('sonner', async (importOriginal) => {
 import { useAppStore } from '@/store'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 const WSL_ENV = 'wsl-env'
 const SERVER_ENV = 'server-env'
@@ -83,6 +95,8 @@ describe('one-click addRepo and WSL hosts', () => {
   beforeEach(() => {
     rpc.calls.length = 0
     toastError.mockReset()
+    toastLoading.mockClear()
+    toastDismiss.mockReset()
     pickDirectory.mockReset()
     pickFolder.mockReset()
     addLocal.mockReset()
@@ -121,16 +135,30 @@ describe('one-click addRepo and WSL hosts', () => {
     ])
   })
 
-  it.each(['idle', 'distro-stopped'] as const)(
-    'starts a %s host before picking, as after an outside `wsl --terminate`',
+  function setHostStatus(state: WslHostStatus['state'] | undefined, removalPending = false): void {
+    useAppStore.setState({
+      wslHostStatuses: state
+        ? {
+            [WSL_ENV]: {
+              environmentId: WSL_ENV,
+              distro: 'Ubuntu',
+              state,
+              detail: null,
+              ...(removalPending ? { removalPending: true } : {})
+            }
+          }
+        : {}
+    })
+  }
+
+  it.each(['idle', 'distro-stopped', 'connecting', undefined] as const)(
+    'starts a host whose status is %s before picking, as after an outside `wsl --terminate`',
     async (state) => {
-      useAppStore.setState({
-        wslHostStatuses: {
-          [WSL_ENV]: { environmentId: WSL_ENV, distro: 'Ubuntu', state, detail: null }
-        }
-      })
+      setHostStatus(state)
       pickDirectory.mockImplementation(async () => {
         expect(connectHost).toHaveBeenCalledWith(WSL_ENV, expect.any(String))
+        expect(toastLoading).toHaveBeenCalledWith('Starting Ubuntu…')
+        expect(toastDismiss).toHaveBeenCalledWith('starting-toast')
         return '\\\\wsl.localhost\\Ubuntu\\home\\me\\app'
       })
 
@@ -142,32 +170,84 @@ describe('one-click addRepo and WSL hosts', () => {
   )
 
   it('does not start a host that is already ready', async () => {
-    useAppStore.setState({
-      wslHostStatuses: {
-        [WSL_ENV]: { environmentId: WSL_ENV, distro: 'Ubuntu', state: 'ready', detail: null }
-      }
-    })
+    setHostStatus('ready')
     pickDirectory.mockResolvedValue(null)
 
     await useAppStore.getState().addRepo()
 
     expect(connectHost).not.toHaveBeenCalled()
+    expect(toastLoading).not.toHaveBeenCalled()
     expect(pickDirectory).toHaveBeenCalledTimes(1)
   })
 
-  it('tells a failed start and opens no picker', async () => {
-    useAppStore.setState({
-      wslHostStatuses: {
-        [WSL_ENV]: { environmentId: WSL_ENV, distro: 'Ubuntu', state: 'idle', detail: null }
-      }
-    })
+  it('opens no picker when the start fails, and dismisses the pending toast', async () => {
+    setHostStatus('idle')
+    connectHost.mockResolvedValue(false)
+
+    await expect(useAppStore.getState().addRepo()).resolves.toBeNull()
+
+    // The start is told to report its failure (a message, not null).
+    expect(connectHost).toHaveBeenCalledWith(WSL_ENV, expect.stringContaining('start Ubuntu'))
+    expect(toastDismiss).toHaveBeenCalledWith('starting-toast')
+    expect(pickDirectory).not.toHaveBeenCalled()
+    expect(addRequests()).toEqual([])
+  })
+
+  it('tells a start that throws, and dismisses the pending toast', async () => {
+    setHostStatus('idle')
     connectHost.mockRejectedValue(new Error('wsl.exe failed'))
 
     await expect(useAppStore.getState().addRepo()).resolves.toBeNull()
 
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining('start Ubuntu'))
+    expect(toastDismiss).toHaveBeenCalledWith('starting-toast')
     expect(pickDirectory).not.toHaveBeenCalled()
-    expect(addRequests()).toEqual([])
+  })
+
+  it.each([
+    [
+      'server files are missing',
+      { wslHostServerFiles: 'missing' as const },
+      'server files missing'
+    ],
+    [
+      'WSL hosts are off with the bridge offline',
+      { wslBridgeOffline: true, wslHostsSettingOn: false },
+      'turned off'
+    ]
+  ])(
+    'tells why a default WSL host cannot run when %s, without a Start',
+    async (_, gate, reason) => {
+      useDefaultHost({
+        activeRuntimeEnvironmentId: WSL_ENV,
+        wslHostsSettingOn: !('wslHostsSettingOn' in gate)
+      })
+      useAppStore.setState({
+        wslHostServerFiles: 'wslHostServerFiles' in gate ? gate.wslHostServerFiles : 'present',
+        wslBridgeOffline: 'wslBridgeOffline' in gate
+      })
+
+      await expect(useAppStore.getState().addRepo()).resolves.toBeNull()
+
+      expect(toastError).toHaveBeenCalledWith('Failed to add project', {
+        description: expect.stringContaining(reason),
+        duration: expect.any(Number)
+      })
+      expect(connectHost).not.toHaveBeenCalled()
+      expect(pickDirectory).not.toHaveBeenCalled()
+    }
+  )
+
+  it('tells a default WSL host whose removal did not finish, without a Start', async () => {
+    setHostStatus('closed', true)
+
+    await expect(useAppStore.getState().addRepo()).resolves.toBeNull()
+
+    expect(toastError).toHaveBeenCalledWith('Failed to add project', {
+      description: 'Removal didn’t finish',
+      duration: expect.any(Number)
+    })
+    expect(connectHost).not.toHaveBeenCalled()
   })
 
   it('tells a failure while picking instead of returning null silently', async () => {

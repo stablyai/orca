@@ -13,10 +13,9 @@ import { windowsRuntimeDefaultWslDistro } from '../../../../shared/execution-hos
 import { sameWslDistroName } from '../../../../shared/file-access/windows-path-access'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type {
-  WslHostConnectionState,
-  WslHostStatus
-} from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
+import { readyWslHostForAdd } from './wsl-host-ready-for-add'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 type KnownEnvironments = readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>[]
@@ -41,8 +40,8 @@ export type DefaultWslHostFolderPick =
 
 /**
  * The host a one-click add browses: the default host when it is a server, else the WSL host for
- * the Windows runtime default's distro. Unlike Add project this does not wait for the host to be
- * connected (the click may wake it), but skips a failed host or one being removed.
+ * the Windows runtime default's distro. Unlike Add project it takes a host that is not connected,
+ * which the click then starts; the runtime-default mapping skips a failed host or one being removed.
  */
 export function oneClickAddHost(
   target: RuntimeClientTarget,
@@ -89,21 +88,22 @@ export function oneClickAddHost(
 export async function pickDefaultWslHostFolder(
   host: OneClickAddHost,
   environments: KnownEnvironments,
-  hostState: WslHostConnectionState | undefined
+  hostStatus: Pick<WslHostStatus, 'state' | 'removalPending'> | undefined,
+  /** Why no WSL host can run now; such a host gets that reason, not a Start. */
+  unavailable: WslHostUnavailableReason | null
 ): Promise<DefaultWslHostFolderPick> {
   const access = getWindowsPathAccess(toRuntimeExecutionHostId(host.environmentId), environments)
   if (!access) {
     return { kind: 'not-wsl' }
   }
-  if (hostState !== 'ready') {
-    // Why: a runtime call's wake only boots a host Orca stopped idle; one stopped from outside
-    // (`wsl --terminate`) stays parked or unconnected. The click is the user's, so Start it.
-    // Lazy: that module imports the store, which imports this one.
-    const { startWslHostAndReloadProjects } =
-      await import('@/runtime/hosts/wsl/wsl-host-user-start')
-    if (!(await startWslHostAndReloadProjects(host.environmentId))) {
-      return { kind: 'none' }
-    }
+  const ready = await readyWslHostForAdd({
+    environmentId: host.environmentId,
+    distro: access.wslDistro,
+    status: hostStatus,
+    unavailable
+  })
+  if (!ready) {
+    return { kind: 'none' }
   }
   let windowsDrivePath: string | null = null
   const linuxPath = await pickWslHostFolder(access, {
