@@ -4,7 +4,14 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { getPRForBranch } from '../../../github/client/lookup/get-pr-for-branch'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { foldGitRefNameCase } from '../../../git/refs/resolution/repo-branch-conflict'
+import {
+  foldGitRefNameCase,
+  getBranchConflictKind,
+  getBranchConflictKindStrict,
+  resolveBranchConflictOrFlatten,
+  type BranchConflictKind
+} from '../../../git/refs/resolution/repo-branch-conflict'
+import { exactNameBranchConflict } from '../../../workspaces/creation/worktree-create-exact-name'
 import { listWorktrees } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { computeValidatedBranchName } from '../../../ipc/worktrees/creation/worktree-branch-name'
 import { getHostedReviewForBranch } from '../../../source-control/hosted-review'
@@ -117,6 +124,60 @@ export async function canCheckoutExistingLocalBranch(
     )
   }
   return !busy
+}
+
+export async function resolveCandidateBranchConflict(args: {
+  repoPath: string
+  branchName: string
+  baseBranch: string
+  exactName: boolean
+  preferExistingBranch: boolean
+  allowImplicitReuse: boolean
+  gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier }
+}): Promise<{
+  branchName: string
+  conflict: BranchConflictKind | null
+  checkoutExistingBranch: boolean
+}> {
+  let checkoutExistingBranch = false
+  const tryExistingBranch = async (candidateBranch: string): Promise<boolean> => {
+    checkoutExistingBranch = await canCheckoutExistingLocalBranch(
+      args.repoPath,
+      candidateBranch,
+      args.baseBranch,
+      args.gitOptions
+    )
+    return checkoutExistingBranch
+  }
+  checkoutExistingBranch =
+    args.allowImplicitReuse &&
+    args.preferExistingBranch &&
+    (await tryExistingBranch(args.branchName))
+  if (args.exactName) {
+    const conflict = exactNameBranchConflict(
+      await getBranchConflictKindStrict(args.repoPath, args.branchName, undefined, args.gitOptions),
+      args.branchName
+    )
+    return { branchName: args.branchName, conflict, checkoutExistingBranch }
+  }
+  if (checkoutExistingBranch) {
+    return { branchName: args.branchName, conflict: null, checkoutExistingBranch }
+  }
+  const resolved = await resolveBranchConflictOrFlatten({
+    branchName: args.branchName,
+    checkConflict: (candidateBranch) =>
+      getBranchConflictKind(
+        args.repoPath,
+        candidateBranch,
+        args.allowImplicitReuse ? args.baseBranch : undefined,
+        args.gitOptions,
+        args.allowImplicitReuse &&
+          (!args.preferExistingBranch || candidateBranch !== args.branchName)
+          ? () => tryExistingBranch(candidateBranch)
+          : undefined
+      )
+  })
+  return { ...resolved, checkoutExistingBranch }
 }
 
 export function getLocalGitHubPrForBranch(

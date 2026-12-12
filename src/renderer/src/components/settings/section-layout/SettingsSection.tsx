@@ -12,7 +12,7 @@ export const ActiveSettingsSectionProvider = ActiveSettingsSectionContext.Provid
 
 type SettingsSectionProps = {
   id: string
-  title: string
+  title: React.ReactNode
   description: React.ReactNode
   searchEntries?: SettingsSearchEntry[]
   children?: React.ReactNode
@@ -78,7 +78,8 @@ export function SettingsSection({
       <div
         hidden={hideHeader}
         className={cn(
-          'flex items-start justify-between gap-4 border-b border-border/60 pb-5',
+          // Spacing alone sets the page header off; it sits farther from the body than groups sit apart.
+          'flex items-start justify-between gap-4 pb-4',
           fullWidthDescriptionOnNarrow &&
             '@max-lg/settings-section:grid @max-lg/settings-section:grid-cols-[minmax(0,1fr)_auto] @max-lg/settings-section:gap-2 @max-xs/settings-section:gap-x-1'
         )}

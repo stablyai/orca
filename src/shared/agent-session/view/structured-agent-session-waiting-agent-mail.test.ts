@@ -166,7 +166,7 @@ describe("another agent's message while the chat is busy", () => {
     })
   })
 
-  it("follows the person's message that still says Sending…", () => {
+  it("follows the person's message the host has not taken yet", () => {
     const sending: StructuredAgentSessionOptimisticMessage = {
       clientMessageId: 'typed',
       body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }] },

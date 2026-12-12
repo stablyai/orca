@@ -9,6 +9,7 @@ import {
   failedAcquisitionSettlement,
   preSpawnFailureInWords
 } from './structured-agent-session-failed-create-refusal'
+import { keptProviderRelayUnreachableWithin } from '../../../provider-relay/provider-relay-kept-rebind'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 
 import type {
@@ -64,6 +65,7 @@ export type AttachFlowInput = {
   adapter: StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
   logger: StructuredAgentSessionLogger
+  stateDirectory?: string
   authority: AgentSessionAttachAuthority
   callerKey: string
   telemetryCaller?: () => string | undefined
@@ -82,6 +84,8 @@ export type AttachFlowInput = {
     attempt: StructuredAgentSessionStartupAttempt
   ) => StructuredAgentSessionStartupProgress
   startupOptions?: Readonly<Record<string, string>>
+  /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
+  accountFence?: AgentSessionAccountHome
   launchPermissionMode?: (
     record: AgentSessionRecord
   ) => Promise<AgentChatPermissionChoice | undefined>
@@ -90,8 +94,8 @@ export type AttachFlowInput = {
     attached: AttachedJournal,
     acquisitionGeneration: string | null,
     owner: AttachedOwner,
-    /** The account home the spawned child launched under, when its adapter reports one. */
-    accountHome?: AgentSessionAccountHome
+    /** The account the spawned child launched under, as far as its adapter reports one. */
+    launched: { accountHome?: AgentSessionAccountHome; accountKey?: string }
   ) => Promise<void> | void
   /** Wait outside commits for sink drains/provider reads. */
   beforePublish?: (owner: AttachedOwner) => Promise<void>
@@ -155,7 +159,7 @@ export async function performAttach(
   ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
     let record: AgentSessionRecord
     let acquisitionGeneration: string | null = null
-    let accountHome: AgentSessionAccountHome | undefined
+    let launched: { accountHome?: AgentSessionAccountHome; accountKey?: string } = {}
     let owner: AttachedOwner = 'kept'
     let reservedRecord: AgentSessionRecord | null = null
     let unsupportedReservationSettlementAttempted = false
@@ -217,7 +221,10 @@ export async function performAttach(
         )
         record = acquired.record
         acquisitionGeneration = acquired.acquisitionGeneration
-        accountHome = acquired.accountHome
+        launched = {
+          ...(acquired.accountHome ? { accountHome: acquired.accountHome } : {}),
+          ...(acquired.accountKey !== undefined ? { accountKey: acquired.accountKey } : {})
+        }
         owner = 'acquired'
       }
     } catch (error) {
@@ -247,7 +254,7 @@ export async function performAttach(
       input.onAcquisitionFailed?.(error)
       const failed = failedAcquisitionRefusal(error, wording)
       const thrown = failed ? error : preSpawnFailureInWords(error, wording)
-      if (failed || thrown !== error) {
+      if (failed || thrown !== error || keptProviderRelayUnreachableWithin(error)) {
         input.logger.warn('starting the provider failed', {
           scope: 'provider-start',
           sessionId,
@@ -275,8 +282,12 @@ export async function performAttach(
           record: acquired,
           openConversation: input.openConversation
         })
-        await importAdoptedTranscript(params, journal, acquired, preparedItems, { store })
-        await input.onAttached(journal, acquisitionGeneration, owner, accountHome)
+        await importAdoptedTranscript(params, journal, acquired, preparedItems, {
+          store,
+          stateDirectory: input.stateDirectory,
+          logger: input.logger
+        })
+        await input.onAttached(journal, acquisitionGeneration, owner, launched)
         return journal
       })
       await lock.wait(input.beforePublish?.(owner) ?? Promise.resolve())

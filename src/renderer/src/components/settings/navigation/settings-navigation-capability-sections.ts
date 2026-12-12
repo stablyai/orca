@@ -79,7 +79,7 @@ export function buildCapabilitySettingsSections(
       title: t('auto.hooks.useSettingsNavigationMetadata.f70ac54d38', 'AI Provider Accounts'),
       description: t(
         'settings.navigation.accounts.description',
-        'Optional account switching and usage setup for Claude, Codex, Antigravity, OpenCode Go, MiniMax, and Grok.'
+        'Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok.'
       ),
       icon: UserCog,
       searchEntries: getAccountsPaneSearchEntries(),
@@ -145,7 +145,11 @@ export function buildCapabilitySettingsSections(
 }
 
 export function buildSetupSettingsSections(
-  { isLocalWindowsHost, isWebClient }: SettingsNavigationBuildOptions,
+  {
+    isLocalWindowsHost,
+    isWebClient,
+    defaultWorktreeHostAvailable = false
+  }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
@@ -197,7 +201,10 @@ export function buildSetupSettingsSections(
         'Workspace defaults, app setup, and maintenance.'
       ),
       icon: SlidersHorizontal,
-      searchEntries: getGeneralPaneSearchEntries({ includeProjectRuntime: isLocalWindowsHost }),
+      searchEntries: getGeneralPaneSearchEntries({
+        includeProjectRuntime: isLocalWindowsHost,
+        includeDefaultWorktreeHost: defaultWorktreeHostAvailable
+      }),
       group: 'setup'
     },
     ...(showDesktopOnlySettings

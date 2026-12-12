@@ -1,3 +1,5 @@
+import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
+
 /** Text between markers it cannot close: the closing marker is one longer than the text's longest
  *  run of '>' (at least three), found in one pass so a long run of '>' costs no more than other text. */
 export function fenceQuotedText(text: string): string {
@@ -21,9 +23,29 @@ export function untrustedContent(label: string, text: string): string {
 
 /** Someone else's words on one line (a name, a subject), unable to end Orca's line or pose as one. */
 export function inlineUntrusted(text: string, max = 200): string {
-  return text
-    .replace(/[[\]\r\n]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max)
+  return sliceAtCodeUnitLimit(
+    text
+      .replace(/[[\]\r\n]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+    max
+  )
+}
+
+/** Parts joined by `separator`, and the [start, end) span of each non-empty part that quotes
+ *  someone else. */
+export function joinQuotedParts(
+  parts: readonly (readonly [string, boolean])[],
+  separator = '\n'
+): {
+  text: string
+  quoted: [number, number][]
+} {
+  let at = 0
+  const quoted = parts.flatMap(([part, quotes]): [number, number][] => {
+    const start = at
+    at += part.length + separator.length
+    return quotes && part ? [[start, start + part.length]] : []
+  })
+  return { text: parts.map(([part]) => part).join(separator), quoted }
 }

@@ -24,7 +24,7 @@ export function NewWorktreeProjectTargetFields({
   runTarget: (Selection & { hostId: string }) | null
   projectBadgeColor: string | null
   onOpenProject: () => void
-  onOpenRunTarget: () => void
+  onOpenRunTarget: (() => void) | undefined
 }) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
@@ -49,7 +49,7 @@ export function NewWorktreeProjectTargetFields({
             ) : null
           }
           value={projectValue}
-          navigates
+          picker
           onPress={onOpenProject}
           accessibilityLabel={`${projectTitle}, ${projectValue}`}
         />
@@ -58,7 +58,7 @@ export function NewWorktreeProjectTargetFields({
           title={runOnTitle}
           leading={<HostKindIcon hostId={runTarget?.hostId} size={18} />}
           value={runTargetValue}
-          navigates
+          picker={onOpenRunTarget !== undefined}
           // A run target belongs to a project; until one is picked there is nothing to choose.
           disabled={project === null}
           onPress={onOpenRunTarget}

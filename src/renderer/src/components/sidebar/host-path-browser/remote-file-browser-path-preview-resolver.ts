@@ -1,7 +1,9 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import {
-  joinPath,
-  parentPath,
+  joinHostBrowsePath,
+  parentHostBrowsePath
+} from '../../../../../shared/file-access/host-browse-paths'
+import {
   parsePathInput,
   resolveSegmentStep,
   type DirEntry
@@ -123,11 +125,11 @@ export async function resolvePathInput({
       }
       if (outcome.type === 'stay') {
         if (segment === '..') {
-          currentPath = parentPath(currentPath, listing.pathFlavor)
+          currentPath = parentHostBrowsePath(currentPath, listing.pathFlavor)
         }
         continue
       }
-      currentPath = joinPath(currentPath, outcome.name, listing.pathFlavor)
+      currentPath = joinHostBrowsePath(currentPath, outcome.name, listing.pathFlavor)
     }
 
     const finalListing = await fetchListing(currentPath)

@@ -13,6 +13,7 @@ export type JournalOutgrownChildRead = { fence: number; nextClientMessageId?: st
 
 export type JournalOutgrownChild = {
   signedOut: boolean
+  usageLimited: boolean
   newestTurnCompletedAt: number | undefined
   nextMessage: AgentJournalMessageItem | null
 }

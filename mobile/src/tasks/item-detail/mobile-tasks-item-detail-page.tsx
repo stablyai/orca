@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
 import type { ScrollViewInstance } from 'react-native'
 import { ScrollView, Text, View } from 'react-native'
 import {
@@ -18,7 +19,7 @@ import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types
 import type { GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, type MobilePalette } from '../../theme/mobile-theme'
+import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NavBar } from '../../components/nav-bar/NavBar'
@@ -240,7 +241,9 @@ function DetailNavBar({
 function PageError({ model }: { model: ConnectionPresentationModel }) {
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  return model.error ? (
+  return isTasksGitHubUpdateRefusal(model.error) ? (
+    <TasksGitHubUpdateNotice message={model.error} model={model} />
+  ) : model.error ? (
     <View style={legacyStyles.errorBanner}>
       <Text style={legacyStyles.errorText}>{describeLoadError(model.error, t).message}</Text>
     </View>
@@ -399,14 +402,9 @@ function SubIssueList({
 const stylesSheet = themedStyleSheet((colors) => ({
   fill: { flex: 1, backgroundColor: colors.bgBase },
   scroll: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
-  heading: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: 6 },
-  title: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-    color: colors.textPrimary
-  },
+  // The scroll already insets 16, so the title sits at x=16 like the PR and commit titles.
+  heading: { paddingTop: spacing.md, gap: spacing.xsm },
+  title: { ...type.detailTitle, color: colors.textPrimary },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   metaText: { flexShrink: 1, fontSize: 13, color: colors.textSecondary },
   stateWord: { fontWeight: '600' },

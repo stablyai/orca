@@ -262,7 +262,6 @@ export function MobileBotGoogleConnect(props: {
         <ListRow
           leading={<FileUp size={18} color={colors.textPrimary} />}
           title={t('bots.google.importFromTeam', 'Import a setup file from your team')}
-          navigates
           disabled={!props.online}
           onPress={importFile}
         />

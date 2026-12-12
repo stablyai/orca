@@ -1,7 +1,6 @@
 import { Readable } from 'node:stream'
 import { net, type ClientRequest, type Session } from 'electron'
-
-const NULL_BODY_STATUSES = new Set([101, 204, 205, 304])
+import { NULL_BODY_STATUSES } from '../network/readable-web-body'
 
 function webBody(response: Readable, request: ClientRequest): ReadableStream<Uint8Array> {
   const chunks: AsyncIterator<Uint8Array> = response[Symbol.asyncIterator]()

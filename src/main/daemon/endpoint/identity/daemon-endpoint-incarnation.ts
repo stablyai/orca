@@ -19,12 +19,20 @@ export function exactDaemonIncarnationForPidRecord(
   identity: DaemonEndpointIdentity,
   pidRecord: ParsedDaemonPid | null
 ): ExactDaemonIncarnation {
-  return {
-    identity: { ...identity },
-    ...(process.platform === 'linux' &&
+  const recordMatches =
     pidRecord?.pid === identity.pid &&
     pidRecord.startedAtMs === identity.startedAtMs &&
-    pidRecord.launchNonce === identity.launchNonce &&
+    pidRecord.launchNonce === identity.launchNonce
+  const launchSocketPath =
+    (recordMatches ? pidRecord.launchSocketPath : undefined) ?? identity.launchSocketPath
+  const launchTokenPath =
+    (recordMatches ? pidRecord.launchTokenPath : undefined) ?? identity.launchTokenPath
+  return {
+    identity: { ...identity },
+    ...(launchSocketPath ? { launchSocketPath } : {}),
+    ...(launchTokenPath ? { launchTokenPath } : {}),
+    ...(process.platform === 'linux' &&
+    recordMatches &&
     pidRecord.linuxStartTicks &&
     pidRecord.bootId
       ? {

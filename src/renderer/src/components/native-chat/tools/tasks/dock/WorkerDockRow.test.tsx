@@ -114,3 +114,54 @@ it('keeps a focused Stop unavailable when its accepted failure arrives', () => {
   fireEvent.click(target)
   expect(action).not.toHaveBeenCalled()
 })
+
+function rowText(row: WorkerDockRowView) {
+  render(
+    <TooltipProvider>
+      <WorkerDockRow
+        row={row}
+        mixed={false}
+        visible
+        pending={false}
+        onOpen={() => {}}
+        onAction={() => {}}
+      />
+    </TooltipProvider>
+  )
+  const open = document.querySelector('[data-worker-dock-open]')!
+  return { text: open.textContent, label: open.getAttribute('aria-label') }
+}
+
+it('draws a plain running worker with no note as one line', () => {
+  expect(rowText({ ...running, agent: 'claude' }).text).toBe('Review journal')
+})
+
+it('draws a running worker with a note on two lines, without the agent name', () => {
+  const { text, label } = rowText({
+    ...running,
+    agent: 'claude',
+    progressNote: 'Running typecheck'
+  })
+  expect(text).toBe('Review journalRunning typecheck')
+  expect(label).toMatch(/· Claude · Working · Running typecheck \(earlier note\)$/)
+})
+
+it.each([
+  ['needs-you', 'Waiting on you'],
+  ['coordinator', 'Waiting on coordinator'],
+  ['failed', 'Failed'],
+  ['unexpected', 'Stopped unexpectedly'],
+  ['idle', 'Idle'],
+  ['unavailable', 'Status unavailable'],
+  ['starting', 'Starting'],
+  ['saving', 'Saving result…'],
+  ['stopping', 'Stopping…']
+] as const)('draws a %s worker with its state on line 2', (state, line) => {
+  expect(rowText({ ...running, agent: 'claude', state, progressNote: 'Old note' }).text).toBe(
+    `Review journal${line}`
+  )
+})
+
+it('keeps the agent name and state in the spoken label', () => {
+  expect(rowText({ ...running, agent: 'claude' }).label).toBe('Review journal · Claude · Working')
+})

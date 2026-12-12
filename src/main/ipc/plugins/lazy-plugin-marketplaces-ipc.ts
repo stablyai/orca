@@ -21,9 +21,13 @@ const PLUGIN_MARKETPLACE_IPC_CHANNELS = [
   'plugins:rollbackMarketplacePlugin'
 ] as const
 
+export type PluginMarketplaceHandlerServicesSource =
+  | PluginMarketplaceHandlerServices
+  | (() => Promise<PluginMarketplaceHandlerServices>)
+
 export function registerLazyPluginMarketplaceHandlers(
   pluginService: PluginService,
-  services: PluginMarketplaceHandlerServices,
+  services: PluginMarketplaceHandlerServicesSource,
   getSettings: () => GlobalSettings,
   approveConsent: PluginApproveConsent
 ): void {
@@ -31,7 +35,16 @@ export function registerLazyPluginMarketplaceHandlers(
     ipcMain.removeHandler(channel)
   }
   registerLazyIpcHandleGroup(PLUGIN_MARKETPLACE_IPC_CHANNELS, async (ipc) => {
-    const { registerPluginMarketplaceHandlers } = await import('./plugin-marketplaces')
-    registerPluginMarketplaceHandlers(pluginService, services, getSettings, approveConsent, ipc)
+    const [{ registerPluginMarketplaceHandlers }, resolvedServices] = await Promise.all([
+      import('./plugin-marketplaces'),
+      typeof services === 'function' ? services() : services
+    ])
+    registerPluginMarketplaceHandlers(
+      pluginService,
+      resolvedServices,
+      getSettings,
+      approveConsent,
+      ipc
+    )
   })
 }

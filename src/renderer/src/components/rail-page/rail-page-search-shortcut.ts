@@ -12,6 +12,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 const NON_PAGE_FOCUS = [
   OVERLAY_LAYER_SELECTOR,
   '[inert]',
+  '[data-right-sidebar-open]',
   '[data-native-chat-root]',
   '[data-native-chat-rail-panel]',
   '[data-browser-page-pane-id]',

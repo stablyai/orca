@@ -1,7 +1,6 @@
 // The open item's top: number and title, when and where it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
-import { useEffect, useRef } from 'react'
 import { AlarmClock, Check, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,7 +16,6 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemPickerStatuses,
   formatBotItemNumber,
-  isBotItemLive,
   isBotItemSnoozed,
   isOpenBotItemStatus,
   type BotItem,
@@ -31,6 +29,8 @@ import { botItemPickName, botItemStatusName } from './bot-item-status-name'
 import { botHostTakes } from '../bot-host-capability'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { cn } from '@/lib/class-names'
+import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 
 export function BotItemHeader({
   bot,
@@ -39,7 +39,7 @@ export function BotItemHeader({
   deleted,
   onStatus,
   snoozing,
-  scrollRef
+  headerRef
 }: {
   bot: Bot
   item: BotItem
@@ -48,18 +48,19 @@ export function BotItemHeader({
   deleted: boolean
   onStatus: (to: BotItemStatus) => void
   snoozing: BotItemSnoozing
-  /** The item's scroller: a control Tab reaches is scrolled clear of this header, not under it. */
-  scrollRef: React.RefObject<HTMLDivElement | null>
+  /** The header's element: its scroller keeps what Tab reaches clear of it (useScrollPaddingBelow). */
+  headerRef: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
-  const header = useRef<HTMLDivElement | null>(null)
-  useScrollPaddingBelow(scrollRef, header)
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
   return (
     <div
-      ref={header}
-      className="sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-sidebar px-3.5 pt-1 pb-2"
+      ref={headerRef}
+      className={cn(
+        'sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2',
+        BOT_ITEM_GUTTER
+      )}
     >
       <div>
         <h2
@@ -71,7 +72,7 @@ export function BotItemHeader({
           </span>{' '}
           {item.title}
         </h2>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="mt-1 flex min-w-0 items-center gap-2">
           <StatusMenu
             item={item}
             waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
@@ -120,32 +121,6 @@ export function BotItemHeader({
   )
 }
 
-/** Keyboard focus and scroll-into-view stop below the header rather than under it. Measured when the
- *  header changes size, never on scroll. */
-function useScrollPaddingBelow(
-  scrollRef: React.RefObject<HTMLDivElement | null>,
-  header: React.RefObject<HTMLDivElement | null>
-): void {
-  useEffect(() => {
-    const root = scrollRef.current
-    const node = header.current
-    if (!root || !node || typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const previous = root.style.scrollPaddingTop
-    const measure = (): void => {
-      root.style.scrollPaddingTop = `${node.getBoundingClientRect().height}px`
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    measure()
-    return () => {
-      observer.disconnect()
-      root.style.scrollPaddingTop = previous
-    }
-  }, [scrollRef, header])
-}
-
 function StatusMenu({
   item,
   waiting,
@@ -165,7 +140,7 @@ function StatusMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="xs" className="-ml-1.5 shrink-0" disabled={disabled}>
-          <BotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
+          <BotItemStatusIcon status={item.status} />
           {botItemStatusName(item.status, t)}
           <ChevronDown className="size-3 text-muted-foreground" />
         </Button>

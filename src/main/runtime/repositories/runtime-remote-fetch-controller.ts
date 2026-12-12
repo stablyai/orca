@@ -11,6 +11,7 @@ import {
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { setBoundedMapEntry } from './remote-fetch-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
+import { resolveRemoteTrackingBase } from './remote-tracking-base-resolution'
 
 export type RemoteFetchResult = { ok: true } | { ok: false; errorKind: 'git_error' }
 
@@ -34,7 +35,6 @@ export class RuntimeRemoteFetchController {
   private readonly fetchLastCompletedAt = new Map<string, number>()
   private readonly canonicalFetchKeyCache = new Map<string, string>()
 
-  /** `${runtimeKey}::${gitCommonDir}` -- one repo on one execution host. */
   async getCanonicalRepoKey(
     repoPath: string,
     gitOptions: CanonicalRepoKeyOptions = {}
@@ -55,7 +55,6 @@ export class RuntimeRemoteFetchController {
     return resolved
   }
 
-  /** Exact-base fetch skips auto-maintenance and leaves loose refs; retain one idle repo-maintenance opportunity. */
   private armRefMaintenance(repoPath: string, gitOptions: LocalGitExecOptions): void {
     void this.getCanonicalRepoKey(repoPath, gitOptions)
       .then((key) => {
@@ -66,9 +65,7 @@ export class RuntimeRemoteFetchController {
           ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {})
         })
       })
-      .catch(() => {
-        // Maintenance is best effort; a repo we cannot name is a repo we skip.
-      })
+      .catch(() => {})
   }
 
   private hasInflightFetchForRepo(repoKey: string): boolean {
@@ -206,7 +203,6 @@ export class RuntimeRemoteFetchController {
       if (normal) {
         return normal
       }
-      // Preview lifetime/failure is private; normal callers reuse only its successful freshness.
       return this.enqueueRemoteFetch(remoteKey, () => {
         const remainingMs = expiresAt - Date.now()
         if (!canStart() || remainingMs <= 0) {
@@ -266,43 +262,7 @@ export class RuntimeRemoteFetchController {
     baseBranch: string,
     gitOptions: LocalGitExecOptions = {}
   ): Promise<RemoteTrackingBase | null> {
-    const remoteRefPrefix = 'refs/remotes/'
-    if (baseBranch.startsWith('refs/') && !baseBranch.startsWith(remoteRefPrefix)) {
-      return null
-    }
-    const shortBaseBranch = baseBranch.startsWith(remoteRefPrefix)
-      ? baseBranch.slice(remoteRefPrefix.length)
-      : baseBranch
-    // A remote-tracking base needs both a configured remote and a branch component.
-    if (shortBaseBranch.indexOf('/') <= 0 || shortBaseBranch.endsWith('/')) {
-      return null
-    }
-    let remotes: string[]
-    try {
-      const { stdout } = await gitExecFileAsync(['remote'], { cwd: repoPath, ...gitOptions })
-      remotes = stdout
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-    } catch {
-      return null
-    }
-    const remote = remotes
-      .filter((candidate) => shortBaseBranch.startsWith(`${candidate}/`))
-      .sort((a, b) => b.length - a.length)[0]
-    if (!remote) {
-      return null
-    }
-    const branch = shortBaseBranch.slice(remote.length + 1)
-    if (!branch) {
-      return null
-    }
-    return {
-      remote,
-      branch,
-      ref: `refs/remotes/${remote}/${branch}`,
-      base: `${remote}/${branch}`
-    }
+    return resolveRemoteTrackingBase(repoPath, baseBranch, gitOptions)
   }
 
   async hasRemoteTrackingRef(
@@ -311,10 +271,16 @@ export class RuntimeRemoteFetchController {
     gitOptions: LocalGitExecOptions = {}
   ): Promise<boolean> {
     try {
-      await gitExecFileAsync(['rev-parse', '--verify', `${base.ref}^{commit}`], {
-        cwd: repoPath,
-        ...gitOptions
-      })
+      await withRepositoryGitCause(
+        repoPath,
+        gitOptions,
+        { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+        () =>
+          gitExecFileAsync(['rev-parse', '--verify', `${base.ref}^{commit}`], {
+            cwd: repoPath,
+            ...gitOptions
+          })
+      )
       return true
     } catch {
       return false

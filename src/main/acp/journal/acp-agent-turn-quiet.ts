@@ -1,10 +1,12 @@
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 
 // Models may pause this long between frames mid-reply.
 const QUIET_MS = 20_000
 // Running calls may be slow commands; past this they continue as background tasks.
 const CALL_QUIET_MS = 120_000
+const PASSIVE_TURN_EVENTS = new Set(['context.usage', 'turn.end', 'session.ended'])
 
 type AcpAgentTurnLane = {
   readonly translator: AcpTimelineTranslator
@@ -25,9 +27,8 @@ export class AcpAgentTurnQuiet {
   ) {}
 
   /** Lane activity restarts the quiet period; an open request waits for its person. */
-  restart(): void {
+  restart(calls = this.lane.translator.agentTurnCalls()): void {
     this.stop()
-    const calls = this.lane.translator.agentTurnCalls()
     if (calls === null || this.asking || this.disposed) {
       return
     }
@@ -45,6 +46,16 @@ export class AcpAgentTurnQuiet {
     )
   }
 
+  /** Only substantive updates refresh an open agent turn; metadata and usage frames do not. */
+  observe(events: readonly ProviderTimelineEvent[]): void {
+    const calls = this.lane.translator.agentTurnCalls()
+    if (calls === null) {
+      this.stop()
+    } else if (events.some((event) => !PASSIVE_TURN_EVENTS.has(event.type))) {
+      this.restart(calls)
+    }
+  }
+
   /** Whether the agent is waiting on a request the person has not answered. */
   awaitRequests(open: boolean): void {
     this.asking = open
@@ -52,8 +63,8 @@ export class AcpAgentTurnQuiet {
   }
 
   /** Returns whether an agent turn ended. */
-  end(stopReason?: string): boolean {
-    const events = this.lane.translator.endAgentTurn(this.now(), stopReason)
+  end(stopReason?: string, cancel?: AcpPromptCancel): boolean {
+    const events = this.lane.translator.endAgentTurn(this.now(), stopReason, cancel)
     if (events.length > 0) {
       this.lane.apply(events)
       this.lane.agentTurnEnded?.()

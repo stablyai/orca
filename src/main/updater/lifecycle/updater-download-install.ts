@@ -152,7 +152,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     if (this.pendingQuitAndInstallTimer || this.quitAndInstallInProgress) {
       return
     }
-    const automatic = this.getAutomaticUpdates?.() === true
+    const automatic = this.isAutomaticDownloadAndInstallEnabled()
     this.sendStatus(automatic ? { ...status, installing: true } : status, { force: true })
     if (automatic) {
       this.quitAndInstall('automatic')
@@ -172,7 +172,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   private canDownloadAutomatically(version: string): boolean {
     return (
       app.isPackaged &&
-      this.getAutomaticUpdates?.() === true &&
+      this.isAutomaticDownloadAndInstallEnabled() &&
       this.implicitInstallOnQuit &&
       this.automaticDownloadOfferVersion === version &&
       this.activeUpdateSource === 'release' &&

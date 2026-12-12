@@ -6,7 +6,6 @@ import type {
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { WorktreeDeleteState } from '../../../../store/slices/worktrees/teardown/worktree-delete-state-types'
-import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
 import { buildStatusMap } from '../../../../../../shared/git/status/git-path-decoration'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
@@ -128,9 +127,7 @@ export function getDeleteWorktreeDirtyChangePreview(
 ): DeleteWorktreeDirtyChangePreview {
   const statusByPath = buildStatusMap(entries)
   const conflictPaths = new Set(
-    entries
-      .filter((entry) => entry.conflictStatus === 'unresolved')
-      .map((entry) => normalizeRelativePath(entry.path))
+    entries.filter((entry) => entry.conflictStatus === 'unresolved').map((entry) => entry.path)
   )
   const files: DeleteWorktreeDirtyFile[] = []
   for (const [path, status] of statusByPath) {

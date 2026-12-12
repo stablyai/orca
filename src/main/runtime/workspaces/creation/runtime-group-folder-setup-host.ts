@@ -86,12 +86,13 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
     })
   }
   protected localWorktreeTerminalPorts(
-    args: Pick<TerminalCreateOptions, 'terminalImageViewerSupported' | 'wslUserAct'> & {
+    args: Pick<TerminalCreateOptions, 'terminalImageViewerSupported' | 'wslUserAct' | 'signal'> & {
       navigation?: RuntimeNavigationTarget
     },
     activate: RuntimeLocalWorktreeTerminalPorts['activate'],
     worktree?: Worktree
   ): RuntimeLocalWorktreeTerminalPorts {
+    const { signal } = args
     const launchContext = {
       ...wslUserAct(args),
       ...(args.terminalImageViewerSupported !== undefined
@@ -103,14 +104,19 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
       provisionInBackground: () => this.shouldProvisionWorktreeInBackground(args.navigation),
       createTerminal: (selector, options) =>
         worktree
-          ? this.createTerminal(selector, { ...options, ...launchContext }, worktree)
-          : this.createTerminal(selector, { ...options, ...launchContext }),
-      pasteDraft: (handle, draft, guard) => this.pasteStartupDraftWhenReady(handle, draft, guard),
+          ? this.createTerminal(selector, { ...options, ...launchContext, signal }, worktree)
+          : this.createTerminal(selector, { ...options, ...launchContext, signal }),
+      pasteDraft: (handle, draft, onNotPasted, guard) =>
+        this.pasteStartupDraftWhenReady(handle, draft, onNotPasted, guard),
       sendFollowup: (handle, followup, terminal, guard) => {
-        void this.deliverStartupFollowup(handle, followup, { ...guard, terminalCreation: terminal })
+        void this.deliverStartupFollowup(handle, followup, {
+          ...guard,
+          terminalCreation: terminal,
+          signal
+        })
       },
       provision: (options) =>
-        this.provisionManagedWorktreeTerminals({ ...options, ...launchContext }, worktree),
+        this.provisionManagedWorktreeTerminals({ ...options, ...launchContext, signal }, worktree),
       activate
     }
   }

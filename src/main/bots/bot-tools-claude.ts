@@ -6,7 +6,6 @@
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { readFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -15,10 +14,9 @@ import {
   type BotToolProblem,
   type BotToolServer
 } from '../../shared/bot-tools'
-import {
-  resolveClaudeGlobalConfigFile,
-  toClaudeTrustKey
-} from '../claude/configuration/claude-folder-trust-file'
+import { toClaudeTrustKey } from '../claude/configuration/claude-folder-trust-file'
+import { resolveClaudeGlobalConfigFileAsync } from '../claude/configuration/claude-folder-trust-file-async'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 
@@ -30,19 +28,18 @@ function record(value: unknown): Record<string, unknown> {
 
 async function readJson(path: string): Promise<Record<string, unknown>> {
   try {
-    return record(JSON.parse(await readFile(path, 'utf8')))
+    return record(JSON.parse(withoutByteOrderMark(await readFile(path, 'utf8'))))
   } catch {
     return {}
   }
 }
 
 /** Claude's global config file for the account whose config dir is `configDir` (null: the default). */
-export function claudeAccountConfigFile(configDir: string | null): string {
-  return resolveClaudeGlobalConfigFile({
+export function claudeAccountConfigFile(configDir: string | null): Promise<string> {
+  return resolveClaudeGlobalConfigFileAsync({
     env: configDir ? { CLAUDE_CONFIG_DIR: configDir } : {},
     homeDir: homedir(),
-    style,
-    exists: existsSync
+    style
   })
 }
 
@@ -50,7 +47,7 @@ export function claudeAccountConfigFile(configDir: string | null): string {
 export async function readClaudeInheritedTools(
   configDir: string | null
 ): Promise<BotInheritedTool[]> {
-  const config = await readJson(claudeAccountConfigFile(configDir))
+  const config = await readJson(await claudeAccountConfigFile(configDir))
   const settings = await readJson(join(configDir ?? join(homedir(), '.claude'), 'settings.json'))
   const plugins = Object.entries(record(settings.enabledPlugins)).flatMap(([key, on]) =>
     on === true ? [{ name: key.split('@')[0] ?? key, plugin: true as const }] : []
@@ -70,7 +67,7 @@ export async function claudeOwnServerNames(
 ): Promise<string[]> {
   // The account file holds both the user servers and the folder's local ones: one read serves both.
   const [config, project] = await Promise.all([
-    readJson(claudeAccountConfigFile(configDir)),
+    claudeAccountConfigFile(configDir).then(readJson),
     readJson(join(cwd, '.mcp.json'))
   ])
   return [
@@ -133,7 +130,7 @@ export async function readClaudeMirror(
   configDir: string | null,
   folder: string
 ): Promise<Record<string, unknown>> {
-  return claudeMirrorIn(await readJson(claudeAccountConfigFile(configDir)), folder)
+  return claudeMirrorIn(await readJson(await claudeAccountConfigFile(configDir)), folder)
 }
 
 function claudeMirrorIn(config: Record<string, unknown>, folder: string): Record<string, unknown> {

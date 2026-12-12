@@ -1,0 +1,182 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
+import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { updateBot } from '../runtime/rpc/methods/bots-update'
+import { syncDefaultBotHomePermissions } from './bot-home-permission-sync'
+import { homesFollowed, type BotHomeFollowChanges } from './bot-controller-store'
+import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { RpcContext } from '../runtime/rpc/core'
+import { makeTestBot } from './bot.test-fixture'
+import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  HOST_TEST_LOCATION,
+  HOST_TEST_NOW
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+
+describe("a bot's Permissions pick applies to its existing Home chat", () => {
+  it('moves the Home chat to the pick, to the default on reset, and refuses a teammate', async () => {
+    let saved = makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'home-chat'
+    })
+    const location = {
+      ...HOST_TEST_LOCATION,
+      workspaceId: folderWorkspaceKey(saved.folderWorkspaceId),
+      workspaceKind: 'folder' as const
+    }
+    const cur = await createQueuedMessageTestRig({
+      agent: 'claude',
+      sessionId: 'home-chat',
+      restartable: true,
+      location,
+      attach: { options: { permissionMode: 'ask' } }
+    })
+    try {
+      // Bot writes mint operation ids from the wall clock, which in the app is the host's clock.
+      vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
+      setStructuredAgentSessionHost(cur.host)
+      const update = async (
+        _id: string,
+        edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
+      ) => {
+        const u = typeof edit === 'function' ? edit(saved) : edit
+        saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
+        return saved
+      }
+      const runtime = {
+        bots: {
+          list: () => [saved],
+          update,
+          setHomePermissionFollowed: async (_id: string, changes: BotHomeFollowChanges) => {
+            saved = { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+          }
+        },
+        ensureStructuredAgentSessionHost: async () => undefined,
+        requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
+      const owner = { runtime } as unknown as RpcContext
+      const mode = () => cur.store.getRecord('home-chat')?.permissionMode
+      expect(mode()).toBe('ask')
+
+      await updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, owner)
+      expect(mode()).toBe('full-access')
+
+      // Reset to default: the Home chat takes the mode a new chat would get from Settings.
+      await updateBot({ botId: 'bot-1', updates: { permissionMode: null } }, owner)
+      expect(mode()).toBe('auto')
+
+      const teammate: RpcContext = {
+        ...owner,
+        callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-2' }
+      }
+      await expect(
+        updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, teammate)
+      ).rejects.toThrow('Only your owner changes')
+      expect(saved.permissionMode).toBeUndefined()
+      expect(mode()).toBe('auto')
+    } finally {
+      vi.restoreAllMocks()
+      setStructuredAgentSessionHost(null)
+      await cur.dispose()
+    }
+  })
+
+  it("moves a Default bot's Home chat with the Settings default, but not a mode picked in it", async () => {
+    const { permissionMode: _pinned, ...bot } = makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'home-chat'
+    })
+    const cur = await createQueuedMessageTestRig({
+      agent: 'claude',
+      sessionId: 'home-chat',
+      restartable: true,
+      location: {
+        ...HOST_TEST_LOCATION,
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+        workspaceKind: 'folder' as const
+      },
+      attach: { options: { permissionMode: 'ask' } }
+    })
+    try {
+      vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
+      setStructuredAgentSessionHost(cur.host)
+      let settings = { agentPermissionDefault: 'full-access' }
+      let saved: Bot = bot
+      const runtime = {
+        bots: {
+          list: () => [saved],
+          setHomePermissionFollowed: async (_id: string, changes: BotHomeFollowChanges) => {
+            saved = { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+          }
+        },
+        ensureStructuredAgentSessionHost: async () => undefined,
+        requireStore: () => ({ getSettings: () => settings })
+      }
+      const sync = () =>
+        syncDefaultBotHomePermissions(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+          runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+        )
+      const mode = () => cur.store.getRecord('home-chat')?.permissionMode
+      const pick = async (value: string, nth: number) => {
+        const fields = { key: 'permissionMode', value }
+        await cur.host.mutations.setOption(
+          { callerKey: 'test' },
+          {
+            envelope: {
+              sessionId: 'home-chat',
+              clientOperationId: mintAgentSessionOperationId(HOST_TEST_NOW + nth),
+              expectedRuntimeFence: cur.store.getRecord('home-chat')?.lease.runtimeFence ?? null,
+              payloadFingerprint: computeAgentSessionPayloadFingerprint({
+                method: 'agentSession.setOption',
+                sessionId: 'home-chat',
+                fields
+              })
+            },
+            ...fields
+          }
+        )
+      }
+
+      // A Home made under an older default takes the current one.
+      await sync()
+      expect(mode()).toBe('full-access')
+
+      settings = { agentPermissionDefault: 'ask' }
+      await sync()
+      expect(mode()).toBe('ask')
+
+      // Picked in the chat: a later default leaves it alone.
+      await pick('auto', 1)
+      expect(mode()).toBe('auto')
+      settings = { agentPermissionDefault: 'full-access' }
+      await sync()
+      expect(mode()).toBe('auto')
+
+      // A default that passes through the picked mode does not make it a follower.
+      settings = { agentPermissionDefault: 'auto' }
+      await sync()
+      settings = { agentPermissionDefault: 'ask' }
+      await sync()
+      expect(mode()).toBe('auto')
+
+      // Picking back the mode Orca last gave it still leaves it the person's.
+      await pick('ask', 2)
+      settings = { agentPermissionDefault: 'full-access' }
+      await sync()
+      expect(mode()).toBe('ask')
+    } finally {
+      vi.restoreAllMocks()
+      setStructuredAgentSessionHost(null)
+      await cur.dispose()
+    }
+  })
+})

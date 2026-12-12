@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupGroup,
@@ -126,10 +126,17 @@ export function useWorkspaceCleanupFrozenGroups({
   updatesAvailable: boolean
 } {
   const [epoch, setEpoch] = useState(0)
-  const [frozen, setFrozen] = useState<{ epoch: number; groups: FrozenGroups }>({
+  const [frozen, setFrozen] = useState<{ epoch: number; groups: FrozenGroups }>(() => ({
     epoch: 0,
-    groups: NO_GROUPS
-  })
+    groups: open
+      ? freezeWorkspaceCleanupGroups(
+          NO_GROUPS,
+          candidates,
+          !scanning && gitChecksStarted,
+          gitPendingWorktreeIds
+        )
+      : NO_GROUPS
+  }))
   const [wasOpen, setWasOpen] = useState(open)
   // After Refresh the old snapshot stays on screen until the new scan settles; then it is replaced.
   const [refresh, setRefresh] = useState<'idle' | 'await-start' | 'scanning'>('idle')
@@ -145,7 +152,7 @@ export function useWorkspaceCleanupFrozenGroups({
     setRefresh('idle')
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || refresh !== 'idle') {
       return
     }

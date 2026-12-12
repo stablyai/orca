@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { translate } from '../../i18n/mobile-i18n'
 import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
 import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
 import { listTaskSourceRepos } from '../repositories/hosted-repo-selection'
@@ -152,7 +153,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
                   ? linearIssueReadFailureMessage(err)
                   : err instanceof Error
                     ? err.message
-                    : 'Failed to load tasks'
+                    : translate('tasks.listErrors.loadTasksFailed', 'Failed to load tasks')
               )
             } finally {
               if (unsettledLoadRef.current === generation) {
@@ -249,7 +250,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       void loadTasks({ silent: true })
     }
   }, [serverRepoList, loadTasks, effectiveRepoIds.size, provider, connState, taskStateHydrated])
-  return Object.assign(model, { loadTasks, captureTaskListRefresh, revalidating, rowsReadAt })
+  return { ...model, loadTasks, captureTaskListRefresh, revalidating, rowsReadAt }
 }
 
 export type TaskListLoadingModel = ReturnType<typeof useMobileTasksTaskListLoading>

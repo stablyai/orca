@@ -4,6 +4,7 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
 import {
   pickSpaceWindowState,
   spaceWindowStateChanged,
+  toSpaceWindowMessage,
   type SpaceWindowState
 } from './space-window-state'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -49,8 +50,9 @@ export function SpaceWindowStatePublisher(): null {
         const { editorDrafts, ...withoutDrafts } = state
         const update = includeDrafts || editorDrafts !== lastPublishedDrafts ? state : withoutDrafts
         lastPublishedDrafts = editorDrafts
-        void publishWindowState(update).catch(() => {
+        void publishWindowState(toSpaceWindowMessage(update)).catch((error: unknown) => {
           lastPublishedDrafts = null
+          console.error('[workspace-space] Failed to publish Space window state', error)
         })
       }
     }

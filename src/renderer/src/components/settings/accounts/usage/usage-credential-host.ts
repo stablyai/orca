@@ -108,3 +108,19 @@ export function zcodePlanKeyDescription(
         { host: host.label }
       )
 }
+
+export function deepseekKeyDescription(
+  host: UsageCredentialHost,
+  t: Translate = translate
+): string {
+  return host.label === null
+    ? t(
+        'auto.components.settings.DeepSeekAccountsSection.keyDescription',
+        'Paste an API key from platform.deepseek.com. Stored locally, encrypted when the OS supports it, and sent only to api.deepseek.com for balance checks.'
+      )
+    : t(
+        'auto.components.settings.DeepSeekAccountsSection.keyOnHostDescription',
+        'Paste an API key from platform.deepseek.com. Stored on {{host}} and sent from there only to api.deepseek.com for balance checks.',
+        { host: host.label }
+      )
+}

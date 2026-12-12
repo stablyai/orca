@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ComponentProps } from 'react'
+import { TooltipProvider } from '../../ui/tooltip'
 import { PluginSettingsSection } from './PluginSettingsSection'
 
 const snapshot = (apiUrl: string) => ({
@@ -9,6 +11,12 @@ const snapshot = (apiUrl: string) => ({
 })
 const getSettings = vi.fn()
 const setSetting = vi.fn()
+/** The section's reset buttons sit in tooltips, which render only inside the app's provider. */
+const section = (props: ComponentProps<typeof PluginSettingsSection>) => (
+  <TooltipProvider>
+    <PluginSettingsSection {...props} />
+  </TooltipProvider>
+)
 
 beforeEach(() => {
   getSettings.mockReset().mockResolvedValue(snapshot(''))
@@ -22,18 +30,18 @@ afterEach(cleanup)
 
 it('drops a draft invalidated by a plugin reset even when the stored value was already the default', async () => {
   const { rerender } = render(
-    <PluginSettingsSection pluginKey="acme.todos" revision="1" settingsRevision={0} />
+    section({ pluginKey: 'acme.todos', revision: '1', settingsRevision: 0 })
   )
   const input = await screen.findByLabelText<HTMLInputElement>('Server URL')
   input.focus()
   fireEvent.change(input, { target: { value: 'https://obsolete.example' } })
   rerender(
-    <PluginSettingsSection
-      pluginKey="acme.todos"
-      revision="1"
-      settingsRevision={1}
-      draftRevisions={{ apiUrl: 1 }}
-    />
+    section({
+      pluginKey: 'acme.todos',
+      revision: '1',
+      settingsRevision: 1,
+      draftRevisions: { apiUrl: 1 }
+    })
   )
   await waitFor(() => expect(input.value).toBe(''))
   expect(document.activeElement).toBe(input)
@@ -50,7 +58,7 @@ it('keeps focus and the next draft when an own settings save triggers a refresh'
       })
   )
   const { rerender } = render(
-    <PluginSettingsSection pluginKey="acme.todos" revision="1" settingsRevision={0} />
+    section({ pluginKey: 'acme.todos', revision: '1', settingsRevision: 0 })
   )
   const input = await screen.findByLabelText<HTMLInputElement>('Server URL')
   input.focus()
@@ -58,7 +66,7 @@ it('keeps focus and the next draft when an own settings save triggers a refresh'
   fireEvent.keyDown(input, { key: 'Enter' })
   fireEvent.change(input, { target: { value: 'https://next.example' } })
   getSettings.mockResolvedValue(snapshot('https://saved.example'))
-  rerender(<PluginSettingsSection pluginKey="acme.todos" revision="1" settingsRevision={1} />)
+  rerender(section({ pluginKey: 'acme.todos', revision: '1', settingsRevision: 1 }))
   await act(async () => {
     finishWrite({ ok: true })
   })
@@ -78,7 +86,7 @@ it('does not restore an obsolete save read after a newer plugin reset has loaded
   let finishObsoleteRead!: (value: ReturnType<typeof snapshot>) => void
   getSettings.mockResolvedValueOnce(snapshot('https://before.example'))
   const { rerender } = render(
-    <PluginSettingsSection pluginKey="acme.todos" revision="1" settingsRevision={0} />
+    section({ pluginKey: 'acme.todos', revision: '1', settingsRevision: 0 })
   )
   const input = await screen.findByLabelText<HTMLInputElement>('Server URL')
   getSettings.mockImplementationOnce(
@@ -93,12 +101,12 @@ it('does not restore an obsolete save read after a newer plugin reset has loaded
   })
   getSettings.mockResolvedValue(snapshot(''))
   rerender(
-    <PluginSettingsSection
-      pluginKey="acme.todos"
-      revision="1"
-      settingsRevision={1}
-      draftRevisions={{ apiUrl: 1 }}
-    />
+    section({
+      pluginKey: 'acme.todos',
+      revision: '1',
+      settingsRevision: 1,
+      draftRevisions: { apiUrl: 1 }
+    })
   )
   await waitFor(() => expect(input.value).toBe(''))
   await act(async () => {

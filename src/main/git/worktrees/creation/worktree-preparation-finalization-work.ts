@@ -1,4 +1,3 @@
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import type { AddWorktreeOptions } from '../worktree-operation-options'
 import { gitExecOptions, resolveWorktreeAddTimeoutMs } from '../worktree-operation-options'
@@ -18,6 +17,7 @@ import {
   verifyWorktreePreparationLock,
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
+import { unlinkPreparationOwnershipMarker } from './worktree-preparation-ownership-marker'
 import type { FinalizedPreparedWorktree } from './worktree-create-preparation'
 
 export async function performPreparedWorktreeFinalization(
@@ -88,7 +88,6 @@ export async function performPreparedWorktreeFinalization(
         await gitExecFileAsync(
           [
             ...(await checkoutWorkersGitArgs(preparedPath, finalizeGitOptions)),
-            ...windowsLongPathGitArgs(preparedPath),
             'reset',
             '--hard',
             targetHead
@@ -101,41 +100,24 @@ export async function performPreparedWorktreeFinalization(
         try {
           await verifyOwnership()
           // Git >= 2.25 needs two force flags to move a locked preparation without losing its lock reason.
-          await gitExecFileAsync(
-            [
-              ...windowsLongPathGitArgs(repoPath),
-              'worktree',
-              'move',
-              '-f',
-              '-f',
-              preparedPath,
-              worktreePath
-            ],
-            {
-              ...gitExecOptions(repoPath, finalizeGitOptions),
-              observeChildTermination: (terminated, writes) => {
-                if (writes) {
-                  captured.targetWriter = true
-                }
-                finalizeGitOptions.observeChildTermination?.(terminated, writes)
+          await gitExecFileAsync(['worktree', 'move', '-f', '-f', preparedPath, worktreePath], {
+            ...gitExecOptions(repoPath, finalizeGitOptions),
+            observeChildTermination: (terminated, writes) => {
+              if (writes) {
+                captured.targetWriter = true
               }
+              finalizeGitOptions.observeChildTermination?.(terminated, writes)
             }
-          )
+          })
         } finally {
           // The move rewrites both `.git` markers, and a failure can have rewritten one.
           invalidateWslLinkedWorktreeGitRouting(preparedPath)
           invalidateWslLinkedWorktreeGitRouting(worktreePath)
         }
+        await unlinkPreparationOwnershipMarker(preparedPath, expectedLockReason, finalizeGitOptions)
         await verifyOwnership()
         await gitExecFileAsync(
-          [
-            ...windowsLongPathGitArgs(worktreePath),
-            'checkout',
-            '--no-track',
-            '-b',
-            branch,
-            targetHead
-          ],
+          ['checkout', '--no-track', '-b', branch, targetHead],
           gitExecOptions(worktreePath, finalizeGitOptions)
         )
         await verifyOwnership()

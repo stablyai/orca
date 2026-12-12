@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from '../../../shared/notifications/notification-channels'
 import type {
   NotificationAttentionAcknowledgement,
   NotificationDispatchRequest,
@@ -12,6 +13,7 @@ import type {
   StructuredNotificationRead
 } from '../../../shared/notifications/notification-settings-types'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { PreloadApi } from '../../api-types'
 
 // Reuse sound data to avoid reading large files for every notification.
@@ -50,14 +52,32 @@ export const notificationsApi = {
   settleStructuredPrompts: (
     scope: AgentSessionExecutionLocation,
     sessionId: string,
-    executionHost?: NotificationDispatchRequest['executionHost']
+    executionHost?: NotificationDispatchRequest['executionHost'],
+    journalCursor?: AgentJournalCursor
   ): Promise<void> =>
-    ipcRenderer.invoke('notifications:settleStructuredPrompts', scope, sessionId, executionHost),
+    ipcRenderer.invoke(
+      'notifications:settleStructuredPrompts',
+      scope,
+      sessionId,
+      executionHost,
+      journalCursor
+    ),
+  structuredChatClosed: (paneKey: string): Promise<void> =>
+    ipcRenderer.invoke('notifications:structuredChatClosed', paneKey),
   openSystemSettings: (): Promise<void> => ipcRenderer.invoke('notifications:openSystemSettings'),
   getPermissionStatus: (): Promise<NotificationPermissionStatusResult> =>
     ipcRenderer.invoke('notifications:getPermissionStatus'),
   probeDelivery: (args?: { force?: boolean }): Promise<NotificationDeliveryProbeResult> =>
     ipcRenderer.invoke('notifications:probeDelivery', args),
+  onPlayRequested: (callback: (soundId: string, volume: number) => void): (() => void) => {
+    const listener = (_event: unknown, input?: { soundId?: unknown; volume?: unknown }): void => {
+      if (typeof input?.soundId === 'string' && typeof input.volume === 'number') {
+        callback(input.soundId, input.volume)
+      }
+    }
+    ipcRenderer.on(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
+  },
   playSound: async (options?: {
     force?: boolean
     volume?: number

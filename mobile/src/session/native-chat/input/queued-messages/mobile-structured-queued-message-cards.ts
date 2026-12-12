@@ -1,5 +1,6 @@
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
@@ -28,7 +29,8 @@ function queuedMessageCardCaption(
   card: QueuedMessageCard,
   agentName: string | undefined,
   statedFailures: readonly AgentSessionFailureFact[],
-  t: Translate
+  t: Translate,
+  hostUpdate: string | undefined
 ): string | null {
   switch (card.hold) {
     case 'returned': {
@@ -37,22 +39,30 @@ function queuedMessageCardCaption(
         return null
       }
       return notice === 'withdrawn'
-        ? 'Stopped before it was sent'
-        : mobileAgentSessionWriteNoticeText(notice, t)
+        ? t('chat.queuedMessages.stoppedBeforeSent', 'Stopped before it was sent')
+        : mobileAgentSessionWriteNoticeText(notice, t, hostUpdate)
     }
     case 'paused':
       // Absent or unknown (newer host) marker: a plain pause, promising no release rule.
       if (card.pausedReason !== QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
-        return 'Paused'
+        return t('chat.queuedMessages.pausedState', 'Paused')
       }
       return card.waitsForAgent
-        ? "Couldn't send — tap Send to retry once the agent finishes"
-        : "Couldn't send — tap Send to retry"
+        ? t(
+            'chat.queuedMessages.sendFailedWaitForAgent',
+            "Couldn't send — tap Send to retry once the agent finishes"
+          )
+        : t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
     // The phone draws no card for a send still on its way.
     case 'sending':
+      return null
     case 'turn':
     case 'queue-paused':
-      return null
+      return card.switchesTo
+        ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+            agent: mobileTuiAgentLabel(card.switchesTo)
+          })
+        : null
   }
 }
 
@@ -62,9 +72,12 @@ export function mobileQueuedMessageCards(
   t: Translate,
   facts: {
     agentWorking?: boolean
+    chatAgent?: string
     queuePaused?: boolean
     agentName?: string
     statedFailures?: readonly AgentSessionFailureFact[]
+    /** The chat's computer's shared update line, so a returned card's update notice names it. */
+    hostUpdate?: string
   } = {}
 ): MobileQueuedMessageCard[] {
   return projectQueuedMessageCards(queuedMessages, submissions, facts).map((card) => ({
@@ -77,6 +90,12 @@ export function mobileQueuedMessageCards(
       )
     }),
     needsAttention: queuedMessageCardNeedsAttention(card),
-    caption: queuedMessageCardCaption(card, facts.agentName, facts.statedFailures ?? [], t)
+    caption: queuedMessageCardCaption(
+      card,
+      facts.agentName,
+      facts.statedFailures ?? [],
+      t,
+      facts.hostUpdate
+    )
   }))
 }

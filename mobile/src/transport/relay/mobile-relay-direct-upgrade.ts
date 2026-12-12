@@ -60,22 +60,23 @@ export async function upgradeDirectMobileRelay(args: {
     ...args.dependencies
   }
   let journal = await dependencies.readJournal(args.host.id)
+  const initial = await getEndpoints(args.client, journal?.reqId)
+  if (initial === 'relay-pairing-unavailable') {
+    if (journal) {
+      await dependencies.clearJournal(args.host.id)
+    }
+    return null
+  }
+  if (journal && initial.installStatus?.state === 'committed') {
+    return publishCommitted(args.host, journal, initial, dependencies)
+  }
+  if (!initial.relay) {
+    return null
+  }
   if (!journal) {
     journal = createMobileRelayDirectUpgradeJournal(args.host.id, dependencies.randomBytes)
     // Why: the stable reqId and pending secret must survive a lost install response.
     await dependencies.writeJournal(journal)
-  }
-
-  const initial = await getEndpoints(args.client, journal.reqId)
-  if (initial === 'relay-pairing-unavailable') {
-    await dependencies.clearJournal(args.host.id)
-    return null
-  }
-  if (initial.installStatus?.state === 'committed') {
-    return publishCommitted(args.host, journal, initial, dependencies)
-  }
-  if (!initial.relay) {
-    throw new Error('relay endpoint unavailable for direct pairing upgrade')
   }
 
   const provisionReply = await relayCredentialProvision.request(args.client, {
@@ -135,9 +136,12 @@ async function publishCommitted(
 
 async function getEndpoints(
   client: RpcClient,
-  installReqId: string
+  installReqId?: string
 ): Promise<PairingGetEndpointsResult | 'relay-pairing-unavailable'> {
-  const reply = await relayPairingEndpointsRead.request(client, { installReqId })
+  const reply = await relayPairingEndpointsRead.request(
+    client,
+    installReqId ? { installReqId } : {}
+  )
   if (isPairingRelayRpcUnavailable(reply)) {
     return 'relay-pairing-unavailable'
   }

@@ -320,13 +320,13 @@ export function BotRowStateIcon({
     case 'alert':
       return <CircleAlert aria-hidden className={cn(GLYPH, 'text-agent-question')} />
     case 'running':
-      return <AgentWorkingSpinner className="size-3 shrink-0" />
+      return <AgentWorkingSpinner size={12} />
     case 'paused':
       return <Pause aria-hidden className={cn(GLYPH, 'text-muted-foreground')} />
     case 'deleting':
       return (
         <span aria-hidden className="flex">
-          <AgentWorkingSpinner className="size-3 shrink-0" />
+          <AgentWorkingSpinner size={12} />
         </span>
       )
   }

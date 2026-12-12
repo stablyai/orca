@@ -21,6 +21,7 @@ export type StartupAgentTerminalPorts = {
   pasteDraft: (
     handle: string,
     draft: WorktreeStartupDraftPaste,
+    onNotPasted: (() => void) | undefined,
     guard?: StartupPromptDeliveryGuard
   ) => void
   sendFollowup: (
@@ -49,7 +50,7 @@ export function startupEffectApproval(
     /** A draft or follow-up waits for the agent; its caller's approval travels to the write. */
     promptGuard: {
       ...(request.signal ? { signal: request.signal } : {}),
-      ...(request.beforeEffect ? { beforeWrite: request.beforeEffect } : {})
+      ...(request.beforeEffect ? { assertBeforePromptWrite: request.beforeEffect } : {})
     } satisfies StartupPromptDeliveryGuard
   }
 }
@@ -102,7 +103,7 @@ export async function startStartupAgentTerminal(args: {
   // The agent is up; its prompt is still the caller's to have approved.
   approval.assertAllowed()
   if (args.draftPaste) {
-    ports.pasteDraft(terminal.handle, args.draftPaste, approval.promptGuard)
+    ports.pasteDraft(terminal.handle, args.draftPaste, undefined, approval.promptGuard)
   }
   if (args.startupFollowup) {
     ports.sendFollowup(terminal.handle, args.startupFollowup, terminal, approval.promptGuard)

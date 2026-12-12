@@ -1,4 +1,4 @@
-import { ChevronDown, Cloud, KeyRound, LogIn, Settings2 } from 'lucide-react'
+import { ChevronDown, Cloud, Globe, KeyRound, LogIn, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -40,20 +40,15 @@ export function NativeChatAntigravityAuthChip({
     return null
   }
   const items = antigravityChatAuthMenuItems(auth.detection, auth.keyAndAdc)
-  // A chat on agy's own home keeps its Google login; the saved method applies to new chats.
-  const chatMethod = auth.ownLogin ? 'oauth-personal' : method
-  const label = antigravityChatAuthMethodLabel(chatMethod, t) ?? ''
+  const gateway = Boolean(auth.detection?.gateway?.available)
+  // Host-home chats follow API key and Agent Platform too; only Enterprise stays on new chats.
+  const chatMethod = auth.ownLogin && method === 'oauth-business' ? 'oauth-personal' : method
+  const label = antigravityChatAuthMethodLabel(chatMethod, t, { gateway }) ?? ''
   const project = chatMethod === 'agent-platform' ? auth.detection?.adc.project : null
   const shown = project ? `${label} · ${project}` : label
   // The host's current version; a chat started before an upgrade runs the older one until it restarts.
-  const program = auth.agy
-    ? antigravityProgramLabel(
-        auth.agy === 'orcas',
-        auth.detection?.agyVersion ?? (auth.agy === 'orcas' ? auth.managedVersion : null),
-        t
-      )
-    : null
-  const Icon = ICONS[chatMethod]
+  const program = antigravityProgramLabel(auth.detection?.agyVersion, t)
+  const Icon = chatMethod === 'oauth-personal' && gateway ? Globe : ICONS[chatMethod]
   const newChatsDiffer = chatMethod !== method
   return (
     <DropdownMenu onOpenChange={(open) => open && auth.refresh()}>
@@ -106,7 +101,7 @@ export function NativeChatAntigravityAuthChip({
               }}
             >
               <span className="min-w-0 flex-1 truncate">
-                {antigravityChatAuthMethodLabel(item.method, t)}
+                {antigravityChatAuthMethodLabel(item.method, t, { gateway })}
                 {item.opensSettings ? '…' : ''}
               </span>
               {item.detected ? (
@@ -123,7 +118,7 @@ export function NativeChatAntigravityAuthChip({
             {t(
               'components.native-chat.antigravityAuth.keepsOwnLogin',
               "This chat keeps agy's own Google login. New chats use {{method}}.",
-              { method: antigravityChatAuthMethodLabel(method, t) ?? method }
+              { method: antigravityChatAuthMethodLabel(method, t, { gateway }) ?? method }
             )}
           </p>
         ) : null}

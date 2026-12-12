@@ -1,6 +1,15 @@
 import type { AppState } from '@/store/types'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import {
+  sameDetectedWorktreeOwnershipBuckets,
+  sameRepoSessionOwnership,
+  sameWorktreeOwnershipBuckets
+} from '@/lib/workspace/ownership/worktree-catalog-ownership-equality'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { getTerminalTabOwnerWorktreeIds } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { hostSessionTabMappingRevision } from '../web-session-tabs-sync/state'
@@ -15,10 +24,7 @@ export type MobileSessionPublicationSources = {
 }
 
 // Every field workspace owner resolution reads; the check below fails to compile on a new one.
-const OWNER_FIELDS = [
-  'repos',
-  'worktreesByRepo',
-  'detectedWorktreesByRepo',
+const DIRECT_OWNER_FIELDS = [
   'folderWorkspaces',
   'projectGroups',
   'restoredRuntimeHostIdByWorkspaceSessionKey',
@@ -27,8 +33,14 @@ const OWNER_FIELDS = [
   'runtimeEnvironmentCatalogHydrated',
   'removedRuntimeEnvironmentIds'
 ] as const satisfies readonly (keyof AppState)[]
+export const OWNER_FIELDS = [
+  ...DIRECT_OWNER_FIELDS,
+  'repos',
+  'worktreesByRepo',
+  'detectedWorktreesByRepo'
+] as const satisfies readonly (keyof AppState)[]
 // Owner rules compare these only with the workspace they resolve, so they dirty just those two.
-const ACTIVE_OWNER_FIELDS = [
+export const ACTIVE_OWNER_FIELDS = [
   'activeWorktreeId',
   'activeWorkspaceExecutionHostId'
 ] as const satisfies readonly (keyof AppState)[]
@@ -111,7 +123,15 @@ export function collectDirtyMobileSessionWorkspaces(
     previous.publication.terminalTheme !== next.publication.terminalTheme ||
     previous.publication.generatedTitlesEnabled !== next.publication.generatedTitlesEnabled ||
     !sameMembers(previous.ambiguousTerminalTabIds, next.ambiguousTerminalTabIds) ||
-    OWNER_FIELDS.some((field) => before[field] !== after[field])
+    DIRECT_OWNER_FIELDS.some((field) => before[field] !== after[field]) ||
+    !sameRepoSessionOwnership(before.repos, after.repos) ||
+    !sameWorktreeOwnershipBuckets(selectWorktreesByRepo(before), selectWorktreesByRepo(after), {
+      includeInstanceId: true
+    }) ||
+    !sameDetectedWorktreeOwnershipBuckets(
+      selectDetectedWorktreesByRepo(before),
+      selectDetectedWorktreesByRepo(after)
+    )
   ) {
     return 'all'
   }
@@ -170,6 +190,58 @@ export function collectDirtyMobileSessionWorkspaces(
     }
   }
   return dirty
+}
+
+/**
+ * Like `collectDirtyMobileSessionWorkspaces`, plus folds addressed workspace-keyed record writes
+ * into `dirty` so unchanged workspaces can skip per-workspace source re-reads.
+ */
+export function collectDirtyMobileSessionWorkspacesWithScanHint(
+  previous: MobileSessionPublicationSources | null,
+  next: MobileSessionPublicationSources
+): { dirty: ReadonlySet<string> | 'all'; workspaceKeyedSourcesNeedScan: boolean } {
+  const dirty = collectDirtyMobileSessionWorkspaces(previous, next)
+  if (dirty === 'all' || !previous) {
+    return { dirty, workspaceKeyedSourcesNeedScan: true }
+  }
+  let mutableDirty: Set<string> | null = null
+  const addDirty = (worktreeId: string) => {
+    if (!dirty.has(worktreeId)) {
+      ;(mutableDirty ??= new Set(dirty)).add(worktreeId)
+    }
+  }
+  let workspaceKeyedSourcesNeedScan =
+    previous.publication.openFileIndexes !== next.publication.openFileIndexes
+  const inspectRecord = (
+    beforeRecord: Readonly<Record<string, unknown>> | undefined,
+    afterRecord: Readonly<Record<string, unknown>> | undefined
+  ) => {
+    if (beforeRecord === afterRecord) {
+      return
+    }
+    const changes =
+      beforeRecord && afterRecord ? readRecordChanges(afterRecord, beforeRecord) : undefined
+    if (changes?.kind === 'addressed') {
+      for (const worktreeId of changes.keys) {
+        addDirty(worktreeId)
+      }
+    } else {
+      workspaceKeyedSourcesNeedScan = true
+    }
+  }
+  const before = previous.state
+  const after = next.state
+  inspectRecord(before.tabsByWorktree, after.tabsByWorktree)
+  inspectRecord(before.unifiedTabsByWorktree, after.unifiedTabsByWorktree)
+  inspectRecord(before.groupsByWorktree, after.groupsByWorktree)
+  inspectRecord(before.tabBarOrderByWorktree, after.tabBarOrderByWorktree)
+  inspectRecord(before.activeGroupIdByWorktree, after.activeGroupIdByWorktree)
+  inspectRecord(before.layoutByWorktree, after.layoutByWorktree)
+  inspectRecord(before.activeFileIdByWorktree, after.activeFileIdByWorktree)
+  inspectRecord(before.activeTabTypeByWorktree, after.activeTabTypeByWorktree)
+  inspectRecord(before.activeBrowserTabIdByWorktree, after.activeBrowserTabIdByWorktree)
+  inspectRecord(previous.publication.browserTabsByWorktree, next.publication.browserTabsByWorktree)
+  return { dirty: mutableDirty ?? dirty, workspaceKeyedSourcesNeedScan }
 }
 
 function addTerminalTabOwners(dirty: Set<string>, state: AppState, tabId: string): void {

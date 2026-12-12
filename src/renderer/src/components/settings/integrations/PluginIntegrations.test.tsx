@@ -9,6 +9,8 @@ const { app } = vi.hoisted(() => ({
 vi.mock('@/store', () => ({ useAppStore: { getState: () => app } }))
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => app } }))
 vi.mock('@/i18n/i18n', () => ({
+  // Catalogs the launch paths build read the active locale off the instance itself.
+  i18n: { language: 'en-US' },
   getIntlLocale: () => 'en-US',
   translate: (_key: string, fallback: string, options?: Record<string, string>) =>
     fallback.replace('{{name}}', options?.name ?? '')

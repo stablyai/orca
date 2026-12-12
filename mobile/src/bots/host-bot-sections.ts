@@ -13,6 +13,7 @@ import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-q
 import type {
   BotsListEndLine,
   Section,
+  WorkspaceListItem,
   Worktree
 } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
@@ -25,6 +26,7 @@ import {
 } from './host-bot-entries'
 import { lazyHostBotLineage } from './host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
+import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
 
 export type { HostBotListing } from './host-bot-listing'
 export type { HostBotSectionInputs } from './host-bot-entries'
@@ -35,6 +37,8 @@ export type HostBotSections = {
   listedIdentities: ReadonlySet<string>
   /** A search's paused bots the options hide, when they are its only bot matches. */
   pausedMatches?: number
+  /** The section's rows as a phone first draws a long list; the full rows stay in `sections`. */
+  capped?: HostBotsCap
 }
 
 const NO_BOTS: HostBotSections = { sections: [], listedIdentities: new Set() }
@@ -116,7 +120,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   )
   const drawn: DrawnBotEntry[] = []
   let total = 0
-  let shownTotal = 0
   for (const listing of listings) {
     const host = listing.hostLabel
     if (listing.kind === 'update-needed') {
@@ -151,7 +154,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     drawn.push(...drawnHost.drawn)
     drawnHost.listed.forEach((identity) => listedIdentities.add(identity))
     total += drawnHost.total
-    shownTotal += drawnHost.shownTotal
     groupHomes(listing, hostRows).forEach((identity) => listedIdentities.add(identity))
   }
   const newBotHostId = defaultNewBotHostId(listings)
@@ -187,29 +189,73 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           : []),
         ...endLines
       ]
+  // Paused bots fold into one section after the rest; a search lists its matches in place.
+  const isPaused = ({ entry }: DrawnBotEntry) => entry.kind === 'bot' && entry.bot.paused
+  const paused = searching ? [] : arranged.filter(isPaused)
+  const active = paused.length > 0 ? arranged.filter((entry) => !isPaused(entry)) : arranged
+  const sectionFolded = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
+  const entryRows = sectionFolded ? [] : withBotDividers(active)
+  const pausedOpen = inputs.pausedOpen === true
+  const pausedItems =
+    sectionFolded || paused.length === 0
+      ? []
+      : [
+          pausedHeader(paused, pausedOpen),
+          ...(pausedOpen ? withBotDividers(paused).flatMap(({ items }) => items) : [])
+        ]
+  // A search shows every match.
+  const cap = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const capped = cap ? { ...cap, data: [...cap.data, ...pausedItems] } : null
   return {
     sections: [
       botsSection(t, {
-        // Paused bots the options hide leave the count too, as on the desktop; a search counts its matches.
-        count: searching ? arranged.length : view.hidePausedBots ? shownTotal : total,
+        // What the list shows: rows the options hide leave the count, as on the desktop; a search counts its matches.
+        count: arranged.length,
         lines,
         ...(newBotHostId ? { newBotHostId } : {}),
         // Groups are this computer's: New group counts its bots alone, whatever the search hides.
         botCount: local?.kind === 'listed' ? local.bots.length : 0,
         botPreview: arranged.flatMap(({ preview }) => preview ?? []),
-        data: inputs.collapsedGroups.has(BOTS_GROUP_KEY)
-          ? []
-          : arranged.flatMap(({ items }, index) =>
-              // Each bot or group after the first draws the divider above it.
-              items.map((item, at) =>
-                index > 0 && at === 0
-                  ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-                  : item
-              )
-            )
+        data: [...entryRows.flatMap(({ items }) => items), ...pausedItems]
       })
     ],
-    listedIdentities
+    listedIdentities,
+    ...(capped ? { capped } : {})
+  }
+}
+
+/** Each bot or group after the first draws the divider above it. */
+function withBotDividers(
+  entries: readonly DrawnBotEntry[]
+): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
+  return entries.map((entry, index) => ({
+    entry,
+    items: entry.items.map((item, at) =>
+      index > 0 && at === 0
+        ? { row: item.row, view: { ...item.view, botDivider: true as const } }
+        : item
+    )
+  }))
+}
+
+/** The Paused section's header: how many, the first few faces, and what they need. */
+function pausedHeader(paused: readonly DrawnBotEntry[], open: boolean): WorkspaceListItem {
+  const first = paused[0].items[0]
+  return {
+    // The row it borrows is never drawn; not active, so the list's scroll never targets it.
+    row: { ...first.row, isActive: false },
+    view: {
+      sectionListKey: 'bots-paused',
+      botsPaused: {
+        count: paused.length,
+        open,
+        faces: paused.slice(0, 3).flatMap(({ items }) => {
+          const facts = items[0]?.view.botFacts
+          return facts ? [{ id: facts.botId, avatar: facts.avatar }] : []
+        }),
+        needs: paused.flatMap(({ preview }) => (preview ? [preview.needs] : []))
+      }
+    }
   }
 }
 

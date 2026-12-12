@@ -81,6 +81,9 @@ export type RuntimeClientEvent =
   | { type: 'orchestrationSessionWorkersChanged'; sessionId: string }
   /** Any Dispatch was written, by a chat or a terminal; desktops re-read this host's worker lineage. Old clients drop it. */
   | { type: 'agentOrchestrationChanged' }
+  /** Activity's read / clear / unread marks changed on this host; clients read what changed since their revision. Old clients drop it. */
+  /** `accountId`: a workspace teammate's own marks moved, delivered to that teammate alone. */
+  | { type: 'activityMarksChanged'; accountId?: string }
   /** A paired computer handed back replies to this host's agents' asks; their cards re-read. Old clients drop it. */
   | { type: 'peerMailReturned' }
   /** This host's MCP server list changed; clients showing it re-read. Old clients drop it. */

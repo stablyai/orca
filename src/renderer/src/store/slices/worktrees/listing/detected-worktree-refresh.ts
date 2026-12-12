@@ -181,6 +181,7 @@ async function listDetectedWorktreesForRuntimeRepoOnce(
     return {
       status: 'admitted',
       result,
+      repoKind: result.repoKind ?? options.repoKind,
       executionHostId: options.executionHostId,
       runtimeAuthority: {
         environmentId,
@@ -255,6 +256,7 @@ export async function listDetectedWorktreesForRepoCoalesced(
   return {
     status: 'admitted',
     result: providerResult.result,
+    repoKind: providerResult.result.repoKind ?? options.repoKind,
     providerResult,
     executionHostId: options.executionHostId,
     directSshAuthority: options.directSshAuthority

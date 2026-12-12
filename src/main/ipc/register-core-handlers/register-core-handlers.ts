@@ -1,4 +1,7 @@
+import { app } from 'electron'
 import { registerAppHandlers } from '../app'
+import { registerBunAotRuntimeHandlers } from '../bun-aot-runtime'
+import { registerWslDistroUnregisteredHandler } from '../wsl/wsl-distro-unregistered-handler'
 import { canCreateWslHostService } from '../wsl/wsl-host-service-availability'
 import { registerNonWindowsWslIpcStubs } from '../wsl/non-windows-wsl-ipc-stubs'
 import { installProjectRuntimeGitRouter } from '../../workspaces/execution-host/project-runtime-git-router'
@@ -20,12 +23,15 @@ import { registerRuntimeHandlers } from '../runtime'
 import { registerRuntimeHostHandlers } from './runtime-host-handler-registration'
 import { registerLazyEphemeralVmHandlers } from '../ephemeral-vm/lazy-ephemeral-vm-handlers'
 import { registerLazyAiVaultHandlers } from '../ai-vault/lazy-ai-vault-handlers'
+import { folderWorkspacePathsFromList } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
+import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
 import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/browser'
 import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-renderer-trust'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
+import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
 import {
   registerLazySkillDeleteIpcHandlers,
   registerLazySkillsHandlers
@@ -44,7 +50,7 @@ import { registerAgentHookHandlers } from '../agent-hooks/agent-hooks'
 import { getPtyIdForPaneKey } from '../pty/pane/key-state'
 import { registerLazyClaudeAccountHandlers } from '../accounts/lazy-claude-accounts-handlers'
 import { registerUpdaterHandlers } from '../../updater/lifecycle/updater-ipc-handlers'
-import { registerClipboardHandlers } from '../../window/clipboard/clipboard-ipc-handlers'
+import { registerLazyClipboardHandlers } from '../../window/clipboard/lazy-clipboard-ipc-handlers'
 import { setTrustedClipboardRendererWebContentsId } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { isDashboardPopoutRenderer } from '../../window/dashboard-popout-window'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -54,13 +60,8 @@ import type { AutomationService } from '../../automations/automation-service'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
-import {
-  ensurePersistedStructuredAgentSessionHostUnlessRefused,
-  ensureStructuredAgentSessionHostUnlessRefused
-} from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
-import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { PluginService } from '../../plugins/plugin-service'
-import type { PluginMarketplaceHandlerServices } from '../plugins/plugin-marketplaces'
+import type { PluginMarketplaceHandlerServicesSource } from '../plugins/lazy-plugin-marketplaces-ipc'
 import {
   closeNotificationDismissalsBeforeRelaunch,
   type CoreHandlerLifecycleOptions
@@ -87,7 +88,7 @@ export async function registerCoreHandlers(
   keybindings?: KeybindingService,
   lifecycleOptions: CoreHandlerLifecycleOptions = {},
   pluginService?: PluginService,
-  marketplaceServices?: PluginMarketplaceHandlerServices
+  marketplaceServices?: PluginMarketplaceHandlerServicesSource
 ): Promise<void> {
   // macOS activation can replace the window without ending the app; refresh trusted IDs but register IPC once.
   setTrustedBrowserRendererWebContentsId(mainWindowWebContentsId)
@@ -102,10 +103,24 @@ export async function registerCoreHandlers(
     registerAppHandlers(store, {
       rendererCheckpoint,
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
+      onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted,
       onQuit: lifecycleOptions.onQuit,
-      // Restart/profile switching closes this through will-quit; this callback covers relaunch exit.
-      onBeforeRelaunchExit: () => closeNotificationDismissalsBeforeRelaunch(runtime)
+      // Restart/profile switching closes these through will-quit; this callback covers relaunch exit.
+      onBeforeRelaunchExit: async () => {
+        // Settle both first: a failed dismissal close must not cut the cookie save short.
+        const [dismissals] = await Promise.allSettled([
+          closeNotificationDismissalsBeforeRelaunch(runtime),
+          import('../../browser/cookies/session-restore/browser-session-cookie-save-now').then(
+            ({ flushBrowserSessionCookiesBeforeExit }) => flushBrowserSessionCookiesBeforeExit()
+          )
+        ])
+        if (dismissals.status === 'rejected') {
+          throw dismissals.reason
+        }
+      }
     })
+    registerBunAotRuntimeHandlers(store)
+    registerWslDistroUnregisteredHandler()
     registerLazyRareIpcHandlers(store)
     registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
     registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
@@ -117,7 +132,7 @@ export async function registerCoreHandlers(
     registerLazyRateLimitHandlers(rateLimits, codexAccounts, () => store.getSettings())
     registerGitHubHandlers(store, stats, runtime)
     registerLazyGitLabHandlers(store)
-    registerLazySecondaryIpcHandlers(store, stats, runtime)
+    registerLazySecondaryIpcHandlers(store, stats, runtime, keybindings)
     registerLazyLinearHandlers()
     registerLazyJiraHandlers(store, commitMessageAgentEnv)
     if (crashReports) {
@@ -135,26 +150,43 @@ export async function registerCoreHandlers(
       registerLazyKeybindingHandlers(keybindings, () => {
         void pluginService?.reconcileActivationState()
       })
+      // Registration runs once per app; quitting stops the listener with the store it watches.
+      app.once(
+        'will-quit',
+        installFloatingWorkspaceKeybindingSync({
+          store,
+          keybindings,
+          onChanged: () => pluginService?.reconcileActivationState()
+        })
+      )
     }
     if (pluginService) {
       registerPluginHandlers(store, pluginService, marketplaceServices)
     }
     registerTelemetryHandlers(store)
-    if (!lifecycleOptions.orcaAccount) {
+    const orcaAccount = lifecycleOptions.orcaAccount
+    if (!orcaAccount) {
       throw new Error('Orca account service must be initialized before core handlers')
     }
-    registerOrcaProfileHandlers(store, lifecycleOptions.orcaAccount, {
-      onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch
+    registerOrcaProfileHandlers(store, orcaAccount, {
+      onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
+      onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
     registerBrowserHandlers(store)
     registerSessionHandlers(store, runtime)
     registerUIHandlers(store, { isDashboardPopoutRenderer })
     registerLazyEmulatorHandlers((id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id))
     registerLazyWorkspacePortHandlers(store)
-    registerFilesystemHandlers(store, commitMessageAgentEnv)
+    registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
+      runtime.beforeEditorSave(path)
+    )
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
-    const hostsReady = registerRuntimeHostHandlers(store, lifecycleOptions.hostInitialization)
+    const hostsReady = registerRuntimeHostHandlers(
+      store,
+      () => runtime.getConnectorCloud()?.knownAccount() ?? null,
+      lifecycleOptions.hostInitialization
+    )
     if (process.platform === 'win32' || canCreateWslHostService()) {
       const [{ registerWslMoveWiring }, { registerWslDriveProjectHandlers }] = await Promise.all([
         import('../wsl/wsl-move-driver-wiring'),
@@ -168,18 +200,30 @@ export async function registerCoreHandlers(
     installProjectRuntimeGitRouter(store)
     registerLazyEphemeralVmHandlers(store, pluginService)
     // Session history and terminal resume are not chats; skip booting an empty chat journal host.
-    const ensureStructuredSessionOwnership = () =>
-      ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+    const ensureStructuredSessionOwnership = async () => {
+      const { ensurePersistedStructuredAgentSessionHostUnlessRefused } =
+        await import('../../runtime/agent-session/installation/structured-agent-session-host-refusal')
+      return ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
         runtime.ensureStructuredAgentSessionHost()
       )
+    }
     registerLazyAiVaultHandlers({
       ensureStructuredSessionOwnership,
       getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
+      getFolderWorkspacePathsById: () => folderWorkspacePathsFromList(store.getFolderWorkspaces()),
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
     registerLazyNativeChatHandlers()
-    registerClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
+    registerLazyNativeChatFrameCaptureHandler()
+    registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
       localChatAttachmentStore: async () => {
+        const [
+          { ensureStructuredAgentSessionHostUnlessRefused },
+          { getAgentSessionAttachmentStore }
+        ] = await Promise.all([
+          import('../../runtime/agent-session/installation/structured-agent-session-host-refusal'),
+          import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
+        ])
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
           runtime.ensureStructuredAgentSessionHost()
         )

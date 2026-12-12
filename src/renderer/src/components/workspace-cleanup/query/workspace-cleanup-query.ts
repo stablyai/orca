@@ -1,5 +1,10 @@
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import {
+  includesComposedSearchText,
+  toComposedSearchQuery,
+  type ComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
+import {
   buildWorkspaceCleanupFacetList,
   type WorkspaceCleanupFacetSources,
   type WorkspaceCleanupFacets
@@ -40,7 +45,7 @@ export function matchesWorkspaceCleanupFilters(
   filters: WorkspaceCleanupFilterState,
   now: number = Date.now()
 ): boolean {
-  const query = filters.query.trim().toLowerCase()
+  const query = toComposedSearchQuery(filters.query.trim())
   return matchesWorkspaceCleanupFiltersWithQuery(facets, filters, now, query)
 }
 
@@ -48,9 +53,9 @@ function matchesWorkspaceCleanupFiltersWithQuery(
   facets: WorkspaceCleanupFacets,
   filters: WorkspaceCleanupFilterState,
   now: number,
-  query: string
+  query: ComposedSearchQuery
 ): boolean {
-  if (query && !facets.searchText.includes(query)) {
+  if (query.lower && !includesComposedSearchText(facets.searchText, query)) {
     return false
   }
   return (
@@ -72,7 +77,7 @@ export function filterWorkspaceCleanupFacets(
   filters: WorkspaceCleanupFilterState,
   now: number = Date.now()
 ): WorkspaceCleanupFacets[] {
-  const query = filters.query.trim().toLowerCase()
+  const query = toComposedSearchQuery(filters.query.trim())
   return facets.filter((entry) =>
     matchesWorkspaceCleanupFiltersWithQuery(entry, filters, now, query)
   )

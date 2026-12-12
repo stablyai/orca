@@ -8,6 +8,8 @@ export type PairedE2EENativeCodec = {
   openSecretbox(box: Uint8Array, nonce: Uint8Array, key: Uint8Array): Uint8Array | null
   /** XSalsa20-Poly1305 secretbox seal, byte-identical to tweetnacl's `secretbox`. */
   sealSecretbox(message: Uint8Array, nonce: Uint8Array, key: Uint8Array): Uint8Array
+  /** Native Curve25519 keypair generation; avoids interpreted JS scalar mult on Hermes. */
+  generateBoxKeyPair?: () => { publicKey: Uint8Array; secretKey: Uint8Array }
   /** Throws on a body that is not one well-formed gzip member. See orca-gzip-utf8-codec. */
   gunzip(input: Uint8Array, outputLimit: number): Uint8Array
   /** Off the JS thread; Hermes has no brotli, so there is no JS fallback. */
@@ -21,6 +23,7 @@ export type LibsodiumBindings = {
   toBase64: (value: ArrayBuffer, variant: number) => string
   secretboxOpen: (box: ArrayBuffer, nonce: ArrayBuffer, key: ArrayBuffer) => ArrayBuffer
   secretboxSeal: (message: ArrayBuffer, nonce: ArrayBuffer, key: ArrayBuffer) => ArrayBuffer
+  boxKeyPair?: () => { publicKey: ArrayBuffer; secretKey: ArrayBuffer }
 }
 
 export type PairedE2EENativeBindings = {
@@ -98,6 +101,17 @@ function detectPairedE2EENativeCodec(): PairedE2EENativeCodec | null {
         new Uint8Array(
           sodium.secretboxSeal(wholeBuffer(message), wholeBuffer(nonce), wholeBuffer(key))
         ),
+      ...(sodium.boxKeyPair && probeBoxKeyPair(sodium.boxKeyPair)
+        ? {
+            generateBoxKeyPair: () => {
+              const pair = sodium.boxKeyPair!()
+              return {
+                publicKey: new Uint8Array(pair.publicKey),
+                secretKey: new Uint8Array(pair.secretKey)
+              }
+            }
+          }
+        : {}),
       gunzip: (input, outputLimit) => module.gunzip(input, outputLimit),
       brotliDecompress: (input, outputLimit) => module.brotliDecompress(input, outputLimit),
       decodeUtf8: (input) => {
@@ -112,6 +126,15 @@ function detectPairedE2EENativeCodec(): PairedE2EENativeCodec | null {
     return answersProbe(codec) ? codec : null
   } catch {
     return null
+  }
+}
+
+function probeBoxKeyPair(boxKeyPair: NonNullable<LibsodiumBindings['boxKeyPair']>): boolean {
+  try {
+    const pair = boxKeyPair()
+    return pair.publicKey.byteLength === 32 && pair.secretKey.byteLength === 32
+  } catch {
+    return false
   }
 }
 

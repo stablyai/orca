@@ -152,7 +152,7 @@ export class CrashReportStore {
         }
         return result
       })
-      return { reports: nextReports, result }
+      return { reports: result ? nextReports : reports, result }
     })
   }
 
@@ -201,18 +201,17 @@ export class CrashReportStore {
     status: Exclude<CrashReportStatus, 'pending'>
   ): Promise<CrashReportRecord | null> {
     return this.withWrite(async (reports) => {
-      let result: CrashReportRecord | null = null
       const anchor = reports.find((report) => report.id === id)
+      if (!anchor || anchor.status !== from) {
+        return { reports, result: anchor ?? null }
+      }
+      let result: CrashReportRecord | null = null
       const nextReports = reports.map((report) => {
         if (report.id !== id) {
           // Dismiss related exit-burst records so handling one crash does not reopen sibling prompts.
-          if (anchor && anchor.status === from && isRelatedCrashEvent(anchor, report)) {
+          if (isRelatedCrashEvent(anchor, report)) {
             return { ...report, status: 'dismissed' as const }
           }
-          return report
-        }
-        if (report.status !== from) {
-          result = report
           return report
         }
         result = { ...report, status }

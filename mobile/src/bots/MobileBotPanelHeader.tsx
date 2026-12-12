@@ -1,20 +1,22 @@
-// The bot panel's head: the Needs you only toggle (on Items), the bot's name and "agent · computer",
-// the gear for settings, then the tabs with Items' Needs you count.
-import { Text, View } from 'react-native'
-import { ListFilter, Settings } from 'lucide-react-native'
+// The Items page's bar: Back (Close, docked), the bot's name and "agent · computer", the Needs you only
+// toggle (on Items) and the gear for settings, then the tabs with Items' Needs you count.
+import { ChevronLeft, ListFilter, Settings, X } from 'lucide-react-native'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
+import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing, typography } from '../theme/mobile-theme'
+import { triggerSelection } from '../platform/haptics/haptics'
+import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { MobileBotItemStatusIcon } from './items/MobileBotItemStatusIcon'
+import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
 
 export type PanelTab = 'items' | 'chats' | 'files'
 
 export function MobileBotPanelHeader(props: {
   name: string
   sub: string
+  docked: boolean
+  onBack: () => void
   tab: PanelTab
   onTab: (tab: PanelTab) => void
   needsYou: number
@@ -35,12 +37,7 @@ export function MobileBotPanelHeader(props: {
             accessibilityLabel: t('bots.panel.itemsNeedYou', 'Items, {{count}} need you', {
               count: needsYou
             }),
-            trailing: (
-              <View style={styles.count}>
-                <MobileBotItemStatusIcon status="needs_you" size={6} />
-                <Text style={styles.countText}>{needsYou}</Text>
-              </View>
-            )
+            trailing: <MobileBotNeedsYouCount count={needsYou} />
           }
         : {})
     },
@@ -48,48 +45,63 @@ export function MobileBotPanelHeader(props: {
     { value: 'files' as const, label: t('bots.panel.files', 'Files') }
   ]
   return (
-    <>
-      <SheetHeader
-        title={props.name}
-        subtitle={props.sub}
-        leadingButton={
-          props.tab === 'items' ? (
+    <NavBar
+      leading={
+        props.docked ? (
+          <NavBarButton
+            icon={X}
+            accessibilityLabel={t('components.sheetHeader.close', 'Close')}
+            onPress={props.onBack}
+          />
+        ) : (
+          <NavBarButton
+            icon={ChevronLeft}
+            accessibilityLabel={t('common.back', 'Back')}
+            onPress={props.onBack}
+          />
+        )
+      }
+      grouped
+      style={styles.bar}
+      title={props.name}
+      subtitle={props.sub}
+      trailing={
+        <>
+          {props.tab === 'items' ? (
             <NavBarButton
               icon={ListFilter}
               accessibilityLabel={t('bots.items.filter.needsYou', 'Needs you only')}
               active={props.needsYouOnly}
-              onPress={props.onNeedsYouOnly}
+              onPress={() => {
+                triggerSelection()
+                props.onNeedsYouOnly()
+              }}
             />
-          ) : undefined
-        }
-        trailingButtons={
+          ) : null}
           <NavBarButton
             icon={Settings}
             accessibilityLabel={t('bots.sheet.settings', 'Settings')}
             onPress={props.onSettings}
           />
-        }
-      />
-      <MobileSegmentedControl
-        segments={segments}
-        selected={props.tab}
-        onSelect={props.onTab}
-        scrollWhenCrowded
-        onSheet
-        tabs
-        style={styles.segmented}
-        testIDPrefix="bot-panel-tab-"
-      />
-    </>
+        </>
+      }
+      accessory={
+        <MobileSegmentedControl
+          segments={segments}
+          selected={props.tab}
+          onSelect={props.onTab}
+          scrollWhenCrowded
+          onSheet
+          tabs
+          style={styles.segmented}
+          testIDPrefix="bot-panel-tab-"
+        />
+      }
+    />
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  segmented: { marginBottom: spacing.sm },
-  count: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  countText: {
-    fontSize: typography.metaSize,
-    color: colors.textSecondary,
-    fontVariant: ['tabular-nums']
-  }
+  bar: { backgroundColor: colors.sheetSurface },
+  segmented: { marginHorizontal: layout.groupInset, marginVertical: spacing.sm }
 }))

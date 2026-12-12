@@ -318,26 +318,25 @@ function publishHeldFile(sourcePath: string, targetPath: string): boolean {
   return true
 }
 
-export function publishFileWithoutOverwrite(sourcePath: string, targetPath: string): boolean {
-  try {
-    linkSync(sourcePath, targetPath)
-    return true
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      return false
-    }
-    if (isPermissionError(error) && process.platform === 'win32') {
-      grantDirAcl(dirname(targetPath))
-      try {
-        linkSync(sourcePath, targetPath)
-        return true
-      } catch (retryError) {
-        if ((retryError as NodeJS.ErrnoException).code === 'EEXIST') {
-          return false
-        }
-        throw retryError
+export function publishFileWithoutOverwrite(
+  sourcePath: string,
+  targetPath: string,
+  options?: { repairWindowsAcl?: boolean }
+): boolean {
+  let repairWindowsAcl = options?.repairWindowsAcl !== false && process.platform === 'win32'
+  for (;;) {
+    try {
+      linkSync(sourcePath, targetPath)
+      return true
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        return false
       }
+      if (!repairWindowsAcl || !isPermissionError(error)) {
+        throw error
+      }
+      grantDirAcl(dirname(targetPath))
+      repairWindowsAcl = false
     }
-    throw error
   }
 }

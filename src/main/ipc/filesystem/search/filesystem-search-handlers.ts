@@ -3,17 +3,14 @@ import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { listQuickOpenFiles } from './filesystem-list-files'
 import {
   isFileNameFilterQueryTooLarge,
-  pathMatchesFileNameFilterTokens,
   splitFileNameFilterTokens
 } from '../../../../shared/file-listing/file-name-filter-tokens'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
-import { registerFilesystemContentSearchHandler } from './filesystem-content-search-handler'
 
 export function registerFilesystemSearchHandlers(
   context: FilesystemHandlerContext,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  registerFilesystemContentSearchHandler(context)
   const { store } = context
   const { listFilesCancellations } = context
   ipc.handle(
@@ -52,9 +49,7 @@ export function registerFilesystemSearchHandlers(
           controller?.signal,
           args.maxResults,
           undefined,
-          nameFilterTokens.length > 0
-            ? (relativePath) => pathMatchesFileNameFilterTokens(relativePath, nameFilterTokens)
-            : undefined,
+          nameFilterTokens,
           args
         )
       } finally {

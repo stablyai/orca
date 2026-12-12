@@ -28,6 +28,8 @@ type HarnessApi = {
   /** Adds a failure that can be cleared, so a second one brings Clear failed into the footer. */
   fail: (title: string) => void
   finish: (id: string) => void
+  /** Sets or clears a row's progress note in place, which adds or drops its second line. */
+  note: (id: string, note: string | undefined) => void
   /** Every detail read asked of the host, by anchor. */
   reads: string[]
   /** Holds detail reads until released; a stale release answers them with nothing new. */
@@ -121,6 +123,10 @@ function Harness({
         setRows((current) => [row, ...current])
       },
       finish: (id) => setRows((current) => current.filter((row) => row.id !== id)),
+      note: (id, note) =>
+        setRows((current) =>
+          current.map((row) => (row.id === id ? { ...row, progressNote: note } : row))
+        ),
       reads: reads.log,
       holdReads: () => {
         reads.hold = true
@@ -230,6 +236,16 @@ function Harness({
 export const twentyOpen720 = defineFixture({
   width: 720,
   render: () => workerDockFixturePane(<Harness count={20} failed={3} open />)
+})
+// Plain running rows: one line each, so the list fits until they gain notes.
+export const eightOpen720 = defineFixture({
+  width: 720,
+  render: () => workerDockFixturePane(<Harness count={8} failed={0} open />)
+})
+// Past the 30 rows a list draws in full, so it is windowed.
+export const fortyOpen720 = defineFixture({
+  width: 720,
+  render: () => workerDockFixturePane(<Harness count={40} failed={0} open />)
 })
 export const twentyFolded720 = defineFixture({
   width: 720,

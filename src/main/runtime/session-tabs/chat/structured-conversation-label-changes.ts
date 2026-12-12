@@ -1,12 +1,15 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { partitionHoldsWorktree } from '../../workspaces/session-hosts/twin-repo-session-host'
 
 type LabelBaseline = {
-  hostId: ExecutionHostId | null
-  claims: Map<ExecutionHostId, number>
+  hostId: WorkspaceSessionPartitionId | null
+  claims: Map<WorkspaceSessionPartitionId, number>
   aliases: Map<string, string | null>
+  /** Last unifiedTabs array read for this workspace from its owning host, to skip unchanged workspaces. */
+  unifiedTabsRef?: readonly unknown[] | undefined
 }
 
 function routeClaim(session: WorkspaceSessionState | undefined, workspaceId: string): number {
@@ -32,7 +35,7 @@ export class StructuredConversationLabelChanges {
 
   constructor(
     private readonly store: RuntimeStore | null,
-    private readonly resolveHost: (workspaceId: string) => ExecutionHostId | null
+    private readonly resolveHost: (workspaceId: string) => WorkspaceSessionPartitionId | null
   ) {}
 
   seed(workspaceId: string): void {
@@ -40,23 +43,22 @@ export class StructuredConversationLabelChanges {
       return
     }
     const hostId = this.resolveHost(workspaceId)
-    const claims = new Map<ExecutionHostId, number>()
-    for (const id of new Set<ExecutionHostId>([
+    const claims = new Map<WorkspaceSessionPartitionId, number>()
+    for (const id of new Set<WorkspaceSessionPartitionId>([
       'local',
-      ...(this.store?.getWorkspaceSessionHostIds?.() ?? [])
+      ...(this.store?.getAllWorkspaceSessionPartitionIds?.() ?? [])
     ])) {
       const claim = routeClaim(this.store?.getWorkspaceSession?.(id), workspaceId)
       if (claim !== 0) {
         claims.set(id, claim)
       }
     }
+    const hostSession = hostId ? this.store?.getWorkspaceSession?.(hostId) : undefined
     this.workspaces.set(workspaceId, {
       hostId,
       claims,
-      aliases: savedAliases(
-        hostId ? this.store?.getWorkspaceSession?.(hostId) : undefined,
-        workspaceId
-      )
+      aliases: savedAliases(hostSession, workspaceId),
+      unifiedTabsRef: hostSession?.unifiedTabs?.[workspaceId]
     })
   }
 
@@ -69,25 +71,48 @@ export class StructuredConversationLabelChanges {
   }
 
   reconcile(
-    writtenHost: ExecutionHostId | null,
-    routesDirty: boolean
+    writtenHost: WorkspaceSessionPartitionId | null,
+    routesDirty: boolean,
+    writtenWorkspaces?: ReadonlySet<string>,
+    _writtenRefs?: ReadonlySet<string>
   ): Map<string, Map<string, string | null>> {
     const changes = new Map<string, Map<string, string | null>>()
     if (this.workspaces.size === 0) {
       return changes
     }
-    const sessions = new Map<ExecutionHostId, WorkspaceSessionState | undefined>()
-    const sessionFor = (id: ExecutionHostId) => {
+    const sessions = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState | undefined>()
+    const sessionFor = (id: WorkspaceSessionPartitionId) => {
       if (!sessions.has(id)) {
         sessions.set(id, this.store?.getWorkspaceSession?.(id))
       }
       return sessions.get(id)
     }
-    const hosts =
-      writtenHost === null
-        ? new Set<ExecutionHostId>(['local', ...(this.store?.getWorkspaceSessionHostIds?.() ?? [])])
-        : new Set([writtenHost])
-    for (const [workspaceId, baseline] of this.workspaces) {
+    const allHosts = new Set<WorkspaceSessionPartitionId>([
+      'local',
+      ...(this.store?.getAllWorkspaceSessionPartitionIds?.() ?? [])
+    ])
+    const hosts = writtenHost === null ? allHosts : new Set([writtenHost])
+    // On a single-partition store with a scoped write and clean routes, only the written workspaces can change.
+    // `writtenRefs` only names tab/pane/tombstone share refs, never worktree-keyed `unifiedTabs` or route claims.
+    const scopedCandidates =
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      writtenHost !== null &&
+      !routesDirty &&
+      writtenWorkspaces !== undefined &&
+      allHosts.size === 1 &&
+      allHosts.has(writtenHost)
+        ? writtenWorkspaces
+        : null
+    const entries: Iterable<[string, LabelBaseline]> = scopedCandidates
+      ? [...scopedCandidates].reduce<[string, LabelBaseline][]>((list, workspaceId) => {
+          const baseline = this.workspaces.get(workspaceId)
+          if (baseline) {
+            list.push([workspaceId, baseline])
+          }
+          return list
+        }, [])
+      : this.workspaces
+    for (const [workspaceId, baseline] of entries) {
       let reroute = routesDirty || writtenHost === null
       if (writtenHost === null) {
         for (const id of baseline.claims.keys()) {
@@ -107,16 +132,24 @@ export class StructuredConversationLabelChanges {
           baseline.claims.set(id, claim)
         }
       }
+      const prevHost = baseline.hostId
       if (reroute) {
         baseline.hostId = this.resolveHost(workspaceId)
       }
       if (!reroute && baseline.hostId !== writtenHost) {
         continue
       }
-      const aliases = savedAliases(
-        baseline.hostId ? sessionFor(baseline.hostId) : undefined,
-        workspaceId
-      )
+      const ownerSession = baseline.hostId ? sessionFor(baseline.hostId) : undefined
+      const nextUnifiedTabs = ownerSession?.unifiedTabs?.[workspaceId]
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN &&
+        baseline.hostId === prevHost &&
+        nextUnifiedTabs === baseline.unifiedTabsRef
+      ) {
+        continue
+      }
+      baseline.unifiedTabsRef = nextUnifiedTabs
+      const aliases = savedAliases(ownerSession, workspaceId)
       const changed = new Map<string, string | null>()
       for (const id of new Set([...baseline.aliases.keys(), ...aliases.keys()])) {
         const alias = aliases.get(id) ?? null

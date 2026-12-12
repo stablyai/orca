@@ -14,7 +14,8 @@ export function installTerminalBellCompletionArbitration(session: ConnectPanePty
     session.deps.markTerminalBell({
       worktreeId: session.deps.worktreeId,
       tabId: session.deps.tabId,
-      paneKey: session.cacheKey
+      paneKey: session.cacheKey,
+      workspaceOwner: captureNotificationTransportOwner(session.transport)
     })
     // Delay BEL’s OS notice so a same-burst title completion can win the shared cooldown.
     if (session.hookOwnedIdleAbsorbsBell === true) {

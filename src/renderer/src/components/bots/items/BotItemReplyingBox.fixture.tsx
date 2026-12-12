@@ -138,6 +138,7 @@ function Pane({
               item,
               events,
               eventsRead: true,
+              refreshed: true,
               hasEarlier: false,
               failed: false,
               deleted: false,

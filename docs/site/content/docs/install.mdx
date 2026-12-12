@@ -1,6 +1,6 @@
 ---
 title: Install
-description: Download Orca for macOS, Windows, or Linux, and opt into RC builds.
+description: Download and install Orca for macOS, Windows (x64 and ARM64), or Linux, configure automatic updates, or opt into RC prerelease builds.
 ---
 
 import { Callout } from '@/components/docs/prose'
@@ -26,8 +26,10 @@ import { Callout } from '@/components/docs/prose'
     [Intel](https://github.com/stablyai/orca/releases/latest/download/orca-macos-x64.dmg)
   </li>
   <li>
-    **Windows:**
-    [installer](https://github.com/stablyai/orca/releases/latest/download/orca-windows-setup.exe)
+    **Windows:** [x64
+    installer](https://github.com/stablyai/orca/releases/latest/download/orca-windows-setup.exe) ·
+    [ARM64
+    installer](https://github.com/stablyai/orca/releases/latest/download/orca-windows-setup-arm64.exe)
   </li>
   <li>
     **Linux:** AppImage
@@ -59,7 +61,11 @@ On first launch Orca will:
 
 ## Updates
 
-Orca auto-updates by default, tracking the **stable** channel. Stable releases are vetted; **RC (release candidate)** builds ship new features first, often daily.
+Orca checks the **stable** channel for updates. Under **Settings → General → Orca Updates**, choose **Check** to check without automatic installation, **Install** to download, install, and relaunch automatically, or **Off** to stop background checks. Check is the default for existing installs. With Off, you can still check manually unless a team policy disables it; required team updates can override the local setting. Automatic installation follows your check cadence, channel, and update delay. Orca waits if installation would terminate a live or launching in-process terminal, a WSL move is active, or window state cannot be saved. Agent CLI update checks have a separate switch under **Settings → Agents**.
+
+When agents need to resume or updates need attention, the status bar shows a pill. Open it to find agent resume actions and updates for Orca, servers, skills, and agent CLIs.
+
+Stable releases are vetted; **RC (release candidate)** builds ship new features first, often daily.
 
 On Linux, whether Orca can apply an update itself depends on which package you installed. See [Linux](#linux) before you pick one.
 
@@ -83,11 +89,13 @@ You can still download any build directly from the [GitHub Releases page](https:
 
 ### macOS
 
-Signed and notarized. On first launch, macOS may still ask you to confirm — that's normal for Electron-based apps.
+Orca requires macOS 13.4 or later. Older Macs remain on their last compatible version through the in-app updater; macOS 13.0–13.3 users can update macOS before upgrading Orca. Orca is signed and notarized. On first launch, macOS may still ask you to confirm — that's normal for Electron-based apps.
 
 ### Windows
 
-The default shell can be set to PowerShell or CMD under [Settings → Terminal](/docs/settings). Most users want PowerShell.
+The default shell can be set to PowerShell or CMD under [Settings → Terminal](/docs/settings). Most users want PowerShell. The bundled `orca` command is a native program, so it runs without the Visual C++ Redistributable.
+
+On Windows on Arm, use the ARM64 installer for a native build. Its automatic updates stay on the ARM64 update channel.
 
 ### Linux
 

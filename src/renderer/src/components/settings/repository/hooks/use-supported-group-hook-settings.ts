@@ -1,4 +1,4 @@
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'

@@ -5,6 +5,8 @@ export type StructuredAgentSessionCreateOptions = {
   /** Plugin handoff re-approval, checked after preparation and before durable ownership. */
   beforeEffect?: () => void
   firstMessage?: StructuredAgentSessionFirstMessage
+  /** Saved with the record as the user's own name, so automatic naming never runs for it. */
+  userConversationName?: string
   /** In-process callers may reject background work after preparation without taking its slot;
    *  awaited right before the opening message, and a throw sends nothing. */
   beforeFirstMessage?: () => void | Promise<void>
@@ -16,3 +18,9 @@ export type StructuredAgentSessionCreateOptions = {
   /** Publish after durable creation, before agent delivery starts. */
   publishTab?: () => Promise<void>
 }
+
+/** What an in-process caller may give its create, beyond what any client can. */
+export type InProcessCreateOptions = Pick<
+  StructuredAgentSessionCreateOptions,
+  'userConversationName' | 'beforeFirstMessage' | 'beforeDelivery'
+>

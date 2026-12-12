@@ -11,6 +11,8 @@ import {
 } from './main-pane-start-wait'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 import { mainStartsPane } from './main-starts-pane'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 type MainPaneStartHandlers = {
@@ -27,6 +29,9 @@ export function startPaneThroughMain(
   session: ConnectPanePtySession,
   handlers: MainPaneStartHandlers
 ): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return false
+  }
   const tabId = parsePaneKey(session.cacheKey)?.tabId
   if (!tabId) {
     return false
@@ -60,6 +65,9 @@ export function startPaneThroughMainThenAttach(
   session: ConnectPanePtySession,
   today: () => Promise<string | null>
 ): Promise<string | null> {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return today()
+  }
   if (!mainStartsPane(session)) {
     return today()
   }
@@ -82,7 +90,7 @@ export function startPaneThroughMainThenAttach(
         resolve(ptyId)
       },
       today: () => {
-        session.mainPaneStartHandedBack = true
+        settlePaneStartOwner(session.cacheKey, 'window')
         resolve(today())
       },
       refused: settleNull
@@ -98,8 +106,15 @@ export function defersToMainPaneStart(
   session: ConnectPanePtySession,
   connect: () => void
 ): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return false
+  }
   if (waitsForMainPaneStart(session, connect)) {
     return true
+  }
+  if (ORCA_LAYOUT_OWNER_IS_MAIN && !session.deps.restoredPtyIdByLeafId?.[session.pane.leafId]) {
+    // Why: a start that ended between mount and this connect bound the pane; attach it, never start another.
+    adoptMainBinding(session, useAppStore.getState())
   }
   if (!mainStartsPane(session)) {
     return false
@@ -110,7 +125,7 @@ export function defersToMainPaneStart(
   const startOnView = (): void => {
     session.mainPaneStartOnReveal = null
     const today = (): void => {
-      session.mainPaneStartHandedBack = true
+      settlePaneStartOwner(session.cacheKey, 'window')
       connect()
     }
     // Why re-armed on a refusal: a failed call is retried by the pane's next view.

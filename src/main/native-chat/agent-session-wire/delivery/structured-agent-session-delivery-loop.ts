@@ -109,16 +109,9 @@ export class StructuredAgentSessionDeliveryLoop {
             }
           )
           if (!completed) {
-            await owned(async () => this.stop(sessionId)).catch((error: unknown) =>
-              this.deps.logger.warn('parking delivery after a failed start failed', {
-                scope: 'delivery-loop-start',
-                sessionId,
-                error
-              })
-            )
+            await owned(async () => this.stop(sessionId)).catch(() => {})
             return
           }
-          // The flight settled its requester; joiners rederive their own work.
           continue
         }
         if (prepared.readiness) {
@@ -137,7 +130,6 @@ export class StructuredAgentSessionDeliveryLoop {
           return
         }
         if (handed !== 'continue') {
-          // Track the external provider call and settlement so quit waits after abort.
           await this.deps.trackStart(
             handed.run((resolve) => this.deps.serialize(sessionId, resolve))
           )
@@ -199,6 +191,10 @@ export class StructuredAgentSessionDeliveryLoop {
     if (failedStart) {
       return this.fail(sessionId, failedStart, oldest.clientMessageId)
     }
+    const switched = await this.deps.switchForSubmission?.(sessionId, oldest)
+    if (switched === 'stop' || switched === 'continue') {
+      return switched === 'stop' ? this.stop(sessionId) : 'continue'
+    }
     await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
@@ -230,19 +226,16 @@ export class StructuredAgentSessionDeliveryLoop {
       const ended = session.lastEndedChild
       const endedFailure = ended ? structuredAgentSessionEndedChildFailure(ended) : undefined
       // User Stop/close is not start failure; re-derive after closed-send settlement.
-      if (endedFailure === null) {
-        return 'continue'
-      }
-      return this.fail(
-        sessionId,
-        {
-          startKey: awaited.generation,
-          cause: endedFailure ??
-            // Gone with no end observed: nothing says the provider stopped.
-            { failure: agentSessionFailureFact('startFailed') }
-        },
-        clientMessageId
-      )
+      return endedFailure === null
+        ? 'continue'
+        : this.fail(
+            sessionId,
+            {
+              startKey: awaited.generation,
+              cause: endedFailure ?? { failure: agentSessionFailureFact('startFailed') }
+            },
+            clientMessageId
+          )
     }
     // Stop may take the lane during readiness; recheck before steering into work it is ending.
     // A kept agent that ended before this acquisition takes no send: its exit wakes a fresh start.
@@ -254,21 +247,20 @@ export class StructuredAgentSessionDeliveryLoop {
     ) {
       return this.stop(sessionId)
     }
-    // Opening turns must exist before follow-ups join them.
     const work = await this.deps.currentWork(sessionId)
     const next = await structuredAgentSessionNextHandover(
       session,
       awaitedChild.fence,
       this.deps.readWork(sessionId),
-      work
+      work,
+      this.deps.adapter.takesSendNow?.(sessionId)
     )
     if (!next) {
       return this.stop(sessionId)
     }
-    if (waited) {
-      // Verify awaited-child identity before rechecking launch permissions.
+    if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
-      if (session.child !== awaitedChild) {
+      if (session.child !== awaitedChild || awaitedChild.close) {
         return 'continue'
       }
     }
@@ -283,18 +275,19 @@ export class StructuredAgentSessionDeliveryLoop {
     ) {
       return this.stop(sessionId)
     }
-    if (session.child !== awaitedChild) {
+    if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
-    const pending = await beginStructuredAgentSessionInputHandover(
-      this.deps,
-      sessionId,
-      session,
-      awaitedChild,
-      next,
-      () => this.disposed
+    return (
+      (await beginStructuredAgentSessionInputHandover(
+        this.deps,
+        sessionId,
+        session,
+        awaitedChild,
+        next,
+        () => this.disposed
+      )) ?? 'continue'
     )
-    return pending ?? 'continue'
   }
 
   private async fail(
@@ -304,10 +297,11 @@ export class StructuredAgentSessionDeliveryLoop {
   ): Promise<'continue'> {
     const session = this.deps.sessions.get(sessionId)
     if (session) {
+      const ctx = await this.deps.failureTextContext(sessionId)
       await recordStructuredAgentSessionDeliveryFailure(
         { journal: session.journal, fence: this.deps.conversationFence(sessionId) },
         failure,
-        await this.deps.failureTextContext(sessionId),
+        ctx,
         clientMessageId
       )
     }

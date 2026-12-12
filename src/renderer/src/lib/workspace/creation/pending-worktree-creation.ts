@@ -114,6 +114,7 @@ export type WorktreeCreationRequest = {
   linkedLinearIssueOrganizationUrlKey?: string | null
   branchNameOverride?: string
   branchIntent?: CreateWorktreeArgs['branchIntent']
+  memberBaseBranches?: Record<string, string>
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
   workspaceStatus?: WorkspaceStatus
@@ -140,6 +141,7 @@ export type WorktreeCreationRequest = {
   quickTelemetry: AgentStartedTelemetry | null
   // Sequential-create completion must preserve focus in the next workspace name field.
   suppressTerminalFocusOnCompletion?: boolean
+  onWorktreeCreated?: (creationId: string) => void
   /** "None" in the composer: when setup runs, open only its tab instead of an extra shell. */
   setupOnly?: boolean
 }
@@ -148,6 +150,13 @@ export type PendingVmEnvironmentCheck = {
   /** `skipped`: the VM's server predates the checks. */
   status: 'running' | 'passed' | 'skipped' | 'failed'
   checks?: readonly EnvironmentDoctorCheck[]
+}
+
+export type PendingQueuedChatMessage = {
+  id: string
+  text: string
+  attachments?: readonly NativeChatComposerDraftImage[]
+  skills?: readonly AgentJournalSkillRef[]
 }
 
 /** Session-only creation status drives sidebar/panel and vanishes on reload; completed worktrees reconcile normally. request owns display fields and retry intent so they cannot drift. */
@@ -163,6 +172,8 @@ export type PendingWorktreeCreation = {
   // Instant folder creates retain the initiating surface; explicit opens and retries reveal progress.
   loaderVisible: boolean
   error?: string
+  /** What the user can do about `error`, shown under it in the creation panel. */
+  errorHelp?: string
   provisioningLog?: string
   /** VM creates: the provisioned VM's environment checks, run before the workspace is created. */
   environmentCheck?: PendingVmEnvironmentCheck
@@ -174,6 +185,8 @@ export type PendingWorktreeCreation = {
   heldChatMessage?: string
   heldChatAttachments?: readonly NativeChatComposerDraftImage[]
   heldChatSkills?: readonly AgentJournalSkillRef[]
+  /** Messages sent after the first while still pending; the opened chat takes them in order. */
+  queuedChatMessages?: readonly PendingQueuedChatMessage[]
   /** The launch owns the captured input until its replacement surface is published. */
   chatInputHandedOff?: boolean
   /** When the worktree was ready and the chat's agent began starting. */

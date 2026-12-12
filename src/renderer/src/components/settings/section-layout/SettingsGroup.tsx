@@ -1,4 +1,5 @@
 import type React from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 
@@ -116,18 +117,157 @@ export function SettingsGroupHeader({
 
 /** Sub-rows under a parent row, one fixed step in; they draw their own rules since rows nested in a row draw none. */
 export function SettingsGroupNestedRows({
-  children
+  children,
+  className
 }: {
   children?: React.ReactNode
+  className?: string
 }): React.JSX.Element {
   return (
     <div
       className={cn(
         SETTINGS_GROUP_NESTED_INSET_CLASS,
-        'divide-y divide-border border-t border-border'
+        'divide-y divide-border border-t border-border',
+        className
       )}
     >
       {children}
+    </div>
+  )
+}
+
+// Past this many rows a per-item list scrolls inside its card instead of growing the page.
+export const SETTINGS_GROUP_SCROLL_ROW_LIMIT = 5
+
+/**
+ * Rows of a list that grows with every item (one per agent, say). Up to the limit they render
+ * as plain rows; past it the list scrolls with the first five rows and the top half of the sixth
+ * in view, so the cut-off row shows there is more.
+ */
+export function SettingsGroupScrollRows({
+  rowCount,
+  label,
+  children
+}: {
+  rowCount: number
+  /** Names the list for a keyboard that scrolls it; include the visible heading text. */
+  label: string
+  children?: React.ReactNode
+}): React.JSX.Element {
+  if (rowCount <= SETTINGS_GROUP_SCROLL_ROW_LIMIT) {
+    return <>{children}</>
+  }
+  return <CappedSettingsRows label={label}>{children}</CappedSettingsRows>
+}
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
+
+function CappedSettingsRows({
+  label,
+  children
+}: {
+  label: string
+  children?: React.ReactNode
+}): React.JSX.Element {
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const rowsRef = useRef<HTMLDivElement>(null)
+  // Why: Tab reaches rows below the cap through their controls; read-only rows have none, so the
+  // scroller itself takes focus for the arrow and page keys.
+  const [scrollerFocusable, setScrollerFocusable] = useState(false)
+  // Why: the cap is halfway down the sixth row, measured, not a row-height constant: Settings
+  // density, a wrapped narrow row or an install line all change row heights. The height is
+  // written straight to style, no re-render.
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- track() re-observes rows on the one ResizeObserver; cleanup disconnects it and both mutation observers.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    const rows = rowsRef.current
+    if (!scroller || !rows) {
+      return
+    }
+    const listRows = (): HTMLElement[] => [
+      ...rows.querySelectorAll<HTMLElement>(':scope > [data-settings-row]')
+    ]
+    const fit = (): void => {
+      const next = listRows()[SETTINGS_GROUP_SCROLL_ROW_LIMIT]
+      const box = next?.getBoundingClientRect()
+      const height = box ? box.top + box.height / 2 - rows.getBoundingClientRect().top : 0
+      scroller.style.maxHeight = height > 0 ? `${height}px` : ''
+    }
+    const readFocusable = (): void =>
+      setScrollerFocusable(rows.querySelector(FOCUSABLE_SELECTOR) === null)
+    if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') {
+      fit()
+      readFocusable()
+      return
+    }
+    // Why: only the first six rows set the cap (where the sixth starts, plus half its height), so
+    // the one resize observer watches exactly those; the rows block alone would miss a row above
+    // the boundary growing while one below shrinks. A child-list observer re-targets it when rows
+    // are added, removed or replaced.
+    const resize = new ResizeObserver(fit)
+    let watched: HTMLElement[] = []
+    const track = (): void => {
+      const leading = listRows().slice(0, SETTINGS_GROUP_SCROLL_ROW_LIMIT + 1)
+      for (const row of watched) {
+        if (!leading.includes(row)) {
+          resize.unobserve(row)
+        }
+      }
+      for (const row of leading) {
+        if (!watched.includes(row)) {
+          resize.observe(row)
+        }
+      }
+      watched = leading
+      fit()
+    }
+    const children = new MutationObserver(track)
+    children.observe(rows, { childList: true })
+    track()
+    const controls = new MutationObserver(readFocusable)
+    controls.observe(rows, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['disabled', 'tabindex', 'href', 'contenteditable']
+    })
+    readFocusable()
+    return () => {
+      children.disconnect()
+      controls.disconnect()
+      resize.disconnect()
+    }
+  }, [])
+  return (
+    // Why: the scroller bleeds to the card edges so the bar sits in the card's right inset. The
+    // container gives 100cqi = the scroller's full width while 100% = its width minus a classic
+    // scrollbar, so the end padding shrinks by exactly the bar and rows keep the card's columns.
+    <div
+      data-settings-scroll-rows=""
+      className={cn(SETTINGS_GROUP_BLEED_CLASS, 'relative @container')}
+    >
+      <div
+        ref={scrollerRef}
+        data-settings-scroller=""
+        {...(scrollerFocusable ? { tabIndex: 0, role: 'group', 'aria-label': label } : {})}
+        // Why: scroll-py-3 keeps a Tab-focused control and its ring clear of the scroller edge; the
+        // persistent thumb shows rows sit below the cap.
+        className="peer scrollbar-sleek scrollbar-sleek-persistent scroll-py-3 overflow-y-auto overscroll-contain outline-none"
+      >
+        <div ref={rowsRef} className="ps-5 pe-[max(0px,calc(1.25rem_-_100cqi_+_100%))]">
+          {children}
+        </div>
+      </div>
+      {scrollerFocusable ? (
+        // Why: the scroller's own ring would run to the card edges; this one stays put with 6px
+        // clear of the row column, ends at the scrollbar gutter and is inset so nothing clips it.
+        // An outline, not a box-shadow ring, so forced-colors mode still draws it.
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-y-1 start-3 end-3 rounded-md peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring"
+        />
+      ) : null}
     </div>
   )
 }

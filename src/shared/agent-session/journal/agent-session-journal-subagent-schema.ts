@@ -10,6 +10,7 @@ export const SubagentEntry = lazyZodSchema(() =>
     tokens: z.number().optional(),
     startedAt: z.number().optional(),
     settledAt: z.number().optional(),
+    earlierRunsMs: z.number().optional(),
     agentType: z.string().optional(),
     model: z.string().optional(),
     effort: z.string().optional(),

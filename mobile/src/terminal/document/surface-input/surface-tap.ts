@@ -1,4 +1,5 @@
 import type { TerminalDocumentScope } from '../document-scope'
+import { eventTargetInRoot } from '../document-host-seams'
 import { notify } from '../host-bridge/host-notify'
 import {
   buildMouseClickInput,
@@ -12,6 +13,22 @@ import {
   findTerminalFileLinksAtBufferPosition,
   findTerminalHttpLinkAtBufferPosition
 } from '../../../../../src/shared/terminal/links/terminal-link-buffer-hit-testing'
+
+// Release DOM focus inside this terminal document before native focuses the live TextInput.
+export function blurActiveElementInDocument(scope: TerminalDocumentScope) {
+  if (typeof document === 'undefined') {
+    return
+  }
+  const active = document.activeElement
+  if (
+    active &&
+    eventTargetInRoot(scope.root, active) &&
+    'blur' in active &&
+    typeof active.blur === 'function'
+  ) {
+    active.blur()
+  }
+}
 
 export function notifyTerminalSurfaceTap(
   scope: TerminalDocumentScope,
@@ -49,15 +66,17 @@ export function notifyTerminalSurfaceTap(
   }
   const clickInput = buildMouseClickInput(scope, originX, originY)
   if (clickInput) {
-    // Flush pending live text before a click can move the TUI cursor.
+    // Flush pending live text before a click can move the TUI cursor; keep IME closed when the TUI consumes the tap.
     notify(scope, { type: 'terminal-input', bytes: clickInput, click: true })
+    return
   }
-  // Touch still needs native focus after TUI clicks; unproven mouse encoding falls back to a plain tap.
+  // Fall back to native input focus when mouse tracking is inactive or unproven.
   if (
     focusKeyboard ||
     !isClickMouseTrackingMode(getMouseTrackingMode(scope)) ||
     !scope.mouseEncodingKnown
   ) {
+    blurActiveElementInDocument(scope)
     notify(scope, { type: 'terminal-tap' })
   }
 }

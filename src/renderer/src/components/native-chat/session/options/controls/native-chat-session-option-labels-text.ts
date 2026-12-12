@@ -27,6 +27,9 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
   mediumShort: () => translate('components.native-chat.composer.optionValueShort.medium', 'Med'),
   xhighShort: () => translate('components.native-chat.composer.optionValueShort.xhigh', 'XHigh'),
   fast: () => translate('components.native-chat.composer.optionValue.fast', 'Fast'),
+  noEffortLevels: () =>
+    translate('components.native-chat.composer.noEffortLevels', 'No effort levels'),
+  notSet: () => translate('components.native-chat.composer.notSet', 'Not set'),
   toggleOption: (values) =>
     translate('components.native-chat.composer.toggleOption', 'Toggle {{value0}}', values),
   chooseInAgentPicker: () =>

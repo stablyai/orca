@@ -12,6 +12,8 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
   const copy: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string> =
     {
       ...startFailureCopy(t),
+      mcpServerFailed: (values) =>
+        t('session.failure.mcpServerFailed', AGENT_SESSION_FAILURE_COPY.mcpServerFailed, values),
       forkOriginalMissing: (values) =>
         t(
           'session.failure.forkOriginalMissing',
@@ -172,12 +174,43 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           "Couldn't stop {{agent}} from before.",
           values
         ),
+      sessionBackendChanged: () =>
+        t(
+          'session.failure.sessionBackendChanged',
+          'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
+        ),
+      sessionRestoredWithHistory: (values) =>
+        t(
+          'session.failure.sessionRestoredWithHistory',
+          "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
+          values
+        ),
       sessionNotRestored: (values) =>
         t(
           'session.failure.sessionNotRestored',
           "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
           values
-        )
+        ),
+      agentSwitchUnavailable: (values) =>
+        t(
+          'session.failure.agentSwitchUnavailable',
+          "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
+          values
+        ),
+      agentSwitchNoAccount: (values) =>
+        t(
+          'session.failure.agentSwitchNoAccount',
+          AGENT_SESSION_FAILURE_COPY.agentSwitchNoAccount,
+          values
+        ),
+      agentSwitchDropsApprovals: (values) =>
+        t(
+          'session.failure.agentSwitchDropsApprovals',
+          AGENT_SESSION_FAILURE_COPY.agentSwitchDropsApprovals,
+          values
+        ),
+      agentSwitchFailed: (values) =>
+        t('session.failure.agentSwitchFailed', AGENT_SESSION_FAILURE_COPY.agentSwitchFailed, values)
     }
   return (id, values = {}) => copy[id](values)
 }

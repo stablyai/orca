@@ -192,6 +192,11 @@ export function useEmulatorVideoStream(
       if (decoder.state !== 'closed') {
         decoder.close()
       }
+      configBytes = null
+      if (canvas) {
+        canvas.width = 0
+        canvas.height = 0
+      }
     }
 
     function fatal(message: string): void {

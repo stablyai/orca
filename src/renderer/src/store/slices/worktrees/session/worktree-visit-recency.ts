@@ -7,6 +7,7 @@ import {
   parseWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   getWorktreeIdFromVisitKey,
@@ -52,6 +53,9 @@ export function stampWorktreeVisit(
   visitedAt?: number,
   executionHostId?: ExecutionHostId
 ): AppState['lastVisitedAtByWorktreeId'] {
+  if (isPersonWorkspaceKey(worktreeId)) {
+    return s.lastVisitedAtByWorktreeId
+  }
   // Cmd+J needs user-focus recency independent of PTY activity; racing CLI/IPC timestamps must not regress (cmd-j-empty-query-ordering.md).
   const now = visitedAt ?? Date.now()
   const ownerHostId =
@@ -158,7 +162,12 @@ export function createPruneLastVisitedTimestamps(
       const activeId = s.activeWorktreeId
       if (activeId) {
         const activeRepoWorktreeIds = validIdsByRepo.get(getRepoIdFromWorktreeId(activeId))
-        if (activeRepoWorktreeIds && !activeRepoWorktreeIds.has(activeId)) {
+        // A worktree created during startup is listed but absent from the earlier scan; keep it selected.
+        if (
+          activeRepoWorktreeIds &&
+          !activeRepoWorktreeIds.has(activeId) &&
+          !listedIds.has(activeId)
+        ) {
           patch.activeWorktreeId = null
           // Clear only this stale worktree’s derived/legacy key; folder and other live keys must survive.
           if (
@@ -183,7 +192,7 @@ export function createSeedActiveWorktreeLastVisitedIfMissing(
   return () => {
     set((s) => {
       const id = s.activeWorktreeId
-      if (!id) {
+      if (!id || isPersonWorkspaceKey(id)) {
         return s
       }
       const hostId = s.activeWorkspaceExecutionHostId ?? s.getKnownWorktreeById(id)?.hostId

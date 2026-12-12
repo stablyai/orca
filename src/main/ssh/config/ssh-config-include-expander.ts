@@ -2,7 +2,7 @@ import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node
 import { homedir, hostname, userInfo } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { compareCodePoints } from '../../../shared/sidebar-list/sorting/text-order'
-import { splitOpenSshArguments } from './ssh-config-arguments'
+import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
 
 type PathApi = typeof posix | typeof win32
 
@@ -42,7 +42,8 @@ export function expandSshConfigIncludes(configPath: string): string {
 function expandSshConfigFile(
   filePath: string,
   context: IncludeExpansionContext,
-  activeStack: string[]
+  activeStack: string[],
+  enclosingBlock = 'Host *'
 ): string[] {
   const canonicalPath = getCanonicalPath(filePath)
   if (!canonicalPath || activeStack.includes(canonicalPath)) {
@@ -56,17 +57,28 @@ function expandSshConfigFile(
 
   const expandedLines: string[] = []
   const nextStack = [...activeStack, canonicalPath]
+  let currentBlock = enclosingBlock
 
   for (const line of rawContent.split(/\r?\n/)) {
-    const includeArgs = parseIncludeDirective(line)
-    if (!includeArgs) {
+    const directive = parseSshConfigDirective(line)
+    if (directive?.key !== 'include') {
+      if (directive?.key === 'host' || directive?.key === 'match') {
+        currentBlock = line
+      }
       expandedLines.push(line)
       continue
     }
 
-    for (const includeArg of includeArgs) {
+    // Why: OpenSSH reads every included file, and the lines after the Include, in the enclosing
+    // Host/Match block (readconf.c restores activep), so no file's options may attach to the
+    // last Host of the file before it.
+    for (const includeArg of splitOpenSshArguments(directive.rawValue)) {
       for (const matchedPath of resolveIncludePaths(includeArg, context)) {
-        appendExpandedLines(expandedLines, expandSshConfigFile(matchedPath, context, nextStack))
+        const includedLines = expandSshConfigFile(matchedPath, context, nextStack, currentBlock)
+        if (includedLines.length > 0) {
+          appendExpandedLines(expandedLines, includedLines)
+          expandedLines.push(currentBlock)
+        }
       }
     }
   }
@@ -98,21 +110,6 @@ function readCachedFile(filePath: string, context: IncludeExpansionContext): str
   } catch {
     return null
   }
-}
-
-function parseIncludeDirective(line: string): string[] | null {
-  const trimmed = line.trimStart()
-  if (!trimmed || trimmed.startsWith('#')) {
-    return null
-  }
-
-  const match = trimmed.match(/^([^=\s]+)(?:\s*=\s*|\s+)(.*)$/)
-  if (!match || match[1].toLowerCase() !== 'include') {
-    return null
-  }
-
-  const args = splitOpenSshArguments(match[2])
-  return args.length > 0 ? args : null
 }
 
 function resolveIncludePaths(pattern: string, context: IncludeExpansionContext): string[] {

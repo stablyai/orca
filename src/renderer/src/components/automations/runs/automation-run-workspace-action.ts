@@ -1,3 +1,4 @@
+import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -11,6 +12,7 @@ import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-ow
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { buildAutomationRunOpenLayout } from './automation-run-pane-layout'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
@@ -187,11 +189,22 @@ async function openRunChat(
   environmentId: string | null,
   revealWorkspace: (workspaceId: string) => ActivateAndRevealResult | false
 ): Promise<void> {
+  const target = environmentId
+    ? ({ kind: 'environment', environmentId } as const)
+    : ({ kind: 'local' } as const)
+  if (isBotGroupMemberSession(sessionId)) {
+    await activateAiVaultStructuredSession(
+      { structuredSession: { workspaceId: worktreeId, sessionId } },
+      undefined,
+      target
+    )
+    return
+  }
   try {
     await openExistingStructuredSession(
       { workspaceId: worktreeId, sessionId },
       {
-        target: environmentId ? { kind: 'environment', environmentId } : { kind: 'local' },
+        target,
         initialize: () => {
           if (revealWorkspace(worktreeId)) {
             return true

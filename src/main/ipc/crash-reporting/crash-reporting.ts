@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { nativeHangCaptureDirectory } from '../../hang-watchdog/native-hang-capture-store'
 import { createPreviousNativeHangReport } from '../../hang-watchdog/previous-native-hang-report'
+import { unrecoveredStallImportSettled } from '../../hang-watchdog/previous-unrecovered-stall-import'
 import {
   type CrashReportCopyDiagnosticsArgs,
   type CrashReportSubmitArgs,
@@ -25,6 +26,7 @@ import {
   submittedReportIds
 } from './crash-reporting-sendable-reports'
 import { buildUncapturedCrashReportText, submitCrashReport } from './crash-reporting-submission'
+import { translateMain } from '../../i18n/main-i18n'
 
 export function registerCrashReportingHandlers(
   store: CrashReportStore,
@@ -65,6 +67,8 @@ export function registerCrashReportingHandlers(
   ipc.handle('crashReports:getLatestPending', () => getLatestPendingReport(store))
 
   ipc.handle('crashReports:getLatestReport', async () => {
+    // Every platform with the watchdog files the startup stall import; wait so Help never races it.
+    await unrecoveredStallImportSettled()
     await previousHang?.ensureImported()
     return getLatestSendableReport(store)
   })
@@ -95,7 +99,13 @@ export function registerCrashReportingHandlers(
         )
       } catch (error) {
         if (isClipboardTextWriteTooLargeError(error)) {
-          return { ok: false as const, error: 'Crash diagnostics are too large to copy safely.' }
+          return {
+            ok: false as const,
+            error: translateMain(
+              'crashReporting.errors.diagnosticsTooLargeToCopy',
+              'Crash diagnostics are too large to copy safely.'
+            )
+          }
         }
         throw error
       }

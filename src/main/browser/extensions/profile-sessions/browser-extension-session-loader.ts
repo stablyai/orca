@@ -104,10 +104,11 @@ export function attachBrowserExtensionsToProfileSession(
   const loads = new BrowserExtensionProfileLoads()
   // Why not every stale one: a remote page's session clears an old install's data but still loads a reinstall its local profile has on.
   let turnedOff: ReadonlySet<string> = new Set()
+  const readable = store.listIfReadable()
   const swept = removeUninstalledBrowserExtensionData(
     sess,
     profile.id,
-    new Set(store.list().map((extension) => extension.id)),
+    readable ? new Set(readable.map((extension) => extension.id)) : null,
     (stale) => {
       turnedOff = sessionHooks?.uninstalled(profile.id, stale) ?? stale
     }

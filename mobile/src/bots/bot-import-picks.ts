@@ -13,7 +13,7 @@ export function pickKey(pick: ImportPick): string {
 
 export function botImportPickDetail(entry: ImportPick, t: Translate): string {
   if (entry.bot.importedAs) {
-    return t('bots.import.importedAs', 'imported before as {{bot}}', {
+    return t('bots.import.importedAs', 'Imported before as {{bot}}', {
       bot: entry.bot.importedAs.name
     })
   }

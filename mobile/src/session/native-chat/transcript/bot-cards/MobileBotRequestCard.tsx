@@ -1,10 +1,14 @@
-// The row Orca leaves in the owner's chat when its bot asks or hands work to another bot: who it went
+// The row Orca leaves in the chat that asked or handed work to a bot: who it went
 // to, how it stands and its answer, read from the host as that bot's row changes. One sent to an agent
 // on a computer paired to the chat's host names that computer and rereads with the host's changes.
 import { useEffect, useState } from 'react'
 import { Pressable, Text } from 'react-native'
 import { ArrowUpRight, Send } from 'lucide-react-native'
-import { botRequestCardView } from '../../../../../../src/shared/bots/bot-request-card-view'
+import {
+  botRequestCardView,
+  sentRequestHeading
+} from '../../../../../../src/shared/bots/bot-request-card-view'
+import type { SentSessionRequest } from '../../../../../../src/shared/native-chat/transcript/events/sent-session-request'
 import type {
   BotRequestCard,
   BotRequestCardReading
@@ -16,6 +20,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
 import {
+  EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
@@ -92,10 +97,35 @@ function useRequestReading(
 
 function SendIcon(): React.JSX.Element {
   const colors = useMobileColors()
-  return <Send size={14} color={colors.textMuted} strokeWidth={2} />
+  return <Send size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
 }
 
 const SEND_ICON = <SendIcon />
+
+export function MobileSentSessionRequest({
+  card,
+  timestamp,
+  fontScale
+}: {
+  card: SentSessionRequest
+  timestamp: number | null
+  fontScale: number
+}): React.JSX.Element {
+  const t = useMobileTranslation()
+  const { recipient, subject, purpose } = card
+  const heading = mobileBotRequestSay(t)(sentRequestHeading(purpose))
+  return (
+    <MobileNativeChatEventRow
+      icon={SEND_ICON}
+      label={[`${heading} ${recipient}`, subject].filter(Boolean).join(' · ')}
+      timestamp={timestamp}
+      fontScale={fontScale}
+    >
+      {heading} <MobileNativeChatEventName>{recipient}</MobileNativeChatEventName>
+      {subject ? ` · ${subject}` : null}
+    </MobileNativeChatEventRow>
+  )
+}
 
 type RequestRowProps = {
   card: BotRequestCard

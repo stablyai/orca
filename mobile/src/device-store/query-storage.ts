@@ -37,10 +37,25 @@ const SAME_DATA_REWRITE_MS = 60_000
 
 type WrittenRecord = { readonly data: unknown; readonly buster: string; readonly updatedAt: number }
 
+const QUERY_STORE_KEY_CACHE_MAX = 512
+const queryStoreKeyCache = new Map<string, string>()
+
 // The store key of a TanStack storage key. A queryHash carries worktree paths and query inputs, so it can
 // pass the verb's 512-character key limit; a hash always fits. First-paint reads (Q4) map keys the same way.
 export function orcaQueryStoreKey(storageKey: string): string {
-  return bytesToHex(sha256(storageKey))
+  const cached = queryStoreKeyCache.get(storageKey)
+  if (cached !== undefined) {
+    return cached
+  }
+  const hashed = bytesToHex(sha256(storageKey))
+  if (queryStoreKeyCache.size >= QUERY_STORE_KEY_CACHE_MAX) {
+    const oldest = queryStoreKeyCache.keys().next().value
+    if (oldest !== undefined) {
+      queryStoreKeyCache.delete(oldest)
+    }
+  }
+  queryStoreKeyCache.set(storageKey, hashed)
+  return hashed
 }
 
 // A storage key is `<prefix>-<queryHash>`, and a queryHash is the queryKey's JSON. Anything unparseable

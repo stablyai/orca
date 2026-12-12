@@ -16,6 +16,7 @@ import { finishProjectAddWithDefaultCheckout } from '../completion/project-added
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
+import { appStoreActions } from '@/store/actions'
 
 const NON_GIT_REPO_ERROR = 'Not a valid git repository'
 
@@ -24,10 +25,10 @@ const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialo
   useUiLanguageRevision()
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const openModal = useAppStore((s) => s.openModal)
-  const addRepoPath = useAppStore((s) => s.addRepoPath)
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const closeModal = appStoreActions.closeModal
+  const openModal = appStoreActions.openModal
+  const addRepoPath = appStoreActions.addRepoPath
+  const fetchWorktrees = appStoreActions.fetchWorktrees
 
   const [isAdding, setIsAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)

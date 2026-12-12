@@ -26,6 +26,7 @@ import {
   trackSshConnect,
   useSshConnectInFlight
 } from '@/ssh/ssh-connect-in-flight'
+import { appStoreActions } from '@/store/actions'
 
 type TerminalSshReconnectOverlayProps = {
   targetId: string
@@ -91,7 +92,7 @@ export function TerminalSshReconnectOverlay({
   sshOwnerEnvironmentId = null
 }: TerminalSshReconnectOverlayProps): React.JSX.Element {
   const t = useTranslate()
-  const setSshConnectionState = useAppStore((store) => store.setSshConnectionState)
+  const setSshConnectionState = appStoreActions.setSshConnectionState
   const managedServer = useAppStore(
     (store) => store.sshConnectionStates.get(targetId)?.managedServer
   )

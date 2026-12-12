@@ -13,7 +13,6 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
 import type {
   BrowserExtensionToolbarAction,
   BrowserExtensionToolbarState
@@ -25,6 +24,7 @@ import {
   BrowserExtensionDropdownEntries,
   useBrowserExtensionActionMenuEntries
 } from './browser-extension-action-menu'
+import { appStoreActions } from '@/store/actions'
 
 /** Chrome shows at most four badge characters. */
 const MAX_BADGE_CHARACTERS = 4
@@ -241,10 +241,10 @@ export function BrowserExtensionsMenuSub({
   deferUntilClose: (action: () => void) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const openBrowserProfileTab = useAppStore((s) => s.openBrowserProfileTabInActiveWorkspace)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openBrowserProfileTab = appStoreActions.openBrowserProfileTabInActiveWorkspace
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   return (
     <DropdownMenuSub

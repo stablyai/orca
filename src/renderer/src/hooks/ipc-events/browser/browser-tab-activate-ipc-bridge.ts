@@ -1,5 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { activateBrowserWorkspaceTab } from '@/lib/browser/workspace/browser-workspace-tab-activation'
+import { isClientHostedBrowserSourcePage } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '../../../store/index'
 import {
   findBrowserTabWorktreeId,
@@ -22,11 +24,20 @@ export function registerBrowserTabActivateIpcBridge(unsubs: (() => void)[]): voi
       const workspaceId = Object.entries(store.browserPagesByWorkspace).find(([, pages]) =>
         pages.some((page) => page.id === browserPageId)
       )?.[0]
+      const clientHosted = isClientHostedBrowserSourcePage(browserPageId)
+      const environmentId = clientHosted
+        ? store.remoteBrowserPageHandlesByPageId[browserPageId]?.environmentId?.trim()
+        : undefined
       const activated =
         worktreeId !== null &&
         workspaceId !== undefined &&
-        !isBrowserWorkspaceOwnedByPairedServer(store, worktreeId) &&
-        activateBrowserWorkspaceTab({ worktreeId, workspaceId, pageId: browserPageId })
+        (clientHosted || !isBrowserWorkspaceOwnedByPairedServer(store, worktreeId)) &&
+        activateBrowserWorkspaceTab({
+          worktreeId,
+          workspaceId,
+          pageId: browserPageId,
+          ...(environmentId ? { executionHostId: toRuntimeExecutionHostId(environmentId) } : {})
+        })
       window.api.browser.replyTabActivate(
         activated
           ? { requestId }

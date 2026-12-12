@@ -1,4 +1,3 @@
-import '@/lib/source-control/graph/git-graph-tab'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
@@ -22,7 +21,6 @@ export function useSourceControlCommitAction({
   activeWorktree,
   activeWorktreeId,
   beginGitBranchCompareRequest,
-  commitMessage,
   compareBaseRef,
   operationStore,
   refreshActiveGitStatusAfterMutation,
@@ -37,7 +35,6 @@ export function useSourceControlCommitAction({
   activeWorktree: SourceControlWorktreeContext['activeWorktree']
   activeWorktreeId: string | null
   beginGitBranchCompareRequest: SourceControlStoreActions['beginGitBranchCompareRequest']
-  commitMessage: string
   compareBaseRef: string | null
   operationStore: SourceControlWorktreeOperationState['operationStore']
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
@@ -72,7 +69,7 @@ export function useSourceControlCommitAction({
       if (!target) {
         return false
       }
-      const message = (messageOverride ?? commitMessage).trim()
+      const message = (messageOverride ?? operationStore.getState().draft).trim()
       if (
         !message ||
         (!options?.skipStagedSnapshotCheck && stagedCount === 0) ||
@@ -144,7 +141,6 @@ export function useSourceControlCommitAction({
       activeWorktree?.pushTarget,
       activeWorktreeId,
       beginGitBranchCompareRequest,
-      commitMessage,
       compareBaseRef,
       operationStore,
       refreshActiveGitStatusAfterMutation,

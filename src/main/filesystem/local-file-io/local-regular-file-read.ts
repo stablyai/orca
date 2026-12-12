@@ -1,5 +1,6 @@
 import { constants, type Stats } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'
+import { openWithoutArchiveLock } from '../asar-transparent-fs'
 import { isENOENT } from './filesystem-path-containment'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
@@ -26,8 +27,9 @@ export function fileTooLargeError(size: number, limit: number): Error {
 export async function openLocalRegularFile(
   filePath: string
 ): Promise<{ handle: FileHandle; stats: Stats }> {
-  // A UNC drive-mount file opens only through its drive path.
-  const handle = await open(windowsFsPath(filePath), LOCAL_READ_OPEN_FLAGS)
+  // A UNC drive-mount file opens only through its drive path. Reading a *.asar must not pin it
+  // open on Windows, or deleting it fails with EBUSY until Orca exits.
+  const handle = await openWithoutArchiveLock(windowsFsPath(filePath), LOCAL_READ_OPEN_FLAGS)
   try {
     const stats = await handle.stat()
     if (!stats.isFile()) {
@@ -65,10 +67,35 @@ export async function readLocalFileBounded(
   }
 }
 
-export async function readLocalFilePrefix(handle: FileHandle, bytes: number): Promise<Buffer> {
-  const probe = Buffer.alloc(bytes)
-  const { bytesRead } = await handle.read(probe, 0, probe.length, 0)
-  return probe.subarray(0, bytesRead)
+type PositionalFileReader = {
+  read(
+    buffer: Buffer,
+    offset: number,
+    length: number,
+    position: number
+  ): Promise<{ bytesRead: number }>
+}
+
+/** Fills up to `length` bytes from `position`, continuing past short reads until EOF. */
+export async function readFileHandleBytes(
+  handle: PositionalFileReader,
+  position: number,
+  length: number
+): Promise<Buffer> {
+  const buffer = Buffer.alloc(length)
+  let filled = 0
+  while (filled < length) {
+    const { bytesRead } = await handle.read(buffer, filled, length - filled, position + filled)
+    if (bytesRead === 0) {
+      break
+    }
+    filled += bytesRead
+  }
+  return buffer.subarray(0, filled)
+}
+
+export function readLocalFilePrefix(handle: PositionalFileReader, bytes: number): Promise<Buffer> {
+  return readFileHandleBytes(handle, 0, bytes)
 }
 
 export async function readImageFileSignature(

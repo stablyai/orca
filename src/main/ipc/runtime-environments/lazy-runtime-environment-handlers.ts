@@ -41,7 +41,7 @@ function createLazyManagedServerActions(
     return cached
   }
   return {
-    status: async (selector) => (await load()).status(selector),
+    status: async (selector, options) => (await load()).status(selector, options),
     update: async (selector, force, pastLiveTerminals, endInProcessTerminals) =>
       (await load()).update(selector, force, pastLiveTerminals, endInProcessTerminals),
     rollback: async (selector) => (await load()).rollback(selector),
@@ -60,7 +60,10 @@ export function registerLazyRuntimeEnvironmentHandlers(
   const { store, getUserDataPath, invalidateTransport } = options
 
   registerLazyIpcHandleGroup(
-    ['runtimeEnvironments:prepareBrowserClientHostPlacement'],
+    [
+      'runtimeEnvironments:prepareBrowserClientHostPlacement',
+      'runtimeEnvironments:browserClientHostViewer'
+    ],
     async (ipc) => {
       const { registerRuntimeEnvironmentBrowserClientHostHandler } =
         await import('./browser-hosting/runtime-environment-browser-client-host-handler')

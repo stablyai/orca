@@ -3,6 +3,7 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   ListKnownWorktreesForExecutionHostArgs,
   HostQualifiedKnownWorktreeResult,
@@ -12,7 +13,10 @@ import type {
 import type { DetectedWorktree } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import {
+  FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
+  getRepoIdFromWorktreeId
+} from '../../../../shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { pruneWorkspaceCleanupScanSnapshots } from '../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
 import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
@@ -21,7 +25,7 @@ import {
   buildDisconnectedDetectedWorktrees,
   buildFolderDetectedWorktrees
 } from './folder-workspace-catalog'
-import { isFolderWorkspaceIdForRepo } from '../folder-workspace-model'
+import { getFolderWorkspaceRootId } from '../folder-workspace-model'
 import {
   createSshWorktreeMetaIndexForRepo,
   listDisconnectedSshWorktrees
@@ -30,10 +34,13 @@ import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 
-export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
+export function registerHostCatalogHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   const { store } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:listKnownForExecutionHost',
     (_event, args: ListKnownWorktreesForExecutionHostArgs): HostQualifiedKnownWorktreeResult => {
       // Malformed requests return rejected; the inert ssh: fallback resolves no owner.
@@ -66,12 +73,14 @@ export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
       })
       // Folder instance suffixes require the folder builder rather than Git path synthesis.
       if (isFolderRepo(repo)) {
+        const rootId = getFolderWorkspaceRootId(repo)
+        const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
         const folderWorkspaceIds: string[] = []
         const allWorktreeMeta = store.getAllWorktreeMeta()
         for (const worktreeId in allWorktreeMeta) {
           if (
-            Object.hasOwn(allWorktreeMeta, worktreeId) &&
-            isFolderWorkspaceIdForRepo(repo, worktreeId)
+            (worktreeId === rootId || worktreeId.startsWith(instancePrefix)) &&
+            Object.hasOwn(allWorktreeMeta, worktreeId)
           ) {
             folderWorkspaceIds.push(worktreeId)
           }
@@ -99,7 +108,7 @@ export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:forgetRemovedForExecutionHost',
     (
       _event,

@@ -96,12 +96,32 @@ async function remapCapturedRoute(
   return { ...route, frames }
 }
 
+function hasNoCrossSiteChildFrames(webContents: WebContents): boolean {
+  const mainFrame = webContents.mainFrame
+  const frames = mainFrame?.framesInSubtree
+  if (!Array.isArray(frames)) {
+    return false
+  }
+  if (frames.length <= 1) {
+    return true
+  }
+  const mainOrigin = mainFrame.origin
+  if (!mainOrigin || mainOrigin === 'null') {
+    return false
+  }
+  return frames.every((frame) => frame.origin === mainOrigin)
+}
+
 async function resolvePointerRoute(
   webContents: WebContents,
   send: GuestSessionCdpSender,
   point: Point,
   { pressing }: { pressing: boolean }
 ): Promise<PointerRoute> {
+  // Synchronous main-process frame-tree check skips 3 renderer-blocking CDP hit-test calls when no cross-site iframes exist.
+  if (hasNoCrossSiteChildFrames(webContents)) {
+    return PAGE_ROUTE
+  }
   let known: CrossSiteFrameTargets | null = null
   if (!pressing) {
     // Moves and wheels skip the hit test on a page that hosted no cross-site frame a second ago; a

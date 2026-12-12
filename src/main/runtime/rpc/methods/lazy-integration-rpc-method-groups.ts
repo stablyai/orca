@@ -2,7 +2,7 @@ import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-metho
 
 export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   prefixRpcMethodGroup(
-    ['bots.', 'mcpServers.', 'webhooks.'],
+    ['bots.', 'botShare.', 'sharedBots.', 'mcpServers.', 'webhooks.'],
     async () => (await import('./bot-rpc-methods')).BOT_RPC_METHODS,
     { exactNames: ['worktree.releaseBotHome'] }
   ),
@@ -40,6 +40,10 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
   prefixRpcMethodGroup(
     ['gitlab.'],
     async () => (await import('./source-control/gitlab/gitlab')).GITLAB_METHODS
+  ),
+  prefixRpcMethodGroup(
+    ['bitbucket.'],
+    async () => (await import('./source-control/bitbucket/bitbucket')).BITBUCKET_METHODS
   ),
   prefixRpcMethodGroup(
     ['hostedReview.'],

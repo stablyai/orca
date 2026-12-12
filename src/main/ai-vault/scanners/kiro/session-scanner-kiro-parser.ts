@@ -94,7 +94,11 @@ function consumeKiroTranscriptLine(accumulator: SessionAccumulator, line: string
 /** Exclude child sessions reached through their parent. */
 export function listedKiroMetadata(metadataContent: string): Record<string, unknown> | null {
   const metadata = parseJsonObject(metadataContent)
-  return metadata && !extractString(metadata.parent_session_id) ? metadata : null
+  return metadata &&
+    !extractString(metadata.parent_session_id) &&
+    !extractString(metadata.parentSessionId)
+    ? metadata
+    : null
 }
 
 function createKiroAccumulator(

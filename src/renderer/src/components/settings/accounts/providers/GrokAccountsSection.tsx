@@ -7,15 +7,17 @@ import { useAppStore } from '../../../../store/index'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import type { GrokAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { appStoreActions } from '@/store/actions'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 
 export function GrokAccountsSection(): React.JSX.Element {
   const t = useTranslate()
-  const refreshGrokRateLimits = useAppStore((s) => s.refreshGrokRateLimits)
+  const refreshGrokRateLimits = appStoreActions.refreshGrokRateLimits
   const grokUsage = useAppStore((s) => s.rateLimits.grok)
   const [status, setStatus] = useState<GrokAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -56,13 +58,15 @@ export function GrokAccountsSection(): React.JSX.Element {
 
   const signedIn = status?.signedIn === true
   const tokenFresh = status?.tokenFresh === true
+  const usageUnsupported =
+    status?.usageSupported === false || grokUsage?.usageMetadata?.unsupportedUsage === true
   // Unified billing has monthly included usage instead of weekly credits; keep its usage row visible.
   const usageIsWeekly = Boolean(grokUsage?.weekly)
   const usageWindow = grokUsage?.weekly ?? grokUsage?.monthly ?? null
   // Explain unreported usage instead of hiding the row or implying healthy allowance (#15740).
   const unavailableReason =
     signedIn && !usageWindow && grokUsage?.status === 'unavailable'
-      ? (grokUsage.error ?? null)
+      ? formatRateLimitUserFacingError(grokUsage.error, t) || null
       : null
 
   return (
@@ -115,10 +119,15 @@ export function GrokAccountsSection(): React.JSX.Element {
                         'auto.components.settings.GrokAccountsSection.b36fa2c908',
                         'Signed in. Orca reads the Grok CLI session stored on disk.'
                       )
-                    : t(
-                        'auto.components.settings.GrokAccountsSection.f08c41de73',
-                        'Session expired — run grok on the computer running Orca and wait for it to start. If prompted, complete sign-in, then click Refresh usage. No chat message is needed.'
-                      )}
+                    : usageUnsupported
+                      ? t(
+                          'auto.lib.rateLimits.errors.grokSignInExpired',
+                          'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.'
+                        )
+                      : t(
+                          'auto.components.settings.GrokAccountsSection.f08c41de73',
+                          'Session expired — run grok on the computer running Orca and wait for it to start. If prompted, complete sign-in, then click Refresh usage. No chat message is needed.'
+                        )}
                 </p>
               </>
             ) : (

@@ -26,6 +26,7 @@ const CLOUD_STATE = {
 const context = {
   caller: { kind: 'desktop' },
   runtime: {
+    bots: { assertEnabled: () => {} },
     connectorGitHubInstallations: null,
     getConnectorCloud: () => ({
       call: async (_path: string, _body: unknown, schema: z.ZodType) => ({

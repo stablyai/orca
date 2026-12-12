@@ -112,7 +112,9 @@ export const ServerDirectoryBrowse = lazyZodSchema(() =>
     path: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(z.string())
+      .pipe(z.string()),
+    // Older hosts strip it and answer without isGitRepo, which callers read as "unknown".
+    markGitRepos: z.boolean().optional()
   })
 )
 
@@ -130,7 +132,8 @@ export const FileReadChunk = lazyZodSchema(() => FileOpen.extend(FileChunkRange)
 export const DocPreviewFileReadChunk = lazyZodSchema(() =>
   DocPreviewFileRead.extend(FileChunkRange).extend({
     /** Streams audio/video past the whole-read caps; older hosts drop it and keep refusing media. */
-    media: z.boolean().optional()
+    media: z.boolean().optional(),
+    streamHtml: z.boolean().optional()
   })
 )
 

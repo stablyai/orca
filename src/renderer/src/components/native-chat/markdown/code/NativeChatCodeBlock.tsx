@@ -62,6 +62,7 @@ export function NativeChatCodeBlock({
 
   return (
     <div
+      dir="ltr"
       data-native-chat-code-block={code ? '' : undefined}
       className="group/code relative my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface"
     >
@@ -81,6 +82,8 @@ export function NativeChatCodeBlock({
           ) : (
             <span
               data-code-language={language}
+              // Chrome, not the message's words: Find counts what the message says.
+              data-native-chat-find-skip
               className="min-w-0 font-sans text-xs text-chat-foreground-faint"
             >
               <span className="truncate">{getCodeFenceLanguageLabel(language)}</span>

@@ -1,4 +1,8 @@
 import { useCallback } from 'react'
+import {
+  GIT_NETWORK_RPC_METHODS,
+  GIT_NETWORK_RPC_TIMEOUT_MS
+} from '../../../../src/shared/git/remotes/git-remote-rpc-timeout'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -23,10 +27,16 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
       if (!client || connState !== 'connected') {
         throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
       }
-      const response = await client.sendRequest(method, {
-        worktree: `id:${worktreeId}`,
-        ...params
-      })
+      const response = await client.sendRequest(
+        method,
+        {
+          worktree: `id:${worktreeId}`,
+          ...params
+        },
+        GIT_NETWORK_RPC_METHODS.has(method)
+          ? { responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }
+          : undefined
+      )
       if (!response.ok) {
         const error: GitRequestError = new Error(
           response.error?.message ||

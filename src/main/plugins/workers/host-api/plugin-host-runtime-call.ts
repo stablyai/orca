@@ -3,6 +3,7 @@ import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import { PluginHostCallError, PluginRuntimeCallError } from './plugin-host-call-scope'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
+import type { RpcContext } from '../../../runtime/rpc/core'
 
 /** The runtime RPC the `orca` CLI calls, run in process; rejects with the runtime's error.
  *  `beforeEffect` runs right before the runtime acts, after its own waits; a throw refuses it.
@@ -12,9 +13,8 @@ export type PluginRuntimeRpc = (
   params: unknown,
   options?: {
     signal?: AbortSignal
-    onAgentLaunchSurfacePublished?: (surface: unknown) => void
     beforeEffect?: () => void
-    plugin?: { key: string; name: string }
+    plugin?: Omit<NonNullable<RpcContext['plugin']>, 'assertActive'>
   }
 ) => Promise<unknown>
 
@@ -90,14 +90,17 @@ export function pluginHostEffect(
   ctx: PluginHostMethodContext,
   method: string,
   params: unknown,
-  options?: Pick<NonNullable<Parameters<PluginRuntimeRpc>[2]>, 'onAgentLaunchSurfacePublished'>
+  onAgentLaunchPublished?: NonNullable<RpcContext['plugin']>['onAgentLaunchPublished']
 ): Promise<unknown> {
   ctx.scope.assertActive()
   return pluginHostRpc(ctx.services)(method, params, {
-    ...options,
     ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {}),
     beforeEffect: () => ctx.scope.assertActive(),
-    plugin: { key: ctx.pluginId, name: ctx.scope.pluginName ?? ctx.pluginId }
+    plugin: {
+      key: ctx.pluginId,
+      name: ctx.scope.pluginName ?? ctx.pluginId,
+      ...(onAgentLaunchPublished ? { onAgentLaunchPublished } : {})
+    }
   })
 }
 

@@ -1,27 +1,42 @@
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
-import { countActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
-import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
+import { summarizeActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
+import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectSidebarFilterState, sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
 
 export function useWorkspaceOptionsFilterBadge(): {
   hasAnyFilter: boolean
   activeFilterCount: number
+  showClearProjectFilter: boolean
 } {
-  const filterState = useAppStore(useShallow(selectSidebarFilterState))
-  const repos = useAppStore((s) => s.repos)
-  const activeFilterCount = useMemo(
-    () =>
-      countActiveWorkspaceFilters(
-        sidebarWorkspaceRowFilters(filterState),
-        // A filter id with no listed copy filters nothing, so it does not count.
-        withoutHiddenRepos(repos).map((repo) => repo.id)
-      ),
-    [filterState, repos]
-  )
-  return {
-    hasAnyFilter: activeFilterCount > 0,
-    activeFilterCount
-  }
+  const filterState = useAppStore(selectSidebarFilterState)
+  const repos = useAppStore((s) => (s.filterRepoIds.length > 0 ? s.repos : null))
+  const { listedRepoIds, hiddenRepoIds } = useMemo(() => {
+    const listedRepoIds: string[] = []
+    const hiddenRepoIds = new Set<string>()
+    if (repos) {
+      for (const repo of repos) {
+        if (isRepoHidden(repo)) {
+          hiddenRepoIds.add(repo.id)
+        } else {
+          listedRepoIds.push(repo.id)
+        }
+      }
+      if (hiddenRepoIds.size > 0) {
+        // A project ID is fully hidden only when every registration is hidden.
+        for (const id of listedRepoIds) {
+          hiddenRepoIds.delete(id)
+        }
+      }
+    }
+    return { listedRepoIds, hiddenRepoIds }
+  }, [repos])
+  return useMemo(() => {
+    const { activeFilterCount, showClearProjectFilter } = summarizeActiveWorkspaceFilters(
+      sidebarWorkspaceRowFilters(filterState),
+      listedRepoIds,
+      (id) => hiddenRepoIds.has(id)
+    )
+    return { hasAnyFilter: activeFilterCount > 0, activeFilterCount, showClearProjectFilter }
+  }, [filterState, listedRepoIds, hiddenRepoIds])
 }

@@ -7,7 +7,12 @@ export type WorkerProjection = {
   host: { id: string }
   workspace?: { id: string } | null
   /** `backgroundWait`: its turn ended while its own background tasks still run (absent from older hosts). */
-  stage: { activity: string; backgroundWait?: { since: number; commands: string[] } }
+  /** `modelWait`: working, but its model has sent nothing since `since` (absent from older hosts). */
+  stage: {
+    activity: string
+    backgroundWait?: { since: number; commands: string[] }
+    modelWait?: { since: number; toolReturnedAt?: number }
+  }
   liveness: { verdict: string; detail?: string }
   evidence?: { lastObservedAt: number | null }
   nextAction: { argv: string[] }

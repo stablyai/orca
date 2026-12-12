@@ -14,7 +14,7 @@ import {
 } from '../../../../automations/ownership/workspace-provenance'
 import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
 import { combineLaunchWarnings } from '../../../../agent-launch/agent-launch-warnings'
-import type { HostLaunchContext } from './agent-launch-surfaces'
+import type { HostLaunchContext } from './agent-launch-host-context'
 import { assertAgentPromptRequestActive } from '../../../terminal/input/agent-prompt-signals'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
@@ -48,6 +48,7 @@ export function agentLaunchWorkspaceFactory(
       promisedAgentChat,
       onWorkspaceCreated,
       startupPrompt,
+      startupDraft,
       agentArgs,
       cwd,
       launchSource,
@@ -63,7 +64,7 @@ export function agentLaunchWorkspaceFactory(
       const params = create as WorktreeCreateParams
       const { runtime } = context
       const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))
-      const beforeEffect = context.agentLaunchPolicy?.beforeEffect ?? context.beforeEffect
+      const beforeEffect = context.beforeEffect
       beforeEffect?.()
       assertAgentPromptRequestActive(context.signal)
       const automationProvenance =
@@ -89,7 +90,8 @@ export function agentLaunchWorkspaceFactory(
               ...(agentLaunchMovesHostWindow(context) ? params : withoutHostActivation(params)),
               ...(startupAgent ? { startupAgent } : {}),
               // Only offer startupPrompt with startupAgent when the typed line can carry it.
-              ...(startupPrompt ? { startupPrompt } : {})
+              ...(startupPrompt ? { startupPrompt } : {}),
+              ...(startupDraft ? { startupDraft } : {})
             },
             {
               automationProvenance,
@@ -115,6 +117,7 @@ export function agentLaunchWorkspaceFactory(
             : {}),
           ...(paneKey ? { startupPaneKey: paneKey } : {}),
           ...(startupLaunchPreferences ? { startupLaunchPreferences } : {}),
+          ...(startupDraft && startupAgent ? { startupDraftAgent: startupAgent } : {}),
           ...(accountEnv ? { startupAccountEnv: { ...accountEnv } } : {}),
           // Record the launch's agent on the workspace even when it has no startup terminal.
           createdWithAgent: agent,

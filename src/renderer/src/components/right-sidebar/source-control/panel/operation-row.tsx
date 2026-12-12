@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import { MoreHorizontal, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -28,7 +28,12 @@ export type OperationRowProps = {
   /** Extra tooltip lines: the detached HEAD, why there is no primary. */
   notes?: (string | null)[]
   primary: OperationRowPrimary | null
-  abort: { unavailable: boolean; busy: boolean; reason?: string | null; onAbort: () => void }
+  abort: {
+    unavailable: boolean
+    busy: boolean
+    reason?: string | null
+    onAbort: () => void
+  }
   /** Identifies what Abort would abort (workspace, host, operation, step); a change disarms it. */
   abortTargetKey: string
 }
@@ -60,38 +65,11 @@ function useOperationCopy(operation: OperationRowOperation) {
   }
 }
 
-/** Measures now, again whenever a slot or its hidden measurer resizes, and once web fonts load. */
-function observeForMeasure(measure: () => void, elements: (Element | null)[]): () => void {
-  measure()
-  const observer = new ResizeObserver(measure)
-  for (const element of elements) {
-    if (element) {
-      observer.observe(element)
-    }
-  }
-  let live = true
-  // A first measure can run on fallback font metrics; the text then shrinks without a resize.
-  void document.fonts?.ready
-    .then(() => {
-      if (live) {
-        measure()
-      }
-    })
-    .catch(() => {})
-  return () => {
-    live = false
-    observer.disconnect()
-  }
-}
-
-// Narrower than this, a branch shows too little to recognize, so it hides whole instead.
-const MIN_BRANCH_PX = 56
-const VERB_GAP_PX = 6
-
 /**
- * "Rebasing feature/x": the branch truncates, and hides whole when it can't show
- * min(its own width, 56px). A detail such as "Check failed" shows whole and outranks the verb,
- * since the icon-less verb is the part the tooltip can carry.
+ * Two lines: the verb ("Rebasing"), then the branch, muted and in the same family, so the branch
+ * gets the row's full width instead of the gap between the verb and the buttons. Each line
+ * truncates on its own; the trigger's tooltip carries the full text. A detail such as
+ * "Check failed" takes the branch's line.
  */
 function OperationLabel({
   verb,
@@ -102,67 +80,12 @@ function OperationLabel({
   branch: string | null
   detail: string | null
 }): React.JSX.Element {
-  const slot = useRef<HTMLSpanElement>(null)
-  const verbMeasure = useRef<HTMLSpanElement>(null)
-  const tailMeasure = useRef<HTMLSpanElement>(null)
-  const [visible, setVisible] = useState<'full' | 'verb' | 'detail' | 'none'>('full')
-  useLayoutEffect(() => {
-    const measure = () => {
-      const width = slot.current?.clientWidth ?? 0
-      const verbWidth = verbMeasure.current?.scrollWidth ?? Infinity
-      const tailFull = tailMeasure.current?.scrollWidth ?? Infinity
-      const tailWidth = detail ? tailFull : Math.min(MIN_BRANCH_PX, tailFull)
-      const tail = detail || branch
-      setVisible(
-        tail && width >= verbWidth + VERB_GAP_PX + tailWidth
-          ? 'full'
-          : detail && width >= tailFull
-            ? 'detail'
-            : width >= verbWidth
-              ? 'verb'
-              : 'none'
-      )
-    }
-    return observeForMeasure(measure, [slot.current, verbMeasure.current, tailMeasure.current])
-  }, [verb, branch, detail])
   const tail = detail ?? branch
   return (
-    <span
-      ref={slot}
-      aria-hidden="true"
-      className="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden"
-    >
-      <span
-        ref={verbMeasure}
-        className="pointer-events-none invisible absolute text-xs font-medium whitespace-nowrap"
-      >
-        {verb}
-      </span>
-      <span
-        ref={tailMeasure}
-        className={
-          detail
-            ? 'pointer-events-none invisible absolute text-xs whitespace-nowrap'
-            : 'pointer-events-none invisible absolute font-mono text-[10.5px] whitespace-nowrap'
-        }
-      >
-        {tail}
-      </span>
-      {visible === 'full' || visible === 'verb' ? (
-        <span className="shrink-0 text-xs font-medium whitespace-nowrap text-foreground">
-          {verb}
-        </span>
-      ) : null}
-      {(visible === 'full' || visible === 'detail') && tail ? (
-        <span
-          className={
-            detail
-              ? 'shrink-0 text-xs whitespace-nowrap text-muted-foreground'
-              : 'min-w-0 truncate font-mono text-[10.5px] text-muted-foreground'
-          }
-        >
-          {tail}
-        </span>
+    <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col">
+      <span className="truncate text-xs leading-4 font-medium text-foreground">{verb}</span>
+      {tail ? (
+        <span className="truncate text-2xs leading-3.5 text-muted-foreground">{tail}</span>
       ) : null}
     </span>
   )
@@ -289,6 +212,7 @@ function AbortMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const armedAbort = useArmedAbort(abort.onAbort, abortTargetKey)
+  const reasonId = useId()
   const moreLabel = t(
     'auto.components.right.sidebar.SourceControl.operationMoreActions',
     'More actions'
@@ -329,24 +253,34 @@ function AbortMenu({
       </Tooltip>
       <DropdownMenuContent align="end">
         <DropdownMenuItem
-          disabled={abort.unavailable}
+          // aria-disabled, not disabled: Radix skips disabled items, so keyboard and screen-reader
+          // users could never reach the item to hear why Abort is off.
+          aria-disabled={abort.unavailable || undefined}
           onKeyDown={(event) => {
             // A held Enter or Space repeats selection; only a fresh press may arm or confirm.
             if ((event.key === 'Enter' || event.key === ' ') && event.repeat) {
               event.preventDefault()
             }
           }}
+          aria-describedby={abort.reason ? reasonId : undefined}
           onSelect={(event) => {
+            if (abort.unavailable) {
+              event.preventDefault()
+              return
+            }
             // Arming keeps the menu open so the confirming press lands on the same item.
             if (!armedAbort.press()) {
               event.preventDefault()
             }
           }}
         >
-          {armedAbort.armed ? confirmLabel : abortLabel}
+          {/* Weight, not colour, marks the armed state: this row stays free of red. */}
+          {armedAbort.armed ? <span className="font-medium">{confirmLabel}</span> : abortLabel}
         </DropdownMenuItem>
         {abort.reason ? (
-          <p className="max-w-60 px-2.5 pb-1.5 text-xs text-muted-foreground">{abort.reason}</p>
+          <p id={reasonId} className="max-w-60 px-2.5 pb-1.5 text-xs text-muted-foreground">
+            {abort.reason}
+          </p>
         ) : null}
         {/* The menu item's text change alone may not be re-read, so arming is announced too. */}
         <span className="sr-only" aria-live="polite">
@@ -358,8 +292,8 @@ function AbortMenu({
 }
 
 /**
- * A paused rebase, merge, cherry-pick or revert, drawn in place of the HEAD row: "Rebasing
- * feature/x", one primary that follows the state, and a ⋯ menu holding Abort.
+ * A paused rebase, merge, cherry-pick or revert, drawn in place of the HEAD row: "Rebasing" over
+ * "feature/x", one primary that follows the state, and a ⋯ menu holding Abort.
  */
 export function OperationRow({
   operation,
@@ -385,8 +319,11 @@ export function OperationRow({
             className="flex min-w-0 flex-1 items-center rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <OperationLabel verb={copy.verb} branch={branch} detail={detail} />
-            {/* The visible words may be cut short; screen readers get every line of the tooltip. */}
-            <span className="sr-only">{tooltipLines.join('. ')}</span>
+            {/* The row's one live copy, named by the status alone: the tooltip already describes the
+                trigger with every line, so repeating the notes here would read them twice. */}
+            <span className="sr-only" role="status" aria-live="polite">
+              {statusText}
+            </span>
           </span>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6} className="max-w-72 break-words">
@@ -395,10 +332,6 @@ export function OperationRow({
           ))}
         </TooltipContent>
       </Tooltip>
-      {/* Why: a narrow row may hide the words; the live region still announces the state. */}
-      <span className="sr-only" role="status" aria-live="polite">
-        {statusText}
-      </span>
       <span className="flex shrink-0 items-center gap-0.5">
         {primary ? <PrimaryButton primary={primary} /> : null}
         <AbortMenu abortLabel={copy.abortLabel} abort={abort} abortTargetKey={abortTargetKey} />

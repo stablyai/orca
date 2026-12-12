@@ -18,14 +18,31 @@ export function keepsRicherAgentModelListing(agent: string): boolean {
   return agent === 'antigravity'
 }
 
+export const EXPIRING_AGENT_MODEL_LISTING_TTL_MS = 15 * 60_000
+
+/** OpenCode providers and Codex's account model list change their advertised models without
+ *  touching any local config file, so their listings expire on a clock. opencode2 is the same CLI
+ *  under its 2.x alias. */
+export function expiresAgentModelListing(agent: string): boolean {
+  return agent === 'opencode' || agent === 'opencode2' || agent === 'codex'
+}
+
 export function usesModelSpecificAcpEfforts(agent: string): boolean {
-  return agent === 'opencode' || agent === 'opencode2' || agent === 'omp' || agent === 'kilo'
+  return (
+    agent === 'opencode' ||
+    agent === 'opencode2' ||
+    agent === 'omp' ||
+    agent === 'kilo' ||
+    agent === 'dsh' ||
+    agent === 'devin' ||
+    agent === 'kimi'
+  )
 }
 
 /** Its listing's efforts stay unconfirmed until a chat runs the model, so a send refuses one the
  *  model lacks rather than running at the agent's default. */
 export function confirmsListedEffortAtSend(agent: string): boolean {
-  return agent === 'kiro'
+  return agent === 'kiro' || agent === 'dsh'
 }
 
 export function usesInstalledAgentModelCatalog(agent: string, coherentCatalog?: boolean): boolean {

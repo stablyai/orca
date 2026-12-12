@@ -7,7 +7,11 @@ export const UPDATER_FAILURE_COPY = {
     'Orca could not save the current window before restarting. Try installing the update again.',
   releaseNotReady: "A newer release isn't available for this device yet. Check again later.",
   updateServerUnreachable: "Couldn't reach the update server. Try again in a few minutes.",
-  channelUnsupportedPlatform: '{{channel}} builds are produced only for macOS and Windows.',
+  daemonProtocolDowngrade:
+    'This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.',
+  profileStateRollbackRequired:
+    'This build predates SQLite profile storage. Quit Orca and run the current CLI’s “{{command}}” for each profile before installing it manually.',
+  channelUnsupportedPlatform: '{{channel}} builds are produced only for macOS, Windows, and Linux.',
   unsignedDevChannel:
     "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
   linuxPackageMissing:

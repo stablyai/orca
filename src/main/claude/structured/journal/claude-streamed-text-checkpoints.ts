@@ -12,6 +12,7 @@ import {
   createAgentSessionDeltaCoalescer,
   type AgentSessionDeltaCoalescerDeps
 } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
+import { StreamedTextCheckpointTracker } from '../../../native-chat/agent-session-wire/journal-ingress/streamed-text-checkpoint-gate'
 import type { ClaudeSubagentLinkageSource } from '../../subagents/claude-subagent-linkage'
 
 export type ClaudeStreamedTextCheckpointDeps = {
@@ -30,6 +31,7 @@ export type ClaudeStreamedTextCheckpointDeps = {
   producer: ClaudeSubagentLinkageSource
   coalesceMs?: number
   schedule?: AgentSessionDeltaCoalescerDeps['schedule']
+  now?: () => number
 }
 
 /** Host time of completion or interruption. */
@@ -76,13 +78,24 @@ export function createClaudeStreamedTextCheckpoints(
   deps: ClaudeStreamedTextCheckpointDeps
 ): ClaudeStreamedTextCheckpoints {
   const identities = new Map<string, AgentJournalItemIdentity>()
+  const keyOf = new WeakMap<AgentJournalItemIdentity, string>()
   /** Retain producer scope because persist has no frame to read. */
   const scopes = new Map<string, string | null>()
   /** Last written linkage, used only to skip revisions that change nothing. */
   const writtenLinkage = new Map<string, StructuredAgentSessionAppendOptions>()
   const latestText = new Map<string, string>()
-  const checkpointLengths = new Map<string, number>()
   const unsaved = new Set<string>()
+  const tracker = new StreamedTextCheckpointTracker({
+    schedule: deps.schedule,
+    now: deps.now,
+    onDue: (key) => {
+      const text = coalescer.snapshot(key)?.text ?? latestText.get(key)
+      if (text !== undefined && identities.has(key) && tracker.shouldPersist(key, text.length)) {
+        persist(key, text, true)
+        coalescer.markFlushed(key)
+      }
+    }
+  })
 
   /** Resolve each checkpoint afresh; later announcements revise provisional producers on the same row. */
   const producerOptions = (key: string): StructuredAgentSessionAppendOptions => {
@@ -95,9 +108,7 @@ export function createClaudeStreamedTextCheckpoints(
 
   const persist = (key: string, text: string, force: boolean): void => {
     latestText.set(key, text)
-    const checkpointLength = checkpointLengths.get(key) ?? 0
-    const nextLength = Math.max(checkpointLength + 32, Math.ceil(checkpointLength * 1.125))
-    if (!force && checkpointLength > 0 && text.length < nextLength) {
+    if (!force && !tracker.shouldPersist(key, text.length)) {
       live.publish()
       return
     }
@@ -106,7 +117,7 @@ export function createClaudeStreamedTextCheckpoints(
       return
     }
     const options = producerOptions(key)
-    checkpointLengths.set(key, text.length)
+    tracker.markPersisted(key, text.length)
     writtenLinkage.set(key, options)
     // Emitted and flushed text is the block's whole text so far.
     unsaved.delete(key)
@@ -116,7 +127,15 @@ export function createClaudeStreamedTextCheckpoints(
   const coalescer = createAgentSessionDeltaCoalescer({
     ...(deps.coalesceMs === undefined ? {} : { windowMs: deps.coalesceMs }),
     ...(deps.schedule ? { schedule: deps.schedule } : {}),
-    emit: (key, text) => persist(key, text, false)
+    shouldEmit: (key, textLength) => {
+      const save = tracker.shouldPersist(key, textLength)
+      if (!save) {
+        live.publish()
+      }
+      return save
+    },
+    emit: (key, text) => persist(key, text, false),
+    onEvict: (key, text) => persist(key, text, true)
   })
 
   const live = new StructuredAgentSessionLiveTextRows(
@@ -128,9 +147,12 @@ export function createClaudeStreamedTextCheckpoints(
 
   const flush = (): void => {
     coalescer.flushAll()
-    for (const [key, text] of latestText) {
-      if (checkpointLengths.get(key) !== text.length) {
+    for (const key of unsaved) {
+      const text = coalescer.snapshot(key)?.text ?? latestText.get(key)
+      if (text !== undefined && tracker.lengths.get(key) !== text.length) {
         persist(key, text, true)
+      } else {
+        unsaved.delete(key)
       }
     }
   }
@@ -138,11 +160,11 @@ export function createClaudeStreamedTextCheckpoints(
   const drop = (key: string): void => {
     live.forget(key)
     coalescer.forget(key)
+    tracker.forget(key)
     identities.delete(key)
     scopes.delete(key)
     writtenLinkage.delete(key)
     latestText.delete(key)
-    checkpointLengths.delete(key)
     unsaved.delete(key)
   }
 
@@ -151,8 +173,7 @@ export function createClaudeStreamedTextCheckpoints(
       if (only && !only(key)) {
         continue
       }
-      coalescer.flush(key)
-      const text = latestText.get(key)
+      const text = coalescer.snapshot(key)?.text ?? latestText.get(key)
       if (text !== undefined) {
         deps.persist(identity, text, producerOptions(key), ended)
       }
@@ -162,10 +183,16 @@ export function createClaudeStreamedTextCheckpoints(
 
   return {
     append: (identity, text, parentToolUseId = null) => {
-      const key = agentJournalItemKey(identity)
+      // A block's identity is one object for all its deltas, so its key is built once.
+      let key = keyOf.get(identity)
+      if (key === undefined) {
+        key = agentJournalItemKey(identity)
+        keyOf.set(identity, key)
+      }
       identities.set(key, identity)
       scopes.set(key, parentToolUseId)
       unsaved.add(key)
+      tracker.noteDirty(key)
       coalescer.append(key, text)
     },
     flush,
@@ -202,11 +229,11 @@ export function createClaudeStreamedTextCheckpoints(
     dispose: () => {
       live.dispose()
       coalescer.dispose()
+      tracker.dispose()
       identities.clear()
       scopes.clear()
       writtenLinkage.clear()
       latestText.clear()
-      checkpointLengths.clear()
       unsaved.clear()
     }
   }

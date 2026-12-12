@@ -16,6 +16,7 @@ import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { PluginIntegrationsGroup, PluginIntegrationSettings } from './PluginIntegrations'
 import { usePluginIntegrationNavigation } from './plugin-integration-navigation'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 
 // Flat presentation turns each provider into one row: -mx-4 cancels its inset, and inner rules are dropped so only rows divide.
 function ProviderRow({
@@ -33,10 +34,15 @@ function ProviderRow({
   )
 }
 
-export function IntegrationsPane(): React.JSX.Element {
+export function IntegrationsPane({
+  hostScope
+}: {
+  /** The host the Settings Host menu names; the cards that follow it read and change that host. */
+  hostScope: SettingsHostScope
+}): React.JSX.Element {
   const t = useTranslate()
   const pluginKey = usePluginIntegrationNavigation((state) => state.pluginKey)
-  useIntegrationProviderStatusRefresh()
+  useIntegrationProviderStatusRefresh(hostScope)
   if (pluginKey) {
     return <PluginIntegrationSettings key={pluginKey} pluginKey={pluginKey} />
   }
@@ -76,10 +82,10 @@ export function IntegrationsPane(): React.JSX.Element {
           )}
         >
           <ProviderRow>
-            <LinearIntegrationCard />
+            <LinearIntegrationCard hostScope={hostScope} />
           </ProviderRow>
           <ProviderRow>
-            <JiraIntegrationCard />
+            <JiraIntegrationCard hostScope={hostScope} />
           </ProviderRow>
         </SettingsGroup>
         <PluginIntegrationsGroup />

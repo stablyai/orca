@@ -165,6 +165,11 @@ export function runtimeStub(options: AgentLaunchRuntimeStubOptions = {}) {
       }
     }),
     showTerminal: vi.fn(async (handle: string) => ({ handle, worktreeId: 'wt-7' })),
+    // No holder: a launch spawns its terminal rather than attaching to a live reserved pane.
+    tabListHolderOf: vi.fn(async () => undefined),
+    // No bots and no teammates: the chat's tab lands on no one's shared list.
+    bots: { list: () => [] },
+    teammateChatList: () => undefined,
     getTerminalHandleForPaneKey: vi.fn((paneKey: string) => handlesByPaneKey.get(paneKey) ?? null),
     isTerminalRunningAgent: vi.fn(async () => true),
     showManagedTerminalWorkspace: vi.fn(async (selector: string) => ({

@@ -64,7 +64,7 @@ export const worktreesApi = {
 
   updateMeta: (args) => ipcRenderer.invoke('worktrees:updateMeta', args),
 
-  listLineage: () => ipcRenderer.invoke('worktrees:listLineage'),
+  listLineage: (args) => ipcRenderer.invoke('worktrees:listLineage', args),
 
   updateLineage: (args) => ipcRenderer.invoke('worktrees:updateLineage', args),
 

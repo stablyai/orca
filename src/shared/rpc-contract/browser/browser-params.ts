@@ -1,6 +1,13 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
+  BROWSER_VIEWPORT_MAX_DIMENSION,
+  BROWSER_VIEWPORT_MAX_SCALE,
+  BROWSER_VIEWPORT_MIN_SCALE,
+  isBrowserViewportDimension,
+  isBrowserViewportScale
+} from '../../browser/guest-lifecycle/browser-viewport-limits'
+import {
   BrowserTarget,
   ExpectUrlBrowserTarget,
   OptionalBoolean,
@@ -42,18 +49,29 @@ export const CookieDelete = lazyZodSchema(() =>
   })
 )
 
-export const Viewport = lazyZodSchema(() =>
-  BrowserTarget.extend({
-    width: z.custom<number>((v) => typeof v === 'number' && v > 0, {
-      message: 'Width and height must be positive numbers'
-    }),
-    height: z.custom<number>((v) => typeof v === 'number' && v > 0, {
-      message: 'Width and height must be positive numbers'
-    }),
-    deviceScaleFactor: OptionalFiniteNumber,
-    mobile: OptionalBoolean
+export const Viewport = lazyZodSchema(() => {
+  const dimension = z
+    .custom<number>(isBrowserViewportDimension, {
+      message: `Width and height must be whole numbers from 1 to ${BROWSER_VIEWPORT_MAX_DIMENSION}`
+    })
+    .optional()
+  return BrowserTarget.extend({
+    width: dimension,
+    height: dimension,
+    deviceScaleFactor: z
+      .custom<number>(isBrowserViewportScale, {
+        message: `Scale must be between ${BROWSER_VIEWPORT_MIN_SCALE} and ${BROWSER_VIEWPORT_MAX_SCALE}`
+      })
+      .nullish()
+      .transform((v) => v ?? undefined),
+    mobile: OptionalBoolean,
+    // Holds the size across loads; older desktop viewers send sizes on every pane resize and must not.
+    hold: OptionalBoolean,
+    reset: OptionalBoolean
+  }).refine((v) => v.reset === true || (v.width !== undefined && v.height !== undefined), {
+    message: 'Width and height must be positive numbers'
   })
-)
+})
 
 export const Geolocation = lazyZodSchema(() =>
   BrowserTarget.extend({
@@ -99,11 +117,13 @@ export const MouseModifiers = lazyZodSchema(() =>
     .optional()
 )
 
-// Older hosts strip `modifiers` from mouseDown/mouseUp, so a modified press arrives plain.
+// Older hosts strip `modifiers`, `x`, and `y` from mouseDown/mouseUp; clients check `positioned: true` before skipping mouseMove.
 export const MouseButton = lazyZodSchema(() =>
   ExpectUrlBrowserTarget.extend({
     button: OptionalPlainString,
-    modifiers: MouseModifiers
+    modifiers: MouseModifiers,
+    x: OptionalFiniteNumber,
+    y: OptionalFiniteNumber
   })
 )
 
@@ -112,7 +132,10 @@ export const MouseWheel = lazyZodSchema(() =>
     dy: z.custom<number>((v) => typeof v === 'number', {
       message: 'Missing required --dy'
     }),
-    dx: OptionalFiniteNumber
+    dx: OptionalFiniteNumber,
+    // Optional cursor position collapses mobile scroll from mouseMove + mouseWheel (2 RTTs) into 1 RTT.
+    x: OptionalFiniteNumber,
+    y: OptionalFiniteNumber
   })
 )
 

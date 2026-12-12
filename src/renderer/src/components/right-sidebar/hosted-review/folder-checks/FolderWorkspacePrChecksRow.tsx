@@ -74,12 +74,6 @@ export function FolderWorkspacePrChecksRow({
         aria-expanded={expanded}
         aria-label={toggleDetailsLabel}
       >
-        <ChevronRight
-          className={cn(
-            'mt-0.5 size-3 shrink-0 text-muted-foreground transition-transform',
-            expanded && 'rotate-90'
-          )}
-        />
         <ReviewIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <PrChecksRowHeader row={row} />
@@ -121,6 +115,12 @@ export function FolderWorkspacePrChecksRow({
             <TooltipContent side="left">{openExternalLabel}</TooltipContent>
           </Tooltip>
         ) : null}
+        <ChevronRight
+          className={cn(
+            'mt-1 size-3 shrink-0 text-muted-foreground transition-transform',
+            expanded && 'rotate-90'
+          )}
+        />
       </div>
       {expanded ? (
         <div className="border-t border-border">

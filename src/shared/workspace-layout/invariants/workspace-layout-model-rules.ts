@@ -58,9 +58,6 @@ function checkWorkspace(
   const tabIds = new Set(workspace.tabs.map((tab) => tab.id))
   const groupsByTab = new Map<string, string[]>()
   for (const group of workspace.groups) {
-    if (group.tabOrder.length === 0) {
-      breach('group_empty', [group.id], `group ${group.id} holds no tab`)
-    }
     for (const tabId of group.tabOrder) {
       groupsByTab.set(tabId, [...(groupsByTab.get(tabId) ?? []), group.id])
       if (!tabIds.has(tabId)) {

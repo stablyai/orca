@@ -9,6 +9,7 @@ import { placedSplitRoot } from '../../terminal-topology/pane-admission/terminal
 import { tabRowPtyIdAfterLeafBinding } from './terminal-tab-pty-ownership'
 import type { PersistPtyBindingArgs } from './pty-binding-persistence'
 import { reusedTerminalIdUnbinding } from './reused-terminal-id-unbind'
+import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 
 /** Copy-on-write: returns a new session, never editing `previous` or its containers, and the workspaces it changed. */
 export function applyPtyBinding(
@@ -161,5 +162,9 @@ export function applyPtyBinding(
   }
   session.terminalLayoutsByTabId = layoutsByTab
   advanceTopologyFence()
-  return { session, workspaces: new Set([bindingWorktreeId, ...(unbound?.workspaces ?? [])]) }
+  const workspaces = new Set([bindingWorktreeId, ...(unbound?.workspaces ?? [])])
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    noteSlicedSessionPatch(previous, session, [...workspaces])
+  }
+  return { session, workspaces }
 }

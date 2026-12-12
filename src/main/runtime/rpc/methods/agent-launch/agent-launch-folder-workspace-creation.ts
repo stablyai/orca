@@ -2,7 +2,7 @@ import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runti
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
-import type { HostLaunchContext } from './agent-launch-surfaces'
+import type { HostLaunchContext } from './agent-launch-host-context'
 import { assertAgentPromptRequestActive } from '../../../terminal/input/agent-prompt-signals'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
@@ -32,7 +32,7 @@ export function agentLaunchFolderWorkspaceCreator(
   }) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AgentLaunch validated this payload before selecting its create factory.
     const params = create as FolderWorkspaceCreateParams
-    const beforeEffect = context.agentLaunchPolicy?.beforeEffect ?? context.beforeEffect
+    const beforeEffect = context.beforeEffect
     beforeEffect?.()
     assertAgentPromptRequestActive(context.signal)
     let startupTerminalCreation: RuntimeTerminalCreate | undefined

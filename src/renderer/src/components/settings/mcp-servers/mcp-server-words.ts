@@ -1,6 +1,6 @@
 // What a server's row and page say: its title, its line, its status, and who it's on for.
 import type { Translate } from '@/i18n/use-translate'
-import type { BotToolProblem } from '../../../../../shared/bot-tools'
+import { botToolProblemText, type BotToolProblem } from '../../../../../shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../../../shared/bot-tool-sign-in'
 import type { McpAgentProblem, McpServer } from '../../../../../shared/mcp-servers/mcp-servers'
 import { MCP_SERVER_CATALOG } from '../../../../../shared/mcp-servers/mcp-server-catalog'
@@ -28,6 +28,28 @@ export function urlHost(detail: string): string {
   }
 }
 
+const COMMAND_NOT_FOUND_PATTERN =
+  /\b(?:ENOENT|not found|command not found|no such file|is not recognized)\b/i
+
+/** Cleans a health-check failure detail into one concise line for rows and tooltips. */
+function formatProblemDetail(detail: string | undefined): string | null {
+  if (!detail) {
+    return null
+  }
+  const firstLine = detail
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0)
+  if (!firstLine) {
+    return null
+  }
+  const cleaned = firstLine
+    .replace(/^Error:\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return cleaned || null
+}
+
 export type McpRowStatus = {
   label: string
   /** success: no dot; attention: amber; failed: red. */
@@ -36,9 +58,22 @@ export type McpRowStatus = {
   replacesLine: boolean
 }
 
+/**
+ * Its saved key is missing or doesn't open, and its server offers no sign-in. Only the host says so:
+ * an older host's unreadable entry with a lost-login problem may still be an OAuth sign-in whose
+ * probe didn't answer, so it keeps Sign in again.
+ */
+export function mcpServerKeyMissing(server: McpServer): boolean {
+  return server.keyMissing === true
+}
+
 /** Orca's own sign-in that the user must (re)do: the row offers Sign in. */
 export function mcpServerNeedsSignIn(server: McpServer): boolean {
-  return server.signIn !== undefined && server.signIn.state !== 'signed-in'
+  return (
+    !mcpServerKeyMissing(server) &&
+    server.signIn !== undefined &&
+    server.signIn.state !== 'signed-in'
+  )
 }
 
 export function mcpServerUnreadable(server: McpServer): boolean {
@@ -51,7 +86,14 @@ export function mcpServerStatus(
   hostName: string,
   t: Translate
 ): McpRowStatus | null {
-  if (mcpServerUnreadable(server)) {
+  if (mcpServerKeyMissing(server)) {
+    return {
+      label: t('bots.toolApp.keyMissing', 'Saved key is missing'),
+      tone: 'attention',
+      replacesLine: false
+    }
+  }
+  if (server.signIn?.state === 'lost') {
     return {
       label: t('settings.mcpServers.signInAgain', 'Sign in again'),
       tone: 'attention',
@@ -66,15 +108,23 @@ export function mcpServerStatus(
     }
   }
   if (problem?.kind === 'failed') {
-    return {
-      label:
-        server.transport === 'command'
+    const detail = formatProblemDetail(botToolProblemText(problem, t))
+    const label =
+      server.transport === 'command'
+        ? detail && COMMAND_NOT_FOUND_PATTERN.test(detail)
           ? t('settings.mcpServers.status.commandFailed', 'Command not found on {{host}}', {
               host: hostName
             })
-          : t('settings.mcpServers.status.unreachable', 'Can’t reach {{host}}', {
-              host: urlHost(server.detail)
-            }),
+          : (detail ??
+            t('settings.mcpServers.status.startFailed', 'Couldn’t start on {{host}}', {
+              host: hostName
+            }))
+        : (detail ??
+          t('settings.mcpServers.status.unreachable', 'Can’t reach {{host}}', {
+            host: urlHost(server.detail)
+          }))
+    return {
+      label,
       tone: 'failed',
       replacesLine: true
     }
@@ -103,7 +153,8 @@ export function mcpAgentsSummary(
     return server.agentsOff.length === 0
       ? t('settings.mcpServers.agents.all', 'All agents')
       : t('settings.mcpServers.agents.someOff', '{{count}} agents off', {
-          count: server.agentsOff.length
+          count: server.agentsOff.length,
+          defaultValue_one: '{{count}} agent off'
         })
   }
   if (on === total) {

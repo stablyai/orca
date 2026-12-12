@@ -242,10 +242,10 @@ describe('plugin launch prompt delivery', () => {
   /** The draft and follow-up a create owes its startup agent, each approved again right before it is written. */
   function handOverStartupPrompts(launch: ReturnType<typeof coldLaunch>, terminalId: string): void {
     const ports = launch.startupPorts()
-    const guard = { beforeWrite: () => launch.assertActive() }
+    const guard = { assertBeforePromptWrite: () => launch.assertActive() }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a follow-up's readiness reads only the handle and the PTY its launch spawned.
     const terminal = { handle: terminalId, ptyId: PTY_ID } as RuntimeTerminalCreate
-    ports.pasteDraft(terminalId, { agent: 'zcode', content: PROMPT }, guard)
+    ports.pasteDraft(terminalId, { agent: 'zcode', content: PROMPT }, undefined, guard)
     ports.sendFollowup(terminalId, { agent: 'zcode', prompt: PROMPT }, terminal, guard)
   }
 

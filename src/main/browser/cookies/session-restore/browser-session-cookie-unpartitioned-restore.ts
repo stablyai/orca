@@ -10,7 +10,11 @@ import {
   planBrowserPartitionCookieCopy
 } from '../browser-partition-cookie-copy'
 import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
-import { holdsCookie, liveCookieScopeKey } from './browser-session-cookie-scopes'
+import {
+  exactCookieIdentity,
+  exactCookieIdentitySet,
+  liveCookieScopeKey
+} from './browser-session-cookie-scopes'
 
 /**
  * Why Electron's cookies API: it needs no hidden renderer per profile, which made launch wait
@@ -63,7 +67,8 @@ export async function restoreUnpartitionedCookies(
 /**
  * Writes over CDP what Electron's API could not. Returns the saved cookies the jar still lacks
  * afterwards, by exact identity, so a twin that did land isn't kept over its live value; all of
- * them when that can't be checked.
+ * them when that can't be checked. Why never one without an exact identity: nothing can write it
+ * back or show it live, so it would be kept as saved, and added to, on every launch.
  */
 export async function restoreLeftoverCookies(
   target: Session,
@@ -78,15 +83,17 @@ export async function restoreLeftoverCookies(
   } catch (error) {
     console.warn('[browser-session-cookies] Restore failed for', label, error)
   }
+  const restorable = saved.filter((cookie) => exactCookieIdentity(cookie) !== null)
   try {
     const store = openCookieClearStore(target)
     try {
       const live = await store.readAllCdpCookies()
-      return saved.filter((cookie) => !holdsCookie(live, cookie))
+      const present = exactCookieIdentitySet(live)
+      return restorable.filter((cookie) => !present.has(exactCookieIdentity(cookie) ?? ''))
     } finally {
       store.dispose()
     }
   } catch {
-    return saved
+    return restorable
   }
 }

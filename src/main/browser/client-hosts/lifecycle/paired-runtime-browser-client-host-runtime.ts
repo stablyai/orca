@@ -1,14 +1,19 @@
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
+import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
+import { recordClientHostViewer } from './paired-runtime-browser-client-host-viewers'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app } from 'electron'
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
-  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY
+  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
+  BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY
 } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
 import {
   BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
+  BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY,
   type BrowserClientHostLeaseAuthority
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -77,11 +82,13 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
     orcaProfileId: string
     storageScope: string
     environmentLabel: string
+    /** Decided once when the host starts: a share ending later can't turn a teammate's pages into the owner's. */
+    viewer: BrowserRouteViewer
   }
 
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
-    createComposition: (input) => {
+    createComposition: (input, { onActivitySettled }) => {
       // Authority replacement rebinds this composition-owned transport to the new lease.
       const fileChannel = new BrowserClientFileChannelTransport()
       const stagingRoot = browserClientFileStagingRoot(input.environmentId)
@@ -99,11 +106,15 @@ const browserClientHosts =
         (browserPageId) => executor?.pageCookieJar(browserPageId) ?? null,
         (params) => executor?.recordPublishedPageUrl(params)
       )
+      const releaseViewer = recordClientHostViewer(input.environmentId, input.viewer)
       return new PairedRuntimeBrowserClientHostComposition({
-        onClosing: routes.release,
+        onClosing: () => {
+          releaseViewer()
+          routes.release()
+        },
         initialInput: input,
         createRoutes: (next, authority) =>
-          createNetworkRoutes(next.connection, authority, next.storageScope, input.environmentId),
+          createNetworkRoutes(next.connection, authority, next.storageScope, input),
         createExecutor: (next, { retainNetworkRoute, onPageUnavailable }) => {
           executor = new BrowserClientPageCommandExecutor({
             orcaProfileId: next.orcaProfileId,
@@ -135,15 +146,18 @@ const browserClientHosts =
           { handler, getPageInventory, onAuthority, onTransportLost, onReconnected, onError }
         ) => {
           const host = new PairedRuntimeBrowserClientHost({
+            environmentId: input.environmentId,
             connection: next.connection,
             authorityRuntimeId: next.authorityRuntimeId,
             browserHostClientId: getBrowserClientHostId(),
             hostCapabilities: [
               'webview',
               BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
+              BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY,
               BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY,
               BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
               BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
+              BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY,
               BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
             ],
             handler,
@@ -160,7 +174,8 @@ const browserClientHosts =
           routes.pageMetadata.bind(host)
           return host
         },
-        onError: (error) => retireFailedEnvironmentHost(input.environmentId, error)
+        onError: (error) => retireFailedEnvironmentHost(input.environmentId, error),
+        onActivitySettled
       })
     }
   })
@@ -208,6 +223,8 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     orcaProfileId,
     storageScope: routeIdentity.storageScope,
     environmentLabel: options.environment.name,
+    // A shared agent's host is a teammate's computer; any other paired host is one of the user's own.
+    viewer: sharedHostKey(options.environment.id) ? 'teammate' : 'own-computer',
     ...authorityIdentity
   })
   const previous = clientHostRouteIdentities.get(options.environment.id)
@@ -251,13 +268,15 @@ function createNetworkRoutes(
   connection: PairedRuntimeConnection,
   authority: BrowserClientHostLeaseAuthority,
   authorityStorageKey: string,
-  environmentId: string
+  { environmentId, viewer }: Pick<ProductionBrowserClientHostStart, 'environmentId' | 'viewer'>
 ): BrowserClientNetworkRouteRegistry {
   return new BrowserClientNetworkRouteRegistry({
     authority,
     authorityStorageKey,
+    viewer,
     createRoute: (executionHost) =>
       new PairedRuntimeBrowserNetworkRoute({
+        environmentId,
         connection,
         lease: authority,
         executionHost,

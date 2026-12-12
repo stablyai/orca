@@ -3,11 +3,12 @@ import {
   observedExistsSync as existsSync,
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
-import { mkdirSync, statSync, writeFileSync, chmodSync, renameSync, unlinkSync } from 'node:fs'
+import { mkdirSync, statSync, writeFileSync, chmodSync, unlinkSync } from 'node:fs'
 
 import { dirname, join } from 'node:path'
 
 import { randomUUID } from 'node:crypto'
+import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { writeRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
@@ -57,8 +58,10 @@ export function writeHooksJson(
     if (existsSync(writePath)) {
       writeRollingFileBackup(writePath, `${writePath}.bak`)
     }
-    assertGuardedFileCurrent(writePath)
-    renameSync(tmpPath, writePath)
+    renameFileWithWindowsRetry(tmpPath, writePath, () => {
+      assertGuardedFileCurrent(writePath)
+      return true
+    })
     observeFilePublication(writePath, serialized)
   } finally {
     if (existsSync(tmpPath)) {

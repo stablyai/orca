@@ -11,7 +11,7 @@ import {
   type SetStateAction
 } from 'react'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAppStore } from '@/store'
 import { syncGuestAnnotationViewportBridge } from './viewport/guest-annotation-viewport-bridge'
 import { consumeBrowserAnnotationViewportMessage } from './viewport/browser-annotation-viewport-message'
@@ -103,8 +103,8 @@ export function useBrowserGuestAnnotateTools({
   const [browserOverlayViewport, setBrowserOverlayViewport] = useState<BrowserOverlayViewport>(
     INITIAL_BROWSER_OVERLAY_VIEWPORT
   )
-  const grabElementShortcut = useShortcutLabel('browser.grabElement')
-  const annotateElementShortcut = useShortcutLabel('browser.annotateElement')
+  const grabElementShortcut = useOptionalShortcutLabel('browser.grabElement')
+  const annotateElementShortcut = useOptionalShortcutLabel('browser.annotateElement')
   const grab = useGrabMode(toolTargetId, transport, paletteKeys)
   const annotationSend = useBrowserPageAnnotationSend({ browserTabId: browserPageId, worktreeId })
   const grabAnnotations = useBrowserPageGrabAnnotations({
@@ -120,7 +120,8 @@ export function useBrowserGuestAnnotateTools({
     browserAnnotationsLength: annotationSend.browserAnnotations.length
   })
   const { browserAnnotations } = annotationSend
-  const { pendingAnnotationPayload, cancelPendingBrowserCapture } = grabAnnotations
+  const { pendingAnnotationPayload, selectedPayloads, cancelPendingBrowserCapture } =
+    grabAnnotations
   const markerIds = useAppStore((s) =>
     currentDocumentUrl === undefined
       ? undefined
@@ -131,14 +132,22 @@ export function useBrowserGuestAnnotateTools({
   const tokenRef = useRef(token)
   const isActiveRef = useRef(isActive)
   const pendingAnnotationPayloadRef = useRef(pendingAnnotationPayload)
+  const selectedPayloadsRef = useRef(selectedPayloads)
   const currentDocumentUrlRef = useRef(currentDocumentUrl)
   const cancelPendingBrowserCaptureRef = useRef(cancelPendingBrowserCapture)
   useLayoutEffect(() => {
     isActiveRef.current = isActive
     pendingAnnotationPayloadRef.current = pendingAnnotationPayload
+    selectedPayloadsRef.current = selectedPayloads
     currentDocumentUrlRef.current = currentDocumentUrl
     cancelPendingBrowserCaptureRef.current = cancelPendingBrowserCapture
-  }, [cancelPendingBrowserCapture, currentDocumentUrl, isActive, pendingAnnotationPayload])
+  }, [
+    cancelPendingBrowserCapture,
+    currentDocumentUrl,
+    isActive,
+    pendingAnnotationPayload,
+    selectedPayloads
+  ])
 
   // Stable identity: the local pane reattaches its guest when this changes.
   const sync = useCallback((): void => {
@@ -159,6 +168,7 @@ export function useBrowserGuestAnnotateTools({
             }
           }),
       pendingPayload: pendingAnnotationPayloadRef.current,
+      selectedPayloads: selectedPayloadsRef.current,
       surfaceActive: isActiveRef.current,
       token: tokenRef.current,
       transport
@@ -216,7 +226,15 @@ export function useBrowserGuestAnnotateTools({
 
   useEffect(() => {
     sync()
-  }, [browserAnnotations, markerIds, currentDocumentUrl, isActive, pendingAnnotationPayload, sync])
+  }, [
+    browserAnnotations,
+    markerIds,
+    currentDocumentUrl,
+    isActive,
+    pendingAnnotationPayload,
+    selectedPayloads,
+    sync
+  ])
 
   const hasShortcuts = shortcuts !== undefined
   useBrowserGrabShortcuts({
@@ -229,6 +247,10 @@ export function useBrowserGuestAnnotateTools({
     toolsDisabled,
     startGrabIntent: grabAnnotations.startGrabIntent,
     handleGrabActionShortcut: grabAnnotations.handleGrabActionShortcut,
+    hasSelectedElements: selectedPayloads.length > 0 || pendingAnnotationPayload !== null,
+    onCopySelection: grabAnnotations.handleCopySelectedElements,
+    onCutSelection: grabAnnotations.handleCutSelectedElements,
+    onNavigateSelection: grabAnnotations.handleNavigateGrabSelection,
     grabIsInteractive: grab.state !== 'idle' && grab.state !== 'error'
   })
 
@@ -255,8 +277,10 @@ export function useBrowserGuestAnnotateTools({
       activeIntent: grab.state !== 'idle' ? grabAnnotations.grabIntent : null,
       onStartIntent: grabAnnotations.startGrabIntent,
       disabled: !toolTargetId || toolsDisabled || markupIsActive,
-      grabShortcutLabel: grabElementShortcut,
-      ...(hasShortcuts ? { annotateShortcutLabel: annotateElementShortcut } : {}),
+      grabShortcutLabel: hasShortcuts ? (grabElementShortcut ?? '') : '',
+      ...(hasShortcuts && annotateElementShortcut
+        ? { annotateShortcutLabel: annotateElementShortcut }
+        : {}),
       annotationCount: browserAnnotations.length
     }),
     [

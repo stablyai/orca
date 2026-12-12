@@ -5,6 +5,7 @@ import { hasAutomationSchedule } from '../../../../shared/automation-event-trigg
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotActivity } from '../../../../shared/bots/bot-activity-model'
 import type { BotAutomationRow } from '../../../../shared/bots/bot-automation-rows'
+import { shownNextRunAt } from '../../../../shared/automations/scheduling/automation-schedule-spread'
 import { botTidyUp, TIDY_UP_HOURS } from '../../../../shared/bots/bot-tidy-up'
 import { botUpcomingRows, type BotUpcomingRow } from './bot-upcoming-rows'
 
@@ -32,6 +33,12 @@ type CardActivity = Pick<BotActivity, 'automations' | 'waits' | 'upNext' | 'inPr
 
 const ahead = (at: number | undefined, now: number): number | null =>
   at !== undefined && at > now ? at : null
+
+/** A scheduled run still in its start window shows as now, like a look-around that is due. */
+function startingOrAhead(nextRunAt: number, now: number): number | null {
+  const shown = shownNextRunAt(nextRunAt, now)
+  return shown === now ? now : ahead(shown, now)
+}
 
 function nextTidyAt(now: number): number {
   const at = new Date(now)
@@ -61,7 +68,7 @@ function automationFacts(
   return {
     failed,
     running: isRunning,
-    nextAt: hasAutomationSchedule(automation) ? ahead(automation.nextRunAt, now) : null,
+    nextAt: hasAutomationSchedule(automation) ? startingOrAhead(automation.nextRunAt, now) : null,
     exactNext: true,
     mark,
     runFacts: row.lastRun ? `${row.lastRun.status}@${row.lastRun.at}` : ''

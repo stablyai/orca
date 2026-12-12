@@ -60,6 +60,7 @@ export function AutomationList(props: {
         )
         return (
           <ListRow
+            emphasis="content"
             key={automation.id}
             title={automation.name}
             subtitle={subtitle}

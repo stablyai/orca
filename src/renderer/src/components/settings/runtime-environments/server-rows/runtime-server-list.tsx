@@ -1,4 +1,3 @@
-import { Link2, Server } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import {
   getOrcadSshDeployment,
@@ -44,16 +43,18 @@ type RuntimeServerListProps = {
   removingId: string | null
   isBusy: boolean
   managedCatalog: ManagedServerCatalog
-  onOpenUpdate: () => void
   onConnect: (environment: PublicKnownRuntimeEnvironment) => void
   onDisconnect: (environment: PublicKnownRuntimeEnvironment) => void
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
-  onMakeDefault: (environment: PublicKnownRuntimeEnvironment) => void
-  onCheckForUpdates: (options: UpdateCheckOptions) => void
+  onMakeDefault: (
+    environment: PublicKnownRuntimeEnvironment,
+    trigger: HTMLButtonElement | null
+  ) => void
+  onMakeLocalDefault?: (trigger: HTMLButtonElement | null) => void
+  onCheckForUpdates: (options: UpdateCheckOptions, trigger: HTMLButtonElement | null) => void
   onRecheck: () => void
   rechecking: boolean
   onChanged: () => void
-  onPasteAccessLink: (trigger: HTMLButtonElement) => void
 }
 
 export function RuntimeServerList({
@@ -68,39 +69,25 @@ export function RuntimeServerList({
   removingId,
   isBusy,
   managedCatalog,
-  onOpenUpdate,
   onConnect,
   onDisconnect,
   onRemove,
   onMakeDefault,
+  onMakeLocalDefault,
   onCheckForUpdates,
   onRecheck,
   rechecking,
-  onChanged,
-  onPasteAccessLink
+  onChanged
 }: RuntimeServerListProps): React.JSX.Element {
   const t = useTranslate()
   const { api, pending, targets, resumingId, resume, reload } = managedCatalog
 
   if (environments.length === 0 && pending.length === 0) {
+    // The Servers caption above already holds Add server, so the empty list is one quiet line.
     return (
-      <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border px-6 py-10 text-center">
-        <span className="flex size-10 items-center justify-center rounded-lg bg-accent text-muted-foreground">
-          <Server className="size-5" />
-        </span>
-        <div className="text-sm font-medium">
-          {t('auto.components.settings.serverList.noSavedServers', 'No saved servers')}
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={(event) => onPasteAccessLink(event.currentTarget)}
-        >
-          <Link2 />
-          {t('auto.components.settings.serverList.pasteAccessLink', 'Paste access link')}
-        </Button>
-      </div>
+      <p className="border-x border-transparent px-4 text-xs text-muted-foreground">
+        {t('auto.components.settings.serverList.noServers', 'No servers')}
+      </p>
     )
   }
 
@@ -125,11 +112,11 @@ export function RuntimeServerList({
           isBusy,
           sshAccessApi: api ?? null,
           sshTargets: targets,
-          onOpenUpdate,
           onConnect,
           onDisconnect,
           onRemove,
           onMakeDefault,
+          onMakeLocalDefault,
           onCheckForUpdates,
           onRefreshSshTargets: () => void reload().catch(() => {}),
           onRecheck,
@@ -153,6 +140,7 @@ export function RuntimeServerList({
       {pending.map((row) => (
         <ServerListRow
           key={row.migrationId}
+          layout="inline-status"
           name={targets.find((target) => target.id === row.sshTargetId)?.label ?? row.name}
           meta={<span className="truncate">{migrationPhaseLabel(row.phase, t)}</span>}
           status={{
@@ -163,7 +151,7 @@ export function RuntimeServerList({
             <Button
               type="button"
               size="xs"
-              variant="outline"
+              variant="ghost"
               disabled={resumingId !== null}
               onClick={() => void resume(row)}
             >

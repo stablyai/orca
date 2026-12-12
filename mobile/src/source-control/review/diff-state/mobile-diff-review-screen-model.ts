@@ -7,10 +7,12 @@ import type {
   MobileGitChangedFile
 } from '../../branches/git-compare-reply-schema'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
+import { splitPathSegments } from '../../../../../src/shared/file-access/cross-platform-path'
 
 import type { MobileDiffLine } from './mobile-diff-lines'
 import type { MobileDiffReviewQueueItem } from './mobile-diff-review-queue'
 import type { MobileDiffReviewFileDescriptor } from './mobile-diff-review-state'
+import type { MobileFileMedia } from '../../../files/media/mobile-file-media'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -27,7 +29,8 @@ export type ReviewScreenState =
       comments: DiffComment[]
       reviewState: MobileDiffReviewState
     }
-  | { kind: 'unavailable'; message: string }
+  /** `hostUpdate`: the computer's Orca is too old, rather than this phone's. */
+  | { kind: 'unavailable'; message: string; hostUpdate?: true }
   | { kind: 'error'; message: string }
 
 export type MobileDiffReviewCommit = {
@@ -49,6 +52,7 @@ export type ReviewDiffState =
     }
   | { kind: 'binary'; itemKey: string }
   | { kind: 'image'; itemKey: string; dataUri: string }
+  | { kind: 'media'; itemKey: string; media: MobileFileMedia }
   | { kind: 'too-large'; itemKey: string; byteLength?: number }
   | { kind: 'deleted'; itemKey: string }
   | { kind: 'error'; itemKey: string; message: string }
@@ -102,40 +106,31 @@ export function nextReviewIndexAfterMarkReviewed({
   return nextIndex !== -1 ? nextIndex : wrappedIndex !== -1 ? wrappedIndex : null
 }
 
-/** "3 of 12 · 4 viewed" for files that can be viewed, "1 of 4 uncommitted" for files that are staged instead. */
+/** The diff's nav subtitle, "docs · Unstaged · 5 of 5": the folder (cut first when long), then the area and position. */
 export function mobileDiffReviewPositionLabel(
   {
-    scope,
+    item,
     position,
-    count,
-    viewedCount
+    count
   }: {
-    scope: MobileDiffReviewQueueItem['scope']
+    item: MobileDiffReviewQueueItem
     position: number
     count: number
-    viewedCount: number
   },
   t: Translate
-): string {
-  if (scope === 'unstaged') {
-    return t(
-      'session.diffReviewScreenModel.positionUncommitted',
-      '{{position}} of {{count}} uncommitted',
-      { position, count }
-    )
-  }
-  if (scope === 'commit') {
-    return t(
-      'session.diffReviewScreenModel.positionInCommit',
-      '{{position}} of {{count}} in this commit',
-      { position, count }
-    )
-  }
-  return t(
-    'session.diffReviewScreenModel.positionViewed',
-    '{{position}} of {{count}} · {{viewedCount}} viewed',
-    { position, count, viewedCount }
-  )
+): { folder: string; detail: string } {
+  const folder = splitPathSegments(item.filePath).at(-2) ?? ''
+  const area =
+    item.area === 'untracked'
+      ? t('components.diffReviewFileSummary.untracked', 'Untracked')
+      : item.scope === 'commit'
+        ? t('sourceControl.commitDetail.title', 'Commit')
+        : mobileReviewScopeLabel(item, t)
+  const where = t('chat.ask.previewPosition', '{{current}} of {{total}}', {
+    current: position,
+    total: count
+  })
+  return { folder, detail: `${area} · ${where}` }
 }
 
 /** The jump-to-file sheet's subtitle: what is left in this section. */

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ExpandableMarkdownImage } from '@/components/comment-markdown/MarkdownImageLightbox'
 import {
@@ -36,8 +36,11 @@ import { useNativeChatFileLinkClick } from '../../links/actions/use-native-chat-
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import { useNativeChatMediaHref } from './use-native-chat-media-href'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
+import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
+import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 
-export const NativeChatMarkdownImageLinkContext = createContext<string | undefined>(undefined)
+export { NativeChatMarkdownImageLinkContext }
 const IMAGE_ACCESS = chatImageAccess()
 
 type MarkdownImageProps = {
@@ -59,6 +62,7 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
     // URL and fall back to a link, so a captured source could be stale by the time it is shown.
     return <GitHubUserAttachmentImage src={props.src} alt={props.alt} />
   }
+  const remote = classifyRemoteChatImageUrl(src)
   const identity = owner?.runtimeContext
     ? getLocalImageCacheKey(
         props.src,
@@ -67,13 +71,24 @@ export function NativeChatMarkdownImage(props: MarkdownImageProps): React.JSX.El
         IMAGE_ACCESS
       )
     : 'unresolved'
-  return (
+  const preview = (
     <NativeChatMarkdownImagePreview
       key={[owner?.sessionId, identity, src].join('\0')}
       {...props}
-      src={src}
+      src={remote ? remote.url : src}
     />
   )
+  if (remote) {
+    return (
+      <NativeChatRemoteImageGate
+        key={remote.url}
+        remote={remote}
+        alt={props.alt}
+        renderLoaded={() => preview}
+      />
+    )
+  }
+  return preview
 }
 
 function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React.JSX.Element {
@@ -98,7 +113,13 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
   const external = Boolean(src && /^(?:https?|data|blob):/i.test(src))
   const attachment = src ? jiraImageReference(src) !== null : false
   const visible = owner?.isVisible ?? true
+  if (!visible && near) {
+    setNear(false)
+  }
   const leaseActive = visible && (near || open)
+  if (!leaseActive && !external && !attachment && failedSrc !== undefined) {
+    setFailedSrc(undefined)
+  }
   const media = useNativeChatMediaHref({
     href: originalImageHref,
     runtimeContext,
@@ -128,6 +149,9 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
     retryKey
   )
   useEffect(() => {
+    if (!visible) {
+      return
+    }
     const element = triggerRef.current
     if (!element) {
       return
@@ -141,7 +165,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       }
       setNear(nextNear)
     })
-  }, [])
+  }, [visible])
   const imageSrc = external || attachment ? src : leaseActive ? loadedSrc : undefined
   const displaySrc = imageSrc === failedSrc ? undefined : imageSrc
   const onFileLinkClick = useNativeChatFileLinkClick(fileLinkContext)

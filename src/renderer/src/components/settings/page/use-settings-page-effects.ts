@@ -1,5 +1,7 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
+import { resolveProjectSubPage } from '../repository/project/ProjectSettingsHub'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
+import { mcpServerSubPageFromNavigation } from '../mcp-servers/mcp-server-sub-page'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEffect } from 'react'
 import { ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
@@ -37,6 +39,7 @@ export function useSettingsPageEffects(
     activeSectionId,
     setGeneralSubPage,
     setMcpServerSubPage,
+    setProjectSubPage,
     settingsHostScope,
     clearSettingsTarget,
     fetchKeybindings,
@@ -232,14 +235,13 @@ export function useSettingsPageEffects(
         )
       }
     }
-    if (settingsNavigationTarget.pane === 'general') {
+    if (settingsNavigationTarget.pane === 'repo') {
+      setProjectSubPage(resolveProjectSubPage(settingsNavigationTarget.sectionId))
+    } else if (settingsNavigationTarget.pane === 'general') {
       setGeneralSubPage(resolveGeneralSubPage(settingsNavigationTarget.sectionId))
-    }
-    if (settingsNavigationTarget.pane === 'mcp-servers') {
-      const serverId = settingsNavigationTarget.sectionId
-      const host = settingsNavigationTarget.hostScope ?? settingsHostScope.target
+    } else if (settingsNavigationTarget.pane === 'mcp-servers') {
       setMcpServerSubPage(
-        serverId ? { id: serverId, title: '', host: runtimeTargetEnvironmentId(host) } : null
+        mcpServerSubPageFromNavigation(settingsNavigationTarget, settingsHostScope.target)
       )
     }
     // Only the plugin's own target keeps its page; a provider's, or the bare pane, ends it.
@@ -250,7 +252,7 @@ export function useSettingsPageEffects(
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
     pendingNavSectionRef.current = paneSectionId
     pendingScrollTargetRef.current =
-      settingsNavigationTarget.pane === 'bots'
+      settingsNavigationTarget.pane === 'bots' || settingsNavigationTarget.pane === 'mcp-servers'
         ? paneSectionId
         : (settingsNavigationTarget.sectionId ?? paneSectionId)
     if (settingsNavigationTarget.focusFirstControl && settingsNavigationTarget.sectionId) {
@@ -306,6 +308,7 @@ export function useSettingsPageEffects(
     consumeSettingsNavigation,
     setGeneralSubPage,
     setMcpServerSubPage,
+    setProjectSubPage,
     settingsHostScope.target,
     setSettingsProjectHostSelection,
     setSshHostAddIntentSignal,

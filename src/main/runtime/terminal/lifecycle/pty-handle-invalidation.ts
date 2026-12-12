@@ -66,6 +66,10 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
     ptyId: string,
     controllerHandle: string
   ): boolean {
+    // A replayed predecessor handle cannot be registered, so keep the replacement's live handle.
+    if (this.pendingPtyHandleReplacementFences.get(ptyId)?.staleHandles.has(controllerHandle)) {
+      return false
+    }
     const boundHandles = new Set<string>()
     const directHandle = this.handleByPtyId.get(ptyId)
     if (directHandle) {

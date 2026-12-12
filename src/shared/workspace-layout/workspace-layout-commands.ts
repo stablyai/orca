@@ -1,6 +1,7 @@
 // Apply pure layout commands synchronously so runtime arrival order remains authoritative.
 
 import { clientLayoutCommand } from './client-views/workspace-layout-client-command'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from './layout-owner-switch'
 import {
   closeBrowserPage,
   openBrowserPage,
@@ -22,10 +23,12 @@ import {
 } from './commands/workspace-layout-content-commands'
 import {
   moveTab,
+  moveTabs,
   openInNewGroup,
   setGroupRatios,
   splitGroup
 } from './commands/workspace-layout-group-commands'
+import { closeEmptyGroup, createEmptyGroup } from './commands/workspace-layout-empty-group-commands'
 import { renameEditorFiles } from './editor-tabs/workspace-layout-editor-rekey'
 import { openSimulatorTab } from './commands/workspace-layout-simulator-tab'
 import { updateLegacyPersistence } from './persistence/workspace-layout-legacy-persistence'
@@ -84,7 +87,8 @@ export function applyLayoutCommand(
     clientLayoutCommand(model, command, context.visibility),
     context
   )
-  if (!result.ok) {
+  // An unchanged model stays the same object, so callers can tell a no-op from a write.
+  if (!result.ok || (ORCA_LAYOUT_OWNER_IS_MAIN && result.model === model)) {
     return result
   }
   const next = updateLegacyPersistence(model, result.model)
@@ -127,8 +131,14 @@ function applyCommand(
       return closeTabs(model, command, context)
     case 'moveTab':
       return moveTab(model, command, context)
+    case 'moveTabs':
+      return moveTabs(model, command, context)
     case 'splitGroup':
       return splitGroup(model, command, context)
+    case 'createEmptyGroup':
+      return createEmptyGroup(model, command)
+    case 'closeEmptyGroup':
+      return closeEmptyGroup(model, command)
     case 'setGroupRatios':
       return setGroupRatios(model, command)
     case 'setPaneRatios':

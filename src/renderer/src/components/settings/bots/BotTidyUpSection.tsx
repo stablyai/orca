@@ -126,7 +126,8 @@ export function BotTidyUpSection({
                     {tidyUpRunMeta(last, false)}
                     {' · '}
                     {t('settings.bots.tidyUp.changes', '{{count}} changes', {
-                      count: tidyUpChangeCount(last)
+                      count: tidyUpChangeCount(last),
+                      defaultValue_one: '{{count}} change'
                     })}
                     {' · '}
                     <button

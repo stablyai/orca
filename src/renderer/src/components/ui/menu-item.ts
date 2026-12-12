@@ -104,7 +104,7 @@ export const menuSubTriggerVariants = cva([ROW_BASE, 'data-[inset]:pl-8', ROW_IC
 export const MENU_LABEL_CLASS =
   'px-2.5 pt-[5px] pb-[3px] text-2xs font-semibold text-muted-foreground data-[inset]:pl-8'
 
-export const menuSeparatorVariants = cva('h-px bg-black/7 dark:bg-white/10', {
+export const menuSeparatorVariants = cva('h-px bg-menu-separator', {
   variants: {
     density: {
       default: '-mx-[6px] my-[6px]',
@@ -119,3 +119,6 @@ export const MENU_SHORTCUT_CLASS =
   'ml-auto shrink-0 whitespace-nowrap pl-4 tracking-normal text-muted-foreground'
 
 export const MENU_SUB_TRIGGER_CHEVRON_CLASS = 'ml-auto size-3.5 text-current opacity-70'
+
+export const MENU_SWATCH_ITEM_CLASS =
+  'relative flex h-4 w-4 min-w-4 shrink-0 cursor-pointer items-center justify-center rounded-full border p-0 outline-hidden select-none transition-transform duration-150 hover:scale-110 focus:scale-110 focus-visible:ring-[1.5px] focus-visible:ring-ring focus-visible:ring-offset-[1.5px] focus-visible:ring-offset-popover motion-reduce:transition-none data-[selected=true]:ring-[1.5px] data-[selected=true]:ring-foreground/80 data-[selected=true]:ring-offset-[1.5px] data-[selected=true]:ring-offset-popover data-[empty=true]:border-muted-foreground/50 data-[empty=true]:bg-transparent data-[empty=false]:border-transparent'

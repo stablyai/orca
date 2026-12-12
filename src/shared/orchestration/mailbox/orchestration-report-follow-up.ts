@@ -15,21 +15,21 @@ type FollowUpCommandAction = Exclude<ReportFollowUpAction, { kind: 'information'
 export function formatReportFollowUpCommand(action: FollowUpCommandAction, cli = 'orca'): string {
   switch (action.kind) {
     case 'send':
-      return `${cli} orchestration send --to dispatch:${action.dispatchId} --subject "..." --body "..."`
+      return `${cli} orchestration send --to dispatch:${action.dispatchId} --subject '...' --body '...'`
     case 'worker_start_on':
-      return `${cli} orchestration worker-start --on ${quoteArgument(action.server)} --spec "..."`
+      return `${cli} orchestration worker-start --on ${quoteArgument(action.server)} --spec '...'`
     case 'worker_start':
-      return `${cli} orchestration worker-start --spec "..."`
+      return `${cli} orchestration worker-start --spec '...'`
     case 'mail_sender':
       // Mail to a bot's chat is a request, so it names one of the request types.
       return action.chat
-        ? `${cli} orchestration send --to ${quoteArgument(action.to)} --chat ${action.chat} --type question --subject "..." --body "..."`
-        : `${cli} orchestration send --to ${quoteArgument(action.to)} --subject "..." --body "..."`
+        ? `${cli} orchestration send --to ${quoteArgument(action.to)} --chat ${action.chat} --type question --subject '...' --body '...'`
+        : `${cli} orchestration send --to ${quoteArgument(action.to)} --subject '...' --body '...'`
   }
 }
 
 // Saved server and bot names are free text; quoting keeps a name with spaces one argument.
-function quoteArgument(name: string): string {
+export function quoteArgument(name: string): string {
   return /^[\w.:@/-]+$/.test(name) ? name : `"${name.replace(/["\\$`]/g, '\\$&')}"`
 }
 

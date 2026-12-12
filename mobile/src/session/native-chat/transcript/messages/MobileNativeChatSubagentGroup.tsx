@@ -1,10 +1,8 @@
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
 import { Bot } from 'lucide-react-native'
-import {
-  formatSubagentTokens,
-  nativeChatSubagentGroupHeader
-} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import { nativeChatSubagentGroupHeader } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
@@ -25,7 +23,11 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
+import {
+  EVENT_GLYPH_SIZE,
+  MobileNativeChatEventName,
+  MobileNativeChatEventRow
+} from './MobileNativeChatEventRow'
 import { scaledType } from './mobile-native-chat-message-styles'
 
 /** What it is doing or said, then its role, where it runs and its tokens; null when it has none. */
@@ -41,7 +43,7 @@ function subagentDetails(
     subagentEntryRunsOn(agent, mobileNativeChatSessionOptionSay(t)),
     typeof agent.tokens === 'number'
       ? mobileNativeChatSubagentGroupSay(t)('tokens', {
-          value0: formatSubagentTokens(agent.tokens)
+          value0: formatContextTokenCount(agent.tokens)
         })
       : null
   ]
@@ -88,7 +90,7 @@ function SubagentRow({
   return (
     <MobileNativeChatEventRow
       testID="subagent-row"
-      icon={<Bot size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
       label={agent.label}
       timestamp={agent.startedAt ?? null}
@@ -150,7 +152,7 @@ export function MobileNativeChatSubagentGroup({
   return (
     <MobileNativeChatEventRow
       testID="subagent-summary"
-      icon={<Bot size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       badge={
         working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
       }

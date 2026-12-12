@@ -11,6 +11,7 @@ export const CLAUDE_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   managedRuntime: () => managedAgentCli('claude').available(),
   // A resumed conversation reuses the prompt it recorded until it compacts.
   instructionsEachStart: false,
+  wakesOnBackgroundExit: 'guaranteed',
   capabilities: {
     rewind: true,
     fork: 'checkpoint',
