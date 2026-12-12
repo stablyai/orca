@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
+import { partialRuntimeStore } from '../../../../../construction/test-context/runtime-store-partial-fixture'
+import type { RuntimeStore } from '../../../../../construction/runtime-store-contract'
+import { mergeWorktreeMetaForWrite } from '../../../../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 
 const WINDOWS_WORKTREE =
   '1a1b17f1-66da-43d7-a0de-e25565a53a3a::F:/orca-workspaces/OrbisCXM/piso-15230'
 const FOLDER_WORKSPACE = 'folder:notes'
 
-function fixtureWith(workspace: { id: string; branch: string }) {
-  const fixture = createWorkerReleaseFixture()
+function fixtureWith(workspace: { id: string; branch: string }, store?: RuntimeStore) {
+  const fixture = createWorkerReleaseFixture(store)
   vi.mocked(fixture.runtime.showManagedTerminalWorkspace).mockResolvedValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only the workspace id, repo and branch.
     { ...workspace, repoId: 'repo' } as never
@@ -122,6 +125,38 @@ describe('worker answers name the Task and where its worker runs', () => {
     await expect(
       fixture.call('orchestration.workerShow', { dispatch: receipt.dispatchId })
     ).resolves.toMatchObject({ ...placed, branch: null })
+    await expect(
+      fixture.call('orchestration.workerList', { run: fixture.activeRunId })
+    ).resolves.toMatchObject({ workers: [placed] })
+  })
+
+  it("names a folder project TaskFolder's own directory, not the project folder in its id", async () => {
+    const taskFolder = 'repo::/projects/root::workspace:4f6c2a1e-8d3b-4c5a-9e7f-1b2c3d4e5f60'
+    const meta = mergeWorktreeMetaForWrite(undefined, { taskFolderRoot: '/workspaces/job' })
+    const store = partialRuntimeStore({
+      getRepos: () => [
+        {
+          id: 'repo',
+          path: '/projects/root',
+          kind: 'folder',
+          displayName: 'root',
+          badgeColor: '',
+          addedAt: 1
+        }
+      ],
+      getWorktreeMeta: (id) => (id === taskFolder ? meta : undefined),
+      getWorktreeMetaForHost: (id, hostId) =>
+        id === taskFolder && hostId === 'local' ? meta : undefined
+    })
+    const fixture = fixtureWith({ id: taskFolder, branch: '' }, store)
+    close = () => fixture.db.close()
+
+    const receipt = await startIn(fixture, taskFolder, 'Ship the job')
+    const placed = { worktreePath: '/workspaces/job' }
+    expect(receipt).toMatchObject({ state: 'ready', ...placed })
+    await expect(
+      fixture.call('orchestration.workerShow', { dispatch: receipt.dispatchId })
+    ).resolves.toMatchObject(placed)
     await expect(
       fixture.call('orchestration.workerList', { run: fixture.activeRunId })
     ).resolves.toMatchObject({ workers: [placed] })

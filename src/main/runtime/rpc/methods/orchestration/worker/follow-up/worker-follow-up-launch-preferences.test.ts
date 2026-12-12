@@ -15,6 +15,7 @@ import {
 import { agentSessionConversationView } from '../../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { recordWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { partialRuntimeStore } from '../../../../../construction/test-context/runtime-store-partial-fixture'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -37,10 +38,12 @@ function createFollowUpLaunchFixture() {
   // Supply a minimal terminal-mode store and protected resume hooks so real resolveMobileSessionResumeCommand builds real resume commands.
   Object.assign(runtime, {
     store: {
-      getSettings: () => ({
-        agentCmdOverrides: {},
-        disabledTuiAgents: [],
-        nativeChatProviders: { claude: false, codex: false, opencode: false }
+      ...partialRuntimeStore({
+        getSettings: () => ({
+          agentCmdOverrides: {},
+          disabledTuiAgents: [],
+          nativeChatProviders: { claude: false, codex: false, opencode: false }
+        })
       }),
       getWorkspaceSession: () => undefined
     },

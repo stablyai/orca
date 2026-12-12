@@ -11,6 +11,10 @@ import {
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  readWorktreeMetaForHost,
+  resolveWorktreeMetaOwner
+} from '../../../persistence/host-qualified-worktree-meta'
 import { TerminalListHostScope } from '../../terminal/query/terminal-list-host-scope'
 import type { RuntimeWorkspaceSelectors } from '../workspace-selectors'
 
@@ -124,6 +128,14 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends TerminalListHostScope 
 
   getFolderWorkspacePath(folderWorkspaceId: string): string | undefined {
     return this.store?.getFolderWorkspace?.(folderWorkspaceId)?.folderPath
+  }
+
+  /** The TaskFolder directory a workspace's terminals start in, from its owner host's metadata. */
+  getWorkspaceTaskFolderRoot(worktreeId: string): string | undefined {
+    const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId)
+    return owner && this.store
+      ? readWorktreeMetaForHost(this.store, worktreeId, owner.hostId)?.taskFolderRoot
+      : undefined
   }
 
   protected getKnownWorkspaceSessionWorktreeIds(): Set<string> {

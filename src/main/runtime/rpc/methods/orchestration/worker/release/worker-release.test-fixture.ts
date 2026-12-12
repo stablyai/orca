@@ -7,6 +7,7 @@ import { isStreamingMethod, eraseRpcMethods, type RpcContext } from '../../../..
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 import { recordWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { PtyProcessInfo } from '../../../../../../providers/pty/process-info'
+import type { RuntimeStore } from '../../../../../construction/runtime-store-contract'
 
 export const coordinatorPaneKey = 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 export const workerPaneKey = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -38,9 +39,9 @@ export function deferred<T>(): {
 }
 
 /** A runtime with one coordinator and a worker terminal `term_worker`, its pane and process stubbed. */
-export function createWorkerReleaseFixture() {
+export function createWorkerReleaseFixture(store?: RuntimeStore) {
   const db = new OrchestrationDb(':memory:')
-  const runtime = new OrcaRuntimeService()
+  const runtime = new OrcaRuntimeService(store)
   runtime.setOrchestrationDb(db)
   vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === 'term_coord' ? coordinatorPaneKey : handle === 'term_worker' ? workerPaneKey : null

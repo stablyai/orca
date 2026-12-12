@@ -1,18 +1,26 @@
 import { resolveTerminalWorkspacePath } from '../../../../../../../shared/shell/launch/terminal-startup-cwd'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 
-type TaskAndWorkspaceRuntime = Pick<
+type WorkspacePathRuntime = Pick<
   OrcaRuntimeService,
-  'getOrchestrationDb' | 'getFolderWorkspacePath'
+  'getFolderWorkspacePath' | 'getWorkspaceTaskFolderRoot'
 >
+type TaskAndWorkspaceRuntime = WorkspacePathRuntime & Pick<OrcaRuntimeService, 'getOrchestrationDb'>
 
-/** A worktree id carries its path; a folder workspace's path is in its record on this Orca. */
+/** A TaskFolder runs in its own directory; a worktree id otherwise carries its path, and a folder
+ *  workspace's path is in its record on this Orca. */
 export function workerWorkspacePath(
-  runtime: Pick<OrcaRuntimeService, 'getFolderWorkspacePath'>,
+  runtime: WorkspacePathRuntime,
   workspaceId: string | null | undefined
 ): string | null {
-  return resolveTerminalWorkspacePath(workspaceId ?? undefined, (folderWorkspaceId) =>
-    runtime.getFolderWorkspacePath(folderWorkspaceId)
+  if (!workspaceId) {
+    return null
+  }
+  return (
+    runtime.getWorkspaceTaskFolderRoot(workspaceId) ??
+    resolveTerminalWorkspacePath(workspaceId, (folderWorkspaceId) =>
+      runtime.getFolderWorkspacePath(folderWorkspaceId)
+    )
   )
 }
 
