@@ -111,7 +111,7 @@ export class OpenAiTranscriptionSession {
     const signal = AbortSignal.any([this.abortController.signal, timeout])
     try {
       if (target.protocol === 'gemini') {
-        return await transcribeWithGemini(target, chunks, this.language, signal)
+        return await transcribeWithGemini(target, chunks, this.language, this.vocabulary, signal)
       }
       const wav = encodePcm16Wav(chunks, CLOUD_TRANSCRIPTION_SAMPLE_RATE)
       const wavBlob = new Blob([wav], { type: 'audio/wav' })

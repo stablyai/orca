@@ -8,8 +8,8 @@ vi.mock('./gemini-speech-api-key-store', () => ({ saveGeminiSpeechApiKey: vi.fn(
 const API_KEY = 'AIzaSyTestKey0123456789abcdefghijklmno'
 const target = {
   protocol: 'gemini' as const,
-  url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-transcribe:generateContent',
-  model: 'gemini-3.5-transcribe',
+  url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-transcribe-1:generateContent',
+  model: 'gemini-transcribe-1',
   apiKey: API_KEY,
   label: 'Gemini'
 }
@@ -23,11 +23,16 @@ function stubGemini(status: number, body: unknown): RequestInit[] {
   return sent
 }
 
-function transcribe(seconds: number, language?: string): Promise<string> {
+function transcribe(
+  seconds: number,
+  language?: string,
+  vocabulary: string[] = []
+): Promise<string> {
   return transcribeWithGemini(
     target,
     [new Float32Array(seconds * 16000).fill(0.5)],
     language,
+    vocabulary,
     new AbortController().signal
   )
 }
@@ -57,18 +62,21 @@ describe('transcribeWithGemini', () => {
     expect(wav.readUInt32LE(40)).toBe(32000)
   })
 
-  it('lets the model detect the language and halves the rate when the WAV would pass the inline cap', async () => {
-    const sent = stubGemini(200, { candidates: [{ content: { parts: [{ text: 'long' }] } }] })
+  it('sends the dictionary as custom vocabulary, keeping its first 1,000 terms', async () => {
+    const sent = stubGemini(200, { candidates: [{ content: { parts: [{ text: 'ok' }] } }] })
+    const terms = Array.from({ length: 1001 }, (_, i) => `term${i}`)
 
-    expect(await transcribe(10 * 60)).toBe('long')
+    await transcribe(1, undefined, ['Orca', 'Kuberyx'])
+    await transcribe(1, 'zh', terms)
+    await transcribe(1)
 
-    const body = JSON.parse(String(sent[0].body))
-    expect(body.generationConfig).toBeUndefined()
-    // The whole request must stay under Gemini's 20 MB inline limit.
-    expect(String(sent[0].body).length).toBeLessThan(20 * 1024 * 1024)
-    const wav = Buffer.from(body.contents[0].parts[0].inlineData.data, 'base64')
-    expect(wav.readUInt32LE(24)).toBe(8000)
-    expect(wav.readUInt32LE(40)).toBe(10 * 60 * 8000 * 2)
+    expect(JSON.parse(String(sent[0].body)).generationConfig).toEqual({
+      audioTranscriptionConfig: { customVocabulary: ['Orca', 'Kuberyx'] }
+    })
+    const capped = JSON.parse(String(sent[1].body)).generationConfig.audioTranscriptionConfig
+    expect(capped.languageCodes).toEqual(['zh'])
+    expect(capped.customVocabulary).toEqual(terms.slice(0, 1000))
+    expect(JSON.parse(String(sent[2].body)).generationConfig).toBeUndefined()
   })
 
   it('accepts only a STOP finish, with or without parts, and refuses cut-off or blocked answers', async () => {
@@ -117,13 +125,13 @@ describe('saveVerifiedGeminiSpeechApiKey', () => {
       'API key not valid. Please pass a valid API key.'
     )
     expect(sent[0].referrer).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-transcribe'
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-transcribe-1'
     )
     expect(sent[0].method).toBe('GET')
     expect(sent[0].headers).toEqual({ 'x-goog-api-key': API_KEY })
     expect(saveGeminiSpeechApiKey).not.toHaveBeenCalled()
 
-    stubGemini(200, { name: 'models/gemini-3.5-transcribe' })
+    stubGemini(200, { name: 'models/gemini-transcribe-1' })
     await saveVerifiedGeminiSpeechApiKey(API_KEY)
     expect(saveGeminiSpeechApiKey).toHaveBeenCalledWith(API_KEY)
   })

@@ -5,9 +5,8 @@ import { CLOUD_TRANSCRIPTION_SAMPLE_RATE } from '../../shared/speech/dictation/d
 
 export const GEMINI_MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 
-// Inline requests cap at 20 MB and base64 grows the WAV by a third; longer dictations go up at 8 kHz.
-const MAX_INLINE_WAV_BYTES = 14 * 1024 * 1024
-const WAV_HEADER_BYTES = 44
+// Google refuses the whole request past this many terms, so a bigger dictionary sends its first ones.
+const MAX_GEMINI_CUSTOM_VOCABULARY = 1000
 
 export type GeminiResponse = {
   candidates?: {
@@ -39,18 +38,34 @@ export function requestGemini(
   })
 }
 
-function geminiTranscriptionRequest(chunks: Float32Array[], language: string | undefined): object {
+function geminiTranscriptionRequest(
+  chunks: Float32Array[],
+  language: string | undefined,
+  vocabulary: readonly string[]
+): object {
+  // Without a hint the model detects the language itself.
+  const config = {
+    ...(language ? { languageCodes: [language] } : {}),
+    ...(vocabulary.length > 0
+      ? { customVocabulary: vocabulary.slice(0, MAX_GEMINI_CUSTOM_VOCABULARY) }
+      : {})
+  }
   return {
     contents: [
       {
         parts: [
-          { inlineData: { mimeType: 'audio/wav', data: inlineWav(chunks).toString('base64') } }
+          {
+            // A 10-minute 16 kHz WAV is about 26 MB in base64, well under the 100 MB inline cap.
+            inlineData: {
+              mimeType: 'audio/wav',
+              data: encodePcm16Wav(chunks, CLOUD_TRANSCRIPTION_SAMPLE_RATE).toString('base64')
+            }
+          }
         ]
       }
     ],
-    // Without a hint the model detects the language itself.
-    ...(language
-      ? { generationConfig: { audioTranscriptionConfig: { languageCodes: [language] } } }
+    ...(Object.keys(config).length > 0
+      ? { generationConfig: { audioTranscriptionConfig: config } }
       : {})
   }
 }
@@ -94,13 +109,14 @@ export async function transcribeWithGemini(
   target: CloudTranscriptionTarget,
   chunks: Float32Array[],
   language: string | undefined,
+  vocabulary: readonly string[],
   signal: AbortSignal
 ): Promise<string> {
   const response = await requestGemini(
     target.url,
     target.apiKey,
     signal,
-    JSON.stringify(geminiTranscriptionRequest(chunks, language))
+    JSON.stringify(geminiTranscriptionRequest(chunks, language, vocabulary))
   )
   const data: GeminiResponse = await response.json().catch(() => ({}))
   if (!response.ok) {
@@ -108,22 +124,4 @@ export async function transcribeWithGemini(
     throw new Error(`${target.label} transcription failed: ${error}`)
   }
   return readGeminiTranscript(data, target.label)
-}
-
-function inlineWav(chunks: Float32Array[]): Buffer<ArrayBuffer> {
-  const samples = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
-  if (WAV_HEADER_BYTES + samples * 2 <= MAX_INLINE_WAV_BYTES) {
-    return encodePcm16Wav(chunks, CLOUD_TRANSCRIPTION_SAMPLE_RATE)
-  }
-  const joined = new Float32Array(samples)
-  chunks.reduce((offset, chunk) => {
-    joined.set(chunk, offset)
-    return offset + chunk.length
-  }, 0)
-  // Averaging each pair low-passes the audio before every other sample is dropped.
-  const halved = new Float32Array(Math.floor(samples / 2))
-  for (let i = 0; i < halved.length; i += 1) {
-    halved[i] = (joined[2 * i] + joined[2 * i + 1]) / 2
-  }
-  return encodePcm16Wav([halved], CLOUD_TRANSCRIPTION_SAMPLE_RATE / 2)
 }
