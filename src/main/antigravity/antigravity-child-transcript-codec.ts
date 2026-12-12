@@ -119,8 +119,10 @@ const TOOL_KIND_BY_NAME: Readonly<Record<string, ToolKind>> = {
   list_dir: 'read',
   edit_file: 'edit',
   write_file: 'edit',
+  write_to_file: 'edit',
   multi_edit: 'edit',
   replace_file_content: 'edit',
+  multi_replace_file_content: 'edit',
   grep_search: 'search',
   find_by_name: 'search',
   search_web: 'search'
@@ -136,14 +138,32 @@ function clipText(text: string, maxChars: number): string {
     : singleLine
 }
 
+const CHILD_TOOL_PATH_KEYS = [
+  'Path',
+  'AbsolutePath',
+  'TargetFile',
+  'DirectoryPath',
+  'path',
+  'file_path'
+] as const
+
+function firstPathArg(args: Record<string, unknown>): string | undefined {
+  for (const key of CHILD_TOOL_PATH_KEYS) {
+    const value = args[key]
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim()
+    }
+  }
+  return undefined
+}
+
 function formatChildToolTitle(name: string, args: Record<string, unknown>): string {
   if (name === 'run_command' && typeof args.CommandLine === 'string' && args.CommandLine.trim()) {
     return clipText(args.CommandLine, MAX_TITLE_PREVIEW_CHARS)
   }
-  const filePath =
-    (typeof args.Path === 'string' && args.Path) || (typeof args.path === 'string' && args.path)
+  const filePath = firstPathArg(args)
   if (filePath) {
-    return `${name} ${basename(filePath)}`
+    return `${name} ${basename(filePath) || filePath}`
   }
   if (name === 'post_message' && typeof args.text === 'string' && args.text.trim()) {
     return `post_message ${clipText(args.text, MAX_TITLE_PREVIEW_CHARS)}`
