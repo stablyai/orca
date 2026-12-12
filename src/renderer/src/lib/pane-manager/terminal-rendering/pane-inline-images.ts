@@ -24,6 +24,14 @@ export function terminalRendersInlineImages(terminal: Terminal): boolean {
   return terminalsRenderingInlineImages.has(terminal)
 }
 
+export function getTerminalInlineImageAtCell(
+  terminal: Terminal,
+  x: number,
+  y: number
+): HTMLCanvasElement | null {
+  return terminalsRenderingInlineImages.get(terminal)?.getImageAtBufferCell(x, y) ?? null
+}
+
 export function terminalHasStoredInlineImages(terminal: Terminal): boolean {
   return (terminalsRenderingInlineImages.get(terminal)?.storageUsage ?? 0) > 0
 }
