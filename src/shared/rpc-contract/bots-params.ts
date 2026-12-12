@@ -138,6 +138,8 @@ export const BotChatClose = lazyZodSchema(() =>
     /** The bot by id or name, resolved by the host from its roster alone. */
     bot: OptionalString,
     callerSessionId: OptionalString,
+    /** Close even a chat that still holds open items. */
+    force: OptionalBoolean,
     chatIds: z.array(z.string().min(1)).min(1, 'Missing chat id').max(BOT_CHATS_CLOSE_MAX_IDS)
   })
 )

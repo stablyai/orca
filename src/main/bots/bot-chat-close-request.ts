@@ -26,13 +26,15 @@ const refused = (chatId: string, title: string | null, reason: string): BotChatC
   reason
 })
 
-/** Closes `chatId` unless it is a Home Chat, the asking chat, a thread's chat, or has a turn running
- *  or queued. `callerSessionId` is the chat asking, refused so a turn never ends its own chat. */
+/** Closes `chatId` unless it is a Home Chat, the asking chat, a thread's chat, holds an open item
+ *  (unless `force`), or has a turn running or queued. `callerSessionId` is the chat asking,
+ *  refused so a turn never ends its own chat. */
 export async function closeBotChatOnRequest(
   runtime: OrcaRuntimeService,
   bot: Bot,
   chatId: string,
-  callerSessionId: string | null
+  callerSessionId: string | null,
+  force = false
 ): Promise<BotChatCloseOutcome> {
   const reach = await botChatMailReach(runtime, bot, chatId)
   if (reach.kind === 'closed') {
@@ -61,6 +63,20 @@ export async function closeBotChatOnRequest(
   if (isThreadLinkedChat(runtime, ids)) {
     return refused(chatId, title, 'It answers a Slack, GitHub or Linear thread.')
   }
+  if (!force && runtime.botItems?.existingStore) {
+    const items = await runtime.botItems.existingStore().catch(() => null)
+    const held = items ? await items.chatsHoldingItems(bot.id, ids).catch(() => null) : null
+    if (!held) {
+      return refused(chatId, title, 'Could not check its items. Close it once they can be read.')
+    }
+    if (held.withOpenItems.length > 0) {
+      return refused(
+        chatId,
+        title,
+        'It still holds open items. Close them first, or pass --force to close it anyway.'
+      )
+    }
+  }
   const busy = 'A turn is running or queued in it. Close it once it is idle.'
   // A chat with no agent up can still hold a queued message that would start one.
   if (!host.hasSession(sessionId)) {
@@ -79,6 +95,8 @@ export async function closeBotChatOnRequest(
   }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
+    // A manual close retires the tab on purpose; only automatic closes require it backgrounded.
+    closesHeldTab: true,
     admitClose: (work) => work.state === 'idle' && stillThisSession()
   })
   if (outcome.stopped) {

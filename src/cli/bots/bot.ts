@@ -9,7 +9,11 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-<import { getOptionalStringFlag, getPresentStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRepeatedStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -164,7 +168,12 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const result = await callBots<{ bot: string; chats: BotChatCloseOutcome[] }>(
       client,
       'bots.chats.close',
-      { ...callerChat(), ...(bot ? { bot } : {}), chatIds }
+      {
+        ...callerChat(),
+        ...(bot ? { bot } : {}),
+        ...(flags.has('force') ? { force: true } : {}),
+        chatIds
+      }
     )
     printResult(result, json, formatBotChatClose)
   },

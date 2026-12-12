@@ -25,6 +25,8 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { BOT_CHATS_METHODS, readBotChats } from '../runtime/rpc/methods/bots-chats'
 import type { RpcContext } from '../runtime/rpc/core'
+import { BotItemsStore } from './bot-items-store'
+import { addOpenItem, asyncItemsRemote } from './bot-finished-chat-close.test-fixture'
 
 const HOME = testOrcaSessionId('6c0f5b1e-2a4d-4e8f-9b3a-7d2e1c4b5a00')
 const SIDE = testOrcaSessionId('6c0f5b1e-2a4d-4e8f-9b3a-7d2e1c4b5a01')
@@ -50,6 +52,15 @@ const bot: Bot = {
   github: null,
   createdAt: 1,
   updatedAt: 1
+}
+
+const otherBot: Bot = {
+  ...bot,
+  id: 'bot-close-other',
+  name: 'Other Bot',
+  folder: 'other-bot',
+  folderWorkspaceId: 'fw-bot-close-other',
+  chatSessionId: testOrcaSessionId('6c0f5b1e-2a4d-4e8f-9b3a-7d2e1c4b5a04')
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stubs for real host/store invariants.
@@ -84,13 +95,16 @@ describe('bots.chats.close', () => {
   let rig: QueuedMessageTestRig | undefined
   let db: OrchestrationDb | undefined
   let tmpDir: string | undefined
+  let itemsStore: BotItemsStore | undefined
 
   afterEach(async () => {
     setStructuredAgentSessionHost(null)
     await rig?.dispose()
     db?.close()
+    itemsStore?.dispose()
     void (tmpDir && rmSync(tmpDir, { recursive: true, force: true }))
     rig = db = tmpDir = undefined
+    itemsStore = undefined
   })
 
   async function setup() {
@@ -105,9 +119,11 @@ describe('bots.chats.close', () => {
     for (const id of [HOME, ASKING, THREAD]) {
       await attachChat(r.host, id)
     }
+    const store = (itemsStore = BotItemsStore.open(':memory:'))
     const runtime = asStub<OrcaRuntimeService>({
       ensureStructuredAgentSessionHost: async () => {},
-      bots: { list: () => [bot], assertEnabled: () => {} },
+      bots: { list: () => [bot, otherBot], assertEnabled: () => {} },
+      botItems: { existingStore: async () => asyncItemsRemote(store) },
       chatTabPeople: () => [],
       chatTabPersonOf: () => 'owner' as const,
       closeChatTabs: async () => ({ hostList: true }),
@@ -123,16 +139,28 @@ describe('bots.chats.close', () => {
         linkForSession: (id: string) => (id === THREAD ? { sessionId: id } : undefined)
       })
     })
-    const close = async (chatIds: string[]): Promise<BotChatCloseOutcome[]> =>
+    const close = async (
+      chatIds: string[],
+      opts: { botName?: string; force?: boolean; agentCaller?: boolean } = {}
+    ): Promise<BotChatCloseOutcome[]> =>
       asStub<{ chats: BotChatCloseOutcome[] }>(
         await BOT_CHATS_METHODS.find((m) => m.name === 'bots.chats.close')!.handler(
-          { bot: bot.name, callerSessionId: ASKING, chatIds },
-          asStub<RpcContext>({ runtime, callerScope: { kind: 'host' } })
+          {
+            bot: opts.botName ?? bot.name,
+            callerSessionId: ASKING,
+            ...(opts.force ? { force: true } : {}),
+            chatIds
+          },
+          asStub<RpcContext>({
+            runtime,
+            callerScope: { kind: 'host' },
+            ...(opts.agentCaller ? { caller: { kind: 'local-cli' } } : {})
+          })
         )
       ).chats
     const listed = async (all = false) =>
       (await readBotChats(runtime, bot, null, all)).map((row) => [row.id, row.closed])
-    return { rig: r, close, listed }
+    return { rig: r, close, listed, items: store }
   }
 
   it('ends an idle side chat: it leaves the list, takes no mail, and keeps its record', async () => {
@@ -170,5 +198,32 @@ describe('bots.chats.close', () => {
         [SIDE, false]
       ])
     )
+  })
+
+  it('refuses an agent caller closing another bot’s chats, and allows its own', async () => {
+    const { close, listed } = await setup()
+
+    await expect(close([SIDE], { botName: otherBot.name, agentCaller: true })).rejects.toThrow(
+      'can only close its own chats'
+    )
+    expect(await listed()).toContainEqual([SIDE, false])
+
+    expect(await close([SIDE], { agentCaller: true })).toEqual([
+      { chatId: SIDE, title: null, closed: true }
+    ])
+  })
+
+  it('leaves a chat holding open items open, unless forced', async () => {
+    const { close, listed, items } = await setup()
+    addOpenItem(items, bot.id, SIDE)
+
+    const refusedOutcome = await close([SIDE])
+    expect(refusedOutcome).toEqual([expect.objectContaining({ chatId: SIDE, closed: false })])
+    expect(refusedOutcome[0]!.reason).toMatch(/open items/)
+    expect(await listed()).toContainEqual([SIDE, false])
+
+    expect(await close([SIDE], { force: true })).toEqual([
+      { chatId: SIDE, title: null, closed: true }
+    ])
   })
 })

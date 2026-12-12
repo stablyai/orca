@@ -7,7 +7,9 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
-const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
+export const BOT_NOTES = [
+  'A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.'
+]
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -71,7 +73,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...BOT_NOTES,
       "Run from a bot's chat it lists that bot's own chats, this one marked; --bot lists another bot's. Each row starts with the chat's id, the only thing --chat takes; the title only helps match your owner's words.",
-<      'Closed chats, such as earlier Home Chats, chats Orca closed once finished or quiet, and ones `orca bot chats close` closed, take no mail and are hidden; --all shows them too.',
+      'Closed chats, such as earlier Home Chats, chats Orca closed once finished or quiet, and ones `orca bot chats close` closed, take no mail and are hidden; --all shows them too.',
       '`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the Home Chat, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, and with no --chat it lands in the Home Chat; only the chat you send from is refused.'
     ]
   },
@@ -94,24 +96,6 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'The id may carry its chat: prefix. `orca bot chats --all` lists closed chats with their ids.'
     ],
     examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']
-  },
-  {
-    path: ['bot', 'chats', 'close'],
-    summary: "Close some of a bot's chats, by the ids `orca bot chats` prints; their history stays",
-    usage: 'orca bot chats close <chat-id>... [--bot <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'chat'],
-    repeatableFlags: ['chat'],
-    positionalArgs: ['chat'],
-    variadicPositional: true,
-    notes: [
-      ...BOT_NOTES,
-      'A closed chat leaves `orca bot chats` (--all still lists it), takes no mail, and its Runs and chat-bound automations go to the Home Chat. `orca bot chats open` brings it back with its history.',
-      'Never closes a Home Chat, the chat asking, a chat answering a Slack, GitHub or Linear thread, or a chat with a turn running or queued: each is left open with the reason.',
-      'Pass several ids to close them together (up to 200). The ids may carry their chat: prefix.'
-    ],
-    examples: [
-      'orca bot chats close chat:orca_session_id:2f9e... chat:orca_session_id:7c1a... --bot ranger'
-    ]
   },
   {
     path: ['bot', 'new-chat'],

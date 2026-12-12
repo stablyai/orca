@@ -93,7 +93,7 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
   }
 })
 
-</** Gives a chat its tab back, whether it lost the tab (a restart can drop one) or was closed. */
+/** Gives a chat its tab back, whether it lost the tab (a restart can drop one) or was closed. */
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
   ...notShared('workspace'),
