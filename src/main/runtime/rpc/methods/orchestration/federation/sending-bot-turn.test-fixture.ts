@@ -83,14 +83,15 @@ export function receiveBotHomeMail(
     retired?: string
     held?: boolean
     opener?: unknown
+    store?: StructuredAgentSessionHost['deps']['store']
   } = {}
 ): string[] {
-  const { others = [], retired, held = false, opener } = options
+  const { others = [], retired, held = false, opener, store } = options
   const chats = [home.record, ...others]
   const notes: string[] = []
   const host = {
     deps: {
-      store: {
+      store: store ?? {
         getConversation: (id: string) => chats.find((chat) => chat.sessionId === id) ?? null,
         listConversations: () => [home.record],
         ...(retired ? { isSessionTabRetired: (id: string) => id === retired } : {})

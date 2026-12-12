@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeMetadata } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { sendRequest } from './transport'
+import { buildSendCallOptions } from '../../orchestration/messages/send-interrupt-options'
 
 const { createConnection, nextId } = vi.hoisted(() => {
   let count = 0
@@ -95,5 +96,35 @@ describe('the status pre-request on the connection that carries a request', () =
       `${JSON.stringify({ id: request.id, ok: true, result: { sent: true }, _meta: { runtimeId: 'runtime-1' } })}\n`
     )
     await expect(pending).resolves.toMatchObject({ result: { sent: true } })
+  })
+
+  it('keeps an opted-in send off the wire when this runtime lacks the Item chat capability', async () => {
+    const params = {
+      to: 'bot:Docs',
+      item: '1',
+      subject: 'Review',
+      type: 'question',
+      requireItemChat: true
+    }
+    const options = buildSendCallOptions(undefined, undefined, undefined, undefined, params, true)
+    const pending = sendRequest(
+      metadata,
+      'orchestration.send',
+      params,
+      100,
+      undefined,
+      undefined,
+      options
+    )
+    const result = pending.catch((error: unknown) => error)
+    socket.emit('connect')
+    const status = frame(0)
+    expect(status).toMatchObject({ method: 'status.get' })
+    socket.emit(
+      'data',
+      `${JSON.stringify({ id: status.id, ok: true, result: { capabilities: [] }, _meta: { runtimeId: 'runtime-1' } })}\n`
+    )
+    expect(await result).toMatchObject({ code: 'unsupported_capability' })
+    expect(socket.write).toHaveBeenCalledTimes(1)
   })
 })
