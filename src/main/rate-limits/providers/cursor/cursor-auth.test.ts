@@ -11,7 +11,8 @@ import {
   setWindowsSecurityForTests
 } from '../../../../shared/secure-storage/windows-security-addon'
 import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
-import { readCursorAuthSession } from './cursor-auth'
+import { readCursorAuthSession, readCursorCliIdentity } from './cursor-auth'
+import { BYTE_ORDER_MARK } from '../../../../shared/text/byte-order-mark'
 import { clearRejectedCursorTokens } from './cursor-session-token'
 import { resetCursorSafeStorageCacheForTests } from './cursor-windows-safe-storage'
 
@@ -66,6 +67,37 @@ it('reads the cursor-agent token from auth.dpapi when auth.json points to the Wi
     desktopStateDbPath: join(dir, 'state.vscdb')
   })
 
+  expect(result).toMatchObject({
+    status: 'ok',
+    session: { source: 'cli', token: { raw: jwt, subject: 'auth0|user_1' } }
+  })
+})
+
+it('reads BOM-prefixed Cursor auth.json, auth.dpapi, and cli-config.json files', async () => {
+  const blob = 'AQAAANCMnd8BFdERjHoAwE/Cl+sBAAAA'
+  writeFileSync(
+    join(dir, 'auth.json'),
+    `${BYTE_ORDER_MARK}${JSON.stringify({ storedIn: 'os-secret-store' })}`
+  )
+  writeFileSync(
+    join(dir, 'auth.dpapi'),
+    `${BYTE_ORDER_MARK}${JSON.stringify({ version: 1, dpapi: blob })}`
+  )
+  writeFileSync(
+    join(dir, 'cli-config.json'),
+    `${BYTE_ORDER_MARK}${JSON.stringify({ authInfo: { email: 'bom@example.com', displayName: 'Bom' } })}`
+  )
+  fakeWindowsDpapi(Buffer.from(JSON.stringify({ accessToken: jwt })))
+
+  expect(await readCursorCliIdentity(join(dir, 'cli-config.json'))).toMatchObject({
+    email: 'bom@example.com',
+    displayName: 'Bom'
+  })
+  const result = await readCursorAuthSession({
+    cliAuthPath: join(dir, 'auth.json'),
+    cliConfigPath: join(dir, 'cli-config.json'),
+    desktopStateDbPath: join(dir, 'state.vscdb')
+  })
   expect(result).toMatchObject({
     status: 'ok',
     session: { source: 'cli', token: { raw: jwt, subject: 'auth0|user_1' } }

@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { resolveOpenCodeGoApiKey } from './opencode-go-api-key-source'
+import { BYTE_ORDER_MARK } from '../../../../shared/text/byte-order-mark'
+import { readOpenCodeAuthFileGoKey, resolveOpenCodeGoApiKey } from './opencode-go-api-key-source'
 
 const shell = vi.hoisted((): { cached: NodeJS.ProcessEnv } => ({ cached: {} }))
 
@@ -50,5 +51,24 @@ it('fills OPENCODE_API_KEY from the login shell when the process lacks it', asyn
     status: 'found',
     key: 'process-key',
     tier: 'environment'
+  })
+})
+
+it('reads BOM-prefixed OpenCode Go auth.json and OPENCODE_AUTH_CONTENT', async () => {
+  mkdirSync(join(root, 'opencode'), { recursive: true })
+  writeFileSync(
+    join(root, 'opencode', 'auth.json'),
+    `${BYTE_ORDER_MARK}${JSON.stringify({ 'opencode-go': { type: 'api', key: 'file-bom-key' } })}`
+  )
+  expect(readOpenCodeAuthFileGoKey({ XDG_DATA_HOME: root })).toBe('file-bom-key')
+
+  vi.stubEnv(
+    'OPENCODE_AUTH_CONTENT',
+    `${BYTE_ORDER_MARK}${JSON.stringify({ 'opencode-go': { type: 'api', key: 'inline-bom-key' } })}`
+  )
+  await expect(resolveOpenCodeGoApiKey({ backend: 'v1' })).resolves.toEqual({
+    status: 'found',
+    key: 'inline-bom-key',
+    tier: 'opencode-auth-content'
   })
 })

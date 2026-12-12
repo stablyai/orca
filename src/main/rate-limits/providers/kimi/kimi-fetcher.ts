@@ -8,6 +8,7 @@ import type {
   UsageRateLimitMetadata
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { getHostKimiHome, type KimiHomeResolution } from '../../../kimi/kimi-runtime-home'
 import { resolveKimiCodeRuntimeAuth } from '../../../kimi/kimi-code-runtime-auth'
 import {
@@ -107,7 +108,7 @@ async function readCredentials(
     if (file.status !== 'ok') {
       return file
     }
-    const credentials = parseCredentials(JSON.parse(file.raw))
+    const credentials = parseCredentials(parseJsonWithoutByteOrderMark(file.raw))
     return credentials
       ? { status: 'ok', credentials, usageUrl: auth.usageUrl }
       : { status: 'error', error: 'Kimi credentials file is invalid' }

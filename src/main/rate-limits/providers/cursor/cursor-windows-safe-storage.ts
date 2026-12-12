@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import {
   cookieEncryptionVersion,
   decryptChromiumEncryptedValue
@@ -60,7 +61,7 @@ export async function readCursorWindowsDpapiSecret(
   let blob: string
   try {
     const parsed = dpapiFileSchema.safeParse(
-      JSON.parse(await readFile(join(dirname(authPath), 'auth.dpapi'), 'utf8'))
+      parseJsonWithoutByteOrderMark(await readFile(join(dirname(authPath), 'auth.dpapi'), 'utf8'))
     )
     if (!parsed.success) {
       return { status: 'missing' }
