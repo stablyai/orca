@@ -13,6 +13,7 @@ import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-sc
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import type { InheritedWorkerLaunchPreferences } from '../worker-start-input'
 
 export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
@@ -25,16 +26,16 @@ export type OrchestrationWorkerLaunchReceipt = {
   effective: OrchestrationWorkerLaunchSelection | null
 }
 
-export function createWorkerLaunchReceipt(args: {
-  agent: TuiAgent | null
-  model?: string
-  effort?: string
-}): OrchestrationWorkerLaunchReceipt {
-  const selection = {
-    agent: args.agent,
-    model: args.model ?? null,
-    effort: args.effort ?? null
-  }
+type LaunchSelectionArgs = { agent: TuiAgent | null; model?: string; effort?: string }
+
+function toSelection(args: LaunchSelectionArgs): OrchestrationWorkerLaunchSelection {
+  return { agent: args.agent, model: args.model ?? null, effort: args.effort ?? null }
+}
+
+export function createWorkerLaunchReceipt(
+  args: LaunchSelectionArgs
+): OrchestrationWorkerLaunchReceipt {
+  const selection = toSelection(args)
   return { requested: selection, effective: { ...selection } }
 }
 
@@ -72,48 +73,44 @@ export function reusedWorkerLaunchReceipt(
     : receipt
 }
 
-export function createPendingWorkerLaunchReceipt(args: {
-  agent: TuiAgent | null
-  model?: string
-  effort?: string
-}): OrchestrationWorkerLaunchReceipt {
-  return {
-    requested: {
-      agent: args.agent,
-      model: args.model ?? null,
-      effort: args.effort ?? null
-    },
-    effective: null
-  }
+export function createPendingWorkerLaunchReceipt(
+  args: LaunchSelectionArgs
+): OrchestrationWorkerLaunchReceipt {
+  return { requested: toSelection(args), effective: null }
 }
 
 export function formatDroppedInheritedLaunchWarning(
   dropped: { model?: string; effort?: string },
-  reason: string
+  reason: string,
+  source?: InheritedWorkerLaunchPreferences
 ): string {
   const parts = [
     dropped.model ? `model ${dropped.model}` : undefined,
     dropped.effort ? `effort ${dropped.effort}` : undefined
   ].filter((part): part is string => Boolean(part))
   const detail = reason.replace(/\s+/g, ' ').trim()
-  return `not carrying over ${parts.join(' / ')} from the earlier worker: ${detail}`
+  const origin = source === 'bot' ? 'the bot' : 'the earlier worker'
+  return `not carrying over ${parts.join(' / ')} from ${origin}: ${detail}`
 }
 
 export function joinWorkerStartWarnings(
   ...warnings: readonly (string | undefined)[]
 ): string | undefined {
-  const present = warnings.filter((warning): warning is string => Boolean(warning))
+  const present = warnings.filter((w): w is string => Boolean(w))
   return present.length ? present.join(' ') : undefined
+}
+
+export type ResolvedWorkerLaunchPreferences = {
+  preferences: AgentLaunchPreferences | undefined
+  receipt: OrchestrationWorkerLaunchReceipt
+  warning?: string
 }
 
 export function settleWorkerLaunchPreferencesForMode(
   agent: TuiAgent | undefined,
   mode: 'structured' | 'terminal',
-  inheritedLaunchPreferences: boolean | undefined,
-  launch: {
-    preferences: AgentLaunchPreferences | undefined
-    receipt: OrchestrationWorkerLaunchReceipt
-  },
+  inheritedLaunchPreferences: InheritedWorkerLaunchPreferences | undefined,
+  launch: Pick<ResolvedWorkerLaunchPreferences, 'preferences' | 'receipt'>,
   warning: string | undefined
 ) {
   if (
@@ -132,7 +129,7 @@ export function settleWorkerLaunchPreferencesForMode(
     launch: { preferences: undefined, receipt: createWorkerLaunchReceipt({ agent }) },
     warning: joinWorkerStartWarnings(
       warning,
-      formatDroppedInheritedLaunchWarning(launch.preferences, message)
+      formatDroppedInheritedLaunchWarning(launch.preferences, message, inheritedLaunchPreferences)
     )
   }
 }
@@ -144,27 +141,26 @@ export function resolveWorkerLaunchPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
-  inheritedLaunchPreferences?: boolean
-}): {
-  preferences: AgentLaunchPreferences | undefined
-  receipt: OrchestrationWorkerLaunchReceipt
-  warning?: string
-} {
+  inheritedLaunchPreferences?: InheritedWorkerLaunchPreferences
+}): ResolvedWorkerLaunchPreferences {
   const checked = checkAgentLaunchModelPreferences(args)
   if ('refusal' in checked) {
     if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
       return {
         preferences: undefined,
         receipt: createWorkerLaunchReceipt({ agent: args.agent }),
-        warning: formatDroppedInheritedLaunchWarning(args, checked.refusal.message)
+        warning: formatDroppedInheritedLaunchWarning(
+          args,
+          checked.refusal.message,
+          args.inheritedLaunchPreferences
+        )
       }
     }
     throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
   }
-  const { preferences } = checked
   return {
-    preferences,
-    receipt: createWorkerLaunchReceipt({ agent: args.agent, ...preferences })
+    preferences: checked.preferences,
+    receipt: createWorkerLaunchReceipt({ agent: args.agent, ...checked.preferences })
   }
 }
 
@@ -203,7 +199,7 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     agent?: string
     model?: string
     effort?: string
-    inheritedLaunchPreferences?: boolean
+    inheritedLaunchPreferences?: InheritedWorkerLaunchPreferences
   }
   createsWorktree: boolean
   capabilities?: readonly string[]
@@ -229,7 +225,11 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
       if (!params.inheritedLaunchPreferences) {
         throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
       }
-      warning = formatDroppedInheritedLaunchWarning({ model, effort }, checked.refusal.message)
+      warning = formatDroppedInheritedLaunchWarning(
+        { model, effort },
+        checked.refusal.message,
+        params.inheritedLaunchPreferences
+      )
       model = undefined
       effort = undefined
     }
@@ -243,7 +243,8 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     }
     warning = formatDroppedInheritedLaunchWarning(
       { model, effort },
-      `Connected server ${serverName} does not support worker model or effort overrides.`
+      `Connected server ${serverName} does not support worker model or effort overrides.`,
+      params.inheritedLaunchPreferences
     )
     model = undefined
     effort = undefined
@@ -261,37 +262,34 @@ export function resolveFederatedWorkerLaunchReceipt(
   requested: OrchestrationWorkerLaunchReceipt,
   remoteReady: boolean
 ): OrchestrationWorkerLaunchReceipt {
-  if (remote) {
-    return remote
-  }
-  return remoteReady
-    ? { requested: requested.requested, effective: { ...requested.requested } }
-    : requested
+  return (
+    remote ??
+    (remoteReady
+      ? { requested: requested.requested, effective: { ...requested.requested } }
+      : requested)
+  )
 }
 
-const RecordedStartOptions = lazyZodSchema(() =>
-  z.looseObject({
+const RecordedStartOptions = lazyZodSchema(() => {
+  const sel = z.looseObject({
+    agent: z.string().nullish(),
+    model: z.string().nullish(),
+    effort: z.string().nullish()
+  })
+  return z.looseObject({
     agent: z.string().nullish(),
     resolvedWorktreeId: z.string().nullish(),
-    launch: z
-      .looseObject({
-        requested: z
-          .looseObject({
-            agent: z.string().nullish(),
-            model: z.string().nullish(),
-            effort: z.string().nullish()
-          })
-          .nullish()
-      })
-      .nullish()
+    botSeedOptions: z.record(z.string(), z.string()).nullish(),
+    launch: z.looseObject({ requested: sel.nullish(), effective: sel.nullish() }).nullish()
   })
-)
+})
 
 export type RecordedWorkerLaunchOptions = {
   agent?: string
   requestedAgent?: string
   model?: string
   effort?: string
+  botSeedOptions?: Readonly<Record<string, string>>
   resolvedWorktreeId?: string
 }
 
@@ -299,23 +297,24 @@ const nonEmptyOption = (value: string | null | undefined): string | undefined =>
   value?.trim() || undefined
 
 export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLaunchOptions {
-  let decoded: unknown
+  let parsed: ReturnType<typeof RecordedStartOptions.safeParse>
   try {
-    decoded = JSON.parse(raw)
+    parsed = RecordedStartOptions.safeParse(JSON.parse(raw))
   } catch {
     return {}
   }
-  const parsed = RecordedStartOptions.safeParse(decoded)
   if (!parsed.success) {
     return {}
   }
-  const requested = parsed.data.launch?.requested
+  const { requested, effective } = parsed.data.launch ?? {}
   const requestedAgent = nonEmptyOption(requested?.agent)
+  const seedEntries = Object.entries(parsed.data.botSeedOptions ?? {}).filter(([, v]) => v.trim())
   return {
-    agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
+    agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent ?? nonEmptyOption(effective?.agent),
     requestedAgent,
     model: nonEmptyOption(requested?.model),
     effort: nonEmptyOption(requested?.effort),
+    ...(seedEntries.length ? { botSeedOptions: Object.fromEntries(seedEntries) } : {}),
     resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)
   }
 }

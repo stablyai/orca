@@ -35,29 +35,37 @@ export function coordinatorKeepOpenByDefault(
   return !(caller.creatorDispatchId && startedForBot(db, caller.creatorDispatchId, isBotChat))
 }
 
-// Walks the recorded creators up to the root coordinator, whose session is the Run's when unrecorded.
-export function startedForBot(
+// Walks the recorded creators up to the first ancestor session matching `matches`, using the Run's coordinator when unrecorded.
+export function findOriginSessionOfDispatch(
   db: OrchestrationDb,
   dispatchId: string,
-  isBotChat: (sessionId: string) => boolean
-): boolean {
+  matches: (sessionId: string) => boolean
+): string | null {
   const seen = new Set<string>()
   let id: string | null = dispatchId
   while (id && !seen.has(id) && seen.size < 100) {
     seen.add(id)
     const context = db.getDispatchContextById(id)
     if (!context) {
-      return false
+      return null
     }
     const session =
       context.creator_orca_session_id ??
       (context.creator_dispatch_id ? null : db.getRun(context.run_id)?.coordinator_orca_session_id)
-    if (session && isBotChat(session)) {
-      return true
+    if (session && matches(session)) {
+      return session
     }
     id = context.creator_dispatch_id
   }
-  return false
+  return null
+}
+
+export function startedForBot(
+  db: OrchestrationDb,
+  dispatchId: string,
+  isBotChat: (sessionId: string) => boolean
+): boolean {
+  return findOriginSessionOfDispatch(db, dispatchId, isBotChat) !== null
 }
 
 /** Tells the CLI whether to keep the worker open when it asked nothing; older CLIs ignore it. */
