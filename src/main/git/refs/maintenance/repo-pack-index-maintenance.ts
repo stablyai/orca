@@ -3,9 +3,27 @@ import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import type { PackIndexMaintenanceOutcome } from '../../../../shared/git/maintenance/repo-pack-index-maintenance-policy'
 import type { RefMaintenanceSpan } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
-import { probeRepoPackIndexDirectory, readRepoPackDirectoryStamp } from './repo-pack-index-state'
+import {
+  clearRepoPackIndexProbeCache,
+  probeRepoPackIndexDirectoryCached,
+  readRepoPackDirectoryStamp
+} from './repo-pack-index-state'
+import {
+  hasActiveGcPid,
+  hasActiveMaintenanceLock,
+  isDefaultObjectsPath,
+  normalizeRepoCommonDirKey,
+  resolveCommonDirPath,
+  withoutLegacyGitConfigEnv
+} from './repo-pack-repack-guards'
+import {
+  awaitBoundedProcessTermination,
+  verifyGitDirMatchesCommonDir
+} from './repo-pack-repack-promisor-midx'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { withGitCatFileBatchPoolSuspended } from '../../source-control/diffs/git-cat-file-batch-pool'
+import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
+import { hasRelocatingGitEnv } from '../../source-control/resolve-git-dir'
+import { acquireGitCatFileBatchPoolSuspension } from '../../source-control/diffs/git-cat-file-batch-pool'
 
 // Git's default auto-GC pack limit is 50; defer indexing until fragmentation is clear.
 export const PACK_INDEX_THRESHOLD = 64
@@ -15,9 +33,31 @@ export const PACK_INDEX_FORCE_REFRESH_MS = 6 * 60 * 60_000
 const indexedDirectories = new BoundedMap<string, { stamp: string; writtenAt: number }>({
   maxEntries: 64
 })
+// Track promisor repos whose follow-up MIDX refresh was skipped so the ordinary MIDX lane repairs even below 64 packs.
+const pendingPromisorMidxRepairs = new BoundedMap<string, true>({ maxEntries: 64 })
+
+function packIndexCacheKey(commonDir: string, wslDistro?: string): string {
+  return `${wslDistro ? `wsl:${wslDistro}` : 'local'}::${normalizeRepoCommonDirKey(commonDir)}`
+}
 
 export function clearRepoPackIndexMaintenanceCache(): void {
   indexedDirectories.clear()
+  pendingPromisorMidxRepairs.clear()
+  clearRepoPackIndexProbeCache()
+}
+
+export function recordRepoPackDirectoryIndexed(
+  commonDir: string,
+  stamp: string,
+  wslDistro?: string
+): void {
+  const key = packIndexCacheKey(commonDir, wslDistro)
+  indexedDirectories.set(key, { stamp, writtenAt: Date.now() })
+  pendingPromisorMidxRepairs.delete(key)
+}
+
+export function markPendingPromisorMidxRepair(commonDir: string, wslDistro?: string): void {
+  pendingPromisorMidxRepairs.set(packIndexCacheKey(commonDir, wslDistro), true)
 }
 
 export function isUnsetGitConfigError(error: unknown): boolean {
@@ -45,17 +85,42 @@ export async function maintainRepoPackIndex(
   if (signal.aborted) {
     return outcome('deferred')
   }
-  const gitOptions = {
-    cwd: args.repoPath,
-    ...(args.wslDistro ? { wslDistro: args.wslDistro } : {}),
-    admissionTier: 'background' as const,
-    signal
+  if (hasRelocatingGitEnv()) {
+    return outcome('protected')
   }
+  const offlineEnv = offlineGitEnv()
+  const routeOptions = {
+    cwd: args.repoPath,
+    ...(args.wslDistro ? { wslDistro: args.wslDistro } : { hostGit: true as const }),
+    env: offlineEnv,
+    admissionTier: 'background' as const
+  }
+  const gitOptions = { ...routeOptions, signal }
   try {
+    // Re-resolve git-dir, common-dir, and objects path on every attempt (Git 2.25+ compatible) and reject redirected object stores.
+    const { stdout: dirMetaOut } = await gitExecFileAsync(
+      ['rev-parse', '--git-dir', '--git-common-dir', '--git-path', 'objects'],
+      gitOptions
+    )
+    const [rawGitDir = '', rawCommonDir = '', rawObjectsDir = ''] = dirMetaOut.trim().split(/\r?\n/)
+    if (!rawGitDir || !rawCommonDir || !rawObjectsDir) {
+      return outcome('failed')
+    }
+    const pinnedGitDir = rawGitDir.trim()
+    const pinnedObjectsDir = rawObjectsDir.trim()
+    const commonDir = resolveCommonDirPath(args.repoPath, rawCommonDir.trim(), args.wslDistro)
+    const hostGitDir = resolveCommonDirPath(args.repoPath, pinnedGitDir, args.wslDistro)
+    const objectsDir = resolveCommonDirPath(args.repoPath, pinnedObjectsDir, args.wslDistro)
+    if (!isDefaultObjectsPath(commonDir, objectsDir)) {
+      return outcome('protected')
+    }
+    if (signal.aborted) {
+      return outcome('deferred')
+    }
     try {
       const { stdout } = await gitExecFileAsync(
-        ['config', '--bool', '--get', 'core.multiPackIndex'],
-        gitOptions
+        ['--git-dir', pinnedGitDir, 'config', '--bool', '--get', 'core.multiPackIndex'],
+        { ...gitOptions, env: withoutLegacyGitConfigEnv(offlineEnv) }
       )
       const configured = stdout.trim()
       if (configured === 'false') {
@@ -72,69 +137,126 @@ export async function maintainRepoPackIndex(
     if (signal.aborted) {
       return outcome('deferred')
     }
-    const paths = isWindowsAbsolutePathLike(args.commonDir) ? win32 : posix
-    const directory = paths.join(args.commonDir, 'objects', 'pack')
+    const paths = isWindowsAbsolutePathLike(commonDir) ? win32 : posix
+    const directory = paths.join(commonDir, 'objects', 'pack')
     const stamp = await readRepoPackDirectoryStamp(directory)
     if (!stamp) {
       return outcome('below_threshold')
     }
-    const key = `${args.wslDistro ? `wsl:${args.wslDistro}` : 'local'}::${args.commonDir}`
+    const key = packIndexCacheKey(commonDir, args.wslDistro)
+    const needsPromisorRepair = pendingPromisorMidxRepairs.has(key)
     const previous = indexedDirectories.get(key)
     if (
+      !needsPromisorRepair &&
       previous?.stamp === stamp &&
       Date.now() - previous.writtenAt < PACK_INDEX_FORCE_REFRESH_MS
     ) {
       return outcome('unchanged')
     }
-    if (signal.aborted || !args.canWrite()) {
+    if (signal.aborted || !args.canWrite() || (await hasActiveMaintenanceLock(commonDir))) {
       return outcome('deferred')
     }
-    const probe = await probeRepoPackIndexDirectory(directory, PACK_INDEX_THRESHOLD, signal)
+    const probe = await probeRepoPackIndexDirectoryCached(
+      directory,
+      stamp,
+      PACK_INDEX_THRESHOLD,
+      signal
+    )
     span.setAttribute('git.pack_index_pack_count_floor', probe.packCountFloor)
-    if (signal.aborted || !args.canWrite()) {
+    if (signal.aborted || !args.canWrite() || (await hasActiveMaintenanceLock(commonDir))) {
       return outcome('deferred')
     }
     if (probe.timedOut) {
       return outcome('probe_timed_out')
     }
-    if (probe.protected) {
+    if (probe.protected || (needsPromisorRepair && probe.hasPackBitmap)) {
+      pendingPromisorMidxRepairs.delete(key)
       return outcome('protected')
     }
-    if (probe.packCountFloor < PACK_INDEX_THRESHOLD) {
+    if (!needsPromisorRepair && probe.packCountFloor < PACK_INDEX_THRESHOLD) {
       return outcome('below_threshold')
     }
     const startedAt = Date.now()
     // Git 2.20+: writes lookup metadata atomically without rewriting or deleting packs.
-    // Let the writer finish: force-killing it on Windows can strand its index lock.
-    const runPackIndexWrite = async (): Promise<void> => {
-      let termination: Promise<void> | undefined
-      try {
-        await gitExecFileAsync(['multi-pack-index', 'write'], {
-          cwd: args.repoPath,
-          ...(args.wslDistro ? { wslDistro: args.wslDistro } : {}),
-          admissionTier: 'background',
+    // Revalidate directory stamp, commondir pointer, and locks inside beforeStart; suspend Windows batch workers only once admitted.
+    const poolSuspension: { release?: () => void } = {}
+    let admissionRefused = false
+    let childTermination: Promise<void> | undefined
+    const isSafeToWriteMidx = async (): Promise<boolean> => {
+      if (signal.aborted || !args.canWrite()) {
+        return false
+      }
+      const [currentStamp, pointerMatches, maintLock, gcPid] = await Promise.all([
+        readRepoPackDirectoryStamp(directory).catch(() => undefined),
+        verifyGitDirMatchesCommonDir(hostGitDir, commonDir),
+        hasActiveMaintenanceLock(commonDir),
+        hasActiveGcPid(commonDir)
+      ])
+      return currentStamp === stamp && pointerMatches && !maintLock && !gcPid
+    }
+    const releasePool = (): void => {
+      const release = poolSuspension.release
+      poolSuspension.release = undefined
+      release?.()
+    }
+    try {
+      // Pin `--object-dir` so a WSL guest login profile exporting `GIT_OBJECT_DIRECTORY` cannot redirect MIDX writes.
+      await gitExecFileAsync(
+        [
+          '--git-dir',
+          pinnedGitDir,
+          'multi-pack-index',
+          'write',
+          `--object-dir=${pinnedObjectsDir}`
+        ],
+        {
+          ...routeOptions,
           timeout: PACK_INDEX_TIMEOUT_MS,
           admissionSignal: signal,
           canStart: args.canWrite,
+          beforeStart: async () => {
+            if (!(await isSafeToWriteMidx())) {
+              admissionRefused = true
+              return false
+            }
+            if (process.platform === 'win32' && !poolSuspension.release) {
+              const acquired = await acquireGitCatFileBatchPoolSuspension()
+              if (!acquired.drained) {
+                acquired.release()
+                admissionRefused = true
+                return false
+              }
+              poolSuspension.release = acquired.release
+              if (!(await isSafeToWriteMidx())) {
+                releasePool()
+                admissionRefused = true
+                return false
+              }
+            }
+            admissionRefused = false
+            return true
+          },
           ...(process.platform === 'win32'
             ? {
                 observeChildTermination: (ended: Promise<void>) => {
-                  termination = ended
+                  childTermination = ended
                 }
               }
             : {})
-        })
-      } finally {
-        if (termination) {
-          await termination
         }
+      )
+    } catch (error) {
+      if (admissionRefused || (error instanceof Error && error.name === 'AbortError')) {
+        return outcome('deferred')
       }
+      throw error
+    } finally {
+      await awaitBoundedProcessTermination(childTermination, undefined)
+      releasePool()
     }
-    await (process.platform === 'win32'
-      ? withGitCatFileBatchPoolSuspended(runPackIndexWrite)
-      : runPackIndexWrite())
     const writtenStamp = await readRepoPackDirectoryStamp(directory).catch(() => undefined)
     // A racing new pack remains readable; the forced refresh bounds a missed directory change.
+    pendingPromisorMidxRepairs.delete(key)
     if (writtenStamp) {
       indexedDirectories.set(key, { stamp: writtenStamp, writtenAt: Date.now() })
     }

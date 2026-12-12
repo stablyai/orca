@@ -1,6 +1,9 @@
-import type { PackIndexMaintenanceOutcome } from './repo-pack-index-maintenance-policy'
+import type {
+  PackIndexMaintenanceOutcome,
+  PackRepackMaintenanceOutcome
+} from './repo-pack-index-maintenance-policy'
 
-/** Compensate for Orca's killable fetches disabling Git auto-maintenance: pack loose refs and refresh MIDX.
+/** Compensate for Orca's killable fetches disabling Git auto-maintenance: pack loose refs, refresh MIDX, and geometrically consolidate packs when idle.
  * Execution hosts own Git/filesystem access and supply host-scoped target identities. */
 
 /** Conservative threshold for unsolicited maintenance; well above Git 2.47’s files-backend heuristic
@@ -37,10 +40,12 @@ export const PACK_REFS_TIMEOUT_MS = 15 * 60_000
 export const PACK_REFS_ARGS = ['pack-refs', '--all', '--prune'] as const
 
 /** Bound admission too; cancel and await work before releasing the app-wide slot, or a pack may keep its lock while another starts. */
-export const REF_MAINTENANCE_ATTEMPT_DEADLINE_MS = PACK_REFS_TIMEOUT_MS + 5 * 60_000
+export const REF_MAINTENANCE_ATTEMPT_DEADLINE_MS = PACK_REFS_TIMEOUT_MS + 10 * 60_000
 
 export type RefMaintenanceOutcome =
   | 'packed'
+  | 'repacked'
+  | 'repack_checked'
   | 'below_threshold'
   | 'unresolved'
   | 'opted_out'
@@ -65,12 +70,18 @@ export type RepoRefMaintenanceTarget = {
   isOptedOut?(signal: AbortSignal): Promise<boolean>
   /** True while work on *this repo* is in flight -- a fetch, a create, a removal. */
   isBusy?(): boolean
-  /** Repair object lookup metadata before counting refs, under the same idle admission. */
+  /** Repair object lookup metadata before counting refs, under the busy-safe pack-index admission. */
   maintainPackIndex?(
     signal: AbortSignal,
     span: RefMaintenanceSpan,
     canWrite: () => boolean
   ): Promise<PackIndexMaintenanceOutcome | void>
+  /** Geometrically consolidate fragmented packfiles when idle, suspending pooled readers around pack removal. */
+  repackPacks?(
+    signal: AbortSignal,
+    span: RefMaintenanceSpan,
+    canWrite: () => boolean
+  ): Promise<PackRepackMaintenanceOutcome | void>
   /** Run to completion: signal cancels admission only. Report packed-refs.lock transitions so callers can wait out the rewrite. */
   packRefs(
     lock: PackedRefsLockReporter,
@@ -129,4 +140,6 @@ export type TrackedRepo = {
   timer: ReturnType<typeof setTimeout> | null
   deferrals: number
   superseded?: boolean
+  /** True while parked on a multi-hour cooldown timer so a fresh arm can shorten it for shorter-cooldown phases. */
+  cooldownParked?: boolean
 }
