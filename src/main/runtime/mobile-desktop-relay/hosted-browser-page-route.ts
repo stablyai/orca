@@ -51,7 +51,9 @@ const PAGE_RECORD_METHODS: ReadonlySet<string> = new Set([
   'browser.tabAnnotations',
   'browser.tabSetProfile',
   'browser.tabProfileClone',
-  'browser.tabProfileShow'
+  'browser.tabProfileShow',
+  // Settles the host's own record of a page waiting to initialize.
+  'browser.clientPage.initializationAction'
 ])
 
 /** Whether a paired desktop's call to a page this machine renders for its WSL host is served here. */

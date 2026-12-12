@@ -95,6 +95,12 @@ it("shows a relayed WSL host page's sound and mute from the machine that plays i
   // The WSL host's row names the page but knows nothing of its sound.
   expect(await receive(RELAYED, frame(1))).toEqual({ audible: false, muted: false })
   expect(useAppStore.getState().browserTabsByWorktree[WT]?.map((tab) => tab.id)).toEqual([PAGE])
+  // A mirror keeps the host's page id, so the machine (itself a mirror of its WSL host) publishes
+  // the same id the WSL host does, and its sound flags find the page.
+  expect(useAppStore.getState().remoteBrowserPageHandlesByPageId[PAGE]).toMatchObject({
+    environmentId: RELAYED,
+    remotePageId: PAGE
+  })
 
   // The machine plays it, then the Mac's mute (served on the machine's render) comes back.
   expect(await receive(MACHINE, frame(1, { audible: true }))).toEqual({

@@ -31,7 +31,12 @@ const RENDER_CALLS = [
   'browser.setAudioMuted',
   'browser.setSiteColorScheme'
 ]
-const RECORD_CALLS = ['browser.tabClose', 'browser.tabShow', 'browser.tabSetProfile']
+const RECORD_CALLS = [
+  'browser.tabClose',
+  'browser.tabShow',
+  'browser.tabSetProfile',
+  'browser.clientPage.initializationAction'
+]
 const methods = [...RENDER_CALLS, ...RECORD_CALLS].map(pageMethod)
 
 function desktop(options: { ownsWslHost?: boolean } = {}) {
