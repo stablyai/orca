@@ -12,6 +12,7 @@ import { useTabGroupTabCloseCommands } from './useTabGroupTabCloseCommands'
 import { useTabGroupCloseScopeCommands } from './useTabGroupCloseScopeCommands'
 import { useTabGroupActivationCommands } from './useTabGroupActivationCommands'
 import { useTabGroupCreationCommands } from './useTabGroupCreationCommands'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_BROWSER_TABS: readonly BrowserWorkspace[] = []
@@ -45,11 +46,11 @@ export function useTabGroupWorkspaceModel({
   )
   const editorItems = useAppStore(selectEditorItems)
 
-  const focusGroup = useAppStore((state) => state.focusGroup)
-  const makePreviewFilePermanent = useAppStore((state) => state.makePreviewFilePermanent)
-  const pinFile = useAppStore((state) => state.pinFile)
-  const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
-  const setTabColor = useAppStore((state) => state.setTabColor)
+  const focusGroup = appStoreActions.focusGroup
+  const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
+  const pinFile = appStoreActions.pinFile
+  const setTabCustomTitle = appStoreActions.setTabCustomTitle
+  const setTabColor = appStoreActions.setTabColor
 
   const {
     group,

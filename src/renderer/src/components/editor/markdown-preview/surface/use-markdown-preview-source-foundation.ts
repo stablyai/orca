@@ -26,6 +26,7 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 
 export function useMarkdownPreviewSourceFoundation({
   content,
@@ -63,15 +64,15 @@ export function useMarkdownPreviewSourceFoundation({
   const [searchRevision, setSearchRevision] = useState(0)
   const [activeMatchIndex, setActiveMatchIndex] = useState(-1)
   const isMac = navigator.userAgent.includes('Mac')
-  const openFile = useAppStore((s) => s.openFile)
-  const activateMarkdownLink = useAppStore((s) => s.activateMarkdownLink)
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
-  const setMarkdownViewMode = useAppStore((s) => s.setMarkdownViewMode)
+  const openFile = appStoreActions.openFile
+  const activateMarkdownLink = appStoreActions.activateMarkdownLink
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
+  const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
   const frontmatterVisibleByFile = useAppStore((s) => s.markdownFrontmatterVisible)
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
-  const clearDeliveredDiffComments = useAppStore((s) => s.clearDeliveredDiffComments)
+  const addDiffComment = appStoreActions.addDiffComment
+  const deleteDiffComment = appStoreActions.deleteDiffComment
+  const updateDiffComment = appStoreActions.updateDiffComment
+  const clearDeliveredDiffComments = appStoreActions.clearDeliveredDiffComments
   const keybindings = useAppStore((s) => s.keybindings)
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const sourceOpenFile = useAppStore((s) =>

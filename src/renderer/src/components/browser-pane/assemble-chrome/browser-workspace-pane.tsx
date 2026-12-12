@@ -30,6 +30,7 @@ import {
 } from './profile-routing/managed-browser-profile-hold'
 import { useBrowserPageMountAdmissions } from '../host-guest/retention/browser-page-mount-admission'
 import { takeBackAllFromPhone } from '../../terminal-pane/viewport/take-back-all-from-phone'
+import { appStoreActions } from '@/store/actions'
 
 export default function BrowserPane({
   browserTab,
@@ -51,8 +52,8 @@ export default function BrowserPane({
   )
   const activeBrowserPage =
     browserPages.find((page) => page.id === browserTab.activePageId) ?? browserPages[0] ?? null
-  const updateBrowserPageState = useAppStore((s) => s.updateBrowserPageState)
-  const setBrowserPageUrl = useAppStore((s) => s.setBrowserPageUrl)
+  const updateBrowserPageState = appStoreActions.updateBrowserPageState
+  const setBrowserPageUrl = appStoreActions.setBrowserPageUrl
   const activeBrowserRuntimeEnvironmentId = activeBrowserPage
     ? getBrowserPageRuntimeEnvironmentId(activeBrowserPage, activeRuntimeEnvironmentId)
     : null

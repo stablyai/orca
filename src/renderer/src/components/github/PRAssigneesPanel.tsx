@@ -20,6 +20,7 @@ import { ReviewerAvatar } from '@/components/github/work-item-state-presentation
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import { appStoreActions } from '@/store/actions'
 
 export function PRAssigneesPanel({
   item,
@@ -44,8 +45,8 @@ export function PRAssigneesPanel({
     repoId: item.repoId,
     assignees: item.assignees
   }))
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )

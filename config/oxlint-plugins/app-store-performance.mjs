@@ -1,3 +1,4 @@
+import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
 import { createNoZustandShallowRule, isLocalShallowSource } from './app-store-shallow-rule.mjs'
 
 const ALLOCATING_METHODS = new Set([
@@ -565,6 +566,7 @@ export default {
     'no-fresh-selector-result': { create: bindContext(noFreshSelectorResultRule) },
     'no-whole-hot-map-selector': { create: bindContext(noWholeHotMapSelectorRule) },
     'no-nested-fresh-under-shallow': { create: bindContext(noNestedFreshUnderShallowRule) },
-    'no-zustand-shallow': { create: createNoZustandShallowRule }
+    'no-zustand-shallow': { create: createNoZustandShallowRule },
+    'no-action-selector': { create: createNoActionSelectorRule }
   }
 }
