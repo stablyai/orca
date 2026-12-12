@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import {
   agentSessionFailureFact,
   MAX_PROVIDER_DIAGNOSTIC_CHARS,
@@ -52,7 +53,7 @@ export function providerContextFullFailure(
   }
   const message =
     typeof error.message === 'string'
-      ? error.message.slice(0, MAX_PROVIDER_DIAGNOSTIC_CHARS).trim()
+      ? sliceAtCodeUnitLimit(error.message, MAX_PROVIDER_DIAGNOSTIC_CHARS).trim()
       : ''
   return CONTEXT_FULL_MESSAGES.some((pattern) => pattern.test(message))
     ? agentSessionFailureFact('contextFull')
