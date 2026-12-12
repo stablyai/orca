@@ -22,3 +22,12 @@ it('keeps directive examples in list fences but collects only real visual refere
   expect([...files]).toEqual(['actual.html'])
   expect(withoutNativeChatVisualDirectiveLines(text)).toBe(code)
 })
+
+it('keeps an over-indented closing fence and its visual example as text', () => {
+  const code = '   ```text\r\n    ```\r\n::orca-visual{file="sample.html"}\r\n   ```'
+  const text = `${code}\r\n::orca-visual{file="actual.html"}`
+  const files = new Set<string>()
+  collectNativeChatVisualFiles(text, files)
+  expect([...files]).toEqual(['actual.html'])
+  expect(withoutNativeChatVisualDirectiveLines(text)).toBe(code)
+})

@@ -52,14 +52,14 @@ export function openingFence(line: string): Fence | null {
   return { marker: match[2], column: columns(match[1]) }
 }
 
-/** Indented more than three columns past its opening fence, a fence line is code, not a close. */
-export function closesFence(line: string, open: Fence): boolean {
+/** A closing fence may be indented at most three columns into its container. */
+function closesFence(line: string, open: Fence, container: number): boolean {
   const match = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/.exec(line)
   return (
     match !== null &&
     match[2][0] === open.marker[0] &&
     match[2].length >= open.marker.length &&
-    columns(match[1]) <= open.column + 3
+    columns(match[1]) <= container + 3
   )
 }
 
@@ -127,7 +127,7 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
       block = null
     }
     if (block) {
-      const closes = closesFence(line.text, block.fence)
+      const closes = closesFence(line.text, block.fence, block.container)
       yield { line, index, block, closes }
       block = closes ? null : block
       paragraph = false
@@ -143,24 +143,31 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
         line.text.slice(listed.contentStart).trim() === '')
         ? null
         : listed
-    while (!blank && items.length > 0 && items.at(-1)!.contentColumn > (item?.width ?? indent)) {
+    const fence = openingFence(line.text)
+    const content = item ? line.text.slice(item.contentStart) : line.text
+    const paragraphText =
+      content.trim() !== '' &&
+      !THEMATIC_BREAK.test(content) &&
+      !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|>)/.test(content)
+    // Dedented paragraph text can continue a list item; a new block cannot.
+    const lazy = paragraph && !item && paragraphText && fence?.column !== indent
+    while (
+      !blank &&
+      !lazy &&
+      items.length > 0 &&
+      items.at(-1)!.contentColumn > (item?.width ?? indent)
+    ) {
       items.pop()
     }
     if (item) {
       items.push(item)
     }
-    const fence = openingFence(line.text)
     const container = items.at(-1)?.contentColumn ?? 0
     block =
       fence && fence.column <= container + 3 && (item || fence.column === indent)
         ? { fence, open: line, container }
         : null
-    paragraph =
-      !blank &&
-      !item &&
-      !block &&
-      !THEMATIC_BREAK.test(line.text) &&
-      !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)
+    paragraph = !block && paragraphText && (paragraph || indent <= container + 3)
     yield { line, index, block, closes: false }
   }
 }

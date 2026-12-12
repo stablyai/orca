@@ -140,4 +140,8 @@ describe('markdown line edits', () => {
     expect(shiftTab('- ```js\n    code|')).toBe('- ```js\n  code|')
     expect(tab('«```\na»')).toBeNull()
   })
+
+  it('keeps a fence in its list item after a lazy paragraph continuation', () => {
+    expect(enter('- a\nb\n\n    ```html\n    x|')).toBe('- a\nb\n\n    ```html\n    x\n    |')
+  })
 })
