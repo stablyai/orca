@@ -219,6 +219,7 @@ export function handleOrcaJournalSqliteRequest(
           orcaSessionId: request.orcaSessionId,
           platform: request.platform,
           folderWorkspacePathsById: request.folderWorkspacePathsById,
+          resume: request.resume,
           onSnapshot
         })
         return {

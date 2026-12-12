@@ -74,11 +74,18 @@ export type TranscriptReadConsumer = {
   prefixReached?(offset: number, digest: string): void
 }
 
+export type TranscriptResumableCursor = {
+  byteOffset: number
+  prefixHash: string
+}
+
 export type TranscriptConsumer = {
   /** Decline reads whose previousByteOffset exceeds your cursor, then request a whole read separately. */
   beginRead(start: TranscriptReadStart): TranscriptReadConsumer | null
   /** Cursor this consumer could resume at if a replacement read proves the bytes before it unchanged. */
   resumableOffset?(candidate: SessionFileCandidate): number | null
+  /** Stored cursor and prefix digest a synthetic reader can validate before streaming only the tail. */
+  resumableCursor?(candidate: SessionFileCandidate): TranscriptResumableCursor | null
 }
 
 const consumers = new Set<TranscriptConsumer>()
@@ -107,6 +114,33 @@ export function transcriptResumableOffsets(candidate: SessionFileCandidate): Set
     }
   }
   return offsets
+}
+
+/** Return a shared resumable cursor only when every registered consumer agrees on it. */
+export function transcriptResumableCursor(
+  candidate: SessionFileCandidate
+): TranscriptResumableCursor | null {
+  if (consumers.size === 0) {
+    return null
+  }
+  let shared: TranscriptResumableCursor | null = null
+  for (const consumer of consumers) {
+    let cursor: TranscriptResumableCursor | null | undefined
+    try {
+      cursor = consumer.resumableCursor?.(candidate)
+    } catch {
+      return null
+    }
+    if (!cursor || cursor.byteOffset <= 0 || !cursor.prefixHash) {
+      return null
+    }
+    if (shared === null) {
+      shared = cursor
+    } else if (shared.byteOffset !== cursor.byteOffset || shared.prefixHash !== cursor.prefixHash) {
+      return null
+    }
+  }
+  return shared
 }
 
 export function hasTranscriptConsumers(): boolean {

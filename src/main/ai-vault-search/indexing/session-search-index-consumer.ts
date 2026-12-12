@@ -57,6 +57,10 @@ export class SessionSearchIndexConsumer implements TranscriptConsumer {
     return this.store.resumableCursor(candidate)?.byteOffset ?? null
   }
 
+  resumableCursor(candidate: SessionFileCandidate): SessionSearchResumableCursor | null {
+    return this.store.resumableCursor(candidate)
+  }
+
   beginRead(start: TranscriptReadStart): TranscriptReadConsumer | null {
     const { candidate } = start
     // A Cursor ACP session lists by its metadata alone; there is no conversation to index.
