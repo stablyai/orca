@@ -438,3 +438,225 @@ describe('rich markdown table cell pipes', () => {
     expect(roundTripMarkdown(once)).toBe(once)
   })
 })
+
+describe('fenced code after prose in a list item', () => {
+  function textParents(content: string, text: string): string[] {
+    const codec = createRichMarkdownEditorCodec()
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: encodeRawMarkdownHtmlForRichEditor(content, codec),
+      contentType: 'markdown'
+    })
+    try {
+      const parents: string[] = []
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === text) {
+          const $pos = editor.state.doc.resolve(pos)
+          const names: string[] = []
+          for (let depth = 1; depth <= $pos.depth; depth += 1) {
+            names.push($pos.node(depth).type.name)
+          }
+          parents.push(names.join('>'))
+        }
+      })
+      return parents
+    } finally {
+      editor.destroy()
+    }
+  }
+
+  function codeBlocks(content: string): { text: string; path: string }[] {
+    const codec = createRichMarkdownEditorCodec()
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: encodeRawMarkdownHtmlForRichEditor(content, codec),
+      contentType: 'markdown'
+    })
+    try {
+      const blocks: { text: string; path: string }[] = []
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'codeBlock') {
+          const $pos = editor.state.doc.resolve(pos)
+          const names: string[] = []
+          for (let depth = 1; depth <= $pos.depth; depth += 1) {
+            names.push($pos.node(depth).type.name)
+          }
+          blocks.push({ text: node.textContent, path: names.join('>') })
+        }
+      })
+      return blocks
+    } finally {
+      editor.destroy()
+    }
+  }
+
+  function expectOneCodeBlock(content: string, code: string, list: string): void {
+    const blocks = codeBlocks(content)
+    expect(blocks.map((block) => block.text)).toEqual([code])
+    expect(blocks[0].path.startsWith(`${list}>listItem`)).toBe(true)
+  }
+
+  it.each([
+    ['1.', '1. a\n   ```js\n   x = 1\n   ```', 'x = 1'],
+    ['2)', '2) a\n   ```js\n   x = 1\n   ```', 'x = 1'],
+    ['10.', '10. a\n    ```js\n    x = 1\n    ```', 'x = 1'],
+    ['1. after a blank line', '1. a\n\n   ```js\n   x = 1\n   ```', 'x = 1'],
+    ['1. indented code', '1. a\n   ```py\n   if x:\n       y = 1\n   ```', 'if x:\n    y = 1'],
+    ['bullet control', '- a\n  ```js\n  x = 1\n  ```', 'x = 1'],
+    ['bullet blank-line control', '- a\n\n  ```js\n  x = 1\n  ```', 'x = 1'],
+    ['text before code on later lines', '1. a\n   b\n   ```js\n   x = 1\n   ```', 'x = 1'],
+    ['a shallow line before the fence', '1. a\n b\n   ```js\n   x\n     ```\n   after', 'x']
+  ])('keeps the code of %s stable over two saves', (_name, markdown, code) => {
+    const list = markdown.startsWith('-') ? 'bulletList' : 'orderedList'
+    expectOneCodeBlock(markdown, code, list)
+    const once = roundTripMarkdown(markdown)
+    const twice = roundTripMarkdown(once)
+    expectOneCodeBlock(once, code, list)
+    expect(twice).toBe(once)
+  })
+
+  it.each([
+    ['1.', '1. one\n\n   ```js\n   a\n   b\n   ```\n2. two', '   Qa\n   b\n'],
+    ['10.', '10. one\n\n    ```js\n    a\n    b\n    ```\n11. two', '    Qa\n    b\n'],
+    ['bullet control', '- one\n\n  ```js\n  a\n  b\n  ```\n- two', '  Qa\n  b\n']
+  ])(
+    'writes untouched code lines of %s at their file indent after an edit in the block',
+    (_name, markdown, lines) => {
+      expect(markdownAfterTextReplace(markdown, 'a', 'Qa')).toContain(lines)
+    }
+  )
+
+  it.each([
+    ['1.', '1. a\n   - [ ] step\n   ```python\n   x = 1\n\n   y = 2\n   ```', 'x = 1\n\ny = 2'],
+    [
+      '10.',
+      '10. a\n    - [ ] step\n    ```python\n    x = 1\n\n    y = 2\n    ```',
+      'x = 1\n\ny = 2'
+    ],
+    ['2)', '2) a\n   - [ ] step\n   ```python\n   x = 1\n\n   y = 2\n   ```', 'x = 1\n\ny = 2'],
+    [
+      'a fence with the blank line as its first line',
+      '1. a\n   - [ ] step\n   ```\n\n   y = 2\n   ```',
+      '\ny = 2'
+    ],
+    [
+      'a second task after the fence',
+      '1. a\n   - [ ] step\n   ```python\n   x = 1\n\n   y = 2\n   ```\n   - [ ] two',
+      'x = 1\n\ny = 2'
+    ],
+    [
+      'a task-like line inside the fence',
+      '1. a\n   - [ ] step\n   ```\n   - [ ] x\n\n   y\n   ```',
+      '- [ ] x\n\ny'
+    ],
+    [
+      'indented code',
+      '1. a\n   - [ ] step\n   ```py\n   if x:\n       y = 1\n\n   z\n   ```',
+      'if x:\n    y = 1\n\nz'
+    ],
+    [
+      'a fence after a blank line',
+      '1. a\n   - [ ] step\n\n   ```python\n   x = 1\n   ```',
+      'x = 1'
+    ],
+    [
+      'a fence with a blank line inside after a blank line',
+      '1. a\n   - [ ] step\n\n   ```python\n   x = 1\n\n   y = 2\n   ```',
+      'x = 1\n\ny = 2'
+    ],
+    [
+      'a tilde fence',
+      '1. a\n   - [ ] step\n   ~~~python\n   x = 1\n\n   y = 2\n   ~~~',
+      'x = 1\n\ny = 2'
+    ],
+    [
+      'yaml one column shallower than the task under 1.',
+      '1. Apply this\n   - [x] reviewed\n  ```yaml\n  a:\n   b: 1\n  ```',
+      'a:\n b: 1'
+    ],
+    [
+      'yaml one column shallower than the task under 10.',
+      '10. Apply this\n    - [x] reviewed\n   ```yaml\n   a:\n    b: 1\n   ```',
+      'a:\n b: 1'
+    ],
+    [
+      'a diff context line one column shallower than the task under 1.',
+      '1. Apply this\n   - [x] reviewed\n  ```diff\n   context\n  -old\n  +new\n  ```',
+      ' context\n-old\n+new'
+    ],
+    [
+      'a diff context line one column shallower than the task under 10.',
+      '10. Apply this\n    - [x] reviewed\n   ```diff\n    context\n   -old\n   +new\n   ```',
+      ' context\n-old\n+new'
+    ],
+    [
+      'code deeper than the content column under 1.',
+      '1. Apply this\n   - [x] reviewed\n   ```yaml\n     a:\n      b: 1\n   ```',
+      '  a:\n   b: 1'
+    ]
+  ])('keeps one code block after a task for %s over two saves', (_name, markdown, code) => {
+    expectOneCodeBlock(markdown, code, 'orderedList')
+    const once = roundTripMarkdown(markdown)
+    expectOneCodeBlock(once, code, 'orderedList')
+    expect(roundTripMarkdown(once)).toBe(once)
+  })
+
+  it('keeps the next task a sibling when a code line looks like a deeper closing fence', () => {
+    const markdown = '1. a\n   - [ ] one\n   ```\n         ```\n   x\n   ```\n   - [ ] two'
+    const sibling = 'orderedList>listItem>taskList>taskItem>paragraph'
+    expect(textParents(markdown, 'two')).toEqual([sibling])
+    const once = roundTripMarkdown(markdown)
+    expect(textParents(once, 'two')).toEqual([sibling])
+    expect(roundTripMarkdown(once)).toBe(once)
+  })
+
+  it.each([
+    ['1. lazy line', '1. a\n   - [ ] one\n   continuation', true],
+    ['10. lazy line', '10. a\n    - [ ] one\n    continuation', true],
+    ['2) lazy line', '2) a\n   - [ ] one\n   continuation', true],
+    ['lazy line after two tasks', '1. a\n   - [ ] one\n   - [x] two\n   continuation', true],
+    [
+      'lazy line after a blank line between tasks',
+      '1. a\n   - [ ] one\n\n   - [ ] two\n   continuation',
+      true
+    ],
+    ['1. after a blank line', '1. a\n   - [ ] one\n\n   continuation', false],
+    [
+      'after a blank line following two tasks',
+      '1. a\n   - [ ] one\n   - [ ] two\n\n   continuation',
+      false
+    ],
+    ['10. after a blank line', '10. a\n    - [ ] one\n\n    continuation', false],
+    ['after a blank line below a shallow line', '1. a\n b\n   - [ ] one\n\n   continuation', false]
+  ])(
+    'puts text after a task of %s in the right block over two saves',
+    (_name, markdown, inTask) => {
+      const expected = inTask
+        ? 'orderedList>listItem>taskList>taskItem>paragraph'
+        : 'orderedList>listItem>paragraph'
+      expect(textParents(markdown, 'continuation')).toEqual([expected])
+      const once = roundTripMarkdown(markdown)
+      expect(textParents(once, 'continuation')).toEqual([expected])
+      expect(roundTripMarkdown(once)).toBe(once)
+    }
+  )
+
+  it('keeps an ordered list without code unchanged', () => {
+    const markdown = '1. a\n2. b'
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
+  it.each([
+    ['1. a\n   - [ ] one\n   - [x] two\n2. b'],
+    ['1. a\n\n   - [ ] one\n   - [x] two'],
+    ['10. a\n    - [ ] one\n    - [x] two'],
+    ['2) a\n   - [ ] one\n   - [x] two']
+  ])('keeps sibling tasks under an ordered item stable: %j', (markdown) => {
+    const once = roundTripMarkdown(markdown)
+    expect(roundTripMarkdown(once)).toBe(once)
+    expect(once.match(/\[[ x]\]/g)).toHaveLength(2)
+    expect(once.split('\n').filter((line) => /\[[ x]\]/.test(line))).toHaveLength(2)
+  })
+})
