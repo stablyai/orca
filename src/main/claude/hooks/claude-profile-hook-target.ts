@@ -5,6 +5,9 @@ import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { getConfigPath, type ClaudeCompatibleHookSettings } from './hook-settings'
 
+/** A refused profile is the default home under another name, not an unreadable settings file. */
+export const PROFILE_AT_DEFAULT_HOME_DETAIL = 'Profile settings resolve to the default home'
+
 function sameFile(left: string, right: string): boolean {
   if (resolve(left) === resolve(right)) {
     return true
@@ -44,6 +47,6 @@ export function refuseProfileAtDefaultHome(
     state: 'error',
     configPath,
     managedHooksPresent: false,
-    detail: 'Profile settings resolve to the default home'
+    detail: PROFILE_AT_DEFAULT_HOME_DETAIL
   }
 }

@@ -28,6 +28,7 @@ import {
 import {
   getWindowsClaudeHookExecutablePath,
   getWindowsClaudeHookFileStatus,
+  hooksRegisteredIn,
   installWindowsClaudeHookExecutable,
   installWindowsClaudeHookFiles,
   refreshWindowsClaudeHookFiles
@@ -54,10 +55,9 @@ import {
   removeManagedStatusLine,
   type ClaudeCompatibleHookSettings
 } from './hooks/hook-settings'
-import { claudeAcceptsExecFormHooks } from './cli-capabilities/claude-hook-event-versions'
 import {
+  eventHookFor,
   getInstalledManagedEventHookForms,
-  getManagedEventHook,
   getPosixManagedEventHook
 } from './hooks/claude-managed-event-hook'
 import {
@@ -166,20 +166,23 @@ export class ClaudeHookService {
   }
 
   async refreshManagedScripts(): Promise<void> {
-    if (this.options.agent === 'claude') {
-      const profiles = await listClaudeProfileHomesAsync(getAppEnvironment().getPath('userData'))
-      for (const configDir of [undefined, ...profiles]) {
-        await refreshClaudeAgentView(getConfigPath(this.options.settings, configDir)).catch(
-          (error: unknown) => {
-            console.warn('[agent-hooks] Claude agent view refresh failed', error)
-          }
-        )
-      }
+    const isClaude = this.options.agent === 'claude'
+    const profiles = isClaude
+      ? await listClaudeProfileHomesAsync(getAppEnvironment().getPath('userData'))
+      : []
+    const configDirs = isClaude ? [undefined, ...profiles] : []
+    for (const configDir of configDirs) {
+      await refreshClaudeAgentView(getConfigPath(this.options.settings, configDir)).catch(
+        (error: unknown) => console.warn('[agent-hooks] Claude agent view refresh failed', error)
+      )
     }
     const scriptPath = getManagedScriptPath(this.options.settings)
     const payload = this.managedScript()
+    // After an uninstall no settings file registers the hook, so a missing exe stays missing.
+    const registered = (): boolean | null =>
+      hooksRegisteredIn(configDirs.map((configDir) => this.getStatus({ configDir })))
     await (this.usesWindowsEntry
-      ? refreshWindowsClaudeHookFiles(scriptPath, payload)
+      ? refreshWindowsClaudeHookFiles(scriptPath, payload, registered)
       : refreshManagedScriptIfPresent(scriptPath, payload))
     // Refresh existing statusline scripts without creating new installs.
     await refreshManagedScriptIfPresent(
@@ -202,11 +205,11 @@ export class ClaudeHookService {
 
     const plan = this.managedHookPlan(options)
     const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
-    const execForm = claudeAcceptsExecFormHooks(options.claudeVersion)
+    // A failed version probe must not flip working exec-form entries back to the shell form.
+    const hookFor = eventHookFor(config, plan, exePath, this.options.settings, options)
     let nextConfig = applyManagedHooks(
       config,
-      (eventName) =>
-        getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, { execForm }),
+      hookFor,
       getManagedScriptFileName(this.options.settings),
       plan,
       process.platform !== 'win32'
