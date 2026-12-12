@@ -15,7 +15,6 @@ describe('RuntimeTerminalPathResolver', () => {
   let outsideDir: string
   let outsideFile: string
   let outsideSubdir: string
-  let outsideSymlink: string
   let missingFile: string
 
   beforeEach(async () => {
@@ -24,12 +23,10 @@ describe('RuntimeTerminalPathResolver', () => {
     outsideDir = join(rootDir, 'outside')
     outsideFile = join(outsideDir, 'report.html')
     outsideSubdir = join(outsideDir, 'nested')
-    outsideSymlink = join(outsideDir, 'report-link.html')
     missingFile = join(outsideDir, 'missing.html')
     await mkdir(workspaceDir, { recursive: true })
     await mkdir(outsideSubdir, { recursive: true })
     await writeFile(outsideFile, 'hello world')
-    await symlink(outsideFile, outsideSymlink)
   })
 
   afterEach(async () => {
@@ -94,26 +91,36 @@ describe('RuntimeTerminalPathResolver', () => {
     expect(resolveAbsoluteFileGrant).not.toHaveBeenCalled()
   })
 
-  it('resolves symlinks, directories, and missing out-of-workspace paths in existenceOnly mode without minting a grant', async () => {
-    const { resolver, resolveAbsoluteFileGrant } = createResolver()
+  it.skipIf(process.platform === 'win32')(
+    'resolves symlinks in existenceOnly mode without minting a grant',
+    async () => {
+      const { resolver, resolveAbsoluteFileGrant } = createResolver()
+      const outsideSymlink = join(outsideDir, 'report-link.html')
+      await symlink(outsideFile, outsideSymlink)
 
-    const symlinkResult = await resolver.resolveTerminalPath(
-      'wt-1',
-      outsideSymlink,
-      null,
-      'client-1',
-      null,
-      true,
-      null,
-      true
-    )
-    expect(symlinkResult).toEqual({
-      worktree: 'wt-1',
-      relativePath: null,
-      absolutePath: outsideFile,
-      exists: true,
-      isDirectory: false
-    })
+      const symlinkResult = await resolver.resolveTerminalPath(
+        'wt-1',
+        outsideSymlink,
+        null,
+        'client-1',
+        null,
+        true,
+        null,
+        true
+      )
+      expect(symlinkResult).toEqual({
+        worktree: 'wt-1',
+        relativePath: null,
+        absolutePath: outsideFile,
+        exists: true,
+        isDirectory: false
+      })
+      expect(resolveAbsoluteFileGrant).not.toHaveBeenCalled()
+    }
+  )
+
+  it('resolves directories and missing out-of-workspace paths in existenceOnly mode without minting a grant', async () => {
+    const { resolver, resolveAbsoluteFileGrant } = createResolver()
 
     const dirResult = await resolver.resolveTerminalPath(
       'wt-1',
