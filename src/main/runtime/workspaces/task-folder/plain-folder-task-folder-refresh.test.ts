@@ -205,6 +205,8 @@ describe('plain-folder TaskFolder base refresh', () => {
       staleClone(project, 'ahead'),
       staleClone(project, 'ignored')
     ])
+    // An inactive base can be refreshed by explicit ref without touching the owner checkout.
+    git(clean.folder, 'switch', '-c', 'working-copy')
     // Worktree is checked out on the dirty local base and cannot be merged.
     await fs.writeFile(path.join(dirty.folder, 'README.md'), 'Uncommitted content\n')
     // Local and remote each advanced from initial, so neither can fast-forward to the other.
@@ -244,6 +246,8 @@ describe('plain-folder TaskFolder base refresh', () => {
       ).toBe('refs/heads/refresh-bases:')
     }
     await vi.waitFor(() => expect(ref(clean, clean.branch)).toBe(clean.remote), { timeout: 5000 })
+    expect(git(clean.folder, 'symbolic-ref', 'HEAD')).toBe('refs/heads/working-copy')
+    expect(ref(clean, 'working-copy')).toBe(clean.initial)
     expect(ref(dirty, dirty.branch)).toBe(dirty.initial)
     expect(await fs.readFile(path.join(dirty.folder, 'README.md'), 'utf8')).toBe(
       'Uncommitted content\n'
@@ -252,6 +256,26 @@ describe('plain-folder TaskFolder base refresh', () => {
     expect(ref(ahead, ahead.branch)).toBe(aheadLocal)
     expect(ref(ignored, ignored.branch)).toBe(ignored.initial)
     expect(ref(ignored, `refs/remotes/origin/${ignored.branch}`)).toBe(ignored.initial)
+  })
+
+  it('starts the task at the fresh remote commit without updating a checked-out base', async () => {
+    const project = await fixture()
+    const checkedOut = await staleClone(project, 'checked-out')
+
+    const heads = await createTask(project, [checkedOut], true, 'fresh-task')
+    expect(Object.fromEntries(heads)).toEqual({ 'checked-out': checkedOut.remote })
+    expect(git(checkedOut.folder, 'symbolic-ref', 'HEAD')).toBe(`refs/heads/${checkedOut.branch}`)
+    // Catch a background checkout update even if createTask has already returned.
+    const checkoutAdvanced = await vi
+      .waitFor(() => expect(ref(checkedOut, checkedOut.branch)).toBe(checkedOut.remote), {
+        timeout: 2000
+      })
+      .then(
+        () => true,
+        () => false
+      )
+    expect(checkoutAdvanced).toBe(false)
+    expect(ref(checkedOut, checkedOut.branch)).toBe(checkedOut.initial)
   })
 
   it('does not fetch when opted out or when opening an existing task branch', async () => {

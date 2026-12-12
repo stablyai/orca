@@ -88,8 +88,8 @@ export async function prepareTaskFolderMemberBaseRefresh(args: {
             { ...options, remoteTrackingBase: fetchedBase },
             args.taskBranch
           )
+          // Only refresh an unused ref; a background merge could act on a switched checkout.
           await context.pendingLocalBaseRefRefresh
-          context.updateCheckedOutLocalBase?.()
         } catch {
           // A local-base refresh can't roll back a successfully materialized TaskFolder.
         }
