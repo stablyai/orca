@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { translate } from '../../../../i18n/mobile-i18n'
+import { mobileNativeChatApprovalSay } from './mobile-native-chat-approval-say'
 import {
   projectStructuredPermission,
   type StructuredApprovalItem
@@ -73,7 +74,7 @@ function project(
       ...overrides
     }
   }
-  return projectStructuredPermission(item, {
+  return projectStructuredPermission(item, mobileNativeChatApprovalSay(translate), {
     agent,
     appendComposerText: true,
     hostSupport: { promptCancel }
