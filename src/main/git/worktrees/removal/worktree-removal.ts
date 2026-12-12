@@ -36,6 +36,7 @@ import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-remo
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+import { retryCleanSubmoduleWorktreeRemove } from './submodule-store-reachability'
 import {
   captureHostPreGitRemoveState,
   combineRemovalSignals,
@@ -167,19 +168,30 @@ async function performRemoveWorktree(
       try {
         await gitExecFileAsync(args, execOptions)
       } catch (error) {
-        if (
-          await tryRecoverMissingGitLinkRemovalError({
-            repoPath,
+        const retried =
+          !force &&
+          (await retryCleanSubmoduleWorktreeRemove(
+            error,
             targetPath,
-            originalError: error,
-            options: cleanupOptions,
-            beforeCheckoutDelete: options.beforeCheckoutDelete,
-            requireDirectoryRemoved: hadMarker
-          })
-        ) {
-          return
+            worktreePath,
+            options,
+            execOptions
+          ))
+        if (!retried) {
+          if (
+            await tryRecoverMissingGitLinkRemovalError({
+              repoPath,
+              targetPath,
+              originalError: error,
+              options: cleanupOptions,
+              beforeCheckoutDelete: options.beforeCheckoutDelete,
+              requireDirectoryRemoved: hadMarker
+            })
+          ) {
+            return
+          }
+          throw error
         }
-        throw error
       }
       await removeCheckoutLeftByGit(worktreePath, options, expectedRoot)
     }
