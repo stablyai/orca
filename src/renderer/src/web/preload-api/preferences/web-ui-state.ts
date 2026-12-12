@@ -75,6 +75,7 @@ export function mergeHostWebUIState(
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
     uiZoomLevel: local.uiZoomLevel,
+    paletteVimNavigation: local.paletteVimNavigation !== false,
     activityBarPosition: local.activityBarPosition,
     activityBarOrder: local.activityBarOrder,
     activityBarBotOrder: local.activityBarBotOrder,

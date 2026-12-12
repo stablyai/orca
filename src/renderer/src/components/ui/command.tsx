@@ -13,6 +13,7 @@ import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-f
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { useImeTextFieldProps } from '@/lib/text-input/ime/ime-text-field'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -33,18 +34,19 @@ export function Command({
   className,
   surface,
   density,
-  vimBindings = true,
+  vimBindings,
   onKeyDown,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive> & VariantProps<typeof commandVariants>) {
+  const vimNavigationEnabled = useAppStore((s) => (vimBindings ?? s.paletteVimNavigation) !== false)
   return (
     <CommandPrimitive
       data-slot="command"
       className={cn(commandVariants({ surface, density }), className)}
-      vimBindings={vimBindings}
+      vimBindings={vimNavigationEnabled}
       onKeyDown={(event) => {
         onKeyDown?.(event)
-        if (!vimBindings || event.defaultPrevented || isImeCompositionKeyDown(event)) {
+        if (!vimNavigationEnabled || event.defaultPrevented || isImeCompositionKeyDown(event)) {
           return
         }
         const letter = nonLatinCmdkVimLetter(event)

@@ -36,6 +36,19 @@ export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
   })
 )
 
+export const getPaletteVimNavigationSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate('settings.paletteVimNavigation.title', 'Vim-style palette navigation'),
+    description: translate(
+      'settings.paletteVimNavigation.description',
+      'Use Control with J, K, N, or P to move through results in Quick Open and other palettes.'
+    ),
+    keywords: translateSearchKeyword('settings.paletteVimNavigation.emacs', 'Emacs', {
+      aliases: ['Ctrl+J', 'Ctrl+K', 'Ctrl+N', 'Ctrl+P']
+    })
+  })
+)
+
 const getShortcutDefinitionSearchEntries = createLocalizedCatalog(() =>
   KEYBINDING_DEFINITIONS.map(localizeKeybindingDefinition).map((item) => ({
     actionId: item.id,
@@ -74,6 +87,7 @@ export function getShortcutsPaneSearchEntries(options?: {
           (includeWorkspaceBoard || actionId !== 'workspace.openBoard')
       )
       .map(({ searchEntry }) => searchEntry),
-    getTerminalShortcutPolicySearchEntry()
+    getTerminalShortcutPolicySearchEntry(),
+    getPaletteVimNavigationSearchEntry()
   ]
 }
