@@ -2111,7 +2111,13 @@
         "title": "Ligne de commande",
         "otherTerminals": "{{command}} dans d'autres terminaux",
         "skillTitle": "Skill Orca pour les agents",
-        "description": "Les terminaux d'Orca l'ont déjà."
+        "description": "Les terminaux d'Orca l'ont déjà.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Le registre PATH utilisateur de Windows est uniquement disponible sous Windows.",
+          "readKeyFailed": "Orca n’a pas pu lire la clé de registre PATH utilisateur de Windows.",
+          "unsupportedFormat": "La valeur de registre PATH utilisateur de Windows a un format non pris en charge.",
+          "readValueFailed": "Orca n’a pas pu lire la valeur de registre PATH utilisateur de Windows."
+        }
       },
       "previewTabs": {
         "title": "Onglets d'aperçu",
@@ -2814,7 +2820,8 @@
       "upgradeUnavailable": "Ce groupe ne contient aucun dépôt local pouvant être mis à niveau.",
       "upgradeBannerTitle": "Passer au projet multi-dépôts",
       "upgradeBannerDescription": "Convertissez ce groupe de dossiers en un seul projet multi-dépôts avec des worktrees coordonnés et un contrôle de code source unifié. Vos hooks personnalisés et vos espaces de travail sont conservés.",
-      "upgradeButton": "Passer au projet multi-dépôts"
+      "upgradeButton": "Passer au projet multi-dépôts",
+      "upgradedToMultiRepoSessionRekeyWarning": "« {{name}} » a été converti en projet multi-dépôts, mais les discussions existantes n’ont pas encore pu être réassociées. Redémarrez Orca pour terminer leur association."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -3264,6 +3271,9 @@
           "removeProjectFailed": "Échec de la suppression du projet",
           "wslFilesystemBoundaryTitle": "Ce projet est stocké sur un lecteur Windows",
           "wslFilesystemBoundaryDescription": "Git pour ce projet s'exécute dans {{distro}}, qui atteint les lecteurs Windows via le pont du système de fichiers WSL. Attendez-vous à ce que git soit environ 20 fois plus lent que sur une copie stockée dans {{distro}}.",
+          "wslMappedDriveBoundaryTitle": "{{name}} correspond aux propres fichiers de {{distro}}, ouverts via une lettre de lecteur",
+          "wslMappedDriveBoundaryDescription": "{{drive}} pointe vers {{distro}} via un partage réseau. Git pour ce projet s’exécute dans {{gitDistro}} via /mnt/{{letter}}, ce qui est lent et échoue si ce lecteur n’y est pas monté.",
+          "wslMappedDriveBoundaryNoHost": "Ajoutez-le plutôt depuis \\\\wsl.localhost\\{{distro}} pour exécuter Git sur son propre chemin.",
           "moveProjectFailed": "Impossible de déplacer le projet",
           "moveToGroupOtherHost": "Impossible de déplacer le projet dans le groupe",
           "moveToGroupOtherHostDesc": "L’ordinateur sur lequel ce projet s’exécute n’a pas ce groupe. Un projet ne peut rejoindre que les groupes enregistrés sur son propre ordinateur.",
@@ -3793,7 +3803,9 @@
         }
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Les recettes à racine provisionnée ne prennent pas en charge le sparse checkout."
+        "sparseCheckoutUnsupported": "Les recettes à racine provisionnée ne prennent pas en charge le sparse checkout.",
+        "hostLocalProjectUnsupported": "Les VM éphémères nécessitent un projet doté d’un dépôt distant Git réseau, comme GitHub. Ajoutez-en un à ce dépôt, puis réessayez après une nouvelle vérification par Orca, ce qui peut prendre quelques minutes.",
+        "remoteIdentityPending": "Orca vérifie encore le dépôt distant Git de ce dépôt. Réessayez dans un instant."
       },
       "activateAiVaultStructuredSession": {
         "gone": "Ce chat n'est plus sur cet hôte, il ne peut donc pas être rouvert ici.",
@@ -16269,7 +16281,8 @@
         },
         "PluginSettingsSection": {
           "reset": "Réinitialiser",
-          "title": "Paramètres"
+          "title": "Paramètres",
+          "resetSetting": "Réinitialiser {{title}} à la valeur par défaut"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "Impossible de lister les polices installées. Saisissez le nom de n'importe quelle police installée pour l'utiliser."
@@ -25722,6 +25735,7 @@
         "models": {
           "retired": "N’est plus proposé. Supprimez-le pour libérer de l’espace.",
           "sendsToOpenAi": "Envoie votre audio à OpenAI.",
+          "openAiCompatibleLabel": "Compatible OpenAI",
           "delete": "Supprimer",
           "inUse": "Utilisé",
           "use": "Utiliser",
@@ -29656,6 +29670,13 @@
     "updateHost": "Mettez à jour Orca dans {{distro}} pour y exécuter des agents dans un dossier d’un lecteur Windows.",
     "warning": "Pour les agents et les terminaux uniquement. Le contrôle de code source, les worktrees et les branches restent dans l’entrée Windows. Les modifications faites depuis Windows apparaissent à l’actualisation. La recherche et l’ouverture rapide peuvent être lentes ou expirer sur les grands dossiers. Le Git que les agents exécutent eux-mêmes à cet endroit peut signaler de faux changements de fin de ligne et être lent."
   },
+  "wslRuntimeRetired": {
+    "hint": "Pour exécuter des agents dans WSL, ajoutez plutôt le projet sur son hôte WSL.",
+    "addedTitle": "{{name}} s’exécute sous Windows",
+    "pinnedBody": "Orca n’exécute plus dans WSL les projets stockés sur des lecteurs Windows ; Git, les terminaux et les agents de ce projet s’exécutent donc sous Windows. Pour exécuter aussi des agents dans {{distro}}, ajoutez également le dossier à {{distro}}.",
+    "leaveProject": "WSL ne peut plus être sélectionné ; vous pouvez plutôt ajouter le projet sur son hôte WSL.",
+    "leaveDefault": "WSL ne peut plus être sélectionné ; vous pouvez plutôt ajouter des projets sur leur hôte WSL. Les projets utilisant le paramètre par défaut quittent également WSL."
+  },
   "wslDriveUnc": {
     "label": "Emplacement",
     "description": "Orca ouvre ce projet via WSL. Ouvrez-le plutôt à {{drivePath}} : Git s'exécute sous Windows, ce qui est bien plus rapide ici, et les terminaux et les agents restent dans {{distro}}.",
@@ -30331,6 +30352,7 @@
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
       "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
+      "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
       "chatDidNotTakeRun": "Le chat de l'agent n'a pas pris cette exécution en {{seconds}} s.",

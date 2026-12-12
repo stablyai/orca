@@ -1063,7 +1063,13 @@
         "title": "命令行",
         "otherTerminals": "在其他终端中使用 {{command}}",
         "skillTitle": "供智能体使用的 Orca 技能",
-        "description": "Orca 自带的终端已内置该命令"
+        "description": "Orca 自带的终端已内置该命令",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows 用户 PATH 注册表仅在 Windows 上可用。",
+          "readKeyFailed": "Orca 无法读取 Windows 用户 PATH 注册表项。",
+          "unsupportedFormat": "Windows 用户 PATH 注册表值的格式不受支持。",
+          "readValueFailed": "Orca 无法读取 Windows 用户 PATH 注册表值。"
+        }
       },
       "previewTabs": {
         "title": "预览标签页",
@@ -2145,7 +2151,8 @@
       "upgradeUnavailable": "此分组没有可升级的本地仓库。",
       "upgradeBannerTitle": "升级为多仓库项目",
       "upgradeBannerDescription": "将此文件夹分组转换为单个多仓库项目，享受协同工作树和统一的源代码管理。你的自定义钩子和工作区都会保留。",
-      "upgradeButton": "升级为多仓库项目"
+      "upgradeButton": "升级为多仓库项目",
+      "upgradedToMultiRepoSessionRekeyWarning": "已将“{{name}}”升级为多仓库项目，但现有聊天尚未重新关联。请重启 Orca 以完成关联。"
     },
     "experimental": {
       "bunAotRuntime": {
@@ -2591,6 +2598,9 @@
           "removeProjectFailed": "移除项目失败",
           "wslFilesystemBoundaryTitle": "此项目存储在 Windows 驱动器上",
           "wslFilesystemBoundaryDescription": "此项目的 Git 在 {{distro}} 中运行，并通过 WSL 文件系统桥访问 Windows 驱动器，其速度预计比存储在 {{distro}} 内部的副本慢约 20 倍",
+          "wslMappedDriveBoundaryTitle": "{{name}} 是通过盘符打开的 {{distro}} 自身文件",
+          "wslMappedDriveBoundaryDescription": "{{drive}} 通过网络共享映射到 {{distro}}。此项目的 Git 在 {{gitDistro}} 中通过 /mnt/{{letter}} 运行，速度较慢，且如果该驱动器未挂载到此处则会失败。",
+          "wslMappedDriveBoundaryNoHost": "请改从 \\\\wsl.localhost\\{{distro}} 添加，以在其自身路径上运行 Git。",
           "moveToGroupOtherHost": "无法将项目移动到分组",
           "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组，项目只能加入保存在其所在计算机上的分组",
           "pendingRemovalRefused": "服务器保留了你在其离线期间移除的项目",
@@ -3133,7 +3143,9 @@
         "chatOpenHideDetails": "隐藏详情"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Provisioned-root 配方不支持稀疏检出"
+        "sparseCheckoutUnsupported": "Provisioned-root 配方不支持稀疏检出",
+        "hostLocalProjectUnsupported": "临时虚拟机需要带有网络 Git 远程仓库（例如 GitHub）的项目。请为此仓库添加一个远程仓库，等待 Orca 重新检查后再试（可能需要几分钟）。",
+        "remoteIdentityPending": "Orca 仍在检查此仓库的 Git 远程仓库。请稍后再试。"
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "此工作树已被侧边栏筛选条件隐藏，工作区已打开，但不会显示在“空间”中"
@@ -15457,7 +15469,8 @@
         },
         "PluginSettingsSection": {
           "reset": "重置",
-          "title": "设置"
+          "title": "设置",
+          "resetSetting": "将 {{title}} 重置为默认"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "无法列出已安装的字体，输入任意已安装字体的名称即可使用"
@@ -24667,6 +24680,7 @@
         "models": {
           "retired": "已不再提供，删除即可释放空间",
           "sendsToOpenAi": "会把你的音频发送给 OpenAI",
+          "openAiCompatibleLabel": "OpenAI 兼容",
           "delete": "删除",
           "inUse": "使用中",
           "use": "使用",
@@ -29163,6 +29177,13 @@
     "useButton": "使用本地构建",
     "cancelButton": "取消"
   },
+  "wslRuntimeRetired": {
+    "hint": "要在 WSL 中运行智能体，请改在对应的 WSL 主机上添加该项目。",
+    "addedTitle": "{{name}} 在 Windows 上运行",
+    "pinnedBody": "Orca 不再在 WSL 中运行存储在 Windows 驱动器上的项目，因此该项目的 Git、终端和智能体都在 Windows 上运行。如果也要在 {{distro}} 中运行智能体，请将该文件夹也添加到 {{distro}}。",
+    "leaveProject": "无法再次选择 WSL；你可以改在对应的 WSL 主机上添加该项目。",
+    "leaveDefault": "无法再次选择 WSL；你可以改在对应的 WSL 主机上添加项目。使用默认设置的项目也会退出 WSL。"
+  },
   "runtime": {
     "health": {
       "local": "本机",
@@ -29718,6 +29739,7 @@
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
       "chatDidNotTakeRun": "智能体的聊天未在 {{seconds}} 秒内接收此运行。",

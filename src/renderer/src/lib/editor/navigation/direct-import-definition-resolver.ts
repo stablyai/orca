@@ -1,6 +1,10 @@
 import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
 import { joinWorktreePath, resolveFirstExistingCandidatePaths } from './import-candidate-paths'
-import { findLocalSymbolImport, resolveImportTargetPath } from './import-path-resolver'
+import {
+  findLocalSymbolImport,
+  resolveImportTargetPath,
+  type LocalSymbolImport
+} from './import-path-resolver'
 import {
   resolveGrammarForFile,
   type LanguageFamilyId,
@@ -30,6 +34,7 @@ export type ResolveDirectImportParams = {
   /** Real import statements from the syntax tree; null falls back to scanning `sourceText`. */
   importStatementsText: string | null
   passive?: boolean
+  reexportAtCursor: LocalSymbolImport | null
   cacheScopeKey: string
   signal?: AbortSignal
   host: DefinitionSearchHost
@@ -57,6 +62,7 @@ export async function resolveDirectImportDefinitions(
     symbolName,
     family,
     importStatementsText,
+    reexportAtCursor,
     cacheScopeKey,
     signal,
     host
@@ -79,9 +85,9 @@ export async function resolveDirectImportDefinitions(
     )
 
   // 1. ECMAScript / Python / C++ explicit local import (+ multi-hop barrel re-exports for JS/TS).
-  const localImport = findLocalSymbolImport(importText, symbolName, family, {
-    allowNonRelative: allowAliasImports
-  })
+  const localImport =
+    reexportAtCursor ??
+    findLocalSymbolImport(importText, symbolName, family, { allowNonRelative: allowAliasImports })
   if (localImport) {
     const resolvedImport = await resolveSpecifierFrom(relativePath, localImport.specifier)
     if (signal?.aborted) {

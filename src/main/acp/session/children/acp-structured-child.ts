@@ -58,6 +58,11 @@ export function isAcpReadySession(
   return session != null && session.lane !== null && session.turns !== null
 }
 
+/** A fresh child keeps a session loss its agent can only recover from by resuming the chat. */
+export function acpKeepsSessionAfterLoss(child: AcpStructuredChild, error: Error): boolean {
+  return !child.resumed && child.spec.dialect.sessionLossNeedsResume?.(error) === true
+}
+
 /** A ready child whose agent takes a send now, reading it with the messages already waiting. */
 export function takesSteer(session: AcpStructuredChild | undefined): boolean {
   return isAcpReadySession(session) && session.turns.takesPromptSteer

@@ -222,4 +222,77 @@ describe('package.json #subpath imports resolution', () => {
       'packages/app/src/lib/index.ts:1'
     ])
   })
+
+  it('ranks the requested module branch before the other one and keeps explicit null exclusions', () => {
+    const imports = JSON.stringify({
+      imports: {
+        '#billing': { import: './src/billing.mjs', require: './src/billing.cjs' },
+        '#legacy': { require: './src/legacy.cjs' },
+        '#esm-only': { require: null, import: './src/esm.mjs' }
+      }
+    })
+    const importConfig = parsePackageSubpathImportsJson(imports, '', 'import')
+    const requireConfig = parsePackageSubpathImportsJson(imports, '', 'require')
+
+    const importCandidates = buildPackageSubpathCandidates('#billing', importConfig)
+    const requireCandidates = buildPackageSubpathCandidates('#billing', requireConfig)
+    expect(importCandidates.indexOf('src/billing.mjs')).toBeGreaterThanOrEqual(0)
+    expect(importCandidates.indexOf('src/billing.mjs')).toBeLessThan(
+      importCandidates.indexOf('src/billing.cjs')
+    )
+    expect(requireCandidates.indexOf('src/billing.cjs')).toBeGreaterThanOrEqual(0)
+    expect(requireCandidates.indexOf('src/billing.cjs')).toBeLessThan(
+      requireCandidates.indexOf('src/billing.mjs')
+    )
+    expect(buildPackageSubpathCandidates('#legacy', importConfig)).toContain('src/legacy.cjs')
+    // An explicit `null` for the requested condition stays an exclusion instead of falling back.
+    expect(buildPackageSubpathCandidates('#esm-only', requireConfig)).toEqual([])
+  })
+
+  it('navigates require() and import specifiers to their own condition branch from one cached package.json', async () => {
+    const files: Record<string, string> = {
+      '/repo/package.json': JSON.stringify({
+        imports: {
+          '#billing': { import: './src/billing-esm.ts', require: './src/billing-cjs.ts' },
+          '#legacy': { require: './src/legacy.ts' },
+          '#unbuilt': { import: './dist/unbuilt.mjs', require: './src/unbuilt.ts' }
+        }
+      }),
+      '/repo/src/billing-esm.ts': 'export const esm = 1\n',
+      '/repo/src/billing-cjs.ts': 'export const cjs = 1\n',
+      '/repo/src/legacy.ts': 'export const legacy = 1\n',
+      '/repo/src/unbuilt.ts': 'export const unbuilt = 1\n',
+      '/repo/src/app.ts': ''
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files)
+    }
+    const resolveAt = async (lineText: string) => {
+      const targets = await resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: '/repo/src/app.ts',
+          relativePath: 'src/app.ts',
+          languageId: 'typescript',
+          sourceText: lineText,
+          lineText,
+          lineNumber: 1,
+          column: lineText.indexOf("'#") + 3,
+          symbolName: 'billing',
+          disableWorkspaceSearch: true
+        },
+        host
+      )
+      return targets.map((t) => t.relativePath)
+    }
+
+    // Import first, then require from the same package.json: a mode-less cache key would reuse the import branch.
+    expect(await resolveAt(`import { esm } from '#billing'`)).toEqual(['src/billing-esm.ts'])
+    expect(await resolveAt(`const b = require('#billing')`)).toEqual(['src/billing-cjs.ts'])
+    expect(await resolveAt(`import { legacy } from '#legacy'`)).toEqual(['src/legacy.ts'])
+    // The import target is missing on disk, so navigation falls back to the require target.
+    expect(await resolveAt(`import { unbuilt } from '#unbuilt'`)).toEqual(['src/unbuilt.ts'])
+  })
 })

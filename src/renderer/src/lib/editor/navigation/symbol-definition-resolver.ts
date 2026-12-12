@@ -2,6 +2,7 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
+import { findNamedReexportAtCursor } from './barrel-reexport-resolver'
 import {
   buildRipgrepExcludePattern,
   createTimedLruCache,
@@ -113,7 +114,6 @@ export async function resolveSymbolDefinitions(
     return []
   }
 
-  const cursorOnImportLine = isImportOrExportLine(request.lineText, grammar.family)
   const cacheKey = buildCacheKey(request)
   const cached = resolutionCache.get(cacheKey)
   if (cached) {
@@ -141,7 +141,8 @@ export async function resolveSymbolDefinitions(
       host.pathsExist,
       host.readFile,
       request.signal,
-      cacheScopeKey
+      cacheScopeKey,
+      importAtCursor.packageMode
     )
     if (request.signal?.aborted) {
       return []
@@ -156,6 +157,18 @@ export async function resolveSymbolDefinitions(
   if (!request.symbolName || request.signal?.aborted) {
     return []
   }
+
+  const reexportAtCursor =
+    hasWorktree && grammar.family === 'ecmascript'
+      ? findNamedReexportAtCursor(
+          request.sourceText,
+          request.lineNumber,
+          request.column,
+          request.symbolName
+        )
+      : null
+  const cursorOnImportLine =
+    Boolean(reexportAtCursor) || isImportOrExportLine(request.lineText, grammar.family)
 
   const lookupSameFile = () =>
     lookupSameFileDefinitions(request, grammar.id, host.findDefinitions, scanSameFileDefinitions)
@@ -191,6 +204,7 @@ export async function resolveSymbolDefinitions(
       symbolName: request.symbolName,
       family: grammar.family,
       importStatementsText: sameFile?.importStatementsText ?? null,
+      reexportAtCursor,
       passive: request.passive,
       cacheScopeKey,
       signal: request.signal,

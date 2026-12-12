@@ -2915,7 +2915,13 @@
         "title": "Linha de comando",
         "otherTerminals": "{{command}} em outros terminais",
         "skillTitle": "Skill do Orca para agentes",
-        "description": "Os terminais do próprio Orca já têm isso."
+        "description": "Os terminais do próprio Orca já têm isso.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "O registro PATH do usuário do Windows só está disponível no Windows.",
+          "readKeyFailed": "O Orca não conseguiu ler a chave do registro PATH do usuário do Windows.",
+          "unsupportedFormat": "O valor do registro PATH do usuário do Windows tem um formato não suportado.",
+          "readValueFailed": "O Orca não conseguiu ler o valor do registro PATH do usuário do Windows."
+        }
       },
       "previewTabs": {
         "title": "Abas de prévia",
@@ -4149,7 +4155,8 @@
       "upgradeUnavailable": "Este grupo não tem repositórios locais para atualizar.",
       "upgradeBannerTitle": "Atualizar para Projeto multirrepositório",
       "upgradeBannerDescription": "Converta este grupo de pastas em um único Projeto multirrepositório com worktrees coordenadas e Controle de código-fonte unificado. Seus hooks personalizados e espaços de trabalho são preservados.",
-      "upgradeButton": "Atualizar para Projeto multirrepositório"
+      "upgradeButton": "Atualizar para Projeto multirrepositório",
+      "upgradedToMultiRepoSessionRekeyWarning": "“{{name}}” foi atualizado para Projeto multirrepositório, mas os chats existentes ainda não puderam ser revinculados. Reinicie o Orca para concluir a vinculação."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -4626,6 +4633,9 @@
           "removeProjectFailed": "Falha ao remover o projeto",
           "wslFilesystemBoundaryTitle": "Este projeto está armazenado em uma unidade Windows",
           "wslFilesystemBoundaryDescription": "O Git deste projeto é executado em {{distro}}, que acessa unidades Windows pela ponte de sistema de arquivos do WSL. Espere que o git seja cerca de 20x mais lento do que seria em uma cópia armazenada dentro de {{distro}}.",
+          "wslMappedDriveBoundaryTitle": "{{name}} são arquivos próprios de {{distro}}, abertos por meio de uma letra de unidade",
+          "wslMappedDriveBoundaryDescription": "{{drive}} é mapeado para {{distro}} por meio de um compartilhamento de rede. O Git deste projeto é executado em {{gitDistro}} por /mnt/{{letter}}, o que é lento e falha se essa unidade não estiver montada lá.",
+          "wslMappedDriveBoundaryNoHost": "Adicione-o a partir de \\\\wsl.localhost\\{{distro}} para executar o Git em seu próprio caminho.",
           "moveProjectFailed": "Não foi possível mover o projeto",
           "moveToGroupOtherHost": "Não foi possível mover o projeto para o grupo",
           "moveToGroupOtherHostDesc": "O computador em que este projeto é executado não tem este grupo. Um projeto só pode entrar em grupos salvos no seu próprio computador.",
@@ -5356,7 +5366,9 @@
         "chatOpenHideDetails": "Ocultar detalhes"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Receitas de raiz provisionada não suportam sparse checkout."
+        "sparseCheckoutUnsupported": "Receitas de raiz provisionada não suportam sparse checkout.",
+        "hostLocalProjectUnsupported": "VMs efêmeras precisam de um projeto com um remoto Git de rede, como o GitHub. Adicione um a este repositório e tente novamente depois que o Orca verificar novamente, o que pode levar alguns minutos.",
+        "remoteIdentityPending": "O Orca ainda está verificando o remoto Git deste repositório. Tente novamente em instantes."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "Esta worktree está oculta pelos filtros da barra lateral. O espaço de trabalho foi aberto, mas não é exibido em Espaços."
@@ -12850,7 +12862,8 @@
         },
         "PluginSettingsSection": {
           "reset": "Restaurar",
-          "title": "Configurações"
+          "title": "Configurações",
+          "resetSetting": "Redefinir {{title}} para o padrão"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "Não foi possível listar as fontes instaladas. Digite qualquer nome de fonte instalada para usá-la."
@@ -26921,6 +26934,7 @@
         "models": {
           "retired": "Não é mais oferecido. Exclua para liberar espaço.",
           "sendsToOpenAi": "Envia seu áudio para a OpenAI.",
+          "openAiCompatibleLabel": "Compatível com OpenAI",
           "delete": "Excluir",
           "inUse": "Em uso",
           "use": "Usar",
@@ -29688,6 +29702,13 @@
       "listSeparator": ", "
     }
   },
+  "wslRuntimeRetired": {
+    "hint": "Para executar agentes no WSL, adicione o projeto no host WSL dele.",
+    "addedTitle": "{{name}} é executado no Windows",
+    "pinnedBody": "O Orca não executa mais projetos armazenados em unidades do Windows no WSL, portanto o Git, os terminais e os agentes deste projeto são executados no Windows. Para executar agentes também no {{distro}}, adicione a pasta ao {{distro}} também.",
+    "leaveProject": "O WSL não pode ser selecionado novamente; você pode adicionar o projeto no host WSL dele.",
+    "leaveDefault": "O WSL não pode ser selecionado novamente; você pode adicionar projetos no host WSL deles. Os projetos que usam o padrão também deixam o WSL."
+  },
   "runtime": {
     "health": {
       "available": "Conectado",
@@ -30252,6 +30273,7 @@
         "prompt": "O agente parou em um prompt que precisa da sua resposta."
       },
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
+      "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
       "chatDidNotTakeRun": "O chat do agente não recebeu esta execução em {{seconds}} s.",

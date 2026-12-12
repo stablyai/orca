@@ -10,12 +10,14 @@ const MARKER = '\x1b]777;orca-shell-ready\x07'
 const BASHES = ['bash', '/bin/bash'].filter(
   (bash) => process.platform !== 'win32' && spawnSync(bash, ['--version']).status === 0
 )
+// Vitest needs a row to register the skipped suite.
+const BASH_CASES = BASHES.length === 0 ? ['bash'] : BASHES
 
 const markerCount = (output: string): number => output.split(MARKER).length - 1
 // The guard arms only for startup files that mention exec; a redirection-only exec arms it harmlessly.
 const ARM_GUARD = 'exec 9>/dev/null\n'
 
-describe.skipIf(BASHES.length === 0).each(BASHES)('bash wrapper ready marker (%s)', (bash) => {
+describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker (%s)', (bash) => {
   let home: string
 
   beforeEach(() => {
