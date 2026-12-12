@@ -201,7 +201,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
     isBackgroundRuntimeCall(options.background, params) ||
     (options.wake !== true &&
       target.kind === 'environment' &&
-      isRelayedHostCatchUpRead(target.environmentId))
+      isRelayedHostCatchUpRead(target.environmentId, method))
   const wake = options.wake ?? isPersonCall(target, params, options)
   const expectedEnvironmentPairingRevision =
     target.kind === 'environment'

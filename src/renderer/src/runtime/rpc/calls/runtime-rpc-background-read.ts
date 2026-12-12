@@ -25,19 +25,48 @@ export function isBackgroundRuntimeCall(tagged: boolean | undefined, params: unk
 
 // A relayed WSL host's stream was just admitted: this window re-reads the host on its own (its
 // workspaces, bots and settings), and a stream that ends and reopens on a timer would otherwise
-// keep the host from ever idling. For this long after, a read of that host with no gesture on it
-// is background; a person's own read stays use. The host is awake (it admitted the stream), so a
-// background read never needs to wake it (E9).
+// keep the host from ever idling. For this long after, a catch-up read of that host with no gesture
+// on it is background; a person's own read, and any write, stays use. The window is a heuristic: long
+// enough for the burst, short enough that a person's next read soon counts again. The host is awake
+// (it admitted the stream), so a background read never needs to wake it (E9).
 export const RELAYED_CATCH_UP_READ_MS = 15_000
 const catchUpUntil = new Map<string, number>()
+
+// The reads a reopened stream's catch-up sends (QA's 18-request burst: workspaces, bots, settings).
+// Named rather than inferred, so a write in the window, or a new read, is never mistaken for one.
+const RELAYED_CATCH_UP_METHODS: ReadonlySet<string> = new Set([
+  'bots.access.list',
+  'bots.composio.key',
+  'bots.list',
+  'folderWorkspace.list',
+  'orcaAccount.status',
+  'pairedServerAsks.servers',
+  'project.list',
+  'projectGroup.list',
+  'projectHostSetup.list',
+  'repo.list',
+  'settings.get',
+  'ssh.listRemovedTargetLabels',
+  'ssh.listTargetSummaries',
+  'ui.get',
+  'worktree.detectedList',
+  'worktree.lineageList'
+])
 
 /** The window is about to read this relayed host again on its own, as its stream was admitted. */
 export function noteRelayedHostCatchUp(environmentId: string, now = Date.now()): void {
   catchUpUntil.set(environmentId, now + RELAYED_CATCH_UP_READ_MS)
 }
 
-/** Whether a read of this host now is the window's own catch-up rather than a person's. */
-export function isRelayedHostCatchUpRead(environmentId: string, now = Date.now()): boolean {
+/** Whether this call to this host now is the window's own catch-up read rather than a person's. */
+export function isRelayedHostCatchUpRead(
+  environmentId: string,
+  method: string,
+  now = Date.now()
+): boolean {
+  if (!RELAYED_CATCH_UP_METHODS.has(method)) {
+    return false
+  }
   const until = catchUpUntil.get(environmentId)
   if (until === undefined) {
     return false

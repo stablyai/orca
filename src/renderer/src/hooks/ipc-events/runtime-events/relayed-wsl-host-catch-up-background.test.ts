@@ -85,3 +85,29 @@ it('tags a reopened stream’s catch-up reads background, and a person’s read 
   expect(sent.at(-1)).toMatchObject({ method: 'repo.list' })
   expect(sent.at(-1)?.background).toBeFalsy()
 })
+
+it('keeps a write, an unlisted read and a wake inside the catch-up window counted', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  stubHost(false)
+  const follow = createRelayedStreamFollower(
+    () => {},
+    () => {}
+  )
+  await admitStream(follow)
+  await admitStream(follow)
+  // A menu accelerator's write, with focus on another host so no gesture names this one.
+  await callRuntimeRpc(target, 'worktree.create', { name: 'x' }, { skipCompatibilityCheck: true })
+  await read('terminal.list')
+  await callRuntimeRpc(target, 'repo.list', undefined, {
+    skipCompatibilityCheck: true,
+    wake: true
+  })
+  // The catch-up read in the same window is still the window's own.
+  await read('repo.list')
+  expect(sent.map((call) => [call.method, call.background ?? false])).toEqual([
+    ['worktree.create', false],
+    ['terminal.list', false],
+    ['repo.list', false],
+    ['repo.list', true]
+  ])
+})
