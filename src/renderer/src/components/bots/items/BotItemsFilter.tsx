@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ListFilter, X } from 'lucide-react'
+import { ListFilter, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -7,6 +7,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
@@ -146,25 +148,21 @@ export function BotItemsFilterButton({
                 <DropdownMenuLabel>
                   {t('bots.groups.items.filterShow', 'Show items from')}
                 </DropdownMenuLabel>
-                {(['group', 'all'] as const).map((value) => (
-                  <DropdownMenuItem
-                    key={value}
-                    role="menuitemradio"
-                    aria-checked={group.scope!.value === value}
-                    onSelect={() => group.scope!.onChange(value)}
-                  >
+                <DropdownMenuRadioGroup
+                  value={group.scope.value}
+                  onValueChange={(value) =>
+                    group.scope!.onChange(value === 'all' ? 'all' : 'group')
+                  }
+                >
+                  <DropdownMenuRadioItem value="group" indicator="check">
+                    <span className="min-w-0 flex-1 truncate">{group.scope.groupName}</span>
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="all" indicator="check">
                     <span className="min-w-0 flex-1 truncate">
-                      {value === 'group'
-                        ? group.scope!.groupName
-                        : t('bots.groups.items.filterEverywhere', 'Everywhere')}
+                      {t('bots.groups.items.filterEverywhere', 'Everywhere')}
                     </span>
-                    {group.scope!.value === value ? (
-                      <Check className="ml-auto" />
-                    ) : (
-                      <span className="size-4 shrink-0" />
-                    )}
-                  </DropdownMenuItem>
-                ))}
+                  </DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator />
               </>
             ) : null}
