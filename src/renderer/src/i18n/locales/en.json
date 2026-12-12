@@ -34779,6 +34779,17 @@
         "readFailed": "Cannot read the saved Orca account session: the read failed.",
         "decryptFailed": "Could not decrypt saved Orca account session."
       }
+    },
+    "managedPolicy": {
+      "errors": {
+        "notObject": "Managed policy must be a JSON object or dictionary.",
+        "invalidRequireSignIn": "Invalid requireSignIn value in managed policy.",
+        "invalidAllowedOrgIds": "Invalid allowedOrgIds value in managed policy.",
+        "invalidSsoDomainHint": "Invalid ssoDomainHint value in managed policy.",
+        "invalidOfflineGraceHours": "offlineGraceHours must be an integer between 1 and {{max}}.",
+        "invalidDisableTelemetry": "Invalid disableTelemetry value in managed policy.",
+        "allowedOrgIdsWithoutSignIn": "allowedOrgIds cannot be set when requireSignIn is false."
+      }
     }
   },
   "auth": {

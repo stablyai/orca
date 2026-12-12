@@ -34747,6 +34747,17 @@
         "readFailed": "無法讀取已儲存的 Orca 帳戶工作階段：讀取失敗。",
         "decryptFailed": "無法解密已儲存的 Orca 帳戶工作階段。"
       }
+    },
+    "managedPolicy": {
+      "errors": {
+        "notObject": "管理原則必須是 JSON 物件或字典。",
+        "invalidRequireSignIn": "管理原則中的 requireSignIn 值無效。",
+        "invalidAllowedOrgIds": "管理原則中的 allowedOrgIds 值無效。",
+        "invalidSsoDomainHint": "管理原則中的 ssoDomainHint 值無效。",
+        "invalidOfflineGraceHours": "offlineGraceHours 必須是介於 1 到 {{max}} 之間的整數。",
+        "invalidDisableTelemetry": "管理原則中的 disableTelemetry 值無效。",
+        "allowedOrgIdsWithoutSignIn": "當 requireSignIn 為 false 時，無法設定 allowedOrgIds。"
+      }
     }
   },
   "auth": {
