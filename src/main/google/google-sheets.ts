@@ -12,7 +12,7 @@ import { columnLetters, columnNumber, quotedTab, splitA1 } from '../../shared/go
 import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
-import { requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
+import { requireUniqueUpsertKeys, type UpsertKey } from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -186,6 +186,26 @@ export async function readAllTabs(
  *  leading dot, and an optional exponent — e.g. 1, -2.5, +.5, 1., -1e3, -2.E-4. */
 const NUMERIC_LITERAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 
+/** How an upsert key compares: a number with a number, text with text, never across. */
+function storedUpsertKey(cell: Cell | undefined): UpsertKey {
+  if (typeof cell === 'number') {
+    return { signature: `n:${cell}`, label: String(cell) }
+  }
+  const text = asText(cell).trim()
+  return { signature: `t:${text}`, label: text }
+}
+
+/** The key an input cell will read back as: USER_ENTERED stores a numeric literal as a number. */
+function inputUpsertKey(cell: Cell | undefined): UpsertKey {
+  if (typeof cell === 'number') {
+    return { signature: `n:${cell}`, label: String(cell) }
+  }
+  const text = asText(cell).trim()
+  return NUMERIC_LITERAL.test(text)
+    ? { signature: `n:${Number(text)}`, label: text }
+    : { signature: `t:${text}`, label: text }
+}
+
 /** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
 export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
   return values.map((row) =>
@@ -246,44 +266,35 @@ export async function upsertSheet(
 ): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
   const tab = pickTab(sheet, args.tab)
-  const current = await api.get(
-    'sheets',
-    valuesUrl(sheet.spreadsheetId, quotedTab(tab)).toString(),
-    parseGoogleJson(ValuesSchema)
-  )
+  // Unformatted: the key is matched against the value Sheets stored, so a number cell reads as a
+  // number and a text cell as its exact text, not as the display a person sees.
+  const currentUrl = valuesUrl(sheet.spreadsheetId, quotedTab(tab))
+  currentUrl.searchParams.set('valueRenderOption', 'UNFORMATTED_VALUE')
+  const current = await api.get('sheets', currentUrl.toString(), parseGoogleJson(ValuesSchema))
   const origin = splitA1(current.range)
-  const existing = current.values.map((row) => row.map((cell) => asText(cell).trim()))
-  const header = existing[0] ?? []
+  const existing = current.values
+  const header = (existing[0] ?? []).map((cell) => asText(cell).trim())
   const keyIndex = keyColumn(header, args.key, origin.column)
-  // Keys match the stored text; the formula escape applies only to what gets written.
   const formulas = args.formulas === true
   // A header row passed along with the data is not a row to add.
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
-  const keys = rows.map((row) => asText(row[keyIndex]).trim())
+  const keys = rows.map((row) => inputUpsertKey(row[keyIndex]))
   requireUniqueUpsertKeys(keys, args.key)
-  // The key cell keeps its exact text: USER_ENTERED would store a numeric literal like -1e3 as a
-  // number, so the next read would differ from the input spelling and a repeat upsert would append a
-  // duplicate row. Escaping a numeric-literal key as text keeps the round trip stable.
-  const upsertCells = (row: Cell[]): Cell[] => {
-    const cells = cellsForInput([row], formulas)[0]!
-    const key = row[keyIndex]
-    if (!formulas && typeof key === 'string' && NUMERIC_LITERAL.test(key.trim())) {
-      cells[keyIndex] = `'${key.trim()}`
-    }
-    return cells
-  }
+  const stored = existing.map((line, index) =>
+    index === 0 ? null : storedUpsertKey(line[keyIndex])
+  )
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
   for (const [rowIndex, row] of rows.entries()) {
-    const key = keys[rowIndex]
-    const at = existing.findIndex((line, index) => index > 0 && line[keyIndex] === key)
+    const key = keys[rowIndex]!
+    const at = stored.findIndex((line) => line !== null && line.signature === key.signature)
     if (at === -1) {
-      additions.push(upsertCells(row))
+      additions.push(cellsForInput([row], formulas)[0]!)
       continue
     }
     updates.push({
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
-      values: [upsertCells(row)]
+      values: [cellsForInput([row], formulas)[0]!]
     })
   }
   const ranges: string[] = []
