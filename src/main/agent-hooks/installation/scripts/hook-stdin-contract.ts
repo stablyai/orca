@@ -128,6 +128,16 @@ export function buildPosixHookPayloadCapture(
   ]
 }
 
+// Only parse on failed delivery. Prompts and nested tool data may name other events.
+const CODEX_SPOOL_FILTER = [
+  `  spool_event=$(printf '%s' "$payload" | jq -er '.hook_event_name' 2>/dev/null) ||`,
+  `    spool_event=$(printf '%s' "$payload" | python3 -I -S -c 'import json,sys; print(json.load(sys.stdin)["hook_event_name"])' 2>/dev/null) || {`,
+  // Minimal remote hosts may lack both JSON readers.
+  `    printf '%s' "$payload" | grep -Eq '"hook_event_name"[[:space:]]*:[[:space:]]*"(PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch)"' && return 0`,
+  '  }',
+  '  case "$spool_event" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac'
+].join('\n')
+
 /** Providers with out-of-band event names need eventNameVar for spool filtering and replay. */
 export function buildPosixHookSpoolLines(source: string, eventNameVar?: string): string[] {
   // Pass substitutions as printf arguments; single-quoted formats would emit them literally.
@@ -145,8 +155,10 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
     'spool_hook_event() {',
     eventNameVar
       ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
-      : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
-        '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac',
+      : source === 'codex'
+        ? CODEX_SPOOL_FILTER
+        : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
+          '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac',
     '  [ -n "${ORCA_AGENT_HOOK_ENDPOINT:-}" ] || return 0',
     // Stale endpoint variables outside Orca must not accumulate unattributed spool records.
     '  [ -n "${ORCA_PANE_KEY:-}" ] || return 0',

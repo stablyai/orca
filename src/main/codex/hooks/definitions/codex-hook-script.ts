@@ -79,6 +79,7 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
       curlCommand: '"$curl_bin"',
       indent: '    ',
       cachedMetadata: true,
+      failOnHttpError: true,
       windowsCurlFallback: true
     }).map((line) => `  ${line}`),
     '}',

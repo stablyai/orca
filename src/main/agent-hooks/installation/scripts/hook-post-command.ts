@@ -82,6 +82,7 @@ export function buildPosixHookMetadataCacheLines(): string[] {
 
 type PosixAgentHookPostOptions = {
   curlCommand?: string
+  failOnHttpError?: boolean
   indent?: string
   decisionHeaderVar?: string
   /** Take the header from `buildPosixHookMetadataCacheLines` instead of packing it every event. */
@@ -95,7 +96,7 @@ export function buildPosixAgentHookPostCommand(
   options: PosixAgentHookPostOptions = {}
 ): string[] {
   const rawCurlCommand = options.curlCommand ?? 'curl'
-  const curlCommand = posixCurlCommand(rawCurlCommand)
+  const curlCommand = posixCurlCommand(rawCurlCommand) + (options.failOnHttpError ? ' --fail' : '')
   const indent = options.indent ?? '  '
   // Only Claude's and Codex's scripts capture this; the host checks the attachment before trusting it.
   const tmux = source === 'claude' || source === 'codex'
