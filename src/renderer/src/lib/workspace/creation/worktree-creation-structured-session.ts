@@ -47,6 +47,7 @@ type LaunchStructuredWorktreeSessionArgs = {
   shouldActivateOnCompletion: boolean
   activation: ActivateAndRevealResult | false
   primaryTabId: string | null
+  setupTabId?: string
 }
 
 export async function launchStructuredWorktreeSession(
@@ -204,6 +205,7 @@ export async function launchStructuredWorktreeSession(
       declinedTerminal: { agentArgs: args.request.launchInputs?.agentArgs },
       target: { worktreeId: args.worktreeId },
       activate: args.shouldActivateOnCompletion,
+      setupTabId: args.setupTabId,
       ...(args.shouldActivateOnCompletion
         ? {}
         : {
