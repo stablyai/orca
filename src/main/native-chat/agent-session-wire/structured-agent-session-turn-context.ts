@@ -64,8 +64,13 @@ export type StructuredAgentSessionTurnContext = {
     ended?: TurnEndedVerdict
   ) => void
   /** A turn's reply is final: told once when the turn ends, before work it started finishes.
-   *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile. */
-  turnReplied?: (sessionId: string, turnId: string) => void
+   *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile.
+   *  `readItems` reads its journal as `turnEnded`'s does. */
+  turnReplied?: (
+    sessionId: string,
+    turnId: string,
+    readItems: (since: number | null) => Promise<TurnEndedRows>
+  ) => void
 }
 
 export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome'>
