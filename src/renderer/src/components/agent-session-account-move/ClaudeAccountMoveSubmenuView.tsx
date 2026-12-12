@@ -24,6 +24,8 @@ export type ClaudeAccountMoveChoice = {
   id: string | null
   label: string
   needsSignIn: boolean
+  /** In another organization than the conversation's, so Claude cannot resume it there. */
+  otherOrganization: boolean
   /** The account the terminal runs on now. */
   current: boolean
 }
@@ -115,7 +117,7 @@ export function ClaudeAccountMoveSubmenuView({
             choices.map((choice) => (
               <Item
                 key={choice.id ?? 'system-default'}
-                disabled={choice.current || choice.needsSignIn}
+                disabled={choice.current || choice.needsSignIn || choice.otherOrganization}
                 onSelect={() => onPick(choice)}
               >
                 <span className="flex size-3.5 shrink-0 items-center justify-center">
@@ -125,6 +127,13 @@ export function ClaudeAccountMoveSubmenuView({
                 {choice.needsSignIn ? (
                   <span className="ml-3 text-xs text-muted-foreground">
                     {t('components.agentSessionAccountMove.needsSignIn', 'Sign in first')}
+                  </span>
+                ) : choice.otherOrganization ? (
+                  <span className="ml-3 text-xs text-muted-foreground">
+                    {t(
+                      'components.agentSessionAccountMove.otherOrganizationHint',
+                      'Other organization'
+                    )}
                   </span>
                 ) : null}
               </Item>

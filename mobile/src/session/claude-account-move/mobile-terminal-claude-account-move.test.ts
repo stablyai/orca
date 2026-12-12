@@ -6,10 +6,11 @@ import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import {
   CLAUDE_SYSTEM_DEFAULT_CHOICE,
-  currentMobileClaudeAccountChoice,
   getMobileTerminalClaudeAccountMoveActions,
+  mobileClaudeAccountChoiceOf,
   mobileClaudeAccountChoices,
   moveMobileTerminalClaudeAccount,
+  readMobileClaudeSessionAccount,
   resolveMobileTerminalClaudeAccountMove
 } from './mobile-terminal-claude-account-move'
 
@@ -67,10 +68,7 @@ describe('resolveMobileTerminalClaudeAccountMove', () => {
         hostCapabilities: capable,
         workspaceOnPairedHost: true
       })
-    ).toEqual({
-      paneKey: 'tab-1:leaf-1',
-      transcriptPath: '/home/me/.orca/claude-profiles/a/projects/ws/session-1.jsonl'
-    })
+    ).toEqual({ paneKey: 'tab-1:leaf-1' })
   })
 
   it('leaves it out for other agents, unknown conversations, servers and older hosts', () => {
@@ -88,7 +86,7 @@ describe('resolveMobileTerminalClaudeAccountMove', () => {
 
   it('opens the picker from one action that closes the menu first', () => {
     const onOpen = vi.fn()
-    const move = { paneKey: 'tab-1:leaf-1', transcriptPath: undefined }
+    const move = { paneKey: 'tab-1:leaf-1' }
     const actions = getMobileTerminalClaudeAccountMoveActions({ move, onOpen, t })
     expect(actions.map((action) => [action.id, action.closeBeforePress])).toEqual([
       ['claudeAccount', true]
@@ -101,38 +99,40 @@ describe('resolveMobileTerminalClaudeAccountMove', () => {
 
 describe('mobile Claude account choices', () => {
   it('lists System default and the host accounts, never WSL ones', () => {
-    expect(mobileClaudeAccountChoices(claude, t)).toEqual([
-      { value: CLAUDE_SYSTEM_DEFAULT_CHOICE, label: 'System default', needsSignIn: false },
-      { value: 'a', label: 'a@example.com', needsSignIn: false },
-      { value: 'b', label: 'Work', needsSignIn: true }
+    expect(mobileClaudeAccountChoices(claude, ['b'], t)).toEqual([
+      {
+        value: CLAUDE_SYSTEM_DEFAULT_CHOICE,
+        label: 'System default',
+        needsSignIn: false,
+        otherOrganization: false
+      },
+      { value: 'a', label: 'a@example.com', needsSignIn: false, otherOrganization: false },
+      { value: 'b', label: 'Work', needsSignIn: true, otherOrganization: true }
     ])
+    expect(mobileClaudeAccountChoices(claude, [null], t)[0].otherOrganization).toBe(true)
   })
 
-  it('checks the account whose folder holds the transcript', () => {
-    expect(
-      currentMobileClaudeAccountChoice(
-        '/home/me/.orca/claude-profiles/a/projects/ws/session-1.jsonl',
-        claude
-      )
-    ).toBe('a')
-    expect(
-      currentMobileClaudeAccountChoice('/home/me/.claude/projects/ws/session-1.jsonl', claude)
-    ).toBe(CLAUDE_SYSTEM_DEFAULT_CHOICE)
-    expect(
-      currentMobileClaudeAccountChoice('/elsewhere/claude/projects/ws/s.jsonl', claude)
-    ).toBeUndefined()
-    expect(currentMobileClaudeAccountChoice(undefined, claude)).toBeUndefined()
+  it('checks the account the host says the conversation runs on', () => {
+    expect(mobileClaudeAccountChoiceOf({ kind: 'account', accountId: 'a' })).toBe('a')
+    expect(mobileClaudeAccountChoiceOf({ kind: 'system-default' })).toBe(
+      CLAUDE_SYSTEM_DEFAULT_CHOICE
+    )
+    expect(mobileClaudeAccountChoiceOf({ kind: 'own-folder' })).toBeUndefined()
+    expect(mobileClaudeAccountChoiceOf(null)).toBeUndefined()
   })
 
-  it('matches Windows folders whatever their case and slashes', () => {
-    const windows: AccountsSnapshot['claude'] = {
-      accounts: [{ id: 'a', email: 'a@example.com', home: 'C:\\Users\\Me\\claude-profiles\\a' }],
-      activeAccountId: 'a',
-      systemDefaultHome: 'C:\\Users\\Me\\.claude'
-    }
+  it('asks the host where the terminal runs', async () => {
+    const sendRequest = vi.fn(async (_method: string, _params?: unknown): Promise<RpcResponse> => ({
+      id: '1',
+      ok: true,
+      result: { folder: { kind: 'account', accountId: 'a' }, otherOrganization: [null, 'b'] }
+    }))
     expect(
-      currentMobileClaudeAccountChoice('c:/users/me/claude-profiles/a/projects/ws/s.jsonl', windows)
-    ).toBe('a')
+      await readMobileClaudeSessionAccount({ sendRequest }, { paneKey: 'tab-1:leaf-1' })
+    ).toEqual({ folder: { kind: 'account', accountId: 'a' }, otherOrganization: [null, 'b'] })
+    expect(sendRequest.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+      ['accounts.claudeSessionAccount', { paneKey: 'tab-1:leaf-1' }]
+    ])
   })
 })
 
@@ -144,7 +144,7 @@ describe('moveMobileTerminalClaudeAccount', () => {
       result: { ok: true }
     }))
     const client: UnvalidatedRpcRequestPort = { sendRequest }
-    const move = { paneKey: 'tab-1:leaf-1', transcriptPath: undefined }
+    const move = { paneKey: 'tab-1:leaf-1' }
     expect(
       await moveMobileTerminalClaudeAccount(client, move, CLAUDE_SYSTEM_DEFAULT_CHOICE, false)
     ).toEqual({ ok: true })
@@ -160,12 +160,7 @@ describe('moveMobileTerminalClaudeAccount', () => {
       sendRequest: async () => ({ id: '1', ok: true, result: { ok: false, reason: 'working' } })
     }
     expect(
-      await moveMobileTerminalClaudeAccount(
-        client,
-        { paneKey: 'tab-1:leaf-1', transcriptPath: undefined },
-        'b',
-        false
-      )
+      await moveMobileTerminalClaudeAccount(client, { paneKey: 'tab-1:leaf-1' }, 'b', false)
     ).toEqual({ ok: false, reason: 'working' })
   })
 })

@@ -1,3 +1,5 @@
+import type { ClaudePaneFolder } from './claude-pane-account-folder'
+
 /** Why `accounts.moveClaudeSession` left a terminal where it was. */
 export type ClaudeSessionMoveRefusal =
   /** No live terminal of this host has that pane. */
@@ -22,3 +24,13 @@ export type ClaudeSessionMoveRefusal =
   | 'restart_failed'
 
 export type ClaudeSessionMoveResult = { ok: true } | { ok: false; reason: ClaudeSessionMoveRefusal }
+
+/** `accounts.claudeSessionAccount`: the account a Claude terminal's conversation runs on, as its
+ *  host reads it, so every window and the phone see a move before Claude's next hook does. */
+export type ClaudeSessionAccount = {
+  /** Null when no live terminal of this host has that pane with a known conversation, or no
+   *  hook has named its folder yet. */
+  folder: ClaudePaneFolder | null
+  /** Accounts (null: System default) in another organization than the conversation's. */
+  otherOrganization: (string | null)[]
+}

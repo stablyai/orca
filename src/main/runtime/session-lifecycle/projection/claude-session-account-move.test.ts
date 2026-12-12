@@ -196,7 +196,7 @@ function setupRuntime(args: {
     runtime.markClaudeLaunch('pty-1')
   }
   runtime.useClaudeAccounts(accountsState(args.accounts))
-  return { runtime, stopped, spawned }
+  return { runtime, rows, stopped, spawned }
 }
 
 function mockRouter(overrides: {
@@ -309,6 +309,41 @@ describe('moveClaudeSessionToAccount', () => {
       })
     ).toEqual({ ok: true })
     expect(stopped).toEqual(['pty-1'])
+  })
+
+  it('tells every caller where a moved conversation runs before its next hook', async () => {
+    const a = { ...managedAccount('account-a'), organizationUuid: 'org-work' }
+    const b = { ...managedAccount('account-b'), organizationUuid: 'org-work' }
+    const c = { ...managedAccount('account-c'), organizationUuid: 'org-home' }
+    const { runtime, rows } = setupRuntime({
+      accounts: [a, b, c],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: transcriptIn(a.managedAuthPath, 's-a')
+        }
+      }
+    })
+    expect(runtime.describeClaudeSessionAccount(PANE_KEY)).toEqual({
+      folder: { kind: 'account', accountId: a.id },
+      otherOrganization: [c.id]
+    })
+    mockRouter({ prepared: b.managedAuthPath })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: true })
+    // The stopped terminal exits; the restarted one's launch-seeded row repeats a's transcript.
+    await runtime.onPtyExit('pty-1', 0)
+    rows[0].providerSessionOnly = true
+    expect(runtime.describeClaudeSessionAccount(PANE_KEY)).toEqual({
+      folder: { kind: 'account', accountId: b.id },
+      otherOrganization: [c.id]
+    })
+    expect(runtime.describeClaudeSessionAccount('tab-x:other')).toEqual({
+      folder: null,
+      otherOrganization: []
+    })
   })
 
   it('keeps a conversation inside its organization', async () => {

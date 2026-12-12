@@ -5,11 +5,12 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
-  currentMobileClaudeAccountChoice,
   listMobileClaudeAccounts,
+  mobileClaudeAccountChoiceOf,
   mobileClaudeAccountChoices,
   mobileClaudeAccountMoveRefusalText,
   moveMobileTerminalClaudeAccount,
+  readMobileClaudeSessionAccount,
   type MobileClaudeAccountChoice,
   type MobileTerminalClaudeAccountMove
 } from './mobile-terminal-claude-account-move'
@@ -23,9 +24,10 @@ type StopRequest = {
   choice: MobileClaudeAccountChoice
 }
 
-/** Lists the paired computer's Claude accounts with the terminal's own checked, and moves the
- *  terminal to the one picked. A mid-turn Claude moves only after the user confirms the stop.
- *  `showToast` and `onClose` must keep their identity: a change reloads the accounts. */
+/** Lists the paired computer's Claude accounts with the one its host says the terminal runs on
+ *  checked, and moves the terminal to the one picked. A mid-turn Claude moves only after the user
+ *  confirms the stop. `showToast` and `onClose` must keep their identity: a change reloads the
+ *  accounts. */
 export function MobileClaudeAccountMoveSheet({
   move,
   client,
@@ -48,12 +50,15 @@ export function MobileClaudeAccountMoveSheet({
       return
     }
     let live = true
-    listMobileClaudeAccounts(client).then(
-      (claude) => {
+    Promise.all([
+      listMobileClaudeAccounts(client),
+      readMobileClaudeSessionAccount(client, move)
+    ]).then(
+      ([claude, session]) => {
         if (live) {
           setLoaded({
-            choices: mobileClaudeAccountChoices(claude, t),
-            current: currentMobileClaudeAccountChoice(move.transcriptPath, claude)
+            choices: mobileClaudeAccountChoices(claude, session.otherOrganization, t),
+            current: mobileClaudeAccountChoiceOf(session.folder)
           })
         }
       },
@@ -111,8 +116,11 @@ export function MobileClaudeAccountMoveSheet({
           label: choice.label,
           subtitle: choice.needsSignIn
             ? t('session.claudeAccountMove.needsSignIn', 'Sign in first')
-            : undefined,
-          disabled: choice.needsSignIn || choice.value === loaded?.current
+            : choice.otherOrganization
+              ? t('session.claudeAccountMove.otherOrganizationHint', 'Other organization')
+              : undefined,
+          disabled:
+            choice.needsSignIn || choice.otherOrganization || choice.value === loaded?.current
         }))}
         selected={loaded?.current ?? ''}
         onSelect={(value) => {

@@ -4,7 +4,9 @@ import { isBusyAgentStatusRow } from './mcp-stale-terminal-pane-state'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   claudeMoveCrossesOrganization,
-  isClaudePaneOnAccount
+  isClaudePaneOnAccount,
+  type ClaudeHostFolders,
+  type ClaudePaneFolder
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   CLAUDE_ACCOUNT_PIN_ENV,
@@ -12,6 +14,7 @@ import {
   type ClaudeAccountPin
 } from '../../../../shared/agent-accounts/claude/claude-account-pin'
 import type {
+  ClaudeSessionAccount,
   ClaudeSessionMoveRefusal,
   ClaudeSessionMoveResult
 } from '../../../../shared/agent-accounts/claude/claude-session-move'
@@ -66,13 +69,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       return refused('working')
     }
     const host = this.accounts.getClaudeAccountsSnapshot()
-    const folder = resolveHostClaudePaneFolder(
-      this.restartedClaudePanes.get(pty.ptyId),
-      session.transcriptPath,
-      this.store?.getSettings().claudeManagedAccounts ?? [],
-      host,
-      process.platform
-    )
+    const folder = this.claudeSessionFolder(pty.ptyId, session.transcriptPath, host)
     if (folder && isClaudePaneOnAccount(folder, args.accountId, host)) {
       return refused('already_there')
     }
@@ -115,6 +112,39 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     // Its launch-seeded row still names the old folder until a hook names the pinned one.
     this.restartedClaudePanes.set(result.ptyId, { session, accountId: choice.accountId })
     return { ok: true }
+  }
+
+  /** accounts.claudeSessionAccount: the account the conversation in `paneKey` runs on, a move
+   *  included before its restarted Claude names the new folder, and the accounts it cannot move to. */
+  describeClaudeSessionAccount(paneKey: string): ClaudeSessionAccount {
+    const pty = this.getPtyRecordForPaneKey(paneKey)
+    const session = pty?.connected ? this.claudePaneOf(pty)?.session : null
+    if (!pty || !session) {
+      return { folder: null, otherOrganization: [] }
+    }
+    const host = this.accounts.getClaudeAccountsSnapshot()
+    const folder = this.claudeSessionFolder(pty.ptyId, session.transcriptPath, host)
+    return {
+      folder: folder ?? null,
+      otherOrganization: [null, ...host.accounts.map((account) => account.id)].filter((accountId) =>
+        claudeMoveCrossesOrganization(folder, accountId, host)
+      )
+    }
+  }
+
+  /** The folder a pane's conversation runs in: a restart's account until a hook names its own. */
+  private claudeSessionFolder(
+    ptyId: string,
+    transcriptPath: string | undefined,
+    host: ClaudeHostFolders
+  ): ClaudePaneFolder | undefined {
+    return resolveHostClaudePaneFolder(
+      this.restartedClaudePanes.get(ptyId),
+      transcriptPath,
+      this.store?.getSettings().claudeManagedAccounts ?? [],
+      host,
+      process.platform
+    )
   }
 
   /** The host folder `accountId` launches in, set up for a resume; an account whose own folder

@@ -6,6 +6,7 @@ import { setRendererUiLanguage } from '@/i18n/i18n'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { ClaudeRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeSessionAccount } from '../../../../../shared/agent-accounts/claude/claude-session-move'
 
 const noop = (): void => {}
 
@@ -96,6 +97,22 @@ const CLAUDE_ACCOUNTS: ClaudeRateLimitAccountsState = {
   systemDefaultHome: '/home/me/.claude'
 }
 
+// Main's answer for the pane: Work, with Personal in another organization.
+function stubClaudeSessionAccount(): void {
+  const runtime = window.api.runtime
+  const session: ClaudeSessionAccount = {
+    folder: { kind: 'account', accountId: 'work' },
+    otherOrganization: ['personal']
+  }
+  Reflect.set(window.api, 'runtime', {
+    ...runtime,
+    call: (args: Parameters<typeof runtime.call>[0]) =>
+      args.method === 'accounts.claudeSessionAccount'
+        ? Promise.resolve({ ok: true, result: session })
+        : runtime.call(args)
+  })
+}
+
 /** The tab's one terminal, running Claude on the Work account when `claude` is set. */
 function terminalTabFixture(claude: boolean) {
   return defineFixture({
@@ -138,6 +155,7 @@ function terminalTabFixture(claude: boolean) {
     },
     setup: () => {
       Reflect.set(window.api.claudeAccounts, 'list', async () => CLAUDE_ACCOUNTS)
+      stubClaudeSessionAccount()
     },
     render: () => (
       <div className="relative h-[420px] overflow-hidden bg-background">
@@ -191,7 +209,8 @@ function terminalTabFixture(claude: boolean) {
   })
 }
 
-/** A Claude terminal's tab: Claude account names Work and lists the other accounts. */
+/** A Claude terminal's tab: Claude account names Work, lists the other accounts, and disables
+ *  Personal, which is in another organization. */
 export const claudeTerminal = terminalTabFixture(true)
 
 /** A terminal that never ran Claude has no Claude account row. */

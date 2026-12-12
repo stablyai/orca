@@ -7,18 +7,22 @@ import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-la
 import {
   findClaudeAccountMovePane,
   moveClaudePaneToAccount,
-  rememberClaudePaneMove,
-  resolveClaudeAccountMovePaneFolder,
+  readClaudePaneAccount,
   type ClaudeAccountMovePane
 } from '@/lib/agent-session/accounts/claude/claude-pane-account-choice'
 import { isClaudePaneOnAccount } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
-import type { ClaudeSessionMoveRefusal } from '../../../../shared/agent-accounts/claude/claude-session-move'
+import type {
+  ClaudeSessionAccount,
+  ClaudeSessionMoveRefusal
+} from '../../../../shared/agent-accounts/claude/claude-session-move'
 import {
   ClaudeAccountMoveSubmenuView,
   type ClaudeAccountMoveChoice,
   type ClaudeAccountMoveMenuKind
 } from './ClaudeAccountMoveSubmenuView'
+
+type LoadedAccounts = { accounts: ClaudeRateLimitAccountsState; session: ClaudeSessionAccount }
 
 /** "Claude account ▸": names the account a Claude terminal runs on and moves that terminal
  *  alone to another one, resuming its conversation. Renders nothing for other terminals. */
@@ -37,26 +41,30 @@ export function ClaudeAccountMoveSubmenu({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [pane] = useState(() => findClaudeAccountMovePane(useAppStore.getState(), tabId, leafId))
-  const [accounts, setAccounts] = useState<ClaudeRateLimitAccountsState | 'loading' | 'failed'>(
-    'loading'
-  )
+  const [loaded, setLoaded] = useState<LoadedAccounts | 'loading' | 'failed'>('loading')
   const [attempt, setAttempt] = useState(0)
-  const savedAccounts = useAppStore((state) => state.settings?.claudeManagedAccounts)
   useEffect(() => {
     if (!pane || pane.blocked) {
       return
     }
     let live = true
-    fetchProviderAccountsSnapshot({ kind: 'local' }).then(
-      (snapshot) => {
+    Promise.all([
+      fetchProviderAccountsSnapshot({ kind: 'local' }),
+      readClaudePaneAccount(pane.paneKey)
+    ]).then(
+      ([snapshot, session]) => {
         if (live) {
-          setAccounts(snapshot.failedProviders?.includes('claude') ? 'failed' : snapshot.claude)
+          setLoaded(
+            snapshot.failedProviders?.includes('claude')
+              ? 'failed'
+              : { accounts: snapshot.claude, session }
+          )
         }
       },
       (error: unknown) => {
         console.error('Failed to load Claude accounts for a terminal:', error)
         if (live) {
-          setAccounts('failed')
+          setLoaded('failed')
         }
       }
     )
@@ -67,33 +75,32 @@ export function ClaudeAccountMoveSubmenu({
   if (!pane) {
     return null
   }
-  const loaded = typeof accounts === 'object' ? accounts : null
-  const folder = loaded
-    ? resolveClaudeAccountMovePaneFolder(savedAccounts ?? [], pane, loaded)
-    : undefined
+  const accounts = typeof loaded === 'object' ? loaded.accounts : null
+  const folder = typeof loaded === 'object' ? (loaded.session.folder ?? undefined) : undefined
   const currentLabel =
-    loaded && folder
+    accounts && folder
       ? folder.kind === 'account'
-        ? getClaudeAccountLabel(loaded, folder.accountId)
+        ? getClaudeAccountLabel(accounts, folder.accountId)
         : folder.kind === 'system-default'
-          ? getClaudeAccountLabel(loaded, null)
+          ? getClaudeAccountLabel(accounts, null)
           : t('components.agentSessionAccountMove.ownFolder', 'Own Claude folder')
       : null
-  const choices: ClaudeAccountMoveChoice[] | 'loading' | 'failed' = loaded
-    ? [null, ...loaded.accounts.filter((account) => account.managedAuthRuntime !== 'wsl')].map(
-        (account) => {
+  const choices: ClaudeAccountMoveChoice[] | 'loading' | 'failed' =
+    typeof loaded === 'object'
+      ? [
+          null,
+          ...loaded.accounts.accounts.filter((account) => account.managedAuthRuntime !== 'wsl')
+        ].map((account) => {
           const id = account?.id ?? null
           return {
             id,
-            label: getClaudeAccountLabel(loaded, id),
+            label: getClaudeAccountLabel(loaded.accounts, id),
             needsSignIn: account?.needsSignIn === true,
-            current: Boolean(folder && isClaudePaneOnAccount(folder, id, loaded))
+            otherOrganization: loaded.session.otherOrganization.includes(id),
+            current: Boolean(folder && isClaudePaneOnAccount(folder, id, loaded.accounts))
           }
-        }
-      )
-    : accounts === 'failed'
-      ? 'failed'
-      : 'loading'
+        })
+      : loaded
   return (
     <ClaudeAccountMoveSubmenuView
       menuKind={menuKind}
@@ -103,7 +110,7 @@ export function ClaudeAccountMoveSubmenu({
       choices={choices}
       onPick={(choice) => void runClaudeAccountMove(t, pane, choice.id, choice.label)}
       onRetry={() => {
-        setAccounts('loading')
+        setLoaded('loading')
         setAttempt((count) => count + 1)
       }}
     />
@@ -120,7 +127,6 @@ async function runClaudeAccountMove(
   try {
     const result = await moveClaudePaneToAccount({ paneKey: pane.paneKey, accountId, stopWork })
     if (result.ok) {
-      rememberClaudePaneMove(pane, accountId)
       toast.success(
         t('components.agentSessionAccountMove.moved', 'Terminal moved to {{account}}', {
           account: label

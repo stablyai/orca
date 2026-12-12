@@ -1,22 +1,15 @@
 /** One Claude terminal's account, and the move of that terminal alone to another account. */
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import type { AppState } from '@/store/types'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import {
-  resolveClaudePaneFolder,
-  type ClaudePaneFolder
-} from '../../../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
-  ClaudeManagedAccount,
-  ClaudeRateLimitAccountsState
-} from '../../../../../../shared/agent-accounts/managed-account-types'
-import type { ClaudeSessionMoveResult } from '../../../../../../shared/agent-accounts/claude/claude-session-move'
+  ClaudeSessionAccount,
+  ClaudeSessionMoveResult
+} from '../../../../../../shared/agent-accounts/claude/claude-session-move'
 import { isWslLane, localClaudePanes, type LocalClaudePane } from './claude-pane-inventory'
 
 export type ClaudeAccountMovePane = {
   paneKey: string
-  transcriptPath: string | undefined
   /** Why no move is offered; null when one is. */
   blocked: 'wsl-terminal' | 'agent-teams' | 'no-session' | null
 }
@@ -45,7 +38,6 @@ export function findClaudeAccountMovePane(
   }
   return {
     paneKey: makePaneKey(pane.tabId, pane.leafId),
-    transcriptPath: pane.transcriptPath,
     blocked: isWslLane(pane.laneKey)
       ? 'wsl-terminal'
       : pane.agentTeams
@@ -56,34 +48,12 @@ export function findClaudeAccountMovePane(
   }
 }
 
-// Moves this window made, until a hook names the restarted terminal's own transcript.
-const movedPanes = new Map<
-  string,
-  { accountId: string | null; transcriptPath: string | undefined }
->()
-
-/** Notes that `pane` now runs on `accountId`: its launch-seeded row keeps the old transcript, and
- *  so the old folder, until Claude's first hook in the restarted terminal. */
-export function rememberClaudePaneMove(
-  pane: ClaudeAccountMovePane,
-  accountId: string | null
-): void {
-  movedPanes.set(pane.paneKey, { accountId, transcriptPath: pane.transcriptPath })
-}
-
-/** The account the pane's conversation runs on, from the folder its transcript sits in. */
-export function resolveClaudeAccountMovePaneFolder(
-  saved: readonly ClaudeManagedAccount[],
-  pane: ClaudeAccountMovePane,
-  host: ClaudeRateLimitAccountsState
-): ClaudePaneFolder | undefined {
-  const moved = movedPanes.get(pane.paneKey)
-  if (moved && moved.transcriptPath === pane.transcriptPath) {
-    return moved.accountId === null
-      ? { kind: 'system-default' }
-      : { kind: 'account', accountId: moved.accountId }
-  }
-  return resolveClaudePaneFolder(pane.transcriptPath, saved, host, getRendererAppPlatform())
+/** Where the terminal's conversation runs, as main reads it: a move shows there at once, in every
+ *  window, while Claude's row still names the old transcript until its next hook. */
+export function readClaudePaneAccount(paneKey: string): Promise<ClaudeSessionAccount> {
+  return callRuntimeRpc<ClaudeSessionAccount>({ kind: 'local' }, 'accounts.claudeSessionAccount', {
+    paneKey
+  })
 }
 
 export function moveClaudePaneToAccount(args: {
