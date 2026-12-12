@@ -15,6 +15,7 @@ import { NativeChatVisualGuestThemePublisher } from '../components/native-chat/m
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
 import { useBotSlackIcons } from '../components/bots/use-bot-slack-icons'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
+import { WorkspaceTabHistoryGate } from './WorkspaceTabHistoryGate'
 
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
@@ -42,6 +43,7 @@ export function AppBackgroundServices(): React.JSX.Element {
       <NativeChatVisualGuestThemePublisher />
       <WorkspacePortScanner enabled={workspaceSessionReady} />
       <ActiveWorkspaceSyncGate />
+      <WorkspaceTabHistoryGate />
       {desktop && window.api?.platform?.get().platform === 'darwin' ? (
         <MacosTccPromptNoticeHost />
       ) : null}

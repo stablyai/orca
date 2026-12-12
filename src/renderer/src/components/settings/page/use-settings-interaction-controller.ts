@@ -245,11 +245,13 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
 
   const confirmDiscardSourceControlAiPromptChanges = useCallback(
     async (signal?: AbortSignal): Promise<boolean> => {
-      if (!hasUnsavedSourceControlAiPromptChanges) {
+      if (!hasUnsavedSourceControlAiPromptChangesRef.current) {
         return true
       }
       const shouldDiscard = await promptDiscardSourceControlAiPromptChanges(signal)
       if (shouldDiscard) {
+        // Why: clear synchronously so a follow-up section switch after leaveSettingsThen doesn't prompt twice.
+        hasUnsavedSourceControlAiPromptChangesRef.current = false
         setSourceControlAiPromptDiscardSignal((signal) => signal + 1)
         setHasUnsavedCommitPromptChanges(false)
         setHasUnsavedBranchPromptChanges(false)
@@ -259,7 +261,6 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     },
     [
       promptDiscardSourceControlAiPromptChanges,
-      hasUnsavedSourceControlAiPromptChanges,
       setSourceControlAiPromptDiscardSignal,
       setHasUnsavedCommitPromptChanges,
       setHasUnsavedBranchPromptChanges,
