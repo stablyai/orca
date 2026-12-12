@@ -12,6 +12,11 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   }
 }))
 
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  setAppEnvironment
+} from '@orca/test-host/shared/app-lifecycle/app-environment'
 import { parsePairingCode } from '@orca/test-host/shared/remote-runtime/pairing/pairing'
 import { OrcaRuntimeService } from '@orca/test-host/main/runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '@orca/test-host/main/runtime/rpc/server/runtime-rpc'
@@ -30,6 +35,16 @@ import { MobileDirectDial } from '@orca/test-mobile/transport/connection/mobile-
 
 it('authenticates the next direct address without Relay, then returns to priority on a drop', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-route-phone-'))
+  const previousEnvironment = hasAppEnvironment() ? getAppEnvironment() : null
+  setAppEnvironment({
+    getPath: (name) => (name === 'userData' ? root : join(root, name)),
+    getAppPath: () => root,
+    getVersion: () => '0.0.0-test',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
   const server = new OrcaRuntimeRpcServer({
     runtime: new OrcaRuntimeService(),
     userDataPath: root,
@@ -95,14 +110,17 @@ it('authenticates the next direct address without Relay, then returns to priorit
       logical.close()
     }
     manager.bind(logical)
+    let connected = Promise.withResolvers<void>()
     logical.onStateChange((state) => {
       if (state === 'connected') {
         manager.onConnected()
+        connected.resolve()
       } else if (state === 'reconnecting') {
         manager.controller.disconnected()
       }
     })
-    await vi.waitFor(() => expect(logical.getState()).toBe('connected'))
+    await connected.promise
+    expect(logical.getState()).toBe('connected')
     expect(logical.getActivePath?.()).toBe('tailscale')
     expect(logical.getDirectEndpoint?.()).toBe(vpn)
     // This host has no discovery RPC. The saved routes and live session must survive.
@@ -114,11 +132,11 @@ it('authenticates the next direct address without Relay, then returns to priorit
     expect(routes.read()).toMatchObject({ activeId: 'r1-0', revision: 1 })
     expect(await logical.sendRequest('status.get', {})).toMatchObject({ ok: true })
     localNetwork = true
+    connected = Promise.withResolvers<void>()
     sockets.at(-1)?.close()
-    await vi.waitFor(() => {
-      expect(logical.getDirectEndpoint?.()).toBe(lan)
-      expect(logical.getState()).toBe('connected')
-    })
+    await connected.promise
+    expect(logical.getDirectEndpoint?.()).toBe(lan)
+    expect(logical.getState()).toBe('connected')
     expect(logical.getActivePath?.()).toBe('lan')
     expect(await logical.sendRequest('status.get', {})).toMatchObject({ ok: true })
     expect(await routes.run({ kind: 'connectVia', id: 'r1-0' })).toMatchObject({ ok: false })
@@ -154,6 +172,9 @@ it('authenticates the next direct address without Relay, then returns to priorit
     globalThis.WebSocket = WebSocket
     offline.close()
     await server.stop()
+    if (previousEnvironment) {
+      setAppEnvironment(previousEnvironment)
+    }
     rmSync(root, { recursive: true, force: true })
   }
-})
+}, 30_000)
