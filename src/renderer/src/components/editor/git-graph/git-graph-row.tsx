@@ -1,3 +1,4 @@
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import React, { useState } from 'react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { GitHistoryCommitContextMenu } from '@/components/right-sidebar/source-control/sync/git-history-commit-context-menu'
@@ -42,10 +43,11 @@ export const GitGraphRow = React.memo(function GitGraphRow({
   onHandleCommitAction
 }: GitGraphRowProps): React.JSX.Element {
   const [menuOpen, setMenuOpen] = useState(false)
+  const hasOpenedMenu = useLatchedOpen(menuOpen)
   const item = viewModel.historyItem
 
   return (
-    <ContextMenu onOpenChange={setMenuOpen}>
+    <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
       <ContextMenuTrigger asChild>
         <div
           className={cn(
@@ -89,7 +91,7 @@ export const GitGraphRow = React.memo(function GitGraphRow({
           </span>
         </div>
       </ContextMenuTrigger>
-      {menuOpen ? (
+      {hasOpenedMenu ? (
         <GitHistoryCommitContextMenu item={item} onAction={onHandleCommitAction}>
           <GitGraphCommitActionControls
             item={item}

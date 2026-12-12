@@ -1,6 +1,11 @@
 import { loadGitHistoryRefs, validateHistoryRefs } from './git-history-revisions'
 import { gitHistoryTokens } from './git-history-token-store'
-import { GIT_HISTORY_COMMIT_FORMAT, parseGitHistoryLog } from './git-history-log-parser'
+import {
+  GIT_HISTORY_COMMIT_FORMAT,
+  gitHistoryRefFromFullName,
+  parseGitHistoryLog,
+  shortGitHash
+} from './git-history-log-parser'
 import {
   GIT_HISTORY_DEFAULT_LIMIT,
   GIT_HISTORY_MAX_LIMIT,
@@ -9,13 +14,8 @@ import {
   type GitHistoryOptions,
   type GitHistoryResult
 } from './git-history-types'
+import { getGitCurrentBranchName } from '../refs/git-current-branch'
 import { isBaseOfItself, resolveBranchRange } from './git-history-branch-range'
-import {
-  resolveCommit,
-  resolveCurrentRef,
-  resolveNamedRef,
-  resolveUpstreamRef
-} from './git-history-ref-resolution'
 
 function clampHistoryLimit(limit: number | undefined): number {
   if (!Number.isFinite(limit)) {
@@ -25,6 +25,123 @@ function clampHistoryLimit(limit: number | undefined): number {
     GIT_HISTORY_MAX_LIMIT,
     Math.max(1, Math.trunc(limit ?? GIT_HISTORY_DEFAULT_LIMIT))
   )
+}
+
+async function resolveCommit(
+  git: GitHistoryExecutor,
+  cwd: string,
+  ref: string
+): Promise<string | null> {
+  if (!ref || ref.startsWith('-')) {
+    return null
+  }
+  try {
+    const { stdout } = await git(
+      ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`],
+      cwd
+    )
+    const oid = stdout.trim()
+    return oid || null
+  } catch {
+    return null
+  }
+}
+
+async function resolveSymbolicFullName(
+  git: GitHistoryExecutor,
+  cwd: string,
+  ref: string
+): Promise<string | null> {
+  if (!ref || ref.startsWith('-')) {
+    return null
+  }
+  try {
+    const { stdout } = await git(
+      ['rev-parse', '--symbolic-full-name', '--end-of-options', ref],
+      cwd
+    )
+    // --symbolic-full-name echoes --end-of-options; skip it or branches/tags fall through ref-prefix checks as commits.
+    return (
+      stdout
+        .trim()
+        .split(/\r?\n/)
+        .find((line) => line && line !== '--end-of-options') ?? null
+    )
+  } catch {
+    return null
+  }
+}
+
+async function resolveCurrentRef(
+  git: GitHistoryExecutor,
+  cwd: string,
+  headOid: string
+): Promise<{ currentRef: GitHistoryItemRef; branchName: string | null }> {
+  const branchName = await getGitCurrentBranchName((args) => git(args, cwd))
+  if (branchName) {
+    return {
+      branchName,
+      currentRef: {
+        id: `refs/heads/${branchName}`,
+        name: branchName,
+        revision: headOid,
+        category: 'branches'
+      }
+    }
+  }
+
+  return {
+    branchName: null,
+    currentRef: {
+      id: headOid,
+      name: shortGitHash(headOid),
+      revision: headOid,
+      category: 'commits'
+    }
+  }
+}
+
+async function resolveUpstreamRef(
+  git: GitHistoryExecutor,
+  cwd: string,
+  branchName: string | null
+): Promise<GitHistoryItemRef | undefined> {
+  if (!branchName) {
+    return undefined
+  }
+  try {
+    const { stdout } = await git(
+      ['for-each-ref', '--format=%(upstream)%00%(upstream:short)', `refs/heads/${branchName}`],
+      cwd
+    )
+    const [fullName, shortName] = stdout.split('\0')
+    const upstreamRef = fullName?.trim()
+    const upstreamShortName = shortName?.trim()
+    if (!upstreamRef || !upstreamShortName) {
+      return undefined
+    }
+    // Resolve upstream names then commit OIDs; %(upstream:objectname) is not portable across Git versions.
+    const oid = await resolveCommit(git, cwd, upstreamRef)
+    return oid ? gitHistoryRefFromFullName(upstreamRef, upstreamShortName, oid) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function resolveNamedRef(
+  git: GitHistoryExecutor,
+  cwd: string,
+  ref: string | null | undefined
+): Promise<GitHistoryItemRef | undefined> {
+  const normalized = ref?.trim()
+  if (!normalized || normalized.startsWith('-')) {
+    return undefined
+  }
+  const [revision, fullName] = await Promise.all([
+    resolveCommit(git, cwd, normalized),
+    resolveSymbolicFullName(git, cwd, normalized)
+  ])
+  return revision ? gitHistoryRefFromFullName(fullName, normalized, revision) : undefined
 }
 
 export async function loadGitHistoryFromExecutor(
@@ -46,111 +163,79 @@ export async function loadGitHistoryFromExecutor(
   }
   const requestedToken = options.branchOnly ? undefined : options.historyToken
   const pinned =
-    requestedToken !== undefined
-      ? gitHistoryTokens.get(requestedToken, cwd, refs, options.baseRef)
-      : undefined
+    requestedToken !== undefined ? gitHistoryTokens.get(requestedToken, cwd, refs) : undefined
   if (requestedToken !== undefined && !pinned) {
     return { ...empty, historyChanged: true }
   }
+  const headOid = await resolveCommit(git, cwd, 'HEAD')
+  const current = headOid ? await resolveCurrentRef(git, cwd, headOid) : undefined
+  const currentRef = current?.currentRef
+  const branchName = current?.branchName ?? null
+  const [remoteRef, rawBaseRef] = await Promise.all([
+    resolveUpstreamRef(git, cwd, branchName),
+    resolveNamedRef(git, cwd, options.baseRef)
+  ])
 
-  let currentRef: GitHistoryItemRef | undefined
-  let remoteRef: GitHistoryItemRef | undefined
-  let baseRef: GitHistoryItemRef | undefined
-  let mergeBase: string | undefined
-  let branchBase:
-    | {
-        range: { baseRef: GitHistoryItemRef; ahead?: number; behind?: number }
-        unpushedIds: ReadonlySet<string> | null
-      }
-    | undefined
-  let historyRevisions: string[]
+  const baseRef =
+    rawBaseRef && rawBaseRef.id !== remoteRef?.id && rawBaseRef.id !== currentRef?.id
+      ? rawBaseRef
+      : undefined
+
+  // The base may equal the upstream here (a branch tracking main), unlike the graph's comparison base.
+  const branchBase =
+    headOid &&
+    currentRef &&
+    options.branchOnly &&
+    rawBaseRef?.revision &&
+    !(await isBaseOfItself(git, cwd, rawBaseRef, currentRef))
+      ? options.branchListOnly
+        ? // The list needs only the base to cut at; its counts cost several Git commands per read.
+          { range: { baseRef: rawBaseRef }, unpushedIds: null }
+        : await resolveBranchRange(git, cwd, headOid, rawBaseRef)
+      : undefined
+
+  // Keep upstream/base as comparison metadata so old workspaces do not gain fetched commits outside their HEAD history.
+  let historyRevisions = branchBase
+    ? [headOid!, `^${branchBase.range.baseRef.revision}`]
+    : headOid
+      ? [headOid]
+      : []
   let resolvedRefs: string[] | undefined
-
   if (pinned) {
-    // Reuse pinned ref metadata so "Load more" pagination runs only `git log` instead of 7 extra git spawns.
-    currentRef = pinned.meta?.currentRef
-    remoteRef = pinned.meta?.remoteRef
-    baseRef = pinned.meta?.baseRef
-    mergeBase = pinned.meta?.mergeBase
     historyRevisions = pinned.revisions
     resolvedRefs = pinned.resolvedRefs
-  } else {
-    const headOid = await resolveCommit(git, cwd, 'HEAD')
-    const current = headOid ? await resolveCurrentRef(git, cwd, headOid) : undefined
-    currentRef = current?.currentRef
-    const branchName = current?.branchName ?? null
-    const [resolvedRemoteRef, rawBaseRef] = await Promise.all([
-      resolveUpstreamRef(git, cwd, branchName),
-      resolveNamedRef(git, cwd, options.baseRef)
-    ])
-    remoteRef = resolvedRemoteRef
-
-    baseRef =
-      rawBaseRef && rawBaseRef.id !== remoteRef?.id && rawBaseRef.id !== currentRef?.id
-        ? rawBaseRef
-        : undefined
-
-    // The base may equal the upstream here (a branch tracking main), unlike the graph's comparison base.
-    branchBase =
-      headOid &&
-      currentRef &&
-      options.branchOnly &&
-      rawBaseRef?.revision &&
-      !(await isBaseOfItself(git, cwd, rawBaseRef, currentRef))
-        ? options.branchListOnly
-          ? // The list needs only the base to cut at; its counts cost several Git commands per read.
-            { range: { baseRef: rawBaseRef }, unpushedIds: null }
-          : await resolveBranchRange(git, cwd, headOid, rawBaseRef)
-        : undefined
-
-    // Keep upstream/base as comparison metadata so old workspaces do not gain fetched commits outside their HEAD history.
-    historyRevisions = branchBase
-      ? [headOid!, `^${branchBase.range.baseRef.revision}`]
-      : headOid
-        ? [headOid]
-        : []
-    if (refs !== 'head') {
-      const catalog = await loadGitHistoryRefs(git, cwd)
-      const selected = Array.isArray(refs) ? new Set(refs) : undefined
-      const chosen = selected ? catalog.filter((ref) => selected.has(ref.id)) : catalog
-      resolvedRefs = selected ? chosen.map((ref) => ref.id).sort() : undefined
-      historyRevisions = [
-        ...new Set([
-          ...(refs === 'all' && headOid ? [headOid] : []),
-          ...chosen.flatMap((ref) => (ref.revision ? [ref.revision] : []))
-        ])
-      ]
-    }
-    if (
-      historyRevisions.length > 0 &&
-      remoteRef?.revision &&
-      currentRef?.revision &&
-      remoteRef.revision !== currentRef.revision
-    ) {
-      try {
-        const { stdout } = await git(['merge-base', currentRef.revision, remoteRef.revision], cwd)
-        mergeBase = stdout.trim() || undefined
-      } catch {
-        mergeBase = undefined
-      }
-    }
+  } else if (refs !== 'head') {
+    const catalog = await loadGitHistoryRefs(git, cwd)
+    const selected = Array.isArray(refs) ? new Set(refs) : undefined
+    const chosen = selected ? catalog.filter((ref) => selected.has(ref.id)) : catalog
+    resolvedRefs = selected ? chosen.map((ref) => ref.id).sort() : undefined
+    historyRevisions = [
+      ...new Set([
+        ...(refs === 'all' && headOid ? [headOid] : []),
+        ...chosen.flatMap((ref) => (ref.revision ? [ref.revision] : []))
+      ])
+    ]
   }
-
   const historyToken =
     requestedToken ??
     (options.refs !== undefined && !options.branchOnly
-      ? gitHistoryTokens.put(cwd, refs, historyRevisions, resolvedRefs, options.baseRef, {
-          currentRef,
-          remoteRef,
-          baseRef,
-          mergeBase
-        })
+      ? gitHistoryTokens.put(cwd, refs, historyRevisions, resolvedRefs)
       : undefined)
   const echo = { refs, ...(resolvedRefs ? { resolvedRefs } : {}), historyToken }
   if (!historyRevisions.length) {
     return { ...empty, ...echo }
   }
   const skip = clampHistorySkip(options.skip)
+
+  let mergeBase: string | undefined
+  if (remoteRef?.revision && currentRef?.revision && remoteRef.revision !== currentRef?.revision) {
+    try {
+      const { stdout } = await git(['merge-base', currentRef?.revision, remoteRef.revision], cwd)
+      mergeBase = stdout.trim() || undefined
+    } catch {
+      mergeBase = undefined
+    }
+  }
 
   let stdout: string
   try {

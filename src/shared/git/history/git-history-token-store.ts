@@ -1,18 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import type { GitHistoryItemRef, GitHistoryRefs } from './git-history-types'
-
-export type PinnedHistoryMetadata = {
-  currentRef?: GitHistoryItemRef
-  remoteRef?: GitHistoryItemRef
-  baseRef?: GitHistoryItemRef
-  mergeBase?: string
-}
+import type { GitHistoryRefs } from './git-history-types'
 
 type PinnedHistory = {
   key: string
   revisions: string[]
   resolvedRefs?: string[]
-  meta?: PinnedHistoryMetadata
   touched: number
   bytes: number
 }
@@ -40,24 +32,15 @@ export class GitHistoryTokenStore {
     this.entries.delete(token)
   }
 
-  private key(cwd: string, refs: GitHistoryRefs, baseRef?: string | null): string {
-    return JSON.stringify([
-      cwd,
-      Array.isArray(refs) ? [...new Set(refs)].sort() : refs,
-      baseRef ?? null
-    ])
+  private key(cwd: string, refs: GitHistoryRefs): string {
+    return JSON.stringify([cwd, Array.isArray(refs) ? [...new Set(refs)].sort() : refs])
   }
 
-  get(
-    token: string,
-    cwd: string,
-    refs: GitHistoryRefs,
-    baseRef?: string | null
-  ): PinnedHistory | undefined {
+  get(token: string, cwd: string, refs: GitHistoryRefs): PinnedHistory | undefined {
     const now = Date.now()
     this.prune(now)
     const entry = this.entries.get(token)
-    if (!entry || entry.key !== this.key(cwd, refs, baseRef)) {
+    if (!entry || entry.key !== this.key(cwd, refs)) {
       return undefined
     }
     entry.touched = now
@@ -66,16 +49,9 @@ export class GitHistoryTokenStore {
     return entry
   }
 
-  put(
-    cwd: string,
-    refs: GitHistoryRefs,
-    revisions: string[],
-    resolvedRefs?: string[],
-    baseRef?: string | null,
-    meta?: PinnedHistoryMetadata
-  ): string {
+  put(cwd: string, refs: GitHistoryRefs, revisions: string[], resolvedRefs?: string[]): string {
     this.prune(Date.now())
-    const key = this.key(cwd, refs, baseRef)
+    const key = this.key(cwd, refs)
     const bytes =
       2 * (key.length + revisions.join('').length + (resolvedRefs?.join('').length ?? 0))
     if (bytes > MAX_BYTES) {
@@ -89,7 +65,7 @@ export class GitHistoryTokenStore {
       this.remove(oldest)
     }
     const token = randomUUID()
-    this.entries.set(token, { key, revisions, resolvedRefs, meta, bytes, touched: Date.now() })
+    this.entries.set(token, { key, revisions, resolvedRefs, bytes, touched: Date.now() })
     this.bytes += bytes
     return token
   }
