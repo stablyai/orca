@@ -37,7 +37,9 @@ function buildElectronResponseHeaders(
 /** Mirror Electron net.fetch with proxy login and manual-redirect support; net.fetch cancels both. */
 export function fetchWithElectronClientRequest(
   request: Request,
-  proxySession: Session
+  proxySession: Session,
+  // Why: Bun's Request drops init.credentials (always 'include'), so callers pass the mode explicitly.
+  credentialsMode?: RequestCredentials
 ): Promise<Response> {
   const { signal } = request
   if (signal.aborted) {
@@ -46,13 +48,14 @@ export function fetchWithElectronClientRequest(
   }
   return new Promise((resolve, reject) => {
     const origin = request.headers.get('origin') ?? undefined
+    const effectiveCredentials = credentialsMode ?? request.credentials
     const native = net.request({
       session: proxySession,
       method: request.method,
       url: request.url,
       origin,
       credentials:
-        request.credentials === 'same-origin' && !origin ? 'include' : request.credentials,
+        effectiveCredentials === 'same-origin' && !origin ? 'include' : effectiveCredentials,
       cache: request.cache,
       referrerPolicy: request.referrerPolicy,
       redirect: request.redirect

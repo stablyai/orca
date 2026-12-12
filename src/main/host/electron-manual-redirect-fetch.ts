@@ -9,6 +9,7 @@ export async function fetchWithElectronManualRedirects(
 ): Promise<Response> {
   return fetchWithElectronClientRequest(
     new Request(url, { signal: init.signal, redirect: 'manual', credentials: 'omit' }),
-    targetSession ?? session.defaultSession
+    targetSession ?? session.defaultSession,
+    'omit'
   )
 }

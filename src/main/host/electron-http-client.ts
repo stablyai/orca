@@ -41,7 +41,7 @@ async function fetchFromSession(
     (init?.redirect === 'manual' ||
       (await hasConfiguredProxyCredentials(proxySession, init?.signal ?? undefined)))
   ) {
-    return fetchWithElectronClientRequest(new Request(url, init), proxySession)
+    return fetchWithElectronClientRequest(new Request(url, init), proxySession, init?.credentials)
   }
   return proxySession.fetch(url, init)
 }
