@@ -318,6 +318,15 @@ describe('empty selector flags', () => {
       [],
       `gmail:thread:2${REPEATED_FLAG_SEPARATOR}`
     ],
+    // A blank repeated --skill used to share only the skills that survived the drop.
+    ['skills share', 'skill', ['skills', 'share'], [['bundle-name', 'team-skills']]],
+    [
+      'skills share (blank among skills)',
+      'skill',
+      ['skills', 'share'],
+      [['bundle-name', 'team-skills']],
+      `orca-cli${REPEATED_FLAG_SEPARATOR}`
+    ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     [
@@ -333,6 +342,10 @@ describe('empty selector flags', () => {
     // Slack verbs and bot reply refuse outside a bot session before they read any flag.
     if (path[0] === 'slack' || (path[0] === 'bot' && path[1] === 'reply')) {
       vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
+    }
+    // `orca skills share` refuses a forwarded invocation before it reads any flag.
+    if (path[0] === 'skills') {
+      vi.stubEnv('ORCA_CLI_CWD', undefined)
     }
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([...base, [flag, value]])
