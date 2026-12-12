@@ -335,9 +335,9 @@ See [Ways to run Orca](/docs/ways-to-run) for the full comparison.
 
 Some network filesystems cannot create Unix sockets (`listen ENOTSUP`) or map SQLite shared memory (`SQLITE_IOERR_SHMMAP`). If you see either error at startup, choose a private directory you own on the server's persistent local disk.
 
-If you [installed a service](#orca-serve-as-a-service), it keeps the profile selected at install time. Before changing the path, note your install options and run `orca-ide serve service uninstall` with the old profile selected. Changing the path first would target a different service.
+If you [installed a service](#orca-serve-as-a-service), it keeps the profile selected at install time. Before changing the path, note your install options and save any custom settings you added to the service unit (such as `ORCA_TERMINAL_MEMORY_MAX`, `ORCA_TERMINAL_MEMORY_SWAP_MAX`, or `ORCA_SERVE_GPU`), because `uninstall` deletes the old unit file and `install` does not copy manual unit edits. Then run `orca-ide serve service uninstall` with the old profile selected; changing the path first would target a different service.
 
-On Linux, substitute your local directory below. For a service, replace the second line with `orca-ide serve service install` and the same options you used before.
+On Linux, substitute your local directory below. For a service, replace the second line with `orca-ide serve service install` and the same options you used before, then reapply your saved unit customizations to the new unit, run `systemctl --user daemon-reload`, and restart the service. [Terminal memory limits](#limit-terminal-memory-on-a-linux-server) apply after the terminal host process restarts too.
 
 ```bash
 export ORCA_USER_DATA_PATH=/path/to/local/orca-profile
