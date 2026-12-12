@@ -47,7 +47,6 @@ export function useCombinedDiffScrollbar({
       )
     )
     const top = ((trackHeight - height) * container.scrollTop) / maxScrollTop
-    // Update scrollbar geometry directly on DOM refs so scrolling never triggers React re-renders.
     if (track && track.style.display !== '') {
       track.style.display = ''
     }
