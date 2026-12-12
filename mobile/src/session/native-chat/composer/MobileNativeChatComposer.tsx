@@ -43,9 +43,11 @@ import {
 import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-chat-composer-collapse'
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
-import type { MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
+// prettier-ignore
+import { composerPlaceholder, type MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
+import { composerCornerStyles } from './MobileNativeChatWidthToggle'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -100,10 +102,13 @@ export function MobileNativeChatComposer({
   onNeedSkills,
   stop = null,
   sendFollowUp = null,
+  fitScreenCorners = false,
+  widthToggle = null,
   steerHead
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
+  const styles = composerCornerStyles(useThemedStyles(stylesSheet), fitScreenCorners)
+  const gap = { agent: editSession ? null : (agent ?? null), ring: null, toggle: widthToggle }
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef
@@ -267,8 +272,9 @@ export function MobileNativeChatComposer({
     pickerState[0] == null &&
     !mobileNativeChatContextNearLimit(modes.context.usage)
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
-  const fieldPlaceholder =
-    goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
+  const fieldPlaceholder = collapsed
+    ? (goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything'))
+    : composerPlaceholder(goal.placeholder, placeholder, mentionBots, t)
   const followUp = goal.sendFollowUp(sendFollowUp)
   const headChord = goal.holdsFollowUp ? undefined : steerHead
   const composerPromptSuggestion =
@@ -339,7 +345,7 @@ export function MobileNativeChatComposer({
               testID="native-chat-composer-actions"
             >
               <MobileNativeChatDictationLeading
-                {...{ micActive, micStarting, micProcessing, cancelRef }}
+                {...{ micActive, micStarting, micProcessing, cancelRef, gap }}
               >
                 <MobileNativeChatComposerAttachButton
                   onAttachImage={onAttachImage}
@@ -376,19 +382,8 @@ export function MobileNativeChatComposer({
                 />
               ) : (
                 <MobileNativeChatComposerSendSlot
-                  {...{
-                    fieldRef,
-                    value,
-                    draftScopeKey,
-                    attachmentCount,
-                    structured,
-                    agent,
-                    followUp,
-                    canSend,
-                    sending,
-                    stop,
-                    mic
-                  }}
+                  {...{ fieldRef, value, draftScopeKey, attachmentCount, structured, agent }}
+                  {...{ followUp, canSend, sending, stop, mic }}
                   micLive={micLive}
                   snapshot={sessionOptions?.controller.snapshot}
                   steerHead={headChord}
