@@ -4,7 +4,7 @@ import {
   syncRuntimeBrowserTabsForWorktree
 } from '../../session-lifecycle/projection/server-popup-browser-tabs'
 import { toWireTabList, windowOwns } from '../person/person-workspace-target'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
+import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as Publication } from '../publication/session-tabs-change-publication'
 import { OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs } from './mobile-session-preservation'
 import type {
   RuntimeMobileSessionBrowserTab,
@@ -29,14 +29,11 @@ import type {
 
 export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab extends OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs {
   protected abstract getListedBrowserTabsByPageId(
-    ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['getListedBrowserTabsByPageId']>
-  ): ReturnType<ScheduleMobileSessionTabsChangedMethods['getListedBrowserTabsByPageId']>
-
+    ...args: Parameters<Publication['getListedBrowserTabsByPageId']>
+  ): ReturnType<Publication['getListedBrowserTabsByPageId']>
   protected abstract notifyMobileSessionTabsChangedNow(
-    ...args: Parameters<
-      ScheduleMobileSessionTabsChangedMethods['notifyMobileSessionTabsChangedNow']
-    >
-  ): ReturnType<ScheduleMobileSessionTabsChangedMethods['notifyMobileSessionTabsChangedNow']>
+    ...args: Parameters<Publication['notifyMobileSessionTabsChangedNow']>
+  ): ReturnType<Publication['notifyMobileSessionTabsChangedNow']>
 
   // Accepted renderer resends must still prune preserved runtime tabs whose live/durable binding or browser page disappeared.
   protected storedMobileSnapshotHasStalePreservedTab(
@@ -97,8 +94,9 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
       ) {
         return true
       }
-      // Viewer-streamed popups and offscreen browsers live in main, not the renderer.
+      // Viewer-streamed popups, offscreen browsers, and out-of-process engine tabs live outside the renderer.
       return shouldPreserveServerBrowserSessionTab({
+        worktreeId: snapshot.worktree,
         tab,
         hasOffscreenBackend: Boolean(this.offscreenBrowserBackend),
         isHeadlessPublicationBase: this.isHeadlessBuiltMobileSessionPublicationBase(
