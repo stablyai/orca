@@ -168,6 +168,8 @@ export function EditorDiffFileSurface({
       noteSource={activeFile}
       onContentChange={isEditable ? onContentChange : undefined}
       onSave={isEditable ? (isMarkdown ? markdownDocuments.mdSave : onSave) : undefined}
+      // A deleted file has no Modified text to blame.
+      blameFileId={diffContent.modifiedContent === '' ? undefined : activeFile.id}
     />
   )
   if (activeFile.externalMutation !== 'changed') {

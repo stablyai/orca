@@ -1,4 +1,5 @@
-import { basename, dirname, join } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { dirname, join, relative, sep } from 'node:path'
 import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
 import { parseGitBlameIncremental } from '../../../../shared/git/blame/git-blame-incremental-parser'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
@@ -12,6 +13,7 @@ import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { GitBlameResultCache } from './git-blame-result-cache'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
@@ -20,8 +22,7 @@ const blameCache = new GitBlameResultCache()
 const blameReadDedupe = new InFlightPromiseDedupe<GitBlameResult>(180_000)
 
 /**
- * Blame `filePath` as committed at HEAD. Git runs from the file's own directory so it finds the
- * repo that owns the file, which may be a child repo of a folder workspace.
+ * Blame `filePath` as committed at HEAD, preserving nested repo discovery for existing directories.
  */
 export async function getBlame(
   worktreePath: string,
@@ -29,8 +30,14 @@ export async function getBlame(
   options: GitRuntimeOptions = {},
   knownHeadOid?: string
 ): Promise<GitBlameResult> {
-  const fileDir = join(worktreePath, dirname(filePath))
-  const head = await resolveHead(fileDir, options)
+  const absolutePath = join(worktreePath, filePath)
+  const fileDir = dirname(absolutePath)
+  // A staged rename can leave the source directory in HEAD only.
+  const fileDirMissing =
+    fileDir !== worktreePath &&
+    (await stat(fileDir).then((entry) => !entry.isDirectory(), isDefinitiveAbsence))
+  const cwd = fileDirMissing ? worktreePath : fileDir
+  const head = await resolveHead(cwd, options)
   if (!head) {
     return UNAVAILABLE
   }
@@ -39,15 +46,15 @@ export async function getBlame(
   if (baseline === knownHeadOid) {
     return { kind: 'unchanged' }
   }
-  const fileName = basename(filePath)
-  const repoPath = `${head.prefix}${fileName}`
+  const blamePath = relative(cwd, absolutePath).split(sep).join('/')
+  const repoPath = `${head.prefix}${blamePath}`
   const key = `${head.commonDir}\0${baseline}\0${repoPath}`
   const cached = blameCache.get(key)
   if (cached) {
     return cached
   }
   return blameReadDedupe.run(key, async () => {
-    const result = await readBlame(fileDir, fileName, repoPath, head.oid, options)
+    const result = await readBlame(cwd, blamePath, repoPath, head.oid, options)
     if (result.kind === 'ready') {
       result.headOid = baseline
     }
@@ -105,7 +112,7 @@ function withoutGlobalGitConfig(): NodeJS.ProcessEnv {
 
 async function runBlame(
   fileDir: string,
-  fileName: string,
+  blamePath: string,
   oid: string,
   options: GitRuntimeOptions,
   withoutGlobalConfig = false
@@ -121,7 +128,7 @@ async function runBlame(
         '--no-textconv',
         oid,
         '--',
-        fileName
+        blamePath
       ],
       {
         ...gitReadOptionsForWorktree(fileDir, options),
@@ -137,7 +144,7 @@ async function runBlame(
     // clear that multi-valued key from the command line, so retry once without global config.
     const stderr = readGitCommandFailureStderr(error) ?? ''
     if (!withoutGlobalConfig && stderr.includes('could not open object name list')) {
-      return runBlame(fileDir, fileName, oid, options, true)
+      return runBlame(fileDir, blamePath, oid, options, true)
     }
     return null
   }
@@ -145,7 +152,7 @@ async function runBlame(
 
 async function readBlame(
   fileDir: string,
-  fileName: string,
+  blamePath: string,
   repoPath: string,
   oid: string,
   options: GitRuntimeOptions
@@ -156,7 +163,7 @@ async function readBlame(
   const blobRead = readGitBlobAtOidPath(fileDir, oid, repoPath, readOptions, { mode: 'raw' })
   const [blob, blameOutput] = await Promise.all([
     blobRead,
-    runBlame(fileDir, fileName, oid, readOptions)
+    runBlame(fileDir, blamePath, oid, readOptions)
   ])
 
   if (blob.tooLarge || blameOutput === 'too-large') {
