@@ -150,7 +150,7 @@ export function UsageDetailsSubContentView({
   readings = null,
   readingsHostId = LOCAL_USAGE_READINGS_HOST_ID,
   now,
-  oldestUpdatedAt,
+  lastUpdatedAt,
   isUpdating = false,
   canSignIn,
   onSignIn,
@@ -165,7 +165,7 @@ export function UsageDetailsSubContentView({
   readings?: UsageReadingsSnapshot | null
   readingsHostId?: string
   now: number
-  oldestUpdatedAt: number | null
+  lastUpdatedAt: number | null
   isUpdating?: boolean
   canSignIn: (provider: ProviderId) => boolean
   onSignIn: (provider: ProviderId) => void
@@ -198,10 +198,10 @@ export function UsageDetailsSubContentView({
             <span data-usage-details-updating className="text-[11px] text-muted-foreground">
               {t('auto.components.status.bar.UsageDetails.updating', 'Updating…')}
             </span>
-          ) : sections.length > 0 && oldestUpdatedAt !== null ? (
+          ) : sections.length > 0 && lastUpdatedAt !== null ? (
             <span className="text-[11px] text-muted-foreground">
               {t('auto.components.status.bar.UsageDetails.updatedAgo', 'Updated {{time}}', {
-                time: formatTimeAgo(oldestUpdatedAt, t)
+                time: formatTimeAgo(lastUpdatedAt, t)
               })}
             </span>
           ) : null}

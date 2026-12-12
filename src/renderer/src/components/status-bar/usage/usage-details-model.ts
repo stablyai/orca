@@ -3,7 +3,10 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { extractUsageReadingWindows } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+import {
+  extractUsageReadingWindows,
+  resolveUsageReadingAccountKey
+} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceEntry } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
@@ -162,7 +165,7 @@ export function buildSingleProviderAccountRow(
 ): UsageDetailsAccountRow {
   const email = provider.usageMetadata?.account?.email ?? ''
   const plan = formatPlanLabel(provider.planType, provider.provider)
-  return buildAccountRowFromLimits({
+  const row = buildAccountRowFromLimits({
     id: provider.provider,
     label: email,
     sub: plan,
@@ -172,6 +175,8 @@ export function buildSingleProviderAccountRow(
     now,
     t
   })
+  // Why: main records single-login readings under the shared account key, not the provider id.
+  return { ...row, readingsAccountId: resolveUsageReadingAccountKey(provider) }
 }
 
 /** Pool windows across an agent's accounts (in row order, active first) and compute run-out. */
