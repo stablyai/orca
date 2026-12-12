@@ -181,6 +181,18 @@ export function handleTerminalWorkspaceKeyDown(
     void handleNewFile()
     return
   }
+  if (!event.repeat && matchTabShortcut('tab.newFromChooser')) {
+    event.preventDefault()
+    notifyTerminalCapture('tab.newFromChooser')
+    const state = useAppStore.getState()
+    const groupId =
+      state.activeGroupIdByWorktree[activeWorktreeId] ??
+      state.groupsByWorktree[activeWorktreeId]?.[0]?.id
+    if (!floatingWorkspaceFocused && groupId) {
+      state.openModal('new-tab-chooser', { worktreeId: activeWorktreeId, groupId })
+    }
+    return
+  }
   const previewOwnsClose = isAgentTerminalPreviewTarget(event.target)
   if (
     !previewOwnsClose &&

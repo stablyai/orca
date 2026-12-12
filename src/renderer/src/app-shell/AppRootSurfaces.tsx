@@ -75,6 +75,9 @@ const WorkspaceCleanupSetupDialog = lazyWithRetry(
   () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
   { reloadKey: 'workspace-cleanup-setup-dialog' }
 )
+const NewTabChooserDialog = lazy(
+  () => import('../components/tab-group/landing/NewTabChooserDialog')
+)
 
 function preloadWorkspaceShortcuts(): void {
   WorktreeJumpPalette.preload()
@@ -220,6 +223,14 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         {mountedLazyModalIds.has('quick-open') ? (
           <ModalBoundary boundaryId="modal.quick-open" resetKey={activeModal === 'quick-open'}>
             <QuickOpen />
+          </ModalBoundary>
+        ) : null}
+        {mountedLazyModalIds.has('new-tab-chooser') ? (
+          <ModalBoundary
+            boundaryId="modal.new-tab-chooser"
+            resetKey={activeModal === 'new-tab-chooser'}
+          >
+            <NewTabChooserDialog />
           </ModalBoundary>
         ) : null}
         {mountedLazyModalIds.has('worktree-palette') ? (
