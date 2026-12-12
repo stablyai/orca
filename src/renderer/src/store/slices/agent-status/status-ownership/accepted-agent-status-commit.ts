@@ -7,42 +7,6 @@ import {
 } from './accepted-agent-status-session-tab-index'
 
 export const EMPTY_AGENT_STATUS_REFRESHES: readonly string[] = []
-export const UNWRAP_STATUS_HANDLE = Symbol('unwrapAcceptedAgentStatuses')
-
-let unwrappedStatusHandle: unknown = null
-
-export function recordUnwrappedStatusHandle(handle: unknown): void {
-  unwrappedStatusHandle = handle
-}
-
-/** Unwraps a forwarding Proxy to its genuine instance via an unforgeable private-symbol side channel. */
-export function unwrapAcceptedAgentStatuses<T extends object>(
-  value: T,
-  isReal: (candidate: unknown) => candidate is T
-): T | null {
-  if (isReal(value)) {
-    return value
-  }
-  if (value === null || typeof value !== 'object') {
-    return null
-  }
-  const previous = unwrappedStatusHandle
-  unwrappedStatusHandle = null
-  let found: T | null = null
-  try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: probing internal unwrap symbol on caller-provided status handle.
-    const probe = (value as unknown as Record<symbol, unknown>)[UNWRAP_STATUS_HANDLE]
-    if (typeof probe === 'function') {
-      Reflect.apply(probe, value, [])
-      found = isReal(unwrappedStatusHandle) ? unwrappedStatusHandle : null
-    }
-  } catch {
-    found = null
-  } finally {
-    unwrappedStatusHandle = previous
-  }
-  return found
-}
 
 export type AcceptedAgentStatusOwnerHead = {
   titleRevision: number
@@ -61,6 +25,26 @@ export type AcceptedAgentStatusInternalState = {
   moved: Set<string>
   refreshes: readonly string[]
   count: number
+}
+
+type RegisteredStatusHandle = {
+  readonly internal: AcceptedAgentStatusInternalState
+  readonly rows: Map<string, AgentStatusEntry>
+}
+
+// Module-private WeakMap for trusted O(1) internal access on unproxied handles without exposing any fields on instances.
+const registeredHandles = new WeakMap<object, RegisteredStatusHandle>()
+
+export function registerAcceptedAgentStatusHandle(
+  handle: object,
+  internal: AcceptedAgentStatusInternalState,
+  rows: Map<string, AgentStatusEntry>
+): void {
+  registeredHandles.set(handle, { internal, rows })
+}
+
+export function getRegisteredStatusHandle(handle: object): RegisteredStatusHandle | undefined {
+  return registeredHandles.get(handle)
 }
 
 export function createAcceptedAgentStatusInternalState(
@@ -99,10 +83,22 @@ export function prepareAcceptedAgentStatusCommit(args: {
   sessionTabIndex: AcceptedAgentStatusSessionTabIndex
   ownerHead: AcceptedAgentStatusOwnerHead
   changes: readonly AgentStatusChange[]
+  currentTitleRev: number
+  currentSessionRev: number
   baseTitleRev: number
   baseSessionRev: number
 }): () => void {
-  const { internal, rows, sessionTabIndex, ownerHead, changes, baseTitleRev, baseSessionRev } = args
+  const {
+    internal,
+    rows,
+    sessionTabIndex,
+    ownerHead,
+    changes,
+    currentTitleRev,
+    currentSessionRev,
+    baseTitleRev,
+    baseSessionRev
+  } = args
   // Copy into independent internal tuples so caller mutations to external tuples cannot affect finalization.
   const operations = internal.operations.map(([key, value]) => [key, value] as const)
   const opTabIds = operations.map(([, v]) => (v?.providerSession?.id ? sessionTabIdOf(v) : null))
@@ -111,10 +107,10 @@ export function prepareAcceptedAgentStatusCommit(args: {
       ? collectSessionRevisionChanges(changes, internal.moved)
       : { titleChanged: false, sessionChanged: false, changedTabs: null }
   const titleRevision =
-    Math.max(internal.titleRevision, ownerHead.titleRevision, baseTitleRev) +
+    Math.max(currentTitleRev, ownerHead.titleRevision, baseTitleRev) +
     Number(revisionDelta.titleChanged)
   const sessionRevision =
-    Math.max(internal.sessionRevision, ownerHead.sessionRevision, baseSessionRev) +
+    Math.max(currentSessionRev, ownerHead.sessionRevision, baseSessionRev) +
     Number(revisionDelta.sessionChanged)
   const changedSessionTabs = revisionDelta.changedTabs
   return () => {

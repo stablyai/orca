@@ -1,6 +1,7 @@
 import type { AppState } from '../../../types'
 import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-projection'
-import { AcceptedAgentStatuses } from './accepted-agent-statuses'
+import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
+import { getRegisteredStatusHandle } from './accepted-agent-status-commit'
 
 export type StagedAgentStatusDraft = {
   readonly statuses: AcceptedAgentStatuses
@@ -9,14 +10,24 @@ export type StagedAgentStatusDraft = {
   readonly commit: () => void
 }
 
+function captureDraftVersionCheck(handle: AcceptedAgentStatuses): () => boolean {
+  const registered = getRegisteredStatusHandle(handle)
+  if (registered) {
+    const { internal } = registered
+    const version = internal.draftVersion
+    return () => internal.draftVersion === version
+  }
+  const version = handle.draftVersion
+  return () => handle.draftVersion === version
+}
+
 function normalizeAgentStatuses(
   current: AppState,
   next: AppState
 ): { statuses: AcceptedAgentStatuses; fullResync: boolean } {
   const incoming = next.agentStatusByPaneKey
   const currentStatuses = current.agentStatusByPaneKey
-  // Any non-real handle (including Proxies) or different owner triggers a full resync into a genuine instance.
-  const fullResync = !AcceptedAgentStatuses.sameOwner(incoming, currentStatuses)
+  const fullResync = !incoming.sharesOwner(currentStatuses)
   if (fullResync) {
     next.agentStatusByPaneKey = currentStatuses.replace([
       ...Array.from(currentStatuses.keys(), (key) => [key, null] as const),
@@ -41,18 +52,11 @@ export function createAgentStatusTransactionOwner() {
       return captureAgentStatusView(state)
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
-      const unwrapped = AcceptedAgentStatuses.unwrap(next.agentStatusByPaneKey)
-      if (unwrapped !== null && unwrapped !== next.agentStatusByPaneKey) {
-        next.agentStatusByPaneKey = unwrapped
-      }
       const incoming = next.agentStatusByPaneKey
-      const isIncomingFresh = AcceptedAgentStatuses.captureTrustedFreshness(incoming)
+      const isIncomingFresh = captureDraftVersionCheck(incoming)
       const { statuses, fullResync } = normalizeAgentStatuses(current, next)
-      const isStagedFresh = AcceptedAgentStatuses.captureTrustedFreshness(statuses)
-      const preparedStatuses = AcceptedAgentStatuses.prepareTrusted(
-        statuses,
-        current.agentStatusByPaneKey
-      )
+      const isStagedFresh = captureDraftVersionCheck(statuses)
+      const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
       const preparedProjection = statuses.projection.prepare(
         next,
         statuses.changes(),

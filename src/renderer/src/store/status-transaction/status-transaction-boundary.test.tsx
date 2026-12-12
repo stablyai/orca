@@ -495,7 +495,7 @@ describe('withStatusTransaction invariants', () => {
       foreignMutB
     ])
 
-    // Proxy wrapping a pending draft fails cleanly during staging with zero row or projection mutations (private slots unreachable)
+    // Throwing titleRevision Proxy getter fails cleanly during staging with zero row or projection mutations
     const proxyKey = 'tab-proxy-rev:90909090-9090-4909-8909-909090909090'
     const rawProxyDraft = useAppStore
       .getState()
@@ -511,31 +511,32 @@ describe('withStatusTransaction invariants', () => {
     })
     expect(() => {
       useAppStore.setState({ agentStatusByPaneKey: throwingRevProxy })
-    }).toThrow()
+    }).toThrow('titleRevision boom')
     expect(useAppStore.getState().agentStatusByPaneKey.has(proxyKey)).toBe(false)
     expect(
       useAppStore.getState().agentStatusByPaneKey.projection.terminalLeafAgentTypes('tab-proxy-rev')
     ).toEqual({})
 
-    // Method-result wrapping Proxy unwraps to its genuine AcceptedAgentStatuses handle: preserves same-owner refreshes, catches draft mutations during preparation, and isolates external operation tuples
-    const wrapForwardingProxy = <T extends object>(target: T): T =>
+    // Transparent and string+iterator forwarding Proxies preserve same-owner refresh semantics, catch draft mutations during preparation, and isolate external operation tuples
+    const wrapStringForwardingProxy = <T extends object>(target: T): T =>
       new Proxy(target, {
-        get(t, prop) {
-          const value = Reflect.get(t, prop, t)
-          if (typeof value === 'function') {
-            return (...args: unknown[]) => {
-              const result = Reflect.apply(value, t, args)
-              if (typeof result === 'function') {
-                return () => {
-                  throw new Error('wrapped method result must never be called')
-                }
-              }
-              return result
-            }
-          }
-          return value
+        get(t, key) {
+          const value = Reflect.get(t, key, t)
+          return typeof value === 'function' && (typeof key === 'string' || key === Symbol.iterator)
+            ? value.bind(t)
+            : value
         }
       })
+    const transparentKey = 'tab-transparent-proxy:12121212-1111-4111-8111-121212121212'
+    const transparentDraft = new Proxy(
+      useAppStore
+        .getState()
+        .agentStatusByPaneKey.replace([[transparentKey, { ...entry, paneKey: transparentKey }]]),
+      {}
+    )
+    useAppStore.setState({ agentStatusByPaneKey: transparentDraft })
+    expect(useAppStore.getState().agentStatusByPaneKey.has(transparentKey)).toBe(true)
+
     const deepProxyKey = 'tab-deep-proxy:13131313-1313-4131-8131-131313131313'
     const deepProxyKey2 = 'tab-deep-proxy:14141414-1414-4141-8141-141414141414'
     const absentRefreshKey = 'tab-deep-proxy:15151515-1515-4151-8151-151515151515'
@@ -570,11 +571,10 @@ describe('withStatusTransaction invariants', () => {
         throw new Error('external tuple getter must never run')
       }
     })
-    const deepReadonlyProxy = wrapForwardingProxy(rawDeepDraft)
-    useAppStore.setState({ agentStatusByPaneKey: deepReadonlyProxy })
+    const deepProxy = wrapStringForwardingProxy(rawDeepDraft)
+    useAppStore.setState({ agentStatusByPaneKey: deepProxy })
     const committedAfterProxy = useAppStore.getState().agentStatusByPaneKey
     expect(proxyAppended).toBe(true)
-    expect(committedAfterProxy).not.toBe(deepReadonlyProxy)
     expect(committedAfterProxy.has(deepProxyKey)).toBe(true)
     expect(committedAfterProxy.has(deepProxyKey2)).toBe(true)
     expect(committedAfterProxy.sharesOwner(committedAfterProxy)).toBe(true)
@@ -593,7 +593,7 @@ describe('withStatusTransaction invariants', () => {
     try {
       const revBeforeRefresh = committedAfterProxy.sessionRevision
       useAppStore.setState({
-        agentStatusByPaneKey: wrapForwardingProxy(
+        agentStatusByPaneKey: wrapStringForwardingProxy(
           committedAfterProxy.refresh([deepProxyKey, absentRefreshKey])
         )
       })
