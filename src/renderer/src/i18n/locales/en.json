@@ -26603,6 +26603,10 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "plugins": {
+      "composerItems": "Chat composer",
+      "newComposerItems": "Chat composer items"
     }
   },
   "dashboardPopout": {
