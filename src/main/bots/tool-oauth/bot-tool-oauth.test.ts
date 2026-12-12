@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,9 +12,11 @@ import {
 import {
   botToolCredentialsFingerprint,
   botToolCredentialsPath,
+  commitBotToolOAuth,
   readBotToolOAuth,
   useBotToolCredentialsRoot
 } from '../bot-tool-credentials'
+import { botsRootFolder } from '../bot-home'
 import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '../bot-tools-file'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
@@ -178,6 +180,14 @@ const tempDir = (prefix: string): string => {
   return dir
 }
 
+/** A bot home under the suite's bots root, so its folder name is the bot's name to the app. */
+const botHome = (folder: string): string => {
+  const home = join(botsRootFolder(), folder)
+  mkdirSync(home, { recursive: true })
+  dirs.push(home)
+  return home
+}
+
 let app: FakeApp
 let clock = 1_000_000
 let key: BotToolOAuthKey
@@ -195,7 +205,7 @@ beforeEach(async () => {
   setBotToolOAuthDeps({ now: () => clock })
   app = new FakeApp()
   await app.start()
-  key = { folder: tempDir('bot-home-'), credentialId: 'cred-0001' }
+  key = { folder: botHome('orca-test-bot'), credentialId: 'cred-0001' }
   await createBotToolSignIn(key, app.url)
 })
 
@@ -219,11 +229,56 @@ async function signIn(): Promise<void> {
 const stored = () => readBotToolOAuth(key.folder, key.credentialId)
 
 describe('Orca signing in to a bot’s app', () => {
+  it('names each bot’s registration after that bot, so two are told apart in the app', async () => {
+    const other = { folder: botHome('orca-second-bot'), credentialId: 'cred-0002' }
+    await createBotToolSignIn(other, app.url)
+
+    await beginBotToolSignIn(key, { redirectUri: REDIRECT })
+    const second = await beginBotToolSignIn(other, { redirectUri: REDIRECT })
+
+    const names = app
+      .hitsTo('/register')
+      .slice(-2)
+      .map((hit) => (hit.body as { client_name?: string }).client_name)
+    expect(names).toEqual(['Orca (orca-test-bot)', 'Orca (orca-second-bot)'])
+    expect(second.key).toEqual(other)
+  })
+
+  it('registers again under the bot’s name when a stored sign-in predates it', async () => {
+    const first = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
+    await first.complete({ code: app.approve(first.authorizationUrl), iss: app.base })
+    expect(app.hitsTo('/register')).toHaveLength(1)
+
+    // A sign-in saved before per-bot names: same issuer, client and redirect, no name.
+    const entry = stored()!
+    const { clientName: _name, ...beforeNames } = entry.record
+    commitBotToolOAuth(key.folder, key.credentialId, (current) =>
+      current ? { url: current.url, grant: current.grant, record: beforeNames } : undefined
+    )
+    expect(stored()!.record.clientName).toBeUndefined()
+
+    await beginBotToolSignIn(key, { redirectUri: REDIRECT })
+
+    expect(app.hitsTo('/register')).toHaveLength(2)
+    expect(app.hitsTo('/register').at(-1)!.body).toMatchObject({
+      client_name: 'Orca (orca-test-bot)'
+    })
+  })
+
+  it('registers as plain Orca for a folder outside the bots root, like the host’s own MCP list', async () => {
+    const shared = { folder: tempDir('mcp-servers-'), credentialId: 'cred-0003' }
+    await createBotToolSignIn(shared, app.url)
+
+    await beginBotToolSignIn(shared, { redirectUri: REDIRECT })
+
+    expect(app.hitsTo('/register').at(-1)!.body).toMatchObject({ client_name: 'Orca' })
+  })
+
   it('registers as Orca and signs in with PKCE, the exact resource and offline access', async () => {
     const attempt = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
 
     expect(app.hitsTo('/register')[0]!.body).toMatchObject({
-      client_name: 'Orca',
+      client_name: 'Orca (orca-test-bot)',
       redirect_uris: [REDIRECT],
       grant_types: ['authorization_code', 'refresh_token'],
       scope: 'read offline_access',
