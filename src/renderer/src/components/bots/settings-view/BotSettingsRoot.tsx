@@ -25,7 +25,7 @@ import { useAccessRequests } from '@/lib/bot-access-requests'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
 import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
-import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
+import { botLookAround, lookAroundRuns } from '../../../../../shared/bots/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -91,27 +91,31 @@ function ScheduleGroup({
 }): React.JSX.Element {
   const t = useTranslate()
   const lookAround = botLookAround(bot)
+  const looks = lookAroundRuns(bot)
   const tidyUp = botTidyUp(bot)
   const lookAroundTitle = t('settings.bots.lookAround.title', 'Look around')
   const tidyUpTitle = t('settings.bots.tidyUp.title', 'Memory upkeep')
   return (
     <SettingsInsetGroup title={t('bots.settingsView.schedule', 'Schedule')}>
-      {lookAroundSupported(bot.agent) ? (
-        <SettingsInsetRow
-          icon={<Eye />}
-          title={lookAroundTitle}
-          value={lookAroundValue(lookAround)}
-          page="look-around"
-          onOpen={() => open('look-around')}
-          end={
-            <BotSettingsSwitch
-              checked={lookAround.on}
-              aria-label={lookAroundTitle}
-              onCheckedChange={() => void update({ lookAround: { on: !lookAround.on } })}
-            />
-          }
-        />
-      ) : null}
+      <SettingsInsetRow
+        icon={<Eye />}
+        title={lookAroundTitle}
+        value={
+          looks
+            ? lookAroundValue(lookAround)
+            : t('settings.bots.lookAround.needsAgent', 'Pick Claude Code or Codex')
+        }
+        page="look-around"
+        onOpen={() => open('look-around')}
+        end={
+          <BotSettingsSwitch
+            checked={lookAround.on && looks}
+            disabled={!looks}
+            aria-label={lookAroundTitle}
+            onCheckedChange={() => void update({ lookAround: { on: !lookAround.on } })}
+          />
+        }
+      />
       <SettingsInsetRow
         icon={<Moon />}
         title={tidyUpTitle}

@@ -6,11 +6,7 @@ import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { randomUUID } from 'node:crypto'
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 import type { Bot } from '../../shared/bot-types'
-import {
-  botForLookAround,
-  botLookAround,
-  lookAroundSupported
-} from '../../shared/bots/bot-look-around'
+import { botForLookAround, botLookAround, lookAroundRuns } from '../../shared/bots/bot-look-around'
 import type { BotTurnEnd } from './bot-run-turn-watch'
 import type { LookUsageLimit } from './bot-background-run-history'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
@@ -112,12 +108,7 @@ export class BotLookAroundRunner {
       const due: { bot: Bot; slot: number }[] = []
       for (const bot of bots) {
         const setting = botLookAround(bot)
-        if (
-          !setting.on ||
-          bot.paused ||
-          !lookAroundSupported(bot.agent) ||
-          this.isRunning(bot.id)
-        ) {
+        if (!setting.on || bot.paused || !lookAroundRuns(bot) || this.isRunning(bot.id)) {
           continue
         }
         const state = this.deps.store.get(bot.id)
@@ -164,7 +155,7 @@ export class BotLookAroundRunner {
     const bot = this.deps.bots().find((entry) => entry.id === botId)
     const refusal: LookNowRefusal | null = !bot
       ? 'not_found'
-      : !lookAroundSupported(bot.agent)
+      : !lookAroundRuns(bot)
         ? 'unsupported'
         : !botLookAround(bot).on
           ? 'off'
@@ -203,7 +194,7 @@ export class BotLookAroundRunner {
    *  slot, judged without the look being admitted. */
   private mayStart(botId: string, sessionId: string, slot: number): boolean {
     const bot = this.deps.bots().find((entry) => entry.id === botId)
-    if (!bot || !botLookAround(bot).on || bot.paused || !lookAroundSupported(bot.agent)) {
+    if (!bot || !botLookAround(bot).on || bot.paused || !lookAroundRuns(bot)) {
       return false
     }
     const state = withoutBackgroundRun(this.deps.store.get(botId), sessionId)

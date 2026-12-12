@@ -2228,7 +2228,12 @@
         "focusDescription": "Optional. Leave empty to look for anything waiting on you.",
         "lastLooked": "Last looked",
         "whileRunning": "Orca must be running on this computer.",
-        "looking": "Looking…"
+        "looking": "Looking…",
+        "needsAgent": "Pick Claude Code or Codex",
+        "botAgent": "Same as the bot ({{agent}})",
+        "agent": "Agent",
+        "pickAgent": "Look around runs on Claude Code or Codex. Pick one to turn it on.",
+        "agentPlaceholder": "Choose an agent"
       },
       "tools": {
         "add": "Add a tool",

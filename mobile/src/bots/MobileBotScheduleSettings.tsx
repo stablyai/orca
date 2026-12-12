@@ -1,9 +1,9 @@
-// Settings' Schedule: Memory upkeep for every agent, Look around for one that can run it, and their pages.
+// Settings' Schedule: Memory upkeep and Look around for every agent, and their pages.
 import { useState, type ReactNode } from 'react'
 import {
   botLookAround,
-  lookAroundSupported,
-  type BotLookAround
+  lookAroundRuns,
+  type BotLookAroundPatch
 } from '../../../src/shared/bots/bot-look-around'
 import { BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import { botTidyUp, type BotTidyUp } from '../../../src/shared/bots/bot-tidy-up'
@@ -65,38 +65,38 @@ export function useBotScheduleSettings(
   )
   const tidyUp = useMobileBotTidyUp(settings.client, bot.id, reads, settings.showToast)
   const supportsTidyUpTime = useRouteCapability(BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY)
-  const lookAround = lookAroundSupported(bot.agent) ? settings.upNext : null
+  const lookAround = settings.upNext
   if (!tidyUpSupported(bot.agent)) {
     return { rows: [], page: null }
   }
-  const saveLookAround = (change: Partial<BotLookAround>) => void save({ lookAround: change })
+  const saveLookAround = (change: BotLookAroundPatch) => void save({ lookAround: change })
   const saveTidyUp = (change: Partial<BotTidyUp>) => void save({ tidyUp: change })
   const backToSettings = {
     label: t('bots.lookAround.back', 'Back to Settings'),
     onPress: () => setPage(null)
   }
   const rows: SettingsFeature['rows'] = [
-    ...(lookAround
-      ? [
-          {
-            key: 'look-around',
-            group: 'schedule' as const,
-            node: (
-              <DrillRow
-                label={t('bots.lookAround.title', 'Look around')}
-                value={lookAroundLine(
+    {
+      key: 'look-around',
+      group: 'schedule',
+      node: (
+        <DrillRow
+          label={t('bots.lookAround.title', 'Look around')}
+          value={
+            lookAroundRuns(bot)
+              ? lookAroundLine(
                   botLookAround(bot),
                   activity?.upNext?.state.lastLookedAt,
                   t,
                   intlLocale
-                )}
-                detail
-                onPress={() => setPage('look-around')}
-              />
-            )
+                )
+              : t('bots.lookAround.needsAgent', 'Pick Claude Code or Codex')
           }
-        ]
-      : []),
+          detail
+          onPress={() => setPage('look-around')}
+        />
+      )
+    },
     {
       key: 'tidy-up',
       group: 'schedule',
@@ -149,7 +149,7 @@ export function useBotScheduleSettings(
       )
     }
   }
-  if (page === 'look-around' && lookAround) {
+  if (page === 'look-around') {
     return {
       rows,
       page: (

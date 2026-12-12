@@ -2,7 +2,13 @@ import { expect, it } from 'vitest'
 import { BotSchema } from '../bot-types'
 import { BotUpdate, applyBotUpdates } from '../rpc-contract/bots-params'
 import { BotLookAroundSet } from '../rpc-contract/bots-look-around-params'
-import { botForLookAround } from './bot-look-around'
+import {
+  botForLookAround,
+  botLookAround,
+  lookAroundAgentChoices,
+  lookAroundAgentPatch,
+  lookAroundRuns
+} from './bot-look-around'
 
 it('round-trips an independent look launch without changing the bot or its schedule', () => {
   const bot = BotSchema.parse({
@@ -85,4 +91,34 @@ it('round-trips an independent look launch without changing the bot or its sched
   })
   expect(degraded.lookAround?.agentSetup).toBeUndefined()
   expect(BotLookAroundSet.safeParse({ agentSetup: { agent: 'hermes' } }).success).toBe(false)
+})
+
+it('lets a bot on an agent that cannot look run looks on Look around’s own agent', () => {
+  const bot = BotSchema.parse({
+    id: 'bot-2',
+    name: 'Homelab',
+    hostId: 'local',
+    folder: 'homelab',
+    folderWorkspaceId: 'home-2',
+    agent: 'antigravity',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    createdAt: 1,
+    updatedAt: 1
+  })
+  expect(lookAroundRuns(bot)).toBe(false)
+  expect(lookAroundAgentChoices(bot.agent)).toEqual(['claude', 'codex'])
+  const setup = { agent: 'codex' as const, launch: { model: 'gpt-6.2-sol' } }
+  const saved = applyBotUpdates(bot, { lookAround: { agentSetup: setup } })
+  expect(lookAroundRuns(saved)).toBe(true)
+  expect(botForLookAround(saved)).toMatchObject({ agent: 'codex', launch: setup.launch })
+  // Becoming able to run stamps when, so slots from before are not caught up.
+  expect(saved.lookAround?.since).toBeGreaterThan(0)
+  expect(lookAroundAgentPatch(botLookAround(saved), 'codex')).toEqual(setup)
+  expect(lookAroundAgentPatch(botLookAround(saved), 'claude')).toEqual({ agent: 'claude' })
+  const cleared = applyBotUpdates(saved, { lookAround: { agentSetup: null } })
+  expect(lookAroundRuns(cleared)).toBe(false)
 })

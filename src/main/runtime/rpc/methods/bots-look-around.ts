@@ -10,7 +10,9 @@ import {
 } from '../../../../shared/rpc-contract/bots-look-around-params'
 import {
   botLookAround,
+  lookAroundAgent,
   lookAroundSupported,
+  LOOK_AROUND_PICK_AGENT,
   LOOK_AROUND_EVERY_LABELS,
   type BotLookAround
 } from '../../../../shared/bots/bot-look-around'
@@ -80,10 +82,13 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   if (!bot) {
     throw new InvalidArgumentError('Name the bot with --bot, or run this from the bot’s chat.')
   }
-  if (!lookAroundSupported(bot.agent)) {
-    throw new InvalidArgumentError('Look around needs a Claude Code or Codex bot.')
-  }
   const { on, every, weekdaysOnly, focus, agentSetup } = params
+  // Any bot can look around once Look around's own agent is one that can.
+  const nextAgent =
+    agentSetup === undefined ? lookAroundAgent(bot) : (agentSetup?.agent ?? bot.agent)
+  if (!lookAroundSupported(nextAgent)) {
+    throw new InvalidArgumentError(LOOK_AROUND_PICK_AGENT)
+  }
   // Read as saved, inside the update queue, so an owner's edit in Settings is not undone.
   let before = botLookAround(bot)
   const saved = await runtime.bots.update(bot.id, (current) => {

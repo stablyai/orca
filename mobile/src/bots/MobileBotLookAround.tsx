@@ -3,9 +3,16 @@ import {
   botLookAround,
   LOOK_AROUND_EVERY_CHOICES,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
-  type BotLookAround,
-  type BotUpNext
+  lookAroundAgentChoice,
+  lookAroundAgentChoices,
+  lookAroundAgentPatch,
+  lookAroundRuns,
+  type BotLookAroundPatch,
+  type BotUpNext,
+  type LookAroundAgentChoice
 } from '../../../src/shared/bots/bot-look-around'
+import type { Translate } from '../i18n/mobile-i18n'
+import { botAgentLabel } from './mobile-bot-sheet-copy'
 import { lookAroundEveryLabel } from '../../../src/shared/bots/bot-look-around-every-label'
 import { ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -22,10 +29,22 @@ import type { SheetBot } from './bot-sheet-operations'
 import { lookedWhen } from './bot-up-next-copy'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 
-export type LookAroundPage = 'every' | 'focus'
+export type LookAroundPage = 'agent' | 'every' | 'focus'
 
 /** Saves only the changed field, so quick edits and the bot's own chat edits never undo each other. */
-type SaveLookAround = (change: Partial<BotLookAround>) => void
+type SaveLookAround = (change: BotLookAroundPatch) => void
+
+function agentChoiceLabel(
+  choice: LookAroundAgentChoice,
+  botAgent: SheetBot['agent'],
+  t: Translate
+): string {
+  return choice === 'bot'
+    ? t('bots.lookAround.botAgent', 'Same as the bot ({{agent}})', {
+        agent: botAgentLabel(botAgent)
+      })
+    : botAgentLabel(choice)
+}
 
 /** The desktop's Look around page, for a bot whose host runs looks. */
 export function MobileLookAroundSection(props: {
@@ -41,18 +60,38 @@ export function MobileLookAroundSection(props: {
   const setting = botLookAround(props.bot)
   const state = props.upNext?.state
   const lastLookedAt = state?.lastLookedAt
+  const runs = lookAroundRuns(props.bot)
+  const choice = lookAroundAgentChoice(props.bot)
   return (
     <SettingsSection
       first
-      footer={t('bots.lookAround.footer', 'Read-only. Each look uses your agent plan.')}
+      footer={
+        runs
+          ? t('bots.lookAround.footer', 'Read-only. Each look uses your agent plan.')
+          : t(
+              'bots.lookAround.pickAgent',
+              'Look around runs on Claude Code or Codex. Pick one to turn it on.'
+            )
+      }
     >
       <SwitchRow
         label={t('bots.lookAround.on', 'Suggest next steps')}
-        value={setting.on}
-        disabled={props.disabled}
+        value={setting.on && runs}
+        disabled={props.disabled || !runs}
         onChange={(on) => props.save({ on })}
       />
-      {setting.on
+      <DrillRow
+        label={t('bots.lookAround.agent', 'Agent')}
+        value={
+          choice
+            ? agentChoiceLabel(choice, props.bot.agent, t)
+            : t('bots.lookAround.agentPlaceholder', 'Choose an agent')
+        }
+        detail
+        disabled={props.disabled}
+        onPress={() => props.onOpen('agent')}
+      />
+      {setting.on && runs
         ? [
             <DrillRow
               key="every"
@@ -164,9 +203,11 @@ export function MobileLookAroundPage(props: {
     props.onBack()
   }
   const title =
-    props.page === 'every'
-      ? t('bots.lookAround.every', 'How often')
-      : t('bots.lookAround.focus', 'Look for')
+    props.page === 'agent'
+      ? t('bots.lookAround.agent', 'Agent')
+      : props.page === 'every'
+        ? t('bots.lookAround.every', 'How often')
+        : t('bots.lookAround.focus', 'Look for')
   return (
     <>
       <SheetHeader
@@ -186,7 +227,23 @@ export function MobileLookAroundPage(props: {
           : {})}
       />
       {props.banner}
-      {props.page === 'every' ? (
+      {props.page === 'agent' ? (
+        <ChoiceRows<LookAroundAgentChoice | ''>
+          choices={lookAroundAgentChoices(props.bot.agent).map((id) => ({
+            id,
+            label: agentChoiceLabel(id, props.bot.agent, t)
+          }))}
+          selected={lookAroundAgentChoice(props.bot) ?? ''}
+          disabled={props.disabled}
+          onSelect={(picked) => {
+            if (!picked) {
+              return
+            }
+            props.save({ agentSetup: lookAroundAgentPatch(setting, picked) })
+            props.onBack()
+          }}
+        />
+      ) : props.page === 'every' ? (
         <ChoiceRows
           choices={LOOK_AROUND_EVERY_CHOICES.map((id) => ({
             id,

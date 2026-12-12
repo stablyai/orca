@@ -6892,7 +6892,12 @@
       "save": "Save",
       "back": "Back to Settings",
       "backToLookAround": "Back to Look around",
-      "footer": "Read-only. Each look uses your agent plan."
+      "footer": "Read-only. Each look uses your agent plan.",
+      "botAgent": "Same as the bot ({{agent}})",
+      "pickAgent": "Look around runs on Claude Code or Codex. Pick one to turn it on.",
+      "agent": "Agent",
+      "agentPlaceholder": "Choose an agent",
+      "needsAgent": "Pick Claude Code or Codex"
     },
     "new": {
       "failed": "Couldn’t create the bot",

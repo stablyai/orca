@@ -26,7 +26,7 @@ export const BOT_LOOK_AROUND_SET_SPEC: CommandSpec = {
   valueFlags: ['focus'],
   notes: [
     'Run from a bot’s chat it changes that bot; the chat shows what changed.',
-    '--agent claude|codex sets only the Look around launch; --agent bot restores the bot’s setup. --model and --effort require --agent claude|codex. With --json the response includes all saved settings.',
+    '--agent claude|codex sets only the Look around launch, so a bot on any agent can look around; --agent bot restores the bot’s setup (only for a Claude Code or Codex bot). --model and --effort require --agent claude|codex. With --json the response includes all saved settings.',
     '--focus "" clears it, so the bot looks for anything waiting on its owner.'
   ]
 }

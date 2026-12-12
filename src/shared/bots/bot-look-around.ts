@@ -5,7 +5,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { containsSecretLike } from '../crash-reporting/crash-report-redaction'
 import type { Bot, BotAgent } from '../bot-types'
-import { BotAgentSetupSchema, botOnSetup } from './bot-agent-setup'
+import { BotAgentSetupSchema, botOnSetup, type BotAgentSetup } from './bot-agent-setup'
 import { startOfLocalDay } from '../automations/scheduling/automation-cron-occurrence'
 
 /** Only these agents have a place where Orca can hold a run to reads. */
@@ -70,6 +70,8 @@ export const BotLookAroundPatchSchema = lazyZodSchema(() =>
     .extend({ agentSetup: LookAroundAgentSetupSchema.nullable().optional() })
 )
 
+export type BotLookAroundPatch = z.infer<typeof BotLookAroundPatchSchema>
+
 export const LOOK_AROUND_DEFAULTS: BotLookAround = {
   on: true,
   every: 'every-4h',
@@ -80,6 +82,46 @@ export const LOOK_AROUND_DEFAULTS: BotLookAround = {
 /** The bot's setting, or the defaults when it has never been changed. */
 export function botLookAround(bot: { lookAround?: BotLookAround }): BotLookAround {
   return bot.lookAround ?? LOOK_AROUND_DEFAULTS
+}
+
+/** The agent a look runs on: Look around's own when set, else the bot's. */
+type LookAroundBot = { agent: string; lookAround?: BotLookAround }
+
+export function lookAroundAgent(bot: LookAroundBot): string {
+  return botLookAround(bot).agentSetup?.agent ?? bot.agent
+}
+
+/** Whether a look can run: its agent, not the bot's, has to be one Orca can hold to reads. */
+export function lookAroundRuns(bot: LookAroundBot): boolean {
+  return lookAroundSupported(lookAroundAgent(bot))
+}
+
+export const LOOK_AROUND_PICK_AGENT =
+  'Look around runs on Claude Code or Codex. Pick one with --agent claude or --agent codex.'
+
+export type LookAroundAgentChoice = 'bot' | (typeof LOOK_AROUND_AGENTS)[number]
+
+/** The agents a picker offers; the bot's own only when it can look itself. */
+export function lookAroundAgentChoices(botAgent: string): LookAroundAgentChoice[] {
+  return lookAroundSupported(botAgent) ? ['bot', ...LOOK_AROUND_AGENTS] : [...LOOK_AROUND_AGENTS]
+}
+
+export function lookAroundAgentChoice(bot: {
+  lookAround?: BotLookAround
+}): LookAroundAgentChoice | null {
+  const agent = botLookAround(bot).agentSetup?.agent
+  return agent === undefined ? 'bot' : (LOOK_AROUND_AGENTS.find((entry) => entry === agent) ?? null)
+}
+
+/** The patch a picked agent saves; the same agent keeps its model and effort. */
+export function lookAroundAgentPatch(
+  setting: BotLookAround,
+  choice: LookAroundAgentChoice
+): BotAgentSetup | null {
+  if (choice === 'bot') {
+    return null
+  }
+  return setting.agentSetup?.agent === choice ? setting.agentSetup : { agent: choice }
 }
 
 export function botForLookAround<B extends Pick<Bot, 'agent' | 'launch' | 'lookAround'>>(
@@ -96,16 +138,21 @@ export function lookedDay(at: number, now: number): 'today' | 'yesterday' | 'ear
   return day === today ? 'today' : day === startOfLocalDay(today - 1) ? 'yesterday' : 'earlier'
 }
 
-/** Only the fields an edit names change, so two quick edits never undo each other. Turning it on
- *  stamps when, so a slot from before is never caught up. */
+/** Only the fields an edit names change, so two quick edits never undo each other. Starting to run
+ *  (turned on, or given an agent that can look) stamps when, so a slot from before is never
+ *  caught up. */
 export function patchLookAround(
   setting: BotLookAround,
-  patch: z.infer<typeof BotLookAroundPatchSchema>,
-  now: number
+  patch: BotLookAroundPatch,
+  now: number,
+  botAgent?: string
 ): BotLookAround {
   const on = patch.on ?? setting.on
-  const since = on && !setting.on ? now : setting.since
   const agentSetup = patch.agentSetup === undefined ? setting.agentSetup : patch.agentSetup
+  const runs = (setup: BotAgentSetup | null | undefined): boolean =>
+    botAgent === undefined || lookAroundSupported(setup?.agent ?? botAgent)
+  const ranBefore = setting.on && runs(setting.agentSetup)
+  const since = on && runs(agentSetup) && !ranBefore ? now : setting.since
   return {
     on,
     every: patch.every ?? setting.every,
