@@ -13,11 +13,17 @@ import {
   resetAppWindowRegistryForTests
 } from '../app-window-registry'
 
-const state = vi.hoisted(() => ({
-  openMainWindowSpy: vi.fn(async () => true),
-  openedWindows: new Map<string, FakeWindow>(),
-  movePtyCalls: [] as { ptyId: string; windowKey: string | null }[]
-}))
+const state = vi.hoisted(
+  (): {
+    openMainWindowSpy: ReturnType<typeof vi.fn<() => Promise<boolean>>>
+    openedWindows: Map<string, FakeWindow>
+    movePtyCalls: { ptyId: string; windowKey: string | null }[]
+  } => ({
+    openMainWindowSpy: vi.fn(async () => true),
+    openedWindows: new Map<string, FakeWindow>(),
+    movePtyCalls: []
+  })
+)
 
 class FakeWebContents extends EventEmitter {
   static nextId = 100
@@ -144,18 +150,23 @@ vi.mock('./workspace-selection', () => ({
   openMainWindowIfAvailable: () => state.openMainWindowSpy()
 }))
 
+function asBrowserWindow(win: FakeWindow): BrowserWindow {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only the BrowserWindow subset implemented on FakeWindow
+  return win as unknown as BrowserWindow
+}
+
 vi.mock('./secondary-full-window-opener', () => ({
   safeWindowBoundsOf: () => ({ x: 0, y: 0, width: 1000, height: 700 }),
   seedAndResolveNewSecondaryWindowBounds: () => ({ x: 0, y: 0, width: 1000, height: 700 }),
   createSecondaryFullWindowOpener: () => (params: { kind: 'workspace'; windowKey: string }) => {
     const win = new FakeWindow()
-    registerAppWindow(win as unknown as BrowserWindow, {
+    registerAppWindow(asBrowserWindow(win), {
       kind: params.kind,
       restore: 'window-list',
       windowKey: params.windowKey
     })
     state.openedWindows.set(params.windowKey, win)
-    return win as unknown as BrowserWindow
+    return asBrowserWindow(win)
   }
 }))
 
@@ -230,7 +241,7 @@ function createAdapterRig() {
   })
 
   const mainWin = new FakeWindow()
-  registerAppWindow(mainWin as unknown as BrowserWindow, {
+  registerAppWindow(asBrowserWindow(mainWin), {
     kind: 'main',
     restore: 'window-list',
     windowKey: MAIN_WINDOW_KEY
@@ -306,7 +317,7 @@ describe('desktop window ownership adapter crashed secondary recovery (Row 88)',
     readyWindows.delete(MAIN_WINDOW_KEY)
     state.openMainWindowSpy.mockImplementation(async () => {
       const reopenedMain = new FakeWindow()
-      registerAppWindow(reopenedMain as unknown as BrowserWindow, {
+      registerAppWindow(asBrowserWindow(reopenedMain), {
         kind: 'main',
         restore: 'window-list',
         windowKey: MAIN_WINDOW_KEY

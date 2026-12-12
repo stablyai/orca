@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 
-const { fakeWindows } = vi.hoisted(() => ({ fakeWindows: [] as FakeWindow[] }))
+const { fakeWindows } = vi.hoisted((): { fakeWindows: FakeWindow[] } => ({ fakeWindows: [] }))
 
 class FakeWebContents extends EventEmitter {
   destroyed = false
@@ -28,11 +28,16 @@ class FakeWindow extends EventEmitter {
   }
 }
 
+function asBrowserWindow(win: FakeWindow): BrowserWindow {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only the BrowserWindow subset implemented on FakeWindow
+  return win as unknown as BrowserWindow
+}
+
 vi.mock('../app-window-factory', () => ({
   openAppWindow: () => {
     const win = new FakeWindow()
     fakeWindows.push(win)
-    return win as unknown as BrowserWindow
+    return asBrowserWindow(win)
   }
 }))
 
