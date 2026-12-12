@@ -95,10 +95,7 @@ export function SourceControlPanelContent({
   const recovery = useGitCommitActionsSupport(
     conflictOperation === 'revert' ? model.activeRepoTarget : null
   )
-  const workingTreeAbsentPaths = useMemo(
-    () => getWorkingTreeAbsentPaths(entries, !repositoryHuge),
-    [entries, repositoryHuge]
-  )
+  const workingTreeAbsentPaths = useMemo(() => getWorkingTreeAbsentPaths(entries), [entries])
   const hasFilteredUncommittedEntries = displaySections.length > 0
   const hasFilteredBranchEntries = filteredBranchEntries.length > 0
   const scopeKind = changeScope.kind
