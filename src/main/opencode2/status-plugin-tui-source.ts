@@ -1,4 +1,5 @@
 import { getTuiStatusDeliverySource } from '../opencode/status-hooks/plugin-source/status-plugin-delivery-source'
+import { getTuiTurnVerdictHoldSource } from './status-plugin-tui-verdict-source'
 
 // Report from each TUI’s own PTY and current session data so ownership and reconnects self-correct.
 export function getOpenCode2TuiSource(): string[] {
@@ -52,6 +53,7 @@ async function setupOpenCode2Tui(ctx) {
     const rootOf = (sessionID) => data.root(sessionID) || sessionID;
     const family = (root) => new Set([root, ...(typeof data.family === "function" ? data.family(root) || [] : [])]);
     const running = (root) => [...family(root)].some((id) => data.status(id) === "running");
+    const verdictHold = createTurnVerdictHold(running);
     const currentRoute = () => {
       const route = ctx.ui.router.current();
       return route?.type === "session" && typeof route.sessionID === "string" ? rootOf(route.sessionID) : undefined;
@@ -90,12 +92,8 @@ async function setupOpenCode2Tui(ctx) {
         ? (sameTurn && ending[1]) || "UnknownError"
         : session?.outcome === "interrupted" && sameTurn ? ending[1] : "");
       const [, , , resetsAt, status] = sameTurn ? ending : [];
-      return {
-        root_state: rootState,
-        ...(errorName ? { root_turn_error_name: errorName } : {}),
-        ...(errorName && Number.isFinite(resetsAt) ? { root_turn_error_resets_at: resetsAt } : {}),
-        ...(errorName && Number.isFinite(status) ? { root_turn_error_status: status } : {}),
-      };
+      const error = errorName ? { root_turn_error_name: errorName, root_turn_error_resets_at: resetsAt, root_turn_error_status: status } : {};
+      return { root_state: rootState, ...error };
     }
 
     function own(root, owned) {
@@ -141,6 +139,7 @@ async function setupOpenCode2Tui(ctx) {
         // Session-data read failures must not kill the listener or tick.
         return;
       }
+      if (level.kind === "idle" && verdictHold.holds(level)) return;
       const key = levelKey(level);
       if (key === memory.last) return;
       setMemory((draft) => {
@@ -226,6 +225,8 @@ async function setupOpenCode2Tui(ctx) {
         }
         return;
       }
+      // A new session's turn can start and end before this TUI owns its root.
+      if (sessionID === root && event.type.startsWith("session.execution.")) verdictHold.observe(event.type, root, properties.error);
       if (sessionID === root && (isOwned || currentRoute() === root)) {
         if (event.type === "session.execution.started" || event.type === "session.execution.succeeded" || event.type === "session.execution.failed" || event.type === "session.execution.interrupted") {
           const errorName = event.type === "session.execution.failed"
@@ -310,5 +311,5 @@ async function setupOpenCode2Tui(ctx) {
 
 `
     .split('\n')
-    .concat(getTuiStatusDeliverySource())
+    .concat(getTuiTurnVerdictHoldSource(), getTuiStatusDeliverySource())
 }
