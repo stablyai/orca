@@ -2850,6 +2850,8 @@
   "host": {
     "edit": {
       "address": "Adres",
+      "autoConnect": "Otomatik bağlan",
+      "autoConnectDescription": "Orca açıldığında otomatik olarak bağlanır. Kapalıyken bu sunucu, siz açana veya Bağlan’a dokunana kadar bağlantısız kalır.",
       "connectionPreview": "Bağlanılacak adres: {{endpoint}}",
       "goBack": "Geri git",
       "name": "Ad",

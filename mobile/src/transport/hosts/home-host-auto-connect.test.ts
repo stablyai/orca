@@ -6,6 +6,7 @@ import {
   HOME_AUTO_CONNECT_LIMIT,
   HOME_AUTO_CONNECT_MAX_HOSTS,
   reconcileHomeStallState,
+  resolveHomeHostConnectionState,
   selectHomeAutoConnectHostIds,
   type HomeAutoConnectClientSnapshot,
   type HomeAutoConnectStallState
@@ -102,5 +103,26 @@ describe('home-host-auto-connect', () => {
       many
     )
     expect(recovered.stalledHostIds.size).toBe(0)
+  })
+  it('excludes autoConnect:false hosts from slots, keeps them disconnected on Home, clears stall state, and restores eligibility when re-enabled', () => {
+    const disabled = { ...host('h2', 300), autoConnect: false }
+    const hosts = [host('h1', 400), disabled, host('h3', 200), host('h4', 100)]
+    const selected = selectHomeAutoConnectHostIds(hosts)
+    expect(selected).toEqual(['h1', 'h3', 'h4'])
+    expect(resolveHomeHostConnectionState('h2', undefined, selected)).toBe('disconnected')
+    expect(resolveHomeHostConnectionState('h2', 'connected', selected)).toBe('connected')
+
+    const enabledHosts = [host('h1', 400), host('h2', 300), host('h3', 200), host('h4', 100)]
+    const stalled = step(
+      createHomeAutoConnectStallState(),
+      [ok('h1'), rec('h2', 3), ok('h3')],
+      enabledHosts
+    )
+    expect(stalled.stalledHostIds.has('h2')).toBe(true)
+    const afterDisable = step(stalled, [ok('h1'), rec('h2', 3), ok('h3'), ok('h4')], hosts)
+    expect(afterDisable.stalledHostIds.size).toBe(0)
+    expect(
+      pick([{ ...disabled, autoConnect: true }, hosts[0]!, hosts[2]!, hosts[3]!], afterDisable)
+    ).toEqual(['h1', 'h2', 'h3'])
   })
 })

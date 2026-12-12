@@ -53,8 +53,8 @@ vi.mock('../transport/relay/mobile-relay-orphan-cleanup', () => ({
 }))
 
 import { dropSharedHostListLoad } from './host-list-load-sharing'
-import { loadHostCatalog } from './host-store'
-import { writeStoredHostProfiles } from './host-metadata-store'
+import { loadHostCatalog, savePairedHost, updateHostNameAndEndpoint } from './host-store'
+import { loadStoredHostProfiles, writeStoredHostProfiles } from './host-metadata-store'
 import {
   loadMobileRelayHostOverlays,
   saveMobileRelayHostRouting
@@ -127,5 +127,57 @@ describe('host-store cold-start catalog loading', () => {
       const remaining = await loadMobileRelayHostOverlays()
       expect(remaining.map((entry) => entry.hostId)).toEqual(['host-1'])
     })
+  })
+
+  it('defaults omitted or malformed autoConnect, persists edits, and preserves false across re-pairing', async () => {
+    storage.set(
+      'orca:hosts',
+      JSON.stringify([
+        {
+          id: 'host-legacy',
+          name: 'Workstation',
+          endpoint: 'ws://192.0.2.10:6768',
+          publicKeyB64: 'pk-legacy',
+          lastConnected: 100
+        },
+        {
+          id: 'host-salvaged',
+          name: 'Office Mac',
+          endpoint: 'ws://192.0.2.11:6768',
+          publicKeyB64: 'pk-salvaged',
+          lastConnected: 90,
+          autoConnect: 'invalid'
+        }
+      ])
+    )
+
+    const initial = await loadStoredHostProfiles()
+    expect(initial?.map((host) => [host.id, host.autoConnect])).toEqual([
+      ['host-legacy', undefined],
+      ['host-salvaged', undefined]
+    ])
+
+    await updateHostNameAndEndpoint('host-legacy', { autoConnect: false })
+    expect((await loadStoredHostProfiles())?.find((h) => h.id === 'host-legacy')?.autoConnect).toBe(
+      false
+    )
+
+    // Re-pairing with a snapshot that omits autoConnect must keep the user's false preference.
+    await savePairedHost({
+      id: 'host-legacy',
+      name: 'Workstation',
+      endpoint: 'ws://192.0.2.10:6768',
+      deviceToken: 'tok-fresh',
+      publicKeyB64: 'pk-legacy',
+      lastConnected: 200
+    })
+    expect((await loadStoredHostProfiles())?.find((h) => h.id === 'host-legacy')?.autoConnect).toBe(
+      false
+    )
+
+    await updateHostNameAndEndpoint('host-legacy', { autoConnect: true })
+    expect((await loadStoredHostProfiles())?.find((h) => h.id === 'host-legacy')?.autoConnect).toBe(
+      true
+    )
   })
 })

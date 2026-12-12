@@ -28,7 +28,7 @@ export const removeHost = (_hostId: string): Promise<void> => Promise.resolve()
 
 export function updateHostNameAndEndpoint(
   _hostId: string,
-  _updates: { personalName?: string | null; endpoint?: string }
+  _updates: { personalName?: string | null; endpoint?: string; autoConnect?: boolean }
 ): Promise<void> {
   return Promise.resolve()
 }

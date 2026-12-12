@@ -2921,6 +2921,8 @@
   "host": {
     "edit": {
       "address": "Endereço",
+      "autoConnect": "Conexão automática",
+      "autoConnectDescription": "Conecta automaticamente ao abrir o Orca. Quando desativada, este host permanece desconectado até você abri-lo ou tocar em Conectar.",
       "connectionPreview": "Conecta a {{endpoint}}",
       "updateStepsServiceManager": "Atualize-o pelo gerenciador de pacotes ou pelo gerenciador de serviços.",
       "updateStepsSourceCheckout": "Atualize-o a partir do seu checkout de origem.",
