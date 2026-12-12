@@ -1,3 +1,4 @@
+import type { ToastContent } from '../components/feedback/toast-content'
 import { appendReturnedDraftText } from '../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import { itemChatTarget } from '../bots/items/item-chat-target'
 import { openBotChatTab } from './bot-chat-tab-open'
@@ -279,7 +280,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     },
     []
   )
-  const onOpenFile = useCallback((path: string, toast: (message: string) => void) => {
+  const onOpenFile = useCallback((path: string, toast: (notice: ToastContent) => void) => {
     const cur = actionsRef.current
     if (!cur.hostId) {
       return

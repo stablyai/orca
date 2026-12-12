@@ -7654,10 +7654,10 @@
         "openInBrowser": "在浏览器中打开",
         "copyLink": "复制链接",
         "copyPath": "复制路径",
-        "fileOutside": "{{path}} 不在此 bot 的文件夹中",
         "automation": "自动化",
         "automationOn": "会为这个事项唤醒智能体",
-        "watchingPr": "正在关注 PR #{{number}}"
+        "watchingPr": "正在关注 PR #{{number}}",
+        "filePathGuidance": "无法从此事项打开「{{name}}」。请在文件所在工作区的「文件」中打开，或在桌面端的事项评论中附上副本。"
       },
       "open": {
         "failed": "无法打开此事项",

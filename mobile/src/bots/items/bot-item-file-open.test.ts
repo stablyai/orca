@@ -15,9 +15,8 @@ function open(
     hostId: 'host-1',
     executionHost,
     worktreeId: 'bot-home',
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the opener only calls t(key, fallback, vars).
-    t: ((_key: string, fallback: string) => fallback) as never,
-    toast: (message) => toasts.push(message),
+    t: (key, _fallback, options) => [key, options?.name].join(':'),
+    toast: ({ message }) => toasts.push(message),
     onRequestClose: () => {}
   })
   return { pushed, toasts }
@@ -48,15 +47,16 @@ it('opens Windows-separated links in the folder and refuses drive and UNC paths'
   const nested = open('docs\\plan.md')
   expect(nested.pushed[0]?.params).toMatchObject({ relativePath: 'docs\\plan.md', name: 'plan.md' })
 
-  for (const outside of [
-    'C:\\bots\\home\\notes.md',
-    'c:/bots/notes.md',
-    '\\\\srv\\share\\a.md',
-    '\\notes.md'
+  for (const [outside, filename] of [
+    ['/workspace/report.md', 'report.md'],
+    ['C:\\bots\\home\\notes.md', 'notes.md'],
+    ['c:/bots/notes.md', 'notes.md'],
+    ['\\\\srv\\share\\a.md', 'a.md'],
+    ['\\notes.md', 'notes.md']
   ]) {
     const refused = open(outside)
     expect(refused.pushed).toEqual([])
-    expect(refused.toasts).toEqual(["{{path}} isn't in this bot's folder"])
+    expect(refused.toasts).toEqual([`bots.items.link.filePathGuidance:${filename}`])
   }
 
   // A POSIX name with a colon is not a drive path.
