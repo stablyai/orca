@@ -7,6 +7,7 @@ import {
   refreshRelayedWslHostsFresh,
   relistRelayedWslHostAfterRefusal
 } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
+import { isRepairableWithAccessLink } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '../../../store/index'
@@ -17,8 +18,10 @@ import type {
 } from './runtime-environment-subscription-selection'
 
 /** A paired machine says its relay host list changed (a WSL host started, stopped or slept): read
- *  it again, or every surface keeps the list it read at launch. A read of the machine only, so it
- *  never wakes a host; concurrent notices share one read plus one trailing. */
+ *  it again, or every surface keeps the list it read at launch. The list read asks the machines
+ *  only; the status reads that follow it go to hosts listed awake, tagged background, so a
+ *  machine that honours the tag never wakes an idle-stopped host for them. Concurrent notices
+ *  share one read plus one trailing. Only a machine the user paired relays WSL hosts. */
 export function relistOnRelayHostsChanged(
   environmentId: string,
   event: RuntimeClientEvent,
@@ -27,7 +30,10 @@ export function relistOnRelayHostsChanged(
   if (event.type !== 'relayHostsChanged') {
     return false
   }
-  if (parseRelayedWslHostEnvironmentId(environmentId) === null) {
+  const machine = useAppStore
+    .getState()
+    .runtimeEnvironments?.find((environment) => environment.id === environmentId)
+  if (machine && isRepairableWithAccessLink(machine)) {
     void relist()
   }
   return true

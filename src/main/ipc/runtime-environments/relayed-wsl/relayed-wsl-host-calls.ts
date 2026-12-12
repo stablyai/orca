@@ -72,6 +72,14 @@ export function relayedWslHostRefusal(
   }
 }
 
+/** Paired and not disconnected by its user, just not answering now: what it last listed stands. */
+export function relayedWslMachineOffline(pairedEnvironmentId: string): boolean {
+  return (
+    !isRuntimeEnvironmentManuallyDisconnected(pairedEnvironmentId) &&
+    getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)?.verification !== 'verified'
+  )
+}
+
 // The team update policy gates a host's updates in the window that owns that host; this one
 // never updates a host it reaches through another computer.
 const UPDATER_WRITES: ReadonlySet<string> = new Set([

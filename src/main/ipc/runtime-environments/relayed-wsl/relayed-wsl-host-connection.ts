@@ -14,6 +14,19 @@ import {
 type Cached = { pairingKey: string; connection: RemoteRuntimeSharedControlConnection }
 
 const connections = new Map<string, Cached>()
+// Machines whose last list read failed: their next ready socket reads it once more.
+const relistOnNextReady = new Set<string>()
+let listStale: (pairedEnvironmentId: string) => void = () => {}
+
+/** Where a machine whose list must be read again on its new socket is reported (the window). */
+export function onRelayedWslHostListStale(listener: (pairedEnvironmentId: string) => void): void {
+  listStale = listener
+}
+
+/** A list read on this machine failed: retried once its next socket is ready, never on a timer. */
+export function relistRelayedWslHostsOnNextReady(pairedEnvironmentId: string): void {
+  relistOnNextReady.add(pairedEnvironmentId)
+}
 
 export function relayedWslHostConnection(
   pairedEnvironmentId: string,
@@ -25,6 +38,7 @@ export function relayedWslHostConnection(
     return cached.connection
   }
   cached?.connection.close()
+  let readied = false
   const connection = new RemoteRuntimeSharedControlConnection(pairedConnection, {
     // Says this client hears the machine's relay-list events: its list read holds the machine's
     // watch while this socket is open, so it announces each host starting, stopping or sleeping.
@@ -34,7 +48,16 @@ export function relayedWslHostConnection(
     ],
     // A Relay pairing's endpoint is a `relay:` address: it is reached only over its Relay link.
     ...relayedHostLinkOptions(pairedEnvironmentId, pairedConnection),
-    appHeartbeat: {}
+    appHeartbeat: {},
+    // A list read holds the machine's change watch only on the socket it was read on: each
+    // reconnect reads it again, so the new socket holds it and any change missed meanwhile shows.
+    onReady: () => {
+      const reconnected = readied
+      readied = true
+      if (relistOnNextReady.delete(pairedEnvironmentId) || reconnected) {
+        listStale(pairedEnvironmentId)
+      }
+    }
   })
   connections.set(pairedEnvironmentId, { pairingKey, connection })
   return connection

@@ -8,7 +8,8 @@ import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestrati
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
 import { relistOnRelayHostsChanged } from './relayed-wsl-host-client-events'
 
-/** Re-emits a server's events that renderer pages listen for as window events; true when handled. */
+/** Routes a server's events that renderer pages and catalogs follow: window events, change notes,
+ *  and a paired machine's relay-host-list re-read; true when handled. */
 export function emitRuntimeClientWindowEvent(
   environmentId: string,
   event: RuntimeClientEvent

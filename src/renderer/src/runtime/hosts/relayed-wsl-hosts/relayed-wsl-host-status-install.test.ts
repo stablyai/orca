@@ -1,6 +1,6 @@
 // The entry point wires a paired machine's contact, as the store sees it, to its WSL hosts: a drop
 // stops following them and a reconnect reads the machine's list again (E9).
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   isFollowableRelayedWslHost,
@@ -42,6 +42,21 @@ vi.mock('./relayed-wsl-host-catalog', () => ({
 
 import { installRelayedWslHostStatuses } from './relayed-wsl-host-status-install'
 
+const staleListeners = new Set<() => void>()
+beforeEach(() => {
+  catalog.refreshFresh.mockClear()
+  vi.stubGlobal('window', {
+    api: {
+      runtimeEnvironments: {
+        onRelayedWslHostListStale: (listener: () => void) => {
+          staleListeners.add(listener)
+          return () => staleListeners.delete(listener)
+        }
+      }
+    }
+  })
+})
+
 const awake: RelayedWslHostView = {
   environmentId: 'relayed-wsl:win:Ubuntu',
   pairedEnvironmentId: 'win',
@@ -64,6 +79,7 @@ function contact(live: boolean): State {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   noteRelayedWslMachinesListed(['win'], relayedWslContactEpoch())
   setRelayedWslHosts([])
 })
@@ -85,4 +101,13 @@ it('stops following a machine’s hosts when the store loses it, and re-lists wh
   store.setState(contact(false))
   store.setState(contact(true))
   expect(catalog.refreshFresh).toHaveBeenCalledTimes(1)
+})
+
+it('reads the list again each time a machine’s relayed-host socket is ready again', () => {
+  store.setState(contact(true))
+  const uninstall = installRelayedWslHostStatuses()
+  staleListeners.forEach((listener) => listener())
+  expect(catalog.refreshFresh).toHaveBeenCalledTimes(1)
+  uninstall()
+  expect(staleListeners.size).toBe(0)
 })

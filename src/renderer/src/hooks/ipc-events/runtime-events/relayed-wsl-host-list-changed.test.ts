@@ -27,6 +27,7 @@ import {
   botSettingsServerDetail,
   relayedWslHostAwaitsWake
 } from '@/components/settings/bots/bot-settings-server-detail'
+import { useAppStore } from '@/store'
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
 
 const MACHINE = 'win-desktop'
@@ -63,11 +64,19 @@ const machine = {
   hostKeyFingerprint: 'fp',
   pairingRevision: 1
 } as unknown as AppState['runtimeEnvironments'][number]
+// This computer's own WSL host: a managed server, never a machine that relays others.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only id, source and deployment.
+const localWsl = {
+  ...machine,
+  id: 'local-wsl',
+  orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' }
+} as AppState['runtimeEnvironments'][number]
 
 let machineListing: RelayedWslHostView[]
 let statuses: Map<string, RuntimeEnvironmentStatus>
 
 beforeEach(() => {
+  useAppStore.setState({ runtimeEnvironments: [machine, localWsl] })
   machineListing = [{ ...ready, relay: 'unavailable', stopped: true }]
   statuses = new Map([[MACHINE, verified(MACHINE, [])]])
   vi.stubGlobal('window', {
@@ -154,10 +163,17 @@ describe('a relayed WSL host’s list changing while the window stays open', () 
     expect(botsHost().detail).toContain('asleep on Desk PC')
   })
 
-  it('re-reads only for a paired machine, never for a relayed host’s own stream', () => {
+  it('re-reads only for a machine the user paired, never a relayed or managed host', async () => {
+    // Nothing still out from the launch read can answer after the check below.
+    await refreshRelayedWslHosts()
     const list = vi.fn(async () => [])
     vi.stubGlobal('window', { api: { runtimeEnvironments: { listRelayedWslHosts: list } } })
-    expect(emitRuntimeClientWindowEvent(RELAYED, { type: 'relayHostsChanged' })).toBe(true)
+    for (const environmentId of [RELAYED, 'local-wsl', 'not-paired']) {
+      expect(emitRuntimeClientWindowEvent(environmentId, { type: 'relayHostsChanged' })).toBe(true)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(list).not.toHaveBeenCalled()
+    emitRuntimeClientWindowEvent(MACHINE, { type: 'relayHostsChanged' })
+    await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1))
   })
 })

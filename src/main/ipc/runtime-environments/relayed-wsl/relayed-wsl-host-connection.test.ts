@@ -22,7 +22,8 @@ vi.mock(
   })
 )
 
-const { relayedWslHostConnection } = await import('./relayed-wsl-host-connection')
+const { onRelayedWslHostListStale, relayedWslHostConnection, relistRelayedWslHostsOnNextReady } =
+  await import('./relayed-wsl-host-connection')
 
 const credential = { kind: 'token' as const, deviceToken: 'device-token' }
 const relayPairing: PairedRuntimeConnection = {
@@ -64,4 +65,24 @@ it('holds the machine’s host-list watch, so it announces each WSL host startin
   expect(built.at(-1)!.clientCapabilities).toContain(
     MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY
   )
+})
+
+// Its hold lives on one socket: after a reconnect the window reads the list on the new one, and a
+// list read that failed is retried once the next socket is ready, never on a timer.
+it('asks for a list read on each reconnected socket, and on the next one after a failed read', () => {
+  const stale = vi.fn()
+  onRelayedWslHostListStale(stale)
+  relayedWslHostConnection('windows-reconnects', directPairing)
+  const ready = built.at(-1)!.onReady!
+  ready()
+  expect(stale).not.toHaveBeenCalled()
+  ready()
+  expect(stale).toHaveBeenCalledWith('windows-reconnects')
+
+  stale.mockClear()
+  relayedWslHostConnection('windows-first-read-failed', directPairing)
+  relistRelayedWslHostsOnNextReady('windows-first-read-failed')
+  built.at(-1)!.onReady!()
+  expect(stale).toHaveBeenCalledTimes(1)
+  expect(stale).toHaveBeenCalledWith('windows-first-read-failed')
 })

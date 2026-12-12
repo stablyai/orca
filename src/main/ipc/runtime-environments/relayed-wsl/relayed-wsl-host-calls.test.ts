@@ -57,7 +57,8 @@ vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store'
     { id: 'old-mac', name: 'Old Mac' }
   ]
 }))
-vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', () => ({
+vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
+  ...(await actual<object>()),
   getPreferredPairedRuntimeConnection: (environment: { id: string }) => ({ via: environment.id })
 }))
 
