@@ -59,6 +59,7 @@ function harness(
     more?: (model: WorkspaceLayoutModel) => Parameters<typeof build>[1]
     extraRows?: readonly ReturnType<typeof wt>[]
     isBotHomeTab?: WindowOwnershipPorts['catalog']['isBotHomeTab']
+    isArchived?: () => boolean
   } = {}
 ) {
   const context = testContext()
@@ -117,7 +118,13 @@ function harness(
       requestRelease: async (windowKey, request) => {
         releases.push({ windowKey, ...(request.tabIds ? { tabIds: request.tabIds } : {}) })
         observe('quiesce')
-        return { transferId: request.transferId, heldInput: options.heldInput ?? {} }
+        const heldInput = Object.fromEntries(
+          Object.entries(options.heldInput ?? {}).map(([ptyId, data]) => [
+            ptyId,
+            [{ data, inputKind: 'driving' as const }]
+          ])
+        )
+        return { transferId: request.transferId, heldInput }
       },
       notifyReleaseAborted: () => {},
       broadcastChanged: () => observe('broadcast'),
@@ -127,11 +134,12 @@ function harness(
       listRegisteredWindowKeys: () => [...live]
     },
     ptys: {
-      movePtyToWindow: (ptyId, to, text) => {
+      movePtyToWindow: (ptyId, to, segments) => {
         if (options.ptyMoveFails) {
           return false
         }
         holders.set(ptyId, to)
+        const text = segments?.map((segment) => segment.data).join('')
         held.push({ ptyId, to, ...(text ? { text } : {}) })
         observe(`move:${ptyId}`)
         return true
@@ -170,13 +178,18 @@ function harness(
     },
     persistence: { setWindowPayload: () => {}, clearWindowPayload: () => {} },
     catalog: {
-      getMembershipInput: () => ({ rows: [wt(WS, REPO), ...(options.extraRows ?? [])] }),
+      getMembershipInput: () => ({
+        rows: [
+          wt(WS, REPO, { isArchived: options.isArchived?.() ?? false }),
+          ...(options.extraRows ?? [])
+        ]
+      }),
       getRestoreCatalogSnapshot: () => ({
         registeredProjects: new Set([projectIdentityOf(HOST, REPO)]),
         existingFolderWorkspaces: new Set()
       }),
       hasProject: () => true,
-      findWorkspaceRow: () => ({ exists: true, isArchived: false }),
+      findWorkspaceRow: () => ({ exists: true, isArchived: options.isArchived?.() ?? false }),
       getMainActiveWorkspace: () => ({ hostId: HOST, workspaceKey: WS }),
       getMainActiveRepoId: () => REPO,
       ...(options.isBotHomeTab ? { isBotHomeTab: options.isBotHomeTab } : {})
@@ -819,6 +832,58 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(h.service.groups.ownerOfTab(WS_ID, sideTabId!)).toBe(tabWindow)
     expect(h.service.groups.ownerOfTab(WS_ID, 'agent-session:home-session')).toBe(MAIN_WINDOW_KEY)
     expect(h.service.groups.ownerOfTab(WS_ID, 'agent-session:side-session')).toBe(tabWindow)
+    h.assertInvariants()
+  })
+
+  it('refuses popping out a tab or group from an archived workspace without splitting or opening a window (W16)', async () => {
+    let archived = false
+    const h = harness({ isArchived: () => archived })
+
+    // Pop out tab b while active so we can also verify moving into a tab window vs moving back once archived.
+    const tabWindow = await h.popOut(h.b)
+    expect(h.layout().groups).toHaveLength(2)
+
+    archived = true
+    const groupOfA = h.groupOf(h.a)
+
+    // Popping out a tab to a new window is refused without splitting the group or opening a window.
+    expect(
+      await h.service.groups.claimTab(
+        { kind: 'tab', hostId: HOST, workspaceKey: WS, tabId: h.a },
+        'new-window',
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'workspace_archived' })
+    expect(h.layout().groups).toHaveLength(2)
+    expect(h.live.size).toBe(2)
+
+    // Popping out a whole group to a new window is refused without opening a window.
+    expect(
+      await h.service.groups.claimGroup(
+        { kind: 'group', hostId: HOST, workspaceKey: WS, groupId: groupOfA },
+        'new-window',
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'workspace_archived' })
+    expect(h.live.size).toBe(2)
+
+    // Moving a tab into an existing tab window of an archived workspace is also refused.
+    expect(
+      await h.service.groups.moveTabs(
+        { hostId: HOST, workspaceKey: WS, tabIds: [h.a], target: { windowKey: tabWindow } },
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'workspace_archived' })
+
+    // Moving a tab back to its workspace owner stays allowed.
+    expect(
+      await h.service.groups.moveTabs(
+        { hostId: HOST, workspaceKey: WS, tabIds: [h.b], target: { windowKey: MAIN_WINDOW_KEY } },
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: true, windowKey: MAIN_WINDOW_KEY })
+    expect(h.layout().groups).toHaveLength(1)
+    expect(h.service.claimsSnapshot().claims).toEqual([])
     h.assertInvariants()
   })
 })

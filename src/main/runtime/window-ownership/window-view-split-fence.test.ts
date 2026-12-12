@@ -16,7 +16,14 @@ import { nameBasedLoadContext } from '../../../shared/workspace-layout/persisten
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import { fenceWindowViewRecord } from './window-view-split-fence'
 import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
-import { fenceWindowSessionPatch, type WorkspaceOwnerLookup } from './window-view-save-fence'
+import {
+  fenceWindowSessionPatch,
+  fenceWindowSessionStateSave,
+  type WorkspaceOwnerLookup
+} from './window-view-save-fence'
+import { projectWindowSessionForRead } from './window-view-session-read-projection'
+import { createWindowSessionFencer } from './window-view-session-fencer'
+import { windowViewSaveForMain } from '../../persistence/window-save-view'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 
 beforeEach(() => {
@@ -251,5 +258,394 @@ describe('view-save fence in a split workspace (§3.3, J4)', () => {
       remove: []
     })
     expect(tabResult.rejectedForeignWrite).toBe(true)
+  })
+
+  it('preserves and saves browserPagesByWorkspace per group when a browser tab is popped out', () => {
+    const mainBrowserId = 'browser-main'
+    const poppedBrowserId = 'browser-popped'
+    const mainPage = {
+      id: 'page-main-1',
+      workspaceId: mainBrowserId,
+      worktreeId: WS,
+      url: 'https://example.invalid/main',
+      title: 'Main browser',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 1
+    }
+    const poppedPage1 = {
+      id: 'page-pop-1',
+      workspaceId: poppedBrowserId,
+      worktreeId: WS,
+      url: 'https://example.invalid/proof',
+      title: 'Rollback proof',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 2
+    }
+    const poppedPage2 = {
+      id: 'page-pop-2',
+      workspaceId: poppedBrowserId,
+      worktreeId: WS,
+      url: 'https://example.invalid/second-page',
+      title: 'Second page',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 3
+    }
+    const mainGroupId = '10000000-0000-4000-8000-000000000001'
+    const popGroupId = '10000000-0000-4000-8000-000000000002'
+    const mainTabId = 'tab-browser-main'
+    const popTabId = 'tab-browser-popped'
+    const stored = {
+      ...getDefaultWorkspaceSession(),
+      browserTabsByWorktree: {
+        [WS]: [
+          {
+            id: mainBrowserId,
+            worktreeId: WS,
+            activePageId: mainPage.id,
+            pageIds: [mainPage.id],
+            url: mainPage.url,
+            title: mainPage.title,
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: 1
+          },
+          {
+            id: poppedBrowserId,
+            worktreeId: WS,
+            activePageId: poppedPage1.id,
+            pageIds: [poppedPage1.id],
+            url: poppedPage1.url,
+            title: poppedPage1.title,
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: 2
+          }
+        ]
+      },
+      browserPagesByWorkspace: {
+        [mainBrowserId]: [mainPage],
+        [poppedBrowserId]: [poppedPage1]
+      },
+      unifiedTabs: {
+        [WS]: [
+          {
+            id: mainTabId,
+            entityId: mainBrowserId,
+            groupId: mainGroupId,
+            worktreeId: WS,
+            contentType: 'browser' as const,
+            label: mainPage.title,
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          },
+          {
+            id: popTabId,
+            entityId: poppedBrowserId,
+            groupId: popGroupId,
+            worktreeId: WS,
+            contentType: 'browser' as const,
+            label: poppedPage1.title,
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 2
+          }
+        ]
+      },
+      tabGroups: {
+        [WS]: [
+          { id: mainGroupId, worktreeId: WS, activeTabId: mainTabId, tabOrder: [mainTabId] },
+          { id: popGroupId, worktreeId: WS, activeTabId: popTabId, tabOrder: [popTabId] }
+        ]
+      },
+      tabGroupLayouts: {
+        [WS]: {
+          type: 'split' as const,
+          direction: 'horizontal' as const,
+          first: { type: 'leaf' as const, groupId: mainGroupId },
+          second: { type: 'leaf' as const, groupId: popGroupId },
+          ratio: 0.5
+        }
+      }
+    }
+    const shareOf = (windowKey: string): WorkspaceShare =>
+      windowKey === MAIN_WINDOW_KEY
+        ? { kind: 'groups', groupIds: new Set([mainGroupId]) }
+        : windowKey === 'tab-win'
+          ? { kind: 'groups', groupIds: new Set([popGroupId]) }
+          : { kind: 'none' }
+    const fencer = createWindowSessionFencer({
+      ownerOf: () => MAIN_WINDOW_KEY,
+      shareOf,
+      hasSecondaryClaims: () => true,
+      updateWindowView: () => {}
+    })
+
+    // 1. Main drops poppedBrowserId via session:patch-entries after pop-out: must NOT wipe poppedBrowserId.
+    const mainEntries = fencer.fenceEntriesPatch(
+      stored,
+      {
+        fields: {},
+        entries: {
+          browserPagesByWorkspace: {
+            set: {},
+            remove: [poppedBrowserId]
+          }
+        }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY
+    )
+    expect(mainEntries.entries.browserPagesByWorkspace).toBeUndefined()
+
+    // 2. Main shutdown checkpoint (session:set + windowViewSaveForMain) holds only mainBrowserId: poppedBrowserId must survive.
+    const fencedMainShutdown = fencer.fenceState(
+      stored,
+      {
+        ...getDefaultWorkspaceSession(),
+        browserPagesByWorkspace: { [mainBrowserId]: [mainPage] }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY
+    )
+    const afterMainShutdown = windowViewSaveForMain(
+      stored,
+      fencedMainShutdown,
+      LOCAL_EXECUTION_HOST_ID,
+      undefined
+    )
+    expect(afterMainShutdown.browserPagesByWorkspace).toEqual({
+      [mainBrowserId]: [mainPage],
+      [poppedBrowserId]: [poppedPage1]
+    })
+
+    // 3. Tab window adds a second (inactive) page via session:patch-entries: must be accepted.
+    const tabEntries = fencer.fenceEntriesPatch(
+      afterMainShutdown,
+      {
+        fields: {},
+        entries: {
+          browserPagesByWorkspace: {
+            set: { [poppedBrowserId]: [poppedPage1, poppedPage2] },
+            remove: []
+          }
+        }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      'tab-win'
+    )
+    expect(tabEntries.entries.browserPagesByWorkspace).toEqual({
+      set: { [poppedBrowserId]: [poppedPage1, poppedPage2] },
+      remove: []
+    })
+
+    // 4. Tab window shutdown checkpoint saves both pages while preserving mainBrowserId.
+    const fencedTabShutdown = fencer.fenceState(
+      afterMainShutdown,
+      {
+        ...getDefaultWorkspaceSession(),
+        browserPagesByWorkspace: { [poppedBrowserId]: [poppedPage1, poppedPage2] }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      'tab-win'
+    )
+    const afterTabShutdown = windowViewSaveForMain(
+      afterMainShutdown,
+      fencedTabShutdown,
+      LOCAL_EXECUTION_HOST_ID,
+      undefined
+    )
+    expect(afterTabShutdown.browserPagesByWorkspace).toEqual({
+      [mainBrowserId]: [mainPage],
+      [poppedBrowserId]: [poppedPage1, poppedPage2]
+    })
+
+    // 5. Tab window session:patch also writes poppedBrowserId and preserves mainBrowserId.
+    const tabPatch = fencer.fencePatch(
+      afterMainShutdown,
+      {
+        browserPagesByWorkspace: { [poppedBrowserId]: [poppedPage1, poppedPage2] }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      'tab-win'
+    )
+    expect(tabPatch.browserPagesByWorkspace).toEqual({
+      [mainBrowserId]: [mainPage],
+      [poppedBrowserId]: [poppedPage1, poppedPage2]
+    })
+
+    // 6. Direct fenceWindowSessionStateSave (used by shutdown checkpoint service) preserves/writes per share.
+    const directTabState = fenceWindowSessionStateSave(
+      afterMainShutdown,
+      {
+        ...getDefaultWorkspaceSession(),
+        browserPagesByWorkspace: { [poppedBrowserId]: [poppedPage1, poppedPage2] }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      'tab-win',
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      shareOf
+    ).state
+    expect(directTabState.browserPagesByWorkspace).toEqual({
+      [mainBrowserId]: [mainPage],
+      [poppedBrowserId]: [poppedPage1, poppedPage2]
+    })
+
+    // 7. Read projection (session:get) scopes browserPagesByWorkspace per group share.
+    const mainRead = projectWindowSessionForRead(
+      afterTabShutdown,
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY,
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      shareOf
+    )
+    expect(Object.keys(mainRead.browserPagesByWorkspace ?? {})).toEqual([mainBrowserId])
+    const tabRead = projectWindowSessionForRead(
+      afterTabShutdown,
+      LOCAL_EXECUTION_HOST_ID,
+      'tab-win',
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      shareOf
+    )
+    expect(tabRead.browserPagesByWorkspace).toEqual({
+      [poppedBrowserId]: [poppedPage1, poppedPage2]
+    })
+
+    // 8. Scoped read projection (session:get with workspaceKeys) respects group share too.
+    const mainScopedRead = projectWindowSessionForRead(
+      afterTabShutdown,
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY,
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      shareOf,
+      new Set([WS])
+    )
+    expect(mainScopedRead.browserTabsByWorktree?.[WS]?.map((t) => t.id)).toEqual([mainBrowserId])
+    expect(Object.keys(mainScopedRead.browserPagesByWorkspace ?? {})).toEqual([mainBrowserId])
+    const tabScopedRead = projectWindowSessionForRead(
+      afterTabShutdown,
+      LOCAL_EXECUTION_HOST_ID,
+      'tab-win',
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      shareOf,
+      new Set([WS])
+    )
+    expect(tabScopedRead.browserTabsByWorktree?.[WS]?.map((t) => t.id)).toEqual([poppedBrowserId])
+    expect(tabScopedRead.browserPagesByWorkspace).toEqual({
+      [poppedBrowserId]: [poppedPage1, poppedPage2]
+    })
+  })
+
+  it('fences localOnlyScrollbackByTabId per group in a split workspace', () => {
+    const w = splitWorkspace()
+    const stored = {
+      ...w.stored,
+      localOnlyScrollbackByTabId: {
+        [w.row(w.a)]: { [w.leaf(w.a)]: 'main-scrollback' },
+        [w.row(w.b)]: { [w.leaf(w.b)]: 'tab-scrollback' }
+      }
+    }
+    const fencer = createWindowSessionFencer({
+      ownerOf: () => MAIN_WINDOW_KEY,
+      shareOf: (windowKey) => w.shareOf(windowKey),
+      hasSecondaryClaims: () => true,
+      updateWindowView: () => {}
+    })
+
+    // Main omitting popped tab b's scrollback keeps b's scrollback intact.
+    const afterMain = windowViewSaveForMain(
+      stored,
+      fencer.fenceState(
+        stored,
+        {
+          ...getDefaultWorkspaceSession(),
+          localOnlyScrollbackByTabId: { [w.row(w.a)]: { [w.leaf(w.a)]: 'main-updated' } }
+        },
+        LOCAL_EXECUTION_HOST_ID,
+        MAIN_WINDOW_KEY
+      ),
+      LOCAL_EXECUTION_HOST_ID,
+      undefined
+    )
+    expect(afterMain.localOnlyScrollbackByTabId).toEqual({
+      [w.row(w.a)]: { [w.leaf(w.a)]: 'main-updated' },
+      [w.row(w.b)]: { [w.leaf(w.b)]: 'tab-scrollback' }
+    })
+
+    // Tab window updating popped tab b's scrollback succeeds while keeping main's tab a intact.
+    const afterTab = windowViewSaveForMain(
+      afterMain,
+      fencer.fenceState(
+        afterMain,
+        {
+          ...getDefaultWorkspaceSession(),
+          localOnlyScrollbackByTabId: { [w.row(w.b)]: { [w.leaf(w.b)]: 'tab-updated' } }
+        },
+        LOCAL_EXECUTION_HOST_ID,
+        'tab-win'
+      ),
+      LOCAL_EXECUTION_HOST_ID,
+      undefined
+    )
+    expect(afterTab.localOnlyScrollbackByTabId).toEqual({
+      [w.row(w.a)]: { [w.leaf(w.a)]: 'main-updated' },
+      [w.row(w.b)]: { [w.leaf(w.b)]: 'tab-updated' }
+    })
+
+    // Scoped read respects group share for tabs, layouts, and localOnlyScrollbackByTabId.
+    const mainScoped = projectWindowSessionForRead(
+      afterTab,
+      LOCAL_EXECUTION_HOST_ID,
+      MAIN_WINDOW_KEY,
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      (windowKey) => w.shareOf(windowKey),
+      new Set([WS])
+    )
+    expect(mainScoped.tabsByWorktree[WS]?.map((t) => t.id)).toEqual([w.row(w.a)])
+    expect(Object.keys(mainScoped.localOnlyScrollbackByTabId ?? {})).toEqual([w.row(w.a)])
+    const tabScoped = projectWindowSessionForRead(
+      afterTab,
+      LOCAL_EXECUTION_HOST_ID,
+      'tab-win',
+      () => MAIN_WINDOW_KEY,
+      true,
+      undefined,
+      (windowKey) => w.shareOf(windowKey),
+      new Set([WS])
+    )
+    expect(tabScoped.tabsByWorktree[WS]?.map((t) => t.id)).toEqual([w.row(w.b)])
+    expect(Object.keys(tabScoped.localOnlyScrollbackByTabId ?? {})).toEqual([w.row(w.b)])
   })
 })

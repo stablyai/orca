@@ -1,3 +1,7 @@
+import {
+  settleHeldPtyInput,
+  type MainHeldPtyInputSegment
+} from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
 import { collectMovedBotClaims } from '../../../shared/ui-chrome/bot-fold-carryover'
 import {
@@ -63,15 +67,17 @@ function buildTransferBatches(
 export function deliverHeldInputToCurrentOwners(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
-  heldInputByPty: ReadonlyMap<string, string>,
+  heldInputByPty: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>,
   alreadyDelivered?: Set<string>
 ): void {
   for (const [ptyId, heldInput] of heldInputByPty) {
-    if (!heldInput || alreadyDelivered?.has(ptyId)) {
+    if (heldInput.length === 0 || alreadyDelivered?.has(ptyId)) {
       continue
     }
     const ws = state.workspaceByPty.get(ptyId)
     if (!ws) {
+      settleHeldPtyInput(heldInput, false)
+      alreadyDelivered?.add(ptyId)
       continue
     }
     const read = state.readWorkspace
@@ -79,6 +85,8 @@ export function deliverHeldInputToCurrentOwners(
     const owner = ownerOfTab(state, read, ws, tabId)
     if (ports.ptys.movePtyToWindow(ptyId, owner, heldInput)) {
       state.holderByPty.set(ptyId, owner)
+    } else {
+      settleHeldPtyInput(heldInput, false)
     }
     alreadyDelivered?.add(ptyId)
   }
@@ -101,7 +109,7 @@ export function commitOwnershipTransferSync(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
   readonly mutate: CommitMutationFn
-  readonly heldInputByPty: ReadonlyMap<string, string>
+  readonly heldInputByPty: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>
   readonly deliveredHeldPtys?: Set<string>
   readonly reason: TransferReason
   readonly requiredLiveTargetWindowKey?: string
@@ -257,7 +265,7 @@ export function commitOwnershipTransferSync(params: {
       }
       return { ok: false, code: 'commit_failed' }
     }
-    if (heldInput) {
+    if (heldInput && heldInput.length > 0) {
       deliveredHeldPtys.add(ptyId)
     }
     state.holderByPty.set(ptyId, to)

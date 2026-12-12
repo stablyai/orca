@@ -4,9 +4,11 @@ import { noteRequestWrite } from '../../request-write-scope'
 import { ProfileStateWriterError } from '../../profile-state/writer/profile-state-writer-errors'
 import type { DurableProfileStateMutation } from '../store-runtime-state'
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
+import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
 import {
   LAYOUT_WRITE_BEHIND_DEBOUNCE_MS,
   LAYOUT_WRITE_BEHIND_MAX_WAIT_MS,
+  LAYOUT_WRITE_BEHIND_RETRY_MAX_MS,
   LAYOUT_WRITE_BEHIND_RETRY_MS
 } from '../../terminal-topology/layout-command-write-behind'
 import type {
@@ -85,7 +87,7 @@ export function trackAdmission(
   context.admissionTail = tracked
 }
 
-/** Arm or shorten the coalescing write-behind timer (150ms debounce, 1s max wait; or 1s retry). */
+/** Arm or shorten the coalescing write-behind timer (150ms debounce, 1s max wait; or capped retry backoff). */
 export function scheduleWriteBehindTimer(
   context: PrimaryStateWriteOperationsContext,
   onFire: () => void,
@@ -103,12 +105,19 @@ export function scheduleWriteBehindTimer(
   if (runtime.writeTimer) {
     clearTimeout(runtime.writeTimer)
   }
-  const delay = retry
-    ? LAYOUT_WRITE_BEHIND_RETRY_MS
-    : Math.min(
-        LAYOUT_WRITE_BEHIND_DEBOUNCE_MS,
-        Math.max(0, runtime.firstPendingSaveAt + LAYOUT_WRITE_BEHIND_MAX_WAIT_MS - now)
-      )
+  let delay: number
+  if (retry) {
+    delay = nextRetryDelayMs(context.writeRetryDelayMs ?? 0, {
+      minMs: LAYOUT_WRITE_BEHIND_RETRY_MS,
+      maxMs: LAYOUT_WRITE_BEHIND_RETRY_MAX_MS
+    })
+    context.writeRetryDelayMs = delay
+  } else {
+    delay = Math.min(
+      LAYOUT_WRITE_BEHIND_DEBOUNCE_MS,
+      Math.max(0, runtime.firstPendingSaveAt + LAYOUT_WRITE_BEHIND_MAX_WAIT_MS - now)
+    )
+  }
   runtime.writeTimerKind = 'layout'
   runtime.writeTimer = setTimeout(() => {
     runtime.writeTimer = null

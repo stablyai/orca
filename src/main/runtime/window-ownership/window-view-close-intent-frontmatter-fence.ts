@@ -100,15 +100,19 @@ export function createMarkdownFileOwnershipClassifier(
 export function mergeMarkdownFrontmatterVisible(
   stored: Readonly<Record<string, boolean>> | undefined,
   incoming: Readonly<Record<string, boolean>> | undefined,
-  classify: (fileId: string) => MarkdownFileOwnership
+  classify: (fileId: string) => MarkdownFileOwnership,
+  canDropFile?: (fileId: string) => boolean
 ): Record<string, boolean> | undefined {
   if (incoming === undefined) {
     return stored ? { ...stored } : undefined
   }
   const merged: Record<string, boolean> = {}
-  // Keep foreign and unattributed stored entries; owned entries omitted from incoming were deleted.
+  // Keep foreign, unattributed, and unhydrated stored entries; hydrated owned entries omitted from incoming were deleted.
   for (const [fileId, visible] of Object.entries(stored ?? {})) {
-    if (classify(fileId) !== 'owned') {
+    if (
+      classify(fileId) !== 'owned' ||
+      (canDropFile && !canDropFile(fileId) && !Object.hasOwn(incoming, fileId))
+    ) {
       merged[fileId] = visible
     }
   }

@@ -60,6 +60,7 @@ export function isSingletonAppWindowKind(kind: AppWindowKind): kind is Singleton
 
 const entriesByWebContentsId = new Map<number, AppWindowEntry>()
 const entriesByWindowKey = new Map<string, AppWindowEntry>()
+const crashedWebContentsIds = new Set<number>()
 const changeListeners = new Set<(event: AppWindowsChangeEvent) => void>()
 let lastFocusedFullWebContentsId: number | null = null
 
@@ -124,6 +125,19 @@ export function registerAppWindow(
     }
   }
 
+  const onRendererGone = (): void => {
+    if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
+      crashedWebContentsIds.add(entry.webContentsId)
+    }
+  }
+  const onRendererLoaded = (): void => {
+    crashedWebContentsIds.delete(entry.webContentsId)
+  }
+  if (typeof contents.on === 'function') {
+    contents.on('render-process-gone', onRendererGone)
+    contents.on('did-finish-load', onRendererLoaded)
+  }
+
   let unregistered = false
   // A crashed renderer reloads into the same WebContents, so only teardown unregisters.
   const unregister = (): void => {
@@ -131,6 +145,11 @@ export function registerAppWindow(
       return
     }
     unregistered = true
+    if (typeof contents.off === 'function') {
+      contents.off('render-process-gone', onRendererGone)
+      contents.off('did-finish-load', onRendererLoaded)
+    }
+    crashedWebContentsIds.delete(entry.webContentsId)
     if (entry.trust === 'full' && typeof window.off === 'function') {
       window.off('focus', onFocus)
     }
@@ -158,6 +177,14 @@ export function registerAppWindow(
 
 function isLive(entry: AppWindowEntry): boolean {
   return !entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()
+}
+
+export function isAppWindowRendererCrashed(entry: AppWindowEntry): boolean {
+  const contents = entry.window.webContents
+  return (
+    crashedWebContentsIds.has(entry.webContentsId) ||
+    (typeof contents.isCrashed === 'function' && contents.isCrashed())
+  )
 }
 
 export function appWindows(): AppWindowEntry[] {
@@ -267,6 +294,7 @@ export function hasLiveFullWindowOrFallback(
 export function resetAppWindowRegistryForTests(): void {
   entriesByWebContentsId.clear()
   entriesByWindowKey.clear()
+  crashedWebContentsIds.clear()
   changeListeners.clear()
   lastFocusedFullWebContentsId = null
 }

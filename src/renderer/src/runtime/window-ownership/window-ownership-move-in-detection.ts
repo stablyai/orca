@@ -21,9 +21,9 @@ export type MovedInRuntimeWorkspace = {
 }
 
 /**
- * Find writable runtime-partition workspaces whose ownership just transitioned into `thisWindowKey`
- * (move back, close of another window, gather, or transfer into an existing window).
- * Teammate-view hosts are excluded because main refuses window writes for them and returns defaults.
+ * Find writable-partition workspaces whose ownership just transitioned into `thisWindowKey`
+ * (pop-out into a new window, move back, close of another window, gather, or transfer into an
+ * existing window). Teammate-view hosts are excluded because main refuses window writes for them.
  */
 export function collectMovedInRuntimeWorkspaces(
   prev: WindowOwnershipSnapshot,
@@ -50,7 +50,7 @@ export function collectMovedInRuntimeWorkspaces(
       !hostId ||
       isTeammateViewHostId(hostId) ||
       isTeammateHomesSessionPartition(hostId) ||
-      parseExecutionHostId(hostId)?.kind !== 'runtime'
+      parseExecutionHostId(hostId) === null
     ) {
       continue
     }

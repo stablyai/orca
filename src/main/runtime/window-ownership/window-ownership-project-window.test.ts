@@ -61,7 +61,7 @@ function makeHarness(
   const pendingReleases: {
     windowKey: string
     request: { transferId: string; workspaces: readonly string[] }
-    answer: (r: { transferId: string; heldInput: Record<string, string> } | null) => void
+    answer: (r: { transferId: string; heldInput: Record<string, never[]> } | null) => void
   }[] = []
   const getMembershipInput = vi.fn(() => ({ rows: [...rows], lineageById: { ...lineageById } }))
   const ports: Partial<WindowOwnershipPorts> = {

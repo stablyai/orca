@@ -1,15 +1,8 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  type ExecutionHostId
+  normalizeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { workspaceKeys } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { setSafeProp } from '../../../shared/workspace-layout/persistence/stored-record-fields'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
@@ -17,57 +10,20 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
-import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
 import {
-  addStoredTabsAndLeaves,
-  collectPartitionedTabAndLeafIds
+  createBrowserWorkspaceOwnershipPredicate,
+  type SplitWorkspaceShareContext
+} from './browser-workspace-ownership-predicate'
+import { mergeProtectedEntriesSetValue } from './window-view-protected-entry-merge'
+import {
+  collectOwnedTabAndLeafIds,
+  collectPartitionedTabAndLeafIds,
+  isOwnedBySender,
+  type WorkspaceOwnerLookup
 } from './window-view-record-tab-leaf-partition'
 import type { SavedPartitionCacheOwner } from '../terminal/surface/saved-partition-layout-cache'
 
-export type WorkspaceOwnerLookup = (workspace: WorkspaceIdentity) => string
-
-export function isOwnedBySender(
-  ownerOf: WorkspaceOwnerLookup,
-  senderWindowKey: string,
-  partition: ExecutionHostId,
-  rawKey: string
-): boolean {
-  const hostId = getExecutionHostIdFromWorktreeHostIdentity(rawKey) ?? partition
-  const workspaceKey = normalizeWorkspaceSessionKeyToWorkspaceId(rawKey)
-  return ownerOf(workspaceIdentityOf(hostId, workspaceKey)) === senderWindowKey
-}
-
-export function collectOwnedTabAndLeafIds(
-  stored: WorkspaceSessionState,
-  ownerOf: WorkspaceOwnerLookup,
-  senderWindowKey: string,
-  partition: ExecutionHostId,
-  incomingTabsByWorktree?: WorkspaceSessionState['tabsByWorktree']
-): { ownedTabIds: Set<string>; ownedLeafIds: Set<string> } {
-  const ownedTabIds = new Set<string>()
-  const ownedLeafIds = new Set<string>()
-  const foreignTabIds = new Set<string>()
-  for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
-    if (isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)) {
-      addStoredTabsAndLeaves(stored, tabs, ownedTabIds, ownedLeafIds)
-    } else {
-      for (const tab of tabs ?? []) {
-        foreignTabIds.add(tab.id)
-      }
-    }
-  }
-  for (const [workspaceKey, tabs] of Object.entries(incomingTabsByWorktree ?? {})) {
-    if (!isOwnedBySender(ownerOf, senderWindowKey, partition, workspaceKey)) {
-      continue
-    }
-    for (const tab of tabs ?? []) {
-      if (typeof tab?.id === 'string' && !foreignTabIds.has(tab.id)) {
-        ownedTabIds.add(tab.id)
-      }
-    }
-  }
-  return { ownedTabIds, ownedLeafIds }
-}
+export { collectOwnedTabAndLeafIds, isOwnedBySender, type WorkspaceOwnerLookup }
 
 export function filterRecordByKeys<T>(
   record: Readonly<Record<string, T>> | undefined,
@@ -90,7 +46,9 @@ export function mergeOwnedRecord<T>(
   incoming: Readonly<Record<string, T>> | undefined,
   isOwned: (key: string) => boolean,
   onForeignRejected?: () => void,
-  omitIfUnchangedPatch?: boolean
+  omitIfUnchangedPatch?: boolean,
+  canDropStored?: (key: string) => boolean,
+  mergeProtectedValue?: (storedValue: T, incomingValue: T) => T
 ): Record<string, T> | undefined {
   if (incoming === undefined) {
     return stored ? { ...stored } : undefined
@@ -98,7 +56,7 @@ export function mergeOwnedRecord<T>(
   const merged: Record<string, T> = {}
   let hasOwnedStored = false
   for (const [key, value] of Object.entries(stored ?? {})) {
-    if (!isOwned(key)) {
+    if (!isOwned(key) || (canDropStored && !canDropStored(key) && !Object.hasOwn(incoming, key))) {
       setSafeProp(merged, key, value)
     } else {
       hasOwnedStored = true
@@ -107,7 +65,15 @@ export function mergeOwnedRecord<T>(
   let hasOwnedIncoming = false
   for (const [key, value] of Object.entries(incoming)) {
     if (isOwned(key)) {
-      setSafeProp(merged, key, value)
+      const nextValue =
+        mergeProtectedValue &&
+        canDropStored &&
+        !canDropStored(key) &&
+        stored !== undefined &&
+        Object.hasOwn(stored, key)
+          ? mergeProtectedValue(stored[key]!, value)
+          : value
+      setSafeProp(merged, key, nextValue)
       hasOwnedIncoming = true
     } else {
       onForeignRejected?.()
@@ -130,28 +96,40 @@ export function mergeOwnedWorkspaceMaps(
   ownsWorkspace: (key: string) => boolean,
   ownsTab: (tabId: string) => boolean,
   requireOwn: boolean,
-  onForeignRejected?: () => void
+  onForeignRejected?: () => void,
+  splitShare?: SplitWorkspaceShareContext,
+  canDropWorkspace?: (key: string) => boolean,
+  canDropTab?: (tabId: string) => boolean
 ): void {
-  let ownsBrowserWorkspaceCache: ((key: string) => boolean) | null = null
-  const ownsBrowserWorkspace = (key: string): boolean => {
-    ownsBrowserWorkspaceCache ??= createBrowserWorkspaceOwnershipPredicate(
-      stored,
-      ownsWorkspace,
-      incoming
-    )
-    return ownsBrowserWorkspaceCache(key)
+  const makeLazyBrowserPredicate = (pred: (key: string) => boolean): ((key: string) => boolean) => {
+    let cached: ((key: string) => boolean) | null = null
+    return (key: string): boolean => {
+      cached ??= createBrowserWorkspaceOwnershipPredicate(
+        stored,
+        pred,
+        incoming,
+        undefined,
+        splitShare
+      )
+      return cached(key)
+    }
   }
+  const ownsBrowserWorkspace = makeLazyBrowserPredicate(ownsWorkspace)
+  const canDropBrowserWorkspace = canDropWorkspace
+    ? makeLazyBrowserPredicate(canDropWorkspace)
+    : undefined
   const mergeField = (
     field: keyof WorkspaceSessionPatch,
     storedMap: Readonly<Record<string, unknown>> | undefined,
     incomingMap: Readonly<Record<string, unknown>> | undefined,
-    isOwned: (key: string) => boolean
+    isOwned: (key: string) => boolean,
+    canDropStored?: (key: string) => boolean
   ): void => {
-    if (requireOwn) {
-      if ((requireOwn && !Object.hasOwn(incoming, field)) || incomingMap === undefined) {
-        return
-      }
-    } else if (incomingMap === undefined && storedMap === undefined) {
+    if (
+      requireOwn
+        ? !Object.hasOwn(incoming, field) || incomingMap === undefined
+        : incomingMap === undefined && storedMap === undefined
+    ) {
       return
     }
     const merged = mergeOwnedRecord(
@@ -159,7 +137,12 @@ export function mergeOwnedWorkspaceMaps(
       incomingMap ?? {},
       isOwned,
       onForeignRejected,
-      requireOwn
+      requireOwn,
+      canDropStored,
+      canDropStored
+        ? (storedValue, incomingValue) =>
+            mergeProtectedEntriesSetValue(field, storedValue, incomingValue)
+        : undefined
     )
     if (merged === undefined) {
       Reflect.deleteProperty(next, field)
@@ -167,27 +150,30 @@ export function mergeOwnedWorkspaceMaps(
       Object.assign(next, { [field]: merged })
     }
   }
-  for (const field of [
+  const wsFields = [
     'activeFileIdByWorktree',
     'activeBrowserTabIdByWorktree',
     'activeTabTypeByWorktree',
     'activeTabIdByWorktree',
     'activeGroupIdByWorktree',
     'lastVisitedAtByWorktreeId'
-  ] as const) {
-    mergeField(field, stored[field], incoming[field], ownsWorkspace)
+  ] as const
+  for (const field of wsFields) {
+    mergeField(field, stored[field], incoming[field], ownsWorkspace, canDropWorkspace)
   }
   mergeField(
     'browserPagesByWorkspace',
     stored.browserPagesByWorkspace,
     incoming.browserPagesByWorkspace,
-    ownsBrowserWorkspace
+    ownsBrowserWorkspace,
+    canDropBrowserWorkspace
   )
   mergeField(
     'localOnlyScrollbackByTabId',
     stored.localOnlyScrollbackByTabId,
     incoming.localOnlyScrollbackByTabId,
-    ownsTab
+    ownsTab,
+    canDropTab
   )
 }
 

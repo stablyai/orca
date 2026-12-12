@@ -34,13 +34,28 @@ export function createHydrateEditorSession(
           validWorktreeIds.add(folderWorkspaceKey(workspace.id))
         }
         addAdditionalValidWorkspaceKeys(validWorktreeIds, options)
+        const replaceKeys = options?.replaceWorkspaceKeys
+          ? new Set(options.replaceWorkspaceKeys)
+          : null
+        if (replaceKeys) {
+          for (const key of replaceKeys) {
+            validWorktreeIds.add(key)
+          }
+        }
 
         const { state, editorFileIdMigrationsByWorktree } = buildHydratedEditorSessionState(
           session,
           validWorktreeIds,
           // Why: use the store's activeWorktreeId — hydrateWorkspaceSession may have nulled an invalid ID, and we must respect that.
           s.activeWorktreeId,
-          new Set(options?.wslMovedChatWorkspaceKeys)
+          new Set(options?.wslMovedChatWorkspaceKeys),
+          replaceKeys
+            ? {
+                current: s,
+                replaceWorkspaceKeys: replaceKeys,
+                preserveActiveSelection: options?.preserveActiveSelection
+              }
+            : undefined
         )
         return {
           ...state,

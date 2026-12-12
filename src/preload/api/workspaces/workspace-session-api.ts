@@ -18,8 +18,14 @@ import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-se
 
 export type WorkspaceSessionApi = {
   session: {
-    // Omitted hostId selects the local persistence partition.
-    get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
+    // Omitted hostId selects the local persistence partition; workspaceKeys scopes move-in reads to O(|keys|).
+    get: (
+      hostId?: ExecutionHostId,
+      options?: {
+        readonly workspaceKeys?: readonly string[]
+        readonly deferHydrationConfirm?: boolean
+      }
+    ) => Promise<WorkspaceSessionState>
     /** Read persisted partitions at boot; the host catalog may omit some. */
     listHostIds: () => Promise<ExecutionHostId[]>
     /** `relays: 'separate'`: main keeps its relay ids, applying only `carried` by ownership. */
@@ -48,6 +54,11 @@ export type WorkspaceSessionApi = {
       reason?: 'user' | 'cleanup'
     }) => Promise<void>
     flush: () => Promise<void>
+    /** Confirm the renderer applied a move-in rehydration read for the given workspaces so main can lift unhydrated protection. */
+    confirmRehydration?: (
+      hostId: ExecutionHostId,
+      workspaceKeys: readonly string[]
+    ) => Promise<void>
     /** Release main's pending runtime move-in rehydration barrier after retries exhaust. */
     releaseRehydrationBarrier?: (hostId: ExecutionHostId) => Promise<void>
     /** Report this window's handover settlement for a layout.remoteClient.v1 server; resolves true once all live windows settle. */

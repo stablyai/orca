@@ -14,7 +14,7 @@ import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floati
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
-import { appWindowByKey } from '../app-window-registry'
+import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOfTab } from '../app-window-routing'
 
 export type SelectWorkspaceMainWindowOpener = {
@@ -85,6 +85,13 @@ async function resolveOrCreateOwnerWindow(ownerKey: string): Promise<{
 } | null> {
   const live = appWindowByKey(ownerKey)
   if (live) {
+    if (isAppWindowRendererCrashed(live)) {
+      if (ownerKey === MAIN_WINDOW_KEY) {
+        live.window.webContents.reload()
+        return { window: live.window, created: true }
+      }
+      return null
+    }
     return { window: live.window, created: false }
   }
   if (ownerKey !== MAIN_WINDOW_KEY) {

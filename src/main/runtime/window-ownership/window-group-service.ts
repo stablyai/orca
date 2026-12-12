@@ -190,12 +190,19 @@ export class WindowGroupOwnership {
     windowKey: string,
     item: WindowClaim | undefined,
     reason: TransferReason,
-    skipQuiesce: boolean
-  ): Promise<void> {
+    skipQuiesce: boolean,
+    beforeCommit?: () => boolean
+  ): Promise<boolean> {
     if (item && item.kind !== 'group') {
-      return
+      return false
     }
-    await executeGroupRelease(this.ctx(), { windowKey, item, reason, skipQuiesce })
+    return await executeGroupRelease(this.ctx(), {
+      windowKey,
+      item,
+      reason,
+      skipQuiesce,
+      beforeCommit
+    })
   }
 
   /**
@@ -266,7 +273,7 @@ export class WindowGroupOwnership {
     if (stale.length > 0) {
       void this.deps.enqueueMutation(async () => {
         for (const ws of stale) {
-          const held = { byPty: new Map<string, string>(), delivered: new Set<string>() }
+          const held = { byPty: new Map(), delivered: new Set<string>() }
           await runCommit(this.ctx(), ws, null, noClaimChange, held, 'claim')
         }
       })

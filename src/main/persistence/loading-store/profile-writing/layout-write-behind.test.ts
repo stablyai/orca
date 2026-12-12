@@ -551,6 +551,94 @@ describe('layout-only write-behind persistence', () => {
     }
   })
 
+  it('retries a failed ordinary delayed (default) save until it persists', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const harness = await createAdversarialHarness()
+      const nextFontSize = harness.store.getSettings().terminalFontSize + 3
+      harness.store.updateSettings({ terminalFontSize: nextFontSize })
+
+      expect(harness.store.getSettings().terminalFontSize).toBe(nextFontSize)
+      expect(harness.readDiskState().settings.terminalFontSize).not.toBe(nextFontSize)
+
+      harness.authority.failNextWrite()
+      vi.advanceTimersByTime(1_000)
+      await harness.store.waitForPendingWrite()
+
+      expect(errSpy).toHaveBeenCalledWith('[persistence] Failed to write state:', expect.any(Error))
+      expect(harness.readDiskState().settings.terminalFontSize).not.toBe(nextFontSize)
+
+      // Without another edit or manual flush, the retry timer persists the failed default save.
+      vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_RETRY_MS)
+      await harness.store.waitForPendingWrite()
+      expect(harness.readDiskState().settings.terminalFontSize).toBe(nextFontSize)
+    } finally {
+      errSpy.mockRestore()
+    }
+  })
+
+  it('uses capped exponential backoff on persistent disk failures and resets after recovery', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const harness = await createAdversarialHarness()
+      const origWriteDomains = harness.authority.writeSerializedDomains.bind(harness.authority)
+      const origWriteComplete = harness.authority.writeCompleteSerializedDomains.bind(
+        harness.authority
+      )
+      let failPersistently = true
+      let failedWrites = 0
+      harness.authority.writeSerializedDomains = (...args) => {
+        if (failPersistently) {
+          failedWrites += 1
+          return Promise.reject(new Error('disk full'))
+        }
+        return origWriteDomains(...args)
+      }
+      harness.authority.writeCompleteSerializedDomains = (...args) => {
+        if (failPersistently) {
+          failedWrites += 1
+          return Promise.reject(new Error('disk full'))
+        }
+        return origWriteComplete(...args)
+      }
+
+      const nextFontSize = harness.store.getSettings().terminalFontSize + 4
+      harness.store.updateSettings({ terminalFontSize: nextFontSize })
+
+      // Advance 120 seconds in 1s steps: capped backoff (1s -> 2s -> 4s -> 8s -> 16s -> 30s...)
+      // must keep attempts bounded (~8) instead of retrying every second (120 times).
+      for (let sec = 0; sec < 120; sec += 1) {
+        vi.advanceTimersByTime(1_000)
+        await harness.store.waitForPendingWrite()
+      }
+      expect(failedWrites).toBeGreaterThanOrEqual(5)
+      expect(failedWrites).toBeLessThanOrEqual(10)
+      expect(harness.readDiskState().settings.terminalFontSize).not.toBe(nextFontSize)
+
+      // Once disk recovers, the next backoff tick persists the edit and resets backoff to 1s.
+      failPersistently = false
+      vi.advanceTimersByTime(30_000)
+      await harness.store.waitForPendingWrite()
+      expect(harness.readDiskState().settings.terminalFontSize).toBe(nextFontSize)
+
+      // Next transient failure starts back at LAYOUT_WRITE_BEHIND_RETRY_MS (1s), not 30s.
+      const recoveredFontSize = nextFontSize + 1
+      harness.store.updateSettings({ terminalFontSize: recoveredFontSize })
+      harness.authority.failNextWrite()
+      vi.advanceTimersByTime(1_000)
+      await harness.store.waitForPendingWrite()
+      expect(harness.readDiskState().settings.terminalFontSize).toBe(nextFontSize)
+
+      vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_RETRY_MS)
+      await harness.store.waitForPendingWrite()
+      expect(harness.readDiskState().settings.terminalFontSize).toBe(recoveredFontSize)
+    } finally {
+      errSpy.mockRestore()
+    }
+  })
+
   it('admits write-behind edits while a background snapshot is busy, rejects closed writer, and keeps existing-pane reattach on the fast lane', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const harness = await createAdversarialHarness()

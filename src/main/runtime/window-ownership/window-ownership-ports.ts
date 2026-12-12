@@ -22,15 +22,21 @@ import type {
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import type { MainHeldPtyInputSegment } from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { ReportedEditorFile } from '../../../shared/workspace-layout/workspace-layout-reported-view'
 import type {
   OtherWindowTabOverview,
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
-  OwnershipReleaseResponse,
   WindowBoundsRect
 } from '../../../shared/window-ownership/window-ownership-contracts'
+
+export type MainOwnershipReleaseResponse = {
+  readonly transferId: string
+  readonly heldInput: Readonly<Record<string, readonly MainHeldPtyInputSegment[]>>
+  readonly flushIncomplete?: boolean
+}
 
 export type OpenOwnedWindowRequest = {
   readonly kind: 'project' | 'bot' | 'workspace' | 'tab'
@@ -44,6 +50,8 @@ export type OpenOwnedWindowRequest = {
 /** Window operations supplied by the desktop adapter; headless hosts provide no-op ports. */
 export type WindowOwnershipWindowPort = {
   isLive(windowKey: string): boolean
+  isCrashed?(windowKey: string): boolean
+  getRendererId?(windowKey: string): number | null
   isReady(windowKey: string): boolean
   isFocused?(windowKey: string): boolean
   openMainWindow?(): Promise<boolean> | boolean
@@ -57,7 +65,7 @@ export type WindowOwnershipWindowPort = {
     windowKey: string,
     request: OwnershipReleaseRequest,
     timeoutMs: number
-  ): Promise<OwnershipReleaseResponse | null>
+  ): Promise<MainOwnershipReleaseResponse | null>
   notifyReleaseAborted(windowKey: string, transferId: string): void
   broadcastChanged(snapshot: WindowOwnershipSnapshot): void
   sendMoved(windowKey: string, notice: OwnershipMovedNotice): void
@@ -72,7 +80,11 @@ export type WindowOwnershipWindowPort = {
 /** PTY holder operations supplied by the desktop adapter (P3/O1b). */
 export type WindowOwnershipPtyPort = {
   /** Move a PTY to targetWindowKey ('main' or UUID); returns false if a required live target is gone. */
-  movePtyToWindow(ptyId: string, targetWindowKey: string, heldInput?: string): boolean
+  movePtyToWindow(
+    ptyId: string,
+    targetWindowKey: string,
+    heldInput?: readonly MainHeldPtyInputSegment[]
+  ): boolean
   /** Bind a newly minted/adopted PTY to its current owner window. */
   bindPtyToWindow(ptyId: string, ownerWindowKey: string): void
   /** Clear explicit holder on PTY exit. */

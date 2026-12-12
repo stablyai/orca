@@ -5,14 +5,20 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
-import { clearPtyWindowHolder, movePtyToWindow } from '../../ipc/pty/delivery/pty-window-holder'
+import {
+  clearPtyWindowHolder,
+  movePtyToWindow,
+  settleHeldPtyInput,
+  type MainHeldPtyInputSegment
+} from '../../ipc/pty/delivery/pty-window-holder'
 import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
-  isBackgroundLaunch,
-  showWindowWithoutStealingFocus
-} from '../activation/foreground-activation-policy'
-import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from '../app-window-registry'
+  appWindowByKey,
+  fullAppWindows,
+  isAppWindowRendererCrashed,
+  onAppWindowsChanged
+} from '../app-window-registry'
 import { ownerWindow, sendToAllFullWindows } from '../app-window-routing'
 import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
@@ -26,6 +32,10 @@ import {
   safeWindowBoundsOf,
   seedAndResolveNewSecondaryWindowBounds
 } from './secondary-full-window-opener'
+import {
+  createSecondaryWindowCrashWatcher,
+  focusRegisteredDesktopWindow
+} from './secondary-window-crash-recovery'
 import { openMainWindowIfAvailable } from './workspace-selection'
 import { installWindowTitleStatusSync } from '../window-title-status'
 
@@ -53,46 +63,68 @@ export function installDesktopWindowOwnershipAdapter(
     getKeybindings
   })
 
+  const sendToWindow = (windowKey: string, channel: string, payload: unknown): void => {
+    const entry = appWindowByKey(windowKey)
+    if (!entry) {
+      return
+    }
+    try {
+      entry.window.webContents.send(channel, payload)
+    } catch {
+      // Ignore send to a closing or disposing window.
+    }
+  }
+
   const movePtyToOwnerKey = (
     ptyId: string,
     targetWindowKey: string,
-    heldInput?: string
+    heldInput?: readonly MainHeldPtyInputSegment[]
   ): boolean => {
+    const opts = heldInput && heldInput.length > 0 ? { heldInput } : undefined
     if (targetWindowKey === MAIN_WINDOW_KEY) {
       const mainEntry = appWindowByKey(MAIN_WINDOW_KEY)
-      if (!mainEntry) {
-        // Main is closed (§6.2): detach from source, drain heldInput, and leave unheld until main reopens.
-        return movePtyToWindow(ptyId, null, {
-          ...(heldInput ? { heldInput } : {}),
-          allowUnheldFallback: true
-        })
-      }
-      return movePtyToWindow(ptyId, mainEntry.window, heldInput ? { heldInput } : undefined)
+      return mainEntry
+        ? movePtyToWindow(ptyId, mainEntry.window, opts)
+        : movePtyToWindow(ptyId, null, { ...opts, allowUnheldFallback: true })
     }
     const targetEntry = appWindowByKey(targetWindowKey)
-    if (!targetEntry) {
-      return false
-    }
-    return movePtyToWindow(ptyId, targetEntry.window, heldInput ? { heldInput } : undefined)
+    return targetEntry ? movePtyToWindow(ptyId, targetEntry.window, opts) : false
   }
 
   const ipc = installDesktopWindowOwnershipIpc({
     runtime,
-    onLateHeldInput: (ptyId, text, allowedWorkspaces) => {
+    onLateHeldInput: (ptyId, segments, allowedWorkspaces) => {
       const ws = runtime.windowOwnership.workspaceOfPty(ptyId)
       if (!ws || !allowedWorkspaces.has(ws)) {
+        settleHeldPtyInput(segments, false)
         return
       }
       const ownerKey = runtime.windowOwnership.groups.ownerOfPty(ptyId) ?? MAIN_WINDOW_KEY
-      movePtyToOwnerKey(ptyId, ownerKey, text)
+      if (!movePtyToOwnerKey(ptyId, ownerKey, segments)) {
+        settleHeldPtyInput(segments, false)
+      }
     }
   })
 
   runtime.windowOwnership.setPorts({
     windows: {
-      isLive: (windowKey) => appWindowByKey(windowKey) !== null,
-      isReady: (windowKey) =>
-        appWindowByKey(windowKey) !== null && runtime.hasLayoutSubscription(windowKey),
+      isLive: (windowKey) => {
+        const entry = appWindowByKey(windowKey)
+        return entry !== null && !isAppWindowRendererCrashed(entry)
+      },
+      isCrashed: (windowKey) => {
+        const entry = appWindowByKey(windowKey)
+        return entry !== null && isAppWindowRendererCrashed(entry)
+      },
+      getRendererId: (windowKey) => appWindowByKey(windowKey)?.webContentsId ?? null,
+      isReady: (windowKey) => {
+        const entry = appWindowByKey(windowKey)
+        return (
+          entry !== null &&
+          !isAppWindowRendererCrashed(entry) &&
+          runtime.hasLayoutSubscription(windowKey)
+        )
+      },
       isFocused: (windowKey) => {
         const entry = appWindowByKey(windowKey)
         return entry ? entry.window.isFocused() : false
@@ -168,64 +200,22 @@ export function installDesktopWindowOwnershipAdapter(
           bypassCloseKeys.delete(windowKey)
         }
       },
-      focusWindow: (windowKey, mode) => {
-        const entry = appWindowByKey(windowKey)
-        if (!entry) {
-          return false
-        }
-        const win = entry.window
-        if (win.isMinimized()) {
-          win.restore()
-        }
-        if (isBackgroundLaunch()) {
-          // Stays hidden in windowless/background launches; maps inactive on explicit headful displays (e.g. CI Xvfb).
-          showWindowWithoutStealingFocus(win)
-          return true
-        }
-        if (mode === 'focus') {
-          win.show()
-          win.focus()
-        } else {
-          showWindowWithoutStealingFocus(win)
-        }
-        return true
-      },
+      focusWindow: (windowKey, mode) =>
+        focusRegisteredDesktopWindow(windowKey, mode, (deadKey, webContentsId) => {
+          void runtime.windowOwnership.handleWindowRendererGone(deadKey, webContentsId)
+        }),
       requestRelease: ipc.requestWindowRelease,
       notifyReleaseAborted: (windowKey, transferId) => {
-        const entry = appWindowByKey(windowKey)
-        if (!entry) {
-          return
-        }
-        try {
-          entry.window.webContents.send('ownership:releaseAborted', { transferId })
-        } catch {
-          // Disposing window needs no abort notice.
-        }
+        sendToWindow(windowKey, 'ownership:releaseAborted', { transferId })
       },
       broadcastChanged: (snapshot) => {
         sendToAllFullWindows('ownership:changed', snapshot)
       },
       sendMoved: (windowKey, notice) => {
-        const entry = appWindowByKey(windowKey)
-        if (!entry) {
-          return
-        }
-        try {
-          entry.window.webContents.send('ownership:moved', notice)
-        } catch {
-          // Ignore send to closing window.
-        }
+        sendToWindow(windowKey, 'ownership:moved', notice)
       },
       sendMoveFailed: (windowKey, notice) => {
-        const entry = appWindowByKey(windowKey)
-        if (!entry) {
-          return
-        }
-        try {
-          entry.window.webContents.send('ownership:moveFailed', notice)
-        } catch {
-          // Ignore send to closing window.
-        }
+        sendToWindow(windowKey, 'ownership:moveFailed', notice)
       },
       onBotMovesCommitted: (moves) => {
         carryOverMovedBotFolds({
@@ -278,11 +268,22 @@ export function installDesktopWindowOwnershipAdapter(
     nativeSettings
   })
 
+  const crashWatcher = createSecondaryWindowCrashWatcher({
+    isQuitting,
+    bypassCloseKeys,
+    onSecondaryRendererGone: (windowKey, webContentsId) => {
+      void runtime.windowOwnership.handleWindowRendererGone(windowKey, webContentsId)
+    }
+  })
+
   const unsubscribeRegistry = onAppWindowsChanged((event) => {
-    if (event.type === 'unregistered' && event.entry.trust === 'full') {
-      if (event.entry.windowKey !== MAIN_WINDOW_KEY) {
-        void runtime.windowOwnership.handleWindowUnregistered(event.entry.windowKey)
-      }
+    if (event.type === 'registered') {
+      crashWatcher.attach(event.entry)
+      return
+    }
+    crashWatcher.detach(event.entry)
+    if (event.entry.trust === 'full' && event.entry.windowKey !== MAIN_WINDOW_KEY) {
+      void runtime.windowOwnership.handleWindowUnregistered(event.entry.windowKey)
     }
   })
 
@@ -310,6 +311,7 @@ export function installDesktopWindowOwnershipAdapter(
       ipc.dispose()
       unregisterRestore()
       unsubscribeRegistry()
+      crashWatcher.dispose()
     }
   }
 }

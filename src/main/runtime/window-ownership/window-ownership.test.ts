@@ -127,7 +127,13 @@ function createFakeHarness(options?: {
       requestRelease: async (windowKey, request) => {
         portCallbacks.onRequestRelease?.(windowKey)
         releaseRequests.push({ windowKey, workspaces: request.workspaces })
-        return { transferId: request.transferId, heldInput: options?.heldInput ?? {} }
+        const heldInput = Object.fromEntries(
+          Object.entries(options?.heldInput ?? {}).map(([ptyId, data]) => [
+            ptyId,
+            [{ data, inputKind: 'driving' as const }]
+          ])
+        )
+        return { transferId: request.transferId, heldInput }
       },
       notifyReleaseAborted: (windowKey, transferId) => {
         releaseAborts.push({ windowKey, transferId })
@@ -160,7 +166,11 @@ function createFakeHarness(options?: {
           return false
         }
         holders.set(ptyId, targetWindowKey)
-        heldInputsWritten.push({ ptyId, toWindowKey: targetWindowKey, heldInput })
+        heldInputsWritten.push({
+          ptyId,
+          toWindowKey: targetWindowKey,
+          heldInput: heldInput?.map((segment) => segment.data).join('')
+        })
         return true
       },
       bindPtyToWindow: (ptyId, ownerWindowKey) => {

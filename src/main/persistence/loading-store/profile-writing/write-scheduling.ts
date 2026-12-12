@@ -1,7 +1,7 @@
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
-import { enqueueWrite } from './primary-state-writes'
+import { flushScheduledWrite } from './primary-state-writes'
 import { markNonLayoutSessionWrite } from './primary-state-write-runtime'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -291,6 +291,6 @@ function scheduleDomainSave(
     runtime.writeTimer = null
     runtime.writeTimerKind = null
     runtime.firstPendingSaveAt = null
-    void enqueueWrite(writes, { skipIfClean: true }).catch(() => {})
+    flushScheduledWrite(writes)
   }, delay)
 }

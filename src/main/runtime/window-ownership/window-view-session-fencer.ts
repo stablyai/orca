@@ -49,12 +49,16 @@ export function createWindowSessionFencer(
     }
   }
   const ownerOf: WorkspaceOwnerLookup = (ws) => ownership.ownerOf(ws)
+  const shareOf: WorkspaceShareLookup | undefined = ownership.shareOf
+    ? (windowKey, ws) => ownership.shareOf!(windowKey, ws)
+    : undefined
   const hasSecondary = (): boolean => ownership.hasSecondaryClaims()
   const ownerLookupForWrite = (key: string, hostId: string | null | undefined) =>
     resolveSessionWriteOwnerGate({
       senderWindowKey: key,
       hostId,
       ownerOf,
+      shareOf,
       hasSecondaryClaims: hasSecondary(),
       runtimeRehydration: ownership.runtimeRehydration
     })
@@ -77,7 +81,9 @@ export function createWindowSessionFencer(
         key,
         gate.ownerOf,
         gate.hasSecondaryOrBarrier,
-        closeIntentProvenance
+        closeIntentProvenance,
+        gate.shareOf,
+        gate.canDropStoredWorkspace
       )
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()
@@ -100,7 +106,9 @@ export function createWindowSessionFencer(
         key,
         gate.ownerOf,
         gate.hasSecondaryOrBarrier,
-        closeIntentProvenance
+        closeIntentProvenance,
+        gate.shareOf,
+        gate.canDropStoredWorkspace
       )
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()
@@ -123,7 +131,9 @@ export function createWindowSessionFencer(
         key,
         gate.ownerOf,
         gate.hasSecondaryOrBarrier,
-        closeIntentProvenance
+        closeIntentProvenance,
+        gate.shareOf,
+        gate.canDropStoredWorkspace
       )
       if (r.rejectedForeignWrite) {
         onForeignRejected?.()
@@ -136,16 +146,19 @@ export function createWindowSessionFencer(
       record: Parameters<typeof fenceWindowViewRecord>[1],
       hostId: string | null | undefined,
       key: string
-    ) =>
-      fenceWindowViewRecord(
+    ) => {
+      const gate = ownerLookupForWrite(key, hostId)
+      return fenceWindowViewRecord(
         stored,
         record,
         hostId,
         key,
-        ownerOf,
-        hasSecondary(),
-        ownership.shareOf && ((windowKey, ws) => ownership.shareOf!(windowKey, ws)),
-        cacheOwner
+        gate.ownerOf,
+        gate.hasSecondaryOrBarrier,
+        gate.shareOf,
+        cacheOwner,
+        gate.canDropStoredWorkspace
       )
+    }
   }
 }

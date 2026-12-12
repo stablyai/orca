@@ -22,6 +22,7 @@ import {
   noClaimChange,
   ownerOfWorkspace,
   quiesceTabs,
+  reportQuiesceTabsFailure,
   runCommit,
   type Committed,
   type GroupTransferContext,
@@ -70,6 +71,13 @@ export async function executeTabsMove(
   }
   if (state.isTransferring(ws)) {
     return { ok: false, code: 'busy' }
+  }
+  // W16: archived workspaces are not claim targets; moving tabs back to their owner stays allowed.
+  if (targetKey !== owner) {
+    const row = ports.catalog.findWorkspaceRow(hostId, workspaceKey)
+    if (row.exists && row.isArchived) {
+      return { ok: false, code: 'workspace_archived' }
+    }
   }
   const tabIds = [...new Set(params.tabIds.flatMap((tabId) => tabsPoppedOutWith(layout, tabId)))]
   // B7: a bot's locked Home tab stays in the home's window; moving back to its owner stays allowed.
@@ -120,17 +128,30 @@ export async function executeTabsMove(
         : failMove(ctx, windowKey, createdWindow, 'commit_failed')
     }
     const held = await quiesceTabs(ctx, ws, quiescing, new Set([windowKey]))
-    let committed: Committed = { ok: false, code: 'commit_failed' }
+    if (held.failedSources.length > 0) {
+      finishHeld(ctx, held, held.transfers, false)
+      reportQuiesceTabsFailure(ctx, ws, windowKey, held.transfers, held.failedSources)
+      return failMove(ctx, windowKey, createdWindow, 'commit_failed')
+    }
+    let committed: Committed | { ok: false; code: 'workspace_archived' } = {
+      ok: false,
+      code: 'commit_failed'
+    }
     // The receiver of a move back is the workspace's owner now, which may have changed during quiesce.
     let receiver = windowKey
     try {
       // And again after quiesce: the layout and the target may have changed while sources held input.
       const moving = present(ports, ws, quiescing)
       if (moving.length > 0) {
-        if (targetKey === null) {
-          committed = await popOut(ctx, ws, hostId, workspaceKey, moving, windowKey, held)
-        } else if (intoTabWindow) {
-          committed = await moveIntoTabWindow(ctx, ws, moving, windowKey, held)
+        if (targetKey === null || intoTabWindow) {
+          const row = ports.catalog.findWorkspaceRow(hostId, workspaceKey)
+          if (row.exists && row.isArchived) {
+            committed = { ok: false, code: 'workspace_archived' }
+          } else if (targetKey === null) {
+            committed = await popOut(ctx, ws, hostId, workspaceKey, moving, windowKey, held)
+          } else {
+            committed = await moveIntoTabWindow(ctx, ws, moving, windowKey, held)
+          }
         } else {
           receiver = ownerOfWorkspace(state, ws)
           committed = await moveBack(ctx, ws, moving, held, 'release')
@@ -166,7 +187,7 @@ function failMove(
   ctx: GroupTransferContext,
   windowKey: string,
   createdWindow: boolean,
-  code: 'commit_failed' | 'target_failed'
+  code: 'commit_failed' | 'target_failed' | 'workspace_archived'
 ): ClaimResult {
   if (createdWindow && !ctx.state.claimsByWindow.has(windowKey)) {
     ctx.ports.windows.destroyWindow(windowKey)

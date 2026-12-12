@@ -1,5 +1,6 @@
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { TerminalInputKind } from '../terminal/input/terminal-input-kind'
 import type { TabContentType } from '../workspace-layout/tab-groups/tab-types'
 import type {
   WindowClaim,
@@ -96,9 +97,25 @@ export type OwnershipReleaseRequest = {
   readonly tabIds?: readonly string[]
 }
 
+export type HeldPtyInputSegment = {
+  readonly data: string
+  readonly inputKind: TerminalInputKind
+  /** Present when the caller awaits real write acceptance from main. */
+  readonly ackId?: string
+}
+
+export const OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL = 'ownership:heldInputSettled'
+
+export type OwnershipHeldInputSettledNotice = {
+  readonly ackId: string
+  readonly accepted: boolean
+}
+
 export type OwnershipReleaseResponse = {
   readonly transferId: string
-  readonly heldInput: Readonly<Record<string, string>>
+  readonly heldInput: Readonly<Record<string, readonly HeldPtyInputSegment[]>>
+  /** Set when the source renderer could not finish flushing drafts within budget or a flush failed. */
+  readonly flushIncomplete?: boolean
 }
 
 export type OwnershipMovedNotice = {

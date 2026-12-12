@@ -15,6 +15,7 @@ import {
   focusedFullWindow,
   focusedWindow,
   fullAppWindows,
+  isAppWindowRendererCrashed,
   isFullTrustWindowSender,
   mainWindow,
   mainWindowWebContents,
@@ -33,8 +34,10 @@ let nextWebContentsId = 1
 class FakeWebContents extends EventEmitter {
   readonly id = nextWebContentsId++
   destroyed = false
+  crashed = false
   type: ReturnType<WebContents['getType']> = 'window'
   isDestroyed = (): boolean => this.destroyed
+  isCrashed = (): boolean => this.crashed
   getType = (): ReturnType<WebContents['getType']> => this.type
   url = 'file:///orca/index.html'
   getURL = (): string => this.url
@@ -255,5 +258,22 @@ describe('app window registry', () => {
     warnSpy.mockRestore()
     main.close()
     reopened.close()
+  })
+
+  it('tracks crashed renderers via render-process-gone, did-finish-load, and isCrashed()', () => {
+    const workspace = open('workspace', 'ws-crash')
+    const entry = appWindowByKey('ws-crash')!
+    expect(isAppWindowRendererCrashed(entry)).toBe(false)
+
+    workspace.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
+    expect(isAppWindowRendererCrashed(entry)).toBe(true)
+
+    workspace.webContents.emit('did-finish-load')
+    expect(isAppWindowRendererCrashed(entry)).toBe(false)
+
+    workspace.webContents.crashed = true
+    expect(isAppWindowRendererCrashed(entry)).toBe(true)
+
+    workspace.close()
   })
 })

@@ -3,8 +3,12 @@ import {
   normalizeExecutionHostId,
   parseExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import {
+  workspaceIdentityOf,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceOwnerChange } from '../../../shared/window-ownership/window-owner-resolution'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
 import { isTeammateViewHostId } from '../../../shared/workspace/identity/teammate-view-owner-name'
 import { isTeammateHomesSessionPartition } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import {
@@ -20,15 +24,15 @@ function hostIdOfWorkspaceIdentity(workspace: WorkspaceIdentity): string | null 
   return parsed ? (getExecutionHostIdFromWorktreeHostIdentity(parsed) ?? null) : null
 }
 
-function isWritableRuntimePartitionHost(hostId: string | null | undefined): boolean {
+function isWritablePartitionHost(hostId: string | null | undefined): boolean {
   if (!hostId || isTeammateViewHostId(hostId) || isTeammateHomesSessionPartition(hostId)) {
     return false
   }
-  return parseExecutionHostId(hostId)?.kind === 'runtime'
+  return parseExecutionHostId(hostId) !== null
 }
 
-function isWritableRuntimeWorkspaceIdentity(workspace: WorkspaceIdentity): boolean {
-  return isWritableRuntimePartitionHost(hostIdOfWorkspaceIdentity(workspace))
+function isWritableWorkspaceIdentity(workspace: WorkspaceIdentity): boolean {
+  return isWritablePartitionHost(hostIdOfWorkspaceIdentity(workspace))
 }
 
 export type RuntimeRehydrationBarrierOptions = {
@@ -37,13 +41,20 @@ export type RuntimeRehydrationBarrierOptions = {
   readonly onReleaseLog?: (message: string) => void
 }
 
+export type RuntimeRehydrationBarrierSnapshot = {
+  readonly pendingByWindow: Map<string, Map<WorkspaceIdentity, number>>
+  readonly unhydratedByWindow: Map<string, Set<WorkspaceIdentity>>
+}
+
 /**
- * Blocks a receiving window from writing runtime-partition session fields for workspaces that
- * just moved into it until that window re-reads the partition via `session:get` (or until the
- * barrier is explicitly released on failure/reload or expires after `ttlMs`).
+ * Blocks a receiving window from writing session fields for workspaces that just moved into it
+ * until that window re-reads them via `session:get` (or until the write hold is released/expires).
+ * Also remembers moved-in workspaces never hydrated via `session:get` so omitting them from a save
+ * cannot drop stored scrollback, drafts, browser pages, or selections even after the hold lifts.
  */
 export class RuntimeRehydrationBarrier {
   private pendingByWindow = new Map<string, Map<WorkspaceIdentity, number>>()
+  private unhydratedByWindow = new Map<string, Set<WorkspaceIdentity>>()
   private readonly ttlMs: number
   private readonly now: () => number
   private readonly onReleaseLog: (message: string) => void
@@ -79,16 +90,21 @@ export class RuntimeRehydrationBarrier {
     return pending
   }
 
-  snapshot(): Map<string, Map<WorkspaceIdentity, number>> {
-    const copy = new Map<string, Map<WorkspaceIdentity, number>>()
+  snapshot(): RuntimeRehydrationBarrierSnapshot {
+    const pendingByWindow = new Map<string, Map<WorkspaceIdentity, number>>()
     for (const [windowKey, workspaces] of this.pendingByWindow) {
-      copy.set(windowKey, new Map(workspaces))
+      pendingByWindow.set(windowKey, new Map(workspaces))
     }
-    return copy
+    const unhydratedByWindow = new Map<string, Set<WorkspaceIdentity>>()
+    for (const [windowKey, workspaces] of this.unhydratedByWindow) {
+      unhydratedByWindow.set(windowKey, new Set(workspaces))
+    }
+    return { pendingByWindow, unhydratedByWindow }
   }
 
-  restore(saved: Map<string, Map<WorkspaceIdentity, number>>): void {
-    this.pendingByWindow = saved
+  restore(saved: RuntimeRehydrationBarrierSnapshot): void {
+    this.pendingByWindow = saved.pendingByWindow
+    this.unhydratedByWindow = saved.unhydratedByWindow
   }
 
   noteOwnershipChanges(changes: readonly WorkspaceOwnerChange[]): void {
@@ -104,7 +120,14 @@ export class RuntimeRehydrationBarrier {
           this.pendingByWindow.delete(change.fromWindowKey)
         }
       }
-      if (!isWritableRuntimeWorkspaceIdentity(change.workspace)) {
+      const prevUnhydrated = this.unhydratedByWindow.get(change.fromWindowKey)
+      if (prevUnhydrated) {
+        prevUnhydrated.delete(change.workspace)
+        if (prevUnhydrated.size === 0) {
+          this.unhydratedByWindow.delete(change.fromWindowKey)
+        }
+      }
+      if (!isWritableWorkspaceIdentity(change.workspace)) {
         continue
       }
       let nextMap = this.pendingByWindow.get(change.toWindowKey)
@@ -113,14 +136,21 @@ export class RuntimeRehydrationBarrier {
         this.pendingByWindow.set(change.toWindowKey, nextMap)
       }
       nextMap.set(change.workspace, expiresAt)
+      let nextUnhydrated = this.unhydratedByWindow.get(change.toWindowKey)
+      if (!nextUnhydrated) {
+        nextUnhydrated = new Set()
+        this.unhydratedByWindow.set(change.toWindowKey, nextUnhydrated)
+      }
+      nextUnhydrated.add(change.workspace)
     }
   }
 
   clearWindow(windowKey: string, reason?: string): boolean {
     const existing = this.pendingByWindow.get(windowKey)
+    const hadUnhydrated = this.unhydratedByWindow.delete(windowKey)
     if (!existing || existing.size === 0) {
       this.pendingByWindow.delete(windowKey)
-      return false
+      return hadUnhydrated
     }
     const count = existing.size
     this.pendingByWindow.delete(windowKey)
@@ -134,26 +164,66 @@ export class RuntimeRehydrationBarrier {
 
   markPartitionHydrated(windowKey: string, hostId: string | null | undefined): void {
     const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-    if (!isWritableRuntimePartitionHost(partition)) {
+    if (!isWritablePartitionHost(partition)) {
       return
     }
     const pending = this.pendingByWindow.get(windowKey)
-    if (!pending) {
-      return
-    }
-    for (const workspace of pending.keys()) {
-      if (hostIdOfWorkspaceIdentity(workspace) === partition) {
-        pending.delete(workspace)
+    if (pending) {
+      for (const workspace of pending.keys()) {
+        if (hostIdOfWorkspaceIdentity(workspace) === partition) {
+          pending.delete(workspace)
+        }
+      }
+      if (pending.size === 0) {
+        this.pendingByWindow.delete(windowKey)
       }
     }
-    if (pending.size === 0) {
+    const unhydrated = this.unhydratedByWindow.get(windowKey)
+    if (unhydrated) {
+      for (const workspace of unhydrated) {
+        if (hostIdOfWorkspaceIdentity(workspace) === partition) {
+          unhydrated.delete(workspace)
+        }
+      }
+      if (unhydrated.size === 0) {
+        this.unhydratedByWindow.delete(windowKey)
+      }
+    }
+  }
+
+  markWorkspacesHydrated(
+    windowKey: string,
+    hostId: string | null | undefined,
+    workspaceKeys: readonly string[]
+  ): void {
+    const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
+    if (!isWritablePartitionHost(partition) || workspaceKeys.length === 0) {
+      return
+    }
+    const pending = this.pendingByWindow.get(windowKey)
+    const unhydrated = this.unhydratedByWindow.get(windowKey)
+    if (!pending && !unhydrated) {
+      return
+    }
+    for (const rawKey of workspaceKeys) {
+      const identity = workspaceIdentityOf(
+        partition,
+        normalizeWorkspaceSessionKeyToWorkspaceId(rawKey)
+      )
+      pending?.delete(identity)
+      unhydrated?.delete(identity)
+    }
+    if (pending && pending.size === 0) {
       this.pendingByWindow.delete(windowKey)
+    }
+    if (unhydrated && unhydrated.size === 0) {
+      this.unhydratedByWindow.delete(windowKey)
     }
   }
 
   releasePartition(windowKey: string, hostId: string | null | undefined, reason: string): boolean {
     const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-    if (!isWritableRuntimePartitionHost(partition)) {
+    if (!isWritablePartitionHost(partition)) {
       return false
     }
     const pending = this.pendingByWindow.get(windowKey)
@@ -192,7 +262,7 @@ export class RuntimeRehydrationBarrier {
       return true
     }
     const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-    if (!isWritableRuntimePartitionHost(partition)) {
+    if (!isWritablePartitionHost(partition)) {
       return false
     }
     for (const workspace of pending.keys()) {
@@ -202,39 +272,33 @@ export class RuntimeRehydrationBarrier {
     }
     return false
   }
-}
 
-export type RuntimeRehydrationReader = Pick<
-  RuntimeRehydrationBarrier,
-  'isAwaitingRehydration' | 'hasPendingRehydration'
->
-
-const PENDING_REHYDRATION_OWNER_SENTINEL = '__orca_pending_rehydration__'
-
-/**
- * Resolve the effective ownership lookup and secondary-claims flag for a session write,
- * rejecting any runtime-partition workspace that moved into `senderWindowKey` until it re-hydrates.
- */
-export function resolveSessionWriteOwnerGate(params: {
-  readonly senderWindowKey: string
-  readonly hostId: string | null | undefined
-  readonly ownerOf: (workspace: WorkspaceIdentity) => string
-  readonly hasSecondaryClaims: boolean | undefined
-  readonly runtimeRehydration?: RuntimeRehydrationReader
-}): {
-  readonly ownerOf: (workspace: WorkspaceIdentity) => string
-  readonly hasSecondaryOrBarrier: boolean | undefined
-} {
-  const awaiting =
-    params.runtimeRehydration?.hasPendingRehydration(params.senderWindowKey, params.hostId) === true
-  if (!awaiting) {
-    return { ownerOf: params.ownerOf, hasSecondaryOrBarrier: params.hasSecondaryClaims }
+  isWorkspaceUnhydrated(windowKey: string, workspace: WorkspaceIdentity): boolean {
+    return this.unhydratedByWindow.get(windowKey)?.has(workspace) === true
   }
-  return {
-    ownerOf: (ws) =>
-      params.runtimeRehydration?.isAwaitingRehydration(params.senderWindowKey, ws)
-        ? PENDING_REHYDRATION_OWNER_SENTINEL
-        : params.ownerOf(ws),
-    hasSecondaryOrBarrier: true
+
+  hasUnhydratedWorkspaces(windowKey: string, hostId?: string | null): boolean {
+    const unhydrated = this.unhydratedByWindow.get(windowKey)
+    if (!unhydrated || unhydrated.size === 0) {
+      return false
+    }
+    if (hostId === undefined) {
+      return true
+    }
+    const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
+    if (!isWritablePartitionHost(partition)) {
+      return false
+    }
+    for (const workspace of unhydrated) {
+      if (hostIdOfWorkspaceIdentity(workspace) === partition) {
+        return true
+      }
+    }
+    return false
   }
 }
+
+export {
+  resolveSessionWriteOwnerGate,
+  type RuntimeRehydrationReader
+} from './runtime-rehydration-write-gate'
