@@ -14165,17 +14165,17 @@
           "f40f6ef17c": "太字のフォントの太さ"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "ターミナル URL のクリック数",
-          "descriptionV2": "ターミナルペインおよびチャットトランスクリプトに出力される検出された URL のクリックを制御します。",
+          "titleV2": "ファイルと URL リンクのクリック",
+          "descriptionV3": "ターミナルペインやチャット履歴に表示されたファイルパスや URL をクリックしたときの動作を設定します。",
           "plainClickLabel": "プレーンクリック",
-          "plainClickDescription": "左クリックで操作を表示するか、URL を開くか、ターミナルに任せるかを選択します。 Cmd/Ctrl キーを押しながらクリックすると、常に直接開きます。",
-          "plainClickAriaLabel": "単純なクリック URL の動作",
+          "plainClickDescriptionV2": "左クリックでアクションを表示するか、リンクを開くか、既定の動作を使うかを選択します。Cmd/Ctrl キーを押しながらクリックすると、常に直接開きます。",
+          "plainClickAriaLabelV2": "通常クリック時のリンクの動作",
           "middleClickLabel": "中クリック",
           "middleClickDescription": "検出されたターミナル URL 上でマウスホイールクリックが行う動作を選択します。",
           "middleClickAriaLabel": "中クリック",
-          "actionsLabel": "操作",
-          "openUrlLabel": "URLを開く",
-          "leaveToTerminalLabel": "ターミナルへ出発"
+          "actionsLabelV2": "アクションを表示",
+          "openLinkLabel": "リンクを開く",
+          "defaultBehaviorLabel": "既定の動作を使う"
         },
         "ReleaseChannelSection": {
           "switchFailed": "そのバージョンに切り替えられませんでした。",

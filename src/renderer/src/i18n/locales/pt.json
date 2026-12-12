@@ -10973,17 +10973,17 @@
           "newerCount": "{{value0}} com versão mais recente que a deste aplicativo"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Cliques em URL no terminal",
-          "descriptionV2": "Controla cliques em URLs detectadas impressas em painéis de terminal e transcrições de chat.",
+          "titleV2": "Cliques em links de arquivos e URLs",
+          "descriptionV3": "Controle os cliques em caminhos de arquivos e URLs detectados nos painéis do terminal e nas transcrições do chat.",
           "plainClickLabel": "Clique simples",
-          "plainClickDescription": "Escolha se um clique com o botão esquerdo mostra ações, abre a URL, ou deixa a cargo do terminal. Cmd/Ctrl-clique sempre abre diretamente.",
-          "plainClickAriaLabel": "Comportamento de URL no clique simples",
+          "plainClickDescriptionV2": "Escolha se um clique esquerdo mostra ações, abre o link ou usa o comportamento padrão. Cmd/Ctrl-clique sempre abre o link diretamente.",
+          "plainClickAriaLabelV2": "Comportamento dos links com clique simples",
           "middleClickLabel": "Clique do meio",
           "middleClickDescription": "Escolha o que um clique da roda do mouse faz em uma URL detectada no terminal.",
           "middleClickAriaLabel": "Clique do meio",
-          "actionsLabel": "Ações",
-          "openUrlLabel": "Abrir URL",
-          "leaveToTerminalLabel": "Deixar a cargo do terminal"
+          "actionsLabelV2": "Mostrar ações",
+          "openLinkLabel": "Abrir link",
+          "defaultBehaviorLabel": "Usar comportamento padrão"
         },
         "contrast": {
           "description": "Melhore a legibilidade do texto ou preserve as cores escolhidas pelos programas do terminal.",

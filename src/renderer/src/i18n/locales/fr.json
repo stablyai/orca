@@ -14592,17 +14592,17 @@
           "description": "Les liens du terminal, du chat et du markdown s'ouvrent dans le navigateur sans retirer le focus de l'endroit où vous avez cliqué."
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Afficher les actions de lien du terminal",
-          "descriptionV2": "Contrôlez les clics sur les URL détectées imprimées dans les volets du terminal et les transcriptions de discussion.",
+          "titleV2": "Clics sur les liens de fichiers et les URL",
+          "descriptionV3": "Contrôlez les clics sur les chemins de fichiers et les URL détectés dans les volets de terminal et les conversations du chat.",
           "plainClickLabel": "Clic simple",
-          "plainClickDescription": "Choisissez si un clic gauche affiche les actions, ouvre l'URL ou la laisse au terminal. Cmd/Ctrl-clic s'ouvre toujours directement.",
-          "plainClickAriaLabel": "Comportement de l'URL de clic simple",
+          "plainClickDescriptionV2": "Choisissez si un clic gauche affiche les actions, ouvre le lien ou utilise le comportement par défaut. Cmd/Ctrl-clic ouvre toujours le lien directement.",
+          "plainClickAriaLabelV2": "Comportement des liens avec un clic simple",
           "middleClickLabel": "Clic du milieu",
           "middleClickDescription": "Choisissez ce que fait un clic avec la molette de la souris sur une URL de terminal détectée.",
           "middleClickAriaLabel": "Clic du milieu",
-          "actionsLabel": "Actions",
-          "openUrlLabel": "Ouvrir l'URL",
-          "leaveToTerminalLabel": "Départ au terminal"
+          "actionsLabelV2": "Afficher les actions",
+          "openLinkLabel": "Ouvrir le lien",
+          "defaultBehaviorLabel": "Comportement par défaut"
         },
         "PluginConsentDialog": {
           "reconsent": "Modifié depuis votre approbation",
