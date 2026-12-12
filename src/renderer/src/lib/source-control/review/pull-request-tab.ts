@@ -17,14 +17,26 @@ import {
 } from '@/store/workspaces/selection/use-selected-worktree'
 import { useChecksPanelTerminalWorktree } from '@/components/right-sidebar/checks-panel/refresh/use-checks-panel-terminal-worktree'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  buildRestoredPullRequestOpenFile,
+  PULL_REQUEST_TAB_ID_SUFFIX,
+  pullRequestTabId,
+  pullRequestTabWorktreeId
+} from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { openWorkspaceEditorItem } from '@/store/slices/editor/tabs/workspace-editor-item'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { getGitHubPRCacheKey } from '../../../../../shared/github/cache/github-cache-key'
 import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 
-export const PULL_REQUEST_TAB_ID_SUFFIX = '::pull-request'
+export {
+  buildRestoredPullRequestOpenFile,
+  PULL_REQUEST_TAB_ID_SUFFIX,
+  pullRequestTabId,
+  pullRequestTabWorktreeId
+}
 
 export type PullRequestTabFocusTarget = 'checks' | 'activity' | `check:${string}`
 
@@ -34,36 +46,6 @@ export type OpenPullRequestTabOptions = {
   resolveTargetGroupId?: () => string | undefined
   /** The workspace showing the tab, e.g. a folder workspace whose repo card owns this worktree. */
   placementWorkspaceId?: string
-}
-
-export function pullRequestTabId(worktreeId: string): string {
-  return `${worktreeId}${PULL_REQUEST_TAB_ID_SUFFIX}`
-}
-
-export function pullRequestTabWorktreeId(entityId: string, fallbackWorktreeId: string): string {
-  if (entityId.endsWith(PULL_REQUEST_TAB_ID_SUFFIX)) {
-    const owner = entityId.slice(0, -PULL_REQUEST_TAB_ID_SUFFIX.length)
-    if (owner) {
-      return owner
-    }
-  }
-  return fallbackWorktreeId
-}
-
-export function buildRestoredPullRequestOpenFile(
-  entityId: string,
-  ownerWorktreeId: string,
-  label: string | undefined
-) {
-  return {
-    id: entityId,
-    filePath: entityId,
-    relativePath: label || 'Pull Request',
-    worktreeId: ownerWorktreeId,
-    language: 'plaintext',
-    isDirty: false,
-    mode: 'pull-request' as const
-  }
 }
 
 type PullRequestTabScopeState = WorktreeOperationRouteState &
@@ -78,14 +60,17 @@ export function pullRequestTabScope(
   const route = executionHostId
     ? resolveWorktreeOperationRouteForHost(state, worktreeId, executionHostId)
     : resolveWorktreeOperationRoute(state, worktreeId)
-  const worktree = route?.executionHostId
+  if (!route || runtimeTargetForOwnerEnvironment(route.runtimeEnvironmentId).kind !== 'local') {
+    return null
+  }
+  const worktree = route.executionHostId
     ? findIndexedWorktreeOwnerForHost(worktrees, worktreeId, route.executionHostId)
     : findFirstIndexedWorktree(worktrees, worktreeId)
   const repo =
     worktree &&
-    route?.executionHostId &&
+    route.executionHostId &&
     findIndexedRepoOwnerForHost(state.repos, worktree.repoId, route.executionHostId)
-  return worktree && route && repo && repo.kind !== 'folder' ? { worktree, route, repo } : null
+  return worktree && repo && repo.kind !== 'folder' ? { worktree, route, repo } : null
 }
 
 export function getPullRequestTabLabel(
@@ -158,21 +143,24 @@ export function useSidebarChecksPanelHostTarget(): ChecksPanelHostTarget {
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const isSidebarOpen = rightSidebarOpen && rightSidebarTab === 'checks'
   const defaultActiveWorktree = useActiveWorktree()
+  const defaultActiveWorktreeId = defaultActiveWorktree?.id ?? null
   const hasVisiblePrTabForDefault = useAppStore((s) =>
-    isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, defaultActiveWorktree?.id ?? null) : false
+    isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, defaultActiveWorktreeId) : false
   )
   const { worktree: activeWorktree } = useChecksPanelTerminalWorktree({
     defaultActiveWorktree,
     isPanelVisible: isSidebarOpen && !hasVisiblePrTabForDefault
   })
   const activeWorktreeId = activeWorktree?.id ?? null
-  const hasVisiblePrTabForActive = useAppStore((s) =>
-    isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, activeWorktreeId) : false
+  const sameWorktree = activeWorktreeId === defaultActiveWorktreeId
+  const hasVisiblePrTabForOverride = useAppStore((s) =>
+    isSidebarOpen && !sameWorktree ? isPullRequestTabVisibleForWorktree(s, activeWorktreeId) : false
   )
+  const hasVisiblePrTab = sameWorktree ? hasVisiblePrTabForDefault : hasVisiblePrTabForOverride
   return {
     rightSidebarOpen,
     rightSidebarTab,
-    isPanelVisible: isSidebarOpen && !hasVisiblePrTabForActive,
+    isPanelVisible: isSidebarOpen && !hasVisiblePrTab,
     activeWorktree,
     activeWorktreeId
   }
@@ -192,10 +180,7 @@ export function usePinnedChecksPanelHostTarget(
 }
 
 export function isPullRequestTabVisibleForWorktree(
-  state: Pick<
-    AppState,
-    'activeWorktreeId' | 'groupsByWorktree' | 'unifiedTabsByWorktree' | 'openFiles'
-  >,
+  state: Pick<AppState, 'activeWorktreeId' | 'groupsByWorktree' | 'unifiedTabsByWorktree'>,
   worktreeId: string | null
 ): boolean {
   const activeWorkspaceId = state.activeWorktreeId
@@ -215,10 +200,7 @@ export function isPullRequestTabVisibleForWorktree(
     if (!activeTab || activeTab.contentType !== 'pull-request') {
       continue
     }
-    const file = state.openFiles.find((entry) => entry.id === activeTab.entityId)
-    const ownerWorktreeId =
-      file?.worktreeId ?? pullRequestTabWorktreeId(activeTab.entityId, activeTab.worktreeId)
-    if (ownerWorktreeId === worktreeId) {
+    if (pullRequestTabWorktreeId(activeTab.entityId, activeTab.worktreeId) === worktreeId) {
       return true
     }
   }

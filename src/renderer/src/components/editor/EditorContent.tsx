@@ -1,5 +1,5 @@
 import { GitGraphTab } from './git-graph/git-graph-tab'
-import { PullRequestTab } from '../pull-request-tab/PullRequestTab'
+import { PullRequestTab } from '../right-sidebar/checks-panel/ChecksPanel'
 import { useAppStore } from '@/store'
 import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'

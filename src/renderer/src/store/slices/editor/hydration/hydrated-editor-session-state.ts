@@ -21,7 +21,7 @@ import {
 import {
   buildRestoredPullRequestOpenFile,
   pullRequestTabWorktreeId
-} from '@/lib/source-control/review/pull-request-tab'
+} from '../tabs/editor-tab-content-type'
 
 export type HydratedEditorSessionState = Pick<
   AppState,
@@ -136,31 +136,47 @@ export function buildHydratedEditorSessionState(
     }
   }
 
+  const placedPrTabIdsByWorkspace = new Map<string, Set<string>>()
   for (const [worktreeId, tabs] of Object.entries(session.unifiedTabs ?? {})) {
     if (!validWorktreeIds.has(worktreeId)) {
       continue
     }
     for (const tab of tabs) {
-      if (tab.contentType !== 'pull-request' || usedOpenFileIds.has(tab.entityId)) {
+      if (tab.contentType !== 'pull-request') {
+        continue
+      }
+      const placed = placedPrTabIdsByWorkspace.get(worktreeId) ?? new Set<string>()
+      placed.add(tab.entityId)
+      placedPrTabIdsByWorkspace.set(worktreeId, placed)
+      if (usedOpenFileIds.has(tab.entityId)) {
         continue
       }
       const ownerWorktreeId = pullRequestTabWorktreeId(tab.entityId, worktreeId)
-      if (!validWorktreeIds.has(ownerWorktreeId)) {
-        continue
-      }
       usedOpenFileIds.add(tab.entityId)
       openFiles.push(buildRestoredPullRequestOpenFile(tab.entityId, ownerWorktreeId, tab.label))
     }
   }
 
-  const { activeFileId: nextActiveFileId, activeFileIdByWorktree: filteredActiveFileIdByWorktree } =
-    resolveHydratedEditorFileSelection({
-      openFiles,
-      validWorktreeIds,
-      activeWorktreeId,
-      persistedActiveFileIds: persistedActiveFileIdByWorktree,
-      migrations: editorFileIdMigrationsByWorktree
-    })
+  const {
+    activeFileId: resolvedActiveFileId,
+    activeFileIdByWorktree: resolvedActiveFileIdByWorktree
+  } = resolveHydratedEditorFileSelection({
+    openFiles,
+    validWorktreeIds,
+    activeWorktreeId,
+    persistedActiveFileIds: persistedActiveFileIdByWorktree,
+    migrations: editorFileIdMigrationsByWorktree
+  })
+  const filteredActiveFileIdByWorktree = { ...resolvedActiveFileIdByWorktree }
+  for (const [worktreeId, placedIds] of placedPrTabIdsByWorkspace) {
+    const persisted = persistedActiveFileIdByWorktree[worktreeId]
+    if (persisted && placedIds.has(persisted) && !filteredActiveFileIdByWorktree[worktreeId]) {
+      filteredActiveFileIdByWorktree[worktreeId] = persisted
+    }
+  }
+  const nextActiveFileId =
+    resolvedActiveFileId ??
+    (activeWorktreeId ? (filteredActiveFileIdByWorktree[activeWorktreeId] ?? null) : null)
   const activeTabType: WorkspaceVisibleTabType =
     activeWorktreeId && persistedActiveTabTypeByWorktree[activeWorktreeId]
       ? persistedActiveTabTypeByWorktree[activeWorktreeId]

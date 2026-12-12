@@ -18,13 +18,13 @@ import { projectHydratedBrowserSession } from '../../slices/browser/hydration/br
 import { buildHydratedEditorSessionState } from '../../slices/editor/hydration/hydrated-editor-session-state'
 import { editorPlacementIndex } from '../../slices/editor/tabs/workspace-editor-files'
 import { openFileOfLayoutEditorView } from '../../slices/editor/tabs/open-file-layout-view'
-import {
-  buildRestoredPullRequestOpenFile,
-  pullRequestTabWorktreeId
-} from '@/lib/source-control/review/pull-request-tab'
 import type { OpenFile } from '../../slices/editor/types/open-file'
 import { editorTabLabelOf } from '../../slices/editor/tabs/editor-tab-label'
-import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
+import {
+  buildRestoredPullRequestOpenFile,
+  isEditorTabContentType,
+  pullRequestTabWorktreeId
+} from '../../slices/editor/tabs/editor-tab-content-type'
 import type { EditorTabView } from '../../../../../shared/editor/views/editor-tab-view-types'
 import { migrateHydratedEditorTabsAndGroups } from '../../slices/editor/file-ids/hydrated-editor-file-ids'
 import { buildHydratedTabState } from '../../slices/tabs/tabs-hydration'

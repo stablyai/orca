@@ -33,3 +33,35 @@ export function editorTabContentTypeForMode(mode: OpenFile['mode']): EditorTabCo
     ? mode
     : 'editor'
 }
+
+export const PULL_REQUEST_TAB_ID_SUFFIX = '::pull-request'
+
+export function pullRequestTabId(worktreeId: string): string {
+  return `${worktreeId}${PULL_REQUEST_TAB_ID_SUFFIX}`
+}
+
+export function pullRequestTabWorktreeId(entityId: string, fallbackWorktreeId: string): string {
+  if (entityId.endsWith(PULL_REQUEST_TAB_ID_SUFFIX)) {
+    const owner = entityId.slice(0, -PULL_REQUEST_TAB_ID_SUFFIX.length)
+    if (owner) {
+      return owner
+    }
+  }
+  return fallbackWorktreeId
+}
+
+export function buildRestoredPullRequestOpenFile(
+  entityId: string,
+  ownerWorktreeId: string,
+  label: string | undefined
+): OpenFile {
+  return {
+    id: entityId,
+    filePath: entityId,
+    relativePath: label || 'Pull Request',
+    worktreeId: ownerWorktreeId,
+    language: 'plaintext',
+    isDirty: false,
+    mode: 'pull-request'
+  }
+}

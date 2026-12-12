@@ -38,9 +38,16 @@ export const WORKSPACE_LAYOUT_METHODS = [
     handler: async (params, context, emitFrame) => {
       const { runtime, connectionId, signal, clientCapabilities } = context
       // Keep emitted frames checked against the client contract.
-      const project = createGitGraphFrameProjection()
+      const hiddenKinds = new Set<'git-graph' | 'pull-request'>()
+      if (!readsGitGraph(clientCapabilities)) {
+        hiddenKinds.add('git-graph')
+      }
+      if (connectionId != null) {
+        hiddenKinds.add('pull-request')
+      }
+      const project = hiddenKinds.size > 0 ? createGitGraphFrameProjection(hiddenKinds) : null
       const emit = (frame: WorkspaceLayoutStreamFrame): void =>
-        emitFrame(readsGitGraph(clientCapabilities) ? frame : project(frame))
+        emitFrame(project ? project(frame) : frame)
       const keys = params?.workspaces
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
       // A workspace teammate's frames carry only the agent's workspaces, its home per person.
@@ -142,10 +149,20 @@ export const LAYOUT_APPLY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: LayoutApplyParams,
-    handler: async (params, { runtime, clientCapabilities, pairedDeviceId }) => {
+    handler: async (params, { runtime, connectionId, clientCapabilities, pairedDeviceId }) => {
+      const hidesGraph = !readsGitGraph(clientCapabilities)
+      const hidesPr = connectionId != null
+      const visibility =
+        hidesGraph && hidesPr
+          ? (tab: { kind: string }) => tab.kind !== 'git-graph' && tab.kind !== 'pull-request'
+          : hidesGraph
+            ? withoutGitGraph
+            : hidesPr
+              ? (tab: { kind: string }) => tab.kind !== 'pull-request'
+              : undefined
       return runtime.applyLayoutCommand(
         withCallerClientHost(params.command, pairedDeviceId),
-        readsGitGraph(clientCapabilities) ? undefined : { visibility: withoutGitGraph }
+        visibility ? { visibility } : undefined
       )
     }
   }),
