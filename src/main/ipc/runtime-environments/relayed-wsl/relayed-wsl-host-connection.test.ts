@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { runtimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { RemoteRuntimeSharedControlConnectionOptions } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 
 const { built } = vi.hoisted(() => {
   const options: RemoteRuntimeSharedControlConnectionOptions[] = []
@@ -54,4 +55,13 @@ it('dials a Relay-paired machine over its Relay link, and a direct one directly,
   expect(built[0]!.openChannel).toBeTypeOf('function')
   expect(built[1]).toMatchObject({ binaryChannels: true })
   expect(built[1]!.openChannel).toBeUndefined()
+})
+
+// The machine keeps announcing relayHostsChanged only while a reader that hears it holds its
+// watch; without it, a host started or idled minutes after the last list read is never announced.
+it('holds the machine’s host-list watch, so it announces each WSL host starting or sleeping', () => {
+  relayedWslHostConnection('windows-holder', directPairing)
+  expect(built.at(-1)!.clientCapabilities).toContain(
+    MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY
+  )
 })

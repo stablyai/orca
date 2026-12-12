@@ -3,7 +3,11 @@
 // starts it.
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { subscribeRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { relistRelayedWslHostAfterRefusal } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
+import {
+  refreshRelayedWslHostsFresh,
+  relistRelayedWslHostAfterRefusal
+} from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
+import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '../../../store/index'
 import { emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
@@ -11,6 +15,23 @@ import type {
   RuntimeEnvironmentStoreSyncState,
   RuntimeEnvironmentStoreSyncSubscriber
 } from './runtime-environment-subscription-selection'
+
+/** A paired machine says its relay host list changed (a WSL host started, stopped or slept): read
+ *  it again, or every surface keeps the list it read at launch. A read of the machine only, so it
+ *  never wakes a host; concurrent notices share one read plus one trailing. */
+export function relistOnRelayHostsChanged(
+  environmentId: string,
+  event: RuntimeClientEvent,
+  relist: () => unknown = refreshRelayedWslHostsFresh
+): boolean {
+  if (event.type !== 'relayHostsChanged') {
+    return false
+  }
+  if (parseRelayedWslHostEnvironmentId(environmentId) === null) {
+    void relist()
+  }
+  return true
+}
 
 /** After a replay gap the host is probed again, unless its transport already says how it is. A
  *  relayed stream never replays: it ends, and its next stream catches up (below). */

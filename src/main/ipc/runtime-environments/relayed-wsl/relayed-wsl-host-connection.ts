@@ -5,6 +5,7 @@ import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { runtimeEnvironmentConnectionPairingKey } from '../connections/runtime-environment-capability-evidence'
 import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
+import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import {
   onRemoteRuntimeOneLinkReleased,
   relayedHostLinkOptions
@@ -25,7 +26,12 @@ export function relayedWslHostConnection(
   }
   cached?.connection.close()
   const connection = new RemoteRuntimeSharedControlConnection(pairedConnection, {
-    clientCapabilities: desktopRuntimeClientCapabilities(pairedEnvironmentId),
+    // Says this client hears the machine's relay-list events: its list read holds the machine's
+    // watch while this socket is open, so it announces each host starting, stopping or sleeping.
+    clientCapabilities: [
+      ...desktopRuntimeClientCapabilities(pairedEnvironmentId),
+      MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY
+    ],
     // A Relay pairing's endpoint is a `relay:` address: it is reached only over its Relay link.
     ...relayedHostLinkOptions(pairedEnvironmentId, pairedConnection),
     appHeartbeat: {}
