@@ -1804,6 +1804,8 @@
       "dismissNotice": "Bildirimi kapat"
     },
     "htmlPreview": {
+      "exitFullScreen": "Tam ekrandan çık",
+      "openFullScreen": "{{title}} öğesini tam ekran aç",
       "previewRenderedHtml": "İşlenmiş HTML'yi önizle",
       "title": "HTML önizlemesi",
       "viewHtmlSource": "HTML kaynak kodunu görüntüle"

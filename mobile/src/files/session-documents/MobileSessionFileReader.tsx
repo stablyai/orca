@@ -8,7 +8,10 @@ import {
   highlightMobileDiffLines,
   resolveMobileSyntaxLanguage
 } from './mobile-file-syntax'
-import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
+import {
+  MobileHtmlPreview,
+  MobileHtmlPreviewFullScreenButton
+} from '../preview/documents/MobileHtmlPreview'
 import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { MobileSvgPreview } from '../preview/documents/MobileSvgPreview'
@@ -303,6 +306,11 @@ function FileReaderDocument({
           onModeChange={setPreviewMode}
           previewLabel={t('components.htmlPreview.previewRenderedHtml', 'Preview rendered HTML')}
           sourceLabel={t('components.htmlPreview.viewHtmlSource', 'View HTML source')}
+          trailing={
+            previewMode === 'preview' ? (
+              <MobileHtmlPreviewFullScreenButton html={doc.content} title={title} />
+            ) : null
+          }
         />
         <MobileHtmlPreview
           html={doc.content}

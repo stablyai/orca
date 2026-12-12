@@ -1800,6 +1800,8 @@
       "dismissNotice": "關閉通知"
     },
     "htmlPreview": {
+      "exitFullScreen": "結束全螢幕",
+      "openFullScreen": "以全螢幕開啟 {{title}}",
       "previewRenderedHtml": "預覽 HTML 呈現結果",
       "title": "HTML 預覽",
       "viewHtmlSource": "檢視 HTML 原始碼"

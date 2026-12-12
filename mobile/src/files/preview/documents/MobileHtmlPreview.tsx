@@ -1,7 +1,13 @@
-import { useMemo } from 'react'
-import { View } from 'react-native'
+import { Modal, StyleSheet, Text, View } from 'react-native'
+import { ChevronLeft, Maximize2, Minimize2 } from 'lucide-react-native'
+import { useMemo, useState } from 'react'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MobilePreviewMode } from './MobilePreviewSourceTabs'
+import { useWindowSafeAreaInsets } from '../../../layout/side-safe-area'
+import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
+import { useBackClaim } from '../../../navigation/use-back-claim'
+import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
+import { spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { htmlPreviewWithInertLinks } from './html-preview-inert-links'
 import { useHtmlPreviewLinkGrant } from './use-html-preview-link-grant'
@@ -43,7 +49,9 @@ export function MobileHtmlPreview({ html, renderSource, mode, notice }: MobileHt
       {mode === 'preview' ? (
         <>
           {notice}
-          <PreviewFrame html={getPreviewHtml()} linksOpen={linksOpen} />
+          <View style={styles.frame}>
+            <PreviewFrame html={getPreviewHtml()} linksOpen={linksOpen} />
+          </View>
         </>
       ) : (
         renderSource()
@@ -52,21 +60,132 @@ export function MobileHtmlPreview({ html, renderSource, mode, notice }: MobileHt
   )
 }
 
+export type MobileHtmlPreviewFullScreenButtonProps = {
+  html: string
+  /** The file name, shown on the full-screen view. */
+  title: string
+  /** Leaves the preview screen; absent where the preview has no back (a session tab). */
+  onLeave?: () => void
+}
+
+// Ends the Preview / Source row: the sealed page's scroll is invisible to the shell, so chrome cannot collapse on scroll; full screen gives the page the screen instead.
+export function MobileHtmlPreviewFullScreenButton({
+  html,
+  title,
+  onLeave
+}: MobileHtmlPreviewFullScreenButtonProps) {
+  const t = useMobileTranslation()
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <NavBarButton
+        icon={Maximize2}
+        accessibilityLabel={t(
+          'components.htmlPreview.openFullScreen',
+          'Open {{title}} full screen',
+          { title }
+        )}
+        onPress={() => setOpen(true)}
+      />
+      {open ? (
+        <HtmlPreviewFullScreen
+          html={html}
+          title={title}
+          onExit={() => setOpen(false)}
+          onLeave={
+            onLeave
+              ? () => {
+                  setOpen(false)
+                  onLeave()
+                }
+              : undefined
+          }
+        />
+      ) : null}
+    </>
+  )
+}
+
+function HtmlPreviewFullScreen({
+  html,
+  title,
+  onExit,
+  onLeave
+}: {
+  html: string
+  title: string
+  onExit: () => void
+  onLeave: (() => void) | undefined
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const insets = useWindowSafeAreaInsets()
+  const reduceMotion = useReduceMotion()
+  // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it leaves the screen underneath.
+  useBackClaim(() => {
+    onExit()
+    return true
+  })
+  const linksOpen = useHtmlPreviewLinkGrant()
+  const previewHtml = useMemo(
+    () => (linksOpen ? html : htmlPreviewWithInertLinks(html)),
+    [html, linksOpen]
+  )
+  return (
+    <Modal
+      visible
+      animationType={reduceMotion ? 'fade' : 'slide'}
+      presentationStyle="fullScreen"
+      onRequestClose={onExit}
+    >
+      <View
+        style={[
+          styles.sheet,
+          {
+            paddingTop: insets.top,
+            paddingRight: insets.right,
+            paddingBottom: insets.bottom,
+            paddingLeft: insets.left
+          }
+        ]}
+      >
+        <View style={styles.sheetHeader}>
+          {onLeave ? (
+            <NavBarButton
+              icon={ChevronLeft}
+              accessibilityLabel={t('common.back', 'Back')}
+              onPress={onLeave}
+            />
+          ) : null}
+          <Text style={styles.sheetTitle} numberOfLines={1}>
+            {title}
+          </Text>
+          <NavBarButton
+            icon={Minimize2}
+            accessibilityLabel={t('components.htmlPreview.exitFullScreen', 'Exit full screen')}
+            onPress={onExit}
+          />
+        </View>
+        <View style={styles.frame}>
+          <PreviewFrame html={previewHtml} linksOpen={linksOpen} />
+        </View>
+      </View>
+    </Modal>
+  )
+}
+
 // Use DOM iframe: RN has no primitive. Set srcdoc attribute to parse untrusted content only inside sealed frame.
 function PreviewFrame({ html, linksOpen }: { html: string; linksOpen: boolean }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.frame}>
-      <iframe
-        title={t('components.htmlPreview.title', 'HTML preview')}
-        sandbox={linksOpen ? MOBILE_HTML_PREVIEW_SANDBOX : MOBILE_HTML_PREVIEW_SEALED_SANDBOX}
-        srcDoc={html}
-        style={IFRAME_STYLE}
-        // Prevent navigation referrer/opener access alongside sandbox’s window.open denial; WebKit subresource referrers still require shell header.
-        referrerPolicy="no-referrer"
-      />
-    </View>
+    <iframe
+      title={t('components.htmlPreview.title', 'HTML preview')}
+      sandbox={linksOpen ? MOBILE_HTML_PREVIEW_SANDBOX : MOBILE_HTML_PREVIEW_SEALED_SANDBOX}
+      srcDoc={html}
+      style={IFRAME_STYLE}
+      // Prevent navigation referrer/opener access alongside sandbox’s window.open denial; WebKit subresource referrers still require shell header.
+      referrerPolicy="no-referrer"
+    />
   )
 }
 
@@ -79,7 +198,23 @@ const IFRAME_STYLE = {
   backgroundColor: '#ffffff'
 } as const
 
-const stylesSheet = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   container: { flex: 1 },
-  frame: { flex: 1, backgroundColor: '#ffffff' }
+  frame: { flex: 1, backgroundColor: '#ffffff' },
+  sheet: { flex: 1, backgroundColor: colors.bgBase },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle
+  },
+  sheetTitle: {
+    flex: 1,
+    color: colors.textPrimary,
+    fontSize: typography.bodySize,
+    fontWeight: '600'
+  }
 }))

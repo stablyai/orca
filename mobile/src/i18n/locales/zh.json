@@ -1800,6 +1800,8 @@
       "dismissNotice": "关闭通知"
     },
     "htmlPreview": {
+      "exitFullScreen": "退出全屏",
+      "openFullScreen": "全屏打开 {{title}}",
       "previewRenderedHtml": "预览渲染后的 HTML",
       "title": "HTML 预览",
       "viewHtmlSource": "查看 HTML 源码"

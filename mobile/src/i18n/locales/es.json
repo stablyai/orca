@@ -1857,6 +1857,8 @@
       "dismissNotice": "Descartar aviso"
     },
     "htmlPreview": {
+      "exitFullScreen": "Salir de pantalla completa",
+      "openFullScreen": "Abrir {{title}} a pantalla completa",
       "previewRenderedHtml": "Previsualizar HTML renderizado",
       "title": "Vista previa de HTML",
       "viewHtmlSource": "Ver el código fuente HTML"

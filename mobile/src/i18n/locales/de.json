@@ -1804,6 +1804,8 @@
       "dismissNotice": "Hinweis verwerfen"
     },
     "htmlPreview": {
+      "exitFullScreen": "Vollbild beenden",
+      "openFullScreen": "{{title}} im Vollbild öffnen",
       "previewRenderedHtml": "Gerendertes HTML in der Vorschau anzeigen",
       "title": "HTML-Vorschau",
       "viewHtmlSource": "HTML-Quelltext anzeigen"

@@ -1566,7 +1566,9 @@
     "htmlPreview": {
       "previewRenderedHtml": "Preview rendered HTML",
       "viewHtmlSource": "View HTML source",
-      "title": "HTML preview"
+      "title": "HTML preview",
+      "exitFullScreen": "Exit full screen",
+      "openFullScreen": "Open {{title}} full screen"
     },
     "prSidebar": {
       "loading": "Loading pull request…",

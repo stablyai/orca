@@ -1857,6 +1857,8 @@
       "dismissNotice": "Masquer l'avis"
     },
     "htmlPreview": {
+      "exitFullScreen": "Quitter le plein écran",
+      "openFullScreen": "Ouvrir {{title}} en plein écran",
       "previewRenderedHtml": "Afficher un aperçu du rendu HTML",
       "title": "Aperçu HTML",
       "viewHtmlSource": "Afficher le code source HTML"

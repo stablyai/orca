@@ -1910,6 +1910,8 @@
       "dismissNotice": "Закрыть сообщение"
     },
     "htmlPreview": {
+      "exitFullScreen": "Выйти из полноэкранного режима",
+      "openFullScreen": "Открыть «{{title}}» на весь экран",
       "previewRenderedHtml": "Предпросмотр HTML-страницы",
       "title": "Предпросмотр HTML",
       "viewHtmlSource": "Показать исходный код HTML"

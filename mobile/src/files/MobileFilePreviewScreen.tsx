@@ -16,11 +16,8 @@ import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { MobileFilePreviewBody } from './preview/MobileFilePreviewBody'
-import {
-  MobilePreviewSourceTabs,
-  previewSourceSwitchLabels,
-  usePreviewSourceMode
-} from './preview/documents/MobilePreviewSourceTabs'
+import { usePreviewSourceMode } from './preview/documents/MobilePreviewSourceTabs'
+import { useMobileFilePreviewModeBar } from './preview/MobileFilePreviewModeBar'
 import { MobileFilePreviewMoreButton } from './preview/MobileFilePreviewMoreButton'
 import {
   displayNameFromPreviewPath,
@@ -276,7 +273,6 @@ function MobileFilePreviewDocument({ route }: Props) {
   const [previewMode, setPreviewMode] = usePreviewSourceMode(displayPath, lineColumn?.line)
   const insets = useSafeAreaInsets()
   const { message: toast, showToast } = useTransientToast()
-  const previewSwitch = previewSourceSwitchLabels(preview, editing, t)
   const canSave = editing && draftLoaded && draftContent !== savedContent
   const hasUnsavedDraft = hasUnsavedMobileFilePreviewDraft({
     draftSourceKey: draftSourceKeyRef.current,
@@ -293,6 +289,15 @@ function MobileFilePreviewDocument({ route }: Props) {
     hasUnsavedDraft,
     leave,
     onDiscard: dropEditDraft
+  })
+  const modeBar = useMobileFilePreviewModeBar({
+    preview,
+    editing,
+    draftContent,
+    mode: previewMode,
+    onModeChange: setPreviewMode,
+    title,
+    onLeave: requestBack
   })
   // Reload, once confirmed, drops the draft for what disk holds now.
   const reloadFromDisk = () => {
@@ -350,15 +355,7 @@ function MobileFilePreviewDocument({ route }: Props) {
               ) : null}
             </>
           }
-          accessory={
-            previewSwitch ? (
-              <MobilePreviewSourceTabs
-                mode={previewMode}
-                onModeChange={setPreviewMode}
-                {...previewSwitch}
-              />
-            ) : null
-          }
+          accessory={modeBar}
         />
       </SafeAreaView>
       <MobileFilePreviewBody

@@ -57,12 +57,16 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
     padding: spacing.lg,
     paddingBottom: spacing.xl
   },
-  // One Preview / Source switch for every previewable type, full width on the page's edge.
+  // One Preview / Source switch for every previewable type, full width on the page's edge; an optional control ends the row.
   modeBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     paddingHorizontal: layout.screenInset,
     paddingTop: spacing.xs
   },
   modeSwitch: {
+    flex: 1,
     backgroundColor: colors.bgPanel
   },
   truncatedNote: {
