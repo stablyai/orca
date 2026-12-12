@@ -42,8 +42,12 @@ export type BotTurnNoteSources = {
 
 export type BotTurnNotes = {
   /** What the bot's other chats did lately (the owner's chats only), with the live work of the
-   *  turn's person, resent when either changes. */
-  recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
+   *  turn's person. Each list diffs against the key last delivered to this chat. */
+  recentChats: (
+    botId: string,
+    sessionId: string,
+    deliveredKey?: string | null
+  ) => Promise<BotRecentChatsSection | null>
   /** Who is asking, when it isn't the owner; the every-fifth-turn note on questions the owner left
    *  unanswered; and the notes on an owner chat's own Needs you items and on In progress items
    *  nothing runs for (each once per chat until it changes). */
@@ -74,7 +78,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
   const needsYouSaid = new Map<string, string>()
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
-    recentChats: async (botId, sessionId) => {
+    recentChats: async (botId, sessionId, deliveredKey) => {
       const audience = sources.audience(sessionId)
       return joinedTurnSections(
         sections,
@@ -85,7 +89,8 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
             ? withTimeout(sources.recentChats(botId, sessionId), BOT_WORK_NOTE_TIMEOUT_MS, null)
             : null,
           activeWorkSlot(botId, audience)
-        ])
+        ]),
+        deliveredKey ?? null
       )
     },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
