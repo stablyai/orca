@@ -6,8 +6,10 @@ import { CircleAlert, CircleHelp, Shield, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
 import type { BotAutomationRow } from '../../../../shared/bots/bot-automation-rows'
 import type { BotOnHost } from '@/lib/bot-hosts'
+import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { openBotAutomation } from './bot-automation-open'
 import { BotItemNumberColumn } from './items/BotItemNumberColumn'
 import { BotRowHoverCard } from './BotPanelRow'
@@ -15,6 +17,8 @@ import { BOT_ITEM_ROW_HOVER_ACTIONS } from './items/bot-item-row-hover-actions'
 import { useNeedsYouRowCommit } from './use-needs-you-focus'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotItemRowFace } from './items/BotItemRowFace'
+import { botPersonName } from './bot-person-suffixes'
+import { BotPersonSentenceText } from './bot-person-name-text'
 
 /** The bot an ask is from, in a group's merged Needs you; the rows under it show its face. */
 export const NeedRowBot = createContext<Bot | null>(null)
@@ -218,6 +222,34 @@ export const StoppedForSignInRow = memo(function StoppedForSignInRow({
       action={{
         label: t('bots.needs.openRun', 'Open run'),
         onOpen: () => openBotAutomation(hostId, automation.id, latestRunId ?? null)
+      }}
+    />
+  )
+})
+
+/** Someone asking for access: opens the review prompt, keeping the guest or external label whole. */
+export const AccessNeedRow = memo(function AccessNeedRow({
+  request
+}: {
+  request: HostAccessRequest
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <NeedRow
+      kind="access"
+      title={t('bots.needs.access', '{{person}} asked for access', {
+        person: botPersonName(t, request.requester)
+      })}
+      titleNode={
+        <BotPersonSentenceText
+          sentence={(person) => t('bots.needs.access', '{{person}} asked for access', { person })}
+          person={request.requester}
+        />
+      }
+      detail={`${CONNECTOR_SOURCE_NAMES[request.source]} · ${request.workspaceName}`}
+      action={{
+        label: t('bots.accessRequest.review', 'Review'),
+        onOpen: () => reviewAccessRequest(request)
       }}
     />
   )

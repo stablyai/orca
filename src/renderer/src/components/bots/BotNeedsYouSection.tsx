@@ -6,12 +6,10 @@ import { toast } from 'sonner'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
-import { reviewAccessRequest } from '@/lib/bot-access-requests'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotSessionActivityRow } from '../../../../shared/bots/bot-activity-model'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { approvalDetailPreview } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { manageConnectors } from './bot-connector-descriptions'
 import { openBotAutomation } from './bot-automation-open'
@@ -27,14 +25,18 @@ import type { BotNeedView } from './use-bot-now'
 import { NEEDS_YOU_CAP, needsYouFold } from '../../../../shared/bots/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
-import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
-import type { StoppedForSignIn } from './BotNeedRow'
+import {
+  AccessNeedRow,
+  NeedRow,
+  NeedRowBot,
+  NeedRowPlace,
+  StoppedForSignInRow,
+  type StoppedForSignIn
+} from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { connectorNeed } from './bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from './items/bot-group-face-pictures'
 import { botItemGroupName } from '../../../../shared/bots/bot-item-status-name'
-import { botPersonName } from './bot-person-suffixes'
-import { BotPersonSentenceText } from './bot-person-name-text'
 
 type ReportApproval = (key: string, approval: boolean) => void
 
@@ -264,30 +266,8 @@ const NeedItem = memo(function NeedItem({
         />
       )
     }
-    case 'access': {
-      const { request } = need
-      return (
-        <NeedRow
-          kind="access"
-          title={t('bots.needs.access', '{{person}} asked for access', {
-            person: botPersonName(t, request.requester)
-          })}
-          titleNode={
-            <BotPersonSentenceText
-              sentence={(person) =>
-                t('bots.needs.access', '{{person}} asked for access', { person })
-              }
-              person={request.requester}
-            />
-          }
-          detail={`${CONNECTOR_SOURCE_NAMES[request.source]} · ${request.workspaceName}`}
-          action={{
-            label: t('bots.accessRequest.review', 'Review'),
-            onOpen: () => reviewAccessRequest(request)
-          }}
-        />
-      )
-    }
+    case 'access':
+      return <AccessNeedRow request={need.request} />
     case 'paired-ask':
       return <PairedAskNeedRow bot={bot} card={need.card} />
   }
