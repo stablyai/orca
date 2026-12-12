@@ -1,18 +1,13 @@
 import React from 'react'
-import {
-  forgeCredentialTarget,
-  forgeOwnerHostIdForWorkspace
-} from '@/runtime/source-control/forge/forge-credential-target'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
 import HostedReviewActions from '@/components/right-sidebar/hosted-review/provider-actions/HostedReviewActions'
 import { SourceControlAgentActionDialog } from '@/components/right-sidebar/source-control/ai/SourceControlAgentActionDialog'
 import { ChecksPanelUpdatedAtMetadata } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-updated-at-metadata'
 import { resolveChecksPanelHostedReviewModifierDestination } from '@/components/right-sidebar/checks-panel/review-actions/checks-panel-hosted-review-click-routing'
 import { clearPendingPRCommentAiAck } from '@/components/right-sidebar/checks-panel/comments/pr-comments-ai-launch-ack'
-import { PRCommentsList } from '@/components/right-sidebar/checks-panel/comments/comments-list'
-import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import type { ChecksPanelActiveContentModel } from '@/components/right-sidebar/checks-panel/presentation/active-content-props'
 import { useTranslate } from '@/i18n/use-translate'
+import { PullRequestTabActivity } from './PullRequestTabActivity'
 import { PullRequestTabTitle } from './PullRequestTabTitle'
 import { PullRequestTabTopBar } from './PullRequestTabTopBar'
 
@@ -42,52 +37,35 @@ export function PullRequestTabView({
   const t = useTranslate()
   const {
     activeConnectionId,
-    activeGitLabReview,
     activeReview,
     activeSourceControlLaunchPlatform,
     activeWorktree,
     activeWorktreeId,
     agentComposerState,
-    canTargetPRComments,
     claimedCommentResolutionRef,
     commentResolutionLaunchAcceptedRef,
-    comments,
-    commentsDisabledReason,
-    commentsLoaded,
-    commentsLoading,
-    commentsSelectionClearRequest,
     detachedHeadDisplay,
     editingTitle,
-    handleAddPRComment,
     handleCancelEdit,
-    handleDeleteComment,
-    handleEditComment,
     handleLinkAnotherReview,
     handleOpenPR,
     handleRefresh,
-    handleReplyToComment,
-    handleResolve,
-    handleResolveCommentsWithAI,
     handleSaveTitle,
-    handleSetReaction,
     handleStartEdit,
     handleTitleKeyDown,
     handleUnlinkReview,
     isRefreshing,
     linkedGitLabMR,
-    manualRefreshError,
     pendingCommentResolutionRef,
     pr,
     refreshHostedReviewAfterMutation,
     repo,
-    resolveCommentsWithAIDisabledReason,
     saveLaunchActionDefault,
     setAgentComposerState,
     setChecksPanelContentRef,
     setTitleDraft,
     settings,
     sourceControlAiActionsVisible,
-    stateRequestKey,
     titleDraft,
     titleInputRef,
     titleSaving
@@ -99,12 +77,6 @@ export function PullRequestTabView({
   const reviewShortLabel = activeReview.provider === 'gitlab' ? 'MR' : 'PR'
   const headBranch = activeWorktree?.branch?.replace(/^refs\/heads\//, '') ?? null
   const baseBranch = activeReview.baseRefName ?? null
-  const runtimeTarget = repo
-    ? () =>
-        forgeCredentialTarget({
-          repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree)
-        })
-    : null
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
@@ -194,60 +166,10 @@ export function PullRequestTabView({
                 <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />
               ) : null}
             </div>
-            <PRCommentsList
-              imageUploadAddress={
-                pr && repo && runtimeTarget
-                  ? () => ({
-                      runtime: runtimeTarget(),
-                      target: {
-                        kind: 'repo',
-                        repo: repo.id,
-                        source: 'origin',
-                        ownerRepo: pr.prRepo ?? undefined
-                      }
-                    })
-                  : undefined
-              }
-              editImageUploadAddress={
-                pr?.prRepo && runtimeTarget
-                  ? () => ({
-                      runtime: runtimeTarget(),
-                      target: { kind: 'slug', ...pr.prRepo!, wakeWslDistro: true }
-                    })
-                  : undefined
-              }
-              comments={comments}
-              commentsError={manualRefreshError ? null : commentsError}
-              commentsLoading={commentsLoading}
-              loadingSkeleton={coldComments}
-              commentsRead={commentsLoaded}
-              reviewKind={reviewShortLabel}
-              commentsDisabled={!canTargetPRComments}
-              commentsDisabledReason={commentsDisabledReason}
-              selectionContextKey={stateRequestKey}
-              selectionClearRequest={commentsSelectionClearRequest}
-              resolveCommentsWithAIDisabled={Boolean(resolveCommentsWithAIDisabledReason)}
-              resolveCommentsWithAIDisabledReason={resolveCommentsWithAIDisabledReason}
-              onAddComment={pr ? handleAddPRComment : undefined}
-              onResolveSelectedCommentsWithAI={
-                sourceControlAiActionsVisible ? handleResolveCommentsWithAI : undefined
-              }
-              onReply={pr ? handleReplyToComment : undefined}
-              onResolve={pr || activeGitLabReview ? handleResolve : undefined}
-              onEditComment={pr ? handleEditComment : undefined}
-              onDeleteComment={pr ? handleDeleteComment : undefined}
-              onSetReaction={canTargetPRComments ? handleSetReaction : undefined}
-              onOpenLocation={
-                activeWorktree
-                  ? (path, line) =>
-                      openAnnotationLocation({
-                        worktreeId: activeWorktree.id,
-                        executionHostId: activeWorktree.hostId,
-                        path,
-                        line
-                      })
-                  : undefined
-              }
+            <PullRequestTabActivity
+              model={model}
+              coldComments={coldComments}
+              commentsError={commentsError}
             />
           </div>
         </div>
