@@ -2,8 +2,8 @@ import { useAppStore } from '@/store/index'
 import { getFileExplorerOperationOwner } from '../navigation/file-explorer-operation-owner'
 import type { DirCache, FileExplorerTreeRefreshOptions } from './file-explorer-types'
 
-// Bounds what Files keeps for workspaces it is not showing: recent listings only (#48292).
-const MAX_WORKTREE_SNAPSHOTS = 24
+// Bounds what Files keeps for workspaces it is not showing: the few most recent, listings only.
+const MAX_WORKTREE_SNAPSHOTS = 4
 
 export type FileExplorerWorktreeSnapshots<T> = {
   keep: (key: string, value: T) => void
