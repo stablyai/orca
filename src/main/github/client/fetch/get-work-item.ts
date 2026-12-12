@@ -65,37 +65,6 @@ export async function getWorkItemWithRepository(
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     await acquire()
     try {
-      // Number-based issue lookup must honor the same selected source as its list.
-      if (type === 'issue') {
-        const { source } = await resolveIssueGitHubApiRepositorySource(
-          repoPath,
-          preference,
-          connectionId,
-          localGitOptions
-        )
-        // Explicit origin cannot fall back to ambient gh repository discovery.
-        if (!source && preference === 'origin') {
-          return { item: null, repository: null }
-        }
-        const issueDetails =
-          includeIssueDetails && source
-            ? await getIssueDetailsViaGraphQL(
-                repoPath,
-                number,
-                source,
-                connectionId,
-                localGitOptions,
-                true
-              )
-            : undefined
-        return {
-          item:
-            issueDetails?.item ??
-            (await fetchIssueWorkItem(repoPath, source, number, connectionId, localGitOptions)),
-          repository: source,
-          ...(includeIssueDetails ? { issueDetails } : {})
-        }
-      }
       if (type === 'pr') {
         return {
           item: await fetchPullRequestWorkItemFromCandidates(
@@ -110,24 +79,45 @@ export async function getWorkItemWithRepository(
         }
       }
 
+      const { source } = await resolveIssueGitHubApiRepositorySource(
+        repoPath,
+        preference,
+        connectionId,
+        localGitOptions,
+        { requireVerifiedProbe: true }
+      )
+      if (!source) {
+        return { item: null, repository: null }
+      }
+      if (type === 'issue') {
+        const issueDetails = includeIssueDetails
+          ? await getIssueDetailsViaGraphQL(
+              repoPath,
+              number,
+              source,
+              connectionId,
+              localGitOptions,
+              true
+            )
+          : undefined
+        return {
+          item:
+            issueDetails?.item ??
+            (await fetchIssueWorkItem(repoPath, source, number, connectionId, localGitOptions)),
+          repository: source,
+          ...(includeIssueDetails ? { issueDetails } : {})
+        }
+      }
       try {
-        const { source } = await resolveIssueGitHubApiRepositorySource(
+        const issue = await fetchIssueWorkItem(
           repoPath,
-          preference,
+          source,
+          number,
           connectionId,
           localGitOptions
         )
-        if (source || preference !== 'origin') {
-          const issue = await fetchIssueWorkItem(
-            repoPath,
-            source,
-            number,
-            connectionId,
-            localGitOptions
-          )
-          if (issue) {
-            return { item: issue, repository: source }
-          }
+        if (issue) {
+          return { item: issue, repository: source }
         }
       } catch (err) {
         // Only genuine issue 404s permit trying a same-number PR; preserve transient failures.

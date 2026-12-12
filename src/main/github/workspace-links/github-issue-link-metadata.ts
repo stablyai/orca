@@ -3,10 +3,7 @@ import type { GitHubRepositoryIdentity } from '../../../shared/github/repositori
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 import { acquire, release } from '../execution/github-operation-slots'
-import {
-  getIssueGitHubApiRepository,
-  resolveGitHubRepoExecution
-} from '../repositories/github-api-repository'
+import { resolveVerifiedIssueExecution } from '../repositories/github-api-repository'
 import { githubHostExecOptions } from '../repositories/github-repository-host'
 import {
   ghRepoExecOptions,
@@ -47,54 +44,46 @@ export async function getGitHubIssueLinkMetadata(
           ),
           ghOptions: ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
         }
-      : await resolveGitHubRepoExecution(
+      : await resolveVerifiedIssueExecution(
           repoPath,
-          () => getIssueGitHubApiRepository(repoPath, connectionId, localGitOptions),
+          undefined,
+          undefined,
           connectionId,
-          localGitOptions
+          localGitOptions,
+          { includeForkParent: false }
         )
-    if (!ownerRepo && (repository || connectionId)) {
+    if (!ownerRepo) {
       return null
     }
 
-    const execution = ownerRepo ? { ...ghOptions, ...githubHostExecOptions(ownerRepo) } : ghOptions
+    const execution = { ...ghOptions, ...githubHostExecOptions(ownerRepo) }
     if (repositoryRateLimitGuard(ownerRepo, 'graphql', execution).blocked) {
       return null
     }
 
     await acquire()
     try {
-      if (ownerRepo) {
-        const { stdout } = await ghExecFileAsync(
-          [
-            'api',
-            'graphql',
-            '--cache',
-            '300s',
-            '-f',
-            `query=${ISSUE_LINK_QUERY}`,
-            '-f',
-            `owner=${ownerRepo.owner}`,
-            '-f',
-            `repo=${ownerRepo.repo}`,
-            '-F',
-            `number=${number}`
-          ],
-          execution
-        )
-        noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, execution)
-        const result: IssueLinkQueryResponse = JSON.parse(stdout)
-        const issue = result.data?.repository?.issue
-        return !result.errors?.length && issue?.number === number ? issue : null
-      }
-
       const { stdout } = await ghExecFileAsync(
-        ['issue', 'view', String(number), '--json', 'number,title,url'],
+        [
+          'api',
+          'graphql',
+          '--cache',
+          '300s',
+          '-f',
+          `query=${ISSUE_LINK_QUERY}`,
+          '-f',
+          `owner=${ownerRepo.owner}`,
+          '-f',
+          `repo=${ownerRepo.repo}`,
+          '-F',
+          `number=${number}`
+        ],
         execution
       )
-      noteRepositoryRateLimitSpend(null, 'graphql', 1, execution)
-      const issue: IssueLinkMetadata = JSON.parse(stdout)
-      return issue.number === number && !/\/pull\/\d+$/.test(issue.url) ? issue : null
+      noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, execution)
+      const result: IssueLinkQueryResponse = JSON.parse(stdout)
+      const issue = result.data?.repository?.issue
+      return !result.errors?.length && issue?.number === number ? issue : null
     } catch {
       return null
     } finally {
