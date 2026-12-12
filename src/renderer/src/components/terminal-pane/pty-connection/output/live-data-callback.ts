@@ -254,7 +254,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       }
     }
 
-    session.schedulePendingStartupCommandDelivery()
+    session.schedulePendingStartupCommandDelivery(orderedRendererData)
   }
   session.unregisterE2ePtyDataInjection = registerE2eTerminalPtyDataInjection(
     session.cacheKey,

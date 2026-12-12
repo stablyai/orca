@@ -8,7 +8,7 @@ import {
 import {
   createLineEditorReadyOutputScanState,
   scanForLineEditorReadyOutput
-} from './line-editor-ready-output-scanner'
+} from '../../../shared/terminal/output/line-editor-ready-output-scanner'
 import { basename } from 'node:path'
 
 export const SHELL_PROMPT_PROBE_SETTLE_MS = 50

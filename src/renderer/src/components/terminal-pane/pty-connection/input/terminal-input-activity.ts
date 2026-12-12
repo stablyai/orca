@@ -33,6 +33,10 @@ export function installTerminalInputActivity(session: ConnectPanePtySession): vo
   }
   // Record real input from xterm’s core signal; onData also carries query replies that falsely prevent hibernation. Fall back only if that signal is absent.
   session.recordRealUserTerminalInput = (): void => {
+    // Never append a delayed Quick Command to a line the user has started editing.
+    if (session.pendingStartupCommand?.appendEnter === false) {
+      session.pendingStartupCommand = null
+    }
     session.recordTerminalInputForHibernation()
   }
   // Why: xterm fires onUserInput before onData, so publishing here made the key wait on every store subscriber before reaching the PTY.

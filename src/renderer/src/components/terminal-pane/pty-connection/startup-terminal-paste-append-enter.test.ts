@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bindDeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-snapshot'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import { bindLiveDataCallback } from './output/live-data-callback'
+import { bindRendererOrderedSequence } from './output/renderer-ordered-sequence'
+import { bindHiddenOutputRestoreChunk } from './output-restore/hidden-output-restore-chunk'
 import { bindStartupDraftPaste } from './startup/startup-draft-paste'
 
 function createStartupPasteSession(appendEnter?: boolean) {
@@ -56,7 +59,18 @@ function createStartupPasteSession(appendEnter?: boolean) {
     },
     startupInjectTimer: null,
     replayPayloadGeneration: 0,
+    deferredReattachLiveData: null,
+    mainSideEffectAuthority: true,
+    agentCompletionCoordinator: { observeOutputActivity: vi.fn() },
+    resetHiddenOutputRestoreIfPtyChanged: vi.fn(),
+    observeLiveMode2031Chunk: vi.fn(),
+    syncHiddenRendererPtyDelivery: vi.fn(),
+    metaAfterConsumingCurrentChars: (meta: unknown) => meta,
+    shouldSkipHiddenRendererOutput: () => false,
+    admitStreamBytes: (data: string) => data,
+    writePtyOutputToXterm: vi.fn(),
     deps: {
+      isVisibleRef: { current: false },
       tabId: 'tab-1',
       worktreeId: 'repo::/wt',
       paneTransportsRef
@@ -66,6 +80,9 @@ function createStartupPasteSession(appendEnter?: boolean) {
 
   bindStartupDraftPaste(session)
   bindDeferredColdRestoreAndSnapshot(session)
+  bindHiddenOutputRestoreChunk(session)
+  bindRendererOrderedSequence(session)
+  bindLiveDataCallback(session)
   return {
     session,
     pastedTexts,
@@ -83,10 +100,30 @@ describe('startup terminal-paste Append Enter behavior', () => {
     vi.useRealTimers()
   })
 
-  it('pastes the command without sending Enter when appendEnter is false', async () => {
+  it('inserts exactly once after the line editor is ready, not during a pause in startup output', async () => {
     const { session, pastedTexts, sentInputs } = createStartupPasteSession(false)
 
-    session.schedulePendingStartupCommandDelivery()
+    session.dataCallback('Loading profile...\r\n')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(pastedTexts).toEqual([])
+    expect(sentInputs).toEqual([])
+
+    session.dataCallback('\x1b[?2004h\x1b[?2004l')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(pastedTexts).toEqual([])
+
+    session.dataCallback('\x1b[?2004h')
+    session.transportStreamGeneration += 1
+    session.dataCallback('\x1b]133;A\x07custom prompt ')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(pastedTexts).toEqual([])
+
+    session.dataCallback('\x1b]133;')
+    session.dataCallback('B\x07')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(pastedTexts).toEqual(['echo hello'])
+
+    session.dataCallback('\x1b[?2004h')
     await vi.advanceTimersByTimeAsync(100)
 
     expect(pastedTexts).toEqual(['echo hello'])
@@ -96,7 +133,7 @@ describe('startup terminal-paste Append Enter behavior', () => {
 
   it('submits a later agent resume after an insert-only quick command', async () => {
     const { session, pastedTexts, sentInputs } = createStartupPasteSession(false)
-    session.schedulePendingStartupCommandDelivery()
+    session.dataCallback('PS C:\\> ')
     await vi.advanceTimersByTimeAsync(100)
 
     session.pendingStartupCommand = { command: 'codex resume test-session' }
