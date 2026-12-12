@@ -22,13 +22,21 @@ export function usageCredentialAccessAfterError(error: unknown): 'outdated' | 'u
   return error instanceof UsageCredentialsHostOutdatedError ? 'outdated' : 'unreachable'
 }
 
+/**
+ * hostNamed false means host.label is the inflected remote fallback, which cannot fill a
+ * {{host}} slot. Callers that do not pass it keep the named copy.
+ */
 export function usageCredentialAccessNotice(
   host: UsageCredentialHost,
   access: UsageCredentialAccess,
-  t: Translate = translate
+  t: Translate = translate,
+  hostNamed = true
 ): string | null {
   if (host.label === null) {
     return null
+  }
+  if (!hostNamed) {
+    return unnamedHostAccessNotice(access, t)
   }
   if (access === 'checking') {
     return t('auto.components.settings.usageCredentialHost.checking', 'Checking {{host}}…', {
@@ -52,14 +60,48 @@ export function usageCredentialAccessNotice(
   return null
 }
 
+function unnamedHostAccessNotice(access: UsageCredentialAccess, t: Translate): string | null {
+  if (access === 'checking') {
+    return t(
+      'auto.components.settings.usageCredentialHost.checkingNoName',
+      'Checking the remote server…'
+    )
+  }
+  if (access === 'outdated') {
+    return t(
+      'auto.components.settings.usageCredentialHost.outdatedNoName',
+      'Update Orca on the remote server to save this key there.'
+    )
+  }
+  if (access === 'unreachable') {
+    return t(
+      'auto.components.settings.usageCredentialHost.unreachableNoName',
+      'Could not reach the remote server, so whether a key is saved there is unknown.'
+    )
+  }
+  return null
+}
+
 /** A remote host's saved key it cannot use: sealed by its other Orca app, or just unreadable. */
 export function usageCredentialUnreadableNotice(
   host: UsageCredentialHost,
   unreadable: 'sealed-elsewhere' | 'unreadable' | undefined,
-  t: Translate = translate
+  t: Translate = translate,
+  hostNamed = true
 ): string | null {
   if (host.label === null || unreadable === undefined) {
     return null
+  }
+  if (!hostNamed) {
+    return unreadable === 'sealed-elsewhere'
+      ? t(
+          'auto.components.settings.usageCredentialHost.sealedElsewhereForgettableNoName',
+          'Saved by another Orca app on the remote server, which this one cannot read. Change it in that app, or forget it here.'
+        )
+      : t(
+          'auto.components.settings.usageCredentialHost.unreadableKeyNoName',
+          'Orca on the remote server cannot read the saved key. Replace it or forget it.'
+        )
   }
   return unreadable === 'sealed-elsewhere'
     ? t(
@@ -111,12 +153,19 @@ export function zcodePlanKeyDescription(
 
 export function deepseekKeyDescription(
   host: UsageCredentialHost,
-  t: Translate = translate
+  t: Translate = translate,
+  hostNamed = true
 ): string {
-  return host.label === null
+  if (host.label === null) {
+    return t(
+      'auto.components.settings.DeepSeekAccountsSection.keyDescription',
+      'Paste an API key from platform.deepseek.com. Stored locally, encrypted when the OS supports it, and sent only to api.deepseek.com for balance checks.'
+    )
+  }
+  return !hostNamed
     ? t(
-        'auto.components.settings.DeepSeekAccountsSection.keyDescription',
-        'Paste an API key from platform.deepseek.com. Stored locally, encrypted when the OS supports it, and sent only to api.deepseek.com for balance checks.'
+        'auto.components.settings.DeepSeekAccountsSection.keyOnHostDescriptionNoName',
+        'Paste an API key from platform.deepseek.com. Stored on the remote server and sent from there only to api.deepseek.com for balance checks.'
       )
     : t(
         'auto.components.settings.DeepSeekAccountsSection.keyOnHostDescription',
