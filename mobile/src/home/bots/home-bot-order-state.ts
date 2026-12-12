@@ -44,6 +44,38 @@ export function homeBotOrderKey(row: HomeBotOrderRow): string {
   return row.key
 }
 
+export function migrateHomeBotOrderKeys(
+  rows: readonly HomeBotOrderRow[],
+  order: HomeBotOrderState
+): HomeBotOrderState {
+  const replacements = new Map<string, string>()
+  for (const row of rows) {
+    const key = homeBotOrderKey(row)
+    if (key !== row.key) {
+      replacements.set(row.key, key)
+    }
+  }
+  const migrate = (keys: readonly string[]): readonly string[] => {
+    let changed = false
+    const seen = new Set<string>()
+    const next: string[] = []
+    for (const key of keys) {
+      const replacement = replacements.get(key) ?? key
+      changed ||= replacement !== key || seen.has(replacement)
+      if (!seen.has(replacement)) {
+        seen.add(replacement)
+        next.push(replacement)
+      }
+    }
+    return changed ? next : keys
+  }
+  const pinnedKeys = migrate(order.pinnedKeys)
+  const customOrderKeys = migrate(order.customOrderKeys)
+  return pinnedKeys === order.pinnedKeys && customOrderKeys === order.customOrderKeys
+    ? order
+    : { pinnedKeys, customOrderKeys }
+}
+
 function uniqueNonEmptyStrings(raw: unknown): string[] {
   if (!Array.isArray(raw)) {
     return []
@@ -185,7 +217,8 @@ export function partitionHomeBotRows<T extends HomeBotOrderRow>(
   rows: readonly T[],
   order: HomeBotOrderState
 ): { pinnedRows: T[]; unpinnedRows: T[] } {
-  const pinRank = new Map(order.pinnedKeys.map((key, index) => [key, index]))
+  const resolved = migrateHomeBotOrderKeys(rows, order)
+  const pinRank = new Map(resolved.pinnedKeys.map((key, index) => [key, index]))
   const pinned: { row: T; rank: number }[] = []
   const unpinned: T[] = []
 
@@ -202,7 +235,7 @@ export function partitionHomeBotRows<T extends HomeBotOrderRow>(
 
   return {
     pinnedRows: pinned.map((entry) => entry.row),
-    unpinnedRows: sortUnpinnedHomeBotRows(unpinned, order.customOrderKeys)
+    unpinnedRows: sortUnpinnedHomeBotRows(unpinned, resolved.customOrderKeys)
   }
 }
 
@@ -214,7 +247,8 @@ export function groupUnpinnedHomeBotRowsByComputer<T extends GroupedHomeBotOrder
   rows: readonly T[],
   order: HomeBotOrderState
 ): HomeBotComputerSection<T>[] {
-  const pinSet = new Set(order.pinnedKeys)
+  const resolved = migrateHomeBotOrderKeys(rows, order)
+  const pinSet = new Set(resolved.pinnedKeys)
   const byPlace = new Map<string, HomeBotComputerSection<T>>()
   for (const row of rows) {
     if (pinSet.has(homeBotOrderKey(row))) {
@@ -229,7 +263,7 @@ export function groupUnpinnedHomeBotRowsByComputer<T extends GroupedHomeBotOrder
   }
   return [...byPlace.values()].map((section) => ({
     ...section,
-    rows: sortUnpinnedHomeBotRows(section.rows, order.customOrderKeys)
+    rows: sortUnpinnedHomeBotRows(section.rows, resolved.customOrderKeys)
   }))
 }
 

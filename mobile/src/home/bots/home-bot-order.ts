@@ -1,13 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import {
   EMPTY_HOME_BOT_ORDER,
   HOME_BOT_ORDER_STORAGE_KEY,
   mergeZoneOrder,
+  migrateHomeBotOrderKeys,
   parseHomeBotOrder,
   reorderPinnedBotKeys,
   serializeHomeBotOrder,
   setPinnedBotKey,
+  type HomeBotOrderRow,
   type HomeBotOrderState
 } from './home-bot-order-state'
 
@@ -17,6 +19,7 @@ export {
   groupUnpinnedHomeBotRowsByComputer,
   homeBotOrderKey,
   mergeZoneOrder,
+  migrateHomeBotOrderKeys,
   parseHomeBotOrder,
   partitionHomeBotRows,
   reorderPinnedBotKeys,
@@ -113,34 +116,44 @@ function persist(next: HomeBotOrderState): Promise<void> {
   return writes
 }
 
-function updateOrder(transform: (current: HomeBotOrderState) => HomeBotOrderState): Promise<void> {
+function updateOrder(
+  transform: (current: HomeBotOrderState) => HomeBotOrderState
+): Promise<boolean> {
   // Serialize every mutation behind hydration and earlier writes so request order is preserved.
   const run = pendingMutations.then(async () => {
     const ok = await ensureHydrated()
     if (!ok) {
-      return
+      return false
     }
     await persist(transform(snapshot))
+    return true
   })
-  pendingMutations = run.catch(() => undefined)
+  pendingMutations = run.then(
+    () => undefined,
+    () => undefined
+  )
   return run
 }
 
-export function setHomeBotPinned(key: string, pinned: boolean): Promise<void> {
+export function migrateHomeBotOrderForRows(rows: readonly HomeBotOrderRow[]): Promise<boolean> {
+  return updateOrder((current) => migrateHomeBotOrderKeys(rows, current))
+}
+
+export function setHomeBotPinned(key: string, pinned: boolean): Promise<boolean> {
   return updateOrder((current) => ({
     ...current,
     pinnedKeys: setPinnedBotKey(current.pinnedKeys, key, pinned)
   }))
 }
 
-export function reorderPinnedHomeBots(orderedKeys: readonly string[]): Promise<void> {
+export function reorderPinnedHomeBots(orderedKeys: readonly string[]): Promise<boolean> {
   return updateOrder((current) => ({
     ...current,
     pinnedKeys: reorderPinnedBotKeys(current.pinnedKeys, orderedKeys)
   }))
 }
 
-export function reorderUnpinnedHomeBots(orderedKeys: readonly string[]): Promise<void> {
+export function reorderUnpinnedHomeBots(orderedKeys: readonly string[]): Promise<boolean> {
   return updateOrder((current) => ({
     ...current,
     customOrderKeys: mergeZoneOrder(current.customOrderKeys, orderedKeys)
@@ -158,6 +171,13 @@ export function getHomeBotOrderSnapshot(): HomeBotOrderState {
   return snapshot
 }
 
-export function useHomeBotOrder(): HomeBotOrderState {
-  return useSyncExternalStore(subscribe, getHomeBotOrderSnapshot)
+export function useHomeBotOrder(rows: readonly HomeBotOrderRow[]): HomeBotOrderState {
+  const stored = useSyncExternalStore(subscribe, getHomeBotOrderSnapshot)
+  const order = migrateHomeBotOrderKeys(rows, stored)
+  useEffect(() => {
+    if (order !== stored && hydrationState === 'ready') {
+      void migrateHomeBotOrderForRows(rows)
+    }
+  }, [order, rows, stored])
+  return order
 }
