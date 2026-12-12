@@ -63,13 +63,17 @@ function SitePermissionRow({
   const t = useTranslate()
   return (
     <SettingsRow
-      label={label}
+      label={<span className="min-w-0 wrap-break-word">{label}</span>}
       control={
         <Select
           value={entry.decisions[permission]}
           onValueChange={(value) => onChange(permission, value)}
         >
-          <SelectTrigger size="sm" className="w-28" aria-label={label}>
+          <SelectTrigger
+            size="sm"
+            className="min-w-28 max-w-full *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate"
+            aria-label={label}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent align="end">
@@ -110,6 +114,11 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
   } | null>(null)
   const entries = loaded?.profileId === profileId ? loaded.entries : null
   const searchEntry = getBrowserSitePermissionsSearchEntry()
+  const selectedProfile =
+    profiles.length > 1 ? profiles.find((profile) => profile.id === profileId) : undefined
+  const selectedProfileLabel = selectedProfile
+    ? translateBrowserSessionProfileLabel(selectedProfile.label, selectedProfile.id)
+    : undefined
 
   // Startup may load server profiles; this computer’s permissions need local profiles explicitly.
   useEffect(() => {
@@ -152,17 +161,22 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
   }
 
   return (
-    <SearchableSetting id="browser-site-permissions" {...searchEntry} className="space-y-3 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <Label>{searchEntry.title}</Label>
+    <SearchableSetting
+      id="browser-site-permissions"
+      {...searchEntry}
+      className="@container/site-permissions space-y-3 py-3"
+    >
+      <div className="flex flex-col gap-x-3 gap-y-2 @[26rem]/site-permissions:flex-row @[26rem]/site-permissions:items-center @[26rem]/site-permissions:justify-between">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <Label className="block wrap-break-word">{searchEntry.title}</Label>
           <p className="text-xs text-muted-foreground">{searchEntry.description}</p>
         </div>
         {profiles.length > 1 ? (
           <Select value={profileId} onValueChange={setSelectedProfileId}>
             <SelectTrigger
               size="sm"
-              className="max-w-48 shrink-0"
+              className="max-w-full min-w-0 shrink-0 self-start *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate @[26rem]/site-permissions:max-w-48 @[26rem]/site-permissions:self-auto"
+              title={selectedProfileLabel}
               aria-label={t('settings.browser.sitePermissions.profile', 'Browser profile')}
             >
               <SelectValue />
