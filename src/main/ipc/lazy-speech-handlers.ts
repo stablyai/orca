@@ -15,6 +15,10 @@ export const SPEECH_IPC_CHANNELS = [
   'speech:getOpenAiCompatibleProvider',
   'speech:saveOpenAiCompatibleProvider',
   'speech:clearOpenAiCompatibleProvider',
+  // Spelled out rather than imported, so registering the group doesn't load the speech modules.
+  'speech:getSonioxApiKeyStatus',
+  'speech:saveSonioxApiKey',
+  'speech:clearSonioxApiKey',
   'speech:downloadModel',
   'speech:cancelDownload',
   'speech:deleteModel',

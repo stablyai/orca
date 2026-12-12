@@ -28,6 +28,7 @@ import {
   clearOpenAiCompatibleSpeechProvider,
   summarizeOpenAiCompatibleSpeechProvider
 } from '../speech/openai-compatible-speech-provider-store'
+import { registerSonioxSpeechKeyHandlers } from './speech-soniox-key'
 import type {
   DictationContext,
   OpenAiCompatibleSpeechProvider
@@ -94,6 +95,9 @@ export function registerSpeechHandlers(
     await clearOpenAiSpeechApiKey()
     return { configured: false, protection: null }
   })
+
+  registerSonioxSpeechKeyHandlers(ipc)
+
   ipc.handle('speech:getOpenAiCompatibleProvider', async () => {
     try {
       return await summarizeOpenAiCompatibleSpeechProvider()

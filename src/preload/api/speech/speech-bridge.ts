@@ -1,4 +1,5 @@
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
+import type { SonioxRegion } from '../../../shared/speech/soniox-region'
 import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
 import { ipcRenderer } from 'electron'
 import type {
@@ -29,6 +30,21 @@ export const speechApi = {
     ipcRenderer.invoke('speech:saveOpenAiApiKey', apiKey),
   clearOpenAiApiKey: (): Promise<{ configured: boolean }> =>
     ipcRenderer.invoke('speech:clearOpenAiApiKey'),
+  getSonioxApiKeyStatus: (): Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+    region: SonioxRegion | null
+  }> => ipcRenderer.invoke('speech:getSonioxApiKeyStatus'),
+  saveSonioxApiKey: (
+    apiKey: string,
+    region: SonioxRegion
+  ): Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+    region: SonioxRegion
+  }> => ipcRenderer.invoke('speech:saveSonioxApiKey', apiKey, region),
+  clearSonioxApiKey: (): Promise<{ configured: boolean; protection: null; region: null }> =>
+    ipcRenderer.invoke('speech:clearSonioxApiKey'),
   getOpenAiCompatibleProvider: (): Promise<OpenAiCompatibleSpeechProviderSummary | null> =>
     ipcRenderer.invoke('speech:getOpenAiCompatibleProvider'),
   saveOpenAiCompatibleProvider: (provider: OpenAiCompatibleSpeechProvider): Promise<void> =>

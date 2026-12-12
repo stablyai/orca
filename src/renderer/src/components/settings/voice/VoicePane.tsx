@@ -33,6 +33,7 @@ import {
   suggestSpeechModel
 } from '../../../../../shared/speech/models/speech-model-suggestion'
 import { appStoreActions } from '@/store/actions'
+import { useSonioxKeySetup } from './use-soniox-key-setup'
 
 type VoicePaneProps = {
   settings: GlobalSettings
@@ -78,12 +79,10 @@ export function VoicePane({
 
   const updateVoiceSettings = useCallback(
     (updates: Partial<VoiceSettings>): void => {
-      updateSettings({
-        voice: {
-          ...voiceSettingsRef.current,
-          ...updates
-        }
-      })
+      const voice = { ...voiceSettingsRef.current, ...updates }
+      // Updated before the write lands, so an IPC reply read meanwhile (Soniox key clear) sees this choice.
+      voiceSettingsRef.current = voice
+      updateSettings({ voice })
     },
     [updateSettings]
   )
@@ -138,6 +137,13 @@ export function VoicePane({
   }
 
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
+  const soniox = useSonioxKeySetup({
+    catalog,
+    modelStates,
+    getSelectedModelId: () => voiceSettingsRef.current.sttModel,
+    onUpdateVoiceSettings: updateVoiceSettings,
+    onRefreshModelStates: refreshModelStates
+  })
 
   const compatibleModel = catalog.find((m) => m.provider === 'openai-compatible')
   const compatibleConfigured =
@@ -156,8 +162,11 @@ export function VoicePane({
   }
 
   const openCloudSetup = (modelId: string): void => {
-    if (catalog.find((m) => m.id === modelId)?.provider === 'openai-compatible') {
+    const provider = catalog.find((m) => m.id === modelId)?.provider
+    if (provider === 'openai-compatible') {
       openCompatibleDialog(modelId)
+    } else if (provider === 'soniox') {
+      soniox.open(modelId)
     } else {
       openOpenAiDialog(modelId)
     }
@@ -329,6 +338,7 @@ export function VoicePane({
                   onClear={() => void removeCompatibleProvider()}
                 />
               ) : null}
+              {soniox.row}
             </>
           }
         />
@@ -369,6 +379,8 @@ export function VoicePane({
         onOpenChange={setCompatibleDialogOpen}
         onSaved={handleCompatibleSaved}
       />
+
+      {soniox.dialog}
 
       <OpenAiTranscriptionKeyDialog
         open={openAiDialogOpen}
