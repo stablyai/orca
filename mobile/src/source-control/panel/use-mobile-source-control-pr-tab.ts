@@ -1,19 +1,19 @@
 import { useCallback, useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import type { HostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { PrSidebarState } from '../review/mobile-pr-sidebar-state'
-import type { MobilePrSidebarController } from '../review/use-mobile-pr-sidebar-controller'
+import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
+import type { MobilePrSidebarController } from '../review/pull-request/use-mobile-pr-sidebar-controller'
 import {
   useMobilePrTab,
   type MobilePrCreateSettled,
   type PrTabScreen
-} from '../../components/pr-sidebar/use-mobile-pr-tab'
-import { usePrTabMenuGroups } from '../../components/pr-sidebar/use-pr-tab-menu'
+} from '../review/pull-request/use-mobile-pr-tab'
+import { usePrTabMenuGroups } from '../review/pull-request/actions/use-pr-tab-menu'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import type { SourceControlHubTab } from './mobile-source-control-hub-tab'
 import type { SourceControlHubScreen } from './use-source-control-hub-navigation'
-import type { MobilePrActions } from '../review/use-mobile-pr-actions'
-import type { MobilePrAiTriage } from '../review/use-mobile-pr-ai-triage'
+import type { MobilePrActions } from '../review/pull-request/actions/use-mobile-pr-actions'
+import type { MobilePrAiTriage } from '../review/agent-launch/use-mobile-pr-ai-triage'
 
 /** The hub's way into the PR tab's sheets, filled once the tab exists. */
 export type MobilePrTabOpeners = { createPr: () => void; merge: () => void }
@@ -60,7 +60,8 @@ export function useMobileSourceControlPrTab({
 }: Args) {
   const t = useMobileTranslation()
   const { client, connState, status, worktreeLabel, loadStatus, branchCompareResult } = state
-  const isHostedRepo = prController.prSidebarIsGithubRepo
+  const isHostedRepo = prController.prSidebarIsSupportedRepo
+  const provider = prController.prSidebarProvider
   const refetchPr = prController.refetchPRSidebar
   // Mid-probe false is still loading; do not flash unavailable. A known branch shows its PR without waiting for status.
   const prTabState: PrSidebarState = !prController.prSidebarRepoProbeLoaded
@@ -68,10 +69,16 @@ export function useMobileSourceControlPrTab({
     : !isHostedRepo
       ? {
           kind: 'blocked',
-          message: t(
-            'pullRequest.prViewPanel.githubRemoteRequired',
-            'This tab needs a GitHub remote to show pull request details. For other supported hosts, create a review from Changes and open it in your browser.'
-          )
+          message:
+            provider === 'bitbucket' || provider === 'azure-devops' || provider === 'gitea'
+              ? t(
+                  'pullRequest.prViewPanel.hostUnsupportedPanel',
+                  'In-app review details are currently supported for GitHub and GitLab remotes. Create a review from Changes and open it in your browser.'
+                )
+              : t(
+                  'pullRequest.prViewPanel.supportedRemoteRequired',
+                  'This tab needs a GitHub or GitLab remote to show review details. For other supported hosts, create a review from Changes and open it in your browser.'
+                )
         }
       : prBranch === null
         ? ready
@@ -97,8 +104,8 @@ export function useMobileSourceControlPrTab({
       if (!created) {
         return
       }
-      // Only GitHub has a PR tab; other providers keep today's Created notice with its Open link.
-      if (created.provider === 'github' && isHostedRepo) {
+      // GitHub and GitLab have an in-app review tab; other providers keep today's Created notice with its Open link.
+      if ((created.provider === 'github' || created.provider === 'gitlab') && isHostedRepo) {
         void refetchPr({ includeDetails: true })
         selectTab('pr')
         // "Created, but not refreshed" or "already open" still needs saying, with its link.
@@ -128,6 +135,7 @@ export function useMobileSourceControlPrTab({
           ? 'checks'
           : false,
     hostId,
+    provider: provider === 'gitlab' ? 'gitlab' : 'github',
     state: prTabState,
     queries: prController.prQueries,
     refetch: refetchPr,

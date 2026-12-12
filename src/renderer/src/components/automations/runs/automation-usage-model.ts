@@ -12,11 +12,12 @@ export function formatAutomationTokens(
   if (!value) {
     return '0'
   }
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`
+  // Pick unit and precision after rounding, so 999,500 reads 1.0M and 9,950 reads 10k.
+  if (Math.round(value / 1_000) >= 1_000) {
+    return `${(value / 1_000_000).toFixed(Math.round(value / 100_000) >= 100 ? 0 : 1)}M`
   }
   if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(value >= 10_000 ? 0 : 1)}k`
+    return `${(value / 1_000).toFixed(Math.round(value / 100) >= 100 ? 0 : 1)}k`
   }
   return value.toLocaleString(intlLocale)
 }
@@ -26,7 +27,7 @@ export function formatAutomationCost(
   t: Translate = translate
 ): string {
   if (value === null || value === undefined) {
-    return t('auto.components.automations.usage.costUnavailable', 'n/a')
+    return t('auto.components.automations.usage.costUnavailable', '—')
   }
   if (value > 0 && value < 0.01) {
     return `$${value.toFixed(4)}`

@@ -5,7 +5,7 @@ import type {
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TerminalPaneLifecycleRefs } from '../mounting/use-terminal-pane-lifecycle-refs'
 import type { TerminalLinkActionContext } from './terminal-link-action-request'
 
@@ -19,7 +19,8 @@ import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkif
 import { installTerminalLinkPointerGesture } from './gestures/terminal-link-pointer-gesture'
 import { installHttpLinkClickFallback } from './http/terminal-url-link-hit-testing'
 import { handleOscLink } from './terminal-osc-link-routing'
-import { copyTerminalSelection } from '../clipboard/terminal-selection-copy'
+import { refreshLocalHostnameForLink } from './terminal-local-hostname'
+import { copyTerminalSelectionFromUserInput } from '../clipboard/terminal-selection-copy'
 import { readTerminalClipboardSelection } from '../clipboard/terminal-clipboard-selection-text'
 import { installTerminalNativeCopyGutterTrim } from '../clipboard/terminal-native-copy-gutter'
 import { installMouseHideWhileTyping } from '../input/pointer/mouse-hide-while-typing'
@@ -52,7 +53,10 @@ type PaneLinkContext = {
   fileOpenLinkHint: string
   requestOpenLinksInAppPreference: TerminalLinkRoutingPreferenceRequester
   getHttpLinkSourceOwnerForPane: (paneId: number) => HttpLinkSourceOwner
-  getHttpLinkActionDestinations: (paneId: number) => TerminalHttpLinkActionDestinations
+  getHttpLinkActionDestinations: (
+    paneId: number,
+    url?: string
+  ) => TerminalHttpLinkActionDestinations
   getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
   getPaneLinkCwd: (paneId: number) => string
   getUrlOpenLinkHint: (paneId: number) => string
@@ -113,7 +117,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       getSourceOwner: () => getHttpLinkSourceOwnerForPane(pane.id),
       requestOpenLinksInAppPreference,
       getLinkActionContext: () => getLinkActionContext(pane.id),
-      getActionDestinations: () => getHttpLinkActionDestinations(pane.id)
+      getActionDestinations: (url) => getHttpLinkActionDestinations(pane.id, url)
     })
   )
   seedStartupSessionRestoredBanner(ptyStartup, pane.id, onShowSessionRestoredBanner)
@@ -163,10 +167,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       if (!shouldWriteClipboard) {
         return
       }
-      void copyTerminalSelection({
-        terminal: pane.terminal,
-        writeClipboardText: window.api.ui.writeTerminalClipboardText
-      }).catch(() => {})
+      void copyTerminalSelectionFromUserInput(pane.terminal, 'selection').catch(() => {})
     })
   )
   if (settingsRef.current?.terminalMouseHideWhileTyping) {
@@ -184,16 +185,18 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
         ...linkDeps,
         startupCwd: getPaneLinkCwd(pane.id),
         runtimeEnvironmentId: linkDeps.getRuntimeEnvironmentIdForPane?.(pane.id) ?? null,
+        terminalHandle: linkDeps.getRuntimeTerminalHandleForPane?.(pane.id) ?? null,
         sourceOwner: getHttpLinkSourceOwnerForPane(pane.id),
         requestOpenLinksInAppPreference,
         linkActionContext: getLinkActionContext(pane.id),
-        actionDestinations: getHttpLinkActionDestinations(pane.id)
+        actionDestinations: getHttpLinkActionDestinations(pane.id, text)
       })
       if (handled) {
         pane.terminal.clearSelection()
       }
     },
     hover: (_event, text) => {
+      refreshLocalHostnameForLink(text)
       oscTooltipHoverToken += 1
       const hoverToken = oscTooltipHoverToken
       const hint = getUrlOpenLinkHint(pane.id)

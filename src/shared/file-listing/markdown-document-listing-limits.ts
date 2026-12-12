@@ -1,11 +1,11 @@
 import type { MarkdownDocument } from './file-document'
-import { measureUtf8ByteLength } from '../utf8-byte-limits'
+import { measureUtf8ByteLength } from '../text/utf8-byte-limits'
 
 export const MARKDOWN_DOCUMENT_LISTING_MAX_DOCUMENTS = 20_000
 export const MARKDOWN_DOCUMENT_LISTING_MAX_METADATA_BYTES = 8 * 1024 * 1024
 export const MARKDOWN_DOCUMENT_LISTING_MAX_PATH_BYTES = 64 * 1024
 export const MARKDOWN_DOCUMENT_LISTING_ERROR_CODE = 'markdown_document_listing_capacity'
-const MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE =
+export const MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE =
   'Workspace is too large for Markdown link completion.'
 
 const MARKDOWN_DOCUMENT_RETAINED_OVERHEAD_BYTES = 256

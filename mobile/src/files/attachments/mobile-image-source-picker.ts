@@ -6,7 +6,7 @@ import {
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   assertClipboardImageBase64LengthWithinLimit,
   assertClipboardImageByteLengthWithinLimit
-} from '../../../../src/shared/clipboard-image'
+} from '../../../../src/shared/clipboard/clipboard-image'
 import { MobileImageBase64Accumulator } from './mobile-image-base64-accumulator'
 import { isPickedImageMime } from '../../platform/media-picking/mobile-picked-file-name'
 // Import permission errors from the Expo-free contract so page-side catches cannot pull native picker code into the bundle.
@@ -17,6 +17,7 @@ import type {
 } from '../../platform/media-picking/media-picker-contract'
 
 const MOBILE_IMAGE_READ_CHUNK_BYTES = 256 * 1024
+export const MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT = 10
 
 /** Library picks that agents and the page's canvas can read: HEIC arrives as JPEG on both platforms. */
 export function agentReadableLibraryImageOptions(): ImagePicker.ImagePickerOptions {
@@ -101,20 +102,39 @@ async function* pickFromLibrary(
     mediaTypes: ['images'],
     base64: false,
     allowsMultipleSelection: multiple,
-    ...(multiple ? { selectionLimit: 0, orderedSelection: true } : {}),
+    ...(multiple
+      ? { selectionLimit: MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT, orderedSelection: true }
+      : {}),
     ...agentReadableLibraryImageOptions()
   })
   if (result.canceled) {
     return
   }
-  for (const asset of result.assets) {
-    if (!asset.uri) {
+  const usable = result.assets.filter((asset) => Boolean(asset.uri))
+  const capped = multiple
+    ? usable.slice(0, MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT)
+    : usable.slice(0, 1)
+  let firstFailure: { readonly error: unknown } | null = null
+  for (let index = 0; index < capped.length; index += 1) {
+    const asset = capped[index]!
+    let base64: string
+    try {
+      base64 = await readUriAsBase64(asset.uri, asset.fileSize, createFile)
+    } catch (error) {
+      if (!multiple || capped.length <= 1) {
+        throw error
+      }
+      firstFailure ??= { error }
       continue
     }
-    const base64 = await readUriAsBase64(asset.uri, asset.fileSize, createFile)
     if (base64) {
-      yield { base64, uri: asset.uri }
+      yield index + 1 < capped.length
+        ? { base64, uri: asset.uri, hasMore: true }
+        : { base64, uri: asset.uri }
     }
+  }
+  if (firstFailure) {
+    throw firstFailure.error
   }
 }
 
@@ -131,17 +151,34 @@ async function* pickFromFiles(
   if (result.canceled) {
     return
   }
-  for (const asset of result.assets) {
-    if (!asset.uri) {
+  const usable = result.assets.filter((asset) => Boolean(asset.uri))
+  const capped = multiple
+    ? usable.slice(0, MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT)
+    : usable.slice(0, 1)
+  let firstFailure: { readonly error: unknown } | null = null
+  for (let index = 0; index < capped.length; index += 1) {
+    const asset = capped[index]!
+    let base64: string
+    try {
+      base64 = await readUriAsBase64(asset.uri, asset.size, createFile)
+    } catch (error) {
+      if (!multiple || capped.length <= 1) {
+        throw error
+      }
+      firstFailure ??= { error }
       continue
     }
-    const base64 = await readUriAsBase64(asset.uri, asset.size, createFile)
     if (base64) {
       const fileName = isPickedImageMime(asset.mimeType)
         ? undefined
         : asset.name.trim() || 'attachment'
-      yield { base64, uri: asset.uri, fileName }
+      yield index + 1 < capped.length
+        ? { base64, uri: asset.uri, fileName, hasMore: true }
+        : { base64, uri: asset.uri, fileName }
     }
+  }
+  if (firstFailure) {
+    throw firstFailure.error
   }
 }
 

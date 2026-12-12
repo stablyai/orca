@@ -1,20 +1,24 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { Repo } from '../../../shared/repo-types'
-import { type ExecutionHostId, getRepoExecutionHostId } from '../../../shared/execution-host'
-import type { RepoHostTarget } from '../../../shared/repo-host-identity'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import {
+  type ExecutionHostId,
+  getRepoExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/external-worktree-visibility'
+import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/worktree/visibility/external-worktree-visibility'
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/worktree/visibility/visibility-sources'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
 import { sanitizeRepoUpdatesForPersistence } from './repo-sanitization'
-import { isFolderRepo } from '../../../shared/repo-kind'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 
 export type RepoUpdateMutationOperations = {
-  state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'>
+  state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'> &
+    Partial<Pick<PersistedState, 'settings'>>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   syncProjectHostSetupCompatibilityState: () => void
   scheduleSave: () => void
@@ -124,6 +128,7 @@ export class RepoUpdatePersistenceOperations {
       externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
       hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
+      browserProfileId?: string | null
     }
   ): Repo | null {
     const repo = findRepoRowForHostScopedWrite(
@@ -135,6 +140,9 @@ export class RepoUpdatePersistenceOperations {
       return null
     }
     assertKindChangeKeepsFolderWorkspaces(repo, updates.kind, this.state.worktreeMeta)
+    if (updates.kind === 'folder' && !isFolderRepo(repo)) {
+      repo.hadGitWorktreeCatalog = true
+    }
     const previousGhAccount = repo.ghAccount
     const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
     if (
@@ -194,6 +202,10 @@ export class RepoUpdatePersistenceOperations {
     ) {
       delete repo.issueSourcePreference
       delete sanitizedUpdates.issueSourcePreference
+    }
+    if ('browserProfileId' in sanitizedUpdates && sanitizedUpdates.browserProfileId == null) {
+      delete repo.browserProfileId
+      delete sanitizedUpdates.browserProfileId
     }
     if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
       delete repo.ghAccount
@@ -266,7 +278,9 @@ export class RepoUpdatePersistenceOperations {
       delete sanitizedUpdates.workspaceCleanupPolicy
     } else if ('workspaceCleanupPolicy' in sanitizedUpdates) {
       const workspaceCleanupPolicy = normalizeRepoWorkspaceCleanupPolicy(
-        sanitizedUpdates.workspaceCleanupPolicy
+        sanitizedUpdates.workspaceCleanupPolicy,
+        repo.workspaceCleanupPolicy,
+        this.operations.state.settings?.workspaceCleanupPolicy
       )
       if (workspaceCleanupPolicy === undefined) {
         delete sanitizedUpdates.workspaceCleanupPolicy

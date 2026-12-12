@@ -1,5 +1,7 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { fetchJiraTaskIssues } from '../providers/jira/mobile-jira-task-source'
+import { joinSentences } from '../../../../src/shared/text/sentence-joining'
+import { translate } from '../../i18n/mobile-i18n'
 import { gitlabTodoListRead } from './mobile-task-list-operations'
 import {
   gitlabWorkItemSearchRead,
@@ -49,12 +51,36 @@ export async function readTaskListRows(
   const { appliedQuery, client, provider, repos } = input
   const live = () => !signal.aborted
   if (provider === 'jira') {
-    const issues = await fetchJiraTaskIssues(client, {
-      jql: appliedQuery,
+    const { issues, jqlRejection } = await fetchJiraTaskIssues(client, {
+      query: appliedQuery,
       filter: input.jiraFilter,
       siteId: input.jiraConnection.selection
     })
-    return { items: issues.map(createJiraTask) }
+    const reason = jqlRejection?.reason ? [jqlRejection.reason] : []
+    if (jqlRejection && issues.length === 0) {
+      // Why: nothing matched as text either, so Jira's JQL error is the answer, not an empty list.
+      throw new Error(
+        joinSentences([
+          translate(
+            'auto.components.taskPageJiraLoadState.jqlFailed',
+            "Jira couldn't run this JQL query. Check the syntax and try again."
+          ),
+          ...reason
+        ])
+      )
+    }
+    return {
+      items: issues.map(createJiraTask),
+      notice: jqlRejection
+        ? joinSentences([
+            translate(
+              'auto.components.TaskPage.jiraTextMatchesNotice',
+              "Showing text matches. Jira couldn't run this search as JQL."
+            ),
+            ...reason
+          ])
+        : ''
+    }
   }
   if (provider === 'linear') {
     const normalizedQuery = appliedQuery.trim()
@@ -129,13 +155,19 @@ export async function readTaskListRows(
       console.warn(`[mobile tasks] failed to fetch ${provider} work items`, repo.id, err)
       return {
         items: [] as TaskItem[],
-        error: err instanceof Error ? err.message : 'Failed to load GitLab tasks'
+        error:
+          err instanceof Error
+            ? err.message
+            : translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks')
       }
     }
   })
   const failedCount = results.filter((result) => result.error).length
   if (failedCount === repos.length) {
-    throw new Error(results.find((result) => result.error)?.error ?? 'Failed to load GitLab tasks')
+    throw new Error(
+      results.find((result) => result.error)?.error ??
+        translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks')
+    )
   }
   return {
     items: results

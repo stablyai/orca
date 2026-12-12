@@ -7,24 +7,15 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
+      # Ready PRs already run every contract on Linux in the full unit suite; this adds macOS and Windows.
+      - 'src/**/*.performance.test.*'
       - '.github/workflows/performance-contracts.yml'
       - 'config/vitest.performance.config.ts'
       - 'config/oxlint-performance-audit.json'
       - 'config/oxlint-plugins/*performance.mjs'
       - 'config/oxlint-plugins/quadratic-buffer-concat.mjs'
-      - 'config/scripts/static-analysis/oxlint-contracts/app-store-performance-plugin.test.mjs'
-      - 'config/scripts/static-analysis/oxlint-contracts/quadratic-buffer-concat-plugin.test.mjs'
-      - '**/*.performance.test.ts'
-      - '**/*.performance.test.tsx'
-      # Contracts without the .performance suffix. Keep in sync with config/vitest.performance.config.ts;
-      # without these a rename lands green and only breaks the next nightly.
-      - 'src/main/runtime/session-tabs/session-tabs-phone-layout-moves.test.ts'
-      - 'src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-terminal-writer-acquire.test.ts'
-      - 'src/renderer/src/components/tab-bar/use-new-tab-agent-menu-host-preferences.test.tsx'
-      - 'src/main/sqlite/sync-database.test.ts'
-      - 'src/main/codex-usage/codex-rollout-file-lifetime.test.ts'
-      - 'src/main/codex-usage/scanner-incremental-append.test.ts'
-      - 'src/main/usage/source-input/jsonl/jsonl-file-reader.test.ts'
+      - 'config/scripts/**/*.performance.test.*'
+      - 'tests/tools/**/*.performance.test.*'
 
 permissions:
   contents: read
@@ -44,11 +35,17 @@ jobs:
     runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
     timeout-minutes: 20
     steps:
+      - name: Parallelize Windows checkout
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
+      # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
       - name: Run operation-count and retention contracts
+        if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
         run: pnpm test:perf:contracts --reporter=default --reporter=json --outputFile=performance-contracts.json
       # Source-only scan: identical on every OS, so run it once.
       - name: Audit production performance patterns
@@ -56,7 +53,7 @@ jobs:
         shell: bash
         run: pnpm --silent audit:perf > performance-audit.json
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && (github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest')
         with:
           name: performance-contracts-${{ matrix.os }}
           path: performance-contracts.json

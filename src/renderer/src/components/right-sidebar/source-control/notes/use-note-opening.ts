@@ -1,13 +1,13 @@
 import { useCallback, useRef, type RefObject } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { getDiffCommentSource } from '@/lib/source-control/review/comments/diff-comment-compat'
-import { joinPath } from '@/lib/path'
+import { joinHostRelativeFilePath } from '@/lib/path'
 import { useAppStore } from '@/store'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { DiffComment } from '../../../../../../shared/diff-comment-types'
+import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { OpenFileOptions } from '@/store/slices/editor/types/editor-files-slice'
 import {
@@ -83,7 +83,7 @@ export function useSourceControlNoteOpening({
       cancelSourceControlEditorRevealFrames(pendingCommentEditorRevealFrameIdsRef)
       useAppStore.getState().setScrollToDiffCommentId(null)
       if (getDiffCommentSource(comment) === 'markdown') {
-        const absPath = joinPath(worktreePath, filePath)
+        const absPath = joinHostRelativeFilePath(worktreePath, filePath)
         const language = detectLanguage(filePath)
         useAppStore.getState().setEditorViewMode(absPath, 'edit')
         useAppStore.getState().setMarkdownViewMode(absPath, 'source')
@@ -133,7 +133,7 @@ export function useSourceControlNoteOpening({
         return
       }
       // If both diffs lost the file, open changes-mode editor fallback so DiffViewer can consume the reveal request.
-      const absPath = joinPath(worktreePath, filePath)
+      const absPath = joinHostRelativeFilePath(worktreePath, filePath)
       const language = detectLanguage(filePath)
       useAppStore.getState().openFile(
         {

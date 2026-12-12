@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { toast } from 'sonner'
 
 import { useAppStore } from '@/store/index'
-import { useRepoAssignees } from '@/hooks/useGitHubRepoMetadata'
+import { useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import {
   canUseGitHubRepoContext,
   getGitHubRepoRoutingTarget
@@ -18,14 +18,14 @@ import {
   type PRCommentAudienceFilter
 } from '../../../../../shared/source-control/review-comments/pr-comment-audience'
 import { groupPRComments } from '../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { resolveCommentReplyTarget } from '@/components/comment-reply-target-state'
+import { resolveCommentReplyTarget } from '@/components/github/comment-reply-target-state'
 import { runWorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
 import {
   resolveGitHubBodyDraft,
   shouldSyncGitHubBodyDraft
-} from '@/components/github-body-draft-state'
+} from '@/components/github/github-body-draft-state'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type {
   GitHubAssignableUser,
@@ -42,13 +42,13 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { buildMentionOptions } from '../mentions/options'
-import { PRActionsPanel } from '../actions/panel'
 import { PRAssigneesPanel } from '@/components/github/PRAssigneesPanel'
 import { PRReviewersPanel } from '../reviewers/panel'
 import { ChecksTab } from '../checks/tab'
 import { GHCommentComposer } from '../comments/composer'
 import { ConversationDescription } from './description'
 import { ConversationCommentsList } from './comments-list'
+import { CommentComposerLoading } from './conversation-loading'
 import { postConversationReply } from './reply'
 
 export function ConversationTab({
@@ -66,8 +66,6 @@ export function ConversationTab({
   detailsLoaded,
   checks,
   participants: detailsParticipants,
-  localState,
-  onStateChange,
   projectOrigin,
   onMutated,
   onChecksUpdated,
@@ -89,8 +87,6 @@ export function ConversationTab({
   detailsLoaded: boolean
   checks: GitHubWorkItemDetails['checks']
   participants: GitHubAssignableUser[]
-  localState: GitHubWorkItem['state']
-  onStateChange: (state: GitHubWorkItem['state']) => void
   projectOrigin: PullRequestPageProjectOrigin | undefined
   onMutated: () => void
   onChecksUpdated: (checks: PRCheckDetail[]) => void
@@ -108,6 +104,8 @@ export function ConversationTab({
   const bodyTextareaRef = useRef<HTMLTextAreaElement>(null)
   const bodyTextareaFocusFrameRef = useRef<number | null>(null)
   const canUseRepoMutationContext = canUseGitHubRepoContext(repoPath, sourceContext)
+  // Why: cold read only; cached details stay on screen while a refresh runs.
+  const detailsPending = loading && !detailsLoaded
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
   )
@@ -229,8 +227,7 @@ export function ConversationTab({
         prRepo,
         comment,
         replyBody,
-        onCommentAdded,
-        onReplied: () => setReplyingTo(null)
+        onCommentAdded
       }),
     [canUseRepoMutationContext, item, onCommentAdded, prRepo, repoPath, sourceContext]
   )
@@ -238,16 +235,6 @@ export function ConversationTab({
   const rightPanel =
     item.type === 'pr' ? (
       <div className="flex h-fit flex-col gap-5 xl:sticky xl:top-4">
-        <PRActionsPanel
-          item={item}
-          repoPath={repoPath}
-          repoId={item.repoId}
-          sourceContext={sourceContext}
-          projectOrigin={projectOrigin}
-          localState={localState}
-          onStateChange={onStateChange}
-          onMutated={onMutated}
-        />
         <PRAssigneesPanel
           item={item}
           repoPath={repoPath}
@@ -282,7 +269,7 @@ export function ConversationTab({
   return (
     <div
       className={cn(
-        'grid min-w-0 gap-5 px-4 py-4',
+        'grid min-w-0 gap-5 px-6 py-4',
         // Why: on narrow windows the drawer is near full-width, so keep PR controls beside the conversation, not below long threads.
         item.type === 'pr' && 'grid-cols-[minmax(0,1fr)_300px]'
       )}
@@ -335,10 +322,11 @@ export function ConversationTab({
           onDraftChange={setBodyDraft}
         />
 
-        {detailsLoaded ? (
+        {detailsLoaded || detailsPending ? (
           <ConversationCommentsList
             itemType={item.type}
             comments={comments}
+            loadingSkeleton={detailsPending}
             visibleComments={visibleComments}
             visibleCommentGroups={visibleCommentGroups}
             commentFilter={commentFilter}
@@ -362,6 +350,7 @@ export function ConversationTab({
           />
         ) : null}
 
+        {detailsPending && canUseRepoMutationContext && <CommentComposerLoading className="mt-1" />}
         {detailsLoaded && canUseRepoMutationContext && (
           <GHCommentComposer
             className="mt-1"

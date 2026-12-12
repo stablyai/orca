@@ -1,4 +1,4 @@
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { SessionSearchFileIdentity } from '../storage/session-search-file-cursor'
 import type { SessionSearchSnapshotRow } from './session-search-worker-protocol'
 
@@ -8,6 +8,14 @@ export abstract class SessionSearchCursorSnapshot {
   abstract get acceptingReads(): boolean
   files() {
     return [...this.committed.values()]
+  }
+  /** The stat of a file indexed through its end; quiet files can reuse it instead of a restat. */
+  committedStat(path: string): SessionSearchSnapshotRow | undefined {
+    const row = this.committed.get(path)
+    // A file that grew during its read commits an offset past its recorded size; restat it.
+    return row?.state === 'current' && row.sizeBytes !== null && row.byteOffset === row.sizeBytes
+      ? row
+      : undefined
   }
   protected row(path: string, identity: SessionSearchFileIdentity, speculative = true) {
     if (!this.acceptingReads) {
@@ -29,15 +37,16 @@ export abstract class SessionSearchCursorSnapshot {
   }
   coversTranscript(candidate: SessionFileCandidate): boolean {
     const { file } = candidate
+    const stamp = fileVersionStamp(file)
     const row = this.committed.get(file.path)
     return (
       this.acceptingReads &&
       !!row &&
       row.state === 'current' &&
       row.mtimeMs === file.mtimeMs &&
-      typeof file.sizeBytes === 'number' &&
-      row.sizeBytes === file.sizeBytes &&
-      row.byteOffset === file.sizeBytes &&
+      typeof stamp === 'number' &&
+      row.sizeBytes === stamp &&
+      row.byteOffset === stamp &&
       (typeof file.dev !== 'number' ||
         typeof file.ino !== 'number' ||
         (row.identity?.dev === file.dev && row.identity.ino === file.ino))
@@ -57,7 +66,7 @@ export abstract class SessionSearchCursorSnapshot {
       row.byteOffset !== null &&
       row.byteOffset > 0 &&
       typeof file.sizeBytes === 'number' &&
-      row.byteOffset < file.sizeBytes
+      row.byteOffset <= file.sizeBytes
       ? { byteOffset: row.byteOffset, prefixHash: row.prefixHash }
       : null
   }

@@ -1,12 +1,16 @@
 import type {
   BrowserCookieImportResult,
   BrowserSessionProfile
-} from '../../../shared/browser-workspace-types'
+} from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { GoogleCookieClearLocalTarget } from '../../../shared/browser/cookies/browser-google-cookie-clear'
 import { bindRoutePartition } from './client-route/browser-client-route-cookie-import'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
-import { clearGoogleCookiesFromPartition } from './browser-google-cookie-clear'
+import { getPairedRuntimeBrowserClientRouteIdentity } from '../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { restoreBrowserRoutePartitionSessionCookies } from './session-restore/browser-session-cookie-route-restore'
+import {
+  routeSnapshotPath,
+  snapshotPath
+} from './session-restore/browser-session-cookie-snapshot-file'
 
 export function googleCookieClearLocalTarget(
   profileId: string,
@@ -28,7 +32,7 @@ export function googleCookieClearLocalTarget(
   }
 }
 
-export function clearGoogleCookiesForLocalTarget(target: GoogleCookieClearLocalTarget) {
+export async function clearGoogleCookiesForLocalTarget(target: GoogleCookieClearLocalTarget) {
   const current = googleCookieClearLocalTarget(target.profileId, target.environmentId)
   if (
     !current ||
@@ -41,15 +45,24 @@ export function clearGoogleCookiesForLocalTarget(target: GoogleCookieClearLocalT
     ? getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
     : null
   const partition = browserSessionRegistry.getProfile(target.profileId)?.partition
-  return clearGoogleCookiesFromPartition(target.partition, () => {
-    if (
-      browserSessionRegistry.getProfile(target.profileId)?.partition !== partition ||
-      (target.environmentId &&
-        getPairedRuntimeBrowserClientRouteIdentity(target.environmentId) !== route)
-    ) {
-      throw new Error('The browser profile connection changed. Try again.')
-    }
-  })
+  if (target.environmentId) {
+    // A route jar restores its saved session cookies lazily; a later restore would undo this clear.
+    await restoreBrowserRoutePartitionSessionCookies(target.partition)
+  }
+  const { clearGoogleCookiesFromPartition } = await import('./browser-google-cookie-clear')
+  return clearGoogleCookiesFromPartition(
+    target.partition,
+    () => {
+      if (
+        browserSessionRegistry.getProfile(target.profileId)?.partition !== partition ||
+        (target.environmentId &&
+          getPairedRuntimeBrowserClientRouteIdentity(target.environmentId) !== route)
+      ) {
+        throw new Error('The browser profile connection changed. Try again.')
+      }
+    },
+    target.environmentId ? routeSnapshotPath(target.partition) : snapshotPath(target.profileId)
+  )
 }
 
 export function retainLocalGoogleCookieClearTarget(

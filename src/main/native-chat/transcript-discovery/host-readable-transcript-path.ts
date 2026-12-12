@@ -1,6 +1,11 @@
-import { existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { isAbsolute, posix } from 'node:path'
-import { isWslUncPath, parseWslUncPath, toWindowsWslPath } from '../../../shared/wsl-paths'
+import {
+  isWslUncPath,
+  normalizeWindowsTranscriptPath,
+  parseWslUncPath,
+  toWindowsWslPath
+} from '../../../shared/file-access/wsl-paths'
 import {
   uniqueDirs,
   wslHomeSessionDirs,
@@ -44,7 +49,11 @@ export function needsWslHostResolution(
   path: string,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  return needsWslHostTranslation(path, platform) || (platform === 'win32' && isWslUncPath(path))
+  const normalized = normalizeWindowsTranscriptPath(path, platform)
+  return (
+    needsWslHostTranslation(normalized, platform) ||
+    (platform === 'win32' && isWslUncPath(normalized))
+  )
 }
 
 export type WslTranscriptResolutionSnapshot = {
@@ -77,7 +86,10 @@ export type HostReadableTranscriptPathDeps = {
 async function pathExistsAsync(path: string, signal?: AbortSignal): Promise<boolean> {
   signal?.throwIfAborted()
   if (!isWslUncPath(path)) {
-    return existsSync(path)
+    return stat(path).then(
+      () => true,
+      () => false
+    )
   }
   try {
     return await wslGatedAccess(path, 'exact', signal)
@@ -152,14 +164,6 @@ async function wslHomeDirs(load: () => Promise<string[]>): Promise<string[]> {
   return inflightWslHomeDirs
 }
 
-export function resetHostReadableTranscriptPathCacheForTests(): void {
-  cachedWslHomeDirs = null
-  cachedWslHomeDirsExpiresAt = 0
-  inflightWslHomeDirs = null
-  getAdditionalCodexHomePaths = undefined
-  guestRealDirs.clear()
-}
-
 /** UNC twin of a guest path whose directory is a symlink (e.g. a Claude profile's `projects`). */
 async function guestSymlinkTarget(
   guestPath: string,
@@ -202,18 +206,18 @@ export async function toHostReadableTranscriptPath(
   transcriptPath: string,
   deps: HostReadableTranscriptPathDeps = {}
 ): Promise<string | null> {
-  const path = transcriptPath.trim()
+  const platform = deps.platform ?? process.platform
+  const path = normalizeWindowsTranscriptPath(transcriptPath, platform)
   if (!path) {
     return null
   }
   deps.signal?.throwIfAborted()
   const pathExists =
     deps.pathExists ?? ((candidate: string) => pathExistsAsync(candidate, deps.signal))
-  const platform = deps.platform ?? process.platform
   const exactWslDistro = deps.wslDistro?.trim()
   if (platform === 'win32' && exactWslDistro) {
     const parsedUnc = parseWslUncPath(path)
-    if (parsedUnc && parsedUnc.distro !== exactWslDistro) {
+    if (parsedUnc && parsedUnc.distro.toLowerCase() !== exactWslDistro.toLowerCase()) {
       return null
     }
     const candidate = needsWslHostTranslation(path, platform)

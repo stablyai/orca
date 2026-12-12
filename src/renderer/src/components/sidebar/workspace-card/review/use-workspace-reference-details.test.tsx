@@ -1,116 +1,101 @@
 // @vitest-environment happy-dom
+
 import { cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { useAppStore } from '@/store/index'
-import type * as VisibleReviewTargets from '@/store/slices/hosted-review/refresh/visible-hosted-review-refresh-targets'
-import { useWorkspaceReferenceDetails } from './use-workspace-reference-details'
-
-import { readWorkspaceReferenceDetails } from './workspace-reference-detail-read'
-import { getWorkspaceReferenceRequest } from './workspace-reference-details'
-import '../../../../../../shared/work-items/task-source-context'
+import { afterEach, expect, it } from 'vitest'
+import { useAppStore } from '@/store'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { _clearHostedReviewRequestGenerationsForTest } from '@/store/slices/hosted-review/hosted-review-request-state'
-
 import {
-  referenceAttachment,
   referenceRepo,
   referenceReview,
   referenceWorkspace
 } from './workspace-reference-fixtures.test-support'
+import { getWorkspaceReferenceRequest } from './workspace-reference-details'
+import { canReadWorkspaceReferenceReview } from './workspace-reference-review-source'
+import { getUnstoredLiveReviewRow } from './workspace-hover-attachments'
+import { useWorkspaceReferenceDetails } from './use-workspace-reference-details'
 
-vi.mock('@/store/index', async () => {
-  const browserWindow = globalThis.window
-  const { createTestStore } = await import('@/store/github/github-slice-test-harness')
-  globalThis.window = browserWindow
-  return { useAppStore: createTestStore() }
+afterEach(() => {
+  cleanup()
+  useAppStore.setState(useAppStore.getInitialState(), true)
 })
-// Branch refresh has its own integration suite; this suite exercises the additional exact targets.
-vi.mock(
-  '@/store/slices/hosted-review/refresh/visible-hosted-review-refresh-targets',
-  async (original) => ({
-    ...(await original<typeof VisibleReviewTargets>()),
-    getVisibleHostedReviewRefreshTargets: () => [],
-    visibleHostedReviewRefreshInputsChanged: () => true
-  })
-)
-const mocks = vi.hoisted(() => ({ web: false }))
-vi.mock('@/app-shell/platform/web-client-location', () => ({
-  isWebClientLocation: () => mocks.web
-}))
-const read = vi.fn<(...args: unknown[]) => Promise<ReturnType<typeof referenceReview> | null>>()
-const workspace = {
-  ...referenceWorkspace,
-  linkedPR: null,
-  linkedItems: [referenceAttachment(1), referenceAttachment(2)]
-}
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  _clearHostedReviewRequestGenerationsForTest()
-  mocks.web = false
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: { hostedReview: { forBranch: read } }
-  })
-  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
-  read.mockResolvedValue(null)
-  useAppStore.setState({
-    settings: null,
-    repos: [referenceRepo],
-    worktreesByRepo: { repo: [workspace] },
-    visibleReviewWorktreeIds: [workspace.id],
-    activeWorktreeId: null,
-    hostedReviewCache: {},
-    prCache: {},
-    linearIssueCache: {},
-    jiraIssueSummaryCache: {},
-    issueCache: {},
-    tabsByWorktree: {},
-    ptyIdsByTabId: {},
-    browserTabsByWorktree: {
-      [workspace.id]: [
-        {
-          id: 'browser',
-          worktreeId: workspace.id,
-          url: '',
-          title: '',
-          loading: false,
-          faviconUrl: null,
-          canGoBack: false,
-          canGoForward: false,
-          loadError: null,
-          createdAt: 1
+it.each([
+  {
+    name: 'different Enterprise web ports',
+    storedHost: 'git.example.com:8443',
+    remoteUrl: 'https://git.example.com:9443/acme/orca.git',
+    canonicalKey: 'git.example.com/acme/orca',
+    liveUrl: 'https://git.example.com:9443/acme/orca/pull/7',
+    matches: false
+  },
+  {
+    name: 'fork/upstream transient',
+    storedHost: 'github.com',
+    remoteUrl: 'https://github.com/acme/orca.git',
+    canonicalKey: 'github.com/acme/orca',
+    liveUrl: 'https://github.com/fork/orca/pull/7',
+    matches: false
+  },
+  {
+    name: 'matching web identity with a different SSH port',
+    storedHost: 'git.example.com:8443',
+    remoteUrl: 'ssh://git@git.example.com:2222/acme/orca.git',
+    canonicalKey: 'git.example.com/acme/orca',
+    liveUrl: 'https://git.example.com:8443/acme/orca/pull/7',
+    matches: true
+  },
+  {
+    name: 'legacy link with no proven identity',
+    storedHost: undefined,
+    remoteUrl: 'https://github.com/acme/orca.git',
+    canonicalKey: 'github.com/acme/orca',
+    liveUrl: 'https://github.com/fork/orca/pull/7',
+    matches: true
+  }
+])('preserves stored proof through provisional details: $name', (scenario) => {
+  const stored: WorkspaceAttachment = {
+    provider: 'github',
+    type: 'pr',
+    number: 7,
+    taskSourceContext: scenario.storedHost
+      ? {
+          kind: 'task-source',
+          provider: 'github',
+          projectId: 'project',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          providerIdentity: {
+            provider: 'github',
+            host: scenario.storedHost,
+            owner: 'acme',
+            repo: 'orca'
+          }
         }
-      ]
-    },
-    unifiedTabsByWorktree: {},
-    agentStatusByPaneKey: {},
-    agentStatusEpoch: 0,
-    sshConnectionStates: new Map()
-  })
-})
-afterEach(cleanup)
-
-it('keeps failed exact refreshes stale while retaining their last known details', async () => {
-  const request = getWorkspaceReferenceRequest(referenceAttachment(1), workspace, referenceRepo)
-  useAppStore.setState({
-    hostedReviewCache: {
-      [request.key]: { data: referenceReview(1), fetchedAt: Date.now() - 61_000 }
+      : undefined
+  }
+  const workspace = { ...referenceWorkspace, linkedPR: null, linkedItems: [stored] }
+  const repo = {
+    ...referenceRepo,
+    gitRemoteIdentity: {
+      canonicalKey: scenario.canonicalKey,
+      remoteName: 'origin',
+      remoteUrl: scenario.remoteUrl
     }
-  })
-  read.mockRejectedValue(new Error('Disconnected'))
-  await readWorkspaceReferenceDetails(request)
-  const hook = renderHook(() => useWorkspaceReferenceDetails(workspace, referenceRepo, null, false))
-  expect(hook.result.current[getWorkspaceAttachmentKey(request.item)]).toMatchObject({
-    stale: true,
-    review: { number: 1 }
-  })
-})
-it('does not revive primary success after an exact lookup returns unavailable', async () => {
-  const request = getWorkspaceReferenceRequest(referenceAttachment(1), workspace, referenceRepo)
-  await readWorkspaceReferenceDetails(request)
-  const hook = renderHook(() =>
-    useWorkspaceReferenceDetails(workspace, referenceRepo, referenceReview(1), false)
-  )
-  expect(hook.result.current[getWorkspaceAttachmentKey(request.item)]).toBeUndefined()
+  }
+  const live = referenceReview(7, { url: scenario.liveUrl })
+  const request = getWorkspaceReferenceRequest(stored, workspace, repo)
+
+  expect(canReadWorkspaceReferenceReview(request, 'github')).toBe(true)
+  const { result } = renderHook(() => useWorkspaceReferenceDetails(workspace, repo, live, false))
+  const detail = result.current[getWorkspaceAttachmentKey(stored)]
+  const liveRow = getUnstoredLiveReviewRow([stored], live, result.current)
+
+  if (scenario.matches) {
+    expect(detail?.url).toBe(scenario.liveUrl)
+    expect(liveRow).toBeNull()
+  } else {
+    expect(detail).toBeUndefined()
+    expect(liveRow?.url).toBe(scenario.liveUrl)
+  }
 })

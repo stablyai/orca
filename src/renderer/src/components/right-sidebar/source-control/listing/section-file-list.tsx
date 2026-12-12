@@ -1,7 +1,7 @@
 import React from 'react'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome-types'
+import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { DiscardAllArea } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import {
   getSubmoduleExpansionKey,
@@ -14,7 +14,7 @@ import { getSourceControlDirectoryActionPaths } from './directory-action-paths'
 import { SourceControlTreeDirectoryRow } from './tree-directory-rows'
 import { SubmodulePlaceholderRow } from './submodule-placeholder-row'
 import { UncommittedEntryRow } from './uncommitted-entry-row'
-import { VirtualizedList } from '../../../virtualized-list'
+import { VirtualizedList } from '../../../ui/virtualized-list'
 
 export function SourceControlSectionFileList({
   sourceControlViewMode,
@@ -43,7 +43,8 @@ export function SourceControlSectionFileList({
   handleResolveConflict,
   handleUnstage,
   requestDiscardEntry,
-  diffCommentCountByPath
+  diffCommentCountByPath,
+  workingTreeAbsentPaths
 }: {
   sourceControlViewMode: SourceControlViewMode
   treeRows: RenderableSourceControlNode[]
@@ -72,6 +73,7 @@ export function SourceControlSectionFileList({
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
   requestDiscardEntry: (entry: GitStatusEntry) => void
   diffCommentCountByPath: Map<string, number>
+  workingTreeAbsentPaths: ReadonlySet<string>
 }): React.JSX.Element {
   return sourceControlViewMode === 'tree' ? (
     <VirtualizedList
@@ -131,6 +133,7 @@ export function SourceControlSectionFileList({
             onUnstage={handleUnstage}
             onDiscard={requestDiscardEntry}
             commentCount={diffCommentCountByPath.get(node.entry.path) ?? 0}
+            workingFileAbsent={workingTreeAbsentPaths.has(node.entry.path)}
             showPathHint={false}
             submoduleExpansion={submoduleExpansion}
           />
@@ -183,6 +186,7 @@ export function SourceControlSectionFileList({
             onUnstage={handleUnstage}
             onDiscard={requestDiscardEntry}
             commentCount={diffCommentCountByPath.get(entry.path) ?? 0}
+            workingFileAbsent={workingTreeAbsentPaths.has(entry.path)}
             submoduleExpansion={submoduleExpansion}
           />
         )

@@ -1,4 +1,4 @@
-import { resolveHostAgentStartupShell } from '../../../../../../shared/windows-terminal-shell'
+import { resolveHostAgentStartupShell } from '../../../../../../shared/shell/launch/windows-terminal-shell'
 import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -76,14 +76,15 @@ export function planLaunchAgentStartupPrompt(args: {
   if (hasPrompt && isFollowupPath) {
     return pasteAfterReady(args.submitFollowup === true, false)
   }
+  const startupPlan = buildAgentStartupPlan({
+    ...base,
+    prompt: hasPrompt ? prompt : '',
+    allowEmptyPromptLaunch: !hasPrompt
+  })
   return {
-    startupPlan: buildAgentStartupPlan({
-      ...base,
-      prompt: hasPrompt ? prompt : '',
-      allowEmptyPromptLaunch: !hasPrompt
-    }),
-    pasteDraftAfterLaunch: null,
-    submitPastedPrompt: false
+    startupPlan,
+    pasteDraftAfterLaunch: startupPlan?.followupPrompt ?? null,
+    submitPastedPrompt: Boolean(startupPlan?.followupPrompt)
   }
 }
 

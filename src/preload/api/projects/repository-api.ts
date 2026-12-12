@@ -1,10 +1,10 @@
-import type { GroupHookCheckResult } from '../../../shared/project-group-hooks'
-import type { RepoCreateFailure } from '../../../shared/repo-create-failure-copy'
+import type { GroupHookCheckResult } from '../../../shared/project/groups/project-group-hooks'
+import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import type {
   CloneTargetArgs,
   CloneTargetCheck
 } from '../../../shared/git/clone/clone-target-check'
-import type { ExecutionHostId } from '../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import type {
   NestedRepoScanResult,
@@ -13,9 +13,10 @@ import type {
   ProjectGroupMutation,
   ProjectGroupImportMode,
   ProjectGroupImportResult
-} from '../../../shared/project-group-types'
+} from '../../../shared/project/groups/project-group-types'
 import type {
   Project,
+  ProjectCreateArgs,
   ProjectHostSetup,
   ProjectHostSetupCreateArgs,
   ProjectHostSetupCreateResult,
@@ -25,11 +26,22 @@ import type {
   ProjectHostSetupResult,
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult,
+  ProjectSecretDeclaration,
   ProjectUpdateArgs
-} from '../../../shared/project-types'
-import type { BaseRefDefaultResult, BaseRefSearchResult, Repo } from '../../../shared/repo-types'
+} from '../../../shared/project/project-types'
+import type {
+  ProjectSecretBindingSummary,
+  ProjectSecretCheckEntry
+} from '../../../shared/project/secrets/project-secret-types'
+import type { MultiRepoWorkspaceStatusSnapshot } from '../../../shared/project/source-control/multi-repo-source-control-types'
+import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
+import type {
+  BaseRefDefaultResult,
+  BaseRefSearchResult,
+  Repo
+} from '../../../shared/repository/repo-types'
 import type { WslMovedProject } from '../../../shared/wsl-move/wsl-moved-project'
-import type { HostRepoCatalogSnapshot } from '../../../shared/host-repo-catalog-snapshot'
+import type { HostRepoCatalogSnapshot } from '../../../shared/execution-host/host-repo-catalog-snapshot'
 
 export type RepositoryApi = {
   list: () => Promise<Repo[]>
@@ -83,6 +95,7 @@ export type RepositoryApi = {
       hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
+      browserProfileId?: string | null
     }
   }) => Promise<Repo>
   pickFolder: () => Promise<string | null>
@@ -118,9 +131,67 @@ export type RepositoryApi = {
   onChanged: (callback: () => void) => () => void
 }
 
+export type SetProjectSecretBindingArgs =
+  | { projectId: string; name: string; kind: 'host-vault'; literalValue: string }
+  | {
+      projectId: string
+      name: string
+      kind: 'aws-secrets-manager'
+      secretId: string
+      jsonKey?: string
+      region?: string
+      profile?: string
+    }
+  | { projectId: string; name: string; kind: 'onepassword'; reference: string; account?: string }
+  | { projectId: string; name: string; kind: 'host-env'; envVarName: string }
+
 export type ProjectsApi = {
   list: () => Promise<Project[]>
+  create: (args: ProjectCreateArgs) => Promise<Project>
+  deleteStandalone: (args: { projectId: string }) => Promise<Project | null>
   update: (args: ProjectUpdateArgs) => Promise<Project | null>
+  getMultiRepoStatus: (args: {
+    worktreeId?: string
+    workspaceRoot: string
+    explicitMembers?: TaskFolderMemberCheckout[]
+    discoverNested?: boolean
+    maxDepth?: number
+    ignoreRelativePaths?: string[]
+  }) => Promise<MultiRepoWorkspaceStatusSnapshot>
+  listSecretBindings: (args: { projectId: string }) => Promise<ProjectSecretBindingSummary[]>
+  setSecretBinding: (args: SetProjectSecretBindingArgs) => Promise<ProjectSecretBindingSummary>
+  deleteSecretBinding: (args: { projectId: string; name: string }) => Promise<boolean>
+  probeMemberPath: (args: { path: string }) => Promise<{
+    path: string
+    displayName: string
+    kind: 'git' | 'folder'
+    gitRemoteIdentity?: { canonicalKey: string; remoteName: string; remoteUrl: string }
+  }>
+  checkSecretsReadiness: (args: {
+    projectId: string
+    declarations: ProjectSecretDeclaration[]
+    fresh?: boolean
+  }) => Promise<{
+    ready: boolean
+    entries: ProjectSecretCheckEntry[]
+    protectionGap: string | null
+  }>
+  commitCompanionMember: (args: {
+    worktreeId: string
+    memberRootPath: string
+    message: string
+    stageAllIfIndexEmpty?: boolean
+  }) => Promise<{ commitHash: string; committedStagedOnly: boolean }>
+  pushCompanionMember: (args: {
+    worktreeId: string
+    memberRootPath: string
+  }) => Promise<{ branch: string; remote: string; compareUrl: string | null }>
+  getCompanionFileDiff: (args: {
+    worktreeId: string
+    memberRootPath: string
+    filePath: string
+    untracked?: boolean
+  }) => Promise<{ diff: string }>
   listHostSetups: () => Promise<ProjectHostSetup[]>
   createHostSetup: (args: ProjectHostSetupCreateArgs) => Promise<ProjectHostSetupCreateResult>
   setupExistingFolder: (args: ProjectHostSetupExistingFolderArgs) => Promise<ProjectHostSetupResult>
@@ -143,6 +214,13 @@ export type ProjectGroupsApi = {
     mutations: readonly ProjectGroupMutation[]
   }) => Promise<ProjectGroup[] | null>
   delete: (args: { groupId: string }) => Promise<boolean>
+  upgradeToMultiRepoProject: (args: { groupId: string }) => Promise<{
+    upgraded: boolean
+    projectId?: string
+    repoId?: string
+    migratedWorktreeIds?: readonly (readonly [string, string])[]
+    sessionRekeyFailed?: boolean
+  }>
   moveProject: (args: {
     projectId: string
     groupId: string | null

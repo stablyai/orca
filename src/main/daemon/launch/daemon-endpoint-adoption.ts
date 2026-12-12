@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import type { DaemonPtyAdapter } from '../providers/adapter/daemon-pty-adapter'
 import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
+import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
+import { readSystemBootId } from '../../system/system-boot'
 import {
   type DaemonPidFile,
   type DaemonProcessHandle,
@@ -91,25 +92,38 @@ async function readDaemonOwnerMetadata(
   if (identity.spawnerExecPath) {
     metadata.spawnerExecPath = identity.spawnerExecPath
   }
+  if (identity.launchSocketPath) {
+    metadata.launchSocketPath = identity.launchSocketPath
+  }
+  if (identity.launchTokenPath) {
+    metadata.launchTokenPath = identity.launchTokenPath
+  }
   const incarnation = await readDaemonProcessIncarnation(identity.pid)
   if (incarnation) {
     metadata.linuxStartTicks = incarnation.linuxStartTicks
     metadata.bootId = incarnation.bootId
+  } else {
+    // The endpoint just answered, so its daemon runs in this boot.
+    const bootId = await readSystemBootId()
+    if (bootId) {
+      metadata.bootId = bootId
+    }
   }
   return metadata
 }
 
 function pidRecordMatchesEndpoint(pidPath: string, identity: DaemonEndpointIdentity): boolean {
   try {
-    const record = JSON.parse(readFileSync(pidPath, 'utf8')) as {
-      pid?: unknown
-      startedAtMs?: unknown
-      launchNonce?: unknown
+    const record = parseDaemonPidFile(readFileSync(pidPath, 'utf8'))
+    if (!record) {
+      return false
     }
     return (
       record.pid === identity.pid &&
       record.startedAtMs === identity.startedAtMs &&
-      record.launchNonce === identity.launchNonce
+      record.launchNonce === identity.launchNonce &&
+      (!identity.launchSocketPath || record.launchSocketPath === identity.launchSocketPath) &&
+      (!identity.launchTokenPath || record.launchTokenPath === identity.launchTokenPath)
     )
   } catch {
     return false
@@ -131,10 +145,13 @@ export function takeDaemonAdoptionLeaseRelease(
   return release
 }
 
+// Structural, so loading the endpoint error does not pull in the whole adapter graph.
+type AdoptedDaemonAdapter = { disconnectOnly(): Promise<void>; dispose(): void }
+
 export async function cleanupFailedDaemonAdoption(
   failedSpawner: DaemonSpawner,
-  current: DaemonPtyAdapter,
-  legacy: DaemonPtyAdapter[] = []
+  current: AdoptedDaemonAdapter,
+  legacy: AdoptedDaemonAdapter[] = []
 ): Promise<void> {
   const handle = failedSpawner.getHandle()
   const results = await Promise.allSettled([

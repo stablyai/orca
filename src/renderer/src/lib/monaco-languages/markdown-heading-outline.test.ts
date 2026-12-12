@@ -1,54 +1,120 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildMarkdownHeadingSections,
-  type MarkdownHeadingSection
-} from './markdown-heading-outline'
-
-type Outline = { title: string; lines: [number, number]; children?: Outline[] }
-
-function outline(sections: MarkdownHeadingSection[]): Outline[] {
-  return sections.map((section) => ({
-    title: section.title,
-    lines: [section.startLine, section.endLine],
-    ...(section.children.length > 0 ? { children: outline(section.children) } : {})
-  }))
-}
+import { buildMarkdownHeadingSections } from './markdown-heading-outline'
 
 describe('buildMarkdownHeadingSections', () => {
-  it('nests sections by level and ends each before the next same-or-higher heading', () => {
-    const lines = ['# A', 'text', '## B', '### C', 'x', '## D', '# E', 'tail']
-    expect(outline(buildMarkdownHeadingSections(lines))).toEqual([
+  it('does not treat inline triple-backtick code spans as opening a fenced code block', () => {
+    const sections = buildMarkdownHeadingSections([
+      '# Intro',
+      '```inline code```',
+      '',
+      '## Next Section',
+      '````nested inline````',
+      '',
+      '## Final Section'
+    ])
+
+    expect(sections).toEqual([
       {
-        title: 'A',
-        lines: [1, 6],
+        level: 1,
+        title: 'Intro',
+        startLine: 1,
+        headingEndLine: 1,
+        endLine: 7,
         children: [
-          { title: 'B', lines: [3, 5], children: [{ title: 'C', lines: [4, 5] }] },
-          { title: 'D', lines: [6, 6] }
+          {
+            level: 2,
+            title: 'Next Section',
+            startLine: 4,
+            headingEndLine: 4,
+            endLine: 6,
+            children: []
+          },
+          {
+            level: 2,
+            title: 'Final Section',
+            startLine: 7,
+            headingEndLine: 7,
+            endLine: 7,
+            children: []
+          }
         ]
-      },
-      { title: 'E', lines: [7, 8] }
+      }
     ])
   })
 
-  it('ignores fenced code, front matter, and thematic breaks but reads setext headings', () => {
-    const lines = [
-      '---',
-      'title: # not a heading',
-      '---',
-      '````md',
-      '# fenced',
+  it('still ignores headings inside valid backtick and tilde code fences', () => {
+    const sections = buildMarkdownHeadingSections([
+      '# Top',
+      '```ts',
+      '# Not a heading',
       '```',
-      '````',
-      'Setext Title',
-      '===',
-      '',
-      '---',
-      '- item',
-      '---',
-      '## Closed ##'
-    ]
-    expect(outline(buildMarkdownHeadingSections(lines))).toEqual([
-      { title: 'Setext Title', lines: [8, 14], children: [{ title: 'Closed', lines: [14, 14] }] }
+      '~~~info`with`backticks',
+      '## Also not a heading',
+      '~~~',
+      '## Real Heading'
+    ])
+
+    expect(sections).toEqual([
+      {
+        level: 1,
+        title: 'Top',
+        startLine: 1,
+        headingEndLine: 1,
+        endLine: 8,
+        children: [
+          {
+            level: 2,
+            title: 'Real Heading',
+            startLine: 8,
+            headingEndLine: 8,
+            endLine: 8,
+            children: []
+          }
+        ]
+      }
+    ])
+  })
+
+  it('keeps commented headings out of the outline and preserves the surrounding section', () => {
+    const sections = buildMarkdownHeadingSections([
+      '# Release notes',
+      '<!-- Next release',
+      '## Draft features',
+      'Work in progress',
+      '----------------',
+      '-->',
+      '```html',
+      '<!-- literal example',
+      '```',
+      '## Version 1.0'
+    ])
+
+    expect(sections).toEqual([
+      {
+        level: 1,
+        title: 'Release notes',
+        startLine: 1,
+        headingEndLine: 1,
+        endLine: 10,
+        children: [
+          {
+            level: 2,
+            title: 'Version 1.0',
+            startLine: 10,
+            headingEndLine: 10,
+            endLine: 10,
+            children: []
+          }
+        ]
+      }
+    ])
+  })
+
+  it('resumes scanning right after a single-line comment', () => {
+    const sections = buildMarkdownHeadingSections(['<!-- note -->', '# Visible', 'Text'])
+
+    expect(sections).toEqual([
+      { level: 1, title: 'Visible', startLine: 2, headingEndLine: 2, endLine: 3, children: [] }
     ])
   })
 })

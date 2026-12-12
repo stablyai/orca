@@ -1,5 +1,5 @@
 import type { JiraConnectionStatus, JiraSite } from '../../shared/jira/jira-types'
-import type { RuntimeStatus } from '../../shared/runtime-session-contracts'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY } from '../../shared/jira/jira-agent-capability'
 import {
   getMatchingJiraSites,
@@ -7,8 +7,8 @@ import {
   parseJiraIssueUrl
 } from '../../shared/jira/jira-issue-url'
 import type { HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
-import { RuntimeClientError } from '../runtime/types'
+import { getPresentNonBlankStringFlag } from '../arguments/flags'
+import { RuntimeClientError } from '../runtime/connection/types'
 
 export function resolveJiraTarget(
   context: HandlerContext,
@@ -28,7 +28,7 @@ export async function resolveJiraTarget(
     throw new RuntimeClientError('invalid_argument', 'Expected a Jira issue key or browse URL.')
   }
   const siteFlag = options.siteFlag ?? 'site'
-  const explicit = getOptionalStringFlag(context.flags, siteFlag)?.trim()
+  const explicit = getPresentNonBlankStringFlag(context.flags, siteFlag)
   if (explicit === 'all') {
     throw new RuntimeClientError(
       'invalid_argument',

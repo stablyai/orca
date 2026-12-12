@@ -1,49 +1,92 @@
 import { useEffect, useRef, useState } from 'react'
+import { Layers } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
-import type { GroupHookCheckResult } from '../../../../../../shared/project-group-hooks'
-import { projectGroupHookOwner } from '../../../../../../shared/workspace-hook-owner'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
-import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '../../../../../../shared/worktree-runtime-capabilities'
+import { Button } from '@/components/ui/button'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { GroupHookCheckResult } from '../../../../../../shared/project/groups/project-group-hooks'
+import { projectGroupHookOwner } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../../shared/execution-host/execution-host'
+import {
+  PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
+  PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
+} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { getFolderSourceRepos } from '../../../../../../shared/folder-workspaces/folder-workspace-source-repos'
-import { projectGroupSetupExample } from '../../../../../../shared/project-group-setup-example'
+import { projectGroupSetupExample } from '../../../../../../shared/project/groups/project-group-setup-example'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
+import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
-import { useShallow } from 'zustand/react/shallow'
+import { shallow } from 'zustand/shallow'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getFolderWorkspaceAgentLaunchFact } from '@/components/sidebar/workspace-creation/folder/folder-workspace-agent-startup'
 import { RepositoryHooksSection } from './RepositoryHooksSection'
-import { GROUP_SETUP_HOOKS_TEMPLATE } from './repository-hook-settings-draft'
+import { groupHookYamlPresentation } from './repository-hook-settings-draft'
+import type {
+  ProjectGroupHookSupport,
+  ProjectGroupSettingsEntry
+} from '@/components/settings/repository/hooks/use-supported-group-hook-settings'
 
 export function ProjectGroupHooksSection({
   group
 }: {
+  group: ProjectGroupSettingsEntry
+}): React.JSX.Element | null {
+  return group.hookSupport ? (
+    <GroupHooksEditor group={group} support={group.hookSupport} />
+  ) : (
+    <ObservedGroupHooksSection group={group} />
+  )
+}
+
+function ObservedGroupHooksSection({ group }: { group: ProjectGroup }): React.JSX.Element | null {
+  const owner = projectGroupHookOwner(group)
+  const setup = useFolderSetupSupport(owner, PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY)
+  const archive = useFolderSetupSupport(owner, PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY)
+  return (
+    <GroupHooksEditor
+      group={group}
+      support={{
+        setup: setup === 'supported',
+        archive: archive === 'supported',
+        pending: setup === 'pending' || archive === 'pending'
+      }}
+    />
+  )
+}
+
+function GroupHooksEditor({
+  group,
+  support
+}: {
   group: ProjectGroup
+  support: ProjectGroupHookSupport
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [inspection, setInspection] = useState<GroupHookCheckResult | null>(null)
   const confirmedInspection = useRef<GroupHookCheckResult | null>(null)
   const pendingSave = useRef<Promise<void> | null>(null)
   const [saving, setSaving] = useState(false)
+  const [upgrading, setUpgrading] = useState(false)
   const fieldset = useRef<HTMLFieldSetElement>(null)
   const owner = projectGroupHookOwner(
     inspection ? { ...group, hookSettings: inspection.hookSettings } : group
   )
-  const support = useFolderSetupSupport(owner, PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY)
-  const [repos, groups, platform] = useAppStore(
-    useShallow((state) => {
-      const facts = getFolderWorkspaceAgentLaunchFact(state, group)
-      return [
-        state.repos,
-        state.projectGroups,
-        facts.kind === 'known' ? facts.platform : null
-      ] as const
-    })
-  )
+  const [repos, groups, platform] = useAppStoreWithHostStatuses((state, statuses) => {
+    const facts = getFolderWorkspaceAgentLaunchFact(state, statuses, group)
+    return [
+      state.repos,
+      state.projectGroups,
+      facts.kind === 'known' ? facts.platform : null
+    ] as const
+  }, shallow)
   const hostId = getRepoExecutionHostId(group)
+  const canInspect = support.setup && (!support.pending || inspection !== null)
   useEffect(() => {
-    if (support !== 'supported') {
+    if (!canInspect) {
       return
     }
     let cancelled = false
@@ -58,8 +101,8 @@ export function ProjectGroupHooksSection({
     return () => {
       cancelled = true
     }
-  }, [hostId, group.id, support])
-  if (!owner || support !== 'supported') {
+  }, [hostId, group.id, canInspect])
+  if (!owner || !support.setup) {
     return null
   }
   const example = platform
@@ -123,22 +166,107 @@ export function ProjectGroupHooksSection({
       }
     })
   }
+  const yamlPresentation = groupHookYamlPresentation(support.archive)
   const inspectionReady =
     inspection !== null && !inspection.unavailable && inspection.status !== 'error'
+  const canUpgradeToMultiRepoProject =
+    group.createdFrom === 'folder-scan' &&
+    Boolean(group.parentPath) &&
+    !group.parentGroupId &&
+    !group.connectionId &&
+    hostId === LOCAL_EXECUTION_HOST_ID
+
+  const handleUpgradeToMultiRepoProject = async (): Promise<void> => {
+    if (upgrading) {
+      return
+    }
+    setUpgrading(true)
+    try {
+      const result = await window.api.projectGroups.upgradeToMultiRepoProject({
+        groupId: group.id
+      })
+      if (result.upgraded) {
+        await applyMultiRepoProjectUpgradeResult(result)
+        if (result.sessionRekeyFailed) {
+          toast.warning(
+            t(
+              'settings.projectGroup.upgradedToMultiRepoSessionRekeyWarning',
+              'Upgraded "{{name}}" to a Multi-Repo Project, but existing chats could not be re-linked yet. Restart Orca to finish linking them.',
+              { name: group.name }
+            )
+          )
+        } else {
+          toast.success(
+            t(
+              'settings.projectGroup.upgradedToMultiRepo',
+              'Upgraded "{{name}}" to a Multi-Repo Project',
+              { name: group.name }
+            )
+          )
+        }
+      } else {
+        toast.info(
+          t(
+            'settings.projectGroup.upgradeUnavailable',
+            'This group has no local repositories to upgrade.'
+          )
+        )
+      }
+      setUpgrading(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+      setUpgrading(false)
+    }
+  }
+
   return (
-    <fieldset ref={fieldset} disabled={!inspectionReady || saving} className="min-w-0">
-      <RepositoryHooksSection
-        repo={owner}
-        showArchive={false}
-        yamlHooks={inspection?.hooks ?? null}
-        hasHooksFile={inspection?.hasHooks ?? false}
-        hooksInspectionReady={inspectionReady}
-        mayNeedUpdate={inspection?.mayNeedUpdate ?? false}
-        copiedTemplate={false}
-        onCopyTemplate={() => void window.api.ui.writeClipboardText(GROUP_SETUP_HOOKS_TEMPLATE)}
-        setupExample={example}
-        onUpdateHookSettings={updateHookSettings}
-      />
-    </fieldset>
+    <div className="min-w-0 space-y-5">
+      {canUpgradeToMultiRepoProject ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-card/50 px-4 py-3">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+              <Layers className="size-3.5 text-muted-foreground" />
+              <span>
+                {t('settings.projectGroup.upgradeBannerTitle', 'Upgrade to Multi-Repo Project')}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'settings.projectGroup.upgradeBannerDescription',
+                'Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.'
+              )}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={upgrading}
+            onClick={() => void handleUpgradeToMultiRepoProject()}
+          >
+            {t('settings.projectGroup.upgradeButton', 'Upgrade to Multi-Repo Project')}
+          </Button>
+        </div>
+      ) : null}
+      <fieldset
+        ref={fieldset}
+        disabled={support.pending || !inspectionReady || saving}
+        className="min-w-0"
+      >
+        <RepositoryHooksSection
+          repo={owner}
+          showArchive={yamlPresentation.archive}
+          yamlPresentation={yamlPresentation}
+          yamlHooks={inspection?.hooks ?? null}
+          hasHooksFile={inspection?.hasHooks ?? false}
+          hooksInspectionReady={inspectionReady}
+          mayNeedUpdate={inspection?.mayNeedUpdate ?? false}
+          copiedTemplate={false}
+          onCopyTemplate={() => void window.api.ui.writeClipboardText(yamlPresentation.template)}
+          setupExample={example}
+          onUpdateHookSettings={updateHookSettings}
+        />
+      </fieldset>
+    </div>
   )
 }

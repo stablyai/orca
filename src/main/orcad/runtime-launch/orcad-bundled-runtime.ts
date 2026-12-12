@@ -2,15 +2,16 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { constants } from 'node:os'
 import { spawnProcess } from '@orca/process-host'
-import { resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
+import { isBunCompiledExecutable, resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
 import { ORCAD_EXIT_CONFIGURATION } from '../serve-startup/orcad-configuration-exit'
 import {
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
   orcadNodeRuntimeRelativePath
-} from '../../../shared/orcad-artifacts'
-import { NODE_RUNTIME_PIN, nodeRuntimeAsset } from '../../../shared/node-runtime-pin'
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { NODE_RUNTIME_PIN, nodeRuntimeAsset } from '../../../shared/node-runtime/node-runtime-pin'
 
 export class OrcadBundledRuntimeError extends Error {}
 export const ORCAD_BUNDLED_LAUNCHER_ENV = 'ORCA_BUNDLED_LAUNCHER_CHANNEL'
@@ -21,8 +22,13 @@ export function resolveBundledOrcadRuntime(directory: string): string | null {
   const targetPath = join(directory, ORCAD_SERVER_TARGET_FILENAME)
   const hasMarker = existsSync(markerPath)
   const hasTarget = existsSync(targetPath)
-  if (!hasMarker && !hasTarget && !existsSync(join(directory, ORCAD_VERSION_FILENAME))) {
-    return null
+  if (!hasMarker && isBunCompiledExecutable()) {
+    return join(directory, orcadStandaloneExecutable(process.platform))
+  }
+  if (!hasMarker && !hasTarget) {
+    if (!existsSync(join(directory, ORCAD_VERSION_FILENAME))) {
+      return null
+    }
   }
   if (!hasTarget) {
     throw new OrcadBundledRuntimeError('The bundled Orca runtime target is missing')
@@ -51,7 +57,9 @@ export function resolveBundledOrcadRuntime(directory: string): string | null {
 }
 
 export function resolveBundledOrcadSlot(script = process.argv[1]): string {
-  return resolveOrcadInstallRoot(script && realpathSync(script))
+  return resolveOrcadInstallRoot(
+    isBunCompiledExecutable(script) ? script : script && realpathSync(script)
+  )
 }
 
 export function isRunningAsBundledOrcadRuntime(directory: string): boolean {
@@ -61,6 +69,9 @@ export function isRunningAsBundledOrcadRuntime(directory: string): boolean {
 
 /** Reject substituted runtimes before opening profile state. */
 export function assertOrcadServerRuntime(): void {
+  if (isBunCompiledExecutable()) {
+    return
+  }
   if (Number(process.versions.node.split('.')[0]) < 24) {
     throw new OrcadBundledRuntimeError('The Orca server requires Node.js 24 or newer')
   }

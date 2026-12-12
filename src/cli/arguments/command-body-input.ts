@@ -1,7 +1,10 @@
 import { readFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute } from 'node:path'
+import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
+import { resolveCallerFilePath } from './caller-file-path'
+import { decodeInputText, readStdin } from './flag-or-stdin-payload'
 import { getRequiredStringFlag, getRequiredStringFlagAllowingEmpty } from './flags'
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 
 type BodyOptions = {
   required: boolean
@@ -40,7 +43,8 @@ export async function readTextOrFileFlag(
   flags: Map<string, string | boolean>,
   cwd: string,
   flag: string,
-  required: boolean
+  required: boolean,
+  readFileInput = readBodyFile
 ): Promise<string | undefined> {
   const fileFlag = `${flag}-file`
   const hasText = flags.has(flag)
@@ -59,19 +63,21 @@ export async function readTextOrFileFlag(
   }
   return hasText
     ? getRequiredStringFlagAllowingEmpty(flags, flag)
-    : readBodyFile(getRequiredStringFlag(flags, fileFlag), cwd)
+    : readFileInput(getRequiredStringFlag(flags, fileFlag), cwd)
 }
 
 async function readBodyFile(path: string, cwd: string): Promise<string> {
   if (path !== '-') {
-    return readFile(isAbsolute(path) ? path : join(cwd, path), 'utf8')
+    const isWslLinuxPath = Boolean(
+      getWslCallerDistro(cwd) && path.startsWith('/') && !path.startsWith('//')
+    )
+    // Native absolute paths stay verbatim as before; WSL Linux paths are normalized while translating.
+    const resolved = !isWslLinuxPath && isAbsolute(path) ? path : resolveCallerFilePath(path, cwd)
+    const bytes = await readFile(resolved).catch((error: unknown) => {
+      const reason = error instanceof Error && 'code' in error ? String(error.code) : String(error)
+      throw new RuntimeClientError('invalid_argument', `Could not read ${resolved}: ${reason}`)
+    })
+    return decodeInputText(bytes, resolved)
   }
-  if (process.stdin.isTTY) {
-    throw new RuntimeClientError('invalid_argument', 'stdin body requested but stdin is a TTY')
-  }
-  const chunks: Buffer[] = []
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
-  }
-  return Buffer.concat(chunks).toString('utf8')
+  return readStdin('body')
 }

@@ -1,7 +1,11 @@
 import { SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS } from '../../../ipc/pty/delivery/visibility-state'
 
-/** Preserve pane bindings across intentional exits: reversible keeps a wake hint; replaced awaits immediate or reconnect-time replacement. */
-export type TerminalIntentionalStopKind = 'reversible' | 'replaced'
+/** Preserve pane bindings across intentional exits: reversible keeps a wake hint; replaced awaits immediate or reconnect-time replacement; replaced-resume also holds an active worker Dispatch for its resumed agent. */
+export type TerminalIntentionalStopKind = 'reversible' | 'replaced' | 'replaced-resume'
+
+export function isReplacedIntentionalStop(stops: readonly TerminalIntentionalStopKind[]): boolean {
+  return stops.includes('replaced') || stops.includes('replaced-resume')
+}
 
 type IntentionalStopOwners = { inFlight: number; stopped: boolean }
 
@@ -22,6 +26,8 @@ function hasInFlightOwners(stop: IntentionalStop): boolean {
 /** The one register of PTY stops main made on purpose, read by every exit path. */
 export class TerminalIntentionalStops {
   private readonly stopsByPtyId = new Map<string, IntentionalStop>()
+
+  constructor(private readonly onSettled?: (ptyId: string, stopped: boolean) => void) {}
 
   /** Registers one owner's stop; call the result once with whether the stop landed. */
   mark(
@@ -55,6 +61,7 @@ export class TerminalIntentionalStops {
         owned.ownersByKind.delete(kind)
       }
       this.settleIfIdle(ptyId, owned)
+      this.onSettled?.(ptyId, stopped)
     }
   }
 
@@ -74,9 +81,14 @@ export class TerminalIntentionalStops {
     return [...stop.ownersByKind.keys()]
   }
 
+  /** Whether a stop of this PTY with the given kind is currently in flight. */
+  isKindInFlight(ptyId: string, kind: TerminalIntentionalStopKind): boolean {
+    return (this.stopsByPtyId.get(ptyId)?.ownersByKind.get(kind)?.inFlight ?? 0) > 0
+  }
+
   /** Whether a stop of this PTY that may still be undone is in flight. */
   isReversibleStopInFlight(ptyId: string): boolean {
-    return (this.stopsByPtyId.get(ptyId)?.ownersByKind.get('reversible')?.inFlight ?? 0) > 0
+    return this.isKindInFlight(ptyId, 'reversible')
   }
 
   /** Clear an unpinned landed stop at spawn commit so a reused PTY id cannot claim the new process's exit. */

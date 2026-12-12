@@ -1,9 +1,9 @@
-import emojiShortcodes from 'emojibase-data/en/shortcodes/emojibase.json'
+import emojiShortcodes from '../../../../../shared/text/emojibase-en-shortcodes.json'
 import {
   getStandardEmojiShortcodeEntries,
   setEmojiShortcodeDatasetLoader,
   type StandardEmojiShortcodeEntry
-} from '../../../../../shared/emoji-shortcode-catalog'
+} from '../../../../../shared/text/emoji-shortcode-catalog'
 
 // Keep transforms synchronous with eager catalog data; lazy loading once persisted literal :wink: during its unresolved window.
 setEmojiShortcodeDatasetLoader(() => emojiShortcodes)

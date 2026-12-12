@@ -7,7 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import ProjectCombobox from '@/components/new-workspace/project-selection/ProjectCombobox'
 import type { ProjectComboboxAddProjectMenu } from '../project-selection/ProjectComboboxAddProjectOption'
-import RunTargetCombobox from '@/components/new-workspace/run-target/RunTargetCombobox'
+import WorkspaceRunTargetCombobox from '../run-target/WorkspaceRunTargetCombobox'
+import {
+  openManageHostsSettings,
+  openManageProjectsSettings
+} from '../type-ahead/manage-settings-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getSelectedNewWorkspaceProjectOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -36,6 +40,8 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   | 'onEphemeralVmRecipeChange'
   | 'selectedEphemeralVmRecipeId'
   | 'ephemeralVmRecipeError'
+  | 'onManageProjects'
+  | 'onManageHosts'
 > & {
   disabled?: boolean
   projectDescriptionId: string
@@ -49,6 +55,8 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   handleProjectHostSetupChange: (setupId: string) => void
   handleAddSshHost: () => void
   handleAddRemoteServer: () => void
+  /** A distro picked under Add host › WSL distro; the Add WSL distro dialog sets it up. */
+  handleAddWslDistro?: (distro: string) => void
   handleConnectRunTargetHost: (option: NeedsSetupProjectHostOption) => Promise<void>
   handleSetLocation: (option: NeedsSetupProjectHostOption) => void
   sshStatusLabel: string
@@ -81,6 +89,7 @@ export function NewWorkspaceComposerProjectSection({
   onEphemeralVmRecipeChange,
   handleAddSshHost,
   handleAddRemoteServer,
+  handleAddWslDistro,
   handleConnectRunTargetHost,
   handleSetLocation,
   ephemeralVmRecipeError,
@@ -90,7 +99,9 @@ export function NewWorkspaceComposerProjectSection({
   onConnectSelectedRepo,
   sshStatusLabel,
   connectButtonLabel,
-  selectedProjectName
+  selectedProjectName,
+  onManageProjects = openManageProjectsSettings,
+  onManageHosts = openManageHostsSettings
 }: NewWorkspaceComposerProjectSectionProps): React.JSX.Element {
   const t = useTranslate()
   const addProjectLabel = t('auto.components.NewWorkspaceComposerCard.d6b0a96f32', 'Add project')
@@ -184,6 +195,21 @@ export function NewWorkspaceComposerProjectSection({
               onValueChange={onProjectChange}
               onValueSelected={focusNameInput}
               onAddProject={comboboxAddProjectMenu ? undefined : onAddProject}
+              onManageProjects={() => {
+                const selectedOption = projectOptions.find(
+                  (option) =>
+                    option.id ===
+                    getSelectedNewWorkspaceProjectOptionId(
+                      projectOptions,
+                      selectedProjectId,
+                      selectedProjectHostSetupId,
+                      selectedRepoExecutionHostId
+                    )
+                )
+                onManageProjects(
+                  selectedOption?.kind === 'project' ? (selectedOption.repo?.id ?? null) : null
+                )
+              }}
               addProjectMenu={comboboxAddProjectMenu}
               placeholder={
                 projectPlaceholder ??
@@ -213,7 +239,7 @@ export function NewWorkspaceComposerProjectSection({
             <label className="flex h-5 min-w-0 items-center truncate text-xs font-medium text-muted-foreground">
               {t('auto.components.NewWorkspaceComposerCard.runOn', 'Run on')}
             </label>
-            <RunTargetCombobox
+            <WorkspaceRunTargetCombobox
               hostOptions={projectHostSetupOptions ?? []}
               hostValue={selectedProjectHostSetupId ?? null}
               hostExecutionHostId={selectedRepoExecutionHostId}
@@ -223,6 +249,10 @@ export function NewWorkspaceComposerProjectSection({
               onRecipeChange={onEphemeralVmRecipeChange}
               onAddSshHost={handleAddSshHost}
               onAddRemoteServer={handleAddRemoteServer}
+              onAddWslDistro={
+                handleAddWslDistro ? (distro) => handleAddWslDistro(distro.name) : undefined
+              }
+              onManageHosts={onManageHosts}
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
             />

@@ -52,19 +52,24 @@ function readWebglRendererInfo(): Pick<TerminalWebglAutoDecision, 'renderer' | '
     if (!gl) {
       return { hasWebgl2: false, hasRendererInfo: false, renderer: null, vendor: null }
     }
+    try {
+      const debugInfo = gl.getExtension('WEBGL_debug_renderer_info')
+      if (!debugInfo) {
+        return { hasWebgl2: true, hasRendererInfo: false, renderer: null, vendor: null }
+      }
 
-    const debugInfo = gl.getExtension('WEBGL_debug_renderer_info')
-    if (!debugInfo) {
-      return { hasWebgl2: true, hasRendererInfo: false, renderer: null, vendor: null }
-    }
-
-    const renderer = String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) ?? '')
-    const vendor = String(gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) ?? '')
-    return {
-      hasWebgl2: true,
-      hasRendererInfo: renderer.length > 0 || vendor.length > 0,
-      renderer: renderer || null,
-      vendor: vendor || null
+      const renderer = String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) ?? '')
+      const vendor = String(gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) ?? '')
+      return {
+        hasWebgl2: true,
+        hasRendererInfo: renderer.length > 0 || vendor.length > 0,
+        renderer: renderer || null,
+        vendor: vendor || null
+      }
+    } finally {
+      gl.getExtension('WEBGL_lose_context')?.loseContext()
+      canvas.width = 0
+      canvas.height = 0
     }
   } catch {
     return { hasWebgl2: false, hasRendererInfo: false, renderer: null, vendor: null }

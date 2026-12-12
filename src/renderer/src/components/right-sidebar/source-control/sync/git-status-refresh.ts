@@ -1,4 +1,4 @@
-import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import { getRuntimeGitStatusNotingWslRefusal } from './wsl-status-refusals'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { getBranchLineTotalMergeBase } from './branch-line-total-request-gate'
 import {
@@ -11,16 +11,16 @@ import type {
   GitStatusResult,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
 import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
   claimAutomaticUpstreamRefreshApply,
-  clearGitStatusRefreshOrderingStateForTests,
+  claimAutomaticUpstreamStatusApply,
   finishAutomaticUpstreamRefresh,
-  shouldApplyAutomaticUpstreamRefresh,
+  shouldApplyAutomaticUpstreamStatus,
   type AutomaticRefreshOrder
 } from './git-status-refresh-ordering'
 
@@ -40,6 +40,7 @@ export type GitStatusRefreshDeps = {
     options?: {
       runtimeTarget?: RuntimeClientTarget | null
       applyUpstreamStatus?: boolean
+      background?: boolean
     }
   ) => Promise<GitUpstreamStatus | null>
 }
@@ -52,7 +53,8 @@ async function fetchAndApplyAutomaticUpstreamStatus({
   pushTarget,
   deps,
   order,
-  shouldApply
+  shouldApply,
+  background
 }: {
   /** The worktree owner's transport. */
   target: RuntimeClientTarget
@@ -63,8 +65,9 @@ async function fetchAndApplyAutomaticUpstreamStatus({
   deps: GitStatusRefreshDeps
   order: AutomaticRefreshOrder
   shouldApply?: () => boolean
+  background?: boolean
 }): Promise<GitUpstreamStatus | null> {
-  if (!shouldApplyAutomaticUpstreamRefresh(worktreeId, order, shouldApply)) {
+  if (!shouldApplyAutomaticUpstreamStatus(worktreeId, order, shouldApply)) {
     return null
   }
   const upstreamStatus = await deps.fetchUpstreamStatus(
@@ -72,10 +75,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     worktreePath,
     connectionId,
     pushTarget,
-    {
-      runtimeTarget: target,
-      applyUpstreamStatus: false
-    }
+    { runtimeTarget: target, applyUpstreamStatus: false, background }
   )
   if (!upstreamStatus) {
     if (pushTarget) {
@@ -90,16 +90,11 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     }
     return null
   }
-  if (!claimAutomaticUpstreamRefreshApply(worktreeId, order, shouldApply)) {
+  if (!claimAutomaticUpstreamStatusApply(worktreeId, order, shouldApply)) {
     return null
   }
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
   return upstreamStatus
-}
-
-export function clearGitStatusRefreshOrderingForTests(): void {
-  clearGitStatusRefreshOrderingStateForTests()
-  clearAutomaticPushTargetUpstreamStatusCache()
 }
 
 export async function refreshGitStatusForWorktree({
@@ -134,7 +129,7 @@ export async function refreshGitStatusForWorktree({
   // Every status path needs the merge base or polls omitting it will blank the total chip.
   const branchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
   try {
-    const status = await getRuntimeGitStatus(
+    const status = await getRuntimeGitStatusNotingWslRefusal(
       { target, worktreeId, worktreePath, connectionId },
       {
         admissionTier: request?.admissionTier ?? 'status',
@@ -183,7 +178,8 @@ export async function refreshGitStatusForWorktree({
         pushTarget,
         deps,
         order: refreshOrder,
-        shouldApply: request?.shouldApply
+        shouldApply: request?.shouldApply,
+        background: request?.admissionTier === 'background'
       })
       if (upstreamStatus) {
         // Briefly reuse unchanged automatic comparisons because explicit targets require several Git subprocesses.
@@ -215,11 +211,12 @@ export async function refreshGitStatusForWorktree({
           connectionId,
           deps,
           order: refreshOrder,
-          shouldApply: request?.shouldApply
+          shouldApply: request?.shouldApply,
+          background: request?.admissionTier === 'background'
         })
         return
       }
-      if (claimAutomaticUpstreamRefreshApply(worktreeId, refreshOrder, request?.shouldApply)) {
+      if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
         deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
       }
       return
@@ -232,7 +229,8 @@ export async function refreshGitStatusForWorktree({
       pushTarget,
       deps,
       order: refreshOrder,
-      shouldApply: request?.shouldApply
+      shouldApply: request?.shouldApply,
+      background: request?.admissionTier === 'background'
     })
   } finally {
     finishAutomaticUpstreamRefresh(worktreeId)
@@ -263,7 +261,7 @@ export async function refreshGitStatusForWorktreeStrict({
   beginStrictUpstreamRefresh(worktreeId)
   clearAutomaticPushTargetUpstreamStatusCache()
   const strictBranchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
-  const status = await getRuntimeGitStatus(
+  const status = await getRuntimeGitStatusNotingWslRefusal(
     {
       target,
       worktreeId,

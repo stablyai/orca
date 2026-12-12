@@ -77,9 +77,18 @@ export async function refreshManagedScriptIfPresent(
 }
 
 // Callers must establish ownership from a surviving managed script or registration first.
-export async function restoreManagedScript(scriptPath: string, content: string): Promise<void> {
+export async function restoreManagedScript(
+  scriptPath: string,
+  content: string | Buffer,
+  options: { moveLockedTargetAside?: boolean } = {}
+): Promise<void> {
   await mkdir(dirname(scriptPath), { recursive: true })
-  await writeManagedScriptAtomically(scriptPath, content, true)
+  await writeManagedScriptAtomically(
+    scriptPath,
+    content,
+    true,
+    options.moveLockedTargetAside === true
+  )
 }
 
 async function writeManagedScriptAtomically(
@@ -93,7 +102,8 @@ async function writeManagedScriptAtomically(
     return false
   }
   if (existing.exists && existing.content?.equals(Buffer.from(content))) {
-    if (process.platform !== 'win32') {
+    // chmod bumps ctime, so only repair the mode when it is actually wrong.
+    if (process.platform !== 'win32' && ((await stat(scriptPath)).mode & 0o7777) !== 0o755) {
       await chmod(scriptPath, 0o755)
     }
     return true

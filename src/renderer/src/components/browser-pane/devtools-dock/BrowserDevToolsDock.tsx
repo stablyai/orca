@@ -4,10 +4,10 @@ import { PanelBottom, PanelRight, SquareArrowOutUpRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { ResizeHandle } from '@/components/tab-group/TabGroupSplitNodeTree'
+import { useAppStore } from '@/store/index'
+import { ResizeHandle } from '@/components/pane-resize/PaneSplitResizeHandle'
 import { browserDevToolsDockFraction } from '../../../../../shared/browser/devtools/browser-devtools-dock'
-import { acquireWebviewsDragPassthrough } from '../host-guest/webview-drag-passthrough'
+import { acquireWebviewsDragPassthrough } from '../host-guest/drag/webview-drag-passthrough'
 import { useBrowserDevToolsDockBounds } from './use-browser-devtools-dock-bounds'
 import { useBrowserDevToolsDockPageFlex } from './browser-devtools-docked-pages'
 
@@ -74,6 +74,7 @@ export function BrowserDevToolsDock({
     <>
       <ResizeHandle
         direction={layout.side === 'bottom' ? 'vertical' : 'horizontal'}
+        ratio={1 - browserDevToolsDockFraction(layout)}
         onResizeStart={onResizeStart}
         onResizeEnd={onResizeEnd}
         onRatioChange={onRatioChange}

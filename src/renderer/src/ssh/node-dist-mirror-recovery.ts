@@ -2,8 +2,8 @@
 import {
   normalizeNodeDistMirrorUrl,
   type NodeDistMirrorRefusal
-} from '../../../shared/node-dist-mirror'
-import type { SshManagedServerStatus } from '../../../shared/ssh-types'
+} from '../../../shared/node-runtime/node-dist-mirror'
+import type { SshManagedServerStatus } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStore } from '@/store/index'
@@ -64,6 +64,8 @@ function openNodeDistMirrorSettings(): void {
   openSettingsTarget({
     pane: 'advanced',
     repoId: null,
+    // The mirror is this computer's, whatever host the Settings picker last showed.
+    hostScope: { kind: 'local' },
     sectionId: NODE_DIST_MIRROR_SETTINGS_TARGET_ID
   })
 }

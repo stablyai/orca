@@ -1,4 +1,5 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 import { useAppStore } from '@/store/index'
@@ -7,8 +8,11 @@ import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/ident
 import { registerWorktreeActivation } from '@/lib/workspace/activation/worktree-activation-nav-registration'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
-import { shouldAutoCreateInitialTerminal } from '@/components/terminal/initial-terminal'
-import { folderWorkspaceKey, parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../shared/workspace/identity/workspace-scope'
 import { notifyBlockedFolderWorkspacePath } from '../paths/folder-workspace-path-status'
 import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import {
@@ -31,8 +35,8 @@ import {
   isWorktreeInHiddenProject,
   liftSidebarFiltersHidingWorktree
 } from './worktree-activation-sidebar-filters'
-import { isFloatingWorkspaceId } from '../../../../../shared/floating-workspace-worktree'
-import { revealFloatingWorkspacePanel } from '../../../components/floating-terminal/floating-workspace-panel-reveal'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { openFloatingWorkspace } from './worktree-activation-floating'
 import { findPendingWorktreeCreationId } from '../creation/pending-worktree-creation'
 import {
   buildActivationStateTransition,
@@ -85,6 +89,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     notifyBlockedFolderWorkspacePath(pathStatus, folderWorkspace.folderPath)
     return { refused: { reason: 'path-blocked', failureNotified: true } }
   }
+  signalWorkspaceActivation()
 
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
@@ -155,15 +160,14 @@ export function activateAndRevealWorktreeWithOutcome(
   opts?: WorktreeActivationOptions
 ): WorkspaceActivationOutcome {
   const state = useAppStore.getState()
-  // The floating workspace owns a separate panel, never the main window's selection.
   if (isFloatingWorkspaceId(worktreeId)) {
-    revealFloatingWorkspacePanel(state)
-    return { opened: { primaryTabId: null } }
+    return openFloatingWorkspace(state)
   }
   const wt = state.getKnownWorktreeById(worktreeId, opts?.executionHostId)
   if (!wt || isWorktreeRetiredByRemoval(wt)) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
+  signalWorkspaceActivation()
   const pendingCreationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, wt.id)
   // Why: a checkout published mid-create shows its creation progress until that creation hands off.
   if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId) {
@@ -250,6 +254,7 @@ export function activateAndRevealWorktreeWithOutcome(
             ...(providesInitialSurface ? { callerProvidesSurface: true } : {}),
             ...(seedUserDefaultSurface ? { seedUserDefaultSurface: true } : {}),
             ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
+            ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {}),
             reseedEmptiedWorkspace: !providesInitialSurface
           }
         )

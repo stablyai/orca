@@ -1,4 +1,4 @@
-import { browserPageDocLocationsEqual } from '../../../../../shared/browser-page-doc-location'
+import { browserPageDocLocationsEqual } from '../../../../../shared/browser/workspaces/browser-page-doc-location'
 import { openPlannedFileBrowserLink } from './file-preview-link-open'
 import type { FileBrowserLinkTarget } from './file-preview-link-open'
 import { toast } from 'sonner'
@@ -8,17 +8,21 @@ import { webClientDocPreviewRefusal } from '@/lib/browser/documents/doc-preview-
 import { useCallback } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { basename } from '@/lib/path'
-import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import {
+  getConnectionIdForFileFromState,
+  getConnectionIdForWorktreeCopy
+} from '@/lib/workspace/ownership/connection-owner-resolution'
 import { activateBrowserWorkspaceTab } from '@/lib/browser/workspace/browser-workspace-tab-activation'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
+import { isTwinWorkspace, resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import {
   remoteFileBrowserUnsupportedMessage,
   twinFileBrowserUnsupportedMessage
 } from '@/lib/browser/documents/workspace-file-browser-open-target'
 import { useAppStore } from '@/store/index'
-import { findSiblingGroupId } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
-import '../../../../../shared/constants'
+import { sideGroupPlacement } from './side-group-placement'
+import { sshHostWithoutServerMessage } from '../../../../../shared/project/host-setup/project-host-setup-target'
+import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import {
   selectFolderWorkspaces,
@@ -30,6 +34,7 @@ import type {
   BrowserOpenOutcome
 } from '../navigation/browser-link-destination'
 import type { AppState } from '@/store/types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 
 export type PreviewableLanguage = 'html'
@@ -60,20 +65,28 @@ export function getWorkspaceFilePreviewPlan(
   state: AppState,
   worktreeId: string,
   filePath: string,
-  clientLocal = false
+  clientLocal = false,
+  /** The host whose copy holds the file, when the caller knows it; it settles an id several hosts share. */
+  hostId?: ExecutionHostId
 ): WorkspaceFilePreviewPlan {
   if (clientLocal) {
     return getLocalFilePreviewPlan(state, worktreeId, filePath)
   }
-  // Why: a twin reads as "no server" below, which would open this machine's copy of the path.
-  if (isTwinWorkspace(state, worktreeId)) {
+  const named = hostId ? resolveOwner(state, { workspaceId: worktreeId, hostId }) : null
+  // A named host picks a copy only when this desktop reads it itself: a paired server's document grant still resolves the bare id.
+  const copyHostId =
+    named?.kind === 'resolved' && named.owner.endpoint.kind !== 'environment' ? hostId : undefined
+  // Why: a twin no host settles reads as "no server" below, which would open this machine's copy of the path.
+  if (!copyHostId && isTwinWorkspace(state, worktreeId)) {
     return {
       status: 'unsupported',
       message: twinFileBrowserUnsupportedMessage(),
       reason: 'no-channel'
     }
   }
-  const connectionId = getConnectionIdForFileFromState(state, worktreeId, filePath)
+  const connectionId = copyHostId
+    ? getConnectionIdForWorktreeCopy(state, worktreeId, copyHostId)
+    : getConnectionIdForFileFromState(state, worktreeId, filePath)
   if (connectionId === undefined) {
     // Unresolved ownership cannot choose a channel; local fallback would read a remote path on this machine.
     return {
@@ -82,12 +95,17 @@ export function getWorkspaceFilePreviewPlan(
       reason: 'no-channel'
     }
   }
-  if (connectionId !== null) {
+  // Document preview needs no remote browser/screencast capability.
+  if (!copyHostId && runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)) {
     return webClientDocPreviewRefusal() ?? { status: 'doc-preview' }
   }
-  // Document preview needs no remote browser/screencast capability.
-  if (runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)) {
-    return webClientDocPreviewRefusal() ?? { status: 'doc-preview' }
+  if (connectionId !== null) {
+    // Only an SSH host's Orca server reads its files; a host without one has nothing to preview from.
+    return {
+      status: 'unsupported',
+      message: sshHostWithoutServerMessage(state.sshTargetLabels.get(connectionId) || connectionId),
+      reason: 'no-channel'
+    }
   }
   const availability = getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser']
   if (availability.state !== 'enabled') {
@@ -103,29 +121,35 @@ export function getWorkspaceFilePreviewPlan(
 export function canShowWorkspaceFileBrowserAction(
   state: AppState,
   worktreeId: string,
-  filePath: string
+  filePath: string,
+  hostId?: ExecutionHostId
 ): boolean {
-  const plan = getWorkspaceFilePreviewPlan(state, worktreeId, filePath)
+  const plan = getWorkspaceFilePreviewPlan(state, worktreeId, filePath, false, hostId)
   return plan.status !== 'unsupported'
 }
+
+const NO_BROWSER_ACTION_INPUTS = {}
 
 export function useWorkspaceFileBrowserActionPredicate(
   worktreeId: string | null
 ): (filePath: string) => boolean {
   // Subscribe only to trigger rerenders; use the action’s live plan for visibility so the rules cannot drift and handlers retain stable identity.
   useAppStore(
-    useShallow((state) => ({
-      managedBrowser: worktreeId
-        ? getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser'].state
-        : null,
-      runtimeEnvironmentId: worktreeId
-        ? runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
-        : null,
-      folderWorkspaces: selectFolderWorkspaces(state),
-      projectGroups: state.projectGroups,
-      repos: state.repos,
-      worktreesByRepo: selectWorktreesByRepo(state)
-    }))
+    useShallow((state) =>
+      // No workspace, no question: a row that never asks must not rerender on catalog changes.
+      worktreeId
+        ? {
+            managedBrowser: getWorkspaceClientCreationActionPolicy(state, worktreeId)[
+              'managed-browser'
+            ].state,
+            runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
+            folderWorkspaces: selectFolderWorkspaces(state),
+            projectGroups: state.projectGroups,
+            repos: state.repos,
+            worktreesByRepo: selectWorktreesByRepo(state)
+          }
+        : NO_BROWSER_ACTION_INPUTS
+    )
   )
   return useCallback(
     (filePath: string) =>
@@ -199,7 +223,9 @@ export function openFileInBrowserTab(
     state,
     params.worktreeId,
     params.filePath,
-    params.clientLocal
+    params.clientLocal,
+    // A link open matches the file's host itself and still refuses a twin.
+    params.linkContext ? undefined : params.fileExecutionHostId
   )
   if (plan.status === 'unsupported') {
     params.onLinkOutcome?.({ status: 'unsupported' })
@@ -226,11 +252,13 @@ export function openFileInBrowserTab(
     return plan
   }
 
-  state.createBrowserTab(params.worktreeId, plan.url, {
+  // Same pane as the doc-preview branch: a folder workspace's attached repo opens in the folder.
+  state.createBrowserTab(params.placementWorkspaceId ?? params.worktreeId, plan.url, {
     title: plan.title,
     ...(params.targetGroupId ? { targetGroupId: params.targetGroupId } : {}),
     activate: true,
-    ...(params.clientLocal ? { browserRuntimeEnvironmentId: null } : {})
+    // Why null: this plan is only a desktop file: URL; a remote placement host could not read it.
+    browserRuntimeEnvironmentId: null
   })
   return plan
 }
@@ -259,18 +287,11 @@ export function openFilePreviewToSide(params: {
     return
   }
 
-  // Use the originating tab’s group, falling back to the workspace’s active group.
-  const sourceGroupId =
-    params.sourceGroupId ??
-    state.activeGroupIdByWorktree[worktreeId] ??
-    state.groupsByWorktree[worktreeId]?.[0]?.id ??
-    null
-  if (!sourceGroupId) {
+  const side = sideGroupPlacement(state, worktreeId, params.sourceGroupId)
+  if (!side) {
     return
   }
-
-  const layout = state.layoutByWorktree[worktreeId] ?? null
-  const existingSibling = layout ? findSiblingGroupId(layout, sourceGroupId) : null
+  const { sourceGroupId, existingSibling } = side
 
   // Keep paired side splits unfocused; host snapshots interpret activated empty groups as terminals.
   const activate = !runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
@@ -295,6 +316,8 @@ export function openFilePreviewToSide(params: {
   state.createBrowserTab(worktreeId, plan.url, {
     title: plan.title,
     ...placement,
-    activate: true
+    activate: true,
+    // Why null: a desktop file: URL; a folder pane on a remote host could not read it.
+    browserRuntimeEnvironmentId: null
   })
 }

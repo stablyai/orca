@@ -3,10 +3,15 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 export const LINEAR_HANDLER_GROUP: HandlerGroup = {
   name: 'linear',
   keys: [
+    'linear connect',
     'linear save-issue',
     'linear list-issues',
     'linear relation add',
     'linear relation remove',
+    'linear view list',
+    'linear view show',
+    'linear view issues',
+    'linear view projects',
     'linear issue',
     'linear search',
     'linear team list',

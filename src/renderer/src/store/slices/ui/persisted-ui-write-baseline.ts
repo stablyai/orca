@@ -1,5 +1,6 @@
-import type { PersistedUIState } from '../../../../../shared/persisted-ui-state-types'
-import type { ActivityBarPosition } from '../../../../../shared/ui-chrome-types'
+import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 
 /** Capture hydrated baseline and persist only locally changed fields: shared desktop/web/mobile UI snapshots otherwise overwrite peers’ disjoint updates (STA-5781). */
 export type PersistedUIWriteBaseline = {
@@ -10,6 +11,9 @@ export type PersistedUIWriteBaseline = {
   rightSidebarTab: PersistedUIState['rightSidebarTab']
   rightSidebarExplorerView: PersistedUIState['rightSidebarExplorerView']
   rightSidebarWidth: number
+  activityBarOrder: string[]
+  activityBarBotOrder: string[]
+  activityBarHidden: string[]
   activityBarPosition: ActivityBarPosition
   markdownTocPanelWidth: number
   combinedDiffFileTreeWidth: number
@@ -27,6 +31,7 @@ export type PersistedUIWriteBaseline = {
   alwaysShowDefaultBranchWorkspace: boolean
   explorerDisplayRootByWorktree: Record<string, string>
   showDotfilesByWorktree: Record<string, boolean>
+  notificationsMutedByWorktree: Record<string, boolean>
   filterRepoIds: readonly string[]
   acknowledgedAgentsByPaneKey: Record<string, number>
   activityClearedAtByPaneKey: Record<string, number>
@@ -43,6 +48,9 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   rightSidebarExplorerView: true,
   rightSidebarWidth: true,
   activityBarPosition: true,
+  activityBarOrder: true,
+  activityBarBotOrder: true,
+  activityBarHidden: true,
   markdownTocPanelWidth: true,
   combinedDiffFileTreeWidth: true,
   groupBy: true,
@@ -59,6 +67,7 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   alwaysShowDefaultBranchWorkspace: true,
   explorerDisplayRootByWorktree: true,
   showDotfilesByWorktree: true,
+  notificationsMutedByWorktree: true,
   filterRepoIds: true,
   acknowledgedAgentsByPaneKey: true,
   activityClearedAtByPaneKey: true,
@@ -69,14 +78,25 @@ export const PERSISTED_UI_WRITE_BASELINE_FIELDS = Object.keys(
   PERSISTED_UI_WRITE_BASELINE_FIELD_SET
 ) as readonly (keyof PersistedUIWriteBaseline)[]
 
+type RightSidebarOpenSource = {
+  rightSidebarOpen: boolean
+  rightSidebarOpenBeforeBots?: boolean | null
+}
+
+/** A bot page's panel is not the workspace choice; persist the choice it stands in for. */
+export function persistedRightSidebarOpen(source: RightSidebarOpenSource): boolean {
+  return source.rightSidebarOpenBeforeBots ?? source.rightSidebarOpen
+}
+
 /** Pick the writer-owned fields off a hydrated mirror (a structural superset). */
 export function capturePersistedUIWriteBaseline(
-  mirror: PersistedUIWriteBaseline
+  mirror: PersistedUIWriteBaseline & RightSidebarOpenSource
 ): PersistedUIWriteBaseline {
   const captured = {} as Record<string, unknown>
   for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {
     captured[field] = mirror[field]
   }
+  captured.rightSidebarOpen = persistedRightSidebarOpen(mirror)
   return captured as PersistedUIWriteBaseline
 }
 
@@ -101,9 +121,15 @@ function stringArrayEqual(a: readonly string[], b: readonly string[]): boolean {
 /** Compares collection fields by value so hydration does not produce redundant persistence writes from new identities. */
 function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: unknown): boolean {
   if (field === 'gitGraphFiltersByWorktree') {
-    return a === b || JSON.stringify(a) === JSON.stringify(b)
+    // Same equality as hydration, so a key-order-only difference is never unsaved.
+    return persistedUIValuesEqual(a, b)
   }
-  if (field === 'filterRepoIds') {
+  if (
+    field === 'filterRepoIds' ||
+    field === 'activityBarOrder' ||
+    field === 'activityBarBotOrder' ||
+    field === 'activityBarHidden'
+  ) {
     return stringArrayEqual(a as readonly string[], b as readonly string[])
   }
   if (field === 'visibleWorkspaceHostIds') {
@@ -112,6 +138,7 @@ function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: u
   if (
     field === 'explorerDisplayRootByWorktree' ||
     field === 'showDotfilesByWorktree' ||
+    field === 'notificationsMutedByWorktree' ||
     field === 'acknowledgedAgentsByPaneKey' ||
     field === 'activityClearedAtByPaneKey' ||
     field === 'manuallyUnreadTurnsByPaneKey'

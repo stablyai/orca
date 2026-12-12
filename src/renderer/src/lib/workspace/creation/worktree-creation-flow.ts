@@ -7,7 +7,7 @@ import {
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { updateNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import { promptTextContent } from '@/components/native-chat/composer/editor/native-chat-prompt-document-text'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   isInstantFolderWorktreeCreation,
   showWorktreeCreationError
@@ -17,10 +17,7 @@ import {
   getInitialWorktreeCreationPhase,
   getWorktreeCreationIndeterminate
 } from '@/lib/workspace/creation/worktree-creation-flow-startup'
-import {
-  formatWorkspaceCreateError,
-  getWorkspaceCreateErrorToastMessage
-} from '@/lib/workspace/creation/workspace-create-error-format'
+import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
 
 type ContinueBackgroundWorktreeCreationOptions = {
   revealCreationSurface?: boolean
@@ -35,8 +32,7 @@ function startWorktreeCreation(creationId: string, request: WorktreeCreationRequ
     if (!store.pendingWorktreeCreations[creationId]) {
       return
     }
-    const message = getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error))
-    showWorktreeCreationError(store, creationId, originView, message)
+    showWorktreeCreationError(store, creationId, originView, formatWorkspaceCreateError(error))
   })
 }
 
@@ -137,6 +133,7 @@ export function continueBackgroundWorktreeCreation(
     status: 'creating',
     startedAt: Date.now(),
     error: undefined,
+    errorHelp: undefined,
     provisioningLog: undefined,
     checkoutProgress: undefined,
     request
@@ -159,7 +156,11 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     return
   }
   if (entry.chatInputHandedOff && entry.worktreeId) {
-    store.updatePendingWorktreeCreation(creationId, { status: 'creating', error: undefined })
+    store.updatePendingWorktreeCreation(creationId, {
+      status: 'creating',
+      error: undefined,
+      errorHelp: undefined
+    })
     store.setActivePendingWorktreeCreation(creationId)
     store.setActiveView('terminal')
     void retryCreatedWorktreeChat(creationId, entry.worktreeId, entry.request)
@@ -171,6 +172,7 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     startedAt: Date.now(),
     phase: getInitialWorktreeCreationPhase(entry.request),
     error: undefined,
+    errorHelp: undefined,
     provisioningLog: undefined,
     environmentCheck: undefined,
     checkoutProgress: undefined,

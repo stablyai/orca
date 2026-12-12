@@ -7,18 +7,18 @@ import type {
   BrowserTabSetProfileResult
 } from '../../shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import {
   formatBrowserProfileList,
   formatTabProfileClone,
   formatTabProfileShow
 } from './browser-format'
 import { printResult } from '../output/command-result-output'
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
 
 function parseScopeFlag(flags: Map<string, string | boolean>): 'isolated' | 'imported' {
-  const raw = getOptionalStringFlag(flags, 'scope')
+  const raw = getPresentStringFlag(flags, 'scope')
   if (raw === undefined || raw === 'isolated') {
     return 'isolated'
   }

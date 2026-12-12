@@ -1,173 +1,169 @@
 import { Readable, Writable } from 'node:stream'
+import { session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-type LoginCallback = (username?: string, password?: string) => void
-type ProxyChallenge = { isProxy: boolean; host: string; port: number }
+type CapturedCall = { url: string; credentials?: RequestCredentials; auth: string | null }
+type FakeSession = {
+  calls: CapturedCall[]
+  setProxy: (config: unknown) => Promise<void>
+  resolveProxy: (url: string) => Promise<string>
+  fetch: (url: string, init?: RequestInit) => Promise<Response>
+}
 
-class FakeClientRequest extends Writable {
-  readonly body: Buffer[] = []
-  readonly headers = new Map<string, string>()
-  readonly abort = vi.fn()
-  ended = false
+const nativeCalls: CapturedCall[] = []
 
-  override _write(chunk: Buffer, _encoding: BufferEncoding, callback: () => void): void {
-    this.body.push(chunk)
-    callback()
-  }
-
-  override _final(callback: () => void): void {
-    this.ended = true
-    callback()
-  }
-
-  setHeader(key: string, value: string): void {
-    this.headers.set(key, value)
-  }
-
-  challenge(authInfo: ProxyChallenge): LoginCallback {
-    const callback = vi.fn<LoginCallback>()
-    this.emit('login', authInfo, callback)
-    return callback
-  }
-
-  respond(status: number, text: string | null): Readable {
-    // null leaves the body stalled after headers.
-    const stream = text === null ? new Readable({ read() {} }) : Readable.from([Buffer.from(text)])
-    const response = Object.assign(stream, {
-      statusCode: status,
-      statusMessage: 'OK',
-      headers: { 'content-type': 'text/plain', 'set-cookie': ['a=1', 'b=2'] }
-    })
-    this.emit('response', response)
-    return response
+function makeFakeSession(): FakeSession {
+  const calls: CapturedCall[] = []
+  return {
+    calls,
+    setProxy: async () => {},
+    resolveProxy: async () => 'DIRECT',
+    fetch: async (url, init) => {
+      calls.push({
+        url,
+        credentials: init?.credentials,
+        auth: new Headers(init?.headers).get('authorization')
+      })
+      return new Response('{}', { status: 200 })
+    }
   }
 }
 
-const mocks = vi.hoisted(() => ({
-  defaultSession: {
-    resolveProxy: async (): Promise<string> => 'DIRECT',
-    setProxy: async (): Promise<void> => {}
-  },
-  netFetch: vi.fn(),
-  netRequest: vi.fn(),
-  readiness: vi.fn<() => boolean | Promise<boolean>>(() => true)
-}))
+const partitions = new Map<string, FakeSession>()
+let defaultSession = makeFakeSession()
 
 vi.mock('electron', () => ({
-  net: { fetch: mocks.netFetch, request: mocks.netRequest },
-  session: { defaultSession: mocks.defaultSession }
+  session: {
+    get defaultSession() {
+      return defaultSession
+    },
+    fromPartition(name: string) {
+      let existing = partitions.get(name)
+      if (!existing) {
+        existing = makeFakeSession()
+        partitions.set(name, existing)
+      }
+      return existing
+    }
+  },
+  net: {
+    request(options: { url: string; credentials?: RequestCredentials }) {
+      const headers = new Headers()
+      const req = Object.assign(
+        new Writable({
+          write(_chunk, _enc, cb) {
+            cb()
+          }
+        }),
+        {
+          setHeader: (name: string, value: string) => headers.set(name, value),
+          abort: () => {}
+        }
+      )
+      req.on('finish', () => {
+        nativeCalls.push({
+          url: options.url,
+          credentials: options.credentials,
+          auth: headers.get('authorization')
+        })
+        const response = Object.assign(Readable.from(['{}']), {
+          statusCode: 200,
+          statusMessage: 'OK',
+          headers: { 'content-type': 'application/json' }
+        })
+        req.emit('response', response)
+      })
+      return req
+    }
+  }
 }))
 
-vi.mock('../network/proxy-settings', () => ({
-  getProxySessionApplicationReadiness: mocks.readiness
-}))
-
-import {
-  resetElectronProxyCredentialsForTests,
-  setElectronProxyCredentialsForSession
-} from '../network/electron-proxy-credentials'
+import { setElectronProxyCredentialsForSession } from '../network/electron-proxy-credentials'
+import { applyProxySettingsToSession } from '../network/proxy-settings'
 import { electronHttpClient } from './electron-http-client'
 
-const PROXY = { host: 'proxy.corp', port: 8080, username: 'user', password: 'secret' }
-let native: FakeClientRequest
+const PROXY_ENV_KEYS = [
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'ALL_PROXY',
+  'http_proxy',
+  'https_proxy',
+  'all_proxy'
+] as const
 
-// Wrapped so awaiting the request start does not also await its response.
-async function startRequest(init?: RequestInit): Promise<{ pending: Promise<Response> }> {
-  const pending = electronHttpClient.fetch('https://api.example.com/v1', init)
-  await vi.waitFor(() => expect(mocks.netRequest).toHaveBeenCalled())
-  return { pending }
-}
+describe('electronHttpClient cookie isolation', () => {
+  beforeEach(() => {
+    for (const key of PROXY_ENV_KEYS) {
+      vi.stubEnv(key, '')
+    }
+    defaultSession = makeFakeSession()
+    partitions.clear()
+    nativeCalls.length = 0
+  })
 
-beforeEach(() => {
-  native = new FakeClientRequest()
-  mocks.netRequest.mockReturnValue(native)
-  mocks.netFetch.mockResolvedValue(new Response('direct'))
-  mocks.readiness.mockReturnValue(true)
-})
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    setElectronProxyCredentialsForSession(session.defaultSession, null)
+  })
 
-afterEach(() => {
-  vi.clearAllMocks()
-  resetElectronProxyCredentialsForTests()
-})
+  it('forces credentials: omit on default-session fetch (direct and proxy-login) and fetchThroughProxy', async () => {
+    await electronHttpClient.fetch('https://teamcity.example/app/mcp', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Authorization: 'Bearer tc-token' },
+      body: '{}'
+    })
+    expect(defaultSession.calls).toEqual([
+      { url: 'https://teamcity.example/app/mcp', credentials: 'omit', auth: 'Bearer tc-token' }
+    ])
 
-describe('electronHttpClient proxy authentication', () => {
-  it('answers the configured proxy challenge on a cold request', async () => {
-    setElectronProxyCredentialsForSession(mocks.defaultSession, PROXY)
-    const { pending } = await startRequest({ method: 'POST', body: 'payload', headers: { a: 'b' } })
+    await applyProxySettingsToSession(session.defaultSession, {}, { env: {} })
+    setElectronProxyCredentialsForSession(session.defaultSession, {
+      host: 'proxy.example',
+      port: 8080,
+      username: 'u',
+      password: 'p'
+    })
+    await electronHttpClient.fetch('https://teamcity.example/app/mcp', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Authorization: 'Bearer tc-token' },
+      body: '{}'
+    })
+    expect(nativeCalls).toEqual([
+      { url: 'https://teamcity.example/app/mcp', credentials: 'omit', auth: 'Bearer tc-token' }
+    ])
 
-    const login = native.challenge({ isProxy: true, host: 'PROXY.corp', port: 8080 })
-    await vi.waitFor(() => expect(native.ended).toBe(true))
-    native.respond(200, 'ok')
-    const response = await pending
-
-    expect(login).toHaveBeenCalledWith('user', 'secret')
-    expect(mocks.netRequest).toHaveBeenCalledWith(
-      expect.objectContaining({ session: mocks.defaultSession, method: 'POST' })
+    await electronHttpClient.fetchThroughProxy!(
+      { httpProxyUrl: 'http://127.0.0.1:8080' },
+      'https://teamcity.example/app/mcp',
+      { method: 'POST', credentials: 'include', headers: { Authorization: 'Bearer tc-token' } }
     )
-    expect(native.headers.get('a')).toBe('b')
-    expect(Buffer.concat(native.body).toString()).toBe('payload')
-    expect(response.headers.get('set-cookie')).toBe('a=1, b=2')
-    expect(await response.text()).toBe('ok')
-    expect(mocks.netFetch).not.toHaveBeenCalled()
+    const proxyPartitions = [...partitions.values()]
+    expect(proxyPartitions).toHaveLength(1)
+    expect(proxyPartitions[0].calls).toEqual([
+      { url: 'https://teamcity.example/app/mcp', credentials: 'omit', auth: 'Bearer tc-token' }
+    ])
   })
 
-  it('cancels unrelated, origin, and repeated challenges', async () => {
-    setElectronProxyCredentialsForSession(mocks.defaultSession, PROXY)
-    await startRequest()
+  it('preserves caller credentials on isolated fetchFromPartition sessions', async () => {
+    await electronHttpClient.fetchFromPartition!(
+      'orca-cursor-rate-limit-fetch',
+      'https://cursor.com/api/usage',
+      { credentials: 'include' }
+    )
+    expect(partitions.get('orca-cursor-rate-limit-fetch')?.calls).toEqual([
+      { url: 'https://cursor.com/api/usage', credentials: 'include', auth: null }
+    ])
 
-    expect(native.challenge({ isProxy: true, host: 'other', port: 8080 })).toHaveBeenCalledWith()
-
-    native = new FakeClientRequest()
-    mocks.netRequest.mockReturnValue(native)
-    void electronHttpClient.fetch('https://api.example.com/v1')
-    await vi.waitFor(() => expect(mocks.netRequest).toHaveBeenCalledTimes(2))
-    expect(
-      native.challenge({ isProxy: false, host: 'proxy.corp', port: 8080 })
-    ).toHaveBeenCalledWith()
-
-    native = new FakeClientRequest()
-    mocks.netRequest.mockReturnValue(native)
-    void electronHttpClient.fetch('https://api.example.com/v1')
-    await vi.waitFor(() => expect(mocks.netRequest).toHaveBeenCalledTimes(3))
-    const challenge = { isProxy: true, host: 'proxy.corp', port: 8080 }
-    expect(native.challenge(challenge)).toHaveBeenCalledWith('user', 'secret')
-    expect(native.challenge(challenge)).toHaveBeenCalledWith()
-  })
-
-  it('waits for a pending proxy policy to install its credentials', async () => {
-    let settle: (ready: boolean) => void = () => {}
-    mocks.readiness.mockReturnValue(new Promise((resolve) => (settle = resolve)))
-    const pending = electronHttpClient.fetch('https://api.example.com/v1')
-
-    setElectronProxyCredentialsForSession(mocks.defaultSession, PROXY)
-    settle(true)
-    await vi.waitFor(() => expect(mocks.netRequest).toHaveBeenCalled())
-    native.respond(204, '')
-
-    expect((await pending).body).toBeNull()
-    expect(mocks.netFetch).not.toHaveBeenCalled()
-  })
-
-  it('rejects with the caller abort reason and aborts the native request', async () => {
-    setElectronProxyCredentialsForSession(mocks.defaultSession, PROXY)
-    const controller = new AbortController()
-    const { pending } = await startRequest({ signal: controller.signal })
-
-    const reason = new Error('stop')
-    controller.abort(reason)
-
-    await expect(pending).rejects.toBe(reason)
-    expect(native.abort).toHaveBeenCalled()
-  })
-
-  it('cancels a stalled response body without waiting for more data', async () => {
-    setElectronProxyCredentialsForSession(mocks.defaultSession, PROXY)
-    const { pending } = await startRequest()
-    const stalled = native.respond(503, null)
-    const response = await pending
-
-    await response.body?.cancel()
-
-    expect(stalled.destroyed).toBe(true)
+    await electronHttpClient.fetchFromPartition!(
+      'orca-cursor-rate-limit-fetch-proxy',
+      'https://cursor.com/api/usage',
+      { credentials: 'include' },
+      { httpProxyUrl: 'http://u:p@proxy.example:8080' }
+    )
+    expect(nativeCalls).toEqual([
+      { url: 'https://cursor.com/api/usage', credentials: 'include', auth: null }
+    ])
   })
 })

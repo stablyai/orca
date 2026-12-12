@@ -1,9 +1,14 @@
+import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { PathStat } from '../../../shared/file-access/path-stat'
 import type { RuntimeFileReadChunkResult } from '../../../shared/file-content/runtime-file-read'
 import type { SearchOptions, SearchResult } from '../../../shared/file-search/code-search-types'
-import type { PdfExportResult } from '../../../shared/pdf-export-failure-copy'
+import type { PdfExportResult } from '../../../shared/document-preview/pdf-export-failure-copy'
 import type { DirEntry } from '../../../shared/file-listing/directory-entry'
-import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
+import type {
+  FsChangedPayload,
+  FsWatchPausedPayload
+} from '../../../shared/file-watch/filesystem-change-event'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
 import type {
   ImportItemResult,
@@ -18,14 +23,15 @@ import type {
   LocalLogTailReadArgs,
   LocalLogTailReadResult,
   LocalLogTailWatchArgs
-} from '../../../shared/local-log-tail-types'
-import type { SshMutationExpectation } from '../../../shared/ssh-types'
+} from '../../../shared/file-content/local-log-tail-types'
+import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
   FileWriteDiskPrecondition,
-  FileWriteResult
+  FileWriteResult,
+  LocalFileRenameResult
 } from '../../../shared/file-write/file-write-disk-precondition'
 import type {
   CreateVenvResult,
@@ -33,11 +39,13 @@ import type {
   KernelStartResult,
   PythonEnvironment,
   PythonEnvironments
-} from '../../../shared/notebook-kernel-types'
+} from '../../../shared/editor/notebooks/notebook-kernel-types'
 import type {
   AgentSessionAttachmentPathUploadResult,
+  AgentSessionAttachmentUploadProgressEvent,
   AgentSessionAttachmentUploadTarget
 } from '../../../shared/agent-session/agent-session-attachments'
+import type { ConvertedImageDestination } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type {
   PrepareDroppedPathsRequest,
   PreparedDroppedPaths
@@ -76,6 +84,8 @@ export type FilesystemApi = {
       wakeWslDistro?: boolean
       /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
       rangePreview?: boolean
+      /** The editor's notebook view: a local .ipynb may read up to the notebook limit. */
+      notebookLimit?: boolean
     }) => Promise<{
       content: string
       isBinary: boolean
@@ -101,10 +111,6 @@ export type FilesystemApi = {
     onLocalLogTailChanged: (callback: (payload: LocalLogTailChangedPayload) => void) => () => void
     downloadFile: (args: {
       filePath: string
-      connectionId: string
-    }) => Promise<{ canceled: true } | { canceled: false; destinationPath: string }>
-    downloadFolder: (args: {
-      dirPath: string
       connectionId: string
     }) => Promise<{ canceled: true } | { canceled: false; destinationPath: string }>
     saveDownloadedFile: (args: {
@@ -168,7 +174,7 @@ export type FilesystemApi = {
         connectionId?: string
         access?: LocalFileAccess
       } & SshMutationExpectation
-    ) => Promise<void>
+    ) => Promise<LocalFileRenameResult>
     copy: (
       args: {
         sourcePath: string
@@ -189,9 +195,21 @@ export type FilesystemApi = {
       connectionId?: string
       access?: LocalFileAccess
       wakeWslDistro?: boolean
-    }) => Promise<{ size: number; isDirectory: boolean; mtime: number }>
-    /** Local only: whether a symlink below `rootPath` leads to `path` (the root watch can't see past it). */
-    hasSymlinkBelowRoot: (args: { rootPath: string; path: string }) => Promise<boolean>
+    }) => Promise<PathStat>
+    /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
+    saveConvertedImage: (args: {
+      name: string
+      bytes: Uint8Array
+      destination: ConvertedImageDestination
+    }) => Promise<string>
+    /** Removes temp copies once their upload or staging settled. */
+    discardConvertedImages: (paths: string[]) => Promise<void>
+    /** Local only: the first or deepest symlink below `rootPath` on the way to `path`, or null (the root watch can't see past one). */
+    findSymlinkBelowRoot: (args: {
+      rootPath: string
+      path: string
+      which: 'first' | 'deepest'
+    }) => Promise<string | null>
     pathsExist?: (args: {
       filePaths: string[]
       connectionId?: string
@@ -244,11 +262,26 @@ export type FilesystemApi = {
     ) => Promise<ResolveDroppedPathsResult>
     /** Uploads client-local files to the paired server owning the chat. */
     uploadPathsToAgentSessionAttachments: (
-      args: AgentSessionAttachmentUploadTarget & { paths: string[] }
+      args: AgentSessionAttachmentUploadTarget & { paths: string[]; requestId?: string }
     ) => Promise<AgentSessionAttachmentPathUploadResult>
-    watchWorktree: (args: { worktreePath: string; connectionId?: string }) => Promise<void>
-    unwatchWorktree: (args: { worktreePath: string; connectionId?: string }) => Promise<void>
+    abortAgentSessionAttachmentUpload: (args: { requestId: string }) => Promise<void>
+    onAgentSessionAttachmentUploadProgress: (
+      callback: (payload: AgentSessionAttachmentUploadProgressEvent) => void
+    ) => () => void
+    /** Local roots resolve with the outcome; remote roots resolve undefined. */
+    watchWorktree: (args: {
+      worktreePath: string
+      connectionId?: string
+    }) => Promise<WatchWorktreeResult | undefined>
+    /** With `handOver`, a local root resolves with the events queued for this window that it would otherwise miss. */
+    unwatchWorktree: (args: {
+      worktreePath: string
+      connectionId?: string
+      handOver?: boolean
+    }) => Promise<FsChangedPayload | undefined>
     onFsChanged: (callback: (payload: FsChangedPayload) => void) => () => void
+    /** Local watch roots whose auto-reload paused or resumed; main pushes only on change. */
+    onWatchPaused: (callback: (payload: FsWatchPausedPayload) => void) => () => void
   }
   notebook: {
     listPythonEnvironments: (args: {

@@ -1,10 +1,10 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import React from 'react'
 import { ChevronDown, Code2, ExternalLink, FileText, FolderOpen, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '../../../store/index'
-import { revealFloatingWorkspacePanel } from '../../floating-terminal/floating-workspace-panel-reveal'
+import { revealFloatingWorkspacePanel } from '../../floating-terminal/workspace/floating-workspace-panel-reveal'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { Button } from '../../ui/button'
 import {
@@ -14,19 +14,31 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
-import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/floating-workspace-availability'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
 
-function openFailureMessage(reason: string): string {
+function openFailureMessage(reason: string, t: Translate): string {
   switch (reason) {
     case 'not-absolute':
-      return 'Keybindings path is not absolute.'
+      return t(
+        'auto.components.settings.ShortcutsPane.errors.notAbsolute',
+        'Keybindings path is not absolute.'
+      )
     case 'not-found':
-      return 'Keybindings file was not found.'
+      return t(
+        'auto.components.settings.ShortcutsPane.errors.notFound',
+        'Keybindings file was not found.'
+      )
     case 'launch-failed':
-      return 'Could not launch that editor.'
+      return t(
+        'auto.components.settings.ShortcutsPane.errors.launchFailed',
+        'Could not launch that editor.'
+      )
     default:
-      return 'Could not open keybindings file.'
+      return t(
+        'auto.components.settings.ShortcutsPane.errors.openFailed',
+        'Could not open keybindings file.'
+      )
   }
 }
 
@@ -143,7 +155,7 @@ export function KeybindingsFileActions(): React.JSX.Element {
         ownerHostId: LOCAL_EXECUTION_HOST_ID
       })
       if (!result.ok) {
-        toast.error(openFailureMessage(result.reason))
+        toast.error(openFailureMessage(result.reason, t))
       }
     } catch (error) {
       toast.error(

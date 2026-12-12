@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { syncParkedTerminalTabWatchers } from '../output-watchers/terminal-parked-tab-watchers'
 import { disposeParkedTerminalWatchersForWorktree } from '../output-watchers/terminal-parked-watcher-registry'
 import {
@@ -21,20 +22,21 @@ export function useParkedTerminalWatcherSynchronization(args: {
   worktreeId: string
   terminalTabs: readonly TerminalTab[]
   parkedTabIds: ReadonlySet<string>
-  activationDeferredMountTabIds?: ReadonlySet<string> | null
+  parkedEquivalentMountTabIds?: ReadonlySet<string> | null
 }): void {
-  const { worktreeId, terminalTabs, parkedTabIds, activationDeferredMountTabIds } = args
+  const { worktreeId, terminalTabs, parkedTabIds, parkedEquivalentMountTabIds } = args
   const inputs = useTerminalParkingWorkspaceInputs(worktreeId)
   useEffect(() => () => disposeParkedTerminalWatchersForWorktree(worktreeId), [worktreeId])
-  const synchronize = useEffectEvent(() => {
+  // Not useEffectEvent: React 19.2 never refreshes it in memo() components, and our caller is memoized.
+  const synchronize = useLatestHandler(() => {
     syncParkedTerminalTabWatchers({
       worktreeId,
       tabs: terminalTabs,
       parkedTabIds,
-      restoreTitleOnStartTabIds: activationDeferredMountTabIds ?? undefined
+      restoreTitleOnStartTabIds: parkedEquivalentMountTabIds ?? undefined
     })
   })
   useEffect(() => {
     synchronize()
-  }, [activationDeferredMountTabIds, parkedTabIds, inputs])
+  }, [parkedEquivalentMountTabIds, parkedTabIds, inputs, synchronize])
 }

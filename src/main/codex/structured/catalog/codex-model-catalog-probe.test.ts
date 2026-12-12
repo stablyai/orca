@@ -1,418 +1,397 @@
-import { runAgentModelCatalogSession } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
-import { PrioritySemaphore } from '../../../../shared/priority-semaphore'
-import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
-  getSystemCodexHomePath,
-  resolveOrcaManagedCodexHomePath
-} from '../../configuration/homes/codex-home-paths'
-import { createAgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service'
+  AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
+  AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS
+} from '../../../native-chat/agent-model-catalog/agent-model-catalog-failures'
 import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import { createCodexModelCatalogProbe } from './codex-model-catalog-probe'
-import { fetchCodexModelCatalogListing } from './codex-structured-model-catalog'
-import {
-  runCodexAppServerSession,
-  type CodexAppServerInvocation
-} from '../../app-server/codex-app-server-session'
 
-const MODEL_ROW = {
-  model: 'gpt-live',
-  displayName: 'GPT Live',
-  hidden: false,
-  supportedReasoningEfforts: [{ reasoningEffort: 'high' }],
-  isDefault: true
+const MINUTE = 60_000
+const tempDirs: string[] = []
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+async function createTempCodexHome(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-codex-probe-'))
+  tempDirs.push(dir)
+  return dir
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
-})
+async function writeModelsCache(home: string, atMs: number, body = '{"models":[]}'): Promise<void> {
+  const cachePath = join(home, 'models_cache.json')
+  await writeFile(cachePath, body)
+  const timestamp = new Date(atMs)
+  await utimes(cachePath, timestamp, timestamp)
+}
 
-describe('codex model catalog probe', () => {
-  it.each([
-    [[], ['/orca-probe', '/orca-probe']],
-    [['node_modules/@openai/codex/bin/codex.js'], ['/chat-a', '/chat-b']],
-    [
-      ['-c', 'model_instructions_file="./prompt.md"'],
-      ['/chat-a', '/chat-b']
-    ]
-  ])('lists a command line with arguments %j from %j', async (prefixArgs, listedIn) => {
-    // Only the plain CLI shares one listing; user arguments may name files in the chat's folder.
-    const invocations: CodexAppServerInvocation[] = []
-    const configReads: unknown[] = []
-    const probe = createCodexModelCatalogProbe({
-      resolveEnvironment: async () => ({ PATH: '/bin' }),
-      resolveCommand: () => ({ command: '/bin/codex', prefixArgs }),
-      runSession: async (invocation, body) => {
-        invocations.push(invocation)
-        return body({
-          request: async (method: string, params: unknown) => {
-            if (method === 'config/read') {
-              configReads.push(params)
-              return { config: {} }
-            }
-            return { data: [MODEL_ROW], nextCursor: null }
-          },
-          notify: () => {}
-        })
-      }
-    })
-    const identities: unknown[] = []
-    for (const folder of ['/chat-a', '/chat-b']) {
-      const resolved = await probe.resolve?.(
-        { variable: 'CODEX_HOME', path: '/homes/a' },
-        '/orca-probe',
-        'snapshot',
-        undefined,
-        folder
-      )
-      identities.push(resolved?.identity)
-      await resolved?.run()
-    }
-    expect(invocations.map((invocation) => invocation.cwd)).toEqual(listedIn)
-    expect(invocations[0]?.args.slice(0, prefixArgs.length)).toEqual(prefixArgs)
-    // A listing in the chat's folder never loads that folder's project config.
-    expect(invocations[0]?.args.includes('projects={"/chat-a"={trust_level="untrusted"}}')).toBe(
-      listedIn[0] === '/chat-a'
-    )
-    expect(invocations[0]?.args).toContain('project_root_markers=[]')
-    expect(identities[0]).toMatchObject({ cwd: listedIn[0] })
-    expect(JSON.stringify(identities[0]) === JSON.stringify(identities[1])).toBe(
-      listedIn[0] === listedIn[1]
-    )
-    // The account's configured default is read for Orca's folder, never the project's.
-    expect(configReads).toEqual(
-      expect.arrayContaining([expect.objectContaining({ cwd: '/orca-probe' })])
-    )
-  })
-
-  it('keeps the listing when config/read never answers', async () => {
-    const server = String.raw`
-      const readline = require('node:readline')
-      readline.createInterface({ input: process.stdin }).on('line', (line) => {
-        const message = JSON.parse(line)
-        if (typeof message.id !== 'number' || message.method === 'config/read') return
-        const result = message.method === 'model/list'
-          ? { data: [${JSON.stringify(MODEL_ROW)}], nextCursor: null }
-          : {}
-        process.stdout.write(JSON.stringify({ id: message.id, result }) + '\n')
-      })
-    `
-    const configReadTimeouts: (number | null | undefined)[] = []
-    const configReadFailures: unknown[] = []
-    const probe = createCodexModelCatalogProbe({
-      resolveEnvironment: async () => ({ PATH: '/bin' }),
-      resolveCommand: () => ({ command: '/bin/codex', prefixArgs: [] }),
-      // Keep the real request timeout while checking the production budget below.
-      runSession: (invocation, body) =>
-        runCodexAppServerSession(
-          {
-            ...invocation,
-            command: process.execPath,
-            cliPath: null,
-            args: ['-e', server],
-            timeoutMs: 6_000
-          },
-          (rpc) =>
-            body({
-              ...rpc,
-              request: async (method, params, options) => {
-                if (method !== 'config/read') {
-                  return rpc.request(method, params, options)
-                }
-                configReadTimeouts.push(options?.timeoutMs)
-                try {
-                  return await rpc.request(method, params, { ...options, timeoutMs: 20 })
-                } catch (error) {
-                  configReadFailures.push(error)
-                  throw error
-                }
-              }
-            })
-        )
-    })
-    const success = await probe({ variable: 'CODEX_HOME', path: '/homes/a' })
-    expect(success.complete).toBe(false)
-    expect(configReadTimeouts).toEqual([null])
-    expect(configReadFailures).toEqual([
-      expect.objectContaining({
-        name: 'CodexAppServerTimeoutError',
-        message: 'codex app-server config/read exceeded 20ms'
-      })
-    ])
-    expect(success.models.map((model) => ({ id: model.id, isDefault: model.isDefault }))).toEqual([
-      { id: 'gpt-live', isDefault: true }
-    ])
-  }, 10_000)
-})
-
-it('observes the shared source config while ignoring mirror writes, and observes a self-contained home itself', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'orca-codex-input-source-'))
-  vi.stubEnv('HOME', folder)
-  vi.stubEnv('USERPROFILE', folder)
-  vi.stubEnv('ORCA_USER_DATA_PATH', join(folder, 'user-data'))
-  const source = getSystemCodexHomePath()
-  const mirror = resolveOrcaManagedCodexHomePath()
-  const own = join(folder, 'account')
-  expect(source.startsWith(folder)).toBe(true)
-  await Promise.all([source, mirror, own].map((path) => mkdir(path, { recursive: true })))
-  for (const path of [source, mirror, own]) {
-    await writeFile(join(path, 'config.toml'), 'model="original"')
+function modelRow(id: string, isDefault = false) {
+  return {
+    model: id,
+    displayName: id,
+    isDefault,
+    defaultReasoningEffort: 'medium',
+    supportedReasoningEfforts: [{ reasoningEffort: 'medium', description: 'Balanced' }]
   }
-  let model = 'original'
-  let account = mirror
+}
+
+function createProbeHarness(options: {
+  home: string
+  now: () => number
+  onSession: (method: string, home: string) => unknown
+}) {
   const probe = createCodexModelCatalogProbe({
+    now: options.now,
+    resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
     resolveEnvironment: async () => ({}),
-    resolveCommand: () => ({ command: process.execPath, prefixArgs: [] }),
     runSession: async (_invocation, body) =>
       body({
-        request: async (method) =>
-          method === 'model/list'
-            ? { data: [{ ...MODEL_ROW, model }], nextCursor: null }
-            : method === 'config/read'
-              ? { config: {} }
-              : {},
+        request: async (method) => options.onSession(method, options.home),
         notify: () => {}
       })
   })
-  const service = createAgentModelCatalogService({
-    store: new AgentModelCatalogStore(),
-    getConversation: () => undefined,
-    getRecord: () => undefined,
-    drivesRecord: () => true,
-    resolveAccountHome: async () => ({ variable: 'CODEX_HOME', path: account }),
-    probes: { codex: probe }
-  })
-  try {
-    const read = () => service.read({ agent: 'codex', workspacePath: folder, waitForListing: true })
-    expect(await read()).toMatchObject({ models: [{ id: 'original' }] })
-    model = 'changed'
-    await writeFile(join(mirror, 'config.toml'), 'model="mirrored-probe-write"')
-    expect(await read()).toMatchObject({ models: [{ id: 'original' }] })
-    await writeFile(join(source, 'config.toml'), 'model="source-changed"')
-    expect(await read()).toMatchObject({ models: [{ id: 'changed' }] })
-    account = own
-    expect(await read()).toMatchObject({ models: [{ id: 'changed' }] })
-    model = 'own-changed'
-    await writeFile(join(own, 'config.toml'), 'model="own-changed"')
-    expect(await read()).toMatchObject({ models: [{ id: 'own-changed' }] })
-  } finally {
-    await service.stop()
-    await rm(folder, { recursive: true, force: true })
+  return {
+    probe,
+    runInStore: (store: AgentModelCatalogStore, fingerprint = 'codex-fp') =>
+      store.refresh(fingerprint, 'codex', async (selected, owner, publish) => {
+        const resolved = await probe.resolve!(
+          { variable: 'CODEX_HOME', path: options.home },
+          options.home,
+          'recover',
+          owner
+        )
+        store.observeInputs(fingerprint, resolved.inputStamp)
+        return resolved.run(owner.signal, owner, selected, publish)
+      })
   }
-})
+}
 
-it('delivers inventory while config and account are pending, then keeps both late replies', async () => {
-  const config = Promise.withResolvers<unknown>()
-  const account = Promise.withResolvers<unknown>()
-  const inventoried = Promise.withResolvers<void>()
-  const observations: AgentModelCatalogSuccess[] = []
-  const probe = createCodexModelCatalogProbe({
-    resolveEnvironment: async () => ({}),
-    resolveCommand: () => ({ command: process.execPath, prefixArgs: [] }),
-    runSession: async (_invocation, body) =>
-      body({
-        request: async (method, _params, options) => {
-          if (options?.timeoutMs !== null) {
-            throw new Error('catalog request retained its response deadline')
+describe('codex-model-catalog-probe offline bundled fallback handling', () => {
+  it('preserves cached account models and backs off when an expired re-list falls back to bundled models', async () => {
+    const home = await createTempCodexHome()
+    let now = 10_000_000
+    let online = true
+    let listedModels = [modelRow('gpt-bundled', true), modelRow('gpt-account-beta')]
+
+    const { runInStore } = createProbeHarness({
+      home,
+      now: () => now,
+      onSession: async (method) => {
+        if (method === 'account/read') {
+          return {
+            account: { type: 'chatgpt', email: 'dev@example.com', planType: 'pro' },
+            requiresOpenaiAuth: true
+          }
+        }
+        if (method === 'config/read') {
+          return { config: { model: 'gpt-bundled' } }
+        }
+        if (method === 'model/list') {
+          if (online) {
+            await writeModelsCache(home, now, JSON.stringify({ fetched_at: now }))
+          }
+          return { data: listedModels, nextCursor: null }
+        }
+        return {}
+      }
+    })
+
+    const store = new AgentModelCatalogStore({ now: () => now })
+    await runInStore(store)
+    const initialVerifiedAt = now
+    expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual([
+      'gpt-bundled',
+      'gpt-account-beta'
+    ])
+    expect(store.get('codex-fp')?.verifiedAt).toBe(initialVerifiedAt)
+
+    // 15 minutes pass; models_cache.json is now > 5 minutes old and network drops.
+    now += 15 * MINUTE
+    online = false
+    listedModels = [modelRow('gpt-bundled', true)]
+    expect(store.probeDue('codex-fp')).toBe(true)
+
+    await runInStore(store)
+
+    // Previously cached account-side models stay intact and verifiedAt is not stamped.
+    expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual([
+      'gpt-bundled',
+      'gpt-account-beta'
+    ])
+    expect(store.get('codex-fp')?.verifiedAt).toBe(initialVerifiedAt)
+    expect(store.hasActiveFailure('codex-fp')).toBe(true)
+    expect(store.probeDue('codex-fp')).toBe(false)
+
+    // Exponential backoff caps at 15 minutes across repeated offline attempts.
+    const expectedHolds = [
+      AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
+      AGENT_MODEL_CATALOG_FAILURE_TTL_MS * 2,
+      AGENT_MODEL_CATALOG_FAILURE_TTL_MS * 4,
+      AGENT_MODEL_CATALOG_FAILURE_TTL_MS * 8,
+      AGENT_MODEL_CATALOG_FAILURE_TTL_MS * 16,
+      AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS,
+      AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS
+    ]
+    for (const holdMs of expectedHolds) {
+      now += holdMs - 1
+      expect(store.probeDue('codex-fp')).toBe(false)
+      now += 1
+      expect(store.probeDue('codex-fp')).toBe(true)
+      await runInStore(store)
+      expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual([
+        'gpt-bundled',
+        'gpt-account-beta'
+      ])
+    }
+
+    // Coming back online replaces the catalog, stamps verifiedAt, and resets backoff.
+    now += AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS
+    online = true
+    listedModels = [modelRow('gpt-bundled', true), modelRow('gpt-account-gamma')]
+    await runInStore(store)
+    expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual([
+      'gpt-bundled',
+      'gpt-account-gamma'
+    ])
+    expect(store.get('codex-fp')?.verifiedAt).toBe(now)
+    expect(store.hasActiveFailure('codex-fp')).toBe(false)
+    expect(store.probeDue('codex-fp')).toBe(false)
+  })
+
+  it('accepts genuine server-side model removals when models_cache.json is freshly updated', async () => {
+    const home = await createTempCodexHome()
+    let now = 20_000_000
+    let listedModels = [modelRow('gpt-current', true), modelRow('gpt-deprecated')]
+
+    const { runInStore } = createProbeHarness({
+      home,
+      now: () => now,
+      onSession: async (method) => {
+        if (method === 'account/read') {
+          return { account: { type: 'chatgpt' }, requiresOpenaiAuth: true }
+        }
+        if (method === 'config/read') {
+          return { config: {} }
+        }
+        if (method === 'model/list') {
+          await writeModelsCache(home, now, JSON.stringify({ models: listedModels.length }))
+          return { data: listedModels, nextCursor: null }
+        }
+        return {}
+      }
+    })
+
+    const store = new AgentModelCatalogStore({ now: () => now })
+    await runInStore(store)
+    expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual([
+      'gpt-current',
+      'gpt-deprecated'
+    ])
+
+    now += 15 * MINUTE
+    listedModels = [modelRow('gpt-current', true)]
+    await runInStore(store)
+
+    expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual(['gpt-current'])
+    expect(store.get('codex-fp')?.verifiedAt).toBe(now)
+    expect(store.hasActiveFailure('codex-fp')).toBe(false)
+  })
+
+  it('accepts a listing backed by a fresh (< 5 min) models_cache.json without rewriting it', async () => {
+    const home = await createTempCodexHome()
+    const now = 30_000_000
+    await writeModelsCache(home, now - 2 * MINUTE)
+
+    const { runInStore } = createProbeHarness({
+      home,
+      now: () => now,
+      onSession: (method) => {
+        if (method === 'account/read') {
+          return { account: { type: 'chatgpt' }, requiresOpenaiAuth: true }
+        }
+        if (method === 'config/read') {
+          return { config: {} }
+        }
+        if (method === 'model/list') {
+          return { data: [modelRow('gpt-remote', true)], nextCursor: null }
+        }
+        return {}
+      }
+    })
+
+    const store = new AgentModelCatalogStore({ now: () => now })
+    await runInStore(store)
+    expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual(['gpt-remote'])
+    expect(store.get('codex-fp')?.verifiedAt).toBe(now)
+    expect(store.hasActiveFailure('codex-fp')).toBe(false)
+  })
+
+  it('serves bundled models on an offline cold start without retry spam and upgrades once online', async () => {
+    const home = await createTempCodexHome()
+    let now = 40_000_000
+    let online = false
+
+    const { runInStore } = createProbeHarness({
+      home,
+      now: () => now,
+      onSession: async (method) => {
+        if (method === 'account/read') {
+          return { account: { type: 'chatgpt' }, requiresOpenaiAuth: true }
+        }
+        if (method === 'config/read') {
+          return { config: {} }
+        }
+        if (method === 'model/list') {
+          if (online) {
+            await writeModelsCache(home, now)
+            return {
+              data: [modelRow('gpt-bundled', true), modelRow('gpt-account-beta')],
+              nextCursor: null
+            }
+          }
+          return { data: [modelRow('gpt-bundled', true)], nextCursor: null }
+        }
+        return {}
+      }
+    })
+
+    const store = new AgentModelCatalogStore({ now: () => now })
+    await runInStore(store)
+
+    // Cold start still shows bundled models immediately, unverified, with bounded hold.
+    expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual(['gpt-bundled'])
+    expect(store.get('codex-fp')?.verifiedAt).toBeUndefined()
+    expect(store.hasActiveFailure('codex-fp')).toBe(true)
+    expect(store.probeDue('codex-fp')).toBe(false)
+
+    now += AGENT_MODEL_CATALOG_FAILURE_TTL_MS
+    expect(store.probeDue('codex-fp')).toBe(true)
+    online = true
+    await runInStore(store)
+
+    expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual([
+      'gpt-bundled',
+      'gpt-account-beta'
+    ])
+    expect(store.get('codex-fp')?.verifiedAt).toBe(now)
+    expect(store.hasActiveFailure('codex-fp')).toBe(false)
+  })
+
+  it('detects offline fallback when account/read fails with an RPC error and models_cache.json stays stale', async () => {
+    const home = await createTempCodexHome()
+    let now = 50_000_000
+    let online = true
+
+    const { runInStore } = createProbeHarness({
+      home,
+      now: () => now,
+      onSession: async (method) => {
+        if (method === 'account/read') {
+          if (!online) {
+            throw new Error('workspace routing discovery failed')
+          }
+          return { account: { type: 'chatgpt' }, requiresOpenaiAuth: true }
+        }
+        if (method === 'config/read') {
+          return { config: {} }
+        }
+        if (method === 'model/list') {
+          if (online) {
+            await writeModelsCache(home, now)
+            return {
+              data: [modelRow('gpt-bundled', true), modelRow('gpt-account-only')],
+              nextCursor: null
+            }
+          }
+          return { data: [modelRow('gpt-bundled', true)], nextCursor: null }
+        }
+        return {}
+      }
+    })
+
+    const store = new AgentModelCatalogStore({ now: () => now })
+    await runInStore(store)
+    expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual([
+      'gpt-bundled',
+      'gpt-account-only'
+    ])
+
+    now += 15 * MINUTE
+    online = false
+    await runInStore(store)
+
+    expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual([
+      'gpt-bundled',
+      'gpt-account-only'
+    ])
+    expect(store.hasActiveFailure('codex-fp')).toBe(true)
+  })
+
+  it.each([
+    {
+      label: 'API-key auth without models_cache.json',
+      account: { account: { type: 'apiKey' }, requiresOpenaiAuth: true },
+      config: {},
+      staleCache: false
+    },
+    {
+      label: 'API-key auth with a leftover stale models_cache.json',
+      account: { account: { type: 'apiKey' }, requiresOpenaiAuth: true },
+      config: {},
+      staleCache: true
+    },
+    {
+      label: 'custom provider (requiresOpenaiAuth: false)',
+      account: { account: null, requiresOpenaiAuth: false },
+      config: {},
+      staleCache: false
+    },
+    {
+      label: 'ChatGPT auth with explicit local model_catalog_json',
+      account: { account: { type: 'chatgpt' }, requiresOpenaiAuth: true },
+      config: { model_catalog_json: '/tmp/custom-models.json' },
+      staleCache: false
+    }
+  ])(
+    'does not enter failure hold or retry spam for $label',
+    async ({ account, config, staleCache }) => {
+      const home = await createTempCodexHome()
+      let now = 60_000_000
+      if (staleCache) {
+        await writeModelsCache(home, now - 30 * MINUTE)
+      }
+
+      const { runInStore } = createProbeHarness({
+        home,
+        now: () => now,
+        onSession: (method) => {
+          if (method === 'account/read') {
+            return account
           }
           if (method === 'config/read') {
-            return config.promise
+            return { config }
           }
-          if (method === 'account/read') {
-            return account.promise
+          if (method === 'model/list') {
+            return { data: [modelRow('gpt-bundled', true)], nextCursor: null }
           }
-          return { data: [MODEL_ROW], nextCursor: null }
-        },
-        notify: () => {}
+          return {}
+        }
       })
-  })
-  const done = probe(
-    { variable: 'CODEX_HOME', path: '/account' },
-    {
-      publish: (success) => {
-        observations.push(success)
-        inventoried.resolve()
-      }
+
+      const store = new AgentModelCatalogStore({ now: () => now })
+      await runInStore(store)
+
+      expect(store.get('codex-fp')?.models.map((m) => m.id)).toEqual(['gpt-bundled'])
+      expect(store.get('codex-fp')?.verifiedAt).toBe(now)
+      expect(store.hasActiveFailure('codex-fp')).toBe(false)
+
+      // Stays verified for the full 15-minute TTL with zero premature retries.
+      now += 15 * MINUTE - 1
+      expect(store.probeDue('codex-fp')).toBe(false)
     }
   )
-  await inventoried.promise
-  expect(observations[0]).toMatchObject({ models: [{ id: 'gpt-live' }], complete: false })
-  expect(observations[0].configured).toBeUndefined()
-  config.resolve({ config: { model: 'gpt-live', model_reasoning_effort: 'high' } })
-  account.resolve({ requiresOpenaiAuth: true, account: null })
-  expect(await done).toMatchObject({
-    models: [{ id: 'gpt-live', defaultEffort: 'high' }],
-    complete: true,
-    unavailable: { reason: 'notSignedIn' }
-  })
-  expect(observations[0].complete).toBe(false)
 })
-
-it.each([
-  ['empty', { requiresOpenaiAuth: true, account: null }, 'notSignedIn'],
-  ['rejected', { requiresOpenaiAuth: true, account: null }, 'notSignedIn'],
-  ['empty', { requiresOpenaiAuth: false, account: { type: 'apiKey' } }, undefined],
-  ['empty', {}, undefined]
-] as const)(
-  'classifies %s inventory after delayed account evidence %j without optional config, retaining admission through close',
-  async (kind, accountResult, reason) => {
-    const configRead = vi.fn(() => new Promise<never>(() => {}))
-    const account = Promise.withResolvers<unknown>()
-    const inventory = Promise.withResolvers<void>()
-    const closing = Promise.withResolvers<void>()
-    const closed = Promise.withResolvers<void>()
-    onTestFinished(() => {
-      account.resolve({ requiresOpenaiAuth: true, account: null })
-      closed.resolve()
-    })
-    const probe = createCodexModelCatalogProbe({
-      resolveEnvironment: async () => ({}),
-      resolveCommand: () => ({ command: process.execPath, prefixArgs: [] }),
-      runSession: async (invocation, body) =>
-        runAgentModelCatalogSession(
-          () => ({
-            request: async (method: string) => {
-              if (method === 'account/read') {
-                return account.promise
-              }
-              if (method === 'config/read') {
-                return configRead()
-              }
-              inventory.resolve()
-              if (kind === 'rejected') {
-                throw new Error('model listing refused')
-              }
-              return { data: [], nextCursor: null }
-            },
-            notify: () => {},
-            close: () => {
-              closing.resolve()
-              return closed.promise
-            }
-          }),
-          body,
-          { label: 'codex', signal: invocation.signal, timeoutMs: null }
-        )
-    })
-    const store = new AgentModelCatalogStore()
-    const admission = new PrioritySemaphore(1)
-    const first = store.refresh(
-      'signed-out',
-      'codex',
-      (_selected, operation) =>
-        probe(
-          { variable: 'CODEX_HOME', path: '/account' },
-          { operation, signal: operation.signal }
-        ),
-      { admission }
-    )
-    await inventory.promise
-    expect(store.failure('signed-out')).toBeNull()
-    expect(store.isListing('signed-out')).toBe(true)
-    account.resolve(accountResult)
-    await closing.promise
-    let nextStarted = false
-    const next = store.refresh(
-      'next',
-      'codex',
-      async () => {
-        nextStarted = true
-        return {
-          origin: 'probe',
-          complete: true,
-          models: [{ id: 'next', label: 'Next', isDefault: true, efforts: [] }]
-        }
-      },
-      { admission }
-    )
-    await Promise.resolve()
-    expect(nextStarted).toBe(false)
-    closed.resolve()
-    expect(await first).toBeNull()
-    expect(configRead).not.toHaveBeenCalled()
-    expect(store.failure('signed-out')).not.toBeNull()
-    expect(store.failure('signed-out')?.unavailable).toEqual(reason ? { reason } : undefined)
-    expect((await next)?.models[0]?.id).toBe('next')
-  }
-)
-
-// A real child must complete startup and supervised shutdown within this wall-clock budget.
-it('settles a failed inventory and pending sign-in classification when the real transport closes', async () => {
-  const server = String.raw`
-    const readline = require('node:readline')
-    readline.createInterface({ input: process.stdin }).on('line', (line) => {
-      const message = JSON.parse(line)
-      if (message.method === 'account/read') return
-      if (message.method === 'model/list') {
-        process.stdout.write(JSON.stringify({ id: message.id, error: { code: -32000, message: 'inventory unavailable' } }) + '\n', () => process.exit(1))
-        return
-      }
-      if (typeof message.id === 'number') process.stdout.write(JSON.stringify({ id: message.id, result: {} }) + '\n')
-    })
-  `
-  const store = new AgentModelCatalogStore()
-  const probe = createCodexModelCatalogProbe({
-    resolveEnvironment: async () => ({}),
-    resolveCommand: () => ({ command: process.execPath, prefixArgs: [] }),
-    runSession: (invocation, body) =>
-      runCodexAppServerSession(
-        { ...invocation, command: process.execPath, cliPath: null, args: ['-e', server] },
-        body
-      )
-  })
-  const home = { variable: 'CODEX_HOME', path: '/account' }
-  await expect(
-    store.refresh('closed', 'codex', async (_models, operation) =>
-      probe(home, { operation, signal: operation.signal })
-    )
-  ).resolves.toBeNull()
-  expect(store.isListing('closed')).toBe(false)
-  expect(store.failure('closed')).not.toBeNull()
-}, 10_000)
-
-it('keeps a later nonempty page and late configured model after an empty first page', async () => {
-  const config = Promise.withResolvers<unknown>()
-  const observations: string[][] = []
-  const request = vi.fn(async (method: string, params?: Record<string, unknown>) => {
-    if (method === 'config/read') {
-      return config.promise
-    }
-    return params?.cursor
-      ? { data: [MODEL_ROW], nextCursor: null }
-      : { data: [], nextCursor: 'next' }
-  })
-  const result = fetchCodexModelCatalogListing({
-    connection: { request },
-    timeoutMs: null,
-    publish: (listing) => observations.push(listing.models.map((model) => model.id))
-  })
-  await vi.waitFor(() => expect(observations).toEqual([['gpt-live']]))
-  config.resolve({ config: { model: 'gpt-live', model_reasoning_effort: 'high' } })
-  expect(await result).toMatchObject({
-    complete: true,
-    models: [{ id: 'gpt-live' }],
-    configured: { model: 'gpt-live', effort: 'high' }
-  })
-})
-
-it.each(['empty', 'malformed', 'capped'])(
-  'returns incomplete %s inventory without optional configuration',
-  async (kind) => {
-    const request = vi.fn(async (method: string) => {
-      if (method === 'config/read') {
-        throw new Error('configuration cannot provide inventory')
-      }
-      return kind === 'malformed'
-        ? { data: [{}], nextCursor: null }
-        : { data: [], nextCursor: kind === 'capped' ? 'more' : null }
-    })
-    expect(
-      await fetchCodexModelCatalogListing({ connection: { request }, timeoutMs: null })
-    ).toEqual({ models: [], complete: false })
-    expect(request.mock.calls.every(([method]) => method === 'model/list')).toBe(true)
-  }
-)

@@ -2,10 +2,13 @@ import type { AppState } from '../../../types'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../../shared/browser-workspace-types'
-import { remapBrowserPageDocLocation } from '../../../../../../shared/browser-page-doc-location'
+} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import {
+  browserWorktreeRefMatches,
+  remapBrowserWorktreeRef
+} from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
 import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
-import { worktreeWorkspaceKey } from '../../../../../../shared/workspace-scope'
+import { workspaceKeyOfRow } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   remapClosedTerminalTabSnapshotCwds,
@@ -13,7 +16,7 @@ import {
 } from '../../../terminals/tabs/recently-closed-terminal-tabs'
 import '../../tabs/worktree-layout-lifecycle'
 import { renameWorktreeLayoutKeys } from '../../tabs/rename-worktree-layout'
-import { replaceRecordEntries } from '../../../keyed-record-transitions'
+import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import { renameCombinedDiffViewOwner } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 
 // Inventory non-layout worktree-keyed maps; layout migrates separately, while surviving tab/file IDs keep their keys.
@@ -29,6 +32,8 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'rightSidebarExplorerViewByWorktree',
   'gitStatusByWorktree',
   'gitStatusHeadByWorktree',
+  'gitRebaseIndexObservationByWorktree',
+  'gitOperationRunIdentityByWorktree',
   'gitStatusReadErrorByWorktree',
   'gitBranchLineTotalByWorktree',
   'gitIgnoredPathsByWorktree',
@@ -41,6 +46,7 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'explorerDisplayRootByWorktree',
   'showDotfilesByWorktree',
   'gitGraphFiltersByWorktree',
+  'notificationsMutedByWorktree',
   'expandedDirs',
   'defaultTerminalTabsAppliedByWorktreeId',
   'recentlyClosedTabKindsByWorktree'
@@ -74,21 +80,8 @@ export function buildWorktreeRenameState(
     value.worktreeId === oldWorktreeId ? { ...value, worktreeId: newWorktreeId } : value
   const oldWorktreePath = splitWorktreeIdForFilesystem(oldWorktreeId)?.worktreePath
   const newWorktreePath = splitWorktreeIdForFilesystem(newWorktreeId)?.worktreePath
-  const withNewBrowserWorktreeId = <T extends BrowserPage | BrowserWorkspace>(value: T): T => {
-    const renamedValue = withNewWorktreeId(value)
-    return value.docLocation?.worktreeId === oldWorktreeId
-      ? {
-          ...renamedValue,
-          docLocation: remapBrowserPageDocLocation(
-            value.docLocation,
-            oldWorktreeId,
-            newWorktreeId,
-            oldWorktreePath,
-            newWorktreePath
-          )
-        }
-      : renamedValue
-  }
+  const withNewBrowserWorktreeId = <T extends BrowserPage | BrowserWorkspace>(value: T): T =>
+    remapBrowserWorktreeRef(value, oldWorktreeId, newWorktreeId, oldWorktreePath, newWorktreePath)
   const renameValueByKey: Partial<Record<(typeof WORKTREE_ID_KEYED_MAP_KEYS)[number], unknown>> = {
     recentlyClosedBrowserTabsByWorktree: (
       snapshots: { workspace: BrowserWorkspace; pages: BrowserPage[] }[]
@@ -100,6 +93,8 @@ export function buildWorktreeRenameState(
       })),
     fileSearchStateByWorktree: (searchState: AppState['fileSearchStateByWorktree'][string]) => ({
       ...searchState,
+      // The search draft stays keyed by the old id, so the renamed record must not claim it.
+      active: false,
       resultOwner: searchState.resultOwner ? withNewWorktreeId(searchState.resultOwner) : null
     })
   }
@@ -138,9 +133,7 @@ export function buildWorktreeRenameState(
 
   const currentBrowserPagesByWorkspace = s.browserPagesByWorkspace ?? {}
   const browserPagesByWorkspace = Object.values(currentBrowserPagesByWorkspace).some((pages) =>
-    pages.some(
-      (page) => page.worktreeId === oldWorktreeId || page.docLocation?.worktreeId === oldWorktreeId
-    )
+    pages.some((page) => browserWorktreeRefMatches(page, oldWorktreeId))
   )
     ? Object.fromEntries(
         Object.entries(currentBrowserPagesByWorkspace).map(([workspaceId, pages]) => [
@@ -152,11 +145,7 @@ export function buildWorktreeRenameState(
   const currentRecentlyClosedBrowserPagesByWorkspace = s.recentlyClosedBrowserPagesByWorkspace ?? {}
   const recentlyClosedBrowserPagesByWorkspace = Object.values(
     currentRecentlyClosedBrowserPagesByWorkspace
-  ).some((pages) =>
-    pages.some(
-      (page) => page.worktreeId === oldWorktreeId || page.docLocation?.worktreeId === oldWorktreeId
-    )
-  )
+  ).some((pages) => pages.some((page) => browserWorktreeRefMatches(page, oldWorktreeId)))
     ? Object.fromEntries(
         Object.entries(currentRecentlyClosedBrowserPagesByWorkspace).map(([workspaceId, pages]) => [
           workspaceId,
@@ -264,8 +253,8 @@ export function buildWorktreeRenameState(
       : {}),
     ...(s.activeWorktreeId === oldWorktreeId ? { activeWorktreeId: newWorktreeId } : {}),
     // The active workspace key derives from the worktree id, so keep it in sync when the active worktree is renamed.
-    ...(s.activeWorkspaceKey === worktreeWorkspaceKey(oldWorktreeId)
-      ? { activeWorkspaceKey: worktreeWorkspaceKey(newWorktreeId) }
+    ...(s.activeWorkspaceKey === workspaceKeyOfRow(oldWorktreeId)
+      ? { activeWorkspaceKey: workspaceKeyOfRow(newWorktreeId) }
       : {}),
     ...(s.renamingWorktreeId?.worktreeId === oldWorktreeId
       ? { renamingWorktreeId: { ...s.renamingWorktreeId, worktreeId: newWorktreeId } }

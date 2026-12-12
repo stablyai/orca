@@ -1,28 +1,33 @@
 import * as z from 'zod'
-import type { Repo } from '../../repo-types'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
 import { getGitHubPRCacheKeyCandidates } from '../../github/cache/github-cache-key'
 import { isGitHubPRSuppressed } from '../../worktree/hosted-review/github-pr-suppression'
 import { getPRGroupKeyForState, type PRGroupKey } from '../../workspace-view/workspace-pr-groups'
 import type { PairedServerWorkspaceRow } from './paired-server-rows'
-import { parseExecutionHostId } from '../../execution-host'
+import { parseExecutionHostId } from '../../execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   type HostScopedWorktreeKey
 } from '../../worktree/host-qualified-identity'
 import { listGitWorkspaceRows } from './workspace-rows'
-import { UNCACHED_LINKED_PR_STATE } from '../../runtime-worktree-contracts'
+import { UNCACHED_LINKED_PR_STATE } from '../../worktree/catalog/runtime-worktree-contracts'
 
 /** PR grouping currently admits only GitHub facts. */
-const WorkspaceReviewFactSchema = z.object({
-  provider: z.literal('github'),
-  reviewState: z.string()
-})
+const WorkspaceReviewFactSchema = lazyZodSchema(() =>
+  z.object({
+    provider: z.literal('github'),
+    reviewState: z.string()
+  })
+)
 
 /** On-demand facts have no revision; absent row key means no PR. */
-export const WorkspaceReviewFactsSnapshotSchema = z.object({
-  facts: z.record(z.string(), WorkspaceReviewFactSchema)
-})
+export const WorkspaceReviewFactsSnapshotSchema = lazyZodSchema(() =>
+  z.object({
+    facts: z.record(z.string(), WorkspaceReviewFactSchema)
+  })
+)
 
 export type WorkspaceReviewFact = z.infer<typeof WorkspaceReviewFactSchema>
 export type WorkspaceReviewFactsSnapshot = z.infer<typeof WorkspaceReviewFactsSnapshotSchema>
@@ -50,6 +55,14 @@ export function readWorkspaceReviewPR<T extends CachedPR>(
   const entry = lookup.map((key) => prCache[key]).find((candidate) => candidate != null)
   const pr = entry?.data
   if (!pr || (typeof pr.number === 'number' && isGitHubPRSuppressed(worktree, pr.number))) {
+    return null
+  }
+  // A branch cache entry for an earlier PR must not speak for a different explicitly linked PR.
+  if (
+    typeof worktree.linkedPR === 'number' &&
+    typeof pr.number === 'number' &&
+    pr.number !== worktree.linkedPR
+  ) {
     return null
   }
   return pr

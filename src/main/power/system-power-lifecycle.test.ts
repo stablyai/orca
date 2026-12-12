@@ -1,59 +1,45 @@
+import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  publishSystemResume,
-  publishSystemSuspend,
-  subscribeSystemPowerLifecycle
-} from './system-power-lifecycle'
+import { onSystemResume } from './system-power-lifecycle'
+import { registerSystemResumeBroadcast } from './system-resume-broadcast'
 
-afterEach(() => {
-  publishSystemResume()
-  vi.restoreAllMocks()
-})
+describe('onSystemResume', () => {
+  const cleanups: (() => void)[] = []
 
-describe('system power lifecycle', () => {
-  it('replays suspended state to a late subscriber', () => {
-    publishSystemSuspend()
-    const listener = { onSuspend: vi.fn(), onResume: vi.fn() }
-    const unsubscribe = subscribeSystemPowerLifecycle(listener)
-
-    expect(listener.onSuspend).toHaveBeenCalledOnce()
-    expect(listener.onResume).not.toHaveBeenCalled()
-    unsubscribe()
+  afterEach(() => {
+    while (cleanups.length > 0) {
+      cleanups.pop()?.()
+    }
   })
 
-  it('atomically replays a transition to a subscriber added during publication', () => {
-    const lateListener = { onSuspend: vi.fn(), onResume: vi.fn() }
-    let unsubscribeLate: (() => void) | undefined
-    const unsubscribeFirst = subscribeSystemPowerLifecycle({
-      onSuspend: () => {
-        unsubscribeLate = subscribeSystemPowerLifecycle(lateListener)
-      },
-      onResume: vi.fn()
-    })
+  it('fans out OS resumes through one shared powerMonitor listener without firing on subscribe', () => {
+    const powerSource = new EventEmitter()
+    cleanups.push(
+      registerSystemResumeBroadcast({ resumeSource: powerSource, getWindows: () => [] })
+    )
 
-    publishSystemSuspend()
+    const calls: string[] = []
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    cleanups.push(() => errorSpy.mockRestore())
 
-    expect(lateListener.onSuspend).toHaveBeenCalledOnce()
-    unsubscribeLate?.()
-    unsubscribeFirst()
-  })
+    const stopFirst = onSystemResume(() => calls.push('first'))
+    cleanups.push(stopFirst)
+    cleanups.push(
+      onSystemResume(() => {
+        calls.push('throws')
+        throw new Error('boom')
+      })
+    )
+    cleanups.push(onSystemResume(() => calls.push('third')))
 
-  it('isolates a failing listener from the remaining subscribers', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const unsubscribeFailing = subscribeSystemPowerLifecycle({
-      onSuspend: () => {
-        throw new Error('listener failed')
-      },
-      onResume: vi.fn()
-    })
-    const healthyListener = { onSuspend: vi.fn(), onResume: vi.fn() }
-    const unsubscribeHealthy = subscribeSystemPowerLifecycle(healthyListener)
+    expect(powerSource.listenerCount('resume')).toBe(1)
+    expect(calls).toEqual([])
 
-    publishSystemSuspend()
+    powerSource.emit('resume')
+    expect(calls).toEqual(['first', 'throws', 'third'])
 
-    expect(healthyListener.onSuspend).toHaveBeenCalledOnce()
-    expect(console.error).toHaveBeenCalledOnce()
-    unsubscribeHealthy()
-    unsubscribeFailing()
+    stopFirst()
+    powerSource.emit('resume')
+    expect(calls).toEqual(['first', 'throws', 'third', 'throws', 'third'])
   })
 })

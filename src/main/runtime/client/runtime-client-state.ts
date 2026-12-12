@@ -1,3 +1,6 @@
+import type { RuntimeBrowserClientPage } from '../browser/client-pages/runtime-browser-client-page'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { toWireWorkspaceId } from '../session-tabs/person/person-workspace-target'
 import { OrcaRuntimeWithStateFields } from '../construction/runtime-construction'
 import {
   persistClientHostedBrowserPages,
@@ -9,20 +12,27 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 
 import {
   type ExecutionHostId,
+  getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId
-} from '../../../shared/execution-host'
+} from '../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
-import { killAllProcessesForWorktree } from '../workspaces/removal/worktree-teardown'
-import type { MemorySnapshot, StatsSummary } from '../../../shared/process-stats-types'
+import { killAllProcessesForWorktree } from '../workspaces/removal/lazy-worktree-teardown'
+import type { MemorySnapshot, StatsSummary } from '../../../shared/diagnostics/process-stats-types'
 import { collectMemorySnapshot } from '../../memory/collector'
-import type { PersistedUIState } from '../../../shared/persisted-ui-state-types'
-import { isDeepStrictEqual } from 'node:util'
+import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type {
   AgentListPublication,
+  AgentListVerdictUpdate,
   AgentPaneActivityChange
 } from '../../../shared/agent-status/presentation/agent-list-status'
-import type { FeatureInteractionId } from '../../../shared/feature-interaction-catalog'
+import {
+  AgentListVerdictMirror,
+  type AgentListChangeListener,
+  type AgentListFallbackMarks
+} from './agent-list-verdict-mirror'
+import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { RuntimeClientSettingsUpdate } from './settings/runtime-client-settings-shape'
 import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch/choices/agent-launch-settings'
 import type { TerminalQuickCommand } from '../../../shared/terminal/quick-commands/terminal-quick-command-types'
@@ -31,6 +41,10 @@ import type { NativeChatSessionOptionSettingsMutation } from '../../../shared/na
 import type { WorktreeTerminalStopOptions } from '../terminal/stop/worktree-terminal-stop-options'
 import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { Automation } from '../../../shared/automations/automation-definition'
+import type { RemovalPtyStopOptions } from '../workspaces/catalog/runtime-worktree-selection'
+import { bindCallerStop, type RemovalPtyStop } from '../workspaces/removal/reply-before-caller-stop'
+import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
+import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
 
 export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRuntimeWithStateFields {
   abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
@@ -41,7 +55,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
 
   abstract stopTerminalsForWorktree(
     worktreeSelector: string,
-    options?: WorktreeTerminalStopOptions
+    options: WorktreeTerminalStopOptions
   ): Promise<{ stopped: number }>
 
   protected abstract setWorkspaceSessionForWorktree(
@@ -62,6 +76,21 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     options: { afterTitleObservation?: number } = {}
   ): Promise<boolean> {
     return this.ptyForegroundAgent.refresh(ptyId, options.afterTitleObservation ?? 0)
+  }
+
+  /** Live unambiguous foreground agent for `handle` right now; null when unavailable or a shared basename. */
+  async identifyLiveTerminalAgent(handle: string): Promise<TerminalAgent | null> {
+    let ptyId: string | null = null
+    try {
+      ptyId = this.getTerminalPtyIdForHandle(handle)
+    } catch {
+      return null
+    }
+    if (!ptyId) {
+      return null
+    }
+    const agent = await this.ptyForegroundAgent.identifyForeground(ptyId)
+    return agent && !GENERIC_PROCESS_NAME_AGENTS.has(agent) ? agent : null
   }
 
   // Compatibility seam for diagnostics/tests that inspect waiter ownership.
@@ -86,7 +115,7 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
           return !ownerRepoId || liveRepoIds.has(ownerRepoId)
         }
       })
-      for (const page of registry.listPages()) {
+      for (const page of registry.everyPage()) {
         this.persistedClientHostedBrowserWorktreeIds.add(page.workspaceId)
       }
     } catch (error) {
@@ -94,25 +123,44 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     }
   }
 
-  /** Skip session reads for workspaces without client pages on this hot terminal/editor-change seam. */
+  /** Skip session reads for workspaces without client pages on this hot terminal/editor-change seam.
+   *  A Home saves its teammates' own workspaces' pages too, each in their partition. */
   protected persistClientHostedBrowserPagesForWorktree(worktreeId: string): void {
     const registry = getRuntimeBrowserPageRegistry(this)
-    const hasPages = registry.listPages(worktreeId).length > 0
-    if (!hasPages && !this.persistedClientHostedBrowserWorktreeIds.has(worktreeId)) {
+    const lists = new Set([worktreeId])
+    for (const id of [
+      ...this.persistedClientHostedBrowserWorktreeIds,
+      ...registry.everyPage().map((page) => page.workspaceId)
+    ]) {
+      if (toWireWorkspaceId(id) === worktreeId) {
+        lists.add(id)
+      }
+    }
+    for (const list of lists) {
+      this.persistClientHostedBrowserPagesOfList(list, registry.pagesOf(list))
+    }
+  }
+
+  private persistClientHostedBrowserPagesOfList(
+    list: string,
+    pages: readonly RuntimeBrowserClientPage[]
+  ): void {
+    const hasPages = pages.length > 0
+    if (!hasPages && !this.persistedClientHostedBrowserWorktreeIds.has(list)) {
       return
     }
     if (hasPages) {
-      this.persistedClientHostedBrowserWorktreeIds.add(worktreeId)
+      this.persistedClientHostedBrowserWorktreeIds.add(list)
     } else {
-      this.persistedClientHostedBrowserWorktreeIds.delete(worktreeId)
+      this.persistedClientHostedBrowserWorktreeIds.delete(list)
     }
     persistClientHostedBrowserPages(
       {
         getWorkspaceSession: (id) => this.getWorkspaceSessionForWorktree(id),
         setWorkspaceSession: (id, session) => this.setWorkspaceSessionForWorktree(id, session)
       },
-      registry,
-      worktreeId
+      pages,
+      list
     )
   }
 
@@ -121,7 +169,8 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     for (const repo of this.store?.getRepos?.() ?? []) {
       hostIds.add(getRepoExecutionHostId(repo))
     }
-    return [...hostIds].flatMap((hostId) => {
+    // The teammates' partition saves their own workspaces' pages.
+    return [...hostIds, TEAMMATE_HOMES_SESSION_PARTITION].flatMap((hostId) => {
       const session = this.store?.getWorkspaceSession?.(hostId)
       return session ? [session] : []
     })
@@ -131,16 +180,35 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
     return this.getLocalProviderFn ? this.getLocalProviderFn() : null
   }
 
+  /** One removal's PTY stop; `beforePtyStop`, then `beforeCallerStop`, run last before the teardown. */
+  protected removalPtyStop(targetId: string, options: RemovalPtyStopOptions): RemovalPtyStop {
+    const { allowUnverifiedPtyStop = false, beforePtyStop, beforeCallerStop } = options
+    return (worktreeId = targetId, allow = allowUnverifiedPtyStop, accepted) =>
+      this.stopPtysForDestructiveWorktreeRemoval(worktreeId, {
+        allowUnverifiedStop: allow,
+        beforePtyStop,
+        beforeCallerStop: bindCallerStop(beforeCallerStop, accepted)
+      })
+  }
+
   protected async stopPtysForDestructiveWorktreeRemoval(
     worktreeId: string,
-    options: { connectionId?: string; allowUnverifiedStop?: boolean } = {}
+    options: {
+      connectionId?: string
+      allowUnverifiedStop?: boolean
+      beforePtyStop?: () => Promise<void>
+      beforeCallerStop?: () => Promise<void>
+    } = {}
   ): Promise<void> {
-    const { connectionId, allowUnverifiedStop } = options
+    const { connectionId, allowUnverifiedStop, beforePtyStop, beforeCallerStop } = options
     // This process has no SSH PTY provider and cannot stop that host's terminals.
     const provider = connectionId ? null : this.getLocalProvider()
     if (!provider) {
       throw new Error(`PTY provider unavailable for worktree deletion: ${worktreeId}`)
     }
+    // Last before the teardown, so the veto reads what the teardown would stop.
+    await beforePtyStop?.()
+    await beforeCallerStop?.() // after the veto, so the caller hears only an accepted removal
     const teardownResult = await killAllProcessesForWorktree(worktreeId, {
       runtime: this,
       // Host-fence path-derived ids so same-id workspaces on other connections survive.
@@ -196,18 +264,43 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
   }
 
   /** The live desktop window's Agents-list verdicts; null with no window, so worktree.ps claims none. */
-  private agentListPublication: AgentListPublication | null = null
+  private readonly agentList = new AgentListVerdictMirror(() =>
+    this.emitClientEvent({ type: 'agentListChanged' })
+  )
 
   readAgentListPublication(): AgentListPublication | null {
-    return this.agentListPublication
+    return this.agentList.read()
+  }
+
+  /** Reads and clears the owner's marks took without the window, by pane, until it publishes those panes. */
+  readAgentListFallbacks(): ReadonlyMap<string, AgentListFallbackMarks> {
+    return this.agentList.readFallbacks()
+  }
+
+  noteAgentListFallback(patch: ActivityMarkPatch): void {
+    this.agentList.noteFallback(patch)
   }
 
   setAgentListPublication(next: AgentListPublication | null): void {
-    const changed = !isDeepStrictEqual(this.agentListPublication?.verdicts, next?.verdicts)
-    this.agentListPublication = next
-    if (changed) {
-      this.emitClientEvent({ type: 'agentListChanged' })
-    }
+    this.agentList.set(next)
+  }
+
+  applyAgentListUpdate(update: AgentListVerdictUpdate | null): void {
+    this.agentList.apply(update)
+  }
+
+  /** Hides the list while the window reloads; a cancelled reload restores it. */
+  withholdAgentList(): void {
+    this.agentList.withhold()
+  }
+
+  restoreAgentList(): void {
+    this.agentList.restore()
+  }
+
+  /** In-process readers that re-project only the panes whose verdicts changed. */
+  onAgentListChanged(listener: AgentListChangeListener): () => void {
+    return this.agentList.subscribe(listener)
   }
 
   /** Applies through the window's own Activity actions and keeps the verdicts it answers with, so the next worktree.ps already shows them. */
@@ -235,6 +328,11 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
 
   getClientTerminalQuickCommands(): TerminalQuickCommand[] {
     return this.clientSettings.getTerminalQuickCommands()
+  }
+
+  /** The "New projects open on" host, which desktop's Linear and Jira pages read from. */
+  getClientDefaultScopeHost(): ExecutionHostId {
+    return getSettingsFocusedExecutionHostId(this.store?.getSettings?.())
   }
 
   getClientAgentLaunchSettings() {

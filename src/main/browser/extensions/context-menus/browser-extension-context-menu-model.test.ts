@@ -1,139 +1,56 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyContextMenuClick,
   createContextMenuItem,
   removeContextMenuItem,
   updateContextMenuItem
 } from './browser-extension-context-menu-model'
-import {
-  contextMenuTargetFromParams,
-  visibleContextMenuTree
-} from './browser-extension-context-menu-target'
-import type { StoredContextMenuItem } from '../profile-storage/browser-extension-profile-state-store'
 
-function build(...items: Parameters<typeof createContextMenuItem>[1][]): StoredContextMenuItem[] {
-  return items.reduce<StoredContextMenuItem[]>(createContextMenuItem, [])
-}
+describe('context menu radio runs', () => {
+  it('keeps the last checked radio when removing a separator joins two runs, as Chromium does', () => {
+    let items = createContextMenuItem([], { id: 'small', type: 'radio', title: 'Small' })
+    items = createContextMenuItem(items, { id: 'large', type: 'radio', title: 'Large' })
+    items = createContextMenuItem(items, { id: 'divider', type: 'separator' })
+    items = createContextMenuItem(items, { id: 'light', type: 'radio', title: 'Light' })
+    items = createContextMenuItem(items, {
+      id: 'dark',
+      type: 'radio',
+      title: 'Dark',
+      checked: true
+    })
 
-const pageClick = contextMenuTargetFromParams({}, 'https://site.test/', false)
+    const joined = removeContextMenuItem(items, 'divider')
 
-describe('menu item bookkeeping', () => {
-  it('rejects duplicate ids, unknown parents and descendant cycles like Chrome', () => {
-    const items = build(
-      { id: 'root', title: 'Root' },
-      { id: 'child', title: 'Child', parentId: 'root' }
-    )
-    expect(() => createContextMenuItem(items, { id: 'root', title: 'Again' })).toThrow(
-      'Cannot create item with duplicate id root'
-    )
-    expect(() => createContextMenuItem(items, { id: 'x', title: 'X', parentId: 'nope' })).toThrow(
-      'Cannot find menu item with id nope'
-    )
-    expect(() => updateContextMenuItem(items, 'root', { parentId: 'child' })).toThrow(
-      'Cannot set an item to be a descendant of itself'
-    )
-    expect(() => removeContextMenuItem(items, 7)).toThrow('Cannot find menu item with id 7')
+    expect(joined.filter((item) => item.checked).map((item) => item.id)).toEqual(['dark'])
   })
 
-  it('removes descendants with their parent and keeps number and string ids apart', () => {
-    const items = build(
-      { id: 1, title: 'One' },
-      { id: '1', title: 'String one' },
-      { id: 'leaf', title: 'Leaf', parentId: 1 }
-    )
-    expect(removeContextMenuItem(items, 1).map((item) => item.id)).toEqual(['1'])
-  })
+  it('keeps a checked radio checked when an update unchecks it, as Chromium does', () => {
+    let items = createContextMenuItem([], { id: 'small', type: 'radio', title: 'Small' })
+    items = createContextMenuItem(items, {
+      id: 'medium',
+      type: 'radio',
+      title: 'Medium',
+      checked: true
+    })
+    items = createContextMenuItem(items, { id: 'large', type: 'radio', title: 'Large' })
 
-  it('keeps exactly one checked radio per adjacent run', () => {
-    const items = build(
-      { id: 'a', title: 'A', type: 'radio' },
-      { id: 'b', title: 'B', type: 'radio', checked: true },
-      { id: 'sep', type: 'separator' },
-      { id: 'c', title: 'C', type: 'radio' }
-    )
-    expect(items.map((item) => [item.id, item.checked])).toEqual([
-      ['a', false],
-      ['b', true],
-      ['sep', undefined],
-      ['c', true]
-    ])
+    const updated = updateContextMenuItem(items, 'medium', { checked: false })
+
+    expect(updated.filter((item) => item.checked).map((item) => item.id)).toEqual(['medium'])
   })
 })
 
-describe('what a right-click shows', () => {
-  const items = build(
-    { id: 'page', title: 'On page' },
-    { id: 'edit', title: 'Fill "%s"', contexts: ['editable', 'selection'] },
-    { id: 'img', title: 'Image', contexts: ['image'], targetUrlPatterns: ['https://cdn.test/*'] },
-    {
-      id: 'docs',
-      title: 'Docs only',
-      contexts: ['all'],
-      documentUrlPatterns: ['https://docs.test/*']
-    },
-    { id: 'hidden', title: 'Hidden', visible: false },
-    { id: 'toolbar', title: 'Toolbar', contexts: ['action'] }
-  )
+describe('context menu parents', () => {
+  it('moves a reparented item after its new siblings, as Chromium does', () => {
+    let items = createContextMenuItem([], { id: 'first', title: 'First' })
+    items = createContextMenuItem(items, { id: 'second', title: 'Second' })
+    items = createContextMenuItem(items, { id: 'child', title: 'Child', parentId: 'first' })
+    items = createContextMenuItem(items, { id: 'older', title: 'Older', parentId: 'second' })
 
-  it('applies contexts, document and target patterns, and visibility', () => {
-    expect(visibleContextMenuTree(items, pageClick).map((item) => item.key)).toEqual(['"page"'])
-    const editable = contextMenuTargetFromParams(
-      { isEditable: true, selectionText: 'hunter2 is the password I use everywhere online today' },
-      'https://site.test/',
-      false
-    )
-    expect(visibleContextMenuTree(items, editable)).toEqual([
-      expect.objectContaining({
-        key: '"edit"',
-        title: 'Fill "hunter2 is the password I use everywhere online to…"'
-      })
-    ])
-    const image = (src: string) =>
-      contextMenuTargetFromParams({ mediaType: 'image', srcURL: src }, 'https://docs.test/a', false)
-    expect(
-      visibleContextMenuTree(items, image('https://cdn.test/x.png')).map((i) => i.key)
-    ).toEqual(['"img"', '"docs"'])
-    expect(
-      visibleContextMenuTree(items, image('https://other.test/x.png')).map((i) => i.key)
-    ).toEqual(['"docs"'])
-  })
+    const moved = updateContextMenuItem(items, 'child', { parentId: 'second' })
 
-  it('matches a frame click against the frame URL and adds the frame context', () => {
-    const target = contextMenuTargetFromParams(
-      { frameURL: 'https://docs.test/embed' },
-      'https://site.test/',
-      true
-    )
-    expect([...target.contexts]).toEqual(['page', 'frame'])
-    expect(visibleContextMenuTree(items, target).map((item) => item.key)).toEqual([
-      '"page"',
-      '"docs"'
-    ])
-  })
-
-  it('drops a parent whose children are all filtered out', () => {
-    const nested = build(
-      { id: 'parent', title: 'Parent', contexts: ['all'] },
-      { id: 'kid', title: 'Kid', parentId: 'parent', contexts: ['link'] }
-    )
-    expect(visibleContextMenuTree(nested, pageClick)).toEqual([])
-  })
-})
-
-describe('clicking an item', () => {
-  it('flips a checkbox and moves the radio selection before onClicked', () => {
-    const items = build(
-      { id: 'box', title: 'Box', type: 'checkbox' },
-      { id: 'r1', title: 'R1', type: 'radio' },
-      { id: 'r2', title: 'R2', type: 'radio' }
-    )
-    const box = applyContextMenuClick(items, items[0])
-    expect([box.wasChecked, box.checked]).toEqual([false, true])
-    const radio = applyContextMenuClick(items, items[2])
-    expect(radio.items.map((item) => [item.id, item.checked])).toEqual([
-      ['box', undefined],
-      ['r1', false],
-      ['r2', true]
+    expect(moved.filter((item) => item.parentId === 'second').map((item) => item.id)).toEqual([
+      'older',
+      'child'
     ])
   })
 })

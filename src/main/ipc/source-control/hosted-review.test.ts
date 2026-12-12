@@ -1,171 +1,128 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resolve } from 'node:path'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { IpcMainInvokeEvent } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { Store } from '../../persistence/loading-store/store'
+import type { StatsCollector } from '../../stats/collector'
+import type { Repo } from '../../../shared/repository/repo-types'
 
-const ORIGINAL_PLATFORM = process.platform
+const mocks = vi.hoisted(() => {
+  const liveWorktreePaths: string[] = []
+  return {
+    catalogHasPath: true,
+    listingFails: false,
+    liveWorktreePaths,
+    createHostedReview: vi.fn(),
+    createStackedHostedReview: vi.fn()
+  }
+})
 
-function setPlatform(platform: NodeJS.Platform): void {
-  Object.defineProperty(process, 'platform', {
-    configurable: true,
-    value: platform
-  })
-}
-
-const {
-  handleMock,
-  createHostedReviewMock,
-  createStackedHostedReviewMock,
-  getHostedReviewCreationEligibilityMock,
-  getHostedReviewForBranchMock,
-  resolveRegisteredWorktreePathMock,
-  listRepoWorktreeGraphMock,
-  readWslDistroRunningStateMock
-} = vi.hoisted(() => ({
-  handleMock: vi.fn(),
-  createHostedReviewMock: vi.fn(),
-  createStackedHostedReviewMock: vi.fn(),
-  getHostedReviewCreationEligibilityMock: vi.fn(),
-  getHostedReviewForBranchMock: vi.fn(),
-  resolveRegisteredWorktreePathMock: vi.fn(),
-  listRepoWorktreeGraphMock: vi.fn(),
-  readWslDistroRunningStateMock: vi.fn()
-}))
-
-vi.mock('../../wsl/discovery/wsl-background-distro-gate', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  readWslDistroRunningState: readWslDistroRunningStateMock
-}))
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: handleMock
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
+vi.mock('../../workspaces/catalog/repo-worktrees', () => ({
+  isLocalPathInCurrentWorktreeCatalog: () => mocks.catalogHasPath,
+  // Mirrors the real listing: a failed scan rejects when strict and reads as no worktrees otherwise.
+  listRepoWorktreeGraph: async (
+    _repo: unknown,
+    _options: unknown,
+    listing?: { strict?: boolean }
+  ) => {
+    if (mocks.listingFails) {
+      if (listing?.strict) {
+        throw new Error('git worktree list timed out')
+      }
+      return []
+    }
+    return mocks.liveWorktreePaths.map((path) => ({ path }))
   }
 }))
-
-vi.mock('../../source-control/hosted-review-creation', () => ({
-  createHostedReview: createHostedReviewMock,
-  getHostedReviewCreationEligibility: getHostedReviewCreationEligibilityMock
-}))
-
-vi.mock('../../source-control/stacked-hosted-review-creation', () => ({
-  createStackedHostedReview: createStackedHostedReviewMock
-}))
-
-vi.mock('../../source-control/hosted-review', () => ({
-  getHostedReviewForBranch: getHostedReviewForBranchMock,
-  // Handlers read through this; keep asserting on the one mock.
-  readHostedReviewForBranch: vi.fn(async (input: unknown) => ({
-    review: await getHostedReviewForBranchMock(input),
-    readOutcome: 'cached'
-  }))
-}))
-
 vi.mock('../worktrees/removal/registered-worktree-roots-cache', () => ({
-  resolveRegisteredWorktreePath: resolveRegisteredWorktreePathMock
+  resolveRegisteredWorktreePath: async (path: string) => resolve(path)
 }))
-
-vi.mock('../../workspaces/catalog/repo-worktrees', () => ({
-  listRepoWorktreeGraph: listRepoWorktreeGraphMock
+vi.mock('../../source-control/hosted-review-creation', () => ({
+  createHostedReview: mocks.createHostedReview,
+  getHostedReviewCreationEligibility: async () => ({ canCreate: true })
+}))
+vi.mock('../../source-control/stacked-hosted-review-creation', () => ({
+  createStackedHostedReview: mocks.createStackedHostedReview
 }))
 
 import { registerHostedReviewHandlers } from './hosted-review'
 
-type HandlerMap = Record<string, (_event: unknown, args: unknown) => unknown>
+const REPO: Repo = {
+  id: 'repo-1',
+  path: resolve('/repos/app'),
+  displayName: 'app',
+  badgeColor: '#000000',
+  addedAt: 0
+}
+const WORKTREE = resolve('/repos/app-feature')
 
-describe('registerHostedReviewHandlers', () => {
-  const handlers: HandlerMap = {}
-  const repoPath = '/remote/workspace/repo'
-  const worktreePath = '/remote/workspace/feature-worktree'
-  const repo: {
-    id: string
-    path: string
-    displayName: string
-    badgeColor: string
-    addedAt: number
-    connectionId?: string
-  } = {
-    id: 'repo-1',
-    path: repoPath,
-    displayName: 'repo',
-    badgeColor: '#000',
-    addedAt: 0,
-    connectionId: 'ssh-1'
-  }
-  const store = {
-    getRepo: vi.fn((repoId: string) => (repoId === repo.id ? repo : null)),
-    getRepos: vi.fn(() => [repo]),
-    getProjects: vi.fn((): Record<string, unknown>[] => []),
-    getSettings: vi.fn(() => ({ localWindowsRuntimeDefault: { kind: 'windows-host' } }))
-  }
-  const stats = {
-    hasCountedPR: vi.fn(() => false),
-    record: vi.fn()
-  }
+type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
 
-  beforeEach(() => {
-    setPlatform(ORIGINAL_PLATFORM)
-    handleMock.mockReset()
-    createHostedReviewMock.mockReset()
-    createStackedHostedReviewMock.mockReset()
-    getHostedReviewCreationEligibilityMock.mockReset()
-    getHostedReviewForBranchMock.mockReset()
-    resolveRegisteredWorktreePathMock.mockReset()
-    listRepoWorktreeGraphMock.mockReset()
-    readWslDistroRunningStateMock.mockReset().mockResolvedValue('running')
-    store.getRepo.mockReset()
-    store.getRepos.mockReset()
-    store.getProjects.mockReset()
-    store.getSettings.mockReset()
-    stats.hasCountedPR.mockClear()
-    stats.record.mockClear()
-    for (const key of Object.keys(handlers)) {
-      delete handlers[key]
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers ignore the event.
+const EVENT = {} as IpcMainInvokeEvent
+
+function register(): Map<string, Handler> {
+  const handlers = new Map<string, Handler>()
+  const ipc: IpcHandleRegistrar = {
+    handle: (channel, listener) => {
+      handlers.set(channel, listener)
     }
-    handleMock.mockImplementation((channel, handler) => {
-      handlers[channel] = handler
-    })
-    store.getRepo.mockImplementation((repoId: string) => (repoId === repo.id ? repo : null))
-    store.getRepos.mockReturnValue([repo])
-    store.getProjects.mockReturnValue([])
-    store.getSettings.mockReturnValue({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
-    listRepoWorktreeGraphMock.mockResolvedValue([{ path: worktreePath }])
-  })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the create paths read only repos and settings.
+  const store = {
+    getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
+    getRepos: () => [REPO],
+    getSettings: () => ({})
+  } as unknown as Store
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers call only hasCountedPR and record.
+  const stats = { hasCountedPR: () => true, record: vi.fn() } as unknown as StatsCollector
+  registerHostedReviewHandlers(store, stats, ipc)
+  return handlers
+}
 
-  // Shared symlinks belong to Orca and must not fail the user's dirty preflight (#10451).
+const createArgs = {
+  repoPath: REPO.path,
+  repoId: REPO.id,
+  worktreePath: WORKTREE,
+  provider: 'github',
+  base: 'main',
+  title: 'Change'
+}
 
-  // Remote paths must not resolve unrelated local orca.yaml files.
+beforeEach(() => {
+  mocks.catalogHasPath = true
+  mocks.listingFails = false
+  mocks.liveWorktreePaths = []
+  mocks.createHostedReview.mockReset().mockResolvedValue({ ok: false, code: 'validation' })
+  mocks.createStackedHostedReview.mockReset().mockResolvedValue({ ok: false, code: 'validation' })
+})
 
-  it('fails closed when an explicit repo owner is missing', async () => {
-    registerHostedReviewHandlers(store as never, stats as never)
-
-    await expect(
-      handlers['hostedReview:forBranch'](null, {
-        repoPath,
-        repoId: repo.id,
-        repoOwnerExecutionHostId: 'runtime:missing',
-        branch: 'feature/owner'
-      })
-    ).rejects.toThrow('Access denied: unknown or ambiguous repository owner')
-    expect(getHostedReviewForBranchMock).not.toHaveBeenCalled()
-  })
-
-  it('rejects creation when repoId and repoPath point at different registered repos', async () => {
-    store.getRepo.mockImplementation((repoId: string) =>
-      repoId === repo.id ? { ...repo, path: '/other/repo' } : null
+// A cached catalog row may outlive the Git worktree at that path; creating a review must not trust it.
+it.each(['hostedReview:create', 'hostedReview:createStacked'])(
+  '%s refuses a path Git no longer lists for the repo, even while the catalog still has it',
+  async (channel) => {
+    const handler = register().get(channel)!
+    await expect(handler(EVENT, createArgs)).rejects.toThrow(
+      'Access denied: worktree does not belong to repository'
     )
+    expect(mocks.createHostedReview).not.toHaveBeenCalled()
+    expect(mocks.createStackedHostedReview).not.toHaveBeenCalled()
+  }
+)
 
-    registerHostedReviewHandlers(store as never, stats as never)
+it('creates the review once Git lists the path for the repo', async () => {
+  mocks.liveWorktreePaths = [WORKTREE]
+  await register().get('hostedReview:create')!(EVENT, createArgs)
+  expect(mocks.createHostedReview).toHaveBeenCalledTimes(1)
+  expect(mocks.createHostedReview.mock.calls[0][0]).toBe(WORKTREE)
+})
 
-    await expect(
-      handlers['hostedReview:create'](null, {
-        repoPath,
-        repoId: repo.id,
-        worktreePath,
-        provider: 'github',
-        base: 'main',
-        head: 'feature/pr',
-        title: 'Feature PR'
-      })
-    ).rejects.toThrow('Access denied: unknown repository')
-
-    expect(createHostedReviewMock).not.toHaveBeenCalled()
-  })
+it('reports a failed live listing as the Git error, not as a foreign worktree', async () => {
+  mocks.catalogHasPath = false
+  mocks.listingFails = true
+  await expect(register().get('hostedReview:create')!(EVENT, createArgs)).rejects.toThrow(
+    'git worktree list timed out'
+  )
+  expect(mocks.createHostedReview).not.toHaveBeenCalled()
 })

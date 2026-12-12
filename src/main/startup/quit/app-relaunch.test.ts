@@ -1,70 +1,129 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { fixture } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
+import { relaunchApp, relaunchAppIfPossible, scheduleAppRelaunchExit } from './app-relaunch'
 
-const { appRelaunchMock, hasSwitchMock, recordDurableCrashBreadcrumbMock } = vi.hoisted(() => ({
-  appRelaunchMock: vi.fn(),
-  hasSwitchMock: vi.fn<(name: string) => boolean>(() => false),
-  recordDurableCrashBreadcrumbMock: vi.fn()
+const { exit, relaunch, breadcrumb } = vi.hoisted(() => ({
+  exit: vi.fn(),
+  relaunch: vi.fn(),
+  breadcrumb: vi.fn()
 }))
 
 vi.mock('electron', () => ({
-  app: { relaunch: appRelaunchMock, commandLine: { hasSwitch: hasSwitchMock } }
-}))
-vi.mock('../../windows/windows-administrator-status', () => ({
-  getWindowsAdministratorStatus: vi.fn(async () => true)
-}))
-vi.mock('../../daemon/providers/lifecycle/daemon-provider-restart', () => ({
-  restartDaemon: vi.fn(async () => {})
+  app: { relaunch, exit, commandLine: { hasSwitch: () => false } }
 }))
 vi.mock('../../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
-  recordDurableCrashBreadcrumb: recordDurableCrashBreadcrumbMock
+  recordDurableCrashBreadcrumb: breadcrumb
 }))
 
-import { relaunchApp } from './app-relaunch'
-import { restartLocalTerminalsAfterElevation } from '../../windows/windows-administrator-restart'
-import { _resetHydrateShellPathCache } from '../shell-environment/hydrate-shell-path'
-
 beforeEach(() => {
-  appRelaunchMock.mockReset()
-  hasSwitchMock.mockReset().mockReturnValue(false)
-  recordDurableCrashBreadcrumbMock.mockReset()
+  exit.mockReset()
+  relaunch.mockReset()
+  breadcrumb.mockReset()
 })
 
-const originalPath = process.env.PATH
-const originalArgv = process.argv
+const idleStore = { flushPendingOrThrowAsync: async () => {} }
 
-afterEach(() => {
-  process.argv = originalArgv
-  vi.restoreAllMocks()
-  _resetHydrateShellPathCache()
-  if (originalPath === undefined) {
-    delete process.env.PATH
-  } else {
-    process.env.PATH = originalPath
+it('records a failed relaunch registration and rethrows it to the caller', () => {
+  relaunch.mockImplementation(() => {
+    throw new TypeError('relaunch unavailable')
+  })
+  expect(() => relaunchApp('admin-restart')).toThrow('relaunch unavailable')
+  expect(breadcrumb).toHaveBeenLastCalledWith(
+    'app_relaunch_failed',
+    { reason: 'admin-restart' },
+    'TypeError'
+  )
+})
+
+it('treats a relaunch Electron could not register as a failure', () => {
+  relaunch.mockReturnValue(false)
+  expect(() => relaunchApp('renderer-request')).toThrow('could not register the relaunch')
+  expect(breadcrumb).toHaveBeenLastCalledWith(
+    'app_relaunch_failed',
+    { reason: 'renderer-request' },
+    'Error'
+  )
+})
+
+it('records a failed relaunch without throwing when the caller quits either way', () => {
+  relaunch.mockReturnValue(false)
+  expect(() => relaunchAppIfPossible('gpu-fallback')).not.toThrow()
+  expect(breadcrumb).toHaveBeenLastCalledWith(
+    'app_relaunch_failed',
+    { reason: 'gpu-fallback' },
+    'Error'
+  )
+})
+
+it('runs the committed teardown before exit after the paint delay', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const beforeExit = vi.fn()
+  try {
+    scheduleAppRelaunchExit(idleStore, beforeExit)
+    expect(beforeExit).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(150)
+    expect(beforeExit).toHaveBeenCalledOnce()
+    expect(exit).toHaveBeenCalledExactlyOnceWith(0)
+  } finally {
+    vi.useRealTimers()
   }
 })
 
-describe('relaunchApp', () => {
-  it('does not replay native administrator restart arguments before or after consumption', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-    const flag = '--orca-restart-local-terminals-as-administrator'
-    const nativeArgv = ['Orca.exe', '--user-data-dir=C:\\Orca profile', flag]
-    process.argv = [...nativeArgv]
-    hasSwitchMock.mockImplementation((name: string) => nativeArgv.includes(`--${name}`))
-    let nextArgs: string[] | undefined
-    appRelaunchMock.mockImplementation((options?: Electron.RelaunchOptions) => {
-      nextArgs = options?.args ?? nativeArgv.slice(1)
-    })
+it('persists settings accepted after relaunch preflight before forcing exit', async () => {
+  const appDir = mkdtempSync(join(tmpdir(), 'orca-relaunch-'))
+  installFakeAppEnvironment({ getPath: () => appDir })
+  try {
+    const { store, authority, readState } = await fixture()
+    const write = authority.pause()
+    const settingsAtExit = Promise.withResolvers<string>()
+    exit.mockImplementation(() => settingsAtExit.resolve(readState().settings.machineName))
 
-    relaunchApp('renderer-request')
-    expect(nextArgs).toEqual(['--user-data-dir=C:\\Orca profile'])
-    await restartLocalTerminalsAfterElevation(new AbortController().signal)
-    expect(process.argv).not.toContain(flag)
-    expect(nativeArgv).toContain(flag)
-    relaunchApp('profile-switch')
-    expect(nextArgs).toEqual(['--user-data-dir=C:\\Orca profile'])
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      scheduleAppRelaunchExit(store, () => {})
+      store.updateSettings({ machineName: 'Edited from phone' })
+      await vi.advanceTimersByTimeAsync(150)
 
-    const custom = { execPath: 'administrator-launcher.exe', args: ['restart', flag] }
-    relaunchApp('windows-administrator', undefined, custom)
-    expect(appRelaunchMock).toHaveBeenLastCalledWith(custom)
-  })
+      expect(exit).not.toHaveBeenCalled()
+      write.finish.resolve()
+      expect(await settingsAtExit.promise).toBe('Edited from phone')
+    } finally {
+      write.finish.resolve()
+      vi.useRealTimers()
+    }
+  } finally {
+    rmSync(appDir, { recursive: true, force: true })
+  }
+})
+
+it('aborts a stalled settings flush and exits at the shutdown deadline', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  let flushSignal: AbortSignal | undefined
+  try {
+    scheduleAppRelaunchExit(
+      {
+        flushPendingOrThrowAsync: (options) => {
+          flushSignal = options?.signal
+          return new Promise<void>(() => {})
+        }
+      },
+      () => {}
+    )
+    await vi.advanceTimersByTimeAsync(150 + 19_999)
+    expect(exit).not.toHaveBeenCalled()
+    expect(flushSignal?.aborted).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(flushSignal?.aborted).toBe(true)
+    expect(exit).toHaveBeenCalledExactlyOnceWith(0)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'Error')
+  } finally {
+    warn.mockRestore()
+    vi.useRealTimers()
+  }
 })

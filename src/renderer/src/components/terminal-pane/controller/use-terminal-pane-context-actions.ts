@@ -2,8 +2,8 @@ import { usePaneTitleRenameActions } from '../titles/use-pane-title-rename-actio
 import { useCallback, useEffect } from 'react'
 import { useTerminalPaneContextMenu } from '../context-menu/use-terminal-pane-context-menu'
 import type { TerminalPaneMountedController } from '../mounting/use-terminal-pane-lifecycle-stage'
-import { useTerminalQuickCommandHosts } from '@/hooks/use-terminal-quick-command-hosts'
-import { useVisibleTerminalQuickCommandHosts } from '@/hooks/use-visible-terminal-quick-command-hosts'
+import { useTerminalQuickCommandHosts } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
+import { useVisibleTerminalQuickCommandHosts } from '@/lib/terminal/quick-commands/use-visible-terminal-quick-command-hosts'
 
 export function useTerminalPaneContextActions(controller: TerminalPaneMountedController) {
   const {
@@ -12,6 +12,7 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     closeRenameSession,
     containerRef,
     cwd,
+    expandedPaneIdRef,
     forceBracketedMultilineTextPaste,
     handleClearPaneTitleShortcut,
     handleRequestClosePane,
@@ -41,12 +42,14 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     setTerminalError,
     tabId,
     toggleExpandPane,
-    worktreeId
+    worktreeId,
+    renamePrefillRef
   } = controller
   const { handleRenameSubmit, handleRenameCancel, handleRenameBlur, handleRemoveTitle } =
     usePaneTitleRenameActions({
       renamingPaneId,
       renameSubmittedRef,
+      renamePrefillRef,
       renameValue,
       paneTitlesRef,
       removePaneTitle,
@@ -73,6 +76,7 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     groupId: quickCommandGroupId,
     fallbackCwd: cwd ?? '',
     toggleExpandPane,
+    expandedPaneIdRef,
     onRequestClosePane: handleRequestClosePane,
     onClearPaneScrollback: clearPaneScrollback,
     onSetTitle: handleStartRename,

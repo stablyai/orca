@@ -1,4 +1,4 @@
-const { existsSync, readFileSync, realpathSync } = require('node:fs')
+const { existsSync, readdirSync, readFileSync, realpathSync } = require('node:fs')
 const { builtinModules, createRequire, isBuiltin } = require('node:module')
 const { dirname, isAbsolute, join, relative, resolve, sep } = require('node:path')
 const { spawnSync } = require('node:child_process')
@@ -21,7 +21,8 @@ function runtimeImportSpecifiers(source, file) {
   )
   const specifiers = []
 
-  function visit(node) {
+  // Minified bundles can contain expressions deeper than the JavaScript call stack.
+  ts.forEachChildRecursively(sourceFile, (node) => {
     if (ts.isCallExpression(node) && node.arguments.length > 0) {
       const [argument] = node.arguments
       const expression = node.expression
@@ -37,10 +38,7 @@ function runtimeImportSpecifiers(source, file) {
         specifiers.push(argument.text)
       }
     }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
+  })
   return specifiers
 }
 
@@ -149,7 +147,14 @@ function collectRuntimeClosure(outDir, artifactRoot = dirname(outDir)) {
   if (!existsSync(entry)) {
     throw new Error(`[verify-skills-cli-runtime] missing entry ${entry}`)
   }
-  const pending = [entry]
+  // Plain-Node CLI processes spawn these by path beside their client, so no require reaches them (#44748).
+  const sharedDir = join(outDir, 'shared')
+  const workerEntries = existsSync(sharedDir)
+    ? readdirSync(sharedDir, { recursive: true })
+        .filter((file) => file.endsWith('-worker-entry.js'))
+        .map((file) => join(sharedDir, file))
+    : []
+  const pending = [entry, ...workerEntries]
   const visited = new Set()
 
   while (pending.length > 0) {
@@ -261,4 +266,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { collectRuntimeClosure, runCli, verifySkillsCliRuntime }
+module.exports = { collectRuntimeClosure, runCli, runtimeImportSpecifiers, verifySkillsCliRuntime }

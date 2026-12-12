@@ -1,5 +1,10 @@
 import type { BrowserWindow } from 'electron'
+import { join } from 'node:path'
+import { watchForPathAvailability } from '../../../filesystem/path-availability-watch'
 import type { Store } from '../../../persistence/loading-store/store'
+import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { splitWorktreeId } from '../../../../shared/worktree/id'
 import {
   createWorktreeHeadIdentityRefreshState,
   disposeWorktreeHeadIdentityRefreshState,
@@ -29,13 +34,25 @@ import { WorktreeWatcherFailureRefreshCooldown } from './worktree-watcher-failur
 import {
   handleLocalWatchEvents,
   handleWatchOverflow,
+  isLiveNativeGitCommonWatchRepo,
+  updateGitCommonWatchIndex,
   type ActiveWatch
 } from './worktree-base-directory-watch-events'
+import {
+  notifyGitStatusChangedForRemoteClients,
+  notifyWatchedWorktreeCatalogChanged
+} from '../listing/watched-worktree-catalog-notification'
+import { setWorktreeAdminWatchCoveragePredicate } from '../../../runtime/workspaces/catalog/worktree-scan-admin-budget'
 
 const activeWatches = new Map<string, ActiveWatch>()
+setWorktreeAdminWatchCoveragePredicate(isLiveNativeGitCommonWatchRepo)
 let syncGeneration = 0
 let scheduledSync: ReturnType<typeof setTimeout> | null = null
-let latestSyncContext: { mainWindow: BrowserWindow; store: Store } | null = null
+let latestSyncContext: {
+  mainWindow: BrowserWindow
+  store: Store
+  rewatchMountedPaths?: (paths: ReadonlySet<string>) => void
+} | null = null
 export function setWorktreeGitStatusRefWatch(
   args: GitStatusRefBindingRequest,
   resolveUpstreamRef: (signal: AbortSignal) => Promise<string | undefined>
@@ -46,6 +63,7 @@ export function setWorktreeGitStatusRefWatch(
 function createActiveWatch(
   target: WorktreeBaseWatchTarget,
   mainWindow: BrowserWindow,
+  store: Store,
   subscription: ActiveWatch['subscription'],
   gitStatusRefPaths: Set<string>
 ): ActiveWatch {
@@ -57,9 +75,12 @@ function createActiveWatch(
     pendingStructureRepoIds: new Set(),
     pendingGitStatusRepoIds: new Set(),
     pendingHeadIdentityRepoIds: new Set(),
+    pendingHeadMoveRepoIds: new Set(),
     pendingHeadIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
     pendingGitStatusScope: EMPTY_HEAD_IDENTITY_SCOPE,
     headIdentityRefresh: createWorktreeHeadIdentityRefreshState(),
+    isRuntimeEnvironmentActive: () =>
+      Boolean(store.getSettings().activeRuntimeEnvironmentId?.trim()),
     gitStatusRefPaths,
     watcherFailureRefresh: new WorktreeWatcherFailureRefreshCooldown(),
     disposed: false
@@ -68,7 +89,8 @@ function createActiveWatch(
 
 async function subscribeTarget(
   target: WorktreeBaseWatchTarget,
-  mainWindow: BrowserWindow
+  mainWindow: BrowserWindow,
+  store: Store
 ): Promise<ActiveWatch> {
   let activeWatch: ActiveWatch | null = null
   const gitStatusRefPaths = new Set<string>()
@@ -102,7 +124,7 @@ async function subscribeTarget(
       }
     }
   )
-  activeWatch = createActiveWatch(target, mainWindow, subscription, gitStatusRefPaths)
+  activeWatch = createActiveWatch(target, mainWindow, store, subscription, gitStatusRefPaths)
   if (supportsWorktreeHeadIdentityRefresh(activeWatch)) {
     // Baseline at subscribe time so the first later head signal cannot silently skip an external commit.
     void refreshWorktreeHeadIdentities(activeWatch, activeWatch.headIdentityRefresh, false)
@@ -113,17 +135,61 @@ async function subscribeTarget(
 async function replaceWatch(
   target: WorktreeBaseWatchTarget,
   mainWindow: BrowserWindow,
+  store: Store,
   generation: number
 ): Promise<void> {
   const previous = activeWatches.get(target.key)
   if (previous) {
+    updateGitCommonWatchIndex(previous, false)
     previous.repos = target.repos
+    updateGitCommonWatchIndex(previous, true)
+    previous.subscription.syncRepos?.()
     previous.mainWindow = mainWindow
     applyActiveGitStatusRefBinding(previous)
     return
   }
   try {
-    const activeWatch = await subscribeTarget(target, mainWindow)
+    if (target.kind === 'git-root-recovery') {
+      const ready = (): void => {
+        const watch = activeWatches.get(target.key)
+        if (!watch || watch.disposed) {
+          return
+        }
+        // Remove the stopped subscription before syncing: the volume can disappear again.
+        void removeWatch(target.key)
+        const paths = new Set([target.path])
+        for (const repoId of watch.repos.keys()) {
+          for (const worktreeId of Object.keys(
+            readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID, repoId)
+          )) {
+            const checkout = splitWorktreeId(worktreeId)
+            if (checkout) {
+              paths.add(checkout.worktreePath)
+            }
+          }
+          notifyWatchedWorktreeCatalogChanged(watch.mainWindow, repoId)
+          notifyGitStatusChangedForRemoteClients(repoId, null)
+        }
+        latestSyncContext?.rewatchMountedPaths?.(paths)
+        if (!watch.mainWindow.isDestroyed()) {
+          scheduleWorktreeBaseDirectoryWatcherSync(store, watch.mainWindow)
+        }
+      }
+      const stopGitMarker = watchForPathAvailability(join(target.path, '.git'), ready)
+      const stopBareHead = watchForPathAvailability(join(target.path, 'HEAD'), ready, (s) =>
+        s.isFile()
+      )
+      const unsubscribe = async (): Promise<void> => {
+        stopGitMarker()
+        stopBareHead()
+      }
+      activeWatches.set(
+        target.key,
+        createActiveWatch(target, mainWindow, store, { unsubscribe }, new Set())
+      )
+      return
+    }
+    const activeWatch = await subscribeTarget(target, mainWindow, store)
     if (generation !== syncGeneration) {
       activeWatch.disposed = true
       await activeWatch.subscription.unsubscribe().catch((error) => {
@@ -133,6 +199,7 @@ async function replaceWatch(
     }
     applyActiveGitStatusRefBinding(activeWatch)
     activeWatches.set(target.key, activeWatch)
+    updateGitCommonWatchIndex(activeWatch, true)
   } catch (error) {
     console.warn(`[worktree-base-watcher] failed to watch ${target.path}:`, error)
   }
@@ -144,6 +211,7 @@ async function removeWatch(key: string): Promise<void> {
     return
   }
   activeWatches.delete(key)
+  updateGitCommonWatchIndex(watch, false)
   watch.disposed = true
   clearTimeout(watch.notifyTimer ?? undefined)
   disposeWorktreeHeadIdentityRefreshState(watch.headIdentityRefresh)
@@ -178,7 +246,7 @@ export async function syncWorktreeBaseDirectoryWatchers(
     if (generation !== syncGeneration) {
       return
     }
-    await replaceWatch(target, mainWindow, generation)
+    await replaceWatch(target, mainWindow, store, generation)
     if (generation !== syncGeneration) {
       return
     }
@@ -187,9 +255,10 @@ export async function syncWorktreeBaseDirectoryWatchers(
 
 export function setWorktreeBaseDirectoryWatcherSyncContext(
   store: Store,
-  mainWindow: BrowserWindow
+  mainWindow: BrowserWindow,
+  rewatchMountedPaths?: (paths: ReadonlySet<string>) => void
 ): void {
-  latestSyncContext = { store, mainWindow }
+  latestSyncContext = { store, mainWindow, rewatchMountedPaths }
   // Real windows release retained sync context on close; lean test windows may lack event methods.
   if (typeof mainWindow.once === 'function') {
     mainWindow.once('closed', () => {

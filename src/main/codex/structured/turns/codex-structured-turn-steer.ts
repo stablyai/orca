@@ -2,11 +2,13 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import type { CodexTurnHost } from './codex-structured-turn-start'
+import type { CodexTurnHost } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { turnInputFor } from './codex-structured-message-options'
+import { waitForCodexTurnEnd } from './codex-structured-turn-open-wait'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 
@@ -22,8 +24,9 @@ export async function steerCodexTurn(
     isCurrent?: () => boolean
     onReply?: () => void
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
+    mcpAppContext?: string
   }
-): Promise<{ turnId: string; via: 'steer' } | null> {
+): Promise<{ turnId: string | null; via: 'steer' } | null> {
   try {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
     const enqueue = (mode: Parameters<Parameters<StructuredAgentSessionAdmitFreshInput>[0]>[0]) => {
@@ -32,13 +35,7 @@ export async function steerCodexTurn(
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }
       checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-      host.dispatchEchoes.expect(
-        input.clientMessageId,
-        host.threadId,
-        'steer',
-        turnInputFor(host, input.body),
-        expectedTurnId
-      )
+      host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
         kind: 'sent' as const,
         response: host.connection.request(
@@ -47,7 +44,7 @@ export async function steerCodexTurn(
             threadId: host.threadId,
             expectedTurnId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, input.body)
+            input: turnInputFor(host, input.body, input.mcpAppContext)
           },
           { timeoutMs: input.timeoutMs, onReply: input.onReply }
         )
@@ -64,9 +61,18 @@ export async function steerCodexTurn(
       )
     }
     const answer = await admission.response
-    return { turnId: readCodexTurnId(answer) ?? expectedTurnId, via: 'steer' }
+    return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
-    if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
+    if (isCodexAppServerRequestError(error)) {
+      const info = readRecord(readRecord(error.data).codexErrorInfo)
+      if (readRecord(info.activeTurnNotSteerable).turnKind === 'compact') {
+        // Codex refuses turn/start too for the whole compact task, so the send waits for it to end.
+        await waitForCodexTurnEnd(host, expectedTurnId, input.signal).catch(() => undefined)
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+      }
+      return null
+    }
+    if (isCodexAppServerUnsupportedError(error)) {
       return null
     }
     throw error

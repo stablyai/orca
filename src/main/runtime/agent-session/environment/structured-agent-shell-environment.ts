@@ -13,13 +13,13 @@ import {
   mergeWindowsPathSegments,
   resolvePathEnvKey
 } from '../../../pty/environment/windows-path-segment-merge'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import { overlayEnvironmentVariables } from '../../../../shared/environment-overlay'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { stripInheritedAgentSessionEnv } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
 import {
   nativeChatShellEnvironmentPolicy,
   type NativeChatShellEnvironmentPolicy
-} from '../../../../shared/native-chat/native-chat-shell-environment'
+} from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 
 // Even with shell inheritance off, preserve CLI lookup, locale and agent socket.
 const BASELINE_SHELL_VARIABLES = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'SSH_AUTH_SOCK']
@@ -69,6 +69,12 @@ export function structuredAgentBaseEnvironment(input: {
         pickShellVariables(input.shellEnv, input.policy.names, platform),
         platform
       )
+  // Windows keeps PATH's saved spelling (e.g. `path`), but launch lookups read only PATH or Path.
+  const pathKey = resolvePathEnvKey(base, platform, {})
+  if (pathKey !== 'PATH' && pathKey !== 'Path') {
+    base.PATH = base[pathKey]
+    delete base[pathKey]
+  }
   // The user's per-agent overlay, applied later, owns any deliberate session values.
   stripInheritedAgentSessionEnv(base, { platform })
   return base

@@ -1,21 +1,47 @@
-import { describe, expect, it } from 'vitest'
-import { heldLaunchConfig, type PtyLaunchFacts } from './launch-evidence'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const config = { agentArgs: '--dangerously-skip-permissions', agentEnv: { FOO: '1' } }
+import { holdLaunch, isLaunchStarting, recordFreshLaunch, retireLaunch } from './launch-evidence'
+import type { PtyLaunchFacts } from './launch-evidence'
 
-function heldAs(agent: 'claude' | 'claude-agent-teams'): PtyLaunchFacts {
-  return {
-    incarnationId: 'p1',
-    launchEvidence: { kind: 'held', incarnationId: 'p1', agent, token: 'token', config }
-  }
+const launch = {
+  agent: 'antigravity',
+  token: 'token-1',
+  config: { agentArgs: '', agentEnv: {} }
+} as const
+
+function freshLaunchPty(): PtyLaunchFacts {
+  const pty: PtyLaunchFacts = { incarnationId: 'inc-1' }
+  recordFreshLaunch(pty, launch)
+  return pty
 }
 
-describe('heldLaunchConfig', () => {
-  it('keeps a Claude agent teams launch note when its hook reports claude', () => {
-    expect(heldLaunchConfig(heldAs('claude-agent-teams'), 'claude')).toEqual(config)
+describe('isLaunchStarting', () => {
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
-  it('gives a different agent typed into the pane no note', () => {
-    expect(heldLaunchConfig(heldAs('claude'), 'codex')).toBeUndefined()
+  it('vouches for a fresh launch of the same agent only', () => {
+    const pty = freshLaunchPty()
+    expect(isLaunchStarting(pty, 'antigravity')).toBe(true)
+    expect(isLaunchStarting(pty, 'codex')).toBe(false)
+  })
+
+  it('stops once the launch retires', () => {
+    const pty = freshLaunchPty()
+    retireLaunch(pty)
+    expect(isLaunchStarting(pty, 'antigravity')).toBe(false)
+  })
+
+  it('stops 10 s after the launch', () => {
+    vi.useFakeTimers()
+    const pty = freshLaunchPty()
+    vi.advanceTimersByTime(10_000)
+    expect(isLaunchStarting(pty, 'antigravity')).toBe(false)
+  })
+
+  it('ignores a launch a reattach held, which has no start time', () => {
+    const pty: PtyLaunchFacts = { incarnationId: 'inc-1' }
+    holdLaunch(pty, 'inc-1', launch)
+    expect(isLaunchStarting(pty, 'antigravity')).toBe(false)
   })
 })

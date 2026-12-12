@@ -1,14 +1,16 @@
 import { type BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Project, ProjectUpdateArgs } from '../../../shared/project-types'
+import type { Project, ProjectUpdateArgs } from '../../../shared/project/project-types'
 import {
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   parseExecutionHostId
-} from '../../../shared/execution-host'
+} from '../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { enrichRepoGitUsernames } from '../../workspaces/catalog/repo-git-username-enrichment'
-import { enrichMissingRepoGitRemoteIdentities } from '../../workspaces/catalog/repo-git-remote-identity-enrichment'
+import {
+  scheduleMissingRepoGitRemoteIdentityEnrichment,
+  scheduleRepoGitUsernameEnrichment
+} from '../../workspaces/catalog/lazy-repo-git-enrichment'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
@@ -22,8 +24,13 @@ import {
   assertWslMoveReposWritable,
   isWslMoveSourceHost
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { listWslMovedProjects } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-projects'
-import { listHostRepoCatalogSnapshots } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
+import { listAndRecordWslMovedProjects } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-projects'
+import { withoutRemovedWslMovedProjects } from '../wsl/wsl-move-new-host-wiring'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import {
+  forgetHostRepoCatalogRepo,
+  listHostRepoCatalogSnapshots
+} from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
@@ -37,29 +44,35 @@ export function registerRepoCatalogHandlers(
   const broadcastReposChanged = (): void => notifyReposChanged(mainWindow)
 
   ipcMain.handle('repos:list', () => {
-    enrichMissingRepoGitRemoteIdentities(store, { onChanged: broadcastReposChanged })
+    scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
     // Git/gh username discovery must not block synchronous listing; completion triggers a refresh (#7225).
-    enrichRepoGitUsernames(store, { onChanged: broadcastReposChanged })
+    scheduleRepoGitUsernameEnrichment(store, { onChanged: broadcastReposChanged })
     return visibleRepos(store)
   })
 
   // The local rows `repos:list` hides once their WSL host owns them; read-only, for their chats.
-  ipcMain.handle('repos:listWslMoved', () =>
-    listWslMovedProjects(store.getRepos(), store.getFolderWorkspaces())
-  )
+  // Startup hydration calls this first, so it also records them for when those rows are gone.
+  ipcMain.handle('repos:listWslMoved', async () => {
+    const userDataPath = getAppEnvironment().getPath('userData')
+    const moved = await listAndRecordWslMovedProjects(userDataPath, () => ({
+      repos: store.getRepos(),
+      folderWorkspaces: store.getFolderWorkspaces()
+    }))
+    return withoutRemovedWslMovedProjects(moved, userDataPath)
+  })
 
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.
-  ipcMain.handle('repos:listHostCatalogSnapshots', () =>
+  ipcMain.handle('repos:listHostCatalogSnapshots', async () =>
     listHostRepoCatalogSnapshots(
       store,
-      listEnvironments(getRuntimeEnvironmentRegistryRoot()).filter(
+      (await listEnvironments(getRuntimeEnvironmentRegistryRoot())).filter(
         (environment) => !isGatedOffWslHost(environment)
       )
     )
   )
 
   ipcMain.handle('projects:list', () => {
-    enrichMissingRepoGitRemoteIdentities(store, { onChanged: broadcastReposChanged })
+    scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
     return store.getProjects()
   })
 
@@ -71,11 +84,15 @@ export function registerRepoCatalogHandlers(
     )
     const project = store.getProjects().find((entry) => entry.id === args.projectId)
     assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
-    return store.updateProject(args.projectId, args.updates)
+    const updated = store.updateProject(args.projectId, args.updates)
+    if (updated) {
+      notifyReposChanged(mainWindow)
+    }
+    return updated
   })
 
   ipcMain.handle('projectHostSetups:list', () => {
-    enrichMissingRepoGitRemoteIdentities(store, { onChanged: broadcastReposChanged })
+    scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
     return visibleProjectHostSetups(store)
   })
 
@@ -127,13 +144,17 @@ export function registerRepoCatalogHandlers(
       const row = store
         .getRepos()
         .find((repo) => repo.id === args.repoId && getRepoExecutionHostId(repo) === hostId)
+      const host = parseExecutionHostId(hostId)
       // Runtime sweeps stop local/SSH sessions absent from renderer listings; paired-server rows are residue.
-      if (row && parseExecutionHostId(hostId)?.kind !== 'runtime') {
+      if (row && host?.kind !== 'runtime') {
         await runtime.removeProject(row)
         scheduleCurrentWorktreeBaseDirectoryWatcherSync()
         return
       }
       store.removeProjectForHost({ id: args.repoId, executionHostId: hostId })
+      if (host?.kind === 'runtime') {
+        forgetHostRepoCatalogRepo(store, host.environmentId, args.repoId)
+      }
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)
     }

@@ -1,23 +1,23 @@
 import { withFolderSetupSupportWarning } from './folder-setup-support-warning'
 import { withWorktreeSelectorRecovery } from './worktree-selector-recovery'
+import { cliCaller } from '../automations/automation-caller-chat'
 import type {
   RuntimeWorktreeListResult,
-  RuntimeWorktreePsResult,
   RuntimeWorktreeRecord,
-  RuntimeWorktreeSetResult,
-  RuntimeWorktreeCreateResult
-} from '../../shared/runtime-worktree-contracts'
+  RuntimeWorktreeSetResult
+} from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { requestWorktreeRemoval } from './worktree-removal-request'
+import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
-import { formatWorktreeList, formatWorktreePs, formatWorktreeShow } from './workspace-format'
+import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
 import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
 } from '../hosts/omitted-host-scope-selectors'
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
@@ -35,10 +35,11 @@ import { parseCliAgent, readCliAgentLaunch } from '../agents/agent-launch-reques
 import { createWorktreeWithAgent } from './worktree-create-agent-launch'
 import { printLineageSummary, printSetParentLine } from './worktree-lineage-summary'
 import { resolveCreateParentFields, resolveSetParentFields } from './worktree-parent-fields'
+import { runWorktreePs } from './worktree-ps'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
-import { annotatePsRows, annotateShown } from './worktree-address-annotation'
+import { annotateShown } from './worktree-address-annotation'
 import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
-import { projectWorktreePsTerminalVerdict } from './worktree-ps-terminal-verdict'
+import { findCallerInRemovalTarget } from './worktree-removal-caller-in-target'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -53,10 +54,11 @@ import {
 import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
+import { getOptionalSetupDecision } from './worktree-setup-decision-recovery'
 import {
-  getOptionalSetupDecision,
-  withSetupDecisionRecovery
-} from './worktree-setup-decision-recovery'
+  createWorktreeIdempotently,
+  readWorktreeCreateRetryRequestFlag
+} from './worktree-create-idempotency'
 import { assertGitLabLinkFlagProjectsMatch } from './worktree-gitlab-link-context'
 import {
   assertReferenceWritesSupported,
@@ -79,21 +81,7 @@ function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent
 }
 
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
-  'worktree ps': async ({ flags, client, json }) => {
-    const result = await client.call<WithAnnotatedHostScope<RuntimeWorktreePsResult>>(
-      'worktree.ps',
-      {
-        limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
-        ...(json && flags.has('agent-wait') ? { includeAgentWait: true } : {})
-      }
-    )
-    await annotateOmittedHostScope(result.result)
-    const annotate = await annotatePsRows(client, result.result.worktrees)
-    const worktrees = annotate(result.result.worktrees.map(projectWorktreePsTerminalVerdict))
-    printResult({ ...result, result: { ...result.result, worktrees } }, json, () =>
-      formatWorktreePs({ ...result.result, worktrees: annotate(result.result.worktrees) })
-    )
-  },
+  'worktree ps': runWorktreePs,
   'worktree list': async ({ flags, client, json }) => {
     const result = await client.call<WithAnnotatedHostScope<RuntimeWorktreeListResult>>(
       'worktree.list',
@@ -130,6 +118,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const explicitParentWorktree = explicitParent.parentWorktree
     const explicitParentWorkspace = explicitParent.parentWorkspace
     const startupAgent = getOptionalStartupAgent(flags)
+    const retryRequestId = readWorktreeCreateRetryRequestFlag(flags, startupAgent !== undefined)
     // Read before any request, so a bad prompt, model or effort creates nothing.
     const agentLaunch = startupAgent
       ? readCliAgentLaunch(flags, startupAgent, { createsWorktree: true })
@@ -199,6 +188,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         callerTerminalHandle,
         noParent
       })),
+      ...cliCaller(callerTerminalHandle, client.isRemote),
       // Always request CLI provenance, including hand-typed creates without a terminal handle.
       cliProvenanceRequest: callerTerminalHandle ? { callerTerminalHandle } : {}
     }
@@ -206,9 +196,14 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       await createWorktreeWithAgent({ client, flags, create, launch: agentLaunch, json, rawArgs })
       return
     }
-    const result = await withSetupDecisionRecovery(
-      callNamingParentEnvironment<RuntimeWorktreeCreateResult>(client, 'worktree.create', create)
-    )
+    const result = await createWorktreeIdempotently({
+      client,
+      create,
+      name,
+      flags,
+      rawArgs,
+      retryRequestId
+    })
     const created = {
       ...result,
       result: await withFolderSetupSupportWarning(client, result.result, create)
@@ -236,7 +231,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const parentFields = await resolveSetParentFields(flags, cwd, client)
     const pending = callNamingParentEnvironment<RuntimeWorktreeSetResult>(client, 'worktree.set', {
       worktree,
-      displayName: getOptionalStringFlag(flags, 'display-name'),
+      displayName: getOptionalStringFlagAllowingEmpty(flags, 'display-name'),
       ...reviewLinks,
       ...linearIssueLink,
       // An explicit empty value clears the stored comment.
@@ -285,9 +280,11 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
       )
     }
+    const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
     const result = await requestWorktreeRemoval(client, {
       worktree,
       hostId,
+      ...(caller ? { caller } : {}),
       force: flags.get('force') === true,
       deleteBranch: flags.get('delete-branch') === true,
       runHooks: flags.get('run-hooks') === true,
@@ -296,13 +293,6 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     })
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
-    printResult(result, json, (value) =>
-      // Hosts that predate waiting answer on acceptance.
-      value.removing
-        ? 'removed: false\nOrca is still deleting the checkout in the background.'
-        : value.removed === true
-          ? 'removed: true'
-          : 'Removal is not confirmed.'
-    )
+    printWorktreeRemovalOutcome(result, json)
   }
 }

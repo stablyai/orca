@@ -1,20 +1,25 @@
 import type React from 'react'
 import { useEffect, useRef } from 'react'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../store/index'
 import { CliSection } from '../cli/install/CliSection'
 import { GeneralEditorSettingsSection } from '../editor/GeneralEditorSettingsSection'
 import { GeneralAutoSaveSetting } from '../editor/GeneralAutoSaveSetting'
-import { GeneralSupportSection } from './GeneralSupportSection'
+import { GeneralSupportStarAction } from './GeneralSupportSection'
 import { GeneralUpdateSettingsSection } from '../updates/GeneralUpdateSettingsSection'
-import { GeneralWorkspaceSettingsSection } from './GeneralWorkspaceSettingsSection'
+import {
+  GeneralWorkspaceSettingsSection,
+  useNestWorkspacesSetting
+} from './GeneralWorkspaceSettingsSection'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import {
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
-  getGeneralUpdateSearchEntries
+  getGeneralUpdatesCardSearchEntries
 } from './general-search'
+import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
-import { getGeneralSupportSearchEntries } from './general-support-search'
 import { getGeneralProjectRuntimeSearchEntries } from './project-runtime/general-project-runtime-search'
 import { RecentTabOrderControl } from '../appearance/RecentTabOrderControl'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
@@ -23,12 +28,16 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsNavigationRow } from '../form-controls/SettingsNavigationRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { DefaultWindowsProjectRuntimeSetting } from './project-runtime/DefaultWindowsProjectRuntimeSetting'
-import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import {
+  DefaultWorktreeHostSetting,
+  selectHasDefaultWorktreeHostChoice
+} from './DefaultWorktreeHostSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { GeneralConfirmationsSection } from './GeneralConfirmationsSection'
 import { GeneralSearchResults } from './GeneralSearchResults'
 import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages'
 import { useOpenInMenuDraft } from './OpenInMenuSetting'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 
 export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'win32' | 'other' {
   if (userAgent.includes('Mac')) {
@@ -60,7 +69,6 @@ const EMPTY_WSL_DISTROS: string[] = []
 type GeneralPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  updateSettingsOrThrow?: (updates: Partial<GlobalSettings>) => void | Promise<void>
   fontSuggestions: string[]
   onRequestFontSuggestions?: () => void
   wslSupportedPlatform?: boolean
@@ -69,6 +77,8 @@ type GeneralPaneProps = {
   wslCapabilitiesLoading?: boolean
   subPage?: GeneralSubPage | null
   onSelectSubPage: (page: GeneralSubPage, sectionId?: string) => void
+  /** The host whose workspace creates read Folder per project. */
+  hostScope?: SettingsHostScope
 }
 
 export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
@@ -76,15 +86,15 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   const refreshRemoteUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
   const remoteUpdatesRequested = useRef(false)
   const showAbout =
-    !props.subPage &&
-    matchesSettingsSearch(query, [
-      ...getGeneralUpdateSearchEntries(),
-      ...getGeneralSupportSearchEntries()
-    ])
+    !props.subPage && matchesSettingsSearch(query, getGeneralUpdatesCardSearchEntries())
   useEffect(() => {
     if (showAbout && !remoteUpdatesRequested.current) {
       remoteUpdatesRequested.current = true
-      void refreshRemoteUpdates()
+      // Passive check: an options-less check keeps earlier failure details; the server list
+      // reports its own check's failure.
+      refreshRemoteUpdates().catch((error: unknown) =>
+        console.warn('[remote-server-updates] passive check failed:', error)
+      )
     }
   }, [showAbout, refreshRemoteUpdates])
   return <GeneralPaneView key={props.subPage ?? 'root'} {...props} query={query} />
@@ -98,27 +108,11 @@ function GeneralPaneView({
   const t = useTranslate()
   // This owner survives search presentation changes, but ends when its selected page is left.
   const openInDraft = useOpenInMenuDraft(props.settings.openInApplications)
-  const sourceRuntimeId = useAppStore(
-    (state) => state.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId
-  )
-  const defaultsRuntimeId = useAppStore(
-    (state) => state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId
-  )
-  const target = defaultScopeHost(props.settings)
-  const defaultsSupported = target.kind === 'local' || target.environmentId === defaultsRuntimeId
-  const sourceDefaultsSupported =
-    defaultsSupported && (target.kind === 'local' || target.environmentId === sourceRuntimeId)
   if (query.trim() === '' && subPage) {
     return subPage === 'editor' ? (
       <GeneralEditorSettingsSection {...props} />
     ) : (
-      <GeneralWorkspaceSettingsSection
-        {...props}
-        page={subPage}
-        openInDraft={openInDraft}
-        defaultsSupported={defaultsSupported}
-        sourceDefaultsSupported={sourceDefaultsSupported}
-      />
+      <GeneralWorkspaceSettingsSection {...props} page={subPage} openInDraft={openInDraft} />
     )
   }
   const showNavigation = matchesSettingsSearch(query, {
@@ -143,28 +137,36 @@ function GeneralRootSettings({
   wslSupportedPlatform,
   wslAvailable,
   wslCapabilitiesLoading,
-  wslDistros = EMPTY_WSL_DISTROS
+  wslDistros = EMPTY_WSL_DISTROS,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: GeneralPaneProps & { query: string; showNavigation: boolean }): React.JSX.Element {
   const t = useTranslate()
+  const nestWorkspaces = useNestWorkspacesSetting(hostScope, settings, updateSettings)
   const tabsEntries = getGeneralNavigationSearchEntries()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
+  const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
+  const showDefaultWorktreeHost =
+    hasDefaultWorktreeHostChoice &&
+    matchesSettingsSearch(query, [getDefaultWorktreeHostSearchEntry()])
   const autoSaveEntries = getGeneralEditorSearchDescriptors()
     .filter((descriptor) => descriptor.page === null)
     .map(({ entry }) => entry)
-  const aboutMatches = matchesSettingsSearch(query, [
-    ...getGeneralUpdateSearchEntries(),
-    ...getGeneralSupportSearchEntries()
-  ])
-  const worktreeDefaults = settings.worktreeVisibilityDefaults
-  const visibilitySummary =
-    Object.keys(worktreeDefaults?.sourcePreferences?.builtIn ?? {}).length ||
-    Object.keys(worktreeDefaults?.sourcePreferences?.custom ?? {}).length ||
-    worktreeDefaults?.customSources?.length
-      ? t('settings.general.worktrees.customRules', 'Custom rules')
-      : worktreeDefaults?.external === 'show'
-        ? t('settings.general.worktrees.shown', 'Shown by default')
-        : t('settings.general.worktrees.hidden', 'All hidden')
+  const aboutMatches = matchesSettingsSearch(query, getGeneralUpdatesCardSearchEntries())
+  const worktreeDefaults = useAppStore(
+    (state) => state.worktreeVisibilityDefaultsByHost[getRuntimeTargetHostId(hostScope.target)]
+  )
+  let visibilitySummary: string | undefined
+  if (worktreeDefaults) {
+    visibilitySummary =
+      Object.keys(worktreeDefaults.sourcePreferences?.builtIn ?? {}).length ||
+      Object.keys(worktreeDefaults.sourcePreferences?.custom ?? {}).length ||
+      worktreeDefaults.customSources?.length
+        ? t('settings.general.worktrees.customRules', 'Custom rules')
+        : worktreeDefaults.external === 'show'
+          ? t('settings.general.worktrees.shown', 'Shown by default')
+          : t('settings.general.worktrees.hidden', 'All hidden')
+  }
   return (
     <>
       {matchesSettingsSearch(query, tabsEntries) ? (
@@ -210,7 +212,7 @@ function GeneralRootSettings({
           </SearchableSetting>
         </SettingsGroup>
       ) : null}
-      {showNavigation || showRuntime ? (
+      {showNavigation || showRuntime || showDefaultWorktreeHost ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
           {showNavigation ? (
             <>
@@ -218,9 +220,11 @@ function GeneralRootSettings({
                 title={getGeneralSubPageTitle('folder', t)}
                 description={settings.workspaceDir}
                 value={
-                  settings.nestWorkspaces
-                    ? t('settings.general.folder.perProject', 'Folder per project')
-                    : t('settings.general.folder.oneFolder', 'One folder')
+                  nestWorkspaces.setting.state !== 'ready'
+                    ? undefined
+                    : nestWorkspaces.setting.value
+                      ? t('settings.general.folder.perProject', 'Folder per project')
+                      : t('settings.general.folder.oneFolder', 'One folder')
                 }
                 onClick={() => onSelectSubPage('folder')}
               />
@@ -246,6 +250,9 @@ function GeneralRootSettings({
                 onClick={() => onSelectSubPage('open-in')}
               />
             </>
+          ) : null}
+          {showDefaultWorktreeHost ? (
+            <DefaultWorktreeHostSetting settings={settings} updateSettings={updateSettings} />
           ) : null}
           {showRuntime ? (
             <DefaultWindowsProjectRuntimeSetting
@@ -292,9 +299,7 @@ function GeneralRootSettings({
         />
       ) : null}
       {aboutMatches ? (
-        <GeneralUpdateSettingsSection>
-          <GeneralSupportSection hasPrecedingSections={false} inline />
-        </GeneralUpdateSettingsSection>
+        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
       ) : null}
     </>
   )

@@ -1,13 +1,14 @@
 import { AlertTriangle, ChevronRight } from 'lucide-react'
 import { Trans } from 'react-i18next'
-import type { OrcaHooks } from '../../../../../../shared/orca-yaml-hook-types'
+import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { Button } from '../../../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ui/collapsible'
 import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   renderYamlScriptPreview,
-  GROUP_SETUP_HOOKS_TEMPLATE
+  GROUP_SETUP_HOOKS_TEMPLATE,
+  type HookYamlPresentation
 } from './repository-hook-settings-draft'
 
 const EXAMPLE_TEMPLATE = `scripts:
@@ -53,17 +54,22 @@ function getYamlStateCopy(
   }
 }
 
-function getParseErrorFixes(t: Translate = translate, setupOnly = false): string[] {
+function getParseErrorFixes(t: Translate, support: HookYamlPresentation): string[] {
   return [
     t(
       'auto.components.settings.RepositoryHooksSection.07ba35bc68',
       'Check the indentation under `scripts:`. Hook keys should use two spaces, and command lines should use four.'
     ),
-    setupOnly
-      ? t(
-          'settings.groupHooks.supportedKeys',
-          'Define only the supported keys: `scripts` and `setup`.'
-        )
+    !support.issueCommand
+      ? support.archive
+        ? t(
+            'settings.groupHooks.supportedArchiveKeys',
+            'Define only the supported keys: `scripts`, `setup`, and `archive`.'
+          )
+        : t(
+            'settings.groupHooks.supportedKeys',
+            'Define only the supported keys: `scripts` and `setup`.'
+          )
       : t(
           'auto.components.settings.RepositoryHooksSection.787ca433ef',
           'Define only the supported keys: `scripts`, `setup`, `archive`, and `issueCommand`.'
@@ -118,15 +124,13 @@ const YAML_CODE_COMPONENTS = { yaml: <code className="rounded bg-muted px-1 py-0
 
 // Healthy states are a plain disclosure row; only problems get a tinted card.
 function YamlScriptsDisclosure({
-  setupOnly,
-  template,
+  presentation,
   yamlState,
   yamlHooks,
   copiedTemplate,
   onCopyTemplate
 }: {
-  setupOnly: boolean
-  template: string
+  presentation: HookYamlPresentation
   yamlState: 'loaded' | 'missing'
   yamlHooks: OrcaHooks | null
   copiedTemplate: boolean
@@ -141,9 +145,8 @@ function YamlScriptsDisclosure({
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="flex items-center gap-2 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="flex items-center gap-1.5 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
-              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform in-data-[state=open]:rotate-90" />
               <span>
                 <Trans
                   i18n={i18n}
@@ -161,10 +164,11 @@ function YamlScriptsDisclosure({
                   components={YAML_CODE_COMPONENTS}
                 />
               </span>
+              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none in-data-[state=open]:rotate-90" />
             </button>
           </CollapsibleTrigger>
           {loaded ? null : (
-            <p className="pl-5.5 text-[11px] text-muted-foreground">
+            <p className="text-[11px] text-muted-foreground">
               {t(
                 'auto.components.settings.RepositoryHooksSection.yamlNotDetectedDescription',
                 'Add one to share scripts with your team.'
@@ -180,9 +184,9 @@ function YamlScriptsDisclosure({
           </Button>
         )}
       </div>
-      <CollapsibleContent>
-        <pre className="mt-2 ml-5.5 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-border/50 bg-muted/30 p-3 font-mono text-[11.5px] leading-5 text-foreground">
-          {loaded ? renderYamlScriptPreview(yamlHooks, setupOnly) : template}
+      <CollapsibleContent animation="height">
+        <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-border/50 bg-muted/30 p-3 font-mono text-[11.5px] leading-5 text-foreground">
+          {loaded ? renderYamlScriptPreview(yamlHooks, presentation) : presentation.template}
         </pre>
       </CollapsibleContent>
     </Collapsible>
@@ -191,24 +195,29 @@ function YamlScriptsDisclosure({
 
 export function RepositoryHooksYamlStatus({
   setupOnly = false,
+  yamlPresentation,
   yamlState,
   yamlHooks,
   copiedTemplate,
   onCopyTemplate
 }: {
   setupOnly?: boolean
+  yamlPresentation?: HookYamlPresentation
   yamlState: string
   yamlHooks: OrcaHooks | null
   copiedTemplate: boolean
   onCopyTemplate: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const template = setupOnly ? GROUP_SETUP_HOOKS_TEMPLATE : EXAMPLE_TEMPLATE
+  const presentation = yamlPresentation ?? {
+    template: setupOnly ? GROUP_SETUP_HOOKS_TEMPLATE : EXAMPLE_TEMPLATE,
+    archive: !setupOnly,
+    issueCommand: !setupOnly
+  }
   if (yamlState === 'loaded' || yamlState === 'missing') {
     return (
       <YamlScriptsDisclosure
-        setupOnly={setupOnly}
-        template={template}
+        presentation={presentation}
         yamlState={yamlState}
         yamlHooks={yamlHooks}
         copiedTemplate={copiedTemplate}
@@ -217,7 +226,7 @@ export function RepositoryHooksYamlStatus({
     )
   }
   const copy = getYamlStateCopy(yamlState, t)
-  const parseErrorFixes = getParseErrorFixes(t, setupOnly)
+  const parseErrorFixes = getParseErrorFixes(t, presentation)
   return (
     <div className={`space-y-3 rounded-xl border p-3 ${YAML_WARNING_CARD_STYLES.card}`}>
       <div className="space-y-1">
@@ -232,11 +241,16 @@ export function RepositoryHooksYamlStatus({
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
             <div className="space-y-2 text-xs text-muted-foreground">
               <p>
-                {setupOnly
-                  ? t(
-                      'settings.groupHooks.invalidSetup',
-                      'The file is present, but Orca could not find a valid setup script.'
-                    )
+                {!presentation.issueCommand
+                  ? presentation.archive
+                    ? t(
+                        'settings.groupHooks.invalidArchive',
+                        'The file is present, but Orca could not find a valid setup or archive script.'
+                      )
+                    : t(
+                        'settings.groupHooks.invalidSetup',
+                        'The file is present, but Orca could not find a valid setup script.'
+                      )
                   : t(
                       'auto.components.settings.RepositoryHooksSection.af49e2a19e',
                       'The file is present, but Orca could not find valid `scripts` or `issueCommand` definitions.'
@@ -252,14 +266,14 @@ export function RepositoryHooksYamlStatus({
             </div>
           </div>
           <ExampleTemplateCard
-            template={template}
+            template={presentation.template}
             copiedTemplate={copiedTemplate}
             onCopyTemplate={onCopyTemplate}
           />
         </div>
       ) : (
         <ExampleTemplateCard
-          template={template}
+          template={presentation.template}
           copiedTemplate={copiedTemplate}
           onCopyTemplate={onCopyTemplate}
         />

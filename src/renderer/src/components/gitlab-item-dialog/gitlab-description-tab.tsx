@@ -1,18 +1,19 @@
 import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
-import CommentMarkdown from '@/components/sidebar/CommentMarkdown'
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Button } from '@/components/ui/button'
 import { TabsContent } from '@/components/ui/tabs'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { GitLabMRApprovalState, GitLabWorkItem } from '../../../../shared/gitlab-types'
+import type { GitLabMRApprovalState, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import {
   dedupeGitLabUsers,
   gitLabUserKey,
   normalizeGitLabLabels,
   parseGitLabLabelDraft,
   toggleGitLabLabelDraft
-} from '../gitlab-item-dialog-parts'
+} from './gitlab-item-dialog-parts'
+import { gitLabEmojiMarkdown } from './gitlab-emoji-shortcodes'
 import type { GitLabDetailsEditing } from './use-gitlab-details-editing'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
@@ -318,6 +319,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
           ) : null}
           <CommentMarkdown
             content={details.body}
+            extension={gitLabEmojiMarkdown}
             variant="document"
             className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
           />

@@ -1,26 +1,33 @@
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import type { BaseRefDefaultResult, BaseRefSearchResult, Repo } from '../../../shared/repo-types'
+import type {
+  BaseRefDefaultResult,
+  BaseRefSearchResult,
+  Repo
+} from '../../../shared/repository/repo-types'
 import {
   clampRepoSearchRefsLimit,
   REPO_SEARCH_REFS_DEFAULT_LIMIT,
   isRepoSearchRefsRequestLimit
-} from '../../../shared/repo-search-limits'
-import { isFolderRepo } from '../../../shared/repo-kind'
+} from '../../../shared/git/refs/repo-search-limits'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   type ExecutionHostId
-} from '../../../shared/execution-host'
+} from '../../../shared/execution-host/execution-host'
 import { getDefaultBaseRefAsync as getBaseRefDefault } from '../../git/refs/resolution/repo-default-base-ref'
 import { getRemoteCount } from '../../git/remotes/repo-remote-queries'
 import { searchBaseRefDetails } from '../../git/refs/resolution/repo-base-ref-search'
 import { getProjectRuntimeReadGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { broadcastWhenWslDistroRunning } from '../preflight-wsl-refusal-retry'
+import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
 
-export function registerBaseRefQueryHandlers(store: Store): void {
-  ipcMain.handle(
+export function registerBaseRefQueryHandlers(
+  store: Store,
+  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+): void {
+  ipc.handle(
     'repos:getBaseRefDefault',
     async (
       _event,
@@ -39,6 +46,10 @@ export function registerBaseRefQueryHandlers(store: Store): void {
       const git = getProjectRuntimeReadGitOptions(store, repo)
       // Opening Settings must not start a stopped distro (E9); the renderer re-asks once it runs.
       const blocked = await blockedWslDistroForPath(repo.path, git.wslDistro)
+      if (blocked?.state === 'offline') {
+        // An offline bridge project (slice 10): nothing to wait for, so no running-distro poll.
+        return { defaultBaseRef: null, remoteCount: 0 }
+      }
       if (blocked) {
         broadcastWhenWslDistroRunning(blocked.distro, `base-ref-default:${repo.id}`)
         return { defaultBaseRef: null, remoteCount: 0, refusedWslDistro: blocked.distro }
@@ -51,7 +62,7 @@ export function registerBaseRefQueryHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'repos:searchBaseRefs',
     async (
       _event,
@@ -61,7 +72,7 @@ export function registerBaseRefQueryHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'repos:searchBaseRefDetails',
     async (
       _event,

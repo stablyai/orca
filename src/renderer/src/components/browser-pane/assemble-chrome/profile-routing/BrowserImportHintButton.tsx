@@ -1,0 +1,95 @@
+import { useCallback, useState } from 'react'
+import { Import, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store/index'
+import { useTranslate } from '@/i18n/use-translate'
+import { BrowserDataImportDialog } from '../../import/BrowserDataImportDialog'
+import { shouldShowBrowserImportHint } from './browser-import-hint-visibility'
+import {
+  useBrowserPageCookieImport,
+  type BrowserClientHostedCookieImportPage
+} from './use-browser-page-cookie-import'
+
+type BrowserImportHintButtonProps = {
+  profileId: string | null
+  worktreeId: string
+  /** Set on a server's page this desktop hosts. */
+  clientHostedPage?: BrowserClientHostedCookieImportPage | null
+}
+
+export function BrowserImportHintButton({
+  profileId,
+  worktreeId,
+  clientHostedPage = null
+}: BrowserImportHintButtonProps): React.JSX.Element | null {
+  const t = useTranslate()
+  const { pageRoute, detectedBrowsers, detectedBrowsersLoaded, fetchDetectedBrowsers } =
+    useBrowserPageCookieImport(worktreeId, clientHostedPage)
+  const [open, setOpen] = useState(false)
+  const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
+  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
+  const setBrowserImportHintHidden = useAppStore((s) => s.setBrowserImportHintHidden)
+
+  const effectiveProfileId = profileId ?? 'default'
+  const shouldShow = shouldShowBrowserImportHint({
+    persistedUIReady,
+    browserImportHintHidden
+  })
+
+  const handleFetchBrowsers = useCallback(() => {
+    void fetchDetectedBrowsers()
+  }, [fetchDetectedBrowsers])
+
+  if (!shouldShow) {
+    return null
+  }
+
+  return (
+    <>
+      <div className="inline-flex items-center gap-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          data-contextual-tour-target="browser-import-hint"
+          onClick={() => setOpen(true)}
+        >
+          <Import />
+          {t(
+            'auto.components.browser.pane.BrowserImportHintButton.4f5ffaa6a1',
+            'Import browser data'
+          )}
+        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={t(
+                'auto.components.browser.pane.BrowserImportHintButton.05e675fe96',
+                'Hide Hint'
+              )}
+              onClick={() => setBrowserImportHintHidden(true)}
+            >
+              <X className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {t('auto.components.browser.pane.BrowserImportHintButton.05e675fe96', 'Hide Hint')}
+          </TooltipContent>
+        </Tooltip>
+      </div>
+      <BrowserDataImportDialog
+        open={open}
+        onOpenChange={setOpen}
+        profileId={effectiveProfileId}
+        detectedBrowsers={detectedBrowsers}
+        detectedBrowsersLoaded={detectedBrowsersLoaded}
+        onFetchDetectedBrowsers={handleFetchBrowsers}
+        pageRoute={pageRoute}
+      />
+    </>
+  )
+}

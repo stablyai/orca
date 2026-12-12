@@ -1,27 +1,22 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createDefaultWorkspaceCleanupFilterState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-filter-model'
-import { makeFacetCandidate } from './workspace-cleanup-facet.test.fixture'
-import { queryWorkspaceCleanupCandidates } from './workspace-cleanup-query'
+import { makeNamedFacets } from './workspace-cleanup-facet.test.fixture'
+import { filterWorkspaceCleanupFacets } from './workspace-cleanup-query'
 
-it.each(['name', 'last-activity'] as const)(
-  'sorts an older candidate without a display name by %s',
-  (field) => {
-    const named = makeFacetCandidate({
-      worktreeId: 'named',
-      displayName: 'Beta',
-      lastActivityAt: 0
-    })
-    const unnamed = makeFacetCandidate({ worktreeId: 'unnamed', lastActivityAt: 0 })
-    Reflect.deleteProperty(unnamed, 'displayName')
+describe('filterWorkspaceCleanupFacets', () => {
+  it('matches composed queries against macOS-decomposed names and keeps plain hits', () => {
+    const facets = [
+      makeNamedFacets('한글'.normalize('NFD')),
+      makeNamedFacets('Café'.normalize('NFD'))
+    ]
+    const match = (query: string): string[] =>
+      filterWorkspaceCleanupFacets(facets, {
+        ...createDefaultWorkspaceCleanupFilterState(),
+        query
+      }).map((entry) => entry.displayName)
 
-    const result = queryWorkspaceCleanupCandidates([named, unnamed], {
-      filters: createDefaultWorkspaceCleanupFilterState(),
-      sort: { field, direction: 'asc' }
-    })
-
-    expect(result.rows.map((row) => [row.worktreeId, row.displayName])).toEqual([
-      ['unnamed', ''],
-      ['named', 'Beta']
-    ])
-  }
-)
+    expect(match('한글')).toEqual([facets[0].displayName])
+    expect(match('café')).toEqual([facets[1].displayName])
+    expect(match('cafe')).toEqual([facets[1].displayName])
+  })
+})

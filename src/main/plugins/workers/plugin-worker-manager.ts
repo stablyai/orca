@@ -112,10 +112,10 @@ export class PluginWorkerManager {
       if (!activeSpec) {
         break
       }
-      if (pluginWorkerSpawnSpecsEqual(activeSpec, spec)) {
+      if (pluginWorkerSpawnSpecsEqual(activeSpec, spec) && !pending?.controller.signal.aborted) {
         return existing?.handle ?? pending!.task
       }
-      // Refresh may replace a dev manifest mid-activation; cancel and recheck rather than join by key.
+      // Refresh may replace a dev manifest mid-activation, and an aborted activation must not be joined; cancel and recheck.
       await this.deactivate(spec.pluginKey)
       if (this.disposed) {
         throw new Error('plugin workers are shut down')

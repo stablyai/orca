@@ -1,13 +1,14 @@
-import type { RuntimeTerminalAttention } from '../../../shared/runtime-terminal-contracts'
-import type { PaintedRestorePane } from '../../../shared/painted-restore-ack'
+import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
+import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { PaintedRestorePane } from '../../../shared/terminal/replay/painted-restore-ack'
 import type {
   PtyFencedTerminationRequest,
   PtyFencedTerminationOutcome
 } from '../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
-import type { ResourceViewAdmission } from '../../../shared/resource-view-admission'
+import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
 import type { SpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type {
-  SavedResumeDecision,
   TerminalLaunchResult,
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -34,21 +35,22 @@ import type {
   AgentKind,
   LaunchSource,
   RequestKind
-} from '../../../shared/telemetry-property-schemas'
+} from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TerminalSideEffectBatch } from '../../../shared/terminal/output/terminal-side-effect-facts'
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
 import type { PtyManagementApi } from './pty-management-api'
+import type { PtyPaneAttachApi } from './pty-pane-attach-api'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { CodexSharedServerStatus } from '../../../shared/codex-shared-server-command'
+import type { CodexSharedServerStatus } from '../../../shared/agent-launch/startup/codex-shared-server-command'
 import type {
   NewerDaemonHeldScreen,
   NewerDaemonReopenResult
-} from '../../../shared/newer-daemon-hold'
+} from '../../../shared/terminal/daemon/newer-daemon-hold'
 
-export type PtyApi = {
+export type PtyApi = PtyPaneAttachApi & {
   spawn: (opts: {
     cols: number
     rows: number
@@ -89,36 +91,31 @@ export type PtyApi = {
     agentLaunch?: AgentPaneLaunchRequest
     // Main emits agent_started only after a successful spawn.
     telemetry?: { agent_kind: AgentKind; launch_source: LaunchSource; request_kind: RequestKind }
-  }) => Promise<{
-    id: string
-    /** Which lifetime of `id` this reply named; absent when the execution host predates the field. */
-    incarnationId?: string
-    launchAgent?: TuiAgent
-    launchConfig?: SleepingAgentLaunchConfig
-    snapshot?: string
-    snapshotCols?: number
-    snapshotRows?: number
-    snapshotPrefixAnsi?: string
-    snapshotFrameAnsi?: string
-    snapshotFrameRestoreAnsi?: string
-    snapshotKittyKeyboardFlags?: number
-    snapshotTerminalOwner?: 'shell'
-    snapshotSeq?: number
-    isReattach?: boolean
-    isAlternateScreen?: boolean
-    replay?: string
-    sessionExpired?: boolean
-    coldRestore?: { scrollback: string; cwd: string; cols?: number; rows?: number }
-    startupCwdFallback?: { kind: 'worktree'; cwd: string }
-    agentResumeUnavailable?: true
-    agentResumeRefused?: 'chat-home' | 'chat-writing' | 'unverifiable'
-    savedResumeDecision?: SavedResumeDecision
-    refusedResume?: TerminalLaunchResult['refusedResume']
-    launchToken?: string
-    resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
-    /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */
-    shellReadyArmed?: boolean
-  }>
+  }) => Promise<
+    TerminalLaunchResult & {
+      id: string
+      /** Which lifetime of `id` this reply named; absent when the execution host predates the field. */
+      incarnationId?: string
+      snapshot?: string
+      snapshotCols?: number
+      snapshotRows?: number
+      snapshotPrefixAnsi?: string
+      snapshotFrameAnsi?: string
+      snapshotFrameRestoreAnsi?: string
+      snapshotKittyKeyboardFlags?: number
+      snapshotTerminalOwner?: 'shell'
+      snapshotSeq?: number
+      isReattach?: boolean
+      isAlternateScreen?: boolean
+      replay?: string
+      sessionExpired?: boolean
+      coldRestore?: TerminalColdRestore
+      startupCwdFallback?: { kind: 'worktree'; cwd: string }
+      /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */
+      shellReadyArmed?: boolean
+      effectiveShellOverride?: string
+    }
+  >
   write: (id: string, data: string, inputKind: TerminalInputKind) => void
   /** Genuine xterm input admitted by a local or remote transport; carries no terminal bytes. */
   noteUserInput?: () => void
@@ -129,6 +126,12 @@ export type PtyApi = {
     inputKind: TerminalInputKind,
     options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
   ) => Promise<boolean>
+  evaluateDraftHook?: (
+    id: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    enter: boolean
+  ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
   onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
   resize: (id: string, cols: number, rows: number) => void
   claimViewport: (id: string, cols: number, rows: number) => void
@@ -139,7 +142,14 @@ export type PtyApi = {
   clearBuffer: (id: string) => void
   resetInputModes: (id: string) => void
   killFenced: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
-  kill: (id: string, opts?: { keepHistory?: boolean }) => Promise<void>
+  /** `replaced` stops a restarted pane's old PTY without retiring the pane. */
+  kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }) => Promise<void>
+  /** Whether Agent Sleep may stop this terminal now (main refuses while orchestration mail or a pending
+   *  Dispatch waits), and the handle its pane answers to, kept on the sleep record across restarts. */
+  sleepAdmitted: (
+    id: string,
+    paneKey: string
+  ) => Promise<{ admitted: boolean; terminalHandle: string | null }>
   /** Acknowledge the pane that actually painted the restored frame. */
   ackColdRestore: (id: string, pane?: PaintedRestorePane) => void
   /** Hidden-output recovery painted main's snapshot; retires the hidden-delivery drop latch. */
@@ -160,8 +170,13 @@ export type PtyApi = {
   rendererDispatcherReady: () => void
   setActiveRendererPty: (id: string, active: boolean) => void
   setRendererPtyVisible: (id: string, visible: boolean) => void
-  /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot. */
-  setHiddenRendererPty: (id: string, hidden: boolean) => void
+  /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot or mounted tail. */
+  setHiddenRendererPty: (
+    id: string,
+    hidden: boolean,
+    retainGraphics?: boolean,
+    retainTail?: boolean
+  ) => void
   /** Ref-counted raw-byte consumers suppress the hidden-delivery gate. */
   setPtyDeliveryInterest: (id: string, interested: boolean) => void
   /** Main uses the composed appearance for hidden-PTY OSC/DSR color replies. */
@@ -173,9 +188,14 @@ export type PtyApi = {
     options?: {
       expectedIncarnationId?: string
       scanChildProcesses?: boolean
+      runningWorkSinceMs?: number
+      runningWorkCheckId?: string
       steadyState?: boolean
+      jobMembershipOnly?: boolean
+      foregroundOnly?: boolean
     }
   ) => Promise<TerminalProcessInspection>
+  cancelRunningWorkCheck: (checkId: string) => void
   confirmForegroundProcess: (id: string) => Promise<string | null>
   /** Local panes only; never joined for any other pane. */
   isCodexOnSharedServer: (id: string) => Promise<CodexSharedServerStatus>
@@ -212,25 +232,7 @@ export type PtyApi = {
   getMainBufferSnapshot: (
     id: string,
     opts?: { scrollbackRows?: number }
-  ) => Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    seq?: number
-    /** Bounds post-restore duplicates; equals seq when the pending delivery queue is empty. */
-    pendingDeliveryStartSeq?: number
-    source?: 'headless' | 'renderer'
-    alternateScreen?: boolean
-    /** Authoritative normal buffer paired with an alternate-screen frame. */
-    scrollbackAnsi?: string
-    /** Write the incomplete escape after post-replay resets, just before live chunks. */
-    pendingEscapeTailAnsi?: string
-    /** Effective flags at seq; absent means unknown, never zero. */
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-  } | null>
+  ) => Promise<PtyMainBufferSnapshot | null>
   getRendererDeliveryDebugSnapshot: () => Promise<{
     pendingPtyCount: number
     pendingChars: number
@@ -274,6 +276,8 @@ export type PtyApi = {
   onReplay: (callback: (data: { id: string; data: string }) => void) => () => void
   /** Out-of-band byte-drop signal; restore the model snapshot instead of waiting on pty:data. */
   onModelRestoreNeeded: (callback: (event: PtyModelRestoreNeededEvent) => void) => () => void
+  /** Hidden PTYs that printed output main dropped (throttled, batched); bytes are not included. */
+  onHiddenOutputActivity: (callback: (event: { ids: string[] }) => void) => () => void
   /** Covers only PTYs whose bytes transit local main. */
   onSideEffect: (callback: (batch: TerminalSideEffectBatch) => void) => () => void
   /** Title-only replay snapshot for (re)attach; attention facts never replay. */
@@ -290,6 +294,8 @@ export type PtyApi = {
       ptySourceDisowned?: true
       /** Main stopped this PTY so a new process could take its pane; the pane is not dying. */
       replacedByRestart?: true
+      /** Its terminal host went away unexpectedly; keep the pane and cold-restore on reveal. */
+      hostLost?: true
     }) => void
   ) => () => void
   onSpawned: (callback: (data: PtySessionLifecycle) => void) => () => void

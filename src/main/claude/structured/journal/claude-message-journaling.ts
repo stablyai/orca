@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
+import { isOrcaWorkerStartTool } from '../../../../shared/cli/orca-cli-invocations'
 import type { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import {
   claudeRecord,
@@ -20,11 +21,15 @@ import {
   type ClaudeToolUse
 } from './claude-structured-item-translation'
 import { claudeEnvelopeStopHookFeedbackRow } from './claude-stop-hook-feedback'
+import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../../shared/agent-session/thread-goals/agent-session-goal-check-display'
 import {
   appendUnmodeledContent,
   type ClaudeProviderFrameFallback
 } from '../launch/claude-structured-provider-fallback'
-import type { createClaudeStreamedBlockRegistry } from './claude-streamed-block-identity'
+import {
+  CLAUDE_RELAY_CONTINUATION_KEY,
+  type createClaudeStreamedBlockRegistry
+} from './claude-streamed-block-identity'
 import type { createClaudeStreamedTextCheckpoints } from './claude-streamed-text-checkpoints'
 import type { ClaudeStreamedThinking } from './claude-streamed-thinking'
 import type { ClaudeProvisionalRowCorrections } from '../../subagents/claude-provisional-row-corrections'
@@ -39,6 +44,10 @@ import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
+import { journalClaudeCompaction } from './claude-journal-compactions'
+import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
+import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
+import { writeClaudeUnseenToolResult } from './claude-unseen-tool-result'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -48,6 +57,8 @@ export type ClaudeMessageJournalContext = {
   streamedThinking: ClaudeStreamedThinking
   subagents: ClaudeSubagentIdentities
   toolOrigins: ClaudeToolOriginRegistry
+  /** True for a forwarded top-level Monitor tool call. */
+  isMonitorCall: (toolUseId: string) => boolean
   backgroundTasks: ClaudeBackgroundTaskRows
   providerFallback: ClaudeProviderFrameFallback
   /** Stamp producer identity and retain rows needing later identity corrections. */
@@ -56,6 +67,7 @@ export type ClaudeMessageJournalContext = {
   assistantFailures: ClaudeAssistantFailures
   usageLimits: ClaudeUsageLimits
   threadGoal: ClaudeThreadGoal
+  mcpApps?: ClaudeMcpAppCapture
 }
 
 export function journalClaudeStream(
@@ -63,6 +75,7 @@ export function journalClaudeStream(
   message: Record<string, unknown>,
   observedAt: number
 ): boolean {
+  const placed = ctx.streamedBlocks.placeAt(message)
   const delta = ctx.streamedBlocks.observe(message, observedAt)
   const thinking = ctx.streamedThinking.observe(message, observedAt)
   // Prefer message_start; use the first content delta for older streams that omit it.
@@ -72,7 +85,7 @@ export function journalClaudeStream(
   if (delta) {
     ctx.streamedText.append(delta.identity, delta.text, delta.parentToolUseId)
   }
-  return delta !== null || thinking
+  return placed || delta !== null || thinking
 }
 
 export function journalClaudeMessage(
@@ -84,6 +97,9 @@ export function journalClaudeMessage(
   requestedAt?: number,
   clientMessageId?: string
 ): boolean {
+  if (journalClaudeCompaction(ctx, message, observedAt)) {
+    return true
+  }
   const envelope = readClaudeMessageEnvelope(message)
   if (!envelope) {
     return false
@@ -128,20 +144,27 @@ export function journalClaudeMessage(
   ) {
     openOutputTurn()
   }
-  const usageLimit = ctx.usageLimits.assistant(message, ctx.turn)
+  const usageLimit = ctx.usageLimits.assistant(message, observedAt, ctx.turn)
   const body =
-    ctx.assistantFailures.assistant(message) ??
+    ctx.assistantFailures.assistant(message, ctx.turn.id) ??
     usageLimit ??
     ctx.threadGoal.report(message, claudeMessageIdentity(envelope), observedAt) ??
     messageBody ??
     ordinaryFailure
   const terminalIdentity = terminal && ctx.turn.identity && usageLimit ? ctx.turn.identity : null
-  const identity =
-    (body && envelope.role === 'assistant'
-      ? ctx.streamedBlocks.reconcile(envelope)?.identity
-      : null) ?? claudeMessageIdentity(envelope)
+  const streamed =
+    body && envelope.role === 'assistant' ? ctx.streamedBlocks.reconcile(envelope) : null
+  const identity = streamed?.identity ?? claudeMessageIdentity(envelope)
   ctx.streamedText.forget(agentJournalItemKey(identity))
-  const thinking = ctx.streamedThinking.finalize(outputEnvelope, observedAt)
+  if (streamed?.retired) {
+    ctx.streamedText.forget(agentJournalItemKey(streamed.retired))
+    ctx.sink.appendTombstone(streamed.retired, { lifecycle: true })
+  }
+  const thinking = ctx.streamedThinking.finalize(
+    outputEnvelope,
+    observedAt,
+    message[CLAUDE_RELAY_CONTINUATION_KEY] !== undefined
+  )
   if (body) {
     // Open before appending so backward scans include the turn's first output.
     ctx.turn.ensureOpen(message, source, observedAt)
@@ -149,12 +172,33 @@ export function journalClaudeMessage(
       writeClaudeTerminalFailure(ctx.sink, terminalIdentity, body)
     } else {
       ctx.sink.appendItem(identity, body, { ...stamp(identity, body), lifecycle: true })
+      if (producerRef === null) {
+        ctx.assistantFailures.noteRootWritten(ctx.turn.id, identity, body)
+      }
+      if (!streamed && envelope.messageId && message[CLAUDE_RELAY_CONTINUATION_KEY]) {
+        ctx.streamedBlocks.holdUnplaced({ ...envelope, messageId: envelope.messageId }, (row) => {
+          ctx.sink.appendItem(row, body, { ...stamp(row, body), lifecycle: true })
+          ctx.sink.appendTombstone(identity, { lifecycle: true })
+        })
+      }
     }
     changed = true
   }
   const stopHookFeedback = claudeEnvelopeStopHookFeedbackRow(envelope)
   if (stopHookFeedback) {
+    const goalCheck = ctx.threadGoal.recordGoalCheck(envelope)
     ctx.turn.ensureOpen(message, source, observedAt)
+    if (goalCheck?.reopened) {
+      const { identity: goalIdentity, body: goalBody } = goalCheck.reopened
+      ctx.sink.appendItem(goalIdentity, goalBody, {
+        ...stamp(goalIdentity, goalBody),
+        lifecycle: true
+      })
+    }
+    if (goalCheck) {
+      stopHookFeedback.presentation = AGENT_SESSION_GOAL_CHECK_PRESENTATION
+      stopHookFeedback.text = `Stop hook feedback: ${goalCheck.reason}`
+    }
     ctx.sink.appendItem(identity, stopHookFeedback, {
       ...stamp(identity, stopHookFeedback),
       lifecycle: true
@@ -168,7 +212,12 @@ export function journalClaudeMessage(
     if (envelope.parentToolUseId) {
       ctx.toolOrigins.recordChildOwned(tool.id, envelope.parentToolUseId)
     } else {
-      ctx.toolOrigins.recordTopLevel(tool.id)
+      ctx.toolOrigins.recordTopLevel(
+        tool.id,
+        ctx.turn.identity && !isOrcaWorkerStartTool(tool.name, tool.input)
+          ? agentJournalItemKey(ctx.turn.identity)
+          : undefined
+      )
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
@@ -179,22 +228,32 @@ export function journalClaudeMessage(
     changed = true
   }
   for (const result of results) {
-    const tool = ctx.tools.get(result.toolUseId) ?? {
-      id: result.toolUseId,
-      name: 'tool',
-      input: null
-    }
+    const seen = ctx.tools.get(result.toolUseId)
+    const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const resultBody = claudeToolBody({ tool, result })
-    ctx.sink.appendItem(resultIdentity, resultBody, {
-      ...stamp(resultIdentity, resultBody),
-      lifecycle: true
+    const resultOptions = stamp(resultIdentity, resultBody)
+    const written = { ...resultOptions, lifecycle: true }
+    if (seen) {
+      ctx.sink.appendItem(resultIdentity, resultBody, written)
+    } else {
+      writeClaudeUnseenToolResult(ctx.sink, resultIdentity, resultBody, written)
+    }
+    // One result per frame names its own `tool_use_result`; otherwise the row's text stands in.
+    const toolUseResult =
+      results.length === 1 && message.tool_use_result !== undefined
+        ? message.tool_use_result
+        : result.output
+    ctx.mcpApps?.observe(tool, toolUseResult, result.failed, (mcpApp) => {
+      const withApp = { ...resultBody, mcpApp }
+      // Stamped again: a subagent's attribution may have settled, or still be pending, since then.
+      const options = stamp(resultIdentity, withApp, resultOptions.turnScope)
+      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options)
     })
     if (
       results.length === 1 &&
       envelope.parentToolUseId === null &&
-      tool.name === 'Monitor' &&
-      ctx.toolOrigins.has(result.toolUseId)
+      ctx.isMonitorCall(result.toolUseId)
     ) {
       ctx.backgroundTasks.observeMonitorToolResult(
         claudeRecord(message.tool_use_result)?.taskId,
@@ -230,6 +289,8 @@ export function journalClaudeMessage(
     // Output can open the send's turn before its echo confirms delivery.
     if (!clientMessageId || ctx.turn.userItemId !== agentJournalSubmissionKey(clientMessageId)) {
       ctx.turn.open(sendEchoTurn, observedAt)
+    } else {
+      ctx.turn.confirmProviderCycle()
     }
   }
   if (changed) {

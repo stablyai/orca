@@ -10,8 +10,8 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { getEmulatorCommandTarget } from './emulator-command-target'
-import { RuntimeClientError } from '../runtime/types'
-import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator-attach-timeouts'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator/emulator-attach-timeouts'
 
 type EmulatorAttachResult = {
   info?: {
@@ -126,13 +126,12 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     printResult(res, json, formatEmulatorDevices)
   },
   'emulator attach': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const device = getOptionalStringFlag(flags, 'device')
+    const { device, worktree } = await getEmulatorCommandTarget(flags, cwd, client)
     const focus = flags.get('focus') === true
     // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
     const res = await client.call(
       'emulator.attach',
-      { device, worktree: target.worktree, focus },
+      { device, worktree, focus },
       { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
     )
     printResult(res, json, (r: unknown) => {

@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  SERVE_APPIMAGE_RELAUNCH_ENV,
   SERVE_UPDATE_HANDOFF_PATH_ENV,
   getServeUpdateHandoffPath,
   parseServeUpdateHandoffState
-} from '../../shared/serve-update-handoff'
+} from '../../shared/remote-runtime/serve-supervisor/serve-update-handoff'
 
 const { appMock, getCanonicalUserDataPathMock } = vi.hoisted(() => ({
   appMock: { getVersion: vi.fn(() => '1.0.51'), quit: vi.fn() },
@@ -65,7 +66,10 @@ describe('serve update handoff', () => {
         servingPid: process.pid,
         reason: 'native updater rejected the request'
       })
-      expect(getServeUpdateHandoffFailure()).toBe('native updater rejected the request')
+      expect(getServeUpdateHandoffFailure()).toEqual({
+        reason: 'native updater rejected the request',
+        targetVersion: '1.0.61'
+      })
 
       appMock.getVersion.mockReturnValue('1.0.61')
       expect(getServeUpdateHandoffFailure()).toBeNull()
@@ -81,6 +85,25 @@ describe('serve update handoff', () => {
     expect(hasServeUpdateSupervisor()).toBe(false)
     expect(requestServeUpdateHandoff('1.0.61')).toBe(false)
   })
+
+  it.runIf(process.platform === 'linux').each([
+    { relaunch: '/opt/apps/Orca.AppImage', appImage: '/opt/apps/Orca.AppImage', supervised: true },
+    { relaunch: '', appImage: '/opt/apps/Orca.AppImage', supervised: false },
+    // The updater would replace a file the supervisor does not watch.
+    { relaunch: '/opt/apps/Orca.AppImage', appImage: '/home/me/Orca.AppImage', supervised: false },
+    { relaunch: '/opt/apps/Orca.AppImage', appImage: undefined, supervised: false }
+  ])(
+    'treats a Linux serve as supervised only when the updater replaces the watched AppImage (%o)',
+    async ({ relaunch, appImage, supervised }) => {
+      vi.stubEnv(SERVE_APPIMAGE_RELAUNCH_ENV, relaunch)
+      vi.stubEnv('APPIMAGE', appImage)
+      const { hasServeUpdateSupervisor } = await import('./serve-update-handoff')
+
+      expect(hasServeUpdateSupervisor()).toBe(supervised)
+      expect(process.env[SERVE_APPIMAGE_RELAUNCH_ENV]).toBeUndefined()
+      vi.unstubAllEnvs()
+    }
+  )
 
   it.runIf(process.platform === 'darwin')(
     'accepts a handoff path through an alias of the same user-data directory',

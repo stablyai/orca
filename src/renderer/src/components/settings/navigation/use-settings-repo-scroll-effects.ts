@@ -1,20 +1,26 @@
+import {
+  isAgentsPaneDeepLinkTarget,
+  watchAgentsSettingsDeepLinkTarget
+} from './watch-agents-settings-target'
+import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
 import { useEffect, useRef, useState } from 'react'
-import type { OrcaHooks } from '../../../../../shared/orca-yaml-hook-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
+import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
-import { getRepoHostIdentity } from '../../../../../shared/repo-host-identity'
+import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import type { SettingsStoreModel } from '../page/use-settings-store-model'
 import type { SettingsInteractionController } from '../page/use-settings-interaction-controller'
 import type { SettingsNavigationModel } from './use-settings-navigation-model'
 import type { SettingsTerminalModel } from '../page/use-settings-terminal-model'
 import { watchForSettingsDeepLinkTarget } from './settings-deep-link-target-watcher'
 import { requestSettingsTargetReveal } from '../section-layout/settings-target-highlight'
+import { startRevealedSettingsTargetFocus } from './settings-target-focus'
 import {
   cancelPendingSettingsDeepLinkTargetWatch,
-  cancelPendingSettingsSubsectionScrollFrame,
   getFallbackVisibleSection,
   getSettingsScrollTarget,
+  scheduleSettingsSubsectionScroll,
   scrollSubsectionIntoView
 } from './settings-navigation-foundations'
 
@@ -66,6 +72,8 @@ export function useSettingsRepoScrollEffects(
     pendingScrollTargetRef,
     pendingScrollTargetWatchRef,
     pendingSubsectionScrollFrameRef,
+    pendingFocusTargetRef,
+    pendingFocusWatchRef,
     repoHooksRequestSeqRef
   } = interactions
   const { visibleNavSections, visibleSectionIds } = navigation
@@ -154,11 +162,22 @@ export function useSettingsRepoScrollEffects(
     }
   }, [neededRepos, repoHooksRequestSeqRef, repos, setRepoHooksMap, unreadHooksRetryTick])
 
+  const agentTargetDeadlineRef = useRef<{ id: string; expires: number } | null>(null)
   useEffect(() => {
     const scrollTargetId = pendingScrollTargetRef.current
     const pendingNavSectionId = pendingNavSectionRef.current
+    const waitsForAgentsLayout = isAgentsPaneDeepLinkTarget(scrollTargetId, pendingNavSectionId)
+    if (!waitsForAgentsLayout) {
+      agentTargetDeadlineRef.current = null
+    }
     // This pass re-evaluates the pending target; cancel the previous watch first.
     cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
+    const focusRevealedTarget = (targetId: string): void =>
+      startRevealedSettingsTargetFocus(
+        { pendingFocusTargetRef, pendingFocusWatchRef },
+        contentScrollRef.current,
+        targetId
+      )
 
     // Subsection links clear filters that could hide their rows; pane links retain filtering to force the pane open.
     if (
@@ -184,11 +203,27 @@ export function useSettingsRepoScrollEffects(
         setActiveSectionId(pendingNavSectionId)
         return
       }
+      cancelSettingsListReveal()
       const container = contentScrollRef.current
       if (container) {
         container.scrollTo({ top: 0 })
       }
       if (scrollTargetId !== pendingNavSectionId) {
+        if (waitsForAgentsLayout) {
+          pendingScrollTargetWatchRef.current = watchAgentsSettingsDeepLinkTarget({
+            scrollTargetId,
+            container,
+            contentScrollRef,
+            pendingNavSectionRef,
+            pendingScrollTargetRef,
+            pendingFocusTargetRef,
+            pendingSubsectionScrollFrameRef,
+            agentTargetDeadlineRef,
+            setHighlightedSettingsTarget,
+            focusRevealedTarget
+          })
+          return
+        }
         // Retain pending refs until the lazy subsection mounts.
         if (!getSettingsScrollTarget(scrollTargetId, container)) {
           // Async rows may mount without another effect pass; observe their arrival.
@@ -200,6 +235,7 @@ export function useSettingsRepoScrollEffects(
             onTimeout: () => {
               pendingNavSectionRef.current = null
               pendingScrollTargetRef.current = null
+              pendingFocusTargetRef.current = null
             }
           })
           return
@@ -209,23 +245,10 @@ export function useSettingsRepoScrollEffects(
           requestSettingsTargetReveal(revealTarget)
         }
         setHighlightedSettingsTarget({ id: scrollTargetId })
-        const scrollToSubsection = (): void => {
+        focusRevealedTarget(scrollTargetId)
+        scheduleSettingsSubsectionScroll(pendingSubsectionScrollFrameRef, () =>
           scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current)
-        }
-        scrollToSubsection()
-        cancelPendingSettingsSubsectionScrollFrame(pendingSubsectionScrollFrameRef)
-        let completed = false
-        let frameId: number | undefined
-        frameId = requestAnimationFrame(() => {
-          completed = true
-          if (pendingSubsectionScrollFrameRef.current === frameId) {
-            pendingSubsectionScrollFrameRef.current = null
-          }
-          scrollToSubsection()
-        })
-        if (!completed) {
-          pendingSubsectionScrollFrameRef.current = frameId
-        }
+        )
       }
       setActiveSectionId(pendingNavSectionId)
       pendingNavSectionRef.current = null
@@ -247,6 +270,8 @@ export function useSettingsRepoScrollEffects(
     pendingScrollTargetRef,
     pendingScrollTargetWatchRef,
     pendingSubsectionScrollFrameRef,
+    pendingFocusTargetRef,
+    pendingFocusWatchRef,
     setActiveSectionId,
     setPendingNavRequestTick,
     setSettingsSearchQuery,

@@ -1,71 +1,66 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { isClaudeDialogHoldingPane, showsAgentDialog } from './claude-open-dialog-hold'
 
-const NOW = 1_000_000_000
+const NOW = 1_800_000_000_000
+// Captured from Claude Code 2.1.341: every option carries a description row.
+const DIALOG = [
+  '  Ask · Color',
+  '  Which color do you prefer?',
+  '  ❯ 1. Red',
+  '       A warm, bold color often tied to energy and passion.',
+  '    2. Blue',
+  '       A cool, calm color often tied to trust and stability.',
+  '    3. Type something else',
+  '  ↑/↓ to navigate · enter to select · esc to cancel'
+]
+const COMPOSER = ['─'.repeat(40), '❯ ', '─'.repeat(40)]
 
-function waitingRow(ageMs: number): AgentStatusIpcPayload {
-  return {
+function hold(minutesOld: number, lines: readonly string[] | null): boolean {
+  const row: AgentStatusIpcPayload = {
     paneKey: 'tab:leaf',
+    connectionId: null,
     agentType: 'claude',
     state: 'waiting',
     prompt: '',
-    connectionId: null,
-    receivedAt: NOW - ageMs,
-    stateStartedAt: NOW - ageMs
+    receivedAt: NOW - minutesOld * 60_000,
+    stateStartedAt: NOW - minutesOld * 60_000
   }
-}
-
-// Screens captured from Claude Code 2.1.310.
-const PERMISSION = [
-  ' Do you want to create hello.txt?',
-  ' ❯ 1. Yes',
-  '   2. Yes, and switch to accept edits (shift+tab)',
-  '   3. No',
-  ' Esc to cancel · Tab to amend'
-]
-const PLAN_APPROVAL = [
-  ' Claude has written up a plan and is ready to execute. Would you like to proceed?',
-  ' ❯ 1. Yes, and use auto mode',
-  '   2. Yes, manually approve edits',
-  '   3. Tell Claude what to change',
-  ' ctrl+g to edit in Vim · ~/.claude/plans/velvet-jumping-yao.md'
-]
-const COMPOSER_DRAFT = [
-  '❯ 1. fix the flaky test',
-  '─'.repeat(40),
-  '  ⏵⏵ bypass permissions on (shift+tab to cycle)'
-]
-
-function holds(ageMs: number, screen: readonly string[] | null): boolean {
   return isClaudeDialogHoldingPane({
-    row: waitingRow(ageMs),
+    row,
     respawnedAt: undefined,
-    readScreenLines: () => screen,
+    readScreenLines: () => lines,
     now: NOW
   })
 }
 
 describe('isClaudeDialogHoldingPane', () => {
-  it.each([
-    ['a permission dialog', PERMISSION, true],
-    ['a footerless plan approval', PLAN_APPROVAL, true],
-    ['an empty composer left by a dismissed dialog', ['❯ '], false],
-    ['a composer draft starting with a number', COMPOSER_DRAFT, false],
-    [
-      'a dialog scrolled above the bottom region',
-      [...PERMISSION, ...Array(20).fill('reply')],
-      false
-    ]
-  ])('reads %s as holding: %s', (_label, screen, expected) => {
-    expect(holds(60_000, screen)).toBe(expected)
+  it('holds while the screen shows the dialog, however long it has been open', () => {
+    expect(hold(1, DIALOG)).toBe(true)
+    expect(hold(11, DIALOG)).toBe(true)
+    expect(hold(24 * 60, DIALOG)).toBe(true)
+    expect(hold(1, COMPOSER)).toBe(false)
   })
 
-  it('holds an unreadable screen only until the cap, which also ends a visible dialog hold', () => {
-    expect(holds(60_000, null)).toBe(true)
-    expect(holds(600_000, null)).toBe(true)
-    expect(holds(600_000, PERMISSION)).toBe(true)
-    expect(holds(600_001, null)).toBe(false)
-    expect(holds(600_001, PERMISSION)).toBe(false)
+  it('caps the hold on the hook row alone when the screen cannot be read', () => {
+    expect(hold(1, null)).toBe(true)
+    expect(hold(11, null)).toBe(false)
+  })
+
+  it('holds for Claude dialogs whose only footer hint is a lowercase esc to cancel', () => {
+    // Footer captured from Claude Code 2.1.345; a wrapped option hides the cursored-list rule.
+    const permission = [
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '      (runs the command once)',
+      '   2. No',
+      ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
+    ]
+    expect(hold(1, permission)).toBe(true)
+    expect(hold(11, permission)).toBe(true)
+  })
+
+  it("does not mistake another agent's working spinner for a dialog", () => {
+    expect(showsAgentDialog(['⠏ Thinking... (esc to cancel, 5s)'])).toBe(false)
   })
 })

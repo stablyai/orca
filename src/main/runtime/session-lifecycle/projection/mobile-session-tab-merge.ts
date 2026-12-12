@@ -1,9 +1,9 @@
 import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../shared/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/runtime-session-contracts'
-import type { TabGroupLayoutNode } from '../../../../shared/tab-types'
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { isStructuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
@@ -245,4 +245,22 @@ function chatInsertIndex(
   }
   const previous = priorOrder.slice(0, priorIndex).findLast((id) => order.includes(id))
   return previous === undefined ? 0 : order.indexOf(previous) + 1
+}
+
+/** Drops the host's unplaced-append mark from chats a client has now placed. */
+export function clearAppendToGroup(
+  tabs: RuntimeMobileSessionSnapshotTab[],
+  listPlacedTabIds: () => ReadonlySet<string>
+): RuntimeMobileSessionSnapshotTab[] {
+  if (!tabs.some((tab) => tab.type === 'agent-session' && tab.appendToGroup)) {
+    return tabs
+  }
+  const placedTabIds = listPlacedTabIds()
+  return tabs.map((tab) => {
+    if (tab.type !== 'agent-session' || !tab.appendToGroup || !placedTabIds.has(tab.id)) {
+      return tab
+    }
+    const { appendToGroup: _placed, ...placed } = tab
+    return placed
+  })
 }

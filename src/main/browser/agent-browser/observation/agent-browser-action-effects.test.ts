@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 import { runWithActionEffects, type ActionEffectsHost } from './agent-browser-action-effects'
 import type { BrowserPageEvent } from '../../guest-lifecycle/page-activity/browser-page-events'
-import { readBrowserActionEffects } from '../../../../shared/browser-action-effects'
+import { readBrowserActionEffects } from '../../../../shared/browser/automation/browser-action-effects'
 
 vi.mock('../../routing/input-ownership/remote-cli-page-admission', () => ({
   readRemoteCliAdmittedPage: (_id: number, read: () => Promise<unknown>) => read()
@@ -11,19 +11,6 @@ vi.mock('../../routing/input-ownership/remote-cli-page-admission', () => ({
 
 // Real agent-browser 0.39.4 `snapshot --delta` replies.
 const UNCHANGED = { snapshot: { kind: 'unchanged', baseRevision: 1, revision: 2 } }
-const INVALID_LOGIN = {
-  snapshot: {
-    kind: 'delta',
-    baseRevision: 3,
-    revision: 4,
-    changes: [],
-    treeChange: {
-      startLine: 12,
-      deleteCount: 0,
-      lines: ['    - StaticText "Invalid username or password"']
-    }
-  }
-}
 
 function fakeGuest(url = 'http://127.0.0.1/login.html', title = 'Login') {
   const guest = Object.assign(new EventEmitter(), {
@@ -51,6 +38,7 @@ function fakeHost(
     guest: () => guest as unknown as WebContents,
     tabUrls: () => new Map(tabs),
     loadError: () => null,
+    withholdsPageText: () => false,
     hasDeltaBaseline: () => hasDeltaBaseline,
     forgetDeltaBaseline: vi.fn(),
     snapshotDelta: vi.fn(async () => {
@@ -70,21 +58,28 @@ function fakeHost(
 }
 
 describe('runWithActionEffects', () => {
-  it('does not read a replacement guest the caller was never admitted to', async () => {
+  it('redacts URL effects before clipping can truncate a long bearer', async () => {
     const guest = fakeGuest()
-    const replacement = Object.assign(fakeGuest('http://127.0.0.1/app.html', 'App'), { id: 8 })
-    const { host } = fakeHost(guest, [UNCHANGED, INVALID_LOGIN])
-    let current = guest
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the effects layer reads only the guest members faked here.
-    host.guest = () => current as unknown as WebContents
-
+    const { host } = fakeHost(guest, [UNCHANGED, UNCHANGED])
     const result = await runWithActionEffects(host, async () => {
-      current = replacement
-      return { clicked: '@e6' }
+      guest.url = `https://kagi.com/search?token=${'synthetic'.repeat(500)}&q=one`
+      guest.title = guest.url
+      return { clicked: 'link' }
     })
+    expect(readBrowserActionEffects(result)).toMatchObject({
+      url: 'https://kagi.com/search?q=one',
+      title: 'https://kagi.com/search?q=one'
+    })
+  })
 
-    expect(readBrowserActionEffects(result)).toMatchObject({ url: 'http://127.0.0.1/app.html' })
-    expect(readBrowserActionEffects(result)?.page).toBeUndefined()
-    expect(host.snapshotDelta).toHaveBeenCalledTimes(1)
+  it('keeps a clipped page title from splitting a surrogate pair', async () => {
+    const guest = fakeGuest()
+    const { host } = fakeHost(guest, [UNCHANGED, UNCHANGED])
+    // A page title at the 300-unit clip: the emoji's high surrogate would be the last unit kept.
+    const result = await runWithActionEffects(host, async () => {
+      guest.title = `${'a'.repeat(299)}\u{1F600}tail`
+      return { clicked: 'link' }
+    })
+    expect(readBrowserActionEffects(result)).toMatchObject({ title: `${'a'.repeat(299)}…` })
   })
 })

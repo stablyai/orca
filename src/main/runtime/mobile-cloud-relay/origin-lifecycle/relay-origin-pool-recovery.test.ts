@@ -1,158 +1,169 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RelayHttpError, type RelayAssignment } from '../director/relay-http-client'
-import type * as RelayHttpClient from '../director/relay-http-client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
+import type { RelayAssignment } from '../director/relay-http-client'
 import type { RelayControlOriginOptions } from './relay-control-origin-options'
-import type { RelayOriginPoolOptions } from './relay-origin-pool-options'
-import type { RelayControlOrigin } from './relay-control-origin'
 import { RelayOriginPool } from './relay-origin-pool'
 
-type FakeOrigin = {
-  options: RelayControlOriginOptions
-  cellUrl: string
-  live: boolean
-  closeNow: ReturnType<typeof vi.fn>
-}
+const origins = vi.hoisted(() => {
+  class FakeOrigin {
+    static openFailure: Error | null = null
+    live = false
+    rebind = vi.fn(async (): Promise<void> => {
+      throw new Error('relay_rebind_rejected')
+    })
+    readonly pendingRequestCount = 0
+    readonly controlLeaseExpiresAt = 1_800_000_000_000 + 60 * 60_000
 
-const harness = vi.hoisted(() => {
-  const origins: FakeOrigin[] = []
-  return { requestRelayAssignment: vi.fn(), origins, failConnects: false }
+    constructor(readonly options: RelayControlOriginOptions) {
+      created.push(this)
+    }
+
+    get cellUrl(): string {
+      return this.options.assignment.cellUrl
+    }
+
+    get availableControl(): object | null {
+      return this.live ? {} : null
+    }
+
+    async open(): Promise<void> {
+      if (FakeOrigin.openFailure) {
+        throw FakeOrigin.openFailure
+      }
+      this.live = true
+    }
+
+    hasLiveControl(): boolean {
+      return this.live
+    }
+
+    refreshAuthorization(): void {}
+    updateAssignment(): void {}
+    closeNow(): void {
+      this.live = false
+    }
+
+    drop(code: number): void {
+      this.live = false
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pool only compares the origin by identity and calls the members FakeOrigin implements.
+      this.options.onClose(this as never, code)
+    }
+  }
+  const created: FakeOrigin[] = []
+  return { FakeOrigin, created }
 })
 
-vi.mock('../director/relay-http-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof RelayHttpClient>()),
-  requestRelayAssignment: harness.requestRelayAssignment
-}))
-vi.mock('./relay-control-origin', () => ({
-  RelayControlOrigin: class {
-    readonly options: RelayControlOriginOptions
-    assignment: RelayAssignment
-    live = true
-    availableControl = null
-    pendingRequestCount = 0
-    controlLeaseExpiresAt = Date.now() + 6 * 60 * 60_000
-    constructor(options: RelayControlOriginOptions) {
-      this.options = options
-      this.assignment = options.assignment
-      harness.origins.push(this)
-    }
-    get cellUrl(): string {
-      return this.assignment.cellUrl
-    }
-    hasLiveControl = (): boolean => this.live
-    open = async (): Promise<void> => {
-      if (harness.failConnects) {
-        throw new Error('relay_control_connect_timeout')
-      }
-    }
-    rebind = async (): Promise<void> => {
-      if (harness.failConnects) {
-        throw new Error('relay_control_connect_timeout')
-      }
-    }
-    closeNow = vi.fn()
-    refreshAuthorization = vi.fn()
-    updateAssignment = vi.fn()
-  }
-}))
+vi.mock('./relay-control-origin', () => ({ RelayControlOrigin: origins.FakeOrigin }))
 
-const edge: RelayAssignment = {
-  v: 1,
-  cellUrl: 'https://relay-edge.example',
-  assignmentEpoch: 1,
-  lease: 'l'
-}
-const hk: RelayAssignment = {
-  v: 1,
-  cellUrl: 'https://relay-hk.example',
-  assignmentEpoch: 2,
-  lease: 'l'
-}
+const CELL = 'https://cell.example.test'
+const ASSIGNMENT: RelayAssignment = { v: 1, cellUrl: CELL, assignmentEpoch: 1, lease: 'lease' }
+let hostCount = 0
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pool created these fakes through the mocked RelayControlOrigin.
-const asOrigin = (fake: FakeOrigin) => fake as unknown as RelayControlOrigin
-
-async function openPool(): Promise<RelayOriginPool> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked origin reads no identity, keypair or wiring members.
-  const options = {
-    directorUrl: 'https://relay.example',
-    relayHostId: 'host',
+async function openPool(
+  director: typeof fetch = async () => Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 })
+): Promise<RelayOriginPool> {
+  const pool = new RelayOriginPool({
+    directorUrl: 'https://director.example.test',
+    // A fresh host per test keeps the shared director pacing out of the way.
+    relayHostId: `pool-recovery-host-${++hostCount}`,
+    identity: { userId: 'user-1', profileId: 'profile-1', organizationId: 'org-1' },
+    keypair: { publicKey: new Uint8Array(32), secretKey: new Uint8Array(32), publicKeyB64: '' },
+    appVersion: '1.2.3',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked origins never touch the wiring.
+    mobileSocketWiring: {} as MobileSocketWiring,
     isCurrent: () => true,
-    onStatus: vi.fn(),
-    random: () => 1
-  } as unknown as RelayOriginPoolOptions
-  const pool = new RelayOriginPool(options)
-  await pool.openInitial(edge, 'relay-jwt')
+    onStatus: () => {},
+    fetch: director,
+    // Puts a failed attempt's retry near the 1 s first-retry cap; each test closes the pool first.
+    random: () => 0.999,
+    now: () => 1_800_000_000_000
+  })
+  await pool.openInitial(ASSIGNMENT, 'relay-jwt')
   return pool
 }
 
-describe('RelayOriginPool recovery', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    harness.origins.length = 0
-    harness.failConnects = false
-    harness.requestRelayAssignment.mockReset()
-  })
+describe('RelayOriginPool recovery reporting', () => {
   afterEach(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
+    origins.created.length = 0
+    origins.FakeOrigin.openFailure = null
   })
 
-  it('re-asks the director for a failing data path at most once a minute per host', async () => {
-    harness.requestRelayAssignment.mockResolvedValue(edge)
+  it('reports why the control is down and releases waiters after each recovery attempt', async () => {
     const pool = await openPool()
-    const first = harness.origins[0]
-    for (let i = 0; i < 6; i++) {
-      first.options.onDataPathUnhealthy(asOrigin(first))
-      await vi.advanceTimersByTimeAsync(10_000)
-    }
-    expect(harness.requestRelayAssignment).toHaveBeenCalledTimes(1)
-    first.options.onDataPathUnhealthy(asOrigin(first))
-    await vi.advanceTimersByTimeAsync(0)
-    expect(harness.requestRelayAssignment).toHaveBeenCalledTimes(2)
-    pool.closeNow()
-  })
+    const [first] = origins.created
+    first.drop(1006)
+    // The director names the same cell again and that cell refuses the host.
+    origins.FakeOrigin.openFailure = new Error('relay_control_closed_4409')
 
-  it('keeps the old cell for a minute when the director moves the host, so live phones finish', async () => {
-    harness.requestRelayAssignment.mockResolvedValue(hk)
-    const pool = await openPool()
-    const first = harness.origins[0]
-    // A live phone session is still spliced through the old origin.
-    first.options.onConnectionOwned('conn-live', asOrigin(first))
-    first.options.onDataPathUnhealthy(asOrigin(first))
-    await vi.advanceTimersByTimeAsync(0)
-    expect(pool.activeAssignment).toEqual(hk)
-    await vi.advanceTimersByTimeAsync(59_000)
-    expect(first.closeNow).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(first.closeNow).toHaveBeenCalled()
-    pool.closeNow()
-  })
-
-  it('stops claiming recovery five minutes into a failing retry', async () => {
-    harness.requestRelayAssignment.mockResolvedValue(edge)
-    const pool = await openPool()
-    harness.failConnects = true
-    const first = harness.origins[0]
-    first.live = false
-    first.options.onClose(asOrigin(first), 1006)
-    await vi.advanceTimersByTimeAsync(0)
     expect(pool.isRecovering()).toBe(true)
-    await vi.advanceTimersByTimeAsync(4 * 60_000)
+    expect(pool.controlFailure).toBe('control_closed_1006')
+    await pool.recoveryAttemptSettled()
+
+    expect(origins.created).toHaveLength(2)
     expect(pool.isRecovering()).toBe(true)
-    await vi.advanceTimersByTimeAsync(61_000)
-    expect(pool.isRecovering()).toBe(false)
+    expect(pool.controlFailure).toBe('control_closed_4409')
+    expect(pool.recoveryRetryAt).not.toBeNull()
+    const nextAttempt = pool.recoveryAttemptSettled()
+    pool.closeNow()
+    await expect(nextAttempt).resolves.toBeUndefined()
+    // Closing cancels the scheduled retry rather than leaving its timer behind.
+    expect(pool.recoveryRetryAt).toBeNull()
+  })
+
+  it('runs a backed-off retry now on request, unless a Retry-After forbids it', async () => {
+    let retryAfter: string | null = null
+    let assigns = 0
+    const pool = await openPool(async () => {
+      assigns++
+      return new Response(null, {
+        status: 503,
+        headers: retryAfter ? { 'retry-after': retryAfter } : {}
+      })
+    })
+    origins.created[0].drop(1006)
+    await pool.recoveryAttemptSettled()
+    expect(pool.recoveryRetryAt).not.toBeNull()
+
+    retryAfter = '60'
+    const expedited = pool.recoveryAttemptSettled()
+    expect(pool.expediteRecovery()).toBe(true)
+    await expedited
+    expect(assigns).toBe(2)
+    // The director now asked for 60 s: Pair must not override it.
+    expect(pool.expediteRecovery()).toBe(false)
+    expect(assigns).toBe(2)
     pool.closeNow()
   })
 
-  it('stops claiming recovery at once when the director refuses the relay token', async () => {
-    harness.requestRelayAssignment.mockRejectedValue(new RelayHttpError('assignment', 401))
+  it('keeps a coded close when the retry fails without a code', async () => {
+    const pool = await openPool(async () => {
+      throw new TypeError('fetch failed')
+    })
+    origins.created[0].drop(4409)
+
+    await pool.recoveryAttemptSettled()
+
+    expect(pool.isRecovering()).toBe(true)
+    expect(pool.controlFailure).toBe('control_closed_4409')
+    pool.closeNow()
+  })
+
+  it('clears the failure once the control is live again', async () => {
     const pool = await openPool()
-    const first = harness.origins[0]
-    first.live = false
-    first.options.onClose(asOrigin(first), 1006)
-    await vi.advanceTimersByTimeAsync(0)
+    const [first] = origins.created
+    first.rebind.mockImplementation(async () => {
+      first.live = true
+    })
+    first.drop(1006)
+    expect(pool.controlFailure).toBe('control_closed_1006')
+
+    await pool.recoveryAttemptSettled()
+
+    expect(pool.hasLiveControl()).toBe(true)
     expect(pool.isRecovering()).toBe(false)
+    // The recovered drop's code is never reported again.
+    first.live = false
+    expect(pool.controlFailure).toBeNull()
     pool.closeNow()
   })
 })

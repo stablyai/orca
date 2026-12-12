@@ -1,29 +1,36 @@
 import type { KeybindingContext } from '../../../../../shared/keybindings/types'
-import { toVisibleTabType, type Tab } from '../../../../../shared/tab-types'
+import {
+  toVisibleTabType,
+  type Tab
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store/index'
 import {
   guardPinnedTabClose,
   resolvePinnedTabLabel
 } from '@/store/slices/tabs/closing/pinned-tab-close-guard'
-import { createWorkspaceTabCloseCommands } from '@/components/tab-group/workspace-tab-close-commands'
+import { createWorkspaceTabCloseCommands } from '@/lib/workspace/tabs/close/workspace-tab-close-commands'
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
-import { captureWorkspaceEmptiedReaction } from '@/components/tab-group/workspace-emptied-reaction'
+import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
 import {
   handleSwitchRecentTab,
   handleSwitchTab,
   handleSwitchTabAcrossAllTypes,
   handleSwitchTerminalTab
-} from '@/hooks/ipc-tab-switch'
+} from '@/lib/workspace/tabs/ipc-tab-switch'
 import { selectEmptyFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { findFocusedSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import {
   isFloatingWorkspacePanelFocused,
   switchFloatingWorkspaceRecentTab,
   switchFloatingWorkspaceTab
-} from '../../../components/floating-terminal/floating-workspace-terminal-actions'
-import { TOGGLE_FLOATING_TERMINAL_EVENT } from '../../../components/floating-terminal/floating-terminal'
+} from '../../../components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '../../../components/floating-terminal/workspace/floating-workspace-open-intent'
 import { closeWorkspaceBrowserTab } from '../../browser/workspace/workspace-browser-tab-close'
 import { resolveBrowserWorkspaceOwner } from '../../browser/workspace/browser-workspace-source-resolution'
+import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
+import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
 export type WorkspaceTabTarget =
   | { kind: 'tab'; worktreeId: string; tabId: string }
@@ -33,10 +40,11 @@ export type WorkspaceTabCommand =
   | {
       type: 'close'
       target?: WorkspaceTabTarget
+      /** The workspace holding keyboard focus when it is not the active one (the floating panel). */
+      worktreeId?: string
       context?: KeybindingContext
       skipEmptyCheck?: boolean
       bulk?: boolean
-      floatingPanelGuestOwned?: boolean
     }
   | {
       type: 'switch'
@@ -45,6 +53,7 @@ export type WorkspaceTabCommand =
       floatingPanelOwned?: boolean
     }
   | { type: 'previous-recent'; floatingPanelOwned?: boolean }
+  | { type: 'move'; direction: -1 | 1; floatingPanelOwned?: boolean }
 
 type TabState = ReturnType<typeof useAppStore.getState>
 
@@ -78,7 +87,8 @@ function resolveActiveTab(state: TabState, worktreeId: string): Tab | null {
 
 function resolveCloseTarget(
   state: TabState,
-  target?: WorkspaceTabTarget
+  target?: WorkspaceTabTarget,
+  worktreeId = state.activeWorktreeId
 ): { worktreeId: string; tab: Tab | null; browserWorkspaceId?: string } | null {
   if (target?.kind === 'tab') {
     const tab = (state.unifiedTabsByWorktree[target.worktreeId] ?? []).find(
@@ -96,15 +106,16 @@ function resolveCloseTarget(
     )
     return { worktreeId: owner.worktreeId, tab: tab ?? null, browserWorkspaceId: owner.workspaceId }
   }
-  if (!state.activeWorktreeId) {
+  if (!worktreeId) {
     return null
   }
-  const tab = resolveActiveTab(state, state.activeWorktreeId)
+  const tab = resolveActiveTab(state, worktreeId)
   if (tab) {
-    return { worktreeId: state.activeWorktreeId, tab }
+    return { worktreeId, tab }
   }
   if (
-    !hasFocusedGroup(state, state.activeWorktreeId) &&
+    worktreeId === state.activeWorktreeId &&
+    !hasFocusedGroup(state, worktreeId) &&
     state.activeTabType === 'browser' &&
     state.activeBrowserTabId
   ) {
@@ -114,8 +125,8 @@ function resolveCloseTarget(
 }
 
 // A split landing has no tab to close, so Close collapses the pane.
-function closeFocusedSplitLanding(state: TabState): boolean {
-  const group = findFocusedSplitLandingGroup(state, state.activeWorktreeId)
+function closeFocusedSplitLanding(state: TabState, worktreeId: string | null): boolean {
+  const group = findFocusedSplitLandingGroup(state, worktreeId)
   if (group === null) {
     return false
   }
@@ -128,6 +139,38 @@ function closeFocusedSplitLanding(state: TabState): boolean {
   return true
 }
 
+/** Move the focused group's active tab past its visible neighbor; moves stop at the group's edges. */
+export function moveActiveTab(worktreeId: string | null, direction: -1 | 1): boolean {
+  if (!worktreeId) {
+    return false
+  }
+  const state = useAppStore.getState()
+  const groupId = state.activeGroupIdByWorktree[worktreeId]
+  const group = (state.groupsByWorktree[worktreeId] ?? []).find(
+    (candidate) => candidate.id === groupId
+  )
+  const tabId = group?.activeTabId
+  if (!group || !tabId) {
+    return false
+  }
+  // Step past visible neighbors in drawn order, so a stale order entry never swallows the move.
+  const { refs, pinnedHomeTabId } = displayedTabNavOrder(state, worktreeId)
+  // A bot's Home keeps its fixed slot at the left: it does not move, and nothing moves past it.
+  if (tabId === pinnedHomeTabId) {
+    return false
+  }
+  const visibleTabIds = refs.map((ref) => ref.tabId)
+  const index = visibleTabIds.indexOf(tabId)
+  const neighborId = index === -1 ? undefined : visibleTabIds[index + direction]
+  if (!neighborId || neighborId === pinnedHomeTabId || !group.tabOrder.includes(neighborId)) {
+    return false
+  }
+  const tabOrder = group.tabOrder.filter((id) => id !== tabId)
+  tabOrder.splice(tabOrder.indexOf(neighborId) + (direction === 1 ? 1 : 0), 0, tabId)
+  reorderTabInGroup(worktreeId, { kind: 'reorder', tabId, groupId: group.id, tabOrder })
+  return true
+}
+
 /** Input adapters describe intent; targeting and tab operations live here. */
 export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boolean {
   const state = useAppStore.getState()
@@ -137,14 +180,14 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
         window.dispatchEvent(new Event(TOGGLE_FLOATING_TERMINAL_EVENT))
         return true
       }
-      if (isFloatingWorkspacePanelFocused()) {
+      if (!command.worktreeId && isFloatingWorkspacePanelFocused()) {
         return false
       }
-      if (closeFocusedSplitLanding(state)) {
+      if (closeFocusedSplitLanding(state, command.worktreeId ?? state.activeWorktreeId)) {
         return true
       }
     }
-    const target = resolveCloseTarget(state, command.target)
+    const target = resolveCloseTarget(state, command.target, command.worktreeId)
     if (!target) {
       return false
     }
@@ -168,6 +211,9 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
     if (command.context === 'terminal' && tab.contentType === 'terminal') {
       return false
     }
+    if (isBotChatTab(tab, state)) {
+      return true
+    }
     const commands = createWorkspaceTabCloseCommands({
       worktreeId: target.worktreeId,
       groupTabs: state.unifiedTabsByWorktree[target.worktreeId] ?? []
@@ -184,9 +230,7 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
     const whenEmptied =
       command.bulk || command.skipEmptyCheck
         ? undefined
-        : captureWorkspaceEmptiedReaction(target.worktreeId, {
-            floatingPanelGuestOwned: command.floatingPanelGuestOwned
-          })
+        : captureWorkspaceEmptiedReaction(target.worktreeId)
     const close = () =>
       commands.closeItem(tab.id, { whenEmptied, skipRunningProcessConfirm: command.bulk })
     if (tab.contentType === 'terminal' || command.bulk) {
@@ -206,6 +250,13 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       return switchFloatingWorkspaceRecentTab(state)
     }
     return handleSwitchRecentTab()
+  }
+  if (command.type === 'move') {
+    const floatingPanelOwned = command.floatingPanelOwned || isFloatingWorkspacePanelFocused()
+    return moveActiveTab(
+      floatingPanelOwned ? FLOATING_TERMINAL_WORKTREE_ID : state.activeWorktreeId,
+      command.direction
+    )
   }
   if (command.floatingPanelOwned || isFloatingWorkspacePanelFocused()) {
     switchFloatingWorkspaceTab(state, command.direction, command.scope)

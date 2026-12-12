@@ -1,25 +1,28 @@
+import { scopedCrewChange } from '../../orchestration/crew/crew-changes'
 import { RuntimeWorkspaceRepoScanRefresh } from '../../workspaces/catalog/workspace-repo-scan-refresh'
+import {
+  awaitReattachedTerminalPaint,
+  vouchTerminalSpawn
+} from '../input/terminal-command-paint-record'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
+import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
-import { parseWslUncPath } from '../../../../shared/wsl-paths'
-import { cloneAgentSessionOwnerBinding } from '../../../../shared/claimed-agent-pty-owner-snapshot'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { cloneAgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { maxTimestamp } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import type { RuntimeSyncedLeaf } from '../../../../shared/runtime-session-contracts'
+import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { inferWorktreeIdFromPtyId } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
-import {
-  mainDecidesLeafLiveness,
-  mainPaneRecordFacts,
-  noteMainPaneRecordChange,
-  withoutPaneClaim
-} from '../surface/main-terminal-surfaces'
+import { filedWorkspaceOf } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { mainDecidesLeafLiveness, withoutPaneClaim } from '../surface/main-terminal-surfaces'
+import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
 import {
   recordPtySurfaceClaim,
   SURFACE_CLAIM_WITHOUT_STANDING
 } from '../surface/pty-recorded-surface-topology'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import { followExportedPaneKeys } from './exported-pane-key-follow'
 
 export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceRepoScanRefresh {
@@ -57,7 +60,6 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         RuntimePtyWorktreeRecord,
         | 'connected'
         | 'lastOutputAt'
-        | 'preview'
         | 'tabId'
         | 'paneKey'
         | 'spawnPaneKey'
@@ -70,7 +72,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         | 'incarnationId'
         | 'agentSessionOwners'
         | 'worktreeInferredFromCwd'
-      >
+      > & { preview: string }
     > = {}
   ): RuntimePtyWorktreeRecord {
     // Switch point: main's layout is the one answer to a terminal's pane, so no claim is copied.
@@ -78,6 +80,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       state = withoutPaneClaim(state)
     }
+    worktreeId = filedWorkspaceOf(ptyId, worktreeId) ?? worktreeId
     let pty = this.ptysById.get(ptyId)
     const previousTitle = pty?.title
     if (!pty) {
@@ -138,15 +141,15 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         titleUpdatedAt: titleObservedAt,
         titleObservedAtEpochMs: titleObservedAt !== null ? Date.now() : null,
         lastOutputAt: state.lastOutputAt ?? null,
-        tailBuffer: [],
-        tailTranscriptBuffer: [],
+        tailBuffer: EMPTY_TAIL_LINE_RING,
+        tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
         tailTranscriptChars: 0,
         tailPartialLine: '',
         tailPendingAnsi: '',
         tailRedrawCursor: null,
         tailTruncated: false,
         tailLinesTotal: 0,
-        preview: state.preview ?? '',
+        tailPreview: state.preview ?? '',
         waitBlockedAt: null
       }
       if (state.title) {
@@ -239,7 +242,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       pty.lastOutputAt = maxTimestamp(pty.lastOutputAt, state.lastOutputAt)
     }
     if (state.preview !== undefined && state.preview.length > 0) {
-      pty.preview = state.preview
+      pty.tailPreview = state.preview
     }
     if (
       state.title !== undefined &&
@@ -259,14 +262,24 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       noteMainPaneRecordChange(this, prior, pty)
     }
     if (previousTitle !== pty.title) {
-      this.crewChanges.notify(new Set(['names']))
+      // Agent CLIs retitle about once a second; only a crew showing this pane rereads names.
+      this.crewChanges.notify(
+        pty.paneKey
+          ? scopedCrewChange(['names'], { paneKeys: new Set([pty.paneKey]) })
+          : new Set(['names'])
+      )
     }
     return pty
   }
 
   /** Moves agent status keyed by a re-homed terminal's exported pane key to the pane it is in. */
   protected followExportedPaneKeys(): void {
-    followExportedPaneKeys(this.ptysById.values(), (pty) => this.paneOfPty(pty).paneKey)
+    let paneOf: ReturnType<OrcaRuntimeWithRecordPtyWorktree['captureTerminalPaneReader']> | null =
+      null
+    followExportedPaneKeys(this.ptysById.values(), (pty) => {
+      paneOf ??= this.captureTerminalPaneReader()
+      return paneOf(pty).paneKey
+    })
   }
 
   protected makeRuntimePaneKey(
@@ -277,12 +290,36 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       : `${leaf.tabId}:${leaf.paneRuntimeId}`
   }
 
+  /** A reattached live process may print nothing; its silence is observed quiet from the first attach of this generation. */
+  startReattachedOutputClock(
+    ptyId: string,
+    attached?: { pid?: number | null; incarnationId?: string }
+  ): void {
+    const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
+    if (pty && pty.lastOutputAt === null) {
+      pty.outputObservedSince ??= Date.now()
+    }
+    // Why from the attach reply: discovery may never list this session (no refresh at reattach, or
+    // another owner's failed inventory), and an old owner's rest-title read needs its root.
+    if (pty && attached?.pid && attached.pid > 0 && getPtyExecutionHost(ptyId) === null) {
+      pty.adoptedRootProcess = {
+        incarnationId: attached.incarnationId ?? pty.incarnationId,
+        pid: attached.pid
+      }
+    }
+    awaitReattachedTerminalPaint(pty, Date.now())
+  }
+
+  /** Main saw this process start, so no later reattach of it this run hides a command start. */
+  vouchSpawnedTerminal = (ptyId: string): void =>
+    vouchTerminalSpawn(this.getOrCreatePtyWorktreeRecord(ptyId))
+
   protected getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null {
     const existing = this.ptysById.get(ptyId)
     if (existing) {
       return existing
     }
-    const inferredWorktreeId = inferWorktreeIdFromPtyId(ptyId)
+    const inferredWorktreeId = filedWorkspaceOf(ptyId)
     if (!inferredWorktreeId) {
       return null
     }

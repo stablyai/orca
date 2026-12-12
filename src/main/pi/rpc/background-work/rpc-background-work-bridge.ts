@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-environment'
+import { readdir, rm } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { writePiExtensionFile } from '../launch/pi-extension-file'
 import { inspectProcessLiveness } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   PI_BACKGROUND_WORK_BRIDGE_FILE,
@@ -14,6 +15,14 @@ export type PiBackgroundWorkLaunch = {
   directory: string
 }
 
+export function piBackgroundWorkProbesDir(): string | null {
+  try {
+    return join(getAppEnvironment().getPath('userData'), 'pi-native-chat', 'probes')
+  } catch {
+    return null
+  }
+}
+
 /** Write the bridge once per content change; null leaves the chat without idle protection, never unlaunched. */
 export async function ensurePiBackgroundWorkBridge(
   onFailed: (error: unknown) => void,
@@ -22,19 +31,7 @@ export async function ensurePiBackgroundWorkBridge(
   const source = getPiBackgroundWorkBridgeSource()
   try {
     directory ??= join(getAppEnvironment().getPath('userData'), 'pi-native-chat')
-    const path = join(directory, PI_BACKGROUND_WORK_BRIDGE_FILE)
-    if ((await readFile(path, 'utf8').catch(() => null)) !== source) {
-      // Pi exits when an extension fails to load, so a concurrent launch must never read a partial file.
-      await mkdir(directory, { recursive: true })
-      const staged = `${path}.${randomUUID()}.tmp`
-      try {
-        await writeFile(staged, source)
-        await rename(staged, path)
-      } catch (error) {
-        await rm(staged, { force: true }).catch(() => {})
-        throw error
-      }
-    }
+    const path = await writePiExtensionFile(directory, PI_BACKGROUND_WORK_BRIDGE_FILE, source)
     const probes = join(directory, 'probes')
     await reclaimAbandonedProbeFolders(probes)
     return { extension: path, directory: join(probes, `${process.pid}-${randomUUID()}`) }
@@ -44,11 +41,28 @@ export async function ensurePiBackgroundWorkBridge(
   }
 }
 
-/** A folder outlives its child only when Orca crashed; its owner's process proves it abandoned. */
-async function reclaimAbandonedProbeFolders(probes: string): Promise<void> {
+const activeProbeFolders = new Set<string>()
+
+/** Track or release a kept Pi child's probe folder while this app owns or reattaches its relay. */
+export function trackPiProbeFolder(pathOrName: string | null | undefined, active: boolean): void {
+  const name = pathOrName ? basename(pathOrName) : ''
+  if (name) {
+    if (active) {
+      activeProbeFolders.add(name)
+    } else {
+      activeProbeFolders.delete(name)
+    }
+  }
+}
+
+/** A folder outlives its child only when its owner died; active or kept Pi relay folders stay. */
+export async function reclaimAbandonedProbeFolders(probes: string): Promise<void> {
   const names = await readdir(probes).catch(() => [])
   await Promise.all(
     names.map(async (name) => {
+      if (activeProbeFolders.has(name)) {
+        return
+      }
       const owner = Number(name.split('-')[0])
       if (
         !Number.isInteger(owner) ||

@@ -1,16 +1,16 @@
-import { getRepoRegistrationHostIds } from '../../../shared/repo-host-identity'
+import { getRepoRegistrationHostIds } from '../../../shared/repository/repo-host-identity'
 import { isRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
 import { OrcaRuntimeWithDetectedCheckoutsAndLiveContent } from './workspace-facts/orca-runtime-detected-checkouts-live-content'
 import type { OrcaRuntimeWithAgentTransitions } from '../construction/orca-runtime-agent-transitions'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-inputs-switch'
-import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../shared/constants'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../shared/workspace-view/sleeping-workspace-visibility'
 import {
   getConnectionExecutionHostId,
   isLocalExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host'
+} from '../../../shared/execution-host/execution-host'
 import type { SidebarTemporalSnapshot } from '../../../shared/sidebar-list/feed/sidebar-temporal-snapshot'
 import type { WorkspaceRowsProducer } from './workspace-rows/workspace-rows-producer'
 import {
@@ -21,10 +21,10 @@ import type { AgentStatusStoreView } from './workspace-facts/workspace-activity-
 import { SortStampsProducer } from './temporal/sort-stamps-producer'
 import { writeUnreadFlag } from '../workspaces/metadata/workspace-activity-records'
 import { WorkspaceViewers } from './temporal/workspace-viewers'
-import { clientRaisesUnreadFlagItself } from '../../../shared/workspace-unread-raise-capability'
-import type { RuntimeCapability } from '../../../shared/protocol-version'
+import { clientRaisesUnreadFlagItself } from '../../../shared/worktree/metadata/workspace-unread-raise-capability'
+import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { TerminalUseProducer } from './temporal/terminal-use-producer'
-import { parseWorkspaceKey } from '../../../shared/workspace-scope'
+import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
   getWorktreeIdFromHostIdentity,
@@ -32,11 +32,12 @@ import {
 } from '../../../shared/worktree/host-qualified-identity'
 import { anySleepKeyNames } from '../terminal/stop/worktree-terminal-sleep-key'
 import { resolveAgentWorkspaceExecutionHostId } from '../../agent-hooks/observations/restored-status-dead-terminal-sweep'
-import { WORKSPACE_RECORD_DOMAINS } from '../../persistence/profile-save-domains'
 import {
   isWslMoveProjectBlocked,
   wslMoveProjectRefForWorkspace
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
+import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
 
 /**
  * Feeds main's sleeping retention, and owns the host's sort stamps: clients sort by those, so main
@@ -105,14 +106,11 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
           this.agentTransitions.noteTerminalSideEffects(event.batch)
         }
       },
-      { consumesTerminalSideEffects: true }
+      // Every list's: the detector feeds orchestration, and splits the owner's feeds itself.
+      { consumesTerminalSideEffects: true, tabLists: 'every' }
     )
-    // Every unread write (window, phone, CLI, activation) lands in a record; a Done may re-tier.
-    this.store?.onStateWritten?.((domains) => {
-      if (domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))) {
-        this.sortStamps.noteRecordsWritten()
-      }
-    })
+    // A Done may re-tier when the workspace's unread flag changes.
+    this.onUnreadStateWritten(() => this.sortStamps.noteRecordsWritten())
   }
 
   getSidebarTemporalSnapshot(): SidebarTemporalSnapshot {
@@ -175,8 +173,12 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
     )
   }
 
-  /** A phone holding the workspace's session open has it on screen: its flag is read and stays down. */
-  readAndHoldPhoneSession(worktreeId: string): () => void {
+  /** A phone holding the workspace's session open has it on screen: its flag is read and stays down.
+   *  A teammate's phone neither reads nor holds the owner's flag (rule 6). */
+  readAndHoldPhoneSession(worktreeId: string, reader: RpcCallerScope | undefined): () => void {
+    if (!ownsHostReadMarks(reader)) {
+      return () => {}
+    }
     const hostId = this.workspaceHostId(worktreeId)
     const workspace = {
       worktreeId,

@@ -1,16 +1,17 @@
-import type { RuntimeStatus } from '../../shared/runtime-session-contracts'
-import { parseWorkspaceKey } from '../../shared/workspace-scope'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type {
   CrossStoreInferredSource,
   CrossStoreParentRef
 } from '../../shared/worktree/lineage-types'
+import type { WorkspaceBotOwner } from '../../shared/worktree/types'
 import {
   assertFolderParentSetSupported,
   supportsCrossStoreLineage
-} from '../../shared/worktree-runtime-capabilities'
+} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveWorktreeCreateCwdContext } from '../workspace-selection/workspace-selector'
 import { mayNameFolderWorkspace } from '../workspace-selection/folder-workspace-selector'
 import { parentCwdNextSteps, withWorktreeSelectorRecovery } from './worktree-selector-recovery'
@@ -132,7 +133,12 @@ async function inferCallerCrossStoreParent(
     }
     const resolved = (
       await local.call<
-        { parent: CrossStoreParentRef; source: CrossStoreInferredSource } | { reason: string }
+        | {
+            parent: CrossStoreParentRef
+            source: CrossStoreInferredSource
+            botOwner?: WorkspaceBotOwner
+          }
+        | { reason: string }
       >(
         'worktree.resolveCallerParent',
         {
@@ -146,7 +152,11 @@ async function inferCallerCrossStoreParent(
     if ('reason' in resolved) {
       return notNested(resolved.reason)
     }
-    return { crossStoreParent: resolved.parent, crossStoreParentInferredFrom: resolved.source }
+    return {
+      crossStoreParent: resolved.parent,
+      crossStoreParentInferredFrom: resolved.source,
+      ...(resolved.botOwner ? { botOwner: resolved.botOwner } : {})
+    }
   } catch (error) {
     return notNested(error instanceof Error ? error.message : String(error))
   }
@@ -162,7 +172,7 @@ export async function resolveSetParentFields(
   parentWorktree?: string
   matchFolderWorkspaces?: true
 }> {
-  const environment = resolveParentEnvironment(flags, client)
+  const environment = await resolveParentEnvironment(flags, client)
   if (environment) {
     return {
       crossStoreParent: await resolveCrossEnvironmentParent(client, { flags, cwd, environment })

@@ -1,6 +1,6 @@
 import type { ConnectConfig } from 'ssh2'
-import type { SshTarget } from '../../../shared/ssh-types'
-import { withTimeout } from '../../../shared/promise-timeout-fallback'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import {
   createHostKeyVerifier,
   getDefaultServerHostKeyAlgorithms,
@@ -95,7 +95,7 @@ export async function installSsh2HostKeyVerification(
   // Only successful ssh -G output can claim -F hid site config; missing/broken probes must not invent suppression from argv alone.
   const sshGSuppressedSiteConfig =
     hostKeyResolved !== null &&
-    sshGArgsForHost(host.target.configHost || host.target.label).includes('-F')
+    (await sshGArgsForHost(host.target.configHost || host.target.label)).includes('-F')
   // Inspect site config conservatively: -F excludes it and /dev/null cannot recover it; any uncertainty retains refusal.
   const { siteMayRestrict, knownHostsEvidence, trustedHostKeys } =
     await host.loadTrustSources(sshGSuppressedSiteConfig)

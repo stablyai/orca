@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionCommandsResult } from '../../../../../../shared/agent-session/agent-session-wire'
-import { startAgentSessionCommandMenuQuery } from '../../../../../../shared/agent-session/agent-session-command-menu-query'
+import { startAgentSessionCommandMenuQuery } from '../../../../../../shared/agent-session/requests/agent-session-command-menu-query'
 import { getStructuredAgentSessionReadOwner } from '../../session/structured/read/structured-agent-session-read-owner'
 
 const CHECKING_SHOWN_AFTER_MS = 150
@@ -29,7 +29,8 @@ async function readMenuCommands(
 export function useStructuredAgentSessionCommandMenu(
   target: RuntimeClientTarget,
   sessionId: string,
-  enabled: boolean
+  enabled: boolean,
+  agent?: string
 ) {
   const [open, setOpen] = useState(false)
   // The host answers after any rescan it started, so a slow read means the list may still grow.
@@ -80,7 +81,7 @@ export function useStructuredAgentSessionCommandMenu(
       clearTimeout(hidden)
       show(false)
     }
-  }, [enabled, open, sessionId, target])
+  }, [agent, enabled, open, sessionId, target])
   const refresh = useCallback(() => query.current?.invalidate(), [])
   // Named as the session controller exposes them.
   return {

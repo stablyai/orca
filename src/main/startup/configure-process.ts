@@ -1,22 +1,24 @@
 import { app } from 'electron'
+import { installBestEffortSocketTypeOfService } from '../network/best-effort-socket-type-of-service'
 import { guardExternalOpensInE2E } from './testing/e2e-external-open-guard'
 import { quitProcess } from './quit/process-quit-request'
 import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
-import { isWindowsFnmDefaultAliasDir } from '../../shared/fnm-default-alias-dirs'
+import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
-import { stampRuntimeSourceEnv } from '../../shared/runtime-source-env'
-import { isLinuxWaylandSession } from '../../shared/linux-wayland-session'
+import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
+import { isCurrentLinuxWaylandSession } from './linux-display/current-linux-wayland-session'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
   readActiveProfileId,
   readPersistedHttp1CompatibilityMode
 } from './network-compatibility/http1-compatibility-profile-state'
+import { declineBackgroundClientCertificates } from './network-compatibility/background-client-certificate-guard'
 
 const DEV_PARENT_SHUTDOWN_GRACE_MS = 3000
 const HTTP1_COMPATIBILITY_ENV_VAR = 'ORCA_DISABLE_HTTP2'
@@ -71,6 +73,8 @@ export function shouldDisableHttp2ForElectronNetworking(
 export function configureElectronNetworkCompatibility(
   options: NetworkCompatibilityOptions = {}
 ): void {
+  installBestEffortSocketTypeOfService()
+  declineBackgroundClientCertificates(app)
   if (!shouldDisableHttp2ForElectronNetworking(options)) {
     return
   }
@@ -115,10 +119,6 @@ function requestDevParentShutdown(): void {
 
 export function isDevParentShutdownRequested(): boolean {
   return devParentShutdownRequested
-}
-
-export function resetDevParentShutdownRequestForTests(): void {
-  devParentShutdownRequested = false
 }
 
 function resolvePackagedHome(): string {
@@ -169,7 +169,8 @@ export function patchPackagedProcessPath(): void {
         // GUI PATH omits agent-specific install directories (#829).
         join(home, '.opencode/bin'),
         join(home, '.vite-plus/bin'),
-        join(home, '.grok/bin')
+        join(home, '.grok/bin'),
+        join(home, '.minimax-code/bin')
       )
     }
 
@@ -182,7 +183,7 @@ export function patchPackagedProcessPath(): void {
   // env-node shebangs require runtime shims; exclude generic user bins so arbitrary wrappers cannot shadow system tools.
   // An empty home would seed cwd-relative entries like `.volta/bin`.
   for (const path of home ? getVersionManagerBinPaths({ homePath: home }) : []) {
-    if (isWindowsFnmDefaultAliasDir(path)) {
+    if (isWindowsAppendOnlySeedDir(path, home)) {
       appendPaths.push(path)
     } else if (!isGenericUserBinDir(path)) {
       prependPaths.push(path)
@@ -327,26 +328,23 @@ export function installDevParentSignalQuit(isDev: boolean): void {
 }
 
 export function enableMainProcessGpuFeatures(): void {
-  if (process.platform === 'linux' && getMainE2EConfig().userDataDir) {
-    // Ubuntu/Xvfb E2E needs software rendering to avoid GPU-process startup failure.
+  const gpuDisabled =
+    app.commandLine.hasSwitch('disable-gpu') ||
+    process.env.ORCA_DISABLE_GPU === '1' ||
+    (process.platform === 'linux' && Boolean(getMainE2EConfig().userDataDir))
+  if (gpuDisabled) {
+    // Software rendering avoids GPU-process startup failures on Ubuntu/Xvfb E2E and affected GPUs (#21336).
     app.disableHardwareAcceleration()
     app.commandLine.appendSwitch('disable-gpu')
     return
   }
 
-  if (process.platform === 'darwin') {
-    // Graphite can retain corrupt Metal tiles after idle. Keep this macOS fix unconditional if GPU fallback ever expands beyond win32.
-    app.commandLine.appendSwitch('disable-skia-graphite')
-  }
+  // #50940: Chromium 156 has no Ganesh/GL hardware mode on macOS, so disable-skia-graphite forces software compositing and disables WebGL.
 
   // Each terminal consumes WebGL context capacity; raise the default 16 limit while keeping leaks bounded.
   app.commandLine.appendSwitch('max-active-webgl-contexts', '128')
 
-  const waylandSession = isLinuxWaylandSession({
-    platform: process.platform,
-    env: process.env,
-    ozonePlatform: app.commandLine.getSwitchValue('ozone-platform')
-  })
+  const waylandSession = isCurrentLinuxWaylandSession()
   if (waylandSession) {
     // #5319: drop the Wayland GPU sandbox so Chromium opens the lost eager channel lazily.
     app.commandLine.appendSwitch('disable-gpu-sandbox')

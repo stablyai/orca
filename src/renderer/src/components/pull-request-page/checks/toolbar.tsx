@@ -9,6 +9,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
+import { PRChecksSummaryLineLoading } from '@/components/github/pr-check-tab-loading'
+import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -22,6 +24,7 @@ export function buildChecksToolbar(
     canFixBrokenChecks,
     failedChecksCount,
     listLength,
+    holdRerunSlot = false,
     onRefresh,
     onFix,
     onRerun
@@ -34,6 +37,8 @@ export function buildChecksToolbar(
     canFixBrokenChecks: boolean
     failedChecksCount: number
     listLength: number
+    /** Cold read: keep the (disabled) Rerun button in place so the refresh button doesn't move. */
+    holdRerunSlot?: boolean
     onRefresh: () => void
     onFix: () => void
     onRerun: (failedOnly: boolean) => void
@@ -52,8 +57,8 @@ export function buildChecksToolbar(
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
-          className="size-7 shrink-0"
+          size="icon-toolbar"
+          className="shrink-0"
           disabled={!canUseChecksRepoContext || refreshing}
           onClick={onRefresh}
           aria-label={t('auto.components.PullRequestPage.5d0f42766d', 'Refresh checks')}
@@ -73,19 +78,16 @@ export function buildChecksToolbar(
           <Button
             type="button"
             variant="outline"
-            size="xs"
-            className="h-7 gap-1 px-2 text-[11px]"
+            size="toolbar"
             disabled={!canFixBrokenChecks || fixingChecks}
             onClick={onFix}
           >
             {fixingChecks ? (
-              <LoaderCircle className="size-3 animate-spin" />
+              <LoaderCircle className="size-3.5 animate-spin" />
             ) : (
-              <Wrench className="size-3" />
+              <Wrench className="size-3.5" />
             )}
-            {variant === 'compact'
-              ? t('auto.components.PullRequestPage.c808db1dd1', 'Fix checks')
-              : t('auto.components.PullRequestPage.a4541fd3db', 'Fix broken checks')}
+            {t('auto.components.PullRequestPage.c808db1dd1', 'Fix checks')}
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
@@ -97,20 +99,19 @@ export function buildChecksToolbar(
       </Tooltip>
     ) : null
   const rerunAction =
-    listLength > 0 || rerunning ? (
+    listLength > 0 || rerunning || holdRerunSlot ? (
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
             variant="outline"
-            size="xs"
-            className="h-7 gap-1 px-2 text-[11px]"
+            size="toolbar"
             disabled={!canUseChecksRepoContext || rerunning || listLength === 0}
           >
             {rerunning ? (
-              <LoaderCircle className="size-3 animate-spin" />
+              <LoaderCircle className="size-3.5 animate-spin" />
             ) : (
-              <RefreshCw className="size-3" />
+              <RefreshCw className="size-3.5" />
             )}
             {t('auto.components.PullRequestPage.522d9353e1', 'Rerun')}
             <ChevronDown className="size-3 opacity-60" />
@@ -142,7 +143,8 @@ export function buildChecksToolbar(
   const actions = (
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
       {refreshAction}
-      {fixBrokenChecksAction}
+      {/* Why: on the page the status bar carries Fix checks; a second copy here would compete with it. */}
+      {variant === 'page' ? null : fixBrokenChecksAction}
       {rerunAction}
     </div>
   )
@@ -156,6 +158,7 @@ export function ChecksCompactHeader({
   counts,
   listLength,
   showSummary = false,
+  summaryLoading = false,
   refreshAction,
   rerunAction,
   secondaryActions
@@ -165,6 +168,8 @@ export function ChecksCompactHeader({
   summaryLabel: string
   counts: { pending: number; failing: number }
   showSummary?: boolean
+  /** Cold read: hold the summary line's slot with a bar so the header keeps its loaded height. */
+  summaryLoading?: boolean
   listLength: number
   refreshAction: React.JSX.Element
   rerunAction: React.JSX.Element | null
@@ -175,31 +180,29 @@ export function ChecksCompactHeader({
     <div className="border-b border-border/50 px-3 py-2">
       <div className="flex min-w-0 items-start gap-2">
         <div className="flex min-w-0 flex-1 items-start gap-2">
-          <SummaryIcon
-            className={cn(
-              'mt-0.5 size-3.5 shrink-0',
-              summaryColor,
-              counts.pending > 0 && counts.failing === 0 && 'animate-spin'
-            )}
-          />
+          {counts.pending > 0 && counts.failing === 0 ? (
+            <SpinnerFrame className="mt-0.5">
+              <SummaryIcon className={cn('block size-3.5', summaryColor)} />
+            </SpinnerFrame>
+          ) : (
+            <SummaryIcon className={cn('mt-0.5 size-3.5 shrink-0', summaryColor)} />
+          )}
           <div className="min-w-0 flex-1">
             <div className="text-[13px] font-medium leading-5 text-foreground">
               {t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
             </div>
-            {(listLength > 0 || showSummary) && (
+            {listLength > 0 || showSummary ? (
               <div className="truncate text-[11px] leading-4 text-muted-foreground">
                 {summaryLabel}
               </div>
-            )}
+            ) : summaryLoading ? (
+              <PRChecksSummaryLineLoading />
+            ) : null}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {refreshAction}
-          {listLength > 0 && (
-            <div className="[&_button]:h-7 [&_button]:px-2 [&_button]:text-[11px]">
-              {rerunAction}
-            </div>
-          )}
+          {(listLength > 0 || summaryLoading) && rerunAction}
         </div>
       </div>
       {secondaryActions ? (

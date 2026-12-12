@@ -1,5 +1,4 @@
-import type { LinearClient } from '@linear/sdk'
-import { createLinearClient } from '../requests/linear-sdk'
+import { createLinearClient, type LinearClient } from '../requests/linear-sdk'
 import type {
   LinearIssueRelationship,
   LinearIssueRelationWriteResult
@@ -32,7 +31,7 @@ export async function writeIssueRelation(params: {
   signal?: AbortSignal
   beforeInvoke?: () => void
 }): Promise<LinearIssueRelationWriteResult> {
-  const entry = getClients(params.workspaceId)[0]
+  const entry = (await getClients(params.workspaceId))[0]
   if (!entry) {
     throw new LinearWriteFailure('failed', 'Not connected to Linear')
   }
@@ -40,7 +39,7 @@ export async function writeIssueRelation(params: {
   try {
     params.signal?.throwIfAborted()
     const client = params.signal
-      ? createLinearClient({ apiKey: entry.apiKey, signal: params.signal })
+      ? createLinearClient({ ...entry.credential, signal: params.signal })
       : entry.client
     const existing = await findExistingRelation(client, params)
     params.signal?.throwIfAborted()
@@ -62,7 +61,7 @@ export async function writeIssueRelation(params: {
     return result(params, normalizeRelation(created, params.issue.id), false)
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.workspace.id)
+      await clearToken(entry.workspace.id)
     }
     throw error
   } finally {

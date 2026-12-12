@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../global-settings-types'
+import type { GlobalSettings } from '../../settings/global-settings-types'
 import { resolvedTuiAgentArgsBypassPermissions } from '../choices/tui-agent-launch-defaults'
 import { YOLO_TUI_AGENT_ARGS } from './tui-agent-permissions'
 import {
@@ -43,29 +43,7 @@ export function isAgentChatPermissionMode(value: unknown): value is AgentChatPer
   return AGENT_CHAT_PERMISSION_MODES.some((mode) => mode === value)
 }
 
-import {
-  agentChatPermissionModes,
-  type AgentChatPermissionModeSupport
-} from './agent-chat-permission-support'
-
-/** The saved choice if this agent offers it; anything else asks, never grants more access. */
-export function savedChatPermissionMode(
-  support: AgentChatPermissionModeSupport,
-  intent: AgentChatPermissionMode
-): AgentChatPermissionMode
-export function savedChatPermissionMode(
-  support: AgentChatPermissionModeSupport,
-  intent: unknown
-): AgentChatPermissionChoice
-export function savedChatPermissionMode(
-  support: AgentChatPermissionModeSupport,
-  intent: unknown
-): AgentChatPermissionChoice {
-  if (intent === 'own') {
-    return 'own'
-  }
-  return support.modes.find((mode) => mode === intent) ?? 'ask'
-}
+import { agentChatPermissionModes, savedChatPermissionMode } from './agent-chat-permission-support'
 
 export function newChatPermissionMode(
   agent: string,
@@ -88,16 +66,37 @@ export function publishedLegacyChatPermissionMode(
   return isAgentChatPermissionMode(choice) ? choice : 'ask'
 }
 
+export type ResolvedNewChatPermission = {
+  choice: AgentChatPermissionChoice
+  /** The configured mode when this agent doesn't offer it and falls back to `ask`. */
+  fellBackFrom: AgentChatPermissionMode | null
+}
+
+/** Resolves the agent's new-chat permission from host settings, keeping any mode it fell back from. */
+export function resolveNewChatPermissionForSettings(
+  agent: string,
+  settings: NewChatPermissionSettings | null | undefined
+): ResolvedNewChatPermission | null {
+  const support = agentChatPermissionModes(agent)
+  if (!support) {
+    return null
+  }
+  const configured =
+    isTuiAgent(agent) && hasTypedAgentPermission(settings)
+      ? resolveAgentPermission(agent, settings).choice
+      : settings?.nativeChatPermissionMode
+  const choice = savedChatPermissionMode(support, configured)
+  const fellBackFrom =
+    isAgentChatPermissionMode(configured) && choice !== configured ? configured : null
+  return { choice, fellBackFrom }
+}
+
 /** New chats use the same permission as the agent's terminals. */
 export function newChatPermissionModeForSettings(
   agent: string,
   settings: NewChatPermissionSettings | null | undefined
 ): AgentChatPermissionChoice | null {
-  const support = agentChatPermissionModes(agent)
-  if (support && isTuiAgent(agent) && hasTypedAgentPermission(settings)) {
-    return savedChatPermissionMode(support, resolveAgentPermission(agent, settings).choice)
-  }
-  return newChatPermissionMode(agent, settings?.nativeChatPermissionMode)
+  return resolveNewChatPermissionForSettings(agent, settings)?.choice ?? null
 }
 
 /** Pre-mode chats inherit argument bypass as Full access; agents without bypass use the new-chat setting. */

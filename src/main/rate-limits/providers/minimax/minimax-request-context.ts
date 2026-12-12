@@ -1,5 +1,5 @@
 import type { Session } from 'electron'
-import type { MiniMaxEndpoint } from '../../../../shared/global-settings-types'
+import type { MiniMaxEndpoint } from '../../../../shared/settings/global-settings-types'
 import { getMainHttpClient, requirePartitionSession } from '../../../network/http-client'
 
 const MINIMAX_USAGE_PATH = '/v1/api/openplatform/coding_plan/remains'
@@ -12,13 +12,6 @@ export function getMiniMaxEndpointUrl(endpoint: MiniMaxEndpoint): string {
   }
   return `${MINIMAX_OVERSEAS_BASE}${MINIMAX_USAGE_PATH}`
 }
-
-/**
- * @deprecated Prefer `getMiniMaxEndpointUrl('overseas')`. Kept for the
- * status-bar copy and any older callers that still compare against the
- * hardcoded URL string.
- */
-export const MINIMAX_USAGE_ENDPOINT = getMiniMaxEndpointUrl('overseas')
 
 // Keep cookie jar origin and Referer aligned with the chosen host, including CN.
 function getMiniMaxOrigin(endpoint: MiniMaxEndpoint): string {

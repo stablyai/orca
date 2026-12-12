@@ -5,20 +5,30 @@ import { posix, win32 } from 'node:path'
 import {
   setRuntimeBrowserUnavailableCause,
   type RuntimeBrowserCommandsFactory,
+  type RuntimeBrowserIdentity,
   type RuntimeBrowserUnavailableCause
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { ExternalChromiumBrowserProcess } from './chromium/external-chromium-browser-process'
 import type { ExternalChromiumLaunch } from './chromium/external-chromium-browser-session'
 import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
 import { ElectronServeBrowserProcess } from './electron/electron-serve-browser-process'
-import { openOrcadBrowserInstallPark } from './orcad-browser-install-park'
-import { errorMessage } from '../../../shared/error-message'
+import { electronSidecarIdentity } from './electron/electron-sidecar-identity'
+import {
+  openWindowsBrowserInstallPark,
+  watchOrcadBrowserInstallPark
+} from './orcad-browser-install-park'
+import { openServeBundlePark } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
+import { ORCAD_BROWSER_PARK_LABEL } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
 export type OrcadBrowserProvider = {
   kind: 'electron' | 'chromium'
   factory: RuntimeBrowserCommandsFactory
   isAvailable(): boolean
-  supportsGoogleCookieClear?(): boolean
+  /** Engine-served capabilities, such as the cookie clears, that an older browser engine lacks. */
+  supportsEngineCapability?(capability: string): boolean
+  identity?(): RuntimeBrowserIdentity | null
   stop(): Promise<void>
 }
 
@@ -88,11 +98,14 @@ export function installedElectronCandidates(
       ...(environment.ProgramFiles ? [joinPath(environment.ProgramFiles, 'Orca', 'Orca.exe')] : [])
     ]
   }
+  const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
   return [
     joinPath(homePath, '.local', 'bin', 'orca-ide'),
     '/usr/local/bin/orca-ide',
     '/usr/bin/orca-ide',
-    '/opt/Orca/orca-ide'
+    '/opt/Orca/orca-ide',
+    // Last: hosts where an installer copy already works keep it.
+    ...(servedAppImage && posix.isAbsolute(servedAppImage) ? [servedAppImage] : [])
   ]
 }
 
@@ -111,7 +124,7 @@ async function isScriptShim(path: string): Promise<boolean> {
   }
 }
 
-/** Require installer-owned paths; arbitrary AppImage locations cannot establish ownership. */
+/** Require installer-owned paths or the AppImage serve runs from; never guess other AppImage locations. */
 export async function resolveInstalledElectronExecutable(
   candidates: string[] = installedElectronCandidates(process.platform, homedir(), process.env)
 ): Promise<string | null> {
@@ -146,18 +159,32 @@ async function startProvider(
 async function startElectronServeProvider(
   executablePath: string,
   userDataPath: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  environment?: NodeJS.ProcessEnv
 ): Promise<OrcadBrowserProvider> {
   const processHandle = new ElectronServeBrowserProcess(executablePath, userDataPath)
-  try {
-    await processHandle.start(signal)
-  } catch (error) {
-    return cleanupFailedProvider(processHandle, error)
+  // Register for macOS bundle replacement and Windows installer locks.
+  const park =
+    openWindowsBrowserInstallPark({ env: environment }) ??
+    openServeBundlePark({
+      executable: executablePath,
+      label: ORCAD_BROWSER_PARK_LABEL,
+      env: environment
+    })
+  // Launching the app while an installer replaces it fails or aborts the install; the watcher starts it once the hold ends.
+  const parked = park ? await park.holds() : false
+  signal?.throwIfAborted()
+  if (!parked) {
+    try {
+      await processHandle.start(signal)
+    } catch (error) {
+      return cleanupFailedProvider(processHandle, error)
+    }
   }
-  const installPark = openOrcadBrowserInstallPark(executablePath, {
+  const helper = {
     pid: () => processHandle.pid(),
     stop: () => processHandle.stop(),
-    start: async (restartSignal) => {
+    start: async (restartSignal: AbortSignal) => {
       try {
         await processHandle.start(restartSignal)
       } catch (error) {
@@ -165,10 +192,12 @@ async function startElectronServeProvider(
         throw error
       }
     }
-  })
+  }
+  const installPark = park ? watchOrcadBrowserInstallPark(helper, { park, parked }) : null
   return {
     kind: 'electron',
-    supportsGoogleCookieClear: () => processHandle.supportsGoogleCookieClear(),
+    supportsEngineCapability: (capability) => processHandle.sidecarWith(capability) !== null,
+    identity: () => electronSidecarIdentity(processHandle),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),
     stop: async () => {
@@ -206,7 +235,8 @@ export async function resolveOrcadBrowserProvider(
       return await startElectronServeProvider(
         installedElectronExecutable,
         options.userDataPath,
-        options.signal
+        options.signal,
+        environment
       )
     } catch (error) {
       if (error instanceof OrcadBrowserCleanupError) {

@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { BrowserPasswordImportResult } from '../../../../../../shared/browser-passwords-types'
+import type { BrowserPasswordImportResult } from '../../../../../../shared/browser/passwords/browser-passwords-types'
 
 export function toastBrowserPasswordImportResult(result: BrowserPasswordImportResult): void {
   if (!result.ok) {
@@ -28,7 +28,8 @@ export function toastBrowserPasswordImportResult(result: BrowserPasswordImportRe
       : null,
     invalid > 0
       ? translate('settings.browser.passwords.importInvalid', '{{count}} unreadable rows', {
-          count: invalid
+          count: invalid,
+          defaultValue_one: '{{count}} unreadable row'
         })
       : null,
     undecryptable > 0
@@ -41,7 +42,8 @@ export function toastBrowserPasswordImportResult(result: BrowserPasswordImportRe
   ].filter((part): part is string => part !== null)
   toast.success(
     translate('settings.browser.passwords.imported', 'Imported {{count}} passwords', {
-      count: imported
+      count: imported,
+      defaultValue_one: 'Imported {{count}} password'
     }),
     skipped.length > 0 ? { description: skipped.join(' · ') } : undefined
   )

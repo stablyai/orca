@@ -1,183 +1,93 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { listRegisteredPtysMock } = vi.hoisted(() => ({
-  listRegisteredPtysMock: vi.fn()
-}))
-
-vi.mock('../../../memory/pty-registry', () => ({
-  listRegisteredPtys: listRegisteredPtysMock
-}))
-
-import { killAllProcessesForWorktree } from './worktree-teardown'
+import { describe, expect, it, vi } from 'vitest'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import type { PtyProcessInfo } from '../../../providers/pty/process-info'
+import { trackRunningNotebookKernel } from '../../../notebook/running-notebook-kernels'
+import { ABANDONED_SWEEP_GRACE_MS } from './forced-sweep-settlement'
+import { killAllProcessesForWorktree, type WorktreeTeardownDeps } from './worktree-teardown'
 
-function createProviderStub(listProcesses: () => Promise<PtyProcessInfo[]>): IPtyProvider {
-  return {
-    spawn: vi.fn(),
-    attach: vi.fn(),
-    write: vi.fn(),
-    resize: vi.fn(),
-    shutdown: vi.fn().mockResolvedValue(undefined),
-    sendSignal: vi.fn(),
-    getCwd: vi.fn(),
-    getInitialCwd: vi.fn(),
-    clearBuffer: vi.fn(),
-    acknowledgeDataEvent: vi.fn(),
-    hasChildProcesses: vi.fn(),
-    getForegroundProcess: vi.fn(),
-    serialize: vi.fn(),
-    revive: vi.fn(),
-    listProcesses: vi.fn(listProcesses),
-    getDefaultShell: vi.fn(),
-    getProfiles: vi.fn(),
-    onData: vi.fn().mockReturnValue(() => {}),
-    onReplay: vi.fn().mockReturnValue(() => {}),
-    onExit: vi.fn().mockReturnValue(() => {})
-  } as unknown as IPtyProvider
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these sweeps are switched off, so the provider is never called.
+const localProvider = {} as IPtyProvider
+const destructiveRemoval: WorktreeTeardownDeps = {
+  localProvider,
+  requirePhysicalStop: true,
+  includeProviderInventory: false,
+  includeLocalRegistry: false
 }
 
-describe('killAllProcessesForWorktree', () => {
-  beforeEach(() => {
-    listRegisteredPtysMock.mockReset()
+function trackKernel(cwd: string) {
+  let exit: () => void = () => {}
+  const exited = new Promise<void>((resolve) => {
+    exit = resolve
+  })
+  let stopRequested: () => void = () => {}
+  const stopRequest = new Promise<void>((resolve) => {
+    stopRequested = resolve
+  })
+  const shutdown = vi.fn(() => stopRequested())
+  trackRunningNotebookKernel({ cwd, python: 'python3', shutdown, exited })
+  return { shutdown, exit, stopRequest }
+}
+
+describe('killAllProcessesForWorktree notebook kernels', () => {
+  it('stops kernels inside the checkout and waits for them to exit before it returns', async () => {
+    const kernel = trackKernel('/work/wt1/notebooks')
+    const sibling = trackKernel('/work/wt10/notebooks')
+    let returned = false
+
+    const teardown = killAllProcessesForWorktree('repo-1::/work/wt1', destructiveRemoval).then(
+      () => {
+        returned = true
+      }
+    )
+    await kernel.stopRequest
+    expect(kernel.shutdown).toHaveBeenCalledTimes(1)
+    expect(returned).toBe(false)
+
+    kernel.exit()
+    await teardown
+    expect(returned).toBe(true)
+    expect(sibling.shutdown).not.toHaveBeenCalled()
+    sibling.exit()
   })
 
-  it('accepts a failed stop when exact-owner inventory supersedes cached uncertainty', async () => {
-    const worktreeId = 'repo-1::C:/Users/User/orca/workspaces/repo/feature'
-    const ptyId = `${worktreeId}@@windows-pty`
-    const stopTerminalsForWorktree = vi.fn(
-      async (
-        _worktreeId: string,
-        options: {
-          stopPty: (
-            ptyId: string,
-            stop: () => boolean
-          ) => Promise<{ stopped: boolean; owner: boolean }>
-        }
-      ) => ({
-        stopped: (await options.stopPty(ptyId, () => false)).owner ? 1 : 0
-      })
-    )
-    const runtime = {
-      stopTerminalsForWorktree,
-      getPtyLivenessVerdict: vi.fn(() => ({
-        status: 'unverifiable',
-        reason: 'the provider disconnected during stop'
-      }))
-    } as unknown as Parameters<typeof killAllProcessesForWorktree>[1]['runtime']
-    let inventoryCount = 0
-    const localProvider = createProviderStub(async () => {
-      inventoryCount += 1
-      return inventoryCount === 1
-        ? [{ id: ptyId, cwd: 'C:/Users/User/orca/workspaces/repo/feature', title: 'shell' }]
-        : []
-    })
-    ;(localProvider.shutdown as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error(`Session not found: ${ptyId}`)
-    )
-    listRegisteredPtysMock.mockReturnValue([
-      { ptyId, worktreeId, sessionId: null, paneKey: null, pid: 100 }
-    ])
-
-    await expect(
-      killAllProcessesForWorktree(worktreeId, {
-        runtime,
-        localProvider,
-        requirePhysicalStop: true
-      })
-    ).resolves.toEqual({
-      runtimeStopped: 0,
-      providerStopped: 0,
-      registryStopped: 0
-    })
-    expect(localProvider.listProcesses).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps cached uncertainty when no provider can observe the owning host', async () => {
-    const worktreeId = 'repo-1::/remote/worktree'
-    const ptyId = `${worktreeId}@@remote-pty`
-    const stopTerminalsForWorktree = vi.fn(
-      async (
-        _worktreeId: string,
-        options: {
-          stopPty: (
-            ptyId: string,
-            stop: () => boolean
-          ) => Promise<{ stopped: boolean; owner: boolean }>
-        }
-      ) => ({
-        stopped: (await options.stopPty(ptyId, () => false)).owner ? 1 : 0
-      })
-    )
-    const runtime = {
-      stopTerminalsForWorktree,
-      getPtyLivenessVerdict: vi.fn(() => ({
-        status: 'unverifiable',
-        reason: 'no registered provider can observe its host'
-      }))
-    } as unknown as Parameters<typeof killAllProcessesForWorktree>[1]['runtime']
-    const fallbackProvider = createProviderStub(async () => [])
-    listRegisteredPtysMock.mockReturnValue([])
-
-    await expect(
-      killAllProcessesForWorktree(worktreeId, {
-        runtime,
-        resolvedConnectionId: 'missing-connection',
-        localProvider: fallbackProvider,
-        includeProviderInventory: false,
-        includeLocalRegistry: false,
-        requirePhysicalStop: true
-      })
-    ).rejects.toThrow('no registered provider can observe its host')
-    expect(fallbackProvider.listProcesses).not.toHaveBeenCalled()
-  })
-
-  it('fails destructive teardown closed when physical stop misses the deadline', async () => {
+  it('refuses deletion when a kernel outlives the deadline unless the stop is waived', async () => {
     vi.useFakeTimers()
     try {
-      const physicalStop = new Promise<boolean>(() => {})
-      const stopTerminalsForWorktree = vi.fn(
-        async (
-          _worktreeId: string,
-          options: {
-            stopPty: (
-              ptyId: string,
-              stop: () => Promise<boolean>
-            ) => Promise<{ stopped: boolean; owner: boolean }>
-          }
-        ) => ({
-          stopped: (await options.stopPty('w1@@same', () => physicalStop)).owner ? 1 : 0
-        })
-      )
-      const runtime = {
-        stopTerminalsForWorktree
-      } as unknown as Parameters<typeof killAllProcessesForWorktree>[1]['runtime']
-      const localProvider = createProviderStub(async () => [
-        { id: 'w1@@same', cwd: '/tmp/w1', title: 'shell' }
-      ])
-      listRegisteredPtysMock.mockReturnValue([
-        { ptyId: 'w1@@same', worktreeId: 'w1', sessionId: null, paneKey: null, pid: 100 }
-      ])
+      const kernel = trackKernel('/work/wt3/notebooks')
+      const removal = { ...destructiveRemoval, timeoutMs: 20 }
 
-      const teardown = killAllProcessesForWorktree('w1', {
-        runtime,
-        localProvider,
-        timeoutMs: 25,
-        requirePhysicalStop: true
+      const refused = expect(
+        killAllProcessesForWorktree('repo-1::/work/wt3', removal)
+      ).rejects.toThrow('repo-1::/work/wt3')
+      await vi.advanceTimersByTimeAsync(20)
+      await refused
+
+      const forced = killAllProcessesForWorktree('repo-1::/work/wt3', {
+        ...removal,
+        allowUnverifiedStop: true
       })
-      const failure = expect(teardown).rejects.toThrow(
-        'Timed out waiting for physical PTY teardown'
-      )
-      await vi.advanceTimersByTimeAsync(24)
-      expect(localProvider.shutdown).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(1)
-
-      await failure
-      expect(localProvider.shutdown).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(20 + ABANDONED_SWEEP_GRACE_MS)
+      await expect(forced).resolves.toBeDefined()
+      kernel.exit()
     } finally {
       vi.useRealTimers()
     }
   })
 
-  // Bound Windows daemon kill RPCs below the sweep deadline so failures report the stop cause (#9500).
+  it.each([
+    ['a best-effort reconciliation', { requirePhysicalStop: false }],
+    [
+      'a folder removal that keeps the directory',
+      { requirePhysicalStop: false, closeStructuredSessions: true }
+    ]
+  ])('leaves kernels running for %s', async (_name, deps) => {
+    const kernel = trackKernel('/work/wt2/notebooks')
+
+    await killAllProcessesForWorktree('repo-1::/work/wt2', {
+      ...destructiveRemoval,
+      ...deps
+    })
+
+    expect(kernel.shutdown).not.toHaveBeenCalled()
+    kernel.exit()
+  })
 })

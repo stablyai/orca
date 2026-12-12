@@ -1,12 +1,20 @@
-import type { Repo } from '../../../../../../shared/repo-types'
-import type { HiddenProjects } from '../../../../../../shared/hidden-projects'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { HiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId, ExecutionHostScope } from '../../../../../../shared/execution-host'
+import type {
+  ExecutionHostId,
+  ExecutionHostScope
+} from '../../../../../../shared/execution-host/execution-host'
+import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
+import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { selectVisibleSidebarWorktrees } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
+import {
+  selectVisibleSidebarWorktrees,
+  withoutBotListedWorktrees
+} from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { buildDesktopWorkspaceRowFactReader } from './desktop-workspace-row-facts'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
@@ -44,6 +52,58 @@ export type VisibleWorktreeOptions = {
   sortedByHostIdentity?: boolean
   /** Exempt from the sleeping sweep only; unlike forcedVisibleWorktreeIds, every other filter still applies. */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
+  /** Host identities listed under their bot instead of their project; not a filter, so muting and filter counts ignore it. */
+  botListedWorktreeIdentities?: ReadonlySet<string>
+}
+
+const companionFilteredCache = new WeakMap<readonly Worktree[], readonly Worktree[]>()
+
+function normalizeWorktreePathKey(hostId: string | undefined, worktreePath: string): string {
+  let normalized = worktreePath.includes('\\') ? worktreePath.replaceAll('\\', '/') : worktreePath
+  if (normalized.endsWith('/')) {
+    normalized = normalized.replace(/\/+$/, '')
+  }
+  const canonical =
+    normalized.length >= 3 &&
+    normalized.charCodeAt(1) === 58 &&
+    normalized.charCodeAt(2) === 47 &&
+    ((normalized.charCodeAt(0) >= 65 && normalized.charCodeAt(0) <= 90) ||
+      (normalized.charCodeAt(0) >= 97 && normalized.charCodeAt(0) <= 122))
+      ? normalized.toLowerCase()
+      : normalized
+  return `${hostId ?? 'local'}::${canonical}`
+}
+
+function withoutCompanionTaskFolderWorktrees(rows: readonly Worktree[]): readonly Worktree[] {
+  const cached = companionFilteredCache.get(rows)
+  if (cached) {
+    return cached
+  }
+  let companionKeys: Set<string> | undefined
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i]
+    const members = row.taskFolderMembers
+    if (!members || members.length <= 1) {
+      continue
+    }
+    const anchorKey = normalizeWorktreePathKey(row.hostId, row.path)
+    for (let j = 0; j < members.length; j += 1) {
+      const checkoutPath = members[j].checkoutPath
+      if (!checkoutPath) {
+        continue
+      }
+      const memberKey = normalizeWorktreePathKey(row.hostId, checkoutPath)
+      if (memberKey !== anchorKey) {
+        ;(companionKeys ??= new Set()).add(memberKey)
+      }
+    }
+  }
+  const result =
+    !companionKeys || companionKeys.size === 0
+      ? rows
+      : rows.filter((row) => !companionKeys.has(normalizeWorktreePathKey(row.hostId, row.path)))
+  companionFilteredCache.set(rows, result)
+  return result
 }
 
 export function computeVisibleWorktrees(
@@ -56,13 +116,21 @@ export function computeVisibleWorktrees(
     ? getWorktreeHostIdentity
     : (worktree: Worktree) => worktree.id
   return selectVisibleSidebarWorktrees({
-    rows: getIndexedAllWorktrees(worktreesByRepo),
+    rows: withoutCompanionTaskFolderWorktrees(
+      withoutBotListedWorktrees(
+        withoutUnlistedSessionWorkspaces(getIndexedAllWorktrees(worktreesByRepo), (repoId) =>
+          getRepoRowsBehindMap(opts.repoMap, repoId)
+        ),
+        opts.botListedWorktreeIdentities
+      )
+    ),
     ancestorByIdentity: getLineageAncestorIndex(worktreesByRepo),
     rankOf: (worktree) => rankByKey.get(keyOf(worktree)),
     filters: sidebarWorkspaceRowFilters(opts),
     facts: buildDesktopWorkspaceRowFactReader(opts),
     worktreeLineageById: opts.worktreeLineageById,
     lineageParentIdentities: opts.lineageParentIdentities,
+    isFolderProjectAnchor: opts.hiddenProjects.isFolderProjectAnchor,
     filterRepoIds: opts.filterRepoIds,
     injectLineageAncestors: opts.injectLineageAncestors,
     preserveLineageParentOrder: opts.preserveLineageParentOrder,

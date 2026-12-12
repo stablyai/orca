@@ -2,8 +2,8 @@ import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contrac
 import {
   isWslHookRelayConnectionId,
   WSL_HOOK_RELAY_CONNECTION_PREFIX
-} from '../../../shared/wsl-hook-relay-contract'
-import { toWindowsWslPath } from '../../../shared/wsl-paths'
+} from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import {
   blockedWslDistroForPath,
   runAsWslUserAct,
@@ -39,7 +39,10 @@ export function nativeChatTranscriptDistro(
 export async function wakeNativeChatTranscriptDistro(distro: string | null): Promise<void> {
   if (
     !distro ||
-    !(await blockedWslDistroForPath('', distro, { leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS }))
+    !(await blockedWslDistroForPath('', distro, {
+      leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS,
+      fresh: true
+    }))
   ) {
     return
   }
@@ -58,7 +61,7 @@ export function openNativeChatTranscript(
   requestedPath: string | undefined,
   wake: boolean
 ): { transcriptPath: string | undefined; waking: Promise<void> | null } {
-  const statusRows = agentHookServer.getStatusSnapshot()
+  const statusRows = agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId)
   const transcriptPath = nativeChatTranscriptPathOnExecutionHost(
     statusRows,
     sessionId,

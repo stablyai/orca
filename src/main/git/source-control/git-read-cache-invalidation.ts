@@ -1,6 +1,6 @@
 import type { GitDiffResult } from '../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusResult } from '../../../shared/git/status/git-status-types'
-import { InFlightPromiseDedupe } from '../../../shared/in-flight-promise-dedupe'
+import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import {
   clearGitStatusLineStatsCache,
   clearGitStatusLineStatsCacheKey,
@@ -10,6 +10,7 @@ import { invalidateGitBranchLineTotalInFlight } from '../../../shared/git/status
 import { GitStatusReadLeaseOwner } from '../../../shared/git/status/git-status-read-lease-owner'
 import { invalidateGitUpstreamStatusReads } from './upstream/upstream'
 import { clearSubmodulePathsCache } from './submodules/submodule-paths'
+import { invalidateMutableGitCatFileBatchWorkers } from './diffs/git-cat-file-batch-pool'
 import { resolvedUpstreamNameCache } from './upstream/resolved-upstream-name-cache'
 import {
   getStatusLineStatsCacheKey,
@@ -41,6 +42,7 @@ export function invalidateGitReadCaches(): void {
   invalidateGitUpstreamStatusReads()
   clearGitStatusLineStatsCache()
   clearSubmodulePathsCache()
+  invalidateMutableGitCatFileBatchWorkers()
   resolvedUpstreamNameCache.clear()
 }
 

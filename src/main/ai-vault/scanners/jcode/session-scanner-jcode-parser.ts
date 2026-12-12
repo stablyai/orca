@@ -1,7 +1,7 @@
 import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { wslGatedReadFile } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FileWithMtime } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
@@ -12,7 +12,7 @@ import {
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionContent } from '../../parsing/session-scanner-messages'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/trimmed-string'
+import { extractString } from '../../../../shared/text/trimmed-string'
 import {
   extractContentText,
   normalizeTitleText
@@ -31,6 +31,12 @@ const PREVIEW_ROLE_BY_MESSAGE_ROLE: Record<string, 'user' | 'assistant' | 'tool'
   tool: 'tool'
 }
 
+/** Mirrors jcode's `is_internal_system_reminder`: first raw text block, before normalization strips the reminder. */
+function firstTextBlock(content: unknown): string {
+  const block = asRecord(arrayValue(content).find((item) => asRecord(item)?.type === 'text'))
+  return typeof block?.text === 'string' ? block.text.trimStart() : ''
+}
+
 /** Internal display roles and scheduled runs must not seed conversation counts, titles or previews. */
 function isInjectedContextMessage(message: Record<string, unknown>): boolean {
   if (message.display_role === 'system' || message.display_role === 'background_task') {
@@ -40,7 +46,10 @@ function isInjectedContextMessage(message: Record<string, unknown>): boolean {
     return true
   }
   const text = extractContentText(message.content) ?? ''
-  return text.startsWith('[Scheduled task]') || text.startsWith('<system-reminder>')
+  return (
+    text.startsWith('[Scheduled task]') ||
+    firstTextBlock(message.content).startsWith('<system-reminder>')
+  )
 }
 
 function jcodeMessageTokens(message: Record<string, unknown>): number {

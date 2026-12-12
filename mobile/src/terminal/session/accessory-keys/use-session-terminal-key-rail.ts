@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type {
   BridgeTerminalKeyId,
   BridgeTerminalToolbar
-} from '../../../mobile-web-shell/bridge/bridge-terminal-key'
+} from '../../../mobile-web-shell/bridge/native-capabilities/bridge-terminal-key'
 import { sessionCommandDockShown } from '../../../session/mobile-session-command-dock-shown'
 import { isTerminalPhoneDisplayMode } from '../pane-layout/terminal-phone-display-mode'
 import { isMobileTerminalTabRunningAgent } from '../../../session/tabs/mobile-terminal-tab-agent'
@@ -20,6 +20,7 @@ const CTRL_C = '\x03'
 export function useSessionTerminalKeyRail(controller: MobileSessionController): {
   keysInRail: boolean
   moreKeysVisible: boolean
+  openMoreKeys: () => void
   closeMoreKeys: () => void
 } {
   const { activeHandle, activeSessionTab, terminalModes, canSend, directionPadEnabled, dockKeys } =
@@ -94,6 +95,7 @@ export function useSessionTerminalKeyRail(controller: MobileSessionController): 
   return {
     keysInRail: railKeys.length > 0,
     moreKeysVisible,
+    openMoreKeys: () => setMoreKeysVisible(true),
     closeMoreKeys: () => setMoreKeysVisible(false)
   }
 }

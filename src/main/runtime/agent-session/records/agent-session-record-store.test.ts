@@ -2,27 +2,29 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/agent-session-lease-adjudication'
+import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type {
   AgentSessionExecutionLocation,
   AgentSessionProcessIdentity,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/agent-session-provider-handle'
+import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import {
-  openTestAgentSessionRecordStore,
-  readPersistedTestAgentSessionStore
+  closeTestAgentSessionRecordStores,
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase,
+  openTestAgentSessionRecordStore
 } from './agent-session-record-store-test-harness'
 import {
-  closeTestJournalHostDatabases,
-  openTestJournalHostDatabase
-} from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
+  readPersistedTestAgentSessionStore,
+  withTestAgentSessionDatabase
+} from './agent-session-record-store-persistence.test-fixture'
 import type { AgentSessionReserveRequest } from '../ownership/agent-session-reservation-admission'
 import {
   claudeProviderHandle,
   codexProviderHandle
-} from '../../../../shared/agent-session/lifecycle/agent-session-provider-handle-encoding'
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 const NOW = 1_800_000_000_000
 
@@ -128,11 +130,28 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  await closeTestJournalHostDatabases()
+  await closeTestAgentSessionRecordStores()
   await rm(directory, { recursive: true, force: true })
 })
 
 describe('acquisition path', () => {
+  it('replays a successful reservation using its saved session when the retry proposes another id', async () => {
+    const store = await open()
+    const request = reserveRequest()
+    await store.reserveOwner(request)
+    await store.commitOperationReceipt(
+      store.operationOutcomeReceipt({
+        callerKey: request.operation.callerKey,
+        operationId: request.operation.operationId,
+        outcome: { status: 'succeeded', sessionId: 'session-alpha' }
+      })
+    )
+    const replay = await store.reserveOwner({ ...request, sessionId: 'session-beta' })
+    expect(replay.disposition).toBe('replayed')
+    expect(replay.record.sessionId).toBe('session-alpha')
+    expect(store.getRecord('session-beta')).toBeNull()
+  })
+
   it('refuses a child that cannot echo the reserved spawn token', async () => {
     const store = await open()
     await store.reserveOwner(reserveRequest())
@@ -144,6 +163,45 @@ describe('acquisition path', () => {
         now: NOW
       })
     ).rejects.toThrow('agent_session_ownership_unknown')
+  })
+
+  it('keeps the launched account when the proof is for a reattached agent', async () => {
+    const store = await open()
+    const launchedUnder = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/first/home' }
+    const selectedNow = { variable: 'CLAUDE_CONFIG_DIR', path: '/profiles/second/home' }
+    const acquire = async (
+      request: Partial<AgentSessionReserveRequest>,
+      proof: Partial<Parameters<typeof store.proveOwner>[0]>
+    ): Promise<AgentSessionRecord> => {
+      const { record } = await store.reserveOwner(reserveRequest(request))
+      const fence = record.lease.runtimeFence
+      const spawnToken = record.lease.reservedSpawnToken ?? 'spawn-a'
+      await store.commitProcessIdentity({
+        sessionId: record.sessionId,
+        fence,
+        process: processIdentity({ spawnToken }),
+        now: NOW
+      })
+      return store.proveOwner({
+        sessionId: record.sessionId,
+        fence,
+        now: NOW,
+        ...proof
+      })
+    }
+
+    const launched = await acquire({}, { link: handleLink(), launchedAccountHome: launchedUnder })
+    expect(launched.launchedAccount).toEqual({ fence: 1, accountHome: launchedUnder })
+    const reattached = await acquire(
+      {
+        expectedFence: 1,
+        probe: { outcome: 'pid-absent' },
+        spawnToken: 'spawn-b',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-2' }
+      },
+      { launchedAccountHome: selectedNow, reattached: true }
+    )
+    expect(reattached.launchedAccount).toEqual({ fence: 2, accountHome: launchedUnder })
   })
 
   it('accepts provider proof only for the reserved provider at the current fence', async () => {
@@ -244,8 +302,10 @@ describe('concurrent claims', () => {
     const before = store.getRecord('session-alpha')
     const persistedBefore = await readPersistedTestAgentSessionStore(directory)
     // Fail the record update inside commit, like full-disk/I/O failure.
-    openTestJournalHostDatabase(directory).db.exec(
-      "CREATE TRIGGER fail_record_write BEFORE UPDATE ON agent_session_records BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END"
+    await withTestAgentSessionDatabase(directory, (db) =>
+      db.exec(
+        "CREATE TRIGGER fail_record_write BEFORE UPDATE ON agent_session_records BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END"
+      )
     )
     await expect(store.setConversationName('session-alpha', 'renamed')).rejects.toThrow(
       'disk I/O error'
@@ -290,6 +350,93 @@ describe('expiry is not eviction', () => {
 })
 
 describe('restart reconciliation', () => {
+  it('keeps recovery pending across receipts and real writer restarts, without invalidating observers', async () => {
+    await establishOwner(await open())
+    await closeTestAgentSessionDatabase(directory)
+    let store = await open()
+    await store.setConversationName('session-alpha', 'retained name')
+    expect(
+      (await readPersistedTestAgentSessionStore(directory)).records['session-alpha'].lease
+    ).toMatchObject({ runtimeFence: 1, unreconciled: true })
+    await expect(
+      store.renewLease({
+        sessionId: 'session-alpha',
+        fence: 1,
+        childProbe: MATCHED,
+        now: NOW + 100
+      })
+    ).rejects.toThrow('execution_owner_reconciling')
+
+    // A second real installation must retain debt that the first one did not complete.
+    await closeTestAgentSessionDatabase(directory)
+    store = await open()
+    await store.reconcileOnRestart({ probe: async () => MATCHED, now: NOW + 500 })
+    await expect(
+      store.renewLease({
+        sessionId: 'session-alpha',
+        fence: 1,
+        childProbe: MATCHED,
+        now: NOW + 600
+      })
+    ).resolves.toMatchObject({ lease: { runtimeFence: 1, ownerProcess: { pid: 4242 } } })
+    const database = await openTestAgentSessionDatabase(directory)
+    expect((await database.loadRecords()).records.get('session-alpha')?.lease.unreconciled).toBe(
+      false
+    )
+    expect(
+      (await readPersistedTestAgentSessionStore(directory)).records['session-alpha'].lease
+    ).toMatchObject({ runtimeFence: 1, unreconciled: false, ownerProcess: { pid: 4242 } })
+
+    await closeTestAgentSessionDatabase(directory)
+    store = await open()
+    await expect(
+      store.renewLease({
+        sessionId: 'session-alpha',
+        fence: 1,
+        childProbe: MATCHED,
+        now: NOW + 700
+      })
+    ).rejects.toThrow('execution_owner_reconciling')
+  })
+
+  it('rejects a held restart verdict after an ordinary record change', async () => {
+    await establishOwner(await open())
+    const store = await open()
+    const probe = Promise.withResolvers<AgentSessionOwnerProbe>()
+    const started = Promise.withResolvers<void>()
+    const stale = store.reconcileOnRestart({
+      probe: async () => {
+        started.resolve()
+        return probe.promise
+      },
+      now: NOW + 1_000
+    })
+    await started.promise
+    await store.setConversationName('session-alpha', 'new name')
+    probe.resolve({ outcome: 'pid-absent' })
+    expect(await stale).toEqual(new Map())
+    expect(
+      (await readPersistedTestAgentSessionStore(directory)).records['session-alpha']
+    ).toMatchObject({
+      conversationName: 'new name',
+      lease: {
+        runtimeFence: 1,
+        claimStatus: 'live',
+        unreconciled: true,
+        ownerProcess: { pid: 4242, spawnToken: 'spawn-a' }
+      }
+    })
+    await store.reconcileOnRestart({ probe: async () => MATCHED, now: NOW + 1_100 })
+    await expect(
+      store.renewLease({
+        sessionId: 'session-alpha',
+        fence: 1,
+        childProbe: MATCHED,
+        now: NOW + 1_200
+      })
+    ).resolves.toMatchObject({ lease: { runtimeFence: 1 } })
+  })
+
   it('never applies a stale restart probe to a lease another reconcile already settled', async () => {
     await establishOwner(await open())
     const store = await open()
@@ -340,5 +487,193 @@ describe('host and workspace isolation', () => {
         })
       )
     ).rejects.toThrow('agent_session_conflict')
+  })
+})
+
+describe('chat delete', () => {
+  it("never reuses a deleted chat's id, even after the store reopens", async () => {
+    const store = await open()
+    const owned = await establishOwner(store)
+    await store.evictProvenDeadOwner({
+      sessionId: 'session-alpha',
+      expectedFence: 1,
+      probe: { outcome: 'pid-absent' },
+      now: owned.lease.leaseDeadlineAt + 60 * 60 * 1000
+    })
+
+    expect(
+      await store.forgetChat({
+        chatId: 'session-alpha',
+        sessionIds: ['session-alpha'],
+        conversations: []
+      })
+    ).toBe(true)
+    expect(store.getRecord('session-alpha')).toBeNull()
+    await closeTestAgentSessionDatabase(directory)
+    const reopened = await open()
+
+    await expect(reopened.reserveOwner(reserveRequest())).rejects.toThrow('agent_session_deleted')
+    expect(reopened.getRecord('session-alpha')).toBeNull()
+  })
+})
+
+describe('provider conversation title', () => {
+  it('persists only for the active provider session and ignores stale writes after switch', async () => {
+    const store = await open()
+    await establishOwner(store)
+    const put = (s: AgentSessionRecordStore, id: string, title: string, now: number, p?: string) =>
+      s.updateRecord('session-alpha', {
+        kind: 'provider-title',
+        title: { providerSessionId: id, title },
+        provider: p,
+        now
+      })
+    await put(store, 'provider-session-1', '  Provider\nTitle  ', 1_000, 'claude')
+    await put(store, 'other-session', 'Wrong Session', 1_500, 'claude')
+    await put(store, 'provider-session-1', 'Wrong Provider', 1_750, 'codex')
+    await put(store, 'x'.repeat(513), 'Oversized Id', 2_000)
+    await closeTestAgentSessionDatabase(directory)
+    const reopened = await open()
+    expect(reopened.getRecord('session-alpha')?.providerConversationTitle).toEqual({
+      providerSessionId: 'provider-session-1',
+      title: 'Provider Title'
+    })
+    await reopened.reconcileOnRestart({
+      probe: async () => ({ outcome: 'pid-absent' }),
+      now: 2_500
+    })
+    await reopened.updateRecord('session-alpha', {
+      kind: 'commit-provider-switch',
+      commit: {
+        provider: 'codex',
+        accountHome: { variable: 'CODEX_HOME', path: '/codex' },
+        now: 3_000
+      }
+    })
+    await put(reopened, 'provider-session-1', 'Stale Title', 4_000, 'claude')
+    expect(reopened.getRecord('session-alpha')?.providerConversationTitle).toBeUndefined()
+  })
+})
+
+describe('workspace location rekey', () => {
+  it('atomically rekeys records, journal_chat_state, and indexes across reopen and isolates remote host twins', async () => {
+    const db = await openTestAgentSessionDatabase(directory)
+    const store = await open()
+    const localFolder: AgentSessionExecutionLocation = {
+      ...WSL,
+      workspaceId: 'folder:ws-1',
+      workspaceKind: 'folder'
+    }
+    const sshTwin: AgentSessionExecutionLocation = {
+      ...SSH,
+      workspaceId: 'folder:ws-1',
+      workspaceKind: 'folder'
+    }
+    const reserved = await store.reserveOwner(
+      reserveRequest({
+        sessionId: 'session-local',
+        location: localFolder,
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/dev/.gemini' },
+        spawnToken: 'spawn-local',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-local' }
+      })
+    )
+    await store.commitProcessIdentity({
+      sessionId: 'session-local',
+      fence: reserved.record.lease.runtimeFence,
+      process: processIdentity({ spawnToken: 'spawn-local' }),
+      now: NOW
+    })
+    await store.proveOwner({
+      sessionId: 'session-local',
+      fence: reserved.record.lease.runtimeFence,
+      link: handleLink({
+        mintedAtFence: reserved.record.lease.runtimeFence,
+        handle: { transport: 'acp', agent: 'antigravity', nativeId: 'agy-1' }
+      }),
+      now: NOW
+    })
+    await db.openSession(
+      {
+        sessionId: 'session-local',
+        workspaceId: localFolder.workspaceId,
+        hostId: 'local',
+        agent: 'antigravity',
+        providerHandle: { transport: 'acp', agent: 'antigravity', nativeId: 'agy-1' }
+      },
+      NOW
+    )
+    await store.reserveOwner(
+      reserveRequest({
+        sessionId: 'session-ssh',
+        location: sshTwin,
+        spawnToken: 'spawn-ssh',
+        operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-ssh' }
+      })
+    )
+    await db.openSession(
+      {
+        sessionId: 'session-ssh',
+        workspaceId: sshTwin.workspaceId,
+        hostId: sshTwin.executionHostId,
+        agent: 'codex',
+        providerHandle: null
+      },
+      NOW
+    )
+
+    const migrated: AgentSessionExecutionLocation = {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'repo-anchor::/projects/acme::workspace:ws-1',
+      workspaceKind: 'git-worktree'
+    }
+    const rekey = {
+      fromWorkspaceId: localFolder.workspaceId,
+      toWorkspaceId: migrated.workspaceId,
+      toWorkspaceKind: migrated.workspaceKind,
+      executionHostId: 'local' as const,
+      toWslDistro: null
+    }
+
+    expect(await store.rekeyWorkspaceLocations([rekey])).toEqual(['session-local'])
+    expect(store.listWorkspaceSessions(migrated)).toEqual({
+      sessionIds: ['session-local'],
+      hasUnreadable: false
+    })
+    expect(store.listWorkspaceSessions(localFolder)).toEqual({
+      sessionIds: [],
+      hasUnreadable: false
+    })
+    expect(store.getRecord('session-ssh')?.location).toEqual(sshTwin)
+    // Repeated call hits the in-memory workspace index and returns empty immediately.
+    expect(await store.rekeyWorkspaceLocations([rekey])).toEqual([])
+
+    const renewed = await store.renewLease({
+      sessionId: 'session-local',
+      fence: reserved.record.lease.runtimeFence,
+      childProbe: MATCHED,
+      now: NOW + 5_000
+    })
+    expect(renewed.location).toEqual(migrated)
+
+    await closeTestAgentSessionDatabase(directory)
+    const chatStateRows = await withTestAgentSessionDatabase(directory, (sqlite) =>
+      sqlite
+        .prepare('SELECT session_id, workspace_id FROM journal_chat_state ORDER BY session_id')
+        .all()
+    )
+    expect(chatStateRows).toEqual([
+      { session_id: 'session-local', workspace_id: migrated.workspaceId },
+      { session_id: 'session-ssh', workspace_id: sshTwin.workspaceId }
+    ])
+
+    const reopened = await open()
+    expect(reopened.listWorkspaceSessions(migrated)).toEqual({
+      sessionIds: ['session-local'],
+      hasUnreadable: false
+    })
+    expect(reopened.getRecord('session-ssh')?.location).toEqual(sshTwin)
   })
 })

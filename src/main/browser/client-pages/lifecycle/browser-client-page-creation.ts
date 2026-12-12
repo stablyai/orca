@@ -88,7 +88,8 @@ export async function createReservedBrowserClientPage(
       browserPageId: event.browserPageId,
       pageHostGeneration: event.pageHostGeneration,
       rendererWebContentsId: renderer.rendererWebContentsId,
-      proxyEndpoint: route.proxyEndpoint
+      proxyEndpoint: route.proxyEndpoint,
+      viewer: route.viewer
     })
     assertBrowserClientPageCommandNotAborted(signal)
     assertAvailable()
@@ -121,8 +122,10 @@ export async function createReservedBrowserClientPage(
     })
     guestBound = true
     assertAvailable()
+    const { initialUrl: _initialUrl, deferred: _deferred, ...createCommand } = event.command
     const retainedPage = {
       generation: event.pageHostGeneration,
+      createEvent: { ...event, command: createCommand },
       inventory: createBrowserClientPageInventory(
         event,
         event.command.initialUrl === undefined ? 'active' : 'outcomeUnknown'

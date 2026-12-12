@@ -2,10 +2,10 @@ import { runStandalonePreparation } from './worktree-preparation-standalone'
 import { lstat } from 'node:fs/promises'
 import { isUnsupportedWorktreeAddLockReasonError } from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { windowsLongPathGitArgs } from '../../../../shared/windows-long-path-git-args'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import {
   getErrorCode,
   gitExecOptions,
@@ -19,8 +19,10 @@ import {
 } from './worktree-preparation-discard'
 import {
   lockWorktreePreparation,
+  readPreparationCheckoutIdentity,
   verifyWorktreePreparationLock,
-  WorktreePreparationLockOwnershipError
+  WorktreePreparationLockOwnershipError,
+  writePreparationCheckoutIdentity
 } from './worktree-preparation-lock'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 
@@ -81,16 +83,7 @@ export async function addLockedWorktreePreparation(
         options.signal?.throwIfAborted()
         try {
           await gitExecFileAsync(
-            [
-              ...windowsLongPathGitArgs(repoPath),
-              'worktree',
-              'add',
-              '--detach',
-              '--no-checkout',
-              ...lockArgs,
-              worktreePath,
-              baseRef
-            ],
+            ['worktree', 'add', '--detach', '--no-checkout', ...lockArgs, worktreePath, baseRef],
             {
               ...gitExecOptions(repoPath, options),
               observeChildTermination: (terminated, writes) => {
@@ -121,10 +114,12 @@ export async function addLockedWorktreePreparation(
           try {
             await add(['--lock', '--reason', lockReason])
             added = true
+            const identity = await readPreparationCheckoutIdentity(worktreePath, options)
             const lockPath = await verifyWorktreePreparationLock(worktreePath, lockReason, options)
             operation.setDiscard((cleanupOptions) =>
               discardPreparedWorktree(repoPath, worktreePath, cleanupOptions, lockReason, lockPath)
             )
+            await writePreparationCheckoutIdentity(lockPath, identity, operation)
             return lockPath
           } catch (error) {
             if (!issued) {
@@ -184,6 +179,11 @@ export async function addLockedWorktreePreparation(
               )
             }
             throw error
+          } finally {
+            // An add without --lock was listed as a visible checkout until locked.
+            if (added) {
+              bumpWorktreeScanGeneration(repoPath)
+            }
           }
         },
         isUnsupportedWorktreeAddLockReasonError

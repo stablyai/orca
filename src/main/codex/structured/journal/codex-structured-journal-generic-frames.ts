@@ -2,7 +2,6 @@ import {
   unhandledProviderFrameJournalItem,
   type UnhandledProviderFrameJournalItem
 } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
-import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {
   type CodexJournalTranslationAdmission,
   type CodexJournalTranslatorDeps,
@@ -19,16 +18,19 @@ import {
   readCodexTurnId,
   readCodexErrorWillRetry
 } from '../../app-server/codex-structured-thread-facts'
-import {
-  type AgentJournalStatusItem,
-  AGENT_JOURNAL_THREAD_SCOPE
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  CODEX_PLAN_UPDATED_FRAME_KIND,
-  isWordlessProviderFrame
-} from '../../../../shared/native-chat/native-chat-provider-frame-summary'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isWordlessProviderFrame } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { CodexTurnFailures } from './codex-turn-failures'
+import {
+  defaultCodexFrameSchedule,
+  isUncappedCodexFrameRow,
+  publishCodexFrames,
+  writeCodexFrameRow,
+  type CodexFrameRow
+} from './codex-frame-row-write'
+import { CodexStartupWarnings } from './codex-startup-warnings'
+import { boundedTurnBucket } from './codex-generic-frame-bucket'
 
 const OVERFLOW_BUCKET = '__codex-generic-overflow__'
 type TurnRows = { drawn: number; wordless: number }
@@ -39,33 +41,11 @@ type SuppressedSummary = {
   producer?: { threadId: string; turnId: string }
 }
 
-function boundedTurnBucket(threadId: string, turnId: string): string {
-  const encoded = `${encodeURIComponent(threadId)}:${encodeURIComponent(turnId)}`
-  if (Buffer.byteLength(encoded, 'utf8') <= 512) {
-    return encoded
-  }
-  let hash = 2166136261
-  for (const byte of Buffer.from(encoded, 'utf8')) {
-    hash ^= byte
-    hash = Math.imul(hash, 16777619)
-  }
-  return `${encoded.slice(0, 160)}:${(hash >>> 0).toString(16)}`
-}
-
-function defaultSchedule(run: () => void, ms: number): () => void {
-  const timer = setTimeout(run, ms)
-  timer.unref?.()
-  return () => clearTimeout(timer)
-}
-
-function publish(sink: StructuredAgentSessionEventSink): CodexJournalTranslationAdmission {
-  return sink.tryPublish ? sink.tryPublish() : (sink.publish(), CODEX_JOURNAL_ADMITTED)
-}
-
 export class CodexJournalGenericFrames {
   private readonly genericRowsByTurn = new Map<string, TurnRows>()
   private readonly suppressedRowsByTurn = new Map<string, SuppressedSummary>()
   private readonly bucketOrder = new Map<string, number>()
+  private readonly startupWarnings = new CodexStartupWarnings()
   private readonly schedule: NonNullable<CodexJournalTranslatorDeps['schedule']>
   private readonly suppressionCoalesceMs: number
   private nextBucketOrder = 0
@@ -73,22 +53,26 @@ export class CodexJournalGenericFrames {
   private fallbackSequence = 0
   private cancelSuppressionFlush: (() => void) | null = null
   private readonly failures: CodexTurnFailures
+  private receivedAt: number | undefined
 
   constructor(
     private readonly deps: Pick<
       CodexJournalTranslatorDeps,
-      'sink' | 'schedule' | 'coalesceMs' | 'acquisitionId' | 'account'
+      'sink' | 'schedule' | 'coalesceMs' | 'acquisitionId' | 'account' | 'localClock' | 'now'
     > & {
       attributionFor: CodexRowAttribution
+      stopTurnId?: (threadId: string, providerTurnId: string) => string
     },
     private readonly activeTurn: (threadId: string) => string | null
   ) {
     this.failures = new CodexTurnFailures({
       account: deps.account,
+      localClock: deps.localClock === true,
       activeTurn,
+      receivedAt: () => this.receiptTime(),
       append: (threadId, payload, frame) => this.appendFrameRow(threadId, payload, frame)
     })
-    this.schedule = deps.schedule ?? defaultSchedule
+    this.schedule = deps.schedule ?? defaultCodexFrameSchedule
     this.suppressionCoalesceMs = deps.coalesceMs ?? 60
   }
 
@@ -104,7 +88,13 @@ export class CodexJournalGenericFrames {
       return this.failures.appendTerminal(kind, payload, payload, threadId)
     }
     const translated = unhandledProviderFrameJournalItem('codex', kind, payload)
-    return translated ? this.appendFrameRow(threadId, payload, translated) : CODEX_JOURNAL_ADMITTED
+    if (!translated) {
+      return CODEX_JOURNAL_ADMITTED
+    }
+    const append = () => this.appendFrameRow(threadId, payload, translated)
+    return (readCodexTurnId(payload) ?? this.activeTurn(threadId))
+      ? append()
+      : this.startupWarnings.append(kind, threadId, translated.body.text, append)
   }
 
   appendCompletionFailure(
@@ -115,6 +105,15 @@ export class CodexJournalGenericFrames {
     return this.failures.appendCompletion(payload, threadId, onShown)
   }
 
+  /** The frame being handled: its receipt time, as its turn's boundary reads it. */
+  receive(observedAt: number | undefined): void {
+    this.receivedAt = observedAt
+  }
+
+  private receiptTime(): number {
+    return this.receivedAt ?? this.deps.now?.() ?? Date.now()
+  }
+
   forgetTurnFailure(threadId: string, turnId: string): void {
     this.failures.forget(threadId, turnId)
   }
@@ -122,8 +121,7 @@ export class CodexJournalGenericFrames {
   appendFrameRow(
     threadId: string,
     payload: unknown,
-    translated: {
-      body: AgentJournalStatusItem
+    translated: CodexFrameRow & {
       classification: UnhandledProviderFrameJournalItem['classification']
       turnScope?: UnhandledProviderFrameJournalItem['turnScope']
     }
@@ -134,14 +132,13 @@ export class CodexJournalGenericFrames {
     const rows = this.genericRowsByTurn.get(bucket) ?? { drawn: 0, wordless: 0 }
     // Errors bypass the noise cap; suppressed visible frames are counted in a summary.
     const isError = translated.classification === 'error-surface'
-    // The task list reads every plan update; capping one would freeze it mid-turn.
-    const isPlan = translated.body.providerFrame?.kind === CODEX_PLAN_UPDATED_FRAME_KIND
+    const isUncapped = isUncappedCodexFrameRow(translated.body, payload)
     // Do not create visible summaries for rows no client draws.
-    const wordless = !isPlan && isWordlessProviderFrame(translated.body)
+    const wordless = !isUncapped && isWordlessProviderFrame(translated.body)
     if (!isError && wordless && rows.wordless >= MAX_CODEX_WORDLESS_ROWS_PER_TURN) {
       return CODEX_JOURNAL_ADMITTED
     }
-    if (!isError && !isPlan && !wordless && rows.drawn >= MAX_CODEX_GENERIC_ROWS_PER_TURN) {
+    if (!isError && !isUncapped && !wordless && rows.drawn >= MAX_CODEX_GENERIC_ROWS_PER_TURN) {
       this.addSuppressed(bucket, 1, { threadId, turnId })
       this.recordBucket(bucket)
       this.scheduleSuppressedRows()
@@ -154,34 +151,29 @@ export class CodexJournalGenericFrames {
       }
     }
     this.fallbackSequence += 1
-    const identity = {
-      provider: 'orca' as const,
-      clientMessageId:
-        translated.body.failure &&
-        translated.body.failure.kind !== 'providerRetrying' &&
-        frameTurnId
-          ? `terminal-failure:codex:${JSON.stringify([threadId, frameTurnId])}`
-          : `provider-frame:codex:${this.deps.acquisitionId ?? 'acquisition'}:${this.fallbackSequence}`
-    }
     const attribution = this.deps.attributionFor(threadId, frameTurnId)
     attribution.turnScope = translated.turnScope ?? attribution.turnScope
-    const admission = this.deps.sink.tryAppendItem
-      ? this.deps.sink.tryAppendItem(identity, translated.body, attribution)
-      : (this.deps.sink.appendItem(identity, translated.body, attribution), CODEX_JOURNAL_ADMITTED)
+    const admission = writeCodexFrameRow(this.deps.sink, attribution, translated, {
+      threadId,
+      frameTurnId,
+      fallbackKey: `${this.deps.acquisitionId ?? 'acquisition'}:${this.fallbackSequence}`,
+      ...(this.deps.stopTurnId ? { stopTurnId: this.deps.stopTurnId } : {}),
+      receivedAt: this.receiptTime()
+    })
     if (!admission.accepted) {
       this.fallbackSequence -= 1
       return admission
     }
     this.genericRowsByTurn.set(
       bucket,
-      isPlan
+      isUncapped
         ? rows
         : wordless
           ? { ...rows, wordless: rows.wordless + 1 }
           : { ...rows, drawn: rows.drawn + 1 }
     )
     this.recordBucket(bucket)
-    const publication = publish(this.deps.sink)
+    const publication = publishCodexFrames(this.deps.sink)
     if (publication.accepted && translated.body.failure?.kind === 'providerRetrying') {
       this.failures.observeRetry(payload, threadId)
     }
@@ -229,7 +221,7 @@ export class CodexJournalGenericFrames {
       wrote = true
     }
     if (wrote) {
-      const admission = publish(this.deps.sink)
+      const admission = publishCodexFrames(this.deps.sink)
       if (!admission.accepted) {
         blocked ??= admission
       } else {
@@ -251,6 +243,7 @@ export class CodexJournalGenericFrames {
     this.genericRowsByTurn.clear()
     this.suppressedRowsByTurn.clear()
     this.bucketOrder.clear()
+    this.startupWarnings.clear()
     this.bookkeepingBytes = 0
   }
 

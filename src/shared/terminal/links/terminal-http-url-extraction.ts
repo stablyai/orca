@@ -3,7 +3,7 @@ import {
   IPV6_HTTP_HOST_SOURCE,
   isProseUrlTerminator,
   PROSE_HTTP_URL_SOURCE
-} from '../../prose-url-boundary'
+} from '../../text/prose-url-boundary'
 
 const IPV6_HTTP_AUTHORITY = new RegExp(String.raw`^https?:\/\/${IPV6_HTTP_HOST_SOURCE}`, 'iu')
 
@@ -75,12 +75,47 @@ function hasHttpUrlWordBoundary(lineText: string, startIndex: number): boolean {
 
 function findHttpUrlCandidateEnd(lineText: string, startIndex: number): number {
   const scanEnd = Math.min(lineText.length, startIndex + TERMINAL_HTTP_URL_MAX_LENGTH + 1)
+  let pathStarted = false
   for (let index = startIndex; index < scanEnd; index += 1) {
-    if (isHttpUrlBodyTerminator(lineText.charCodeAt(index))) {
+    const code = lineText.charCodeAt(index)
+    if (!isHttpUrlBodyTerminator(code)) {
+      continue
+    }
+    // Why stop at `](`: in `[https://a.com/x](https://a.com/y)` it starts a markdown link target.
+    if (code !== 0x28 || lineText.charCodeAt(index - 1) === 0x5d) {
       return index
     }
+    pathStarted ||= hasHttpUrlPath(lineText, startIndex, index)
+    const closeIndex = pathStarted ? findClosingParen(lineText, index, scanEnd) : -1
+    if (closeIndex === -1) {
+      return index
+    }
+    index = closeIndex
   }
   return scanEnd
+}
+
+// Why only checked at a `(`: a per-character path check slowed the scan of every url.
+/** Whether a `/`, `?` or `#` after the scheme comes before endIndex. */
+function hasHttpUrlPath(lineText: string, startIndex: number, endIndex: number): boolean {
+  for (let index = lineText.indexOf('://', startIndex) + 3; index < endIndex; index += 1) {
+    const code = lineText.charCodeAt(index)
+    if (code === 0x2f || code === 0x3f || code === 0x23) {
+      return true
+    }
+  }
+  return false
+}
+
+/** The `)` that closes the `(` at openIndex with only url characters between them, or -1. */
+function findClosingParen(lineText: string, openIndex: number, scanEnd: number): number {
+  for (let index = openIndex + 1; index < scanEnd; index += 1) {
+    const code = lineText.charCodeAt(index)
+    if (isHttpUrlBodyTerminator(code)) {
+      return code === 0x29 ? index : -1
+    }
+  }
+  return -1
 }
 
 function trimHttpUrlTrailingPunctuation(
@@ -140,8 +175,6 @@ function isHttpUrlTrailingPunctuation(code: number): boolean {
     code === 0x7e ||
     code === 0x5b ||
     code === 0x5d ||
-    code === 0x28 ||
-    code === 0x29 ||
     code === 0x3c ||
     code === 0x3e ||
     code === 0x60

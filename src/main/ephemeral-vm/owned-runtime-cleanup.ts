@@ -2,10 +2,10 @@ import type { Store } from '../persistence/loading-store/store'
 import {
   listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus
-} from '../../shared/ephemeral-vm-runtime-store'
-import type { EphemeralVmRuntimeRecord } from '../../shared/ephemeral-vm-runtimes'
-import { ephemeralVmFailureFromError } from '../../shared/ephemeral-vm-failure-copy'
-import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm-recipe-context'
+} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { ephemeralVmFailureFromError } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
 import { invalidateRuntimeEnvironmentTransport } from '../ipc/runtime-environments/runtime-environments'
 import { retireRemovedRuntimeEnvironment } from '../ipc/runtime-environments/catalog/runtime-environment-removal-cleanup'
 import { releaseEphemeralVmRuntimeEnvironments } from './runtime-environment-release'
@@ -21,7 +21,9 @@ export async function cleanupOwnedEphemeralVmRuntime(
   userDataPath: string,
   runtimeId: string
 ): Promise<EphemeralVmRuntimeRecord> {
-  const runtime = listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
+  const readRuntime = () =>
+    listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
+  const runtime = readRuntime()
   if (!runtime) {
     throw new Error(`Unknown ephemeral VM runtime: ${runtimeId}`)
   }
@@ -33,28 +35,43 @@ export async function cleanupOwnedEphemeralVmRuntime(
   if (runtime.cleanupStatus === 'succeeded') {
     result = { ok: true as const, runtime, skipped: false }
   } else {
-    let resolved: ReturnType<typeof getRuntimeRecipeContext>
+    let resolved: Awaited<ReturnType<typeof getRuntimeRecipeContext>> | undefined
     try {
-      resolved = getRuntimeRecipeContext(store, userDataPath, runtime.id)
+      resolved = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
     } catch (error) {
-      const failed = updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
-        status: 'cleanup_failed',
-        cleanupStatus: 'failed',
-        cleanupLastAttemptAt: Date.now(),
-        cleanupLastError: ephemeralVmFailureFromError(error)
-      })
-      return removeEphemeralVmRuntimeSshTarget({
+      // Preserve a concurrent cleanup that already succeeded while recipe lookup waited.
+      const latest = readRuntime()
+      if (latest?.status === 'cleaned' || latest?.cleanupStatus === 'succeeded') {
+        result = {
+          ok: true as const,
+          runtime: latest,
+          skipped: latest.cleanupStatus === 'disabled'
+        }
+      } else {
+        const failed = updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
+          status: 'cleanup_failed',
+          cleanupStatus: 'failed',
+          cleanupLastAttemptAt: Date.now(),
+          cleanupLastError: ephemeralVmFailureFromError(error)
+        })
+        return removeEphemeralVmRuntimeSshTarget({
+          userDataPath,
+          runtime: failed,
+          removeTarget: removeRuntimeOwnedSshTarget
+        })
+      }
+    }
+    if (resolved) {
+      result = await cleanupEphemeralVmRuntime({
         userDataPath,
-        runtime: failed,
-        removeTarget: removeRuntimeOwnedSshTarget
+        repoPath: resolved.repoPath,
+        recipe: resolved.recipe,
+        runtimeId: runtime.id
       })
     }
-    result = await cleanupEphemeralVmRuntime({
-      userDataPath,
-      repoPath: resolved.repoPath,
-      recipe: resolved.recipe,
-      runtimeId: runtime.id
-    })
+  }
+  if (!result) {
+    return runtime
   }
   if (result.ok) {
     try {

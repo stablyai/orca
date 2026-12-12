@@ -1,25 +1,65 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/constants'
-import '../../../../../../shared/protocol-version'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isPairedWebClientWindow } from '../../../../app-shell/chrome/desktop-window-chrome'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../ownership/worktree-runtime-owner'
 import { expectsBrowserClientHosting } from '../../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { getOrcadSshDeployment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeStatus } from '../../../../../../shared/runtime-session-contracts'
+import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { BrowserClientHostPlacementPreference } from '../../../../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { AppState } from '@/store/types'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { translate } from '@/i18n/i18n'
 
-export const MANAGED_BROWSER_UNAVAILABLE_MESSAGE =
-  "Managed browser tabs are unavailable because this web client's paired runtime does not support browser streaming."
-export const RUNTIME_BROWSER_UNAVAILABLE_MESSAGE =
-  'Managed browser tabs are unavailable because the paired runtime does not support browser streaming.'
-export const FLOATING_BROWSER_UNAVAILABLE_MESSAGE =
-  'Managed browser tabs are unavailable in the web client floating workspace.'
-export const LOCAL_BROWSER_UNAVAILABLE_MESSAGE =
-  'Managed browser tabs in the web client must be created by a capable paired runtime.'
-export const MOBILE_EMULATOR_UNAVAILABLE_MESSAGE =
-  'Mobile Emulator is unavailable in the web client.'
+function getManagedBrowserUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.managedBrowserUnavailable',
+    "Managed browser tabs are unavailable because this web client's paired runtime does not support browser streaming."
+  )
+}
+
+export function getRuntimeBrowserUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.runtimeBrowserUnavailable',
+    'Managed browser tabs are unavailable because the paired runtime does not support browser streaming.'
+  )
+}
+
+function getFloatingBrowserUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.floatingBrowserUnavailable',
+    'Managed browser tabs are unavailable in the web client floating workspace.'
+  )
+}
+
+function getLocalBrowserUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.localBrowserUnavailable',
+    'Managed browser tabs in the web client must be created by a capable paired runtime.'
+  )
+}
+
+function getMobileEmulatorUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.mobileEmulatorUnavailable',
+    'Mobile Emulator is unavailable in the web client.'
+  )
+}
+
+function getSharedHostEmulatorUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.sharedHostEmulatorUnavailable',
+    "Mobile Emulator needs a newer Orca on this shared workspace's computer."
+  )
+}
 
 export type ClientCreationAction = 'managed-browser' | 'mobile-emulator'
 export type ClientCreationActionProvider = 'local-client' | 'paired-runtime'
@@ -39,6 +79,8 @@ export function resolveClientCreationActionPolicy(args: {
   floatingWorkspace?: boolean
   /** The runtime places its pages on this desktop (see runtimeHostsPagesOnThisDesktop). */
   runtimeHostsPagesOnThisDesktop?: boolean
+  /** The runtime is another person's shared workspace host, reached as a collaborator. */
+  sharedWorkspaceHost?: boolean
 }): ClientCreationActionPolicy {
   const browserStreamingAvailable = args.runtimeStatus?.capabilities?.includes(
     BROWSER_SCREENCAST_RUNTIME_CAPABILITY
@@ -53,69 +95,91 @@ export function resolveClientCreationActionPolicy(args: {
             ? 'paired-runtime'
             : 'local-client'
       },
-      'mobile-emulator': { state: 'enabled', provider: 'local-client' }
+      // A shared workspace's host from before collaborators could stream its simulator refuses them.
+      'mobile-emulator':
+        args.sharedWorkspaceHost &&
+        !args.runtimeStatus?.capabilities?.includes(EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY)
+          ? { state: 'hidden', reason: getSharedHostEmulatorUnavailableMessage() }
+          : { state: 'enabled', provider: 'local-client' }
     }
   }
 
   return {
     'managed-browser': args.floatingWorkspace
-      ? { state: 'hidden', reason: FLOATING_BROWSER_UNAVAILABLE_MESSAGE }
+      ? { state: 'hidden', reason: getFloatingBrowserUnavailableMessage() }
       : browserStreamingAvailable
         ? { state: 'enabled', provider: 'paired-runtime' }
-        : { state: 'hidden', reason: MANAGED_BROWSER_UNAVAILABLE_MESSAGE },
+        : { state: 'hidden', reason: getManagedBrowserUnavailableMessage() },
     // The web preload cannot stream emulator frames, even when the host can run emulator tasks.
-    'mobile-emulator': { state: 'hidden', reason: MOBILE_EMULATOR_UNAVAILABLE_MESSAGE }
+    'mobile-emulator': { state: 'hidden', reason: getMobileEmulatorUnavailableMessage() }
   }
 }
 
+/** Render paths pass the statuses their hook read; actions default to the owner's current map. */
 export function getClientCreationActionPolicy(
   state: AppState,
-  worktreeId: string | null
+  worktreeId: string | null,
+  statuses: RuntimeStatuses = readAppRuntimeStatuses()
 ): ClientCreationActionPolicy {
   return worktreeId
-    ? getWorkspaceClientCreationActionPolicy(state, worktreeId)
+    ? getWorkspaceClientCreationActionPolicy(state, worktreeId, statuses)
     : creationPolicyForRuntime(
         state,
         state.settings?.activeRuntimeEnvironmentId?.trim() ?? null,
-        false
+        false,
+        statuses
       )
 }
 
 export function getWorkspaceClientCreationActionPolicy(
   state: AppState,
-  worktreeId: string
+  worktreeId: string,
+  statuses: RuntimeStatuses = readAppRuntimeStatuses()
 ): ClientCreationActionPolicy {
   const floatingWorkspace = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
   return creationPolicyForRuntime(
     state,
     floatingWorkspace ? null : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
-    floatingWorkspace
+    floatingWorkspace,
+    statuses
   )
 }
 
 function creationPolicyForRuntime(
   state: AppState,
   runtimeEnvironmentId: string | null,
-  floatingWorkspace: boolean
+  floatingWorkspace: boolean,
+  statuses: RuntimeStatuses
 ): ClientCreationActionPolicy {
-  const runtimeStatus = runtimeEnvironmentId
-    ? (state.runtimeStatusByEnvironmentId?.get(runtimeEnvironmentId)?.status ?? null)
-    : null
+  const runtimeStatus = runtimeEnvironmentId ? hostStatusOf(statuses, runtimeEnvironmentId) : null
 
   return resolveClientCreationActionPolicy({
     surface: isPairedWebClientWindow() ? 'paired-web' : 'electron',
     runtimeStatus,
     floatingWorkspace,
     runtimeHostsPagesOnThisDesktop:
-      runtimeEnvironmentId !== null && runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId)
+      runtimeEnvironmentId !== null &&
+      runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId, statuses),
+    sharedWorkspaceHost:
+      runtimeEnvironmentId !== null &&
+      sharedBotHostFor({ kind: 'environment', environmentId: runtimeEnvironmentId }) !== null
   })
 }
 
+type RuntimeBrowserHostingStatuses = ReadonlyMap<
+  string,
+  { status: Pick<RuntimeStatus, 'capabilities' | 'deviceScope'> | null }
+>
+
+/** A host's status as published, or a teammate view's (which no status map holds). */
+function hostStatusOf<Status>(
+  statuses: ReadonlyMap<string, { status: Status | null }>,
+  environmentId: string
+): Status | RuntimeStatus | null {
+  return runtimeHostStatusEntry(statuses, environmentId)?.status ?? null
+}
+
 export type RuntimeBrowserHostingState = {
-  runtimeStatusByEnvironmentId?: ReadonlyMap<
-    string,
-    { status: Pick<RuntimeStatus, 'capabilities' | 'deviceScope'> | null }
-  >
   runtimeEnvironments?: readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>[]
   settings?: Pick<GlobalSettings, 'browserClientHostedRemoteEnabled'> | null
 }
@@ -123,7 +187,9 @@ export type RuntimeBrowserHostingState = {
 /** Host orcad browser pages on this desktop through runtime tunnels; managed SSH deployments retain the SSH browser route. */
 export function runtimeHostsPagesOnThisDesktop(
   state: RuntimeBrowserHostingState,
-  runtimeEnvironmentId: string
+  runtimeEnvironmentId: string,
+  statuses: RuntimeBrowserHostingStatuses = readAppRuntimeStatuses(),
+  preference?: BrowserClientHostPlacementPreference
 ): boolean {
   if (isPairedWebClientWindow()) {
     return false
@@ -132,10 +198,10 @@ export function runtimeHostsPagesOnThisDesktop(
   if (environment && getOrcadSshDeployment(environment)) {
     return false
   }
-  const status = state.runtimeStatusByEnvironmentId?.get(runtimeEnvironmentId)?.status
+  const status = hostStatusOf(statuses, runtimeEnvironmentId)
   return expectsBrowserClientHosting({
     enabled: state.settings?.browserClientHostedRemoteEnabled !== false,
-    preference: undefined,
+    preference,
     deviceScope: status?.deviceScope,
     capabilities: status?.capabilities
   })
@@ -156,13 +222,13 @@ export function assertRuntimeManagedBrowserCreationAvailable(
   state: RuntimeBrowserHostingState,
   runtimeEnvironmentId: string
 ): void {
-  const capabilities =
-    state.runtimeStatusByEnvironmentId?.get(runtimeEnvironmentId)?.status?.capabilities
+  const statuses = readAppRuntimeStatuses()
+  const capabilities = hostStatusOf(statuses, runtimeEnvironmentId)?.capabilities
   if (
     !capabilities?.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY) &&
-    !runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId)
+    !runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId, statuses)
   ) {
-    throw new Error(RUNTIME_BROWSER_UNAVAILABLE_MESSAGE)
+    throw new Error(getRuntimeBrowserUnavailableMessage())
   }
 }
 
@@ -175,7 +241,7 @@ export function assertManagedBrowserMaterializationAllowed(
   }
   const runtimeEnvironmentId = browserRuntimeEnvironmentId?.trim()
   if (!runtimeEnvironmentId) {
-    throw new Error(LOCAL_BROWSER_UNAVAILABLE_MESSAGE)
+    throw new Error(getLocalBrowserUnavailableMessage())
   }
   assertRuntimeManagedBrowserCreationAvailable(state, runtimeEnvironmentId)
 }

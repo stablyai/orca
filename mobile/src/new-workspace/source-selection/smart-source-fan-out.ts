@@ -1,8 +1,9 @@
-import { linearIssueReadFailureMessage } from '../../../../src/shared/integration-credential-errors'
+import { translate } from '../../i18n/mobile-i18n'
+import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
 import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../src/shared/gitlab-types'
+import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
 import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
-import type { BaseRefSearchResult } from '../../../../src/shared/repo-types'
+import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
 import {
   isSmartWorkspaceSourceQueryWithinLimit,
   type SmartNameMode
@@ -119,7 +120,10 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
   let error = ''
   const fail = (reason: unknown) => {
     if (!isSmart) {
-      error = reason instanceof Error ? reason.message : 'Search failed'
+      error =
+        reason instanceof Error
+          ? reason.message
+          : translate('newWorkspace.errors.searchFailed', 'Search failed')
     }
   }
   if (github.status === 'rejected') {

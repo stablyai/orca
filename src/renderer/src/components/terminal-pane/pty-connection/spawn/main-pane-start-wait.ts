@@ -1,7 +1,7 @@
 // Wait for main’s terminal start and attach, or show its failure; the window cannot spawn a replacement.
 
 import { useAppStore } from '@/store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -9,9 +9,10 @@ import { resolveTerminalTabId } from '../terminal-tab-id'
 import {
   findWslDistroHoldInText,
   wslDistroHoldUserMessage
-} from '../../../../../../shared/wsl-distro-stopped-hold'
+} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { translate } from '@/i18n/i18n'
 
 type PaneStartWait = { connects: Set<() => void>; failed: Set<() => void> }
 
@@ -139,7 +140,15 @@ export function showPaneStartFailure(
       // A paired host's held pane has no local Start: the sentence, which the banner localizes.
       hold
         ? wslDistroHoldUserMessage(hold)
-        : `The terminal could not start: ${reason ?? 'unknown error'}`
+        : translate(
+            'auto.components.terminal.pane.startFailedWithReason',
+            'The terminal could not start: {{reason}}',
+            {
+              reason:
+                reason ??
+                translate('auto.components.terminal.pane.unknownStartError', 'unknown error')
+            }
+          )
     )
   }
 }

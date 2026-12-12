@@ -1,9 +1,9 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { GitHubPRFile } from '../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubCreateIssueFields } from '../../../shared/issue-mutation-types'
+import type { GitHubCreateIssueFields } from '../../../shared/work-items/issue-mutation-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import { countWorkItems } from '../../github/client/list/count-work-items'
 import { createIssue } from '../../github/issues/issue-create'
@@ -21,13 +21,13 @@ import {
   readGitHubRepoUnlessWslStopped,
   type GitHubRepoScopedArgs
 } from './github-repo-routing'
-import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
+import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
 // A sidebar card's issue retry is a background read too, so the refusal can't promise one.
 const NO_WAKING_RETRY = { retryStartsIt: false }
 
-export function registerGitHubWorkItemHandlers(store: Store): void {
-  ipcMain.handle(
+export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+  ipc.handle(
     'gh:issue',
     (
       _event,
@@ -36,6 +36,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
         repoId?: string | null
         sourceContext?: TaskSourceContext | null
         number: number
+        ownerRepo?: GitHubOwnerRepo
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
@@ -48,14 +49,15 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
             repo.path,
             args.number,
             getGitHubRepoConnectionId(repo),
-            ...getGitHubLocalGitOptionArgs(store, repo)
+            getGitHubLocalGitOptionArgs(store, repo)[0],
+            args.ownerRepo
           ),
         NO_WAKING_RETRY
       )
     }
   )
 
-  ipcMain.handle('gh:listIssues', (_event, args: { repoPath: string; limit?: number }) => {
+  ipc.handle('gh:listIssues', (_event, args: { repoPath: string; limit?: number }) => {
     const repo = assertRegisteredGitHubRepo(args, store)
     return listIssues(
       repo.path,
@@ -66,7 +68,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
     ).then((result) => result.items)
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:createIssue',
     (
       _event,
@@ -89,7 +91,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:listWorkItems',
     (
       _event,
@@ -125,7 +127,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:countWorkItems',
     (_event, args: { repoPath: string; query?: string; wakeWslDistro?: boolean }) => {
       const repo = assertRegisteredGitHubRepo(args, store)
@@ -145,12 +147,12 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle('gh:workItem', (_event, args: WorkItemArgs) => {
+  ipc.handle('gh:workItem', (_event, args: WorkItemArgs) => {
     const repo = assertRegisteredGitHubRepo(args, store)
     return dispatchWorkItem(args, repo, getWorkItem, getGitHubLocalGitOptionArgs(store, repo)[0])
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:workItemByOwnerRepo',
     (
       _event,
@@ -177,7 +179,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:workItemDetails',
     (
       _event,
@@ -208,7 +210,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:notifyWorkItemMutated',
     (event, args: { repoPath: string; repoId?: string; type: 'issue' | 'pr'; number: number }) => {
       const repo = args.repoId
@@ -233,7 +235,7 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:prFileContents',
     (
       _event,

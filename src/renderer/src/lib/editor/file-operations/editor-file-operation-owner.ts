@@ -1,16 +1,19 @@
 import {
   captureEditorFileOperationProvenance,
   getExpectedSshConnectionGeneration,
-  OWNER_CHANGED_MESSAGE,
+  getOwnerChangedMessage,
   type EditorFileOperationProvenance
 } from './editor-file-operation-provenance'
 
-import { parseExecutionHostId, toSshExecutionHostId } from '../../../../../shared/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import {
+  parseExecutionHostId,
+  toSshExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { resolveWorkspaceDirectory } from '../../workspace/paths/workspace-directory'
 import { getFileConnectionOwnerFromState } from '../../workspace/ownership/connection-owner-resolution'
 import { captureWorktreeOperationGenerationSnapshot } from '../../workspace/ownership/worktree-operation-generation'
@@ -35,7 +38,7 @@ export function getEditorFileOperationContext(
     !context.expectedExecutionHostId ||
     (context.expectedSshTargetId && context.expectedSshConnectionGeneration === undefined)
   ) {
-    throw new Error(OWNER_CHANGED_MESSAGE)
+    throw new Error(getOwnerChangedMessage())
   }
   return { ...context, expectedExecutionHostId: context.expectedExecutionHostId }
 }
@@ -92,7 +95,7 @@ function editorFileReadContext(
       route.runtimeEnvironmentId !== null ||
       host.targetId !== externalSshTargetId)
   ) {
-    throw new Error(OWNER_CHANGED_MESSAGE)
+    throw new Error(getOwnerChangedMessage())
   }
   return {
     target: runtimeTargetForOwnerEnvironment(route.runtimeEnvironmentId),
@@ -137,7 +140,7 @@ export function acquireEditorFileOperation(
     ? getState().openFiles.find((live) => isSameEditorFileOperationIdentity(file, live))
     : getState().acquireEditorFileOperationProvenance(file)
   if (!selectedFile) {
-    throw new Error(OWNER_CHANGED_MESSAGE)
+    throw new Error(getOwnerChangedMessage())
   }
   const state = getState()
   const route = editorFileChildRoute(child)
@@ -170,7 +173,7 @@ export function acquireEditorFileOperation(
       captured.runtimeEnvironmentId !== undefined &&
       captured.runtimeEnvironmentId !== ownerProvenance.generation.route.runtimeEnvironmentId)
   ) {
-    throw new Error(OWNER_CHANGED_MESSAGE)
+    throw new Error(getOwnerChangedMessage())
   }
   const provenance = captureEditorFileOperationForOwner(
     state,
@@ -216,7 +219,7 @@ export function acquireEditorFileOperation(
       provenance
     )
     if (resolveOwnerDirectory(current) !== ownerDirectory) {
-      throw new Error(OWNER_CHANGED_MESSAGE)
+      throw new Error(getOwnerChangedMessage())
     }
   }
   const mutationContext = () => {
@@ -224,7 +227,7 @@ export function acquireEditorFileOperation(
       !context.expectedExecutionHostId ||
       (context.expectedSshTargetId && context.expectedSshConnectionGeneration === undefined)
     ) {
-      throw new Error(OWNER_CHANGED_MESSAGE)
+      throw new Error(getOwnerChangedMessage())
     }
     return { ...context, expectedExecutionHostId: context.expectedExecutionHostId }
   }
@@ -232,7 +235,7 @@ export function acquireEditorFileOperation(
     const current = getState()
     const live = current.openFiles.find((candidate) => candidate.id === file.id)
     if (!live || !isSameEditorFileOperationIdentity(captured, live)) {
-      throw new Error(OWNER_CHANGED_MESSAGE)
+      throw new Error(getOwnerChangedMessage())
     }
     assertAuthorityCurrent()
   }

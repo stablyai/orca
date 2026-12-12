@@ -6,19 +6,46 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
-import type { AgentSessionTokenUsage } from '../../../shared/agent-session/agent-session-context-usage'
+import type { AgentSessionTokenUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { buildImageDataUri } from '../../../shared/file-preview/image-data-uri'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../shared/trimmed-string'
+import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { toolResultOutput } from './transcript-record-blocks'
+import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
+import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+
+const OMP_TODO_REMINDER_PREFIX =
+  /^<system-reminder>\nYou stopped with \d+ incomplete todo item\(s\):/
 
 export function decodeOmpTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
+  return decodeOmpRecord(parseJsonObject(line), fallbackId)
+}
+
+/** Chat reads end the reply where a todo_reminder sends OMP back to work, so the answer stays visible. */
+export function decodeOmpChatTranscriptLine(
+  line: string,
+  fallbackId: string
+): NativeChatMessage | null {
   const record = parseJsonObject(line)
+  const row = decodeOmpRecord(record, fallbackId)
+  return row &&
+    asRecord(record?.message)?.role === 'developer' &&
+    isOmpTodoReminderBlocks(row.blocks)
+    ? { ...row, blocks: [{ type: 'text', ...agentSessionReplyBoundaryBody() }] }
+    : row
+}
+
+function decodeOmpRecord(
+  record: Record<string, unknown> | null,
+  fallbackId: string
+): NativeChatMessage | null {
   if (
     !record ||
     (record.type !== 'message' && record.type !== 'custom_message' && record.type !== 'compaction')
@@ -33,15 +60,14 @@ export function decodeOmpTranscriptLine(
     return {
       id,
       role: 'system',
-      blocks: [{ type: 'text', text: 'Context compacted', presentation: 'compaction' }],
+      blocks: [structuredAgentSessionStatusBlock(agentSessionCompactionRow(record.tokensBefore))],
       timestamp,
       source: 'transcript'
     }
   }
 
   if (record.type === 'custom_message') {
-    // Match OMP visibility: undisplayed custom messages are hidden extension state.
-    const customBlocks = record.display === true ? ompContentBlocks(record.content) : []
+    const customBlocks = displayedCustomMessageBlocks(record)
     return customBlocks.length === 0
       ? null
       : { id, role: 'system', blocks: customBlocks, timestamp, source: 'transcript' }
@@ -124,6 +150,10 @@ export function decodeOmpTranscriptLine(
   return { id, role: role === 'user' ? 'user' : 'system', blocks, timestamp, source: 'transcript' }
 }
 
+function isOmpTodoReminderBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  return blocks.some((block) => block.type === 'text' && OMP_TODO_REMINDER_PREFIX.test(block.text))
+}
+
 function ompServing(
   message: Record<string, unknown>
 ): Pick<NativeChatMessage, 'model' | 'provider' | 'usage'> {
@@ -195,6 +225,32 @@ function ompFileMentionPaths(files: unknown): string[] {
     }
   }
   return paths
+}
+
+/** An extension's custom message, shared by OMP and Pi; undisplayed ones are hidden extension state. */
+export function displayedCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
+  return record.display === true ? ompCustomMessageBlocks(record) : []
+}
+
+function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
+  if (record.customType !== 'advisor') {
+    return ompContentBlocks(record.content)
+  }
+  // OMP shows advisor cards from their notes; the content is the model-facing <advisory> markup.
+  const notes = asRecord(record.details)?.notes
+  const lines = (Array.isArray(notes) ? notes : []).flatMap((value) => {
+    const entry = asRecord(value)
+    const note = extractString(entry?.note)
+    if (!note) {
+      return []
+    }
+    const source = extractString(entry?.advisor) ?? 'Advisor'
+    const severity = extractString(entry?.severity)
+    return [`${source}${severity ? ` (${severity})` : ''}: ${note}`]
+  })
+  return lines.length === 0
+    ? []
+    : [{ type: 'text', text: lines.join('\n'), presentation: NATIVE_CHAT_ADVISOR_PRESENTATION }]
 }
 
 function ompContentBlocks(content: unknown): NativeChatBlock[] {

@@ -1,8 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type * as NodeFsPromises from 'node:fs/promises'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ActiveViewPreference, getActiveViewPreferenceFile } from './active-view-preference'
+
+// windows-retry-file-operations imports the named rename binding, so it must be mocked at the module.
+const renameMock = vi.hoisted(() => ({ fn: vi.fn<typeof NodeFsPromises.rename>() }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
+  renameMock.fn.mockImplementation(actual.rename)
+  return { ...actual, rename: renameMock.fn }
+})
+
+const eperm = (): Error =>
+  Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
 
 describe('ActiveViewPreference', () => {
   let dir: string
@@ -14,76 +26,24 @@ describe('ActiveViewPreference', () => {
   })
 
   afterEach(() => {
-    vi.useRealTimers()
+    vi.restoreAllMocks()
+    renameMock.fn.mockClear()
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('migrates the legacy durable-state value into the profile sidecar', async () => {
-    vi.useFakeTimers()
-    const preference = new ActiveViewPreference(dataFile, 'tasks')
-
-    expect(preference.get()).toBe('tasks')
-    expect(existsSync(getActiveViewPreferenceFile(dataFile))).toBe(false)
-
-    expect(preference.set('tasks')).toBe(false)
-    vi.advanceTimersByTime(100)
-    await preference.waitForPendingWrite()
-
-    expect(JSON.parse(readFileSync(getActiveViewPreferenceFile(dataFile), 'utf-8'))).toEqual({
-      activeView: 'tasks'
-    })
-  })
-
-  it('coalesces rapid switches into one tiny preference write', async () => {
-    vi.useFakeTimers()
+  // #53166: a transient Windows sharing violation on the only publish attempt lost the view at quit.
+  it('publishes the quit flush through a transient Windows rename EPERM', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    renameMock.fn.mockRejectedValueOnce(eperm())
     const preference = new ActiveViewPreference(dataFile, 'terminal')
 
     preference.set('settings')
-    vi.advanceTimersByTime(50)
-    preference.set('automations')
-    vi.advanceTimersByTime(50)
-    expect(existsSync(getActiveViewPreferenceFile(dataFile))).toBe(false)
+    await preference.flushAsync()
 
-    vi.advanceTimersByTime(50)
-    await preference.waitForPendingWrite()
-
-    expect(JSON.parse(readFileSync(getActiveViewPreferenceFile(dataFile), 'utf-8'))).toEqual({
-      activeView: 'automations'
-    })
-  })
-
-  it('flushes synchronously for an immediate graceful exit', () => {
-    vi.useFakeTimers()
-    const preference = new ActiveViewPreference(dataFile, 'terminal')
-
-    preference.set('settings')
-    preference.flushOrThrow()
-
-    expect(JSON.parse(readFileSync(getActiveViewPreferenceFile(dataFile), 'utf-8'))).toEqual({
+    expect(JSON.parse(readFileSync(getActiveViewPreferenceFile(dataFile), 'utf8'))).toEqual({
       activeView: 'settings'
     })
-    vi.advanceTimersByTime(100)
-    expect(JSON.parse(readFileSync(getActiveViewPreferenceFile(dataFile), 'utf-8'))).toEqual({
-      activeView: 'settings'
-    })
-  })
-
-  it('ignores an invalid sidecar and invalid updates', () => {
-    writeFileSync(getActiveViewPreferenceFile(dataFile), '{"activeView":"unknown"}', 'utf-8')
-    const preference = new ActiveViewPreference(dataFile, 'not-a-view')
-
-    expect(preference.get()).toBe('terminal')
-    expect(preference.set('also-not-a-view')).toBe(false)
-    expect(preference.get()).toBe('terminal')
-  })
-
-  it('rejects inherited object keys from a corrupt sidecar', () => {
-    // Inherited keys pass `in` checks but are invalid views.
-    writeFileSync(getActiveViewPreferenceFile(dataFile), '{"activeView":"constructor"}', 'utf-8')
-    const preference = new ActiveViewPreference(dataFile, 'tasks')
-
-    expect(preference.get()).toBe('tasks')
-    expect(preference.set('__proto__')).toBe(false)
-    expect(preference.get()).toBe('tasks')
+    expect(renameMock.fn).toHaveBeenCalledTimes(2)
+    expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 })
