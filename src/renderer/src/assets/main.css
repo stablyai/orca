@@ -1810,15 +1810,14 @@ body[data-modal-overlay-open]
   margin-left: var(--shell-card-inset);
 }
 
-/* Connected directly to the open right sidebar's 1px left seam: no gap, right border, or right corner radius. */
+/* Connected directly to the open right sidebar's 1px left seam: keep all four corners square so the panel matches its seam. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-right-connected] {
   border-right: none;
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  border-radius: 0;
 }
 
 /* Docked rail + collapsed sidebar: keep the top 36px header row (traffic lights, left controls, top tab strips) on the
-   shell frame so the card edge never crosses the traffic lights, and start the rounded workspace card below it. */
+   shell frame so the card edge never crosses the traffic lights, and start the workspace card below it. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] {
   border: none;
   border-radius: 0;
@@ -1831,8 +1830,7 @@ body[data-modal-overlay-open]
 
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]::before {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  border-radius: 0;
 }
 
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::after {
@@ -1848,12 +1846,13 @@ body[data-modal-overlay-open]
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]::after {
   border-right: none;
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  border-radius: 0;
 }
 
 [data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header]
+  [data-workspace-shell-content][data-shell-card-below-header]:not(
+    [data-shell-card-right-connected]
+  )
   :is(
     [data-tab-group-body-id],
     [data-retained-pane-host],
@@ -1875,7 +1874,9 @@ body[data-modal-overlay-open]
 }
 
 [data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header]
+  [data-workspace-shell-content][data-shell-card-below-header]:not(
+    [data-shell-card-right-connected]
+  )
   :is([data-tab-group-body-id], [data-retained-pane-host])[data-edge-bottom][data-edge-left] {
   border-bottom-left-radius: var(--shell-card-radius);
 }
@@ -1898,8 +1899,7 @@ body[data-modal-overlay-open]
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]
   :is([data-creation-surface] > .pane-card-slot, [data-teammate-split-body]) {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  border-radius: 0;
 }
 
 /* When a top banner (e.g. TeammateViewingRow) sits in the 36px header row, the pane overlay starts below the strip. */
@@ -1914,7 +1914,13 @@ body[data-modal-overlay-open]
 /* Without the status bar below, keep a bottom frame band so the rounded bottom corners stay framed.
    Driven by React data attributes rather than root :has() selectors so DOM edits inside panes never trigger shell-wide invalidation. */
 .app-shell-frame[data-shell-card][data-shell-card-no-status-bar]
-  :is([data-workspace-shell-content]:not([data-shell-card-settings]), [data-settings-card]) {
+  :is(
+    [data-workspace-shell-content]:not(
+      [data-shell-card-settings],
+      [data-shell-card-right-connected]
+    ),
+    [data-settings-card]
+  ) {
   margin-bottom: var(--shell-card-inset);
 }
 
