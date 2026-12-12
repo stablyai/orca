@@ -44,7 +44,8 @@ export function buildRateLimitBucket(b: {
   return {
     name: getBucketName(b.modelId),
     usedPercent,
-    windowMinutes: 60,
+    // Why: Gemini model quotas are per day (requests per user per day) and reset daily.
+    windowMinutes: 1440,
     resetsAt: !Number.isNaN(resetsAtTime) ? resetsAtTime : null,
     resetDescription: null
   }
