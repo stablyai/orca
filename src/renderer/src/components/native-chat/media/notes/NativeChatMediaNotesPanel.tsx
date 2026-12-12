@@ -12,7 +12,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   formatNativeChatNoteTime,
   NATIVE_CHAT_NOTE_TEXT_MAX,
-  type NativeChatMediaNote
+  type NativeChatMediaNote,
+  type NativeChatNoteTimeDigits
 } from './native-chat-media-notes'
 import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -22,16 +23,19 @@ const NOTE_TEXT_WARN = NATIVE_CHAT_NOTE_TEXT_MAX - 200
 /** The notes list and its editor, in the white card the viewer floats at the right (a bottom sheet when narrow). */
 export function NativeChatMediaNotesPanel({
   editor,
-  preciseTimes,
+  timeDigits,
   narrow,
+  compact = false,
   onHide,
   onConfirmed,
   onEditorClosed
 }: {
   editor: NativeChatNotesEditor
-  /** Notes on two frames in the same second show tenths. */
-  preciseTimes: boolean
+  /** Digits after the second that keep every noted frame's time apart. */
+  timeDigits: NativeChatNoteTimeDigits
   narrow: boolean
+  /** Slimmer, beside a video in a mid-width window. */
+  compact?: boolean
   onHide: () => void
   /** The prompt was answered with Add/Save or Discard; the viewer finishes what asked for it. */
   onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
@@ -44,7 +48,7 @@ export function NativeChatMediaNotesPanel({
     note.time === undefined
       ? null
       : t('components.native-chat.notes.atTime', 'at {{time}}', {
-          time: formatNativeChatNoteTime(note.time, preciseTimes)
+          time: formatNativeChatNoteTime(note.time, timeDigits)
         })
   return (
     <section
@@ -54,7 +58,10 @@ export function NativeChatMediaNotesPanel({
         // The sheet shrinks within its capped holder, so a long list scrolls within it.
         narrow
           ? 'min-h-0 rounded-t-xl border-t border-media-paper-border'
-          : 'max-h-[calc(100%-7rem)] w-80 rounded-xl shadow-floating'
+          : cn(
+              'max-h-[calc(100%-7rem)] rounded-xl shadow-floating',
+              compact ? 'w-[260px] rounded-r-none' : 'w-80'
+            )
       )}
     >
       <header className="flex shrink-0 items-center gap-1.5 border-b border-media-paper-border py-2 pr-2 pl-3.5">
@@ -121,11 +128,11 @@ export function NativeChatMediaNotesPanel({
           className={cn(
             // Focused by code so it is heard (role alert), and seen: the outline is drawn inside the
             // line, rounded, so it stays within the card's rounded corners.
-            'flex shrink-0 items-center gap-2 border-t border-media-paper-border px-3.5 py-1.5 text-xs outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-media-note',
+            'flex shrink-0 flex-wrap items-center gap-2 border-t border-media-paper-border px-3.5 py-1.5 text-xs outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-media-note',
             status.kind === 'error' || status.kind === 'frame-limit' ? 'text-destructive' : ''
           )}
         >
-          <span className="flex-1">
+          <span className="grow basis-40">
             {status.kind === 'removed'
               ? t('components.native-chat.notes.removed', '{{count}} removed', {
                   count: status.count
@@ -142,17 +149,25 @@ export function NativeChatMediaNotesPanel({
               {t('components.native-chat.notes.undo', 'Undo')}
             </Button>
           ) : status.kind === 'error' && status.discard ? (
-            // Closes without these notes: the only way they are dropped. Waits while Close is
-            // adding them again (still focusable, so focus isn't dropped).
-            <Button
-              type="button"
-              variant="media-paper-ghost"
-              size="xs"
-              aria-disabled={editor.locked || undefined}
-              onClick={status.discard}
-            >
-              {t('components.native-chat.notes.discard', 'Discard')}
-            </Button>
+            // Discard closes without these notes: the only way they are dropped, so Copy notes
+            // sits beside it. Both wait while Close is adding them again (still focusable). Short of
+            // 10rem for the reason they wrap below it, labels in line with its text (-ml-2: padding).
+            <span className="-ml-2 flex shrink-0 gap-1">
+              {status.copy ? (
+                <Button type="button" variant="media-paper-ghost" size="xs" onClick={status.copy}>
+                  {t('components.native-chat.notes.copyNotes', 'Copy notes')}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="media-paper-ghost"
+                size="xs"
+                aria-disabled={editor.locked || undefined}
+                onClick={status.discard}
+              >
+                {t('components.native-chat.notes.discard', 'Discard')}
+              </Button>
+            </span>
           ) : null}
         </div>
       ) : null}

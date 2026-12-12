@@ -19,7 +19,8 @@ import {
   type BotItemsCleanupHoldsQuery,
   type BotItemsCleanupHoldsResult
 } from './bot-items-cleanup-holds-read'
-import { readOpenChatBotItems } from './bot-items-open-chat-read'
+import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
+import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
 
 export type BotItemListQuery = {
   botId: string
@@ -71,7 +72,7 @@ export class BotItemsReads extends BotItemsTables {
     }
     return this.db
       .prepare(
-        `SELECT * FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
+        `SELECT ${this.columns.link} FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
       )
       .all(kind, JSON.stringify(refs))
       .flatMap((row) => linkRecordOf(row) ?? [])
@@ -80,6 +81,11 @@ export class BotItemsReads extends BotItemsTables {
   /** Active (open or owed-mail) item links matching the requested cleanup refs, plus active file links. */
   activeCleanupHolds(query: BotItemsCleanupHoldsQuery): BotItemsCleanupHoldsResult {
     return readActiveBotItemCleanupHolds(this.db, query)
+  }
+
+  /** Earliest timestamp when any eligible unchecked Waiting item will be due, or null. */
+  nextWaitingCheckBackAt(activeBotIds: readonly string[], skipUids: readonly string[] = []) {
+    return readNextWaitingCheckBackAt(this.db, this.readOnly, activeBotIds, skipUids)
   }
 
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
@@ -190,26 +196,50 @@ export class BotItemsReads extends BotItemsTables {
     const asc = query.order === 'asc'
     const cmp = asc ? '>' : '<'
     const dir = asc ? 'ASC' : 'DESC'
-    const cursor = query.cursor
-      ? ` AND (${activity} ${cmp} ? OR (${activity} = ? AND number ${cmp} ?))`
-      : ''
-    const items = this.db
-      .prepare(
-        `SELECT items.* FROM ${from} ${scope}${statusClause}${activeAtMost}${cursor}
-         ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
-      )
-      .all(
-        ...(query.uids ? [JSON.stringify(query.uids)] : []),
-        ...scopeArgs,
-        ...(plannedOnly
-          ? []
-          : [singleStatus ? query.statuses[0]! : JSON.stringify(query.statuses)]),
-        ...(query.activeAtMost !== undefined ? [query.activeAtMost] : []),
-        ...(query.cursor ? [query.cursor.at, query.cursor.at, query.cursor.number] : []),
-        query.limit
-      )
-      .map(itemRecordOf)
-    return { items, counts }
+    const baseWhere = `${from} ${scope}${statusClause}`
+    const baseArgs = [
+      ...(query.uids ? [JSON.stringify(query.uids)] : []),
+      ...scopeArgs,
+      ...(plannedOnly ? [] : [singleStatus ? query.statuses[0]! : JSON.stringify(query.statuses)])
+    ]
+    const activeAtMostArgs = query.activeAtMost !== undefined ? [query.activeAtMost] : []
+    if (!query.cursor) {
+      const items = this.db
+        .prepare(
+          `SELECT items.* FROM ${baseWhere}${activeAtMost}
+           ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
+        )
+        .all(...baseArgs, ...activeAtMostArgs, query.limit)
+        .map(itemRecordOf)
+      return { items, counts }
+    }
+    // Split tied-timestamp and strictly-later rows so SQLite seeks all three index columns (owner, activity, number).
+    const sameAt =
+      query.activeAtMost === undefined || query.cursor.at <= query.activeAtMost
+        ? this.db
+            .prepare(
+              `SELECT items.* FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
+               ORDER BY number ${dir} LIMIT ?`
+            )
+            .all(...baseArgs, query.cursor.at, query.cursor.number, query.limit)
+        : []
+    const remaining = query.limit - sameAt.length
+    const afterAt =
+      remaining > 0 &&
+      (!asc || query.activeAtMost === undefined || query.cursor.at < query.activeAtMost)
+        ? this.db
+            .prepare(
+              `SELECT items.* FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
+               ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
+            )
+            .all(...baseArgs, query.cursor.at, ...activeAtMostArgs, remaining)
+        : []
+    return { items: [...sameAt, ...afterAt].map(itemRecordOf), counts }
+  }
+
+  /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */
+  chatsHoldingItems(botId: string, chatIds: readonly string[]) {
+    return readChatsHoldingItems(this.db, this.canMutateSchema, botId, chatIds)
   }
 
   /** Open items belonging to `botId` in `chatIds`, ordered newest first, with exact open total. */
@@ -257,7 +287,7 @@ export class BotItemsReads extends BotItemsTables {
     const closes: Record<string, BotItemClose> = {}
     for (const row of this.db
       .prepare(
-        `SELECT * FROM item_events WHERE id IN (SELECT (SELECT id FROM item_events
+        `SELECT ${this.columns.event} FROM item_events WHERE id IN (SELECT (SELECT id FROM item_events
            WHERE item_uid = json_extract(named.value, '$.uid') AND kind = 'status'
              AND created_at = json_extract(named.value, '$.closedAt')
              AND json_extract(data, '$.to') IN ('done', 'canceled')
@@ -289,7 +319,8 @@ export class BotItemsReads extends BotItemsTables {
       uids,
       (item) => this.waitingAsk(item),
       withWaitingAsks,
-      viewer
+      viewer,
+      this.canMutateSchema
     )
   }
 

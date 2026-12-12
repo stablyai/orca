@@ -9,6 +9,7 @@ import type { ClaudeAgentViewSettings } from '../agent-hook-listener/providers/c
 import type { WorktreeCardDisplaySettings } from '../worktree/card-display-settings-types'
 import type { BrowserLinkOpeningSettings } from '../browser/navigation/browser-link-opening-settings'
 import type { BrowserPasswordsGlobalSettings } from '../browser/passwords/browser-passwords-types'
+import type { BrowserSignInImportGlobalSettings } from '../browser/cookies/browser-sign-in-import-offer'
 import type { BrowserMemorySaverGlobalSettings } from '../browser/guest-lifecycle/browser-memory-saver'
 import type { BrowserUseGlobalSettings } from '../browser/browser-use-settings'
 import type { PerfNoticeGlobalSettings } from '../perf-notices/perf-notice-settings'
@@ -26,6 +27,7 @@ import type { PluginSystemSettings } from '../plugins/plugin-system-settings'
 import type { TerminalBoldBrightSettings } from '../terminal/appearance/terminal-bold-bright-settings'
 import type { TerminalScrollSettings } from '../terminal/appearance/terminal-scroll-settings'
 import type { TerminalDividerSettings } from '../terminal/appearance/terminal-divider-settings'
+import type { TerminalPredictiveEchoGlobalSettings } from '../terminal/predictive-echo/settings'
 import type { WorktreeDeletionPreferences } from '../worktree/removal/worktree-deletion-preferences'
 import type { AgentPermissionGlobalSettings } from '../agent-launch/permissions/tui-agent-permission-choice'
 import type { TerminalColorOverrideGlobalSettings } from '../terminal-themes/terminal-color-overrides'
@@ -49,10 +51,16 @@ import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
 import type { AutomaticAccountSwitchSettings } from './host-owned-settings'
 import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
 import type { UncHostGlobalSettings } from '../file-access/unc-host'
-import type { WslDriveLegacyGitSetting } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type {
+  WslBridgeRemovalNoticeSetting,
+  WslDriveLegacyGitSetting
+} from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
+import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
+import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
 
 type DesktopWindowSettings = {
-  /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
+  /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
   minimizeToTrayOnClose?: boolean
   /** macOS: toggles the additive menu-bar entry (Orca survives last-window close); doesn't change Dock behavior. */
   showMenuBarIcon?: boolean
@@ -62,8 +70,11 @@ type DesktopWindowSettings = {
 
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
+  PairingInterfaceSettings &
+  DefaultWorktreeHostSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
+  TerminalPredictiveEchoGlobalSettings &
   GeminiUsageSettings &
   UpdateGlobalSettings &
   WorkspaceChatHistorySettings &
@@ -96,6 +107,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   EditorSaveSettings &
   BotsGlobalSettings &
   BrowserPasswordsGlobalSettings &
+  BrowserSignInImportGlobalSettings &
   BrowserMemorySaverGlobalSettings &
   BrowserUseGlobalSettings &
   PerfNoticeGlobalSettings &
@@ -112,6 +124,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
   WslDriveLegacyGitSetting & {
+    /** Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime. */
+    experimentalBunAotRuntime?: boolean
+  } & WslDriveRuntimeAskSetting &
+  WslBridgeRemovalNoticeSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     providerAccountOrder?: ProviderAccountOrder

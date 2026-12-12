@@ -1,3 +1,5 @@
+import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
+import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import { randomUUID } from 'node:crypto'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
@@ -22,6 +24,7 @@ import {
   claudeDispatchRejection
 } from './claude-structured-dispatch-content'
 import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
+import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
 import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { DISPATCH_REJECTED_QUEUE_FULL } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
@@ -162,6 +165,10 @@ export async function dispatchClaudeTurn(
   }
   // Classify the mapped trailing prompt so command detection matches what Claude receives.
   const acceptsResult = claudeDispatchInvokesSlashCommand(content)
+  // A command keeps its own words; the apps' context waits for the next prompt, as it does for a
+  // send that never reached Claude.
+  const appContext = acceptsResult ? null : peekMcpAppModelContext(input.sessionId)
+  content = withClaudeMcpAppContext(content, appContext?.text)
   const sentUuid =
     input.sentUuid ??
     (input.sessionId && input.clientMessageId
@@ -199,16 +206,19 @@ export async function dispatchClaudeTurn(
   const authorize = beforeDispatch
     ? async () => {
         const { steers } = await beforeDispatch()
-        // `now` ends the running step at once; its open turn carries on with this message.
-        if (steers) {
-          message.priority = 'now'
-        }
         await admitStructuredAgentSessionInput(input.admitFreshInput, () => {
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
           }
           pending.replay = arm()
-          if (message.priority === 'now') {
+          if (steers) {
+            // `now` ends the running step at once; its open turn carries on with this message. It
+            // would also abort and restart Claude's compaction, so `next` joins the request after
+            // the summary. Read at commit, after admission's wait, so the write sees current state.
+            message.priority =
+              session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
+                ? 'next'
+                : 'now'
             pending.replay.waiter.steers = true
           }
         })
@@ -258,6 +268,7 @@ export async function dispatchClaudeTurn(
     if (waiter.settledUuid) {
       const uuid = await replay.promise
       if (uuid) {
+        appContext?.delivered()
         return {
           state: 'accepted',
           providerIdentity: { provider: 'claude', sessionId: session.providerSessionId, uuid }
@@ -278,8 +289,10 @@ export async function dispatchClaudeTurn(
       retireWaiter(session, waiter)
       waiter.resolve(null)
     }
+    appContext?.delivered()
     return { state: 'unknown', reason: dispatchWriteOutcomeUnknownReason(error) }
   }
+  appContext?.delivered()
   // Admit on write: an echo may wait for the current turn; replay settles delivery later.
   return { state: 'admitted' }
 }

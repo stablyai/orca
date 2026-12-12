@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use std::os::unix::io::{AsRawFd, RawFd};
 
 const READ_BUF_SIZE: usize = 64 * 1024;
+pub const MAX_SESSION_META_BYTES: usize = 16 * 1024;
 const MAX_PENDING_WRITE_BYTES: usize = 16 * 1024 * 1024;
 const CONTROL_WRITE_HEADROOM_BYTES: usize = 4 * 1024;
 #[cfg(unix)]
@@ -50,6 +51,8 @@ pub struct SpawnRequest {
     pub conpty_dll_path: Option<String>,
     #[serde(default)]
     pub prefer_system_conpty: bool,
+    #[serde(default)]
+    pub meta: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -88,6 +91,8 @@ pub struct SessionSummary {
     pub fg_pgid: i32,
     pub has_job: bool,
     pub uses_system_conpty: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -213,6 +218,7 @@ pub struct PtySession {
     #[cfg(unix)]
     pub pid_start_identity: Option<u64>,
     pub pts_name: Option<String>,
+    meta: Option<String>,
     has_job: bool,
     uses_system_conpty: bool,
     last_fg_pgid: AtomicI32,
@@ -250,6 +256,13 @@ impl PtySession {
         emit_event: EventCallback,
         on_exit_cleanup: Arc<dyn Fn(u32, usize) + Send + Sync>,
     ) -> Result<(Arc<Self>, SpawnResponse, PendingSessionIo), String> {
+        if let Some(meta) = &req.meta {
+            if meta.len() > MAX_SESSION_META_BYTES {
+                return Err(format!(
+                    "session meta exceeds maximum {MAX_SESSION_META_BYTES} bytes"
+                ));
+            }
+        }
         let cols = req.cols.max(1);
         let rows = req.rows.max(1);
 
@@ -327,6 +340,7 @@ impl PtySession {
             #[cfg(unix)]
             pid_start_identity,
             pts_name: pts_name.clone(),
+            meta: req.meta,
             has_job,
             uses_system_conpty,
             last_fg_pgid: AtomicI32::new(pid.and_then(|p| i32::try_from(p).ok()).unwrap_or(0)),
@@ -387,6 +401,7 @@ impl PtySession {
             fg_pgid: self.last_fg_pgid.load(Ordering::Acquire),
             has_job: self.has_job,
             uses_system_conpty: self.uses_system_conpty,
+            meta: self.meta.clone(),
         }
     }
 
@@ -1812,6 +1827,7 @@ mod tests {
             active_process_limit: None,
             conpty_dll_path: None,
             prefer_system_conpty: false,
+            meta: None,
         };
 
         let emit_data: DataCallback = Arc::new(move |_pty_id, _fg, bytes| {

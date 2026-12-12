@@ -58,18 +58,14 @@ export function formatPoolCardLabel(
   )
 }
 
-export function formatPoolWindowLabel(
-  bucket: RateLimitBucket,
-  now?: number,
-  t?: Translate
-): string {
+export function formatPoolWindowLabel(bucket: RateLimitBucket, t: Translate, now?: number): string {
   const label = formatShortPoolWindowName(bucket, t)
   // Show the reset once the pool turns yellow, by consumption whatever the % display.
   if (
     clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT &&
     validResetAt(bucket.resetsAt) != null
   ) {
-    const countdown = formatRateLimitWindowChipLabel(bucket, now)
+    const countdown = formatRateLimitWindowChipLabel(bucket, now, t)
     return label ? `${label} (${countdown})` : countdown
   }
   return label
@@ -79,19 +75,19 @@ export function formatPoolShortLabel(
   bucket: RateLimitBucket,
   context: PoolGroupLabelContext,
   now?: number,
-  t?: Translate
+  t: Translate = translate
 ): string {
   if (!bucket.group) {
     return bucket.name
   }
-  return `${formatPoolGroupLabel(bucket.group, context)} ${formatPoolWindowLabel(bucket, now, t)}`.trim()
+  return `${formatPoolGroupLabel(bucket.group, context)} ${formatPoolWindowLabel(bucket, t, now)}`.trim()
 }
 
 export function formatStatusBarSectionLabel(
   p: ProviderRateLimits,
   section: { label: string; window: RateLimitWindow },
   now?: number,
-  t?: Translate,
+  t: Translate = translate,
   poolLabels?: PoolGroupLabelIndex
 ): string {
   return isGroupedUsagePool(section.window)

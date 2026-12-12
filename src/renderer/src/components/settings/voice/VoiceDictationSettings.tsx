@@ -18,6 +18,7 @@ import { Switch } from '../../ui/switch'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
+import { speechModelLabel } from './speech-model-label'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
 
 type VoiceDictationSettingsProps = {
@@ -37,7 +38,7 @@ function dictationStatus(
   shortcut: string,
   t: Translate
 ): string {
-  const model = selectedModel?.label ?? ''
+  const model = selectedModel ? speechModelLabel(selectedModel, t) : ''
   if (selectedModel && selectedState?.needsUpdate) {
     return t(
       'components.settings.voice.dictation.needsUpdate',
