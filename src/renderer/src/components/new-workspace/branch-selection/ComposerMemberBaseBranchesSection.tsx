@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { useAppStore } from '@/store/index'
@@ -10,6 +11,7 @@ import {
   setComposerMemberBaseBranch,
   subscribeComposerMemberBaseBranches
 } from './composer-member-base-branches-draft'
+import { findUnknownComposerMemberBaseBranches } from './composer-member-base-branch-check'
 
 type ComposerMemberBaseBranchesSectionProps = {
   projectId: string | null | undefined
@@ -50,6 +52,14 @@ export function ComposerMemberBaseBranchesSection({
 
   const anchorRepo = useMemo(() => repos.find((entry) => entry.id === repoId), [repos, repoId])
 
+  const validationHostId = useMemo(() => {
+    if (executionHostId) {
+      return executionHostId
+    }
+    const anchors = repos.filter((entry) => entry.id === repoId)
+    return anchors.length === 1 ? getRepoExecutionHostId(anchors[0]) : null
+  }, [executionHostId, repos, repoId])
+
   const gitMembers = useMemo(() => {
     if (!resolvedProject?.members) {
       return []
@@ -70,6 +80,38 @@ export function ComposerMemberBaseBranchesSection({
   )
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
   useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
+
+  // Debounced per-row check; clearing a field drops it from the draft and so from the check.
+  const [checkResult, setCheckResult] = useState<{
+    projectId: string
+    hostId: string
+    drafts: Readonly<Record<string, string>>
+    unknownMemberIds: ReadonlySet<string>
+  } | null>(null)
+  useEffect(() => {
+    if (!activeProjectId || !validationHostId || Object.keys(drafts).length === 0) {
+      return
+    }
+    let stale = false
+    const timer = window.setTimeout(() => {
+      void findUnknownComposerMemberBaseBranches(activeProjectId, drafts, validationHostId).then(
+        (unknown) => {
+          if (!stale) {
+            setCheckResult({
+              projectId: activeProjectId,
+              hostId: validationHostId,
+              drafts,
+              unknownMemberIds: unknown
+            })
+          }
+        }
+      )
+    }, 300)
+    return () => {
+      stale = true
+      window.clearTimeout(timer)
+    }
+  }, [activeProjectId, drafts, validationHostId])
 
   if (!activeProjectId || gitMembers.length === 0) {
     return null
@@ -112,27 +154,45 @@ export function ComposerMemberBaseBranchesSection({
 
       {expanded ? (
         <div className="mt-2 space-y-1.5 border-t border-border/60 pt-2">
-          {gitMembers.map((member) => (
-            <div key={member.id} className="flex items-center justify-between gap-2">
-              <span className="min-w-0 truncate text-xs font-medium text-foreground">
-                {member.displayName}
-              </span>
-              <input
-                type="text"
-                value={drafts[member.id] ?? ''}
-                onChange={(event) => {
-                  setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
-                }}
-                placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
-                className="h-6 w-40 shrink-0 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                aria-label={t(
-                  'newWorkspace.memberBaseBranches.memberInputAria',
-                  'Base branch for {{name}}',
-                  { name: member.displayName }
-                )}
-              />
-            </div>
-          ))}
+          {gitMembers.map((member) => {
+            const unknown =
+              checkResult?.projectId === activeProjectId &&
+              checkResult.hostId === validationHostId &&
+              checkResult.drafts === drafts &&
+              checkResult.unknownMemberIds.has(member.id)
+            return (
+              <div key={member.id} className="flex flex-col gap-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate text-xs font-medium text-foreground">
+                    {member.displayName}
+                  </span>
+                  <input
+                    type="text"
+                    value={drafts[member.id] ?? ''}
+                    onChange={(event) => {
+                      setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
+                    }}
+                    placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
+                    className={`h-6 w-40 shrink-0 rounded-md border bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:outline-none ${unknown ? 'border-destructive focus-visible:border-destructive focus-visible:ring-destructive' : 'border-input focus-visible:border-ring focus-visible:ring-ring'}`}
+                    aria-invalid={unknown}
+                    aria-label={t(
+                      'newWorkspace.memberBaseBranches.memberInputAria',
+                      'Base branch for {{name}}',
+                      { name: member.displayName }
+                    )}
+                  />
+                </div>
+                {unknown ? (
+                  <span role="alert" className="text-right text-2xs text-destructive">
+                    {t(
+                      'newWorkspace.memberBaseBranches.unknownBranch',
+                      'No branch with this name in this repository'
+                    )}
+                  </span>
+                ) : null}
+              </div>
+            )
+          })}
         </div>
       ) : null}
     </div>

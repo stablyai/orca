@@ -26964,7 +26964,8 @@
       "title": "Member base branches ({{count}})",
       "overrideCount": "{{count}} overridden",
       "usingDefaults": "Project defaults",
-      "memberInputAria": "Base branch for {{name}}"
+      "memberInputAria": "Base branch for {{name}}",
+      "unknownBranch": "No branch with this name in this repository"
     }
   },
   "sourceControl": {
