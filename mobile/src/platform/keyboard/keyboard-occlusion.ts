@@ -42,7 +42,6 @@ function observeSoftKeyboard(): void {
   observing = true
   const showEvent = hostOs() === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
   const hideEvent = hostOs() === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
-  let hiding = false
   let visible = false
   const reportHeight = (height: number, duration: number) => {
     for (const subscriber of subscribers) {
@@ -51,12 +50,10 @@ function observeSoftKeyboard(): void {
   }
   // App-lifetime observation preserves explicit hide even between subscriber mounts.
   Keyboard.addListener(showEvent, (event) => {
-    hiding = false
     visible = true
     reportHeight(event.endCoordinates.height, event.duration)
   })
   Keyboard.addListener(hideEvent, (event) => {
-    hiding = true
     visible = false
     for (const subscriber of subscribers) {
       subscriber.onHide(event.duration)
@@ -65,10 +62,11 @@ function observeSoftKeyboard(): void {
   if (hostOs() === 'ios') {
     Keyboard.addListener('keyboardWillChangeFrame', (event) => {
       const { screenY, height } = event.endCoordinates
-      // Hide frames keep a height; only show can reopen after an explicit hide.
-      if (hiding || screenY >= Dimensions.get('window').height || screenY + height <= 0) {
+      // Ignore off-screen hide frames (which keep the keyboard height) and zero-height frames.
+      if (height <= 0 || screenY >= Dimensions.get('window').height || screenY + height <= 0) {
         return
       }
+      visible = true
       reportHeight(height, event.duration)
     })
     subscribeReservedRegionChanges(({ keyboardInset }) => {
