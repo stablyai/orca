@@ -1,4 +1,4 @@
-import { clipboardHasImage } from './web-clipboard-api'
+import { clipboardFormatsIncludeImage } from '../../../../../shared/clipboard/clipboard-image'
 import { getBrowserPlatform } from '../web-storage'
 import {
   assertClipboardTextWithinLimitWithYield,
@@ -24,18 +24,29 @@ export async function readWebClipboardPasteContent(
   const text = await readWebClipboardText(options)
   const filePaths: string[] = []
   // Each browser clipboard read can prompt, so probe only when the caller needs the answer.
-  if (!shouldProbeClipboardPasteImage(options?.imageProbe, text, filePaths, getBrowserPlatform())) {
+  const probeImage = shouldProbeClipboardPasteImage(
+    options?.imageProbe,
+    text,
+    filePaths,
+    getBrowserPlatform()
+  )
+  const probePlainText = text === '' && options?.probePlainText === true
+  if (!probeImage && !probePlainText) {
     return { text, filePaths, linkHtml: '', hasImage: null }
   }
   try {
+    const items = (await navigator.clipboard?.read?.()) ?? []
     return {
       text,
+      ...(probePlainText && {
+        hasPlainText: items.some((item) => item.types.includes('text/plain'))
+      }),
       filePaths,
       linkHtml: '',
-      hasImage: (await clipboardHasImage()) === true
+      hasImage: probeImage ? items.some((item) => clipboardFormatsIncludeImage(item.types)) : null
     }
   } catch (error) {
     const imageProbeError = error instanceof Error ? error.message : String(error)
-    return { text, filePaths, linkHtml: '', hasImage: false, imageProbeError }
+    return { text, filePaths, linkHtml: '', hasImage: probeImage ? false : null, imageProbeError }
   }
 }

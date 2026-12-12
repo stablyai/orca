@@ -26,6 +26,10 @@ export async function readClipboardPasteContent(
     return { text, filePaths: [], linkHtml: '', hasImage: null }
   }
   const filePaths = options.skipFilePaths ? [] : await readClipboardCopiedFilePaths(reader)
+  const plainText =
+    text === '' && options.probePlainText
+      ? { hasPlainText: (await reader.availableFormats()).includes('text/plain') }
+      : {}
   const linkHtml = options.linkHtml
     ? await reader
         .readHtml()
@@ -33,13 +37,13 @@ export async function readClipboardPasteContent(
         .catch(() => '')
     : ''
   if (!shouldProbeClipboardPasteImage(options.imageProbe, text, filePaths, process.platform)) {
-    return { text, filePaths, linkHtml, hasImage: null }
+    return { text, ...plainText, filePaths, linkHtml, hasImage: null }
   }
   try {
     const hasImage = (await readClipboardImageSource(reader)) !== null
-    return { text, filePaths, linkHtml, hasImage }
+    return { text, ...plainText, filePaths, linkHtml, hasImage }
   } catch (error) {
     const imageProbeError = error instanceof Error ? error.message : String(error)
-    return { text, filePaths, linkHtml, hasImage: false, imageProbeError }
+    return { text, ...plainText, filePaths, linkHtml, hasImage: false, imageProbeError }
   }
 }
