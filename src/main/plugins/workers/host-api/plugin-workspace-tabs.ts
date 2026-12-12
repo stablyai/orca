@@ -144,10 +144,14 @@ function containsUrlScheme(title: string): boolean {
       return false
     }
     let start = idx
+    let hasLetter = false
     while (start > 0 && isSchemeChar(title.charCodeAt(start - 1))) {
       start -= 1
+      if (isAsciiLetter(title.charCodeAt(start))) {
+        hasLetter = true
+      }
     }
-    if (start < idx && isAsciiLetter(title.charCodeAt(start))) {
+    if (start < idx && hasLetter) {
       return true
     }
     from = idx + 3
@@ -162,7 +166,7 @@ function publicTabId(row: PluginTabRow): string {
 
 function publicTabTitle(row: PluginTabRow): string {
   const title = typeof row.title === 'string' ? row.title.trim() : ''
-  return row.kind === 'browser' && containsUrlScheme(title)
+  return containsUrlScheme(title)
     ? ''
     : sliceAtCodeUnitLimit(title, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH)
 }

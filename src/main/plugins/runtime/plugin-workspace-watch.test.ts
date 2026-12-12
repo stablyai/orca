@@ -114,6 +114,7 @@ describe('workspace.changed tabs', () => {
   })
 
   it('reads tabs for the host the context resolved on, not the host focused afterwards', async () => {
+    vi.useFakeTimers()
     const layouts = remoteLayouts()
     recordRemoteLayoutFrame(layouts, ENV, 'session.tabs.subscribeAll', snapshotFrame('paired tab'))
     let focusedHost = 'local'

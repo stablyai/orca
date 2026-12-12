@@ -274,6 +274,7 @@ export function watchPluginWorkspaceContext(input: {
     timer = null
     if (!input.events.wantsEvent('workspace.changed')) {
       last = null
+      focused = null
       return
     }
     const seq = ++checkSeq
@@ -293,6 +294,7 @@ export function watchPluginWorkspaceContext(input: {
     // Nobody listens: no timer, and the next subscriber is told the current context anyway.
     if (!input.events.wantsEvent('workspace.changed')) {
       last = null
+      focused = null
       return
     }
     timer ??= setTimeout(() => void check(), input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS)
@@ -307,6 +309,11 @@ export function watchPluginWorkspaceContext(input: {
   // Tab order, titles and membership change in the tab list, which no session write may follow.
   const stopTabs =
     input.delegate.onWorkspaceTabsChanged?.((change) => {
+      if (!input.events.wantsEvent('workspace.changed')) {
+        last = null
+        focused = null
+        return
+      }
       // Exact keys: the tab list is read by exact host and worktree id.
       if (
         focused === null ||
