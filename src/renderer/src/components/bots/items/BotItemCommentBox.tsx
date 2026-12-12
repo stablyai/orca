@@ -123,7 +123,7 @@ function BotItemCommentField({
   const dictation = useNativeChatDictation(input, false)
   const access = useBotItemCommentAttachments(bot, item, attachTo)
   const [activeSuggestion, setActiveSuggestion] = useState(0)
-  const { picker, mentions, commentSkills } = useBotItemCommentPickers({
+  const { picker, workspacePicker, mentions, commentSkills } = useBotItemCommentPickers({
     bot,
     scopeKey,
     worktreeId: attachTo?.worktreeId,
@@ -227,7 +227,8 @@ function BotItemCommentField({
   const leads = !reply.quote && images.length + mentions.notices.length === 0
   const layout = useBotItemCommentStacked(draft, field, reply.crowded, leads)
   const empty = !draft.trim() && images.length === 0
-  const holdEscape = !empty || mentions.autocomplete.mode !== 'none'
+  const pickerOpen = workspacePicker.open || mentions.autocomplete.mode !== 'none'
+  const holdEscape = !empty || pickerOpen
   const caretToEnd = useBotItemCommentBoxHandle(ref, {
     scopeKey,
     box,
@@ -285,6 +286,7 @@ function BotItemCommentField({
     mentionFiles: mentions.mentionFiles,
     completeMention: mentions.chooseMention,
     mentionKey: mentions.handleKey,
+    workspaceKey: workspacePicker.onKey,
     activeSuggestion,
     draft,
     hasAttachments: images.length > 0,
@@ -300,7 +302,7 @@ function BotItemCommentField({
   })
   const editorKeyDown = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     // An empty box leaves Escape to the item pane, which goes back; with text or a list open it stays.
-    if (event.key === 'Escape' && empty && mentions.autocomplete.mode === 'none') {
+    if (event.key === 'Escape' && empty && !pickerOpen) {
       return
     }
     // An IME's composing Enter commits its text, never the comment.
@@ -344,6 +346,7 @@ function BotItemCommentField({
       >
         <NativeChatComposerMenus
           autocomplete={mentions.autocomplete}
+          workspacePicker={workspacePicker}
           mention={mentions.listed}
           activeIndex={mentions.activeIndex ?? activeSuggestion}
           listboxId={picker.listboxId}
@@ -379,8 +382,8 @@ function BotItemCommentField({
               initialValue={draft}
               disabled={false}
               aria-label={t('bots.items.comment.label', 'Comment')}
-              aria-expanded={mentions.autocomplete.mode !== 'none'}
-              aria-controls={mentions.autocomplete.mode !== 'none' ? picker.listboxId : undefined}
+              aria-expanded={pickerOpen}
+              aria-controls={pickerOpen ? picker.listboxId : undefined}
               placeholder={reply.placeholder}
               onChange={editorChange}
               onSelect={editorSelect}

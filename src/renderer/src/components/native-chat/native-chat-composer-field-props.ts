@@ -3,6 +3,7 @@ import type { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-compo
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatMentionFiles } from './composer/pickers/use-native-chat-mention-files'
+import type { NativeChatWorkspacePickerState } from './composer/pickers/use-native-chat-workspace-command'
 import type { NativeChatComposerNotice } from './composer/controls/native-chat-composer-notice'
 import type { NativeChatContextUsageSummary } from '../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatAfterStopSend } from './composer/submit/native-chat-composer-target'
@@ -16,6 +17,24 @@ import type { NativeChatSteerChordPreview } from '../../../../shared/native-chat
 import type { NativeChatComposerImageAttachment } from './attachments/chips/native-chat-image-attachment'
 import type { NativeChatOptionPickerRequest } from './session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from './session/options/structured/use-native-chat-harness-switch'
+
+export function nativeChatComposerTargetKey(
+  paneKey: string,
+  targetPtyId: string | null,
+  structuredTransport?: {
+    sessionId?: string | null
+    worktreeId?: string | null
+    runtimeEnvironmentId?: string | null
+  } | null
+): string {
+  return JSON.stringify([
+    paneKey,
+    targetPtyId,
+    structuredTransport?.sessionId,
+    structuredTransport?.worktreeId,
+    structuredTransport?.runtimeEnvironmentId
+  ])
+}
 
 export type NativeChatComposerFieldProps = {
   dock?: React.ReactNode
@@ -35,6 +54,7 @@ export type NativeChatComposerFieldProps = {
   /** The agent's suggested next prompt, shown in the placeholder's place; Tab takes it. */
   promptSuggestion?: string | undefined
   autocomplete: ComposerAutocomplete
+  workspacePicker?: NativeChatWorkspacePickerState
   mentionFiles: NativeChatMentionFiles
   activeSuggestion: number
   notices: readonly NativeChatComposerNotice[]

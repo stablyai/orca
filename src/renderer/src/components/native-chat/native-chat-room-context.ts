@@ -1,4 +1,10 @@
 import { createContext, type ReactNode } from 'react'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type {
+  WorkspacePickerRepoItem,
+  WorkspacePickerWorktreeItem
+} from '../../../../shared/bots/bot-workspace-picker-search'
+import type { WorkspaceMention } from '../../../../shared/bots/bot-workspace-mention-context'
 import type { NativeChatRoomMemberMatch } from '../../../../shared/native-chat/input/native-chat-room-mentions'
 import type { NativeChatComposerRoom } from './composer/native-chat-composer-types'
 import type { NativeChatBotChatPicker } from './native-chat-mention-chats'
@@ -57,3 +63,30 @@ export const NativeChatBotChatChooserContext = createContext<{
   open: (index: number) => void
   close: () => void
 } | null>(null)
+
+export type NativeChatWorkspacePickerConfig = {
+  enabled: boolean
+  hostId: ExecutionHostId | null
+  boundRepoIds: ReadonlySet<string>
+  repos: readonly WorkspacePickerRepoItem[]
+  worktrees: readonly WorkspacePickerWorktreeItem[]
+}
+
+export const NativeChatWorkspacePickerContext =
+  createContext<NativeChatWorkspacePickerConfig | null>(null)
+
+export type NativeChatWorkspaceMentionTarget = {
+  label?: string
+  detail?: string
+  path?: string
+  isFolder?: boolean
+  missing?: boolean
+}
+
+export const NativeChatWorkspaceMentionTargetContext = createContext<
+  (
+    kind: WorkspaceMention['kind'],
+    id: string,
+    server?: string
+  ) => NativeChatWorkspaceMentionTarget | undefined
+>(() => undefined)

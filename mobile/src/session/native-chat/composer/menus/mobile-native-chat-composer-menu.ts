@@ -28,6 +28,7 @@ import {
   isNativeChatSideChatCommand,
   withNativeChatSideChatCommands
 } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
+import { withNativeChatWorkspaceCommands } from '../../../../../../src/shared/native-chat/input/commands/native-chat-workspace-commands'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { localizeMobileStructuredSlashCommands } from './mobile-structured-slash-command-descriptions'
 
@@ -46,6 +47,8 @@ export type MobileComposerStructuredCatalog = {
   fork?: boolean
   /** `/usage` opens the chat's Codex account usage. */
   accountUsage?: boolean
+  /** `/repo` and `/worktree` open repository/worktree pickers in Bot Chats. */
+  workspaceCommands?: boolean
 }
 
 export type MobileComposerCatalog = {
@@ -125,18 +128,33 @@ function withMobileOrcaCommands(
         }
       : {})
   })
-  if (!structured.fork) {
-    return rows
+  let result = rows
+  if (structured.fork) {
+    const sideRows = withNativeChatSideChatCommands(rows, {
+      side: desktopOnly,
+      btw: desktopOnly,
+      argumentHint: '',
+      unavailableReason: desktopOnly
+    })
+    // Desktop puts its working rows first; rows that only explain themselves go last here.
+    const own = sideRows.filter((row) => row.orcaOwned && isNativeChatSideChatCommand(row.name))
+    result = [...sideRows.filter((row) => !own.includes(row)), ...own]
   }
-  const sideRows = withNativeChatSideChatCommands(rows, {
-    side: desktopOnly,
-    btw: desktopOnly,
-    argumentHint: '',
-    unavailableReason: desktopOnly
-  })
-  // Desktop puts its working rows first; rows that only explain themselves go last here.
-  const own = sideRows.filter((row) => row.orcaOwned && isNativeChatSideChatCommand(row.name))
-  return [...sideRows.filter((row) => !own.includes(row)), ...own]
+  if (structured.workspaceCommands) {
+    result = withNativeChatWorkspaceCommands(result, {
+      repo: t(
+        'components.native-chat.workspaceCommand.repoDescription',
+        'Select a repository for this prompt'
+      ),
+      repoArgumentHint: t('components.native-chat.workspaceCommand.repoHint', '<repo>'),
+      worktree: t(
+        'components.native-chat.workspaceCommand.worktreeDescription',
+        'Select a worktree for this prompt'
+      ),
+      worktreeArgumentHint: t('components.native-chat.workspaceCommand.worktreeHint', '<worktree>')
+    })
+  }
+  return result
 }
 
 export function mobileDesktopOnlyCommandNotice(t: Translate): string {

@@ -41,6 +41,7 @@ export function NativeChatComposerField({
   idleHint,
   promptSuggestion,
   autocomplete,
+  workspacePicker,
   mentionFiles,
   activeSuggestion,
   notices,
@@ -97,8 +98,11 @@ export function NativeChatComposerField({
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
-  const optionCount =
-    autocomplete.mode === 'slash'
+  const pickerOpen = Boolean(workspacePicker?.open) || autocomplete.mode !== 'none'
+  const activeOption = workspacePicker?.open ? workspacePicker.activeIndex : activeSuggestion
+  const optionCount = workspacePicker?.open
+    ? workspacePicker.items.length
+    : autocomplete.mode === 'slash'
       ? autocomplete.items.length
       : autocomplete.mode === 'mention'
         ? mentionFiles.files.length
@@ -126,20 +130,12 @@ export function NativeChatComposerField({
   })
   const editorSelect = useLatestHandler(onTextareaSelect)
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
-  const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
-  const placeholderSuggestion =
+  const suggestion = !pickerOpen ? promptSuggestion : undefined
+  const canShowHint =
     !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
-      ? suggestion
-      : undefined
+  const placeholderSuggestion = canShowHint ? suggestion : undefined
   // A disabled box already dims to half, so its hint keeps the faint tone.
-  const showsIdleHint =
-    idleHint != null &&
-    !disabled &&
-    !launchPrompt &&
-    !editSession &&
-    !goalMode?.active &&
-    placeholderHint == null &&
-    suggestion == null
+  const showsIdleHint = canShowHint && idleHint != null && suggestion == null
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
@@ -235,8 +231,9 @@ export function NativeChatComposerField({
         >
           <NativeChatComposerMenus
             autocomplete={autocomplete}
+            workspacePicker={workspacePicker}
             mention={mentionFiles}
-            activeIndex={activeSuggestion}
+            activeIndex={activeOption}
             listboxId={pickerListboxId}
             onChooseItem={onChoosePickerItem}
             onRetrySkills={onRetrySkills}
@@ -313,12 +310,12 @@ export function NativeChatComposerField({
                 onCompositionEnd={editorCompositionEnd}
                 onPasteCapture={editorPaste}
                 onSelect={editorSelect}
-                aria-expanded={autocomplete.mode !== 'none'}
-                aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
+                aria-expanded={pickerOpen}
+                aria-controls={pickerOpen ? pickerListboxId : undefined}
                 aria-describedby={saveReason ? saveReasonId : undefined}
                 aria-activedescendant={
                   optionCount > 0
-                    ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
+                    ? `${pickerListboxId}-option-${Math.min(activeOption, optionCount - 1)}`
                     : undefined
                 }
                 placeholder={

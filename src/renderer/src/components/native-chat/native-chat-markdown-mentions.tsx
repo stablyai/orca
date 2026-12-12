@@ -8,6 +8,11 @@ import {
   botMentionLabel,
   botMentionTokens
 } from '../../../../shared/bots/bot-mention-context'
+import {
+  hasWorkspaceMentionLink,
+  workspaceMentionLabel,
+  workspaceMentionTokens
+} from '../../../../shared/bots/bot-workspace-mention-context'
 import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
 import {
   SLACK_MENTION_HREF,
@@ -29,7 +34,8 @@ export function withBoundBotMentions(
     return names
   }
   return content.includes(`](${BOT_ADDRESS_PREFIX}`) ||
-    content.includes(`](${BOT_CHAT_MENTION_PREFIX}`)
+    content.includes(`](${BOT_CHAT_MENTION_PREFIX}`) ||
+    hasWorkspaceMentionLink(content)
     ? NO_NAMES
     : null
 }
@@ -100,6 +106,18 @@ function pickedBot(node: MarkdownNode, source: string): MarkdownNode | null {
     : mentionNode(botMentionLabel(token))
 }
 
+function pickedWorkspace(node: MarkdownNode, source: string): MarkdownNode | null {
+  const { start, end } = node.position ?? {}
+  if (node.type !== 'link' || start?.offset === undefined || end?.offset === undefined) {
+    return null
+  }
+  const [token] = workspaceMentionTokens(source.slice(start.offset, end.offset))
+  if (!token) {
+    return null
+  }
+  return mentionNode(workspaceMentionLabel(token))
+}
+
 function plainText(node: MarkdownNode): string {
   return node.value ?? node.children?.map(plainText).join('') ?? ''
 }
@@ -125,7 +143,10 @@ function splitMentions(
     if (child.type === 'text' && child.value !== undefined && !child.data) {
       return mentionNodes(child.value, names, everyone)
     }
-    const bot = (slackMentions ? slackMention(child) : null) ?? pickedBot(child, source)
+    const bot =
+      (slackMentions ? slackMention(child) : null) ??
+      pickedBot(child, source) ??
+      pickedWorkspace(child, source)
     if (bot) {
       return [bot]
     }

@@ -3,6 +3,13 @@ import {
   BOT_CHAT_MENTION_PREFIX,
   botMentionLabel
 } from '../../../../../src/shared/bots/bot-mention-context'
+import {
+  FOLDER_WORKSPACE_MENTION_PREFIX,
+  NEW_WORKTREE_MENTION_PREFIX,
+  REPO_MENTION_PREFIX,
+  WORKTREE_MENTION_PREFIX,
+  workspaceMentionLabel
+} from '../../../../../src/shared/bots/bot-workspace-mention-context'
 import { BOT_ADDRESS_PREFIX } from '../../../../../src/shared/bot-roster'
 import {
   SLACK_MENTION_HREF,
@@ -33,8 +40,12 @@ export function drawMobileMarkdownSlackMentions(node: MarkdownNode): void {
 }
 
 const BOT_TOKEN_TEXT = 'Bot: '
+const REPO_TOKEN_TEXT = 'Repo: '
+const WORKTREE_TOKEN_TEXT = 'Worktree: '
+const FOLDER_TOKEN_TEXT = 'Folder: '
+const NEW_WORKTREE_TOKEN_TEXT = 'New Worktree: '
 
-/** A picked bot's `[Bot: <name>](bot:<id>)`, or one of its chats', drawn as the desktop's `@` chip. */
+/** A picked bot's `[Bot: <name>](bot:<id>)`, or workspace reference, drawn as the desktop's chip. */
 export function drawMobileMarkdownBotMentions(node: MarkdownNode): void {
   if (!node.children) {
     return
@@ -49,6 +60,48 @@ export function drawMobileMarkdownBotMentions(node: MarkdownNode): void {
       const name = text.slice(BOT_TOKEN_TEXT.length)
       const chatId = url.startsWith(BOT_CHAT_MENTION_PREFIX) ? url.split('/')[1] : undefined
       return { type: 'mention', value: botMentionLabel({ name, chatId }) }
+    }
+    if (text.startsWith(REPO_TOKEN_TEXT) && url.startsWith(REPO_MENTION_PREFIX)) {
+      return {
+        type: 'mention',
+        value: workspaceMentionLabel({
+          kind: 'repo',
+          id: '',
+          name: text.slice(REPO_TOKEN_TEXT.length)
+        })
+      }
+    }
+    if (text.startsWith(WORKTREE_TOKEN_TEXT) && url.startsWith(WORKTREE_MENTION_PREFIX)) {
+      return {
+        type: 'mention',
+        value: workspaceMentionLabel({
+          kind: 'worktree',
+          id: '',
+          name: text.slice(WORKTREE_TOKEN_TEXT.length)
+        })
+      }
+    }
+    if (text.startsWith(FOLDER_TOKEN_TEXT) && url.startsWith(FOLDER_WORKSPACE_MENTION_PREFIX)) {
+      return {
+        type: 'mention',
+        value: workspaceMentionLabel({
+          kind: 'folder',
+          id: '',
+          name: text.slice(FOLDER_TOKEN_TEXT.length)
+        })
+      }
+    }
+    if (text.startsWith(NEW_WORKTREE_TOKEN_TEXT) && url.startsWith(NEW_WORKTREE_MENTION_PREFIX)) {
+      const name = text.slice(NEW_WORKTREE_TOKEN_TEXT.length)
+      const isAuto = url.slice(NEW_WORKTREE_MENTION_PREFIX.length).split('@')[0] === 'auto'
+      return {
+        type: 'mention',
+        value: workspaceMentionLabel({
+          kind: 'new-worktree',
+          ...(isAuto ? {} : { repoId: 'scoped' }),
+          name
+        })
+      }
     }
     drawMobileMarkdownBotMentions(child)
     return child
