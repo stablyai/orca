@@ -1,3 +1,7 @@
+import {
+  AgentCliAutoRunParams,
+  type AutoRunRequest
+} from '../../shared/rpc-contract/host-management/agent-cli-update-params'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -32,7 +36,7 @@ const ledgerSchema = lazyZodSchema(() =>
 type Attempt = z.infer<typeof attemptSchema>
 type Install = { program: string; channel: 'latest' | 'stable' }
 
-function installKey({ program, channel }: Install): string {
+export function installKey({ program, channel }: Install): string {
   // The launcher is stable when the native installer repoints it to a new version.
   return keySchema.parse(`${createHash('sha256').update(program).digest('hex')}:${channel}`)
 }
@@ -60,7 +64,20 @@ export async function readAgentCliAutoUpdateAttempt(
   return (await readLedger(file))[installKey(install)]
 }
 
-export function canRecordAgentCliAttempt(previous: Attempt | undefined, next: Attempt): boolean {
+export function canRecordAgentCliAttempt(
+  previous: Attempt | undefined,
+  next: Attempt,
+  retryAt?: number
+): boolean {
+  if (retryAt !== undefined) {
+    return (
+      next.outcome === 'pending' &&
+      previous?.outcome === 'failed' &&
+      previous.attemptedAt === retryAt &&
+      next.attemptedAt > retryAt &&
+      previous.highestTargetVersion === next.highestTargetVersion
+    )
+  }
   if (next.outcome === 'pending') {
     if (!previous) {
       return true
@@ -87,14 +104,15 @@ export function canRecordAgentCliAttempt(previous: Attempt | undefined, next: At
 /** Only a durably recorded pending transition authorizes a new attempt. */
 export function recordAgentCliAutoUpdateAttempt(
   install: Install,
-  attempt: Attempt
+  attempt: Attempt,
+  retryAt?: number
 ): Promise<boolean> {
   const file = ledgerPath()
   const key = installKey(install)
   const next = attemptSchema.parse(attempt)
   return runKeyedSerializedOperation(writes, file, async () => {
     const ledger = await readLedger(file)
-    if (!canRecordAgentCliAttempt(ledger[key], next)) {
+    if (!canRecordAgentCliAttempt(ledger[key], next, retryAt)) {
       return false
     }
     // Eviction would reopen another installation's retry budget.
@@ -138,6 +156,7 @@ export function reconcileAgentCliAutoUpdateAttempts(): Promise<void> {
   const file = ledgerPath()
   return runKeyedSerializedOperation(writes, file, async () => {
     const ledger = await readLedger(file)
+    await reconcileReceipts(ledger)
     const pending = Object.values(ledger).filter((entry) => entry.outcome === 'pending')
     if (!pending.length) {
       return
@@ -148,5 +167,114 @@ export function reconcileAgentCliAutoUpdateAttempts(): Promise<void> {
     if (!(await writeDurableSecureJsonFile(file, ledger))) {
       throw new Error('Could not reconcile interrupted CLI updates')
     }
+  })
+}
+
+const receiptsSchema = lazyZodSchema(() =>
+  z
+    .array(
+      AgentCliAutoRunParams.extend({
+        installKey: keySchema.optional(),
+        attemptedAt: z.int().nonnegative().optional(),
+        retryUsed: z.boolean(),
+        outcome: z.enum(['pending', 'failed', 'succeeded', 'deferred', 'interrupted', 'manual'])
+      })
+    )
+    .max(128)
+)
+export type Receipt = z.infer<typeof receiptsSchema>[number]
+
+export function checkRequest(stored: AutoRunRequest, request: AutoRunRequest) {
+  const fields = ['agent', 'targetVersion', 'retryOfRequestId'] as const
+  if (fields.some((key) => stored[key] !== request[key])) {
+    throw new Error('CLI update requestId conflict')
+  }
+}
+
+function receiptFile() {
+  return join(getProfileUserDataPath(), 'agent-cli-auto-update-receipts.json')
+}
+
+async function readReceipts(file: string) {
+  try {
+    return receiptsSchema.parse(JSON.parse(await readFile(file, 'utf8')))
+  } catch {
+    return []
+  }
+}
+
+function settle(row: Receipt, ledger: Record<string, Attempt>): Receipt {
+  const attempt = row.installKey && ledger[row.installKey]
+  const exact =
+    attempt &&
+    attempt.attemptedAt === row.attemptedAt &&
+    attempt.highestTargetVersion === row.targetVersion
+  return {
+    ...row,
+    outcome: exact && attempt.outcome !== 'pending' ? attempt.outcome : 'interrupted'
+  }
+}
+
+export async function readReceipt(id: string, recover = false) {
+  const file = receiptFile()
+  await writes.get(file)
+  const row = (await readReceipts(file)).find((r) => r.requestId === id)
+  return recover && row?.outcome === 'pending'
+    ? settle(row, await readLedger(ledgerPath()).catch(() => ({})))
+    : row
+}
+
+async function reconcileReceipts(ledger: Record<string, Attempt>) {
+  const file = receiptFile()
+  const rows = await readReceipts(file)
+  const pending = rows.filter((r) => r.outcome === 'pending')
+  for (const row of pending) {
+    row.outcome = settle(row, ledger).outcome
+  }
+  if (pending.length && !(await writeDurableSecureJsonFile(file, rows))) {
+    throw new Error('Could not reconcile CLI receipts')
+  }
+}
+
+export function saveReceipt(row: Receipt, release = false, retryAt?: number) {
+  const file = receiptFile()
+  return runKeyedSerializedOperation(writes, file, async () => {
+    const rows = await readReceipts(file)
+    const parent = rows.find((r) => r.requestId === row.retryOfRequestId)
+    if (row.retryOfRequestId && row.outcome === 'pending') {
+      if (
+        !parent ||
+        parent.retryUsed ||
+        parent.retryOfRequestId ||
+        parent.outcome !== 'failed' ||
+        parent.agent !== row.agent ||
+        parent.targetVersion !== row.targetVersion ||
+        parent.installKey !== row.installKey ||
+        retryAt === undefined ||
+        parent.attemptedAt !== retryAt
+      ) {
+        return { ...row, outcome: 'manual' as const }
+      }
+      parent.retryUsed = true
+    }
+    if (parent && release) {
+      parent.retryUsed = false
+    }
+    const retained = rows.filter((r) => r.requestId !== row.requestId)
+    if (retained.length >= 128) {
+      const pinned = rows.filter((r) => r.outcome === 'pending').map((r) => r.retryOfRequestId)
+      pinned.push(row.retryOfRequestId)
+      const index = retained.findIndex(
+        (r) => r.outcome !== 'pending' && !pinned.includes(r.requestId)
+      )
+      if (index === -1) {
+        throw new Error('CLI receipts full')
+      }
+      retained.splice(index, 1)
+    }
+    if (!(await writeDurableSecureJsonFile(file, [...retained, row]))) {
+      throw new Error('Could not persist CLI receipt')
+    }
+    return row
   })
 }
