@@ -28,6 +28,7 @@ import {
 } from './agent-model-catalog-snapshot'
 import { AgentModelCatalogAdmission } from './agent-model-catalog-admission'
 import {
+  AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS,
   AGENT_MODEL_CATALOG_PICKER_WAIT_MS,
   waitForAgentModelCatalogRead,
   waitWithinAgentModelCatalogRead
@@ -149,6 +150,27 @@ export function createAgentModelCatalogService(
       }
       // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
       return { ...answer, waitExpired: true }
+    },
+    async demandAndRead(params) {
+      const operation = params.operation ?? captureRead(params)
+      const refresh = lookup.request(params, operation)
+      let inputsChecked = !refresh
+      void refresh?.inputsChecked.then(() => {
+        inputsChecked = true
+      })
+      // Inputs this refresh finds changed already report their listing; the listing is never waited on.
+      const inputCheckDeadline = Date.now() + AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS
+      await waitWithinAgentModelCatalogRead(
+        {
+          deadline: Math.min(operation.deadline ?? Infinity, inputCheckDeadline),
+          signal: operation.signal
+        },
+        refresh?.inputsChecked
+      )
+      const settled = inputsChecked || !operation.current()
+      const answer = await this.read(params)
+      // The refresh may still find its inputs changed, so the client follows with a waiting read.
+      return settled ? answer : { ...answer, listingInProgress: true }
     },
     recordLiveListing: live.recordLiveListing,
     async prewarm() {
