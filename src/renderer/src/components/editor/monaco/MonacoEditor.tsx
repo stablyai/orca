@@ -44,6 +44,7 @@ import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-mode
 import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-unowned-editor-model-disposal'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useTranslate } from '@/i18n/use-translate'
+import { JsonSchemaProblems } from './JsonSchemaProblems'
 
 type MonacoEditorProps = {
   fileId: string
@@ -398,6 +399,7 @@ export default function MonacoEditor({
       />
 
       {toastNode}
+      {language === 'json' && !autoHeight && <JsonSchemaProblems editor={mountedEditor} />}
       <MonacoGutterContextMenu
         open={gutterMenuOpen}
         onOpenChange={setGutterMenuOpen}
