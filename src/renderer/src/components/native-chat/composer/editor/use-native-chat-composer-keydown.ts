@@ -168,6 +168,18 @@ export function useNativeChatComposerKeyDown({
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault()
         if (!modified) {
+          // Cursor-style queue ergonomics: a plain Enter in an empty composer sends the next card now.
+          if (
+            !event.repeat &&
+            !event.altKey &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            draft.trim() === '' &&
+            !hasAttachments &&
+            steerHead?.()
+          ) {
+            return
+          }
           send()
         } else if (draft.trim() !== '' || hasAttachments) {
           // The other thing than the setting, for this one message.
