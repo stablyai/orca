@@ -68,7 +68,9 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   // Orca context turns also counted toward messageCount, which no cached field reveals.
   ['antigravity_orca_context_rows_version', `instr(rows.session, '"agent":"antigravity"') > 0`],
   // Copilot rows that counted subagent turns; their resume points drop as orphans on open.
-  ['copilot_subagent_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`]
+  ['copilot_subagent_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`],
+  // Droid rows that counted user_only/llm_only messages; their resume points drop as orphans on open.
+  ['droid_visibility_rows_version', `instr(rows.session, '"agent":"droid"') > 0`]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

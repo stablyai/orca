@@ -119,6 +119,8 @@ const FILES_REPAIR_SQL =
   filesRepairSql('copilot_synthetic_turn_files_version', 'copilot') +
   // Copilot transcripts indexed before subagent turns were skipped.
   filesRepairSql('copilot_subagent_files_version', 'copilot') +
+  // Droid transcripts indexed before user_only/llm_only messages were skipped.
+  filesRepairSql('droid_visibility_files_version', 'droid') +
   // Cursor transcripts whose title retained injected <timestamp>/<user_query> wrappers.
   sessionFilesRepairSql(
     'cursor_metadata_title_files_version',
