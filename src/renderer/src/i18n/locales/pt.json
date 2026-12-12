@@ -2213,7 +2213,7 @@
       "description": "Escolha a aparência e o comportamento dos chats.",
       "names": {
         "title": "Nomes dos chats",
-        "description": "Novos chats usam a primeira mensagem como título. Defina uma receita de nomeação personalizada em Avançado para gerar nomes automaticamente.",
+        "description": "Novos chats usam a primeira mensagem como título. Para gerar nomes automaticamente, ative “Gerar títulos dos chats com o Antigravity” para chats do Antigravity ou defina uma receita de nomeação personalizada em Avançado.",
         "enable": "Nomear chats automaticamente",
         "recipe": "Nome do chat",
         "useChatAgent": "Usar o agente do chat",
