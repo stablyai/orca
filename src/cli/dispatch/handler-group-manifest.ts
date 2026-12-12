@@ -29,6 +29,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   ...SERVE_PAIRING_HANDLER_GROUPS,
   {
+    name: 'events',
+    keys: ['events subscribe'],
+    load: async () => (await import('../events/events.js')).EVENT_HANDLERS
+  },
+  {
     name: 'serve-reset-identity',
     keys: ['serve reset-identity'],
     load: async () =>

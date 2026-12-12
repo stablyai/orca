@@ -491,6 +491,10 @@ import {
   TypeParams
 } from './emulator/emulator-params'
 import {
+  AgentStatusEventStartSchema,
+  AgentStatusEventSubscriptionSchema
+} from './events/agent-status-events'
+import {
   FileCommitUpload,
   FileCopy,
   FileDelete,
@@ -1827,6 +1831,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.type': TypeParams,
   'emulator.unregisterActive': EmulatorUnregisterActiveParams,
   'environment.doctor': EnvironmentDoctorParams,
+  'events.agentStatusRead': AgentStatusEventSubscriptionSchema,
+  'events.agentStatusStart': AgentStatusEventStartSchema,
+  'events.agentStatusStop': AgentStatusEventSubscriptionSchema,
   'files.browseServerDir': ServerDirectoryBrowse,
   'files.commitUpload': FileCommitUpload,
   'files.copy': FileCopy,

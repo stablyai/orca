@@ -301,6 +301,30 @@ Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`), 
 
 `agent wait <request-id>` waits, up to `--timeout` seconds (default 60, at most 600), for the turn that took that message, on the same host as the send. `done` means that turn ended, with its outcome; only `success` means it answered, and `shared` means the message joined a turn another message opened. `timed_out` means it is still queued or running; `unproven` means Orca can't tell which turn handled it; `fenced` means the chat's conversation was replaced; `refused` means the agent refused it before any turn. It exits 0 only for `done`, 2 for `timed_out` and 1 otherwise.
 
+## Live terminal agent status
+
+```bash
+orca events subscribe --json
+orca events subscribe --type agent.status.changed --worktree 'id:<workspace-id>' --environment buildbox --json
+orca events subscribe --terminal <handle> --json
+```
+
+The command prints one JSON object per line until you press Ctrl+C. The first line is
+`{"type":"subscription_started"}`. Each `agent.status.changed` event has a `payload` with the
+workspace ID, terminal handle when known, state, and `receivedAt` (Unix milliseconds).
+Recognized live terminal titles can report `working`, `blocked`, or `waiting`; title-only
+observations do not prove completion. The stream reports live terminal agent status only,
+not transcripts, native Chat sessions,
+or terminal output. Use `--worktree` and `--terminal` separately or together to narrow the
+stream. Use an ID from `orca worktree list --json` or a handle from
+`orca terminal list --json`, on the same host.
+
+For an initial snapshot, start the stream first and wait for `subscription_started`, then
+run `orca worktree ps --json` on the same host while continuing to read the stream. If you
+receive `{"type":"events_lost"}`, the command exits nonzero: open a fresh subscription and
+collect a new snapshot. The host doesn't keep a replayable history. A paired host selected
+by `--environment` must also support this command.
+
 ## Bots
 
 Bot commands run against the host selected by the current runtime. See [Bots quickstart](/docs/bots) for the app flow.
