@@ -20,6 +20,8 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { SidebarBotsSection } from './SidebarBotsSection'
 
@@ -92,6 +94,19 @@ function makeWorker(id: string, botId: string, overrides: Partial<Worktree> = {}
   }
 }
 
+function makeTerminalTab(id: string, worktreeId: string, ptyId: string): TerminalTab {
+  return {
+    id,
+    ptyId,
+    worktreeId,
+    title: 'T',
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1
+  }
+}
+
 const decline = async (): Promise<boolean> => false
 
 describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
@@ -151,33 +166,9 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       },
       // Mark wWorking as working (smart-sorts above wIdle), wIdle & wBea as awake, and wSleep as sleeping (no live PTY).
       tabsByWorktree: {
-        [wWorking.id]: [
-          {
-            id: 'tab-working',
-            worktreeId: wWorking.id,
-            title: 'T',
-            kind: 'terminal',
-            createdAt: 1
-          } as never
-        ],
-        [wIdle.id]: [
-          {
-            id: 'tab-idle',
-            worktreeId: wIdle.id,
-            title: 'T',
-            kind: 'terminal',
-            createdAt: 1
-          } as never
-        ],
-        [wBea.id]: [
-          {
-            id: 'tab-bea',
-            worktreeId: wBea.id,
-            title: 'T',
-            kind: 'terminal',
-            createdAt: 1
-          } as never
-        ]
+        [wWorking.id]: [makeTerminalTab('tab-working', wWorking.id, 'pty-working')],
+        [wIdle.id]: [makeTerminalTab('tab-idle', wIdle.id, 'pty-idle')],
+        [wBea.id]: [makeTerminalTab('tab-bea', wBea.id, 'pty-bea')]
       },
       ptyIdsByTabId: {
         'tab-working': ['pty-working'],
@@ -190,13 +181,13 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
           {
             paneKey: makePaneKey('tab-working', '11111111-1111-4111-8111-111111111111'),
             worktreeId: wWorking.id,
-            tabId: 'tab-working',
             state: 'working',
+            prompt: '',
             agentType: 'claude',
             stateStartedAt: Date.now(),
             stateHistory: [],
             updatedAt: Date.now()
-          } as never
+          } satisfies AgentStatusEntry
         ]
       ])
     })
