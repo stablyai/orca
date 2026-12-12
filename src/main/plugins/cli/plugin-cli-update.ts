@@ -145,7 +145,8 @@ export async function updatePluginFromCli(
 export type PluginCliUpdateAllResult = {
   updates: PluginCliUpdateOutcome[]
   approvals: PluginApprovalRequest[]
-  failed: { pluginKey: string; code: string; message: string }[]
+  /** `reason` names a classified failure, e.g. a catalog registered under two spellings. */
+  failed: { pluginKey: string; code: string; message: string; reason?: string }[]
 }
 
 /** Updates every install it can; approvals and failures are collected, never fatal to the rest. */
@@ -173,7 +174,10 @@ export async function updateAllPluginsFromCli(
             error instanceof PluginCliError || error instanceof PluginApprovalRequiredError
               ? error.code
               : 'plugin_install_failed',
-          message: error instanceof Error ? error.message : String(error)
+          message: error instanceof Error ? error.message : String(error),
+          ...(error instanceof PluginCliError && typeof error.data.reason === 'string'
+            ? { reason: error.data.reason }
+            : {})
         })
       }
     }
