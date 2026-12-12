@@ -1030,7 +1030,7 @@
       "description": "Aussehen und Verhalten von Chats auswählen.",
       "names": {
         "title": "Chat-Namen",
-        "description": "Neue Chats anhand ihrer ersten Nachricht von einem Agenten benennen lassen. Bis ein Name generiert wurde, zeigt ein Chat seine erste Nachricht an.",
+        "description": "Neue Chats verwenden ihre erste Nachricht als Titel. Um Namen automatisch zu generieren, für Antigravity-Chats „Chat-Titel mit Antigravity generieren“ aktivieren oder unter „Erweitert“ ein benutzerdefiniertes Benennungsrezept festlegen.",
         "enable": "Chats automatisch benennen",
         "recipe": "Chat-Name",
         "useChatAgent": "Chat-Agenten verwenden",
