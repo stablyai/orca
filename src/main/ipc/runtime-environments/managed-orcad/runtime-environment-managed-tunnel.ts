@@ -41,6 +41,7 @@ import {
 import { assertWslHostReachable } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import { isWslHostIdleStopped } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import {
+  phoneWakeFor,
   type PhoneWake,
   wslHostPhoneRefusal
 } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
@@ -96,8 +97,7 @@ export async function prepareManagedRuntimeRequest(
       await prepareWslHostForCall(
         environment,
         preparation,
-        // No method (a grant resync) is nobody asking, so it never wakes.
-        method === undefined ? 'never' : method === 'status.get' ? 'status' : 'call'
+        phoneWakeFor(method, preparation?.background === true)
       )
       break
     case 'network':

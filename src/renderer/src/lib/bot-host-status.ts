@@ -18,6 +18,7 @@ import {
 import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BOTS_HOME_PIN_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import { relayedWslHostOf } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { botHostHasCapability, pairedBotHostStatus } from './bot-host-capability'
 
 function pairedStatus(
@@ -37,6 +38,10 @@ export function botHostMachineName(
     return null
   }
   const entry = statuses.get(parsed.environmentId)
+  // A paired machine's own WSL host is in no paired-server row; its status is read through its machine.
+  if (relayedWslHostOf(hostId)) {
+    return normalizeMachineName(entry?.status?.machineName) || null
+  }
   const environment = state.runtimeEnvironments?.find((item) => item.id === parsed.environmentId)
   if (
     !environment ||

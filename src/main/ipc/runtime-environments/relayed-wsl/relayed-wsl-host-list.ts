@@ -2,7 +2,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  getPreferredPairedRuntimeConnection,
+  isRepairableWithAccessLink
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -10,8 +13,12 @@ import type {
   RelayedWslHostMachine,
   RelayedWslHostView
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
-import { relayedWslHostConnection } from './relayed-wsl-host-connection'
-import { relayedWslHostRefusal } from './relayed-wsl-host-calls'
+import {
+  beginRelayedWslHostListRead,
+  relayedWslHostConnection,
+  relistRelayedWslHostsOnNextReady
+} from './relayed-wsl-host-connection'
+import { relayedWslHostRefusal, relayedWslMachineOffline } from './relayed-wsl-host-calls'
 
 const LIST_TIMEOUT_MS = 10_000
 
@@ -25,7 +32,8 @@ const RelayHostRowSchema = lazyZodSchema(() =>
     wsl: z
       .object({
         distro: z.string().min(1).max(255),
-        clientsNeedUpdate: z.literal(true).optional()
+        clientsNeedUpdate: z.literal(true).optional(),
+        idle: z.literal(true).optional()
       })
       .optional()
   })
@@ -56,30 +64,49 @@ export function relayedWslHostsFrom(
         distro: row.wsl.distro,
         relay: row.relay,
         ...(row.stoppedOnDesktop ? { stopped: true as const } : {}),
-        ...(row.wsl.clientsNeedUpdate ? { needsUpdate: true as const } : {})
+        ...(row.wsl.clientsNeedUpdate ? { needsUpdate: true as const } : {}),
+        ...(row.wsl.idle ? { idle: true as const } : {})
       }
     ]
   })
 }
 
-/** Every paired machine that vouched for relaying this client is asked; one that fails says so. */
+/** Every paired machine that vouched for relaying this client is asked; one that fails, or is
+ *  just offline now, answers null so the window keeps what it last read there. */
 export async function listRelayedWslHosts(userDataPath: string): Promise<RelayedWslHostMachine[]> {
-  const environments = (await listEnvironments(userDataPath)).filter(
-    (environment) => relayedWslHostRefusal(environment.id) === null
-  )
+  const environments = await listEnvironments(userDataPath)
   return await Promise.all(
-    environments.map(async (environment) => {
+    environments.flatMap((environment) => {
       const pairedEnvironmentId = environment.id
-      try {
-        const response = await relayedWslHostConnection(
-          environment.id,
-          getPreferredPairedRuntimeConnection(environment)
-        ).request(MOBILE_RELAY_HOSTS_LIST_METHOD, undefined, LIST_TIMEOUT_MS)
-        const hosts = response.ok ? relayedWslHostsFrom(environment, response.result) : null
-        return { pairedEnvironmentId, hosts }
-      } catch {
-        return { pairedEnvironmentId, hosts: null }
+      if (relayedWslHostRefusal(pairedEnvironmentId) !== null) {
+        return isRepairableWithAccessLink(environment) &&
+          relayedWslMachineOffline(pairedEnvironmentId)
+          ? [Promise.resolve({ pairedEnvironmentId, hosts: null })]
+          : []
       }
+      return [
+        (async (): Promise<RelayedWslHostMachine> => {
+          const endRead = beginRelayedWslHostListRead(pairedEnvironmentId)
+          try {
+            const response = await relayedWslHostConnection(
+              pairedEnvironmentId,
+              getPreferredPairedRuntimeConnection(environment)
+            ).request(MOBILE_RELAY_HOSTS_LIST_METHOD, undefined, LIST_TIMEOUT_MS)
+            if (response.ok) {
+              return {
+                pairedEnvironmentId,
+                hosts: relayedWslHostsFrom(environment, response.result)
+              }
+            }
+          } catch {
+            // Falls through: kept, and read again on the machine's next ready socket.
+          } finally {
+            endRead()
+          }
+          relistRelayedWslHostsOnNextReady(pairedEnvironmentId)
+          return { pairedEnvironmentId, hosts: null }
+        })()
+      ]
     })
   )
 }

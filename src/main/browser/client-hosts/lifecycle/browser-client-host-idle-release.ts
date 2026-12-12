@@ -1,8 +1,10 @@
 /**
  * A client-host lease is a holding stream: while open, the host counts it as use and never idle-stops.
+ * A WSL host is the exception: its lease declares itself idle-passive, so only the lease's commands
+ * and file requests count there, and the host can stop with the lease open.
  * Release a lease that has hosted nothing for this long; the next page, contact or server ask reopens it.
- * Below the WSL host's 5 minute idle exit, so an idle distro stops about 7 minutes after its last page,
- * yet long enough that closing a tab and opening another does not churn the lease.
+ * Below the 5 minute idle exit, so a host that counts the lease stops about 7 minutes after its last
+ * page, yet long enough that closing a tab and opening another does not churn the lease.
  */
 export const BROWSER_CLIENT_HOST_IDLE_RELEASE_MS = 2 * 60_000
 

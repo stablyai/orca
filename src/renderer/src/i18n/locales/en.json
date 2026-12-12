@@ -2253,7 +2253,10 @@
         "signedOut": "Signed out of Orca",
         "signInChanged": "Orca sign-in changed",
         "updateNeeded": "Update Orca on {{host}} to manage its bots here",
-        "offline": "Can’t reach {{host}}"
+        "offline": "Can’t reach {{host}}",
+        "relayedWslUpdateNeeded": "Update Orca in this WSL host on {{machine}} to manage its bots here",
+        "relayedWslStopped": "This WSL host is stopped. Start it in Orca on {{machine}} to manage its bots here",
+        "relayedWslIdle": "This WSL host is asleep on {{machine}}. Wake it, or open one of its workspaces, to manage its bots here"
       },
       "connectorsOnHost": "Where people can reach the bots on {{host}}.",
       "enableOnHost": "Enable bots on {{host}}",
@@ -11519,7 +11522,8 @@
             "error": "Host connection needs attention",
             "provisioning": "VM is still provisioning",
             "suspended": "Resume this VM to set up projects",
-            "waking": "VM is waking"
+            "waking": "VM is waking",
+            "asleepWsl": "This WSL host is asleep. Wake it to set up projects."
           }
         },
         "RepositorySourceControlAiActionRows": {
@@ -21781,7 +21785,8 @@
         "unavailableCount_one": "{{count}} unavailable",
         "statusProvisioning": "provisioning",
         "statusSuspended": "suspended",
-        "statusWaking": "waking"
+        "statusWaking": "waking",
+        "statusAsleep": "asleep"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Double-tap {{value0}}"
@@ -29546,7 +29551,8 @@
       "setupFailed": "Setup failed",
       "provisioning": "Provisioning",
       "suspended": "Suspended",
-      "waking": "Waking"
+      "waking": "Waking",
+      "asleep": "Asleep"
     },
     "compat": {
       "compatible": "Runtime client and server are compatible.",
@@ -34761,7 +34767,12 @@
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} on {{machine}}",
-      "needsUpdate": "Update Orca on {{distro}} to open its projects here"
+      "needsUpdate": "Update Orca on {{distro}} to open its projects here",
+      "asleep": "Asleep on {{machine}}",
+      "asleepShort": "Asleep",
+      "wake": "Wake",
+      "wakeFailed": "Couldn’t wake {{distro}} on {{machine}}. Check it in Orca on {{machine}}.",
+      "stopped": "Stopped. Start it in Orca on {{machine}}"
     }
   },
   "shell": {

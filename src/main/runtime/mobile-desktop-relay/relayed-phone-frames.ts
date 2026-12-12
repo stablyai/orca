@@ -6,6 +6,7 @@ import {
   compressedFramesDisabled
 } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { RUNTIME_COMMIT_MESSAGE_HOST_KEY_PREFIX } from '../../../shared/source-control/ai/generation/commit-message-host-key'
 import {
   pickCommitMessageGenerationSettings,
@@ -56,7 +57,26 @@ export function relayedPhoneCapabilities(
     : [...withCompression, BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY]
 }
 
-export function declareRelayedPhoneCapabilities(frame: string): string {
+/**
+ * The capabilities a relayed link declares to the host. A paired desktop/web client relayed to this
+ * desktop's WSL host is a control socket there, like the desktop's own: open, it doesn't hold the
+ * host's idle stop, and its streams (client events) don't either; only the person's own requests
+ * do. Otherwise a client that merely follows the host would keep its distro running for good.
+ */
+export function relayedLinkCapabilities(
+  capabilities: readonly string[],
+  delegatedScope: 'runtime' | undefined
+): readonly string[] {
+  if (delegatedScope !== 'runtime') {
+    return relayedPhoneCapabilities(capabilities)
+  }
+  const relayed = relayedPhoneCapabilities(capabilities, false)
+  return relayed.includes(IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY)
+    ? relayed
+    : [...relayed, IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY]
+}
+
+export function declareRelayedPhoneCapabilities(frame: string, delegatedScope?: 'runtime'): string {
   const parsed: unknown = JSON.parse(frame)
   const params = isRecord(parsed) ? parsed.params : undefined
   if (!isRecord(parsed) || !isRecord(params) || !Array.isArray(params.clientCapabilities)) {
@@ -67,7 +87,10 @@ export function declareRelayedPhoneCapabilities(frame: string): string {
   )
   return JSON.stringify({
     ...parsed,
-    params: { ...params, clientCapabilities: relayedPhoneCapabilities(clientCapabilities) }
+    params: {
+      ...params,
+      clientCapabilities: relayedLinkCapabilities(clientCapabilities, delegatedScope)
+    }
   })
 }
 

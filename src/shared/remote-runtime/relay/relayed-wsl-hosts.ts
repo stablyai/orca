@@ -9,21 +9,123 @@ import type { ExecutionHostRegistryEntry } from '../../execution-host/execution-
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
 
 let views: ReadonlyMap<string, RelayedWslHostView> = new Map()
+let viewsKey = '[]'
+let answeredMachines: ReadonlySet<string> = new Set()
+let answeredMachinesKey = ''
 
 const listeners = new Set<() => void>()
+// Machines whose contact dropped since they last answered a list: what they listed may be out of
+// date (a host may have stopped idle meanwhile), so nothing automatic follows their hosts until a
+// fresh list answers (E9).
+let unverifiedMachines: ReadonlySet<string> = new Set()
+// Bumped at each contact drop and regain: a list read that started before a machine's latest one
+// may carry the pre-outage list, so only a read started since can vouch for it again.
+let contactEpoch = 0
+const contactChangedAt = new Map<string, number>()
 
-export function setRelayedWslHosts(next: readonly RelayedWslHostView[]): void {
-  views = new Map(next.map((view) => [view.environmentId, view]))
+function republish(): void {
+  views = new Map(views)
   listeners.forEach((listener) => listener())
 }
 
-/** For views that show what a machine lists (a stopped host's reason): each new list notifies. */
+/** Taken when a host-list read starts; pass it back with the machines that read answered for. */
+export function relayedWslContactEpoch(): number {
+  return contactEpoch
+}
+
+/** A paired machine's contact dropped: its last list no longer says which hosts are awake. */
+export function markRelayedWslMachineUnverified(pairedEnvironmentId: string): void {
+  contactChangedAt.set(pairedEnvironmentId, ++contactEpoch)
+  if (!unverifiedMachines.has(pairedEnvironmentId)) {
+    unverifiedMachines = new Set([...unverifiedMachines, pairedEnvironmentId])
+    republish()
+  }
+}
+
+/** Contact came back: a read already in flight began before this and can't clear the machine. */
+export function noteRelayedWslMachineContactRegained(pairedEnvironmentId: string): void {
+  if (unverifiedMachines.has(pairedEnvironmentId)) {
+    contactChangedAt.set(pairedEnvironmentId, ++contactEpoch)
+  }
+}
+
+/** The machines a host-list read answered for, and when that read started. */
+export type RelayedWslMachinesListed = {
+  machineIds: readonly string[]
+  readStartedAt: number
+}
+
+/** Unverified machines once `listed` answered: each is current again unless its contact dropped
+ *  or came back after that read started. */
+function verifiedBy(listed: RelayedWslMachinesListed | undefined): ReadonlySet<string> {
+  if (!listed) {
+    return unverifiedMachines
+  }
+  const next = new Set(unverifiedMachines)
+  for (const id of listed.machineIds) {
+    if ((contactChangedAt.get(id) ?? 0) <= listed.readStartedAt) {
+      next.delete(id)
+    }
+  }
+  return next.size === unverifiedMachines.size ? unverifiedMachines : next
+}
+
+/** These machines answered a host list read: theirs is current again (see verifiedBy). */
+export function noteRelayedWslMachinesListed(
+  pairedEnvironmentIds: readonly string[],
+  readStartedAt: number
+): void {
+  const next = verifiedBy({ machineIds: pairedEnvironmentIds, readStartedAt })
+  if (next !== unverifiedMachines) {
+    unverifiedMachines = next
+    republish()
+  }
+}
+
+export function isRelayedWslMachineUnverified(pairedEnvironmentId: string): boolean {
+  return unverifiedMachines.has(pairedEnvironmentId)
+}
+
+/** Publishes a list, and verifies the machines it answered for in the same step: no listener ever
+ *  sees a machine verified alongside the list from before it answered (E9). */
+export function setRelayedWslHosts(
+  next: readonly RelayedWslHostView[],
+  answeredMachineIds?: readonly string[],
+  listed?: RelayedWslMachinesListed
+): void {
+  const nextViewsKey = JSON.stringify(next)
+  const nextAnswered = answeredMachineIds
+    ? new Set(answeredMachineIds)
+    : new Set(next.map((view) => view.pairedEnvironmentId))
+  const nextAnsweredKey = [...nextAnswered].sort().join('\u0000')
+  const nextUnverified = verifiedBy(listed)
+  if (
+    nextViewsKey === viewsKey &&
+    nextAnsweredKey === answeredMachinesKey &&
+    nextUnverified === unverifiedMachines
+  ) {
+    return
+  }
+  views = new Map(next.map((view) => [view.environmentId, view]))
+  viewsKey = nextViewsKey
+  answeredMachines = nextAnswered
+  answeredMachinesKey = nextAnsweredKey
+  unverifiedMachines = nextUnverified
+  listeners.forEach((listener) => listener())
+}
+
+/** Paired machines that have answered a WSL host list this session. */
+export function readAnsweredRelayedWslMachines(): ReadonlySet<string> {
+  return answeredMachines
+}
+
+/** For views that show what a machine lists (a stopped host's reason): notifies when the list changes. */
 export function subscribeRelayedWslHosts(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
-/** The current list's identity, which changes with every list read. */
+/** The current list's identity, which changes when the list changes. */
 export function relayedWslHostsSnapshot(): ReadonlyMap<string, RelayedWslHostView> {
   return views
 }
@@ -34,15 +136,49 @@ export function readRelayedWslHosts(): readonly RelayedWslHostView[] {
 
 /** The relayed hosts whose catalogs load now: a stopped or unrelayable one has none to read. */
 export function loadableRelayedWslHostIds(hosts: readonly RelayedWslHostView[]): string[] {
-  return hosts
-    .filter((host) => host.relay === 'ready' && !host.stopped && !host.needsUpdate)
-    .map((host) => host.environmentId)
+  return hosts.filter(isLoadableRelayedWslHost).map((host) => host.environmentId)
+}
+
+/** Whether its machine relays to it now; a stopped host is never asked, only its machine starts it. */
+export function isLoadableRelayedWslHost(host: RelayedWslHostView): boolean {
+  return host.relay === 'ready' && !host.stopped && !host.needsUpdate
+}
+
+/** Whether nothing but a person's call may reach it: streams and bot reads open on their own, so
+ *  they follow only a host that is loadable and awake, never one its machine stopped idle (E9). */
+export function isFollowableRelayedWslHost(host: RelayedWslHostView): boolean {
+  return (
+    isLoadableRelayedWslHost(host) &&
+    !host.idle &&
+    !unverifiedMachines.has(host.pairedEnvironmentId)
+  )
+}
+
+/** The relayed hosts anything automatic may read: never one its machine stopped idle (E9). */
+export function followableRelayedWslHostIds(hosts: readonly RelayedWslHostView[]): string[] {
+  return hosts.filter(isFollowableRelayedWslHost).map((host) => host.environmentId)
 }
 
 /** The listed relayed WSL host `hostId` names; null for every other host. */
 export function relayedWslHostOf(hostId: string | null | undefined): RelayedWslHostView | null {
   const host = parseExecutionHostId(hostId)
   return host?.kind === 'runtime' ? (views.get(host.environmentId) ?? null) : null
+}
+
+/** A machine lists a host it stopped idle as not relayable (nothing answers until it wakes), yet
+ *  it sleeps on purpose and a person's call wakes it: asleep, muted like a suspended VM, while its
+ *  machine is connected to wake it. */
+function relayedWslHostHealth(
+  view: RelayedWslHostView,
+  machine: ExecutionHostRegistryEntry['health'] | undefined
+): ExecutionHostRegistryEntry['health'] {
+  if (view.stopped) {
+    return 'disconnected'
+  }
+  if (view.idle) {
+    return machine === 'available' ? 'suspended' : 'disconnected'
+  }
+  return view.relay !== 'ready' ? 'disconnected' : (machine ?? 'connecting')
 }
 
 /** Names each relayed WSL host after its distro and the machine it runs on, which also decides its
@@ -61,12 +197,7 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
       detail: 'WSL host',
       ...(view.needsUpdate
         ? { health: 'blocked' as const, blockedReason: 'incompatible' as const }
-        : {
-            health:
-              view.relay !== 'ready' || view.stopped
-                ? ('disconnected' as const)
-                : (paired?.health ?? 'connecting')
-          })
+        : { health: relayedWslHostHealth(view, paired?.health) })
     })
   }
 }

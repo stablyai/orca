@@ -29,6 +29,9 @@ export type RuntimeCompatibilityCacheEntry = {
   // Why: statusCheckedAt is cleared after a negative verdict to force async re-probes; the sync
   // peek keeps answering from this so many mounts on an old host do not each fire status.get.
   statusObservedAt: number | null
+  /** Probed for an automatic caller (tagged background): its machine never woke an idle host for
+   *  it, so its refusal is no verdict for a person's call, which may wake the host. */
+  background?: true
 }
 
 export const runtimeCompatibilityChecks = new Map<string, RuntimeCompatibilityCacheEntry>()

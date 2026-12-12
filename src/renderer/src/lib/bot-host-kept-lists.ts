@@ -70,8 +70,11 @@ type KeptHost = {
 type HomesReader = (hostId: ExecutionHostId, list: KeptBotHostList) => readonly KeptBotHome[]
 
 const kept = new Map<ExecutionHostId, KeptHost>()
+/** A host's pairing, or undefined when nothing here pairs it now. */
+export type KeptBotHostPairing = (hostId: ExecutionHostId) => string | undefined
+
 // Each paired server's pairing, from the catalog's last pass; stamped on what is kept for it.
-let pairings: ReadonlyMap<ExecutionHostId, string> = new Map()
+let pairingOf: KeptBotHostPairing = () => undefined
 const dirty = new Set<ExecutionHostId>()
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let flushOnLeave = false
@@ -172,7 +175,7 @@ export function readKeptBotHostList(hostId: ExecutionHostId): KeptBotHostList | 
 /** Takes the server's newest read in memory; storage follows on the trailing flush, only if it changed. */
 export function keepBotHostList(hostId: ExecutionHostId, read: KeptBotHostRead): void {
   const entry = keptHost(hostId) ?? { list: EMPTY, saved: null }
-  const pairing = pairings.get(hostId) ?? entry.list.pairing
+  const pairing = pairingOf(hostId) ?? entry.list.pairing
   entry.list = { ...entry.list, ...read, ...(pairing === undefined ? {} : { pairing }) }
   kept.set(hostId, entry)
   markKeptBotHostDirty(hostId)
@@ -207,15 +210,23 @@ function storedHostIds(store: Storage | null): ExecutionHostId[] {
   return ids
 }
 
+/** Every runtime host with a kept list in memory or storage. */
+export function readKeptBotHostIds(): ExecutionHostId[] {
+  return [...new Set([...kept.keys(), ...storedHostIds(storage())])]
+}
+
 /**
  * Forgets every server not in `paired` (host id → its pairing), and any re-paired under the same id: an
  * unpaired or replaced server's bots go with it. A record kept before the catalog was known takes its pairing.
  */
-export function retainKeptBotHostLists(paired: ReadonlyMap<ExecutionHostId, string>): void {
-  pairings = paired
+export function retainKeptBotHostLists(
+  paired: ReadonlyMap<ExecutionHostId, string> | KeptBotHostPairing
+): { keptHostIds: ExecutionHostId[]; droppedHostIds: ReadonlySet<ExecutionHostId> } {
+  pairingOf = typeof paired === 'function' ? paired : (hostId) => paired.get(hostId)
   const store = storage()
+  const droppedHostIds = new Set<ExecutionHostId>()
   for (const hostId of new Set([...kept.keys(), ...storedHostIds(store)])) {
-    const pairing = paired.get(hostId)
+    const pairing = pairingOf(hostId)
     const entry = keptHost(hostId)
     if (pairing !== undefined && entry?.list.pairing === pairing) {
       continue
@@ -227,10 +238,12 @@ export function retainKeptBotHostLists(paired: ReadonlyMap<ExecutionHostId, stri
     }
     kept.delete(hostId)
     dirty.delete(hostId)
+    droppedHostIds.add(hostId)
     try {
       store?.removeItem(`${KEY_PREFIX}${hostId}`)
     } catch {
       // Left for the next catalog pass.
     }
   }
+  return { keptHostIds: [...kept.keys()], droppedHostIds }
 }

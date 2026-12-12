@@ -133,14 +133,15 @@ describe('a passive desktop control socket', () => {
     // Held, not reconnecting: no retry timer was armed.
     expect(idle.desktop.getDiagnostics().state).toBe('closed')
 
-    // A counted request still running at the fence: it may have run, so no idle-stop promise.
+    // A counted request still running at the fence: it may have run, so it fails as such, never
+    // as undispatched; but the host stopped idle all the same, so the desktop holds it down.
     const busy = await startHostAndDesktop()
     const slow = busy.desktop.request('test.slow', null, 5_000)
     await vi.waitFor(() => expect(busy.server.readClientActivity().requestsInFlight).toBe(1))
     busy.server.fenceForIdleStop()
     const failure: unknown = await slow.catch((error: unknown) => error)
     expect(failure).toMatchObject({ code: 'remote_runtime_unavailable' })
-    expect(busy.isIdleStopped()).toBe(false)
+    expect(busy.isIdleStopped()).toBe(true)
     releaseSlow()
 
     const crash = await startHostAndDesktop()

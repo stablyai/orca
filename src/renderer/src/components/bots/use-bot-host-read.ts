@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -160,6 +161,12 @@ export function useBotHostRead<T, S = T>(
 
   const refresh = useCallback(() => {
     if (botId && hostId) {
+      // A timer's re-read, not a person's: it goes out background, so it never keeps an idle host
+      // awake (E9). A gesture on that host still counts.
+      const environmentId = runtimeTargetEnvironmentId(botTarget({ hostId }))
+      if (environmentId) {
+        noteRelayedHostCatchUp(environmentId)
+      }
       read.request({ hostId, id: botId })
     }
   }, [read, botId, hostId])
