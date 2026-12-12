@@ -149,7 +149,7 @@ export function enrichPort(
       protocol: advertised?.protocol ?? base.protocol,
       kind: 'workspace',
       owner,
-      ...(advertised ? { advertisedUrl: advertised.origin } : {})
+      ...(advertised ? { advertisedUrl: advertised.origin, advertisedPtyId: advertised.ptyId } : {})
     }
   }
   if (isContainerProcess(port)) {
