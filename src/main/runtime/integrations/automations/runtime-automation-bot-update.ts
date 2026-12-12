@@ -18,6 +18,8 @@ import type {
   RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
 import type { Bot } from '../../../../shared/bot-types'
+import { githubPRWatchRules } from '../../../../shared/automation-github-pr-watch'
+import { GitHubAppRepositoryNotFoundError } from '../../../connector-cloud/connector-ref-resolution'
 import {
   assertBotHearsEventTriggers,
   assertNoBotOwnedSettings,
@@ -61,12 +63,66 @@ export async function botAutomationCreateRules(
         },
     input.on
   )
-  const rules = bot ? await withTriggerPeople(lookups.triggerPeople(bot), input.on) : input.on
+  const subject = input.githubPRWatchSubject?.toLowerCase()
+  const requestedRules = subject
+    ? input.on?.map((rule) =>
+        rule.source === 'github' && rule.subject?.toLowerCase() === subject
+          ? { ...rule, subject }
+          : rule
+      )
+    : input.on
+  const rules = bot ? await withTriggerPeople(lookups.triggerPeople(bot), requestedRules) : input.on
   const inChat = await withCheckedBotChat(input.bot, bot, lookups.botChat)
-  const placed = bot
-    ? await withPatchPlaceRefs(lookups.placeRefs(), bot.id, { on: rules, bot: inChat })
-    : {}
-  return { on: placed.on ?? rules, bot: placed.bot ?? inChat }
+  if (!bot) {
+    return { on: rules, bot: inChat }
+  }
+  const resolve = lookups.placeRefs()
+  try {
+    const placed = await withPatchPlaceRefs(
+      resolve,
+      bot.id,
+      { on: rules, bot: inChat },
+      undefined,
+      subject
+    )
+    return { on: placed.on ?? rules, bot: placed.bot ?? inChat }
+  } catch (error) {
+    if (
+      !subject ||
+      !input.once?.by ||
+      !resolve ||
+      !(error instanceof GitHubAppRepositoryNotFoundError)
+    ) {
+      throw error
+    }
+    const localRules = githubPRWatchRules(subject, rules ?? [])
+    // A PR lookup can fail even when its repository is installed. Verify the repository separately.
+    const repository = subject.split('#')[0]!
+    try {
+      await resolve(bot.id, 'github', 'place', repository)
+    } catch (repoError) {
+      if (!(repoError instanceof GitHubAppRepositoryNotFoundError)) {
+        throw repoError
+      }
+      if (inChat?.resultsTo === 'thread') {
+        throw new Error(
+          'The GitHub App cannot reach this PR thread. Use --results-to chat or another saved destination.'
+        )
+      }
+      const placed = await withPatchPlaceRefs(resolve, bot.id, { bot: inChat })
+      const { armGitHubPRWatch } = await import('../../../github/pr-watch/github-bot-watch-read')
+      try {
+        const githubPRWatch = await armGitHubPRWatch(subject)
+        return { on: localRules, bot: placed.bot ?? inChat, githubPRWatch }
+      } catch (readError) {
+        throw new Error(
+          `The GitHub App cannot reach ${subject}, and this host could not start an authenticated watch. Check gh login and public PR access on the bot host.`,
+          { cause: readError }
+        )
+      }
+    }
+    throw error
+  }
 }
 
 export async function patchBotAutomationUpdate(
@@ -76,6 +132,24 @@ export async function patchBotAutomationUpdate(
   updates: RuntimeAutomationUpdateInput,
   patch: AutomationUpdateInput
 ): Promise<void> {
+  if (current.githubPRWatch) {
+    if (updates.once && updates.once.by === undefined) {
+      throw new Error('A local watch-pr needs a deadline. Use --once --by to change it.')
+    }
+    if (
+      updates.on !== undefined ||
+      updates.bot?.resultsTo === 'thread' ||
+      (updates.bot && updates.bot.botId !== current.bot.botId)
+    ) {
+      throw new Error(
+        'Remove and recreate this watch-pr to change its PR rules, bot or GitHub thread destination.'
+      )
+    }
+    if (!current.enabled && updates.enabled === true) {
+      const { rearmGitHubPRWatch } = await import('../../../github/pr-watch/github-bot-watch-read')
+      patch.githubPRWatch = await rearmGitHubPRWatch(current.githubPRWatch)
+    }
+  }
   // A deleted bot still lets its automation be paused or renamed.
   const bot = updates.bot
     ? requireAutomationBot(store, updates.bot)

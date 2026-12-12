@@ -116,6 +116,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       sourceContext: TaskSourceContext,
       bot: AutomationBotTarget.optional(),
       on: AutomationEventTriggers,
+      githubPRWatchSubject: z.string().max(256).optional(),
       once: AutomationOnceParam,
       repo: OptionalString,
       workspace: OptionalString,

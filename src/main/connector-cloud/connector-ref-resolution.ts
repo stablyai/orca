@@ -20,6 +20,7 @@ export type ConnectorRefResolver = (
 
 /** The cloud answered and the bot reaches nothing by that name: saved anyway, it would never match. */
 export class ConnectorRefNotFoundError extends Error {}
+export class GitHubAppRepositoryNotFoundError extends ConnectorRefNotFoundError {}
 
 // The owner/name a GitHub repo, issue or pull request's name or link starts with.
 const GITHUB_REPO =
@@ -27,7 +28,8 @@ const GITHUB_REPO =
 
 function notFound(source: string, input: string): ConnectorRefNotFoundError {
   const repo = source === 'github' ? GITHUB_REPO.exec(input.trim())?.[1] : undefined
-  return new ConnectorRefNotFoundError(
+  const RefError = repo ? GitHubAppRepositoryNotFoundError : ConnectorRefNotFoundError
+  return new RefError(
     repo
       ? `${repo} isn't among the repositories the Orca GitHub app can reach. ` +
           "If the app was already granted access, open the bot's Connectors settings in the Orca desktop app and choose Refresh on its connected GitHub row. Sign in with a GitHub account that can open the repository, then retry. " +
@@ -79,9 +81,13 @@ export function connectorRefResolver(
     if (!answer.value.ok) {
       throw new Error(answer.value.message)
     }
-    const found = (Matches.safeParse(answer.value.result).data?.matches ?? []).filter((match) =>
-      match.ref.startsWith(`${source}:`)
-    )
+    const result = Matches.safeParse(answer.value.result)
+    if (!result.success) {
+      throw new ConnectorRefNotFoundError(
+        `Orca Cloud returned an invalid lookup for "${input}". Try again in a moment.`
+      )
+    }
+    const found = result.data.matches.filter((match) => match.ref.startsWith(`${source}:`))
     const exact = found.filter((match) => match.exact)
     const [only] = exact
     if (only && exact.length === 1) {

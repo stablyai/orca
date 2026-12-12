@@ -1,25 +1,26 @@
 // `automations watch-pr`: one wait on everything that can need a pull request's next step, written
 // as the `automations create` flags it stands for.
-import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { WAIT_MAX_DEADLINE_MS } from '../../shared/automation-once'
 import { parseGitHubPrRefOrLink } from '../../shared/bots/bot-items'
+import { PR_WATCH_EVENTS } from '../../shared/automation-github-pr-watch'
+import type { CommandHandler } from '../dispatch/dispatch'
+import { createBotAutomation, getBotTargetFlags } from './automation-bot-create'
+import { getCreateScheduleFlag, getEventTriggersFlag } from './automation-event-triggers-cli'
+import { getOnceFlags } from './automation-once-flag'
+import { findBot } from '../bots/bot'
+import { printSavedAutomation } from '../webhooks/webhooks'
 
 type Flags = Map<string, string | boolean>
 
 /** Without --by or --for, a watch wakes this long after it is made, whatever has happened. */
 export const WATCH_PR_DEFAULT_MS = 2 * 60 * 60 * 1000
-
-/** What a watch hears besides CI. */
-const WATCH_PR_EVENTS = [
-  'pr_conflicted',
-  'pr_merged',
-  'pr_closed',
-  'review',
-  'review_comment',
-  'comment'
-] as const
 
 /** CI's result: one ci_finished where the host's Orca Cloud sends it, else passed and failed (the
  *  deadline still catches what neither hears, such as a cancelled check on an older cloud). */
@@ -39,7 +40,7 @@ export function parseWatchedPr(raw: string): string {
       'watch-pr takes one pull request: owner/repo#123 or its https://github.com/owner/repo/pull/123 link'
     )
   }
-  return pr
+  return pr.toLowerCase()
 }
 
 /** Milliseconds in "45m", "2h" or "1h30m", up to a wait's furthest deadline. */
@@ -86,11 +87,30 @@ export function watchPrCreateFlags(flags: Flags, now: number, ciFinished: boolea
   created.set('prompt', prompt)
   created.set(
     'on',
-    [...ciEvents(ciFinished), ...WATCH_PR_EVENTS]
+    [...ciEvents(ciFinished), ...PR_WATCH_EVENTS]
       .map((event) => `github.${event} subject=${pr}`)
       .join(REPEATED_FLAG_SEPARATOR)
   )
   created.set('once', true)
   created.set('by', watchDeadline(flags, now))
   return created
+}
+
+export const runAutomationWatchPr: CommandHandler = async ({ flags: input, client, json }) => {
+  const selector = getOptionalStringFlag(input, 'bot')
+  if (!selector) {
+    throw new RuntimeClientError('invalid_argument', 'watch-pr needs --bot <name>')
+  }
+  const { githubCiFinished } = await findBot(client, selector)
+  const flags = watchPrCreateFlags(input, Date.now(), githubCiFinished === true)
+  const once = getOnceFlags(flags)
+  const on = getEventTriggersFlag(flags)
+  const schedule = getCreateScheduleFlag(flags, on, once)
+  const bot = await getBotTargetFlags(flags, client, on, schedule, once)
+  if (!bot) {
+    throw new RuntimeClientError('invalid_argument', 'watch-pr needs --bot <name>')
+  }
+  const pr = parseWatchedPr(getRequiredStringFlag(input, 'pr'))
+  const saved = await createBotAutomation(client, flags, bot, schedule, on, once, pr)
+  printSavedAutomation(saved, json, on)
 }

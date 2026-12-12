@@ -33,18 +33,19 @@ export type RuntimeAutomationTargetResolvers = {
 
 export type RuntimeAutomationCreateInput = Omit<
   AutomationCreateInput,
-  'projectId' | 'workspaceId' | 'workspaceMode' | 'timezone'
+  'projectId' | 'workspaceId' | 'workspaceMode' | 'timezone' | 'githubPRWatch'
 > & {
   repo?: string
   workspace?: string
   workspaceMode?: AutomationWorkspaceMode
   timezone?: string
   destination?: AutomationDestination
+  githubPRWatchSubject?: string
 }
 
 export type RuntimeAutomationUpdateInput = Omit<
   AutomationUpdateInput,
-  'projectId' | 'workspaceId'
+  'projectId' | 'workspaceId' | 'githubPRWatch'
 > & {
   repo?: string
   workspace?: string

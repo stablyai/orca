@@ -63,7 +63,8 @@ async function watchPr(argv: string[], host: Host = {}): Promise<Record<string, 
 
 describe('automations watch-pr', () => {
   it('creates one wait on ci_finished and every other next-step event, due in 2 hours', async () => {
-    const params = await watchPr(['https://github.com/stablyai/orca/pull/482', '--bot', 'ranger'])
+    const params = await watchPr(['https://github.com/StablyAI/Orca/pull/482', '--bot', 'ranger'])
+    expect(params.githubPRWatchSubject).toBe(PR)
     expect(params.on).toMatchObject(rules(['ci_finished', ...OTHER_RULES]))
     expect(params.on).toHaveLength(7)
     expect(params.once).toEqual({ by: Date.parse('2030-01-01T14:00:00.000Z') })
