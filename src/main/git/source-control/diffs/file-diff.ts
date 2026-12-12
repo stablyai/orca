@@ -34,10 +34,7 @@ import {
   readGitlinkOidFromTree,
   readWorkingSubmoduleHead
 } from '../submodules/submodule-gitlink-oid'
-import {
-  buildSubmoduleInnerCommitRangeDiff,
-  buildSubmodulePointerDiff
-} from '../submodules/submodule-diff'
+import { buildSubmoduleInnerDiff, buildSubmodulePointerDiff } from '../submodules/submodule-diff'
 
 type FileDiffOptions = GitDiffReadOptions & { oldPath?: string }
 
@@ -206,14 +203,12 @@ async function loadDiff(
       // A moved gitlink represents committed changes even when the submodule worktree is clean.
       if (fromOid && toOid && fromOid !== toOid) {
         return notReusable(
-          await buildSubmoduleInnerCommitRangeDiff(
+          await buildSubmoduleInnerDiff(
             submoduleWorktreePath,
             innerPath,
             fromOid,
-            toOid,
-            options,
-            // The unstaged route is editable, so it shows checkout bytes.
-            staged ? 'textconv' : 'checkout'
+            staged ? toOid : null,
+            options
           )
         )
       }

@@ -1,0 +1,128 @@
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { getDiff } from '../diffs/file-diff'
+import { getSubmoduleStatus } from './submodule-status'
+
+installRealWorkerThreadChildProcesses()
+
+let root: string
+let parent: string
+let child: string
+const git = (cwd: string, args: string[]) => gitExecFileAsync(args, { cwd })
+const commit = (cwd: string, message: string) =>
+  git(cwd, [
+    '-c',
+    'user.name=Submodule Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    '-c',
+    'commit.gpgsign=false',
+    '-c',
+    'core.hooksPath=.git/hooks',
+    'commit',
+    '-qm',
+    message
+  ])
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'orca-submodule-working-diff-'))
+  const origin = join(root, 'origin')
+  parent = join(root, 'parent')
+  child = join(parent, 'vendor')
+  await mkdir(origin)
+  await mkdir(parent)
+  await git(origin, ['init', '-q'])
+  await writeFile(join(origin, 'range.txt'), 'range A\n')
+  await writeFile(join(origin, 'working.txt'), 'working baseline\n')
+  await writeFile(join(origin, 'deleted.txt'), 'delete baseline\n')
+  await git(origin, ['add', '.'])
+  await commit(origin, 'A')
+  await git(parent, ['init', '-q'])
+  await git(parent, [
+    '-c',
+    'protocol.file.allow=always',
+    'submodule',
+    'add',
+    '-q',
+    origin,
+    'vendor'
+  ])
+  await commit(parent, 'record A')
+  await writeFile(join(child, 'range.txt'), 'range B\n')
+  await git(child, ['add', '.'])
+  await commit(child, 'B')
+})
+
+afterEach(async () => {
+  if (root) {
+    await removeTree(root)
+  }
+})
+
+it('shows actual child edits and deletions after the submodule HEAD moves', async () => {
+  await writeFile(join(child, 'range.txt'), 'range local edit\n')
+  await writeFile(join(child, 'working.txt'), 'working local edit\n')
+  await writeFile(join(child, 'new.txt'), 'new local file\n')
+  await rm(join(child, 'deleted.txt'))
+  const status = await getSubmoduleStatus(parent, 'vendor', { includeLineStats: false })
+  expect(status.entries.map((entry) => entry.path).sort()).toEqual([
+    'deleted.txt',
+    'new.txt',
+    'range.txt',
+    'working.txt'
+  ])
+  const changes = await Promise.all(
+    status.entries.map(async (entry) => {
+      const diff = await getDiff(parent, `vendor/${entry.path}`, false)
+      return [entry.path, [diff.originalContent, diff.modifiedContent]]
+    })
+  )
+  expect(Object.fromEntries(changes)).toEqual({
+    'range.txt': ['range A\n', 'range local edit\n'],
+    'working.txt': ['working baseline\n', 'working local edit\n'],
+    'new.txt': ['', 'new local file\n'],
+    'deleted.txt': ['delete baseline\n', '']
+  })
+})
+
+it('keeps a staged parent gitlink diff at its recorded commit', async () => {
+  await git(parent, ['add', '--', 'vendor'])
+  await writeFile(join(child, 'range.txt'), 'range local edit\n')
+  expect(await getDiff(parent, 'vendor/range.txt', true)).toMatchObject({
+    kind: 'text',
+    originalContent: 'range A\n',
+    modifiedContent: 'range B\n'
+  })
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'reports an unreadable working file without presenting its contents as deleted',
+  async () => {
+    const file = join(child, 'range.txt')
+    await writeFile(file, 'range local edit\n')
+    await chmod(file, 0o000)
+    try {
+      await expect(getDiff(parent, 'vendor/range.txt', false)).rejects.toThrow(
+        'Unable to read submodule file for diff: range.txt'
+      )
+    } finally {
+      await chmod(file, 0o644)
+    }
+    expect(await getDiff(parent, 'vendor/range.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'range A\n',
+      modifiedContent: 'range local edit\n'
+    })
+    await rm(file)
+    expect(await getDiff(parent, 'vendor/range.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: 'range A\n',
+      modifiedContent: ''
+    })
+  }
+)
