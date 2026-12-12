@@ -187,24 +187,30 @@ export async function findDefinitionsInText(
   return withParsedTree(
     grammarId,
     sourceText,
-    (tree, grammar) => {
-      const seen = new Set<string>()
-      const matches: SymbolDefinitionSite[] = []
-      for (const capture of grammar.query.captures(tree.rootNode)) {
-        if (capture.name !== 'name' || capture.node.text !== symbolName) {
-          continue
-        }
-        const site = nodeToSite(capture.node)
-        const key = `${site.line}:${site.column}`
-        if (!seen.has(key)) {
-          seen.add(key)
-          matches.push(site)
-        }
-      }
-      return matches
-    },
+    (tree, grammar) =>
+      collectSymbolCaptures(tree, grammar, symbolName).definitionNodes.map(nodeToSite),
     []
   )
+}
+
+/** One pass over the definition query: unique `@name` nodes named `symbolName` and every `@import` statement node. */
+export function collectSymbolCaptures(
+  tree: Tree,
+  grammar: LoadedGrammar,
+  symbolName: string
+): { definitionNodes: Node[]; importNodes: Node[] } {
+  const seen = new Set<number>()
+  const definitionNodes: Node[] = []
+  const importNodes: Node[] = []
+  for (const { name, node } of grammar.query.captures(tree.rootNode)) {
+    if (name === 'import') {
+      importNodes.push(node)
+    } else if (name === 'name' && node.text === symbolName && !seen.has(node.startIndex)) {
+      seen.add(node.startIndex)
+      definitionNodes.push(node)
+    }
+  }
+  return { definitionNodes, importNodes }
 }
 
 const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
