@@ -258,3 +258,80 @@ describe('runAgentCliUpdate', () => {
     ).toBeUndefined()
   })
 })
+
+function unattended() {
+  return {
+    cli: cliAt(found),
+    targetVersion: '2.0.0',
+    signal: new AbortController().signal,
+    admit: async () => true
+  }
+}
+
+it.each([null, '1.9.0', '2.0.0', '2.0.1'])(
+  'verifies an automatic update against its admitted target with %s',
+  async (after) => {
+    found = '/native/verify'
+    onDisk = new Map([[found, '1.0.0']])
+    update = () => {
+      if (after) {
+        onDisk.set(found, after)
+      } else {
+        onDisk.delete(found)
+      }
+    }
+    const result = await runAgentCliUpdate('claude', {}, unattended())
+    expect(result.ok).toBe(after === '2.0.0' || after === '2.0.1')
+    if (!after) {
+      expect(result).toMatchObject({ output: "Couldn't verify update" })
+    }
+    expect(latestAgentCliRelease).not.toHaveBeenCalled()
+  }
+)
+
+it('requires a readable version before unattended mutation', async () => {
+  found = '/native/unread'
+  onDisk.clear()
+  expect(await runAgentCliUpdate('claude', {}, unattended())).toMatchObject({ ok: false })
+  expect(runProcess).not.toHaveBeenCalled()
+})
+
+it.each([false, true])(
+  'gives manual installs precedence and promotes a joined run (%s)',
+  async (promote) => {
+    const slots = Promise.withResolvers<void>()
+    const first = Promise.withResolvers<void>()
+    const order: string[] = []
+    findOwnAgentCli.mockImplementation(async (agent) => cliAt(`/bin/${agent}`))
+    readAgentCliVersion.mockResolvedValue({ version: '1.0.0' })
+    runProcess.mockImplementation(async ({ program }) => {
+      order.push(program)
+      if (order.length === 1) {
+        await slots.promise
+      } else if (order.length <= 3) {
+        await first.promise
+      } else if (order.length === 4) {
+        first.resolve()
+      }
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    })
+    const active = (['opencode', 'omp', 'kilo'] as const).map((agent) =>
+      runAgentCliUpdate(agent, {})
+    )
+    await vi.waitFor(() => expect(order).toHaveLength(3))
+    const auto = runAgentCliUpdate('claude', {}, { ...unattended(), cli: cliAt('/bin/claude') })
+    await vi.waitFor(() =>
+      expect(readAgentCliVersion).toHaveBeenCalledWith(
+        expect.objectContaining({ program: '/bin/claude' })
+      )
+    )
+    const manual = runAgentCliUpdate('antigravity', {})
+    await vi.waitFor(() => expect(findOwnAgentCli).toHaveBeenCalledWith('antigravity', {}))
+    if (promote) {
+      expect(runAgentCliUpdate('claude', {})).toBe(auto)
+    }
+    slots.resolve()
+    await Promise.all([...active, auto, manual, first.promise])
+    expect(order[3]).toBe(promote ? '/bin/claude' : '/bin/antigravity')
+  }
+)

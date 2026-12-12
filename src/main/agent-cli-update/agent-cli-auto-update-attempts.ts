@@ -60,7 +60,7 @@ export async function readAgentCliAutoUpdateAttempt(
   return (await readLedger(file))[installKey(install)]
 }
 
-function canRecord(previous: Attempt | undefined, next: Attempt): boolean {
+export function canRecordAgentCliAttempt(previous: Attempt | undefined, next: Attempt): boolean {
   if (next.outcome === 'pending') {
     if (!previous) {
       return true
@@ -94,7 +94,7 @@ export function recordAgentCliAutoUpdateAttempt(
   const next = attemptSchema.parse(attempt)
   return runKeyedSerializedOperation(writes, file, async () => {
     const ledger = await readLedger(file)
-    if (!canRecord(ledger[key], next)) {
+    if (!canRecordAgentCliAttempt(ledger[key], next)) {
       return false
     }
     // Eviction would reopen another installation's retry budget.
@@ -103,5 +103,22 @@ export function recordAgentCliAutoUpdateAttempt(
     }
     ledger[key] = next
     return writeDurableSecureJsonFile(file, ledger)
+  })
+}
+
+export function reconcileAgentCliAutoUpdateAttempts(): Promise<void> {
+  const file = ledgerPath()
+  return runKeyedSerializedOperation(writes, file, async () => {
+    const ledger = await readLedger(file)
+    const pending = Object.values(ledger).filter((entry) => entry.outcome === 'pending')
+    if (!pending.length) {
+      return
+    }
+    for (const entry of pending) {
+      entry.outcome = 'failed'
+    }
+    if (!(await writeDurableSecureJsonFile(file, ledger))) {
+      throw new Error('Could not reconcile interrupted CLI updates')
+    }
   })
 }
