@@ -212,7 +212,13 @@ export function useAttachmentDropState(input: AttachmentDropStateInput) {
       }
       addComposerAttachments([selectedPath])
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to add attachment.'
+      const message =
+        error instanceof Error
+          ? error.message
+          : translate(
+              'auto.hooks.useComposerState.addAttachmentFailed',
+              'Failed to add attachment.'
+            )
       toast.error(message)
     }
   }, [addComposerAttachments, insertComposerFolderPaths, uploadComposerPaths])

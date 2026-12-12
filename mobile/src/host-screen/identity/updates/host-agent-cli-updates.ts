@@ -152,6 +152,9 @@ function checkEntry(
       const updates = answer.updates.filter(
         (update) => (entry.updatedAt.get(update.agent) ?? 0) <= sentAt
       )
+      const channelLags = (answer.channelLags ?? []).filter(
+        (lag) => (entry.updatedAt.get(lag.agent) ?? 0) <= sentAt
+      )
       for (const [agent, row] of lost) {
         if (entry.unanswered.get(agent) === row) {
           entry.unanswered.delete(agent)
@@ -170,7 +173,11 @@ function checkEntry(
         const runsChanged = Object.keys(runs).length !== Object.keys(host.runs).length
         const staleUpdated =
           host.updated !== undefined && updates.some((u) => host.updated?.[u.agent])
-        if (!runsChanged && !staleUpdated && sameAgentCliUpdates(host.updates, updates)) {
+        if (
+          !runsChanged &&
+          !staleUpdated &&
+          sameAgentCliUpdates(host.updates, updates, host.channelLags, channelLags)
+        ) {
           return host
         }
         const nextUpdated = host.updated ? { ...host.updated } : undefined
@@ -181,6 +188,7 @@ function checkEntry(
         }
         return {
           updates,
+          ...(channelLags.length > 0 ? { channelLags } : {}),
           runs,
           done: host.done,
           ...(nextUpdated && Object.keys(nextUpdated).length > 0 ? { updated: nextUpdated } : {})
@@ -219,6 +227,7 @@ function settleRun(
     delete runs[agent]
     return {
       updates: host.updates.filter((u) => u.agent !== agent),
+      ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
       runs,
       done: { ...host.done, [agent]: target },
       updated: { ...host.updated, [agent]: true }
