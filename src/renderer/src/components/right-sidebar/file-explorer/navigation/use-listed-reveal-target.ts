@@ -5,9 +5,9 @@ import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/work
 import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explorer-dir-state'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRevealGenerations } from './file-explorer-reveal-generations'
+import { NON_ASCII } from '../../../../../../shared/quick-open/quick-open-path-search'
 import {
   getRevealTarget,
-  hasNonAsciiPath,
   resolveListedRevealTarget,
   type ListedRevealTarget
 } from './file-explorer-paths'
@@ -49,7 +49,7 @@ export function useListedRevealTarget({
 
   const foldUnicode =
     requested !== null &&
-    hasNonAsciiPath(requested.targetPath) &&
+    NON_ASCII.test(requested.targetPath) &&
     worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
   // Only a folding host re-resolves as listings arrive; other hosts keep a stable target.
   const listedDirCache = foldUnicode ? dirCache : NO_LISTED_DIRS
@@ -66,9 +66,9 @@ export function useListedRevealTarget({
 type AppliedAncestors = { token: number; paths: Set<string>; kept: Set<string>; stopped: boolean }
 
 /**
- * Returns the ancestors to expand that this request has not applied yet, or null once a folder open
- * when the request began, or one it expanded, was closed: a listing arriving later must not reopen
- * the tree, so the request ends.
+ * Returns the ancestors to expand that this request has not applied yet, or null once one of the
+ * request's own ancestors (open when it began, or expanded by it) was closed: a listing arriving later
+ * must not reopen the tree, so the request ends. Other folders opening or closing do not matter.
  */
 export function useNewlyListedAncestors(
   gens: FileExplorerRevealGenerations
@@ -87,7 +87,7 @@ export function useNewlyListedAncestors(
         appliedRef.current = {
           token,
           paths: new Set(),
-          kept: new Set(expanded),
+          kept: new Set(target.ancestorDirs.filter((path) => expanded?.has(path))),
           stopped: false
         }
       }

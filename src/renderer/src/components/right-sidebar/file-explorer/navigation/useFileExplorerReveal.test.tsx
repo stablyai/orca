@@ -10,6 +10,10 @@ import { createFileExplorerRowProjection } from '../tree/file-explorer-row-proje
 import { EMPTY_FILE_EXPLORER_LOADING_DIRS } from '../tree/file-explorer-dir-load-state'
 import { useFileExplorerReveal } from './useFileExplorerReveal'
 
+vi.mock('@/runtime/hosts/platform/worktree-host-folds-unicode-spellings', () => ({
+  worktreeHostFoldsUnicodeSpellings: () => true
+}))
+
 const initial = useAppStore.getState()
 const REVEAL = { worktreeId: 'W', filePath: '/r/a/b/f.ts', requestId: 1 }
 const ROOT: DirCache = {
@@ -104,10 +108,69 @@ describe('reveal ended by the user closing a folder', () => {
     })
     expect(clear).not.toHaveBeenCalled()
 
-    act(() => useAppStore.setState({ expandedDirs: { W: new Set() } }))
+    act(() => useAppStore.setState({ expandedDirs: { W: new Set(['/r/other']) } }))
     rerender()
 
     expect(clear).toHaveBeenCalledWith(REVEAL)
+  })
+
+  it('still reveals the target when an unrelated folder closes mid-reveal', () => {
+    const NFC = 'caf\u00e9'
+    const NFD = 'cafe\u0301'
+    const reveal = { worktreeId: 'W', filePath: `/r/${NFC}/sub/f.ts`, requestId: 2 }
+    const dir = (path: string, isDirectory = true): TreeNode => {
+      const name = path.slice(path.lastIndexOf('/') + 1)
+      return { name, path, relativePath: path.slice(3), isDirectory, depth: 0 }
+    }
+    const listed = {
+      root: { children: [dir(`/r/${NFD}`), dir('/r/other')] },
+      cafe: { children: [dir(`/r/${NFD}/sub`)] },
+      sub: { children: [dir(`/r/${NFD}/sub/f.ts`, false)] }
+    }
+    const loadDir = async (): Promise<boolean> => true
+    const selected = vi.fn()
+    useAppStore.setState({ expandedDirs: { W: new Set(['/r/other']) } })
+    const { rerender } = renderHook(
+      ({ dirCache }: { dirCache: Record<string, DirCache> }) => {
+        const [pending, setPending] = useState<typeof reveal | null>(reveal)
+        const virtualizer = useVirtualizer<HTMLDivElement, Element>({
+          count: 0,
+          getScrollElement: () => null,
+          estimateSize: () => 22
+        })
+        const expanded = useAppStore((state) => state.expandedDirs.W) ?? NO_EXPANDED
+        useFileExplorerReveal({
+          activeWorktreeId: 'W',
+          worktreePath: '/r',
+          pendingExplorerReveal: pending,
+          clearPendingExplorerReveal: () => setPending(null),
+          expanded,
+          dirCache,
+          loadingDirPaths: EMPTY_FILE_EXPLORER_LOADING_DIRS,
+          rootCache: dirCache['/r'],
+          rowProjection: createFileExplorerRowProjection(
+            Object.values(dirCache).flatMap((listing) => listing.children)
+          ),
+          loadDir,
+          setSelectedPath: selected,
+          setFlashingPath: ignore,
+          flashTimeoutRef: FLASH_TIMEOUT,
+          virtualizer
+        })
+      },
+      { initialProps: { dirCache: { '/r': listed.root } } }
+    )
+
+    act(() => {
+      const { W } = useAppStore.getState().expandedDirs
+      useAppStore.setState({ expandedDirs: { W: new Set([...W].filter((p) => p !== '/r/other')) } })
+    })
+    rerender({ dirCache: { '/r': listed.root, [`/r/${NFD}`]: listed.cafe } })
+    rerender({
+      dirCache: { '/r': listed.root, [`/r/${NFD}`]: listed.cafe, [`/r/${NFD}/sub`]: listed.sub }
+    })
+
+    expect(selected).toHaveBeenCalledWith(`/r/${NFD}/sub/f.ts`)
   })
 })
 

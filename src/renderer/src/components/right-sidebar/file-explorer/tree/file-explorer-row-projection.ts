@@ -53,7 +53,7 @@ export function createFileExplorerRowProjectionFromParts(
     if (rowsByPath.has(path)) {
       return path
     }
-    if (!foldUnicode || !/[\u0080-\uffff]/.test(path)) {
+    if (!foldUnicode) {
       return null
     }
     if (pathsByFoldedPath === null) {

@@ -42,10 +42,6 @@ export type ListedRevealTarget = {
   listedAncestorCount: number
 }
 
-export function hasNonAsciiPath(path: string): boolean {
-  return /[\u0080-\uffff]/.test(path)
-}
-
 function findListedChildPath(listing: DirCache, path: string): string | null {
   if (listing.children.some((child) => child.path === path)) {
     return path
@@ -74,23 +70,24 @@ export function resolveListedRevealTarget(
   for (const [index, path] of ancestorDirs.entries()) {
     const listing = dirCache[parentPath]
     if (!listing) {
-      return { ...target, ancestorDirs, listedAncestorCount }
+      break
     }
     const listedPath = findListedChildPath(listing, path)
     ancestorDirs[index] = listedPath ?? joinPath(parentPath, basename(path))
     if (listedPath === null && listing.more) {
-      return { ...target, ancestorDirs, listedAncestorCount }
+      break
     }
     parentPath = ancestorDirs[index]
     listedAncestorCount = index + 1
   }
-  const listing = dirCache[parentPath]
   // The root itself is not one of its own children.
-  if (!listing || target.targetPath === rootPath) {
-    return { ...target, ancestorDirs, listedAncestorCount }
-  }
-  const targetPath =
-    findListedChildPath(listing, target.targetPath) ??
-    joinPath(parentPath, basename(target.targetPath))
+  const targetListing =
+    listedAncestorCount === ancestorDirs.length && target.targetPath !== rootPath
+      ? dirCache[parentPath]
+      : undefined
+  const targetPath = targetListing
+    ? (findListedChildPath(targetListing, target.targetPath) ??
+      joinPath(parentPath, basename(target.targetPath)))
+    : target.targetPath
   return { targetPath, ancestorDirs, listedAncestorCount }
 }

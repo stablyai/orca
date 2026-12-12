@@ -48,7 +48,14 @@ describe('resolveListedRevealTarget', () => {
     expect(resolveListedRevealTarget(target, '/r', LISTED_NFD, { foldUnicode: false })).toBe(target)
   })
 
-  it('re-bases an unlisted step on the listed parent and waits for the rest of a paged listing', () => {
+  it('re-bases a target its listed parent does not hold on that parent', () => {
+    const resolved = resolveListedRevealTarget(requested(`/r/${NFC}/z.ts`), '/r', LISTED_NFD, {
+      foldUnicode: true
+    })
+    expect(resolved.targetPath).toBe(`/r/${NFD}/z.ts`)
+  })
+
+  it('leaves an ancestor missing from a paged listing unconfirmed until the next page', () => {
     const paged: Record<string, DirCache> = {
       '/r': { children: [node(`/r/${NFD}`, true)] },
       [`/r/${NFD}`]: {
@@ -56,10 +63,15 @@ describe('resolveListedRevealTarget', () => {
         more: { after: { name: 'a.ts', isDirectory: false } }
       }
     }
-    const resolved = resolveListedRevealTarget(requested(`/r/${NFC}/z.ts`), '/r', paged, {
-      foldUnicode: true
+    expect(
+      resolveListedRevealTarget(requested(`/r/${NFC}/sub/z.ts`), '/r', paged, {
+        foldUnicode: true
+      })
+    ).toEqual({
+      targetPath: `/r/${NFC}/sub/z.ts`,
+      ancestorDirs: [`/r/${NFD}`, `/r/${NFD}/sub`],
+      listedAncestorCount: 1
     })
-    expect(resolved.targetPath).toBe(`/r/${NFD}/z.ts`)
   })
 
   it('never picks a same-named child for the display root itself', () => {

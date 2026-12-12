@@ -4,7 +4,7 @@ import { getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
-import { hasNonAsciiPath } from './file-explorer-paths'
+import { NON_ASCII } from '../../../../../../shared/quick-open/quick-open-path-search'
 
 type UseFileExplorerAutoRevealParams = {
   activeFileId: string | null
@@ -100,7 +100,7 @@ export function useFileExplorerAutoReveal({
     }
     const listedPath = rowProjection.resolveListedPath(filePath, {
       foldUnicode:
-        hasNonAsciiPath(filePath) &&
+        NON_ASCII.test(filePath) &&
         worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
     })
     // Why: after the name filter clears, keep a row the user selected since the file was handled.
