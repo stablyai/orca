@@ -56,6 +56,9 @@ export function useTerminalContextMenuTrigger({
   const [point, setPoint] = useState({ x: 0, y: 0 })
 
   useEffect(() => {
+    if (!open) {
+      return
+    }
     const closeMenu = (): void => {
       if (Date.now() - menuOpenedAtRef.current < 100) {
         return
@@ -64,7 +67,7 @@ export function useTerminalContextMenuTrigger({
     }
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
     return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [setOpen])
+  }, [open, setOpen])
 
   const openContextMenu = (
     event: React.MouseEvent<HTMLElement>,

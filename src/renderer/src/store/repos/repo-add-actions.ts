@@ -63,7 +63,14 @@ export function createRepoAddActions(
                 await callRuntimeRpc<{ repo: Repo }>(
                   target,
                   'repo.add',
-                  { path, kind, ...(displayName ? { displayName } : {}) },
+                  {
+                    path,
+                    kind,
+                    ...(displayName ? { displayName } : {}),
+                    ...(kind === 'folder' && options?.allowWindowsDrive
+                      ? { allowWindowsDrive: true }
+                      : {})
+                  },
                   // Adding a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
                   { timeoutMs: 15_000, wake: true }
                 )

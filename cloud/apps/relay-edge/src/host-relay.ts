@@ -18,7 +18,7 @@ import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, typ
 import type { AssignResult, StoredAssignment } from './object-store'
 import type { EdgeClaims } from './env'
 import { KEEPALIVE_PROBE_MS } from './host-relay-base'
-import { HostRelayDirector } from './host-relay-director'
+import { ERASED_KEY, HostRelayDirector } from './host-relay-director'
 import { directorConfig } from './director-config'
 
 export type DirectorOwned = { outcome: 'director_owned' }
@@ -46,6 +46,7 @@ export class HostRelay extends HostRelayDirector {
     if (refused) { return refused }
     const result = await this.store.applyAssignment(body)
     this.pushedCache = null
+    if (result.outcome === 'applied' || result.outcome === 'unchanged') { await this.releaseFrontDoor() }
     if (result.outcome === 'applied' && body.cellId !== this.config.cellId) {
       // Moved away: like an old cell, send the desktop and its phones back to the director.
       for (const ws of this.ctx.getWebSockets('control')) { this.close(ws, RELAY_CLOSE_CODE.WRONG_CELL, 'host moved') }
@@ -67,12 +68,15 @@ export class HostRelay extends HostRelayDirector {
     await this.closeSilentControls()
     if (this.liveControls().length > 0) { return { outcome: 'busy' } }
     const devices = this.store.freezeForExport()
+    await this.holdFrontDoor()
     await this.closeSplices(() => true, RELAY_CLOSE_CODE.WRONG_CELL, 'host moving')
     await this.reschedule()
     return { outcome: 'exported', assignment: this.store.assignment(), devices }
   }
 
-  // Erasure: refused while the host is live, as today's guard; otherwise every byte of the object goes.
+  // Erasure: refused while the host is live, as today's guard; otherwise every byte of the object goes
+  // but the bare erased marker (no user data; see ERASED_KEY): set when the host was held here and
+  // not mid-move, kept by a repeat erase of the emptied object.
   // An erasure wipes the recorded jti with everything else: a copy of the token then finds an
   // empty object, and erasing it again changes nothing.
   async adminErase(userId: string, replay?: AdminReplayGuard | null): Promise<{ outcome: 'erased' | 'busy' | 'mismatch' | ReplayRefusal['outcome'] }> {
@@ -83,9 +87,11 @@ export class HostRelay extends HostRelayDirector {
     if (assignment && assignment.userId !== userId) { return { outcome: 'mismatch' } }
     await this.closeSilentControls()
     if (this.liveControls().length > 0 || this.store.activeBases() > 0) { return { outcome: 'busy' } }
+    const erased = assignment ? assignment.cellId === this.config.cellId && !this.store.frozen() : await this.erasedMarker()
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
     this.resetMemoryCaches()
+    if (erased) { await this.ctx.storage.put(ERASED_KEY, true) }
     return { outcome: 'erased' }
   }
 
@@ -101,6 +107,7 @@ export class HostRelay extends HostRelayDirector {
     // since, which sends the desktop back to the director once.
     const refused = controls.length > 0 || this.pushed() ? await this.claimAdminJti(replay) : null
     if (refused) { return refused }
+    await this.holdFrontDoor()
     if (controls.length === 0) { return { outcome: 'idle' } }
     for (const ws of controls) {
       this.send(ws, { type: 'drain', graceMs: 0, recovery: 'resolve-director' })
@@ -247,7 +254,7 @@ export class HostRelay extends HostRelayDirector {
       }
       if (now >= a.deadline) {
         if (a.phase === 'checking') { this.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay temporarily unavailable') }
-        else { this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, a.phase === 'proof' ? 'invalid host proof' : 'first frame timeout') }
+        else { this.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, a.phase === 'proof' ? 'host proof timeout' : 'first frame timeout') }
         await this.onSocketGone(ws, 1006, '')
       }
     }
@@ -272,9 +279,11 @@ export class HostRelay extends HostRelayDirector {
       assignment === null ||
       (assignment.cellId !== this.config.cellId && now - (this.store.assignmentUpdatedAt() ?? now) >= this.config.leftRetentionMs)
     if (left && this.ctx.getWebSockets().length === 0) {
+      const erased = assignment === null && (await this.erasedMarker())
       await this.ctx.storage.deleteAlarm()
       await this.ctx.storage.deleteAll()
       this.resetMemoryCaches()
+      if (erased) { await this.ctx.storage.put(ERASED_KEY, true) }
       metric(this.env, 'sweep', 1, 'wiped')
       return 'wiped'
     }

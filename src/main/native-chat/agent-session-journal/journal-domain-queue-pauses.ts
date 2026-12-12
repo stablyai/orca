@@ -1,10 +1,14 @@
 import type Database from '../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { JournalQueuePauseMarks } from './queued-messages/queued-message-pause-marks'
+import type {
+  JournalQueuePauseMarks,
+  JournalQueueReopenCause,
+  JournalReopenFloor
+} from './queued-messages/queued-message-pause-marks'
 import {
   createQueuePauseContext,
   failedQueueTurnSequence,
-  type QueuePauseContext
+  type QueuePauseContext,
+  type QueuePauseFacts
 } from './queued-messages/queued-message-pause'
 import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from './journal-sql-accepted-inputs'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
@@ -12,7 +16,10 @@ import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
-import { readJournalSqlTurnUsageLimit } from './journal-sql-status-cuts'
+import {
+  readJournalSqlTurnUsageLimit,
+  readJournalSqlUsageLimitCut
+} from './journal-sql-status-cuts'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -54,7 +61,7 @@ export function readJournalDomainQueueStopState(
 export function readJournalDomainQueuePauseContext(
   db: Database.Database,
   target: Target,
-  reopenFloor: AgentJournalCursor | null,
+  reopenFloor: JournalReopenFloor | null,
   messageIds: readonly string[],
   snapshot?: { head: SqliteRow; clearMembers: ReadonlySet<string> }
 ): QueuePauseContext {
@@ -63,7 +70,8 @@ export function readJournalDomainQueuePauseContext(
     snapshot?.head ??
     db
       .prepare(`SELECT queue_latest_stop_json, queue_manual_stop_json,
-    queue_resumed_sequence, queue_reopened_sequence, queue_clear_sequence,
+    queue_resumed_sequence, queue_reopened_sequence, queue_held_sequence,
+    queue_restart_released_sequence, queue_clear_sequence,
     queue_clear_operation_id, queue_clear_lifted, ${JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS}
     FROM journal_chat_state head
     WHERE session_id=? AND epoch=?`)
@@ -79,6 +87,9 @@ export function readJournalDomainQueuePauseContext(
       : { manualStop: JSON.parse(String(head.queue_manual_stop_json)) }),
     resumedSequence: Number(head.queue_resumed_sequence),
     reopenedSequence: Number(head.queue_reopened_sequence),
+    // A snapshot head from an older reader may lack the hold columns.
+    heldSequence: Number(head.queue_held_sequence ?? 0),
+    restartReleasedSequence: Number(head.queue_restart_released_sequence ?? 0),
     ...(head.queue_clear_operation_id === null
       ? {}
       : {
@@ -104,7 +115,7 @@ export function readJournalDomainQueuePauseContext(
     latestAcceptedTurnSequence: Number(head.latest_accepted ?? 0),
     latestPersonAcceptedSequence: Number(head.latest_person_accepted ?? 0)
   }
-  const { failedAt, turnItemId } = readJournalDomainQueueFailure(db, target)
+  const { failedAt, turnItemId, commandTurn } = readJournalDomainQueueFailure(db, target)
   return createQueuePauseContext(
     {
       epoch: target.epoch,
@@ -113,15 +124,7 @@ export function readJournalDomainQueuePauseContext(
       latestPersonAcceptedTurnSequence: accepted.latestPersonAcceptedSequence,
       failedAt,
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
-        ? {
-            failedAtUsageLimit:
-              readJournalSqlTurnUsageLimit(
-                new JournalSqlStatusContext(
-                  new JournalSqlScope(db, target.sessionId, target.epoch)
-                ),
-                turnItemId
-              ) !== null
-          }
+        ? failedTurnLimitFacts(db, target, turnItemId, commandTurn)
         : {}),
       reopenFloor
     },
@@ -129,20 +132,45 @@ export function readJournalDomainQueuePauseContext(
   )
 }
 
-/** The command appends its own reopen event before the admission event. */
+/** A failed turn holds mail at its own usage limit. Auto-continue skips command turns and resumes the
+ *  chat's cut, so a command turn that hit a usage limit holds mail only while the chat's cut stands. */
+function failedTurnLimitFacts(
+  db: Database.Database,
+  target: Target,
+  turnItemId: string,
+  commandTurn: boolean
+): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue'> {
+  const status = new JournalSqlStatusContext(
+    new JournalSqlScope(db, target.sessionId, target.epoch)
+  )
+  const failedAtUsageLimit = readJournalSqlTurnUsageLimit(status, turnItemId) !== null
+  return {
+    failedAtUsageLimit,
+    limitAwaitsContinue:
+      failedAtUsageLimit && (!commandTurn || readJournalSqlUsageLimitCut(status) !== null)
+  }
+}
+
+/** The command appends its own reopen event before the admission event. Every cause raises the
+ *  reopen boundary, which older builds read; a close or split also raises the held one, which a
+ *  restart release never lifts. */
 export function writeJournalDomainQueueReopenMark(
   db: Database.Database,
   target: Target,
   sequence: number,
-  since: number
+  since: number,
+  cause: JournalQueueReopenCause
 ): void {
   if (!db.isTransaction) {
     throw new Error('journal queue reopen requires its writer transaction')
   }
+  const start = since > 0 && since <= sequence ? since : sequence
+  const held = cause === 'restart' ? 0 : start
   const changed = db
     .prepare(`UPDATE journal_chat_state
-    SET queue_reopened_sequence=MAX(queue_reopened_sequence,?) WHERE session_id=? AND epoch=?`)
-    .run(since > 0 && since <= sequence ? since : sequence, target.sessionId, target.epoch)
+    SET queue_reopened_sequence=MAX(queue_reopened_sequence,?),
+      queue_held_sequence=MAX(queue_held_sequence,?) WHERE session_id=? AND epoch=?`)
+    .run(start, held, target.sessionId, target.epoch)
   if (Number(changed.changes) !== 1) {
     throw new Error('journal queue reopen targets a retired chat epoch')
   }

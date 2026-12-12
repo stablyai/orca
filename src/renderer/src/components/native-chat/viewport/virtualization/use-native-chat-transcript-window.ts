@@ -16,11 +16,12 @@ import { useNativeChatRestoreFindAnchor } from '../find/NativeChatFindLayoutAnch
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { useNativeChatViewportAlign } from './use-native-chat-viewport-align'
 import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
-import { UNSEEN_SCROLL_PX, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
+import { hasUnseenScrollWrite, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
 import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-measurements'
 import {
   measureNativeChatRowElement,
   mermaidDiagramCountChanged,
+  rowWidthChanged,
   syncVirtualizerKeptRowSizesOnSwap,
   useNativeChatKeptRowSizesEffects,
   useNativeChatKeptRowSizesState
@@ -144,7 +145,6 @@ export function useNativeChatTranscriptWindow({
     kept,
     keepRows,
     transcriptKey,
-    scrollRef,
     virtualizer,
     virtualItems
   })
@@ -184,11 +184,10 @@ export function useNativeChatTranscriptWindow({
     endAlign
   })
 
-  // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling (except a diagram swapping with its source); preserve landed jumps.
+  // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling (except a diagram swapping with its source or a row reflowing at a new width); preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
     const offset = instance.scrollOffset ?? 0
-    const written = scrollRef.current?.scrollTop ?? offset
-    if (Math.abs(written - offset) > UNSEEN_SCROLL_PX) {
+    if (hasUnseenScrollWrite(offset, scrollRef.current)) {
       return false
     }
     if (pinsEndGrowth(item.index, instance.measurementsCache)) {
@@ -200,7 +199,8 @@ export function useNativeChatTranscriptWindow({
       (instance.scrollDirection !== 'backward' ||
         !instance.itemSizeCache.has(item.key) ||
         isAlignHeld() ||
-        mermaidDiagramCountChanged(instance, item.key))
+        mermaidDiagramCountChanged(instance, item.key) ||
+        rowWidthChanged(instance, item.key))
     )
   }
 

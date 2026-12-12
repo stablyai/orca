@@ -34,14 +34,16 @@ import {
 } from './google-token-endpoint'
 import {
   GOOGLE_CALLBACK_PATH,
-  GOOGLE_RETURN_HOLD,
   GOOGLE_RETURN_PAGES,
   googleFailedReturnPage,
   googleRedirectUri,
+  googleReturnHold,
   isGoogleReturnFor,
   readGoogleCallback,
   type GoogleSignInExpectation
 } from './google-sign-in-return'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
 /** A link nobody finishes stops being accepted, pasted or not, after this. */
 export const GOOGLE_SIGN_IN_TTL_MS = 5 * 60_000
@@ -185,7 +187,7 @@ export async function runGoogleSignIn(
         path: GOOGLE_CALLBACK_PATH,
         timeoutMs: GOOGLE_SIGN_IN_TTL_MS,
         signal: listener.signal,
-        hold: GOOGLE_RETURN_HOLD,
+        hold: googleReturnHold(),
         errors: {
           timeout: GOOGLE_SIGN_IN_EXPIRED,
           cancelled: 'The Google sign-in was cancelled.',
@@ -196,9 +198,13 @@ export async function runGoogleSignIn(
         read: (url) => {
           const current = expected.current
           if (!current || !isGoogleReturnFor(url, state)) {
+            const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
             return {
               kind: 'stray',
-              message: 'This sign-in isn’t for this Orca. Return to Orca and try again.'
+              message: translate(
+                'bots.google.callback.notForThisOrca',
+                'This sign-in isn’t for this Orca. Return to Orca and try again.'
+              )
             }
           }
           try {
