@@ -122,4 +122,38 @@ describe('default workspace card', () => {
       }
     }
   })
+
+  // A branch that only repeats the title adds nothing, and must not hold an otherwise empty second line open.
+  it('drops the branch line when it only repeats the title, and keeps the branch on hover', () => {
+    for (const style of ['new', 'v2']) {
+      for (const [title, identity, repeats] of [
+        [' Fix-Login ', 'fix-login', true],
+        ['fix-login', 'feat/fix-login', false]
+      ] as const) {
+        const facts = {
+          ws: { kind: 'worktree', title, name: title, branch: identity, identity },
+          options: { style, show: { branch: true }, detailsRow: true },
+          links: { count: 0 },
+          ports: { count: 0 },
+          place: {},
+          host: { kind: 'local' }
+        }
+        const { content, frame } = compiled.render(facts, null)
+        const drawn = flatten(content).map(({ node }) => node)
+        const where = `${style}, ${title} on ${identity}`
+        expect(
+          drawn.some((node) => node.el === 'IdentityLabel'),
+          where
+        ).toBe(!repeats)
+        expect(
+          drawn.some((node) => node.props.marker === 'meta-row'),
+          where
+        ).toBe(!repeats)
+        expect(frame.singleLine, where).toBe(repeats)
+        expect(drawn.find((node) => node.el === 'DetailsHover')?.props.branchName, where).toBe(
+          identity
+        )
+      }
+    }
+  })
 })
