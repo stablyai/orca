@@ -17,12 +17,15 @@ import {
 import { registerSessionSearchIndexConsumer } from '../../../ai-vault-search/indexing/session-search-index-consumer'
 import { runSessionSearchPass } from '../../../ai-vault-search/indexing/session-search-pass'
 import { SessionSearchEngine } from '../../../ai-vault-search/query/session-search-engine'
+import { openSessionSearchDatabase } from '../../../ai-vault-search/storage/session-search-schema'
 import { SessionSearchStore } from '../../../ai-vault-search/storage/session-search-store'
+import Database from '../../../sqlite/sync-database'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   isolatedScanRoots,
   writeJsonlFile
 } from '../../scanner-fixtures/session-scanner-test-fixtures'
+import { SessionParseCacheDatabase } from '../../parse-cache/session-parse-cache-database'
 import { AI_VAULT_SCOPE_CWD_SOURCES } from '../../scope/session-scope-cwd'
 import { scanAiVaultSessions } from '../../session-scanner'
 import type { FileWithMtime } from '../../session-scanner-types'
@@ -37,6 +40,7 @@ import { installOwnership } from '../../structured-sessions/structured-session-o
 import { resetTranscriptConsumersForTests } from '../../transcripts/session-transcript-consumers'
 import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from '../../transcripts/session-transcript-record-budget'
 import { KIRO_AGENT_SOURCE } from './session-scanner-kiro-sources'
+import { parseKiroSessionFile } from './session-scanner-kiro-parser'
 import {
   isKiroV3SessionManifestPath,
   kiroV3SessionDirectoryPredicate,
@@ -139,7 +143,7 @@ async function writeV3Session(
   return manifestPath
 }
 
-async function writeV2Session(cliDir: string): Promise<string> {
+async function writeV2Session(cliDir: string, title = 'Kiro V2 title'): Promise<string> {
   await mkdir(join(cliDir, V2_SESSION_ID, 'tasks'), { recursive: true })
   const metadataPath = join(cliDir, `${V2_SESSION_ID}.json`)
   await writeFile(
@@ -149,7 +153,7 @@ async function writeV2Session(cliDir: string): Promise<string> {
       cwd: '/tmp/kiro-v2',
       created_at: '2026-05-01T10:13:00.000Z',
       updated_at: '2026-05-01T10:13:02.000Z',
-      title: 'Kiro V2 title',
+      title,
       session_state: { rts_model_state: { model_info: { model_id: 'kiro-v2-model' } } }
     })
   )
@@ -167,6 +171,91 @@ async function writeV2Session(cliDir: string): Promise<string> {
   ])
   return metadataPath
 }
+
+describe('Kiro CLI V2 untitled sessions', () => {
+  it('falls back to the first user Prompt text when metadata has no title', async () => {
+    const metadataPath = await writeV2Session(await makeTempDir('orca-kiro-v2-untitled-'), '   ')
+    const session = await parseKiroSessionFile(fileAt(metadataPath), 'darwin')
+
+    expect(session?.title).toBe('V2 prompt')
+  })
+
+  it('reparses Kiro rows cached with the generated title once', async () => {
+    const root = await makeTempDir('orca-kiro-v2-title-repair-')
+    const session = await parseKiroSessionFile(fileAt(await writeV2Session(root, '')), 'darwin')
+    if (!session) {
+      throw new Error('expected a parsed Kiro session')
+    }
+    const generated = { ...session, title: `Kiro ${V2_SESSION_ID.slice(0, 8)}` }
+    const cachePath = join(root, 'parse-cache.sqlite')
+    const cache = new SessionParseCacheDatabase(cachePath)
+    cache.write(
+      [
+        ['/generated.json', { mtimeMs: 1, sizeBytes: 1, platform: 'darwin', session: generated }],
+        ['/prompt.json', { mtimeMs: 1, sizeBytes: 1, platform: 'darwin', session }],
+        [
+          '/claude.jsonl',
+          {
+            mtimeMs: 1,
+            sizeBytes: 1,
+            platform: 'darwin',
+            session: { ...generated, agent: 'claude' }
+          }
+        ]
+      ],
+      1
+    )
+    cache.close()
+    const raw = new Database(cachePath)
+    raw.prepare("DELETE FROM meta WHERE key = 'kiro_cli_prompt_title_rows_version'").run()
+    raw.close()
+
+    const repaired = new SessionParseCacheDatabase(cachePath)
+    try {
+      expect(repaired.read('/generated.json')).toBeUndefined()
+      expect(repaired.read('/prompt.json')?.session?.title).toBe('V2 prompt')
+      expect(repaired.read('/claude.jsonl')).toBeDefined()
+    } finally {
+      repaired.close()
+    }
+  })
+
+  it('rereads Kiro search rows titled with the generated title once', async () => {
+    const path = join(await makeTempDir('orca-kiro-search-title-repair-'), 'search.sqlite')
+    let db = openSessionSearchDatabase(path)
+    try {
+      const session = db.prepare(
+        'INSERT INTO sessions(agent, session_id, file_path, title, resume_command) VALUES (?, ?, ?, ?, ?)'
+      )
+      const file = db.prepare(
+        'INSERT INTO files(path, byte_offset, mtime_ms, session_row_id) VALUES (?, 100, 1, ?)'
+      )
+      for (const [agent, source, title] of [
+        ['kiro', '/kiro/generated.json', 'Kiro 0b5e1c2a'],
+        ['kiro', '/kiro/prompt.json', 'V2 prompt'],
+        ['claude', '/claude/generated.jsonl', 'Kiro 0b5e1c2a']
+      ]) {
+        file.run(source, session.run(agent, source, source, title, 'resume').lastInsertRowid)
+      }
+      db.prepare("DELETE FROM meta WHERE key = 'kiro_cli_prompt_title_files_version'").run()
+      db.close()
+      db = openSessionSearchDatabase(path)
+      expect(db.prepare('SELECT path, byte_offset FROM files ORDER BY path').all()).toEqual([
+        { path: '/claude/generated.jsonl', byte_offset: 100 },
+        { path: '/kiro/generated.json', byte_offset: -1 },
+        { path: '/kiro/prompt.json', byte_offset: 100 }
+      ])
+      db.prepare('UPDATE files SET byte_offset = 200').run()
+      db.close()
+      db = openSessionSearchDatabase(path)
+      expect(db.prepare('SELECT DISTINCT byte_offset FROM files').all()).toEqual([
+        { byte_offset: 200 }
+      ])
+    } finally {
+      db.close()
+    }
+  })
+})
 
 describe('parseKiroV3SessionFile', () => {
   it('parses manifest, user/Say turns, Windows resume command, and skips Reasoning/Summary', async () => {
