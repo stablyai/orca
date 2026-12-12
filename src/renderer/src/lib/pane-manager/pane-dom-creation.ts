@@ -8,7 +8,6 @@ import {
   type ITerminalInitOnlyOptions,
   type ITerminalOptions
 } from '@xterm/xterm'
-import '@xterm/xterm/css/xterm.css'
 
 import { createWrappedTerminalHttpLinkProvider } from '../../components/terminal-pane/links/http/wrapped-terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../shared/terminal/links/terminal-http-url-extraction'
