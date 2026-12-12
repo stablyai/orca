@@ -415,6 +415,24 @@ describe('moveClaudeSessionToAccount', () => {
     expect(stopped).toEqual([])
   })
 
+  it('looks for a conversation whose transcript path is unknown in the target folder', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    const { runtime, stopped } = setupRuntime({
+      accounts: [a, b],
+      row: { providerSession: { key: 'session_id', id: 's-x' } }
+    })
+    mockRouter({ prepared: b.managedAuthPath })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'history_unreachable' })
+    expect(stopped).toEqual([])
+    transcriptIn(b.managedAuthPath, 's-x')
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: true })
+  })
+
   it('keeps a conversation inside its organization', async () => {
     const a = { ...managedAccount('account-a'), organizationUuid: 'org-work' }
     const b = { ...managedAccount('account-b'), organizationUuid: 'org-home' }
