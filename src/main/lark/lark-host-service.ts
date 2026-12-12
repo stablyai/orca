@@ -95,6 +95,7 @@ export class LarkHostService {
       stateStore: this.stateStore,
       isEnabled: this.isEnabled,
       now: deps.now,
+      failedRestartDelayMs: deps.failedRestartDelayMs,
       handlers: {
         onStateChange: (appId, state) => {
           if (state === 'connected') {
@@ -257,9 +258,13 @@ export class LarkHostService {
       : await this.credentialStore.listApps()
     return stored.map(({ appSecret: _s, updatedAt: _u, installationId: _i, ...meta }) => {
       const last = this.stateStore.getLastInboundMessageAt(meta.appId)
+      const wsState = this.wsManager.getConnectionState(meta.appId)
+      const wsFailureReason =
+        wsState === 'failed' ? this.wsManager.getFailureReason(meta.appId) : undefined
       return {
         ...meta,
-        wsState: this.wsManager.getConnectionState(meta.appId),
+        wsState,
+        ...(wsFailureReason ? { wsFailureReason } : {}),
         wsHistory: this.wsManager.getConnectionHistory(meta.appId),
         apiErrors: this.clients.get(meta.appId)?.lastErrors() ?? [],
         ...(!meta.ownerOpenId ? { pairingCode: this.router.ensurePairingCode(meta.appId) } : {}),

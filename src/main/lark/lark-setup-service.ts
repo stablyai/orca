@@ -147,6 +147,7 @@ export function toLarkAppStatus(
     ...(state.ownerName ? { ownerName: state.ownerName } : {}),
     ...(state.groupMsgStatus ? { groupMsgStatus: state.groupMsgStatus } : {}),
     wsState: state.wsState,
+    ...(state.wsFailureReason ? { wsFailureReason: state.wsFailureReason } : {}),
     ...(state.pairingCode ? { pairingCode: state.pairingCode } : {}),
     ...(state.lastInboundMessageAt !== undefined
       ? { lastInboundMessageAt: state.lastInboundMessageAt }
@@ -168,6 +169,7 @@ export async function saveAndConnectLarkApp(
     ownerOpenId?: string
     ownerName?: string
     tenantName?: string
+    replaceAppId?: string
   }
 ): Promise<
   | { status: 'auth_error'; error: string }
@@ -177,6 +179,10 @@ export async function saveAndConnectLarkApp(
       pairingCode?: string
     }
 > {
+  // Secret rotation updates the existing app in place; changing the App ID requires Remove + Add.
+  if (input.replaceAppId && input.replaceAppId !== input.appId) {
+    throw new Error('app_id_mismatch')
+  }
   const client = new LarkRestClient({
     appId: input.appId,
     appSecret: input.appSecret,

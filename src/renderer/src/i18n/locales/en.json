@@ -31061,7 +31061,8 @@
       "howToAsk": "How to ask",
       "titleSeparator": " · ",
       "removeFrom": "Remove from {{place}}…",
-      "actions": "{{name}} actions"
+      "actions": "{{name}} actions",
+      "reconnecting": "Reconnecting…"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -33850,7 +33851,8 @@
         "copyLink": "Copy link",
         "getNewCode": "Get a new code",
         "linkExpired": "Link expired.",
-        "waitingCountdown": "Waiting for scan · expires in {{time}}"
+        "waitingCountdown": "Waiting for scan · expires in {{time}}",
+        "updateCredentialsTitle": "Update {{service}} credentials"
       },
       "service": {
         "feishu": "Feishu",
@@ -33871,7 +33873,10 @@
         "connect": "Connect",
         "copyPairingCode": "Copy pairing message",
         "appIdPlaceholder": "cli_…",
-        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app."
+        "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.",
+        "updateStorageNote": "Stored on {{host}}. Never sent to Orca Cloud.",
+        "saveAndReconnect": "Save & reconnect",
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, then paste the new <strong>App Secret</strong> below. To use a different app, remove this connector and set it up again."
       },
       "manualFinish": {
         "title": "Finish in {{service}}",
@@ -33927,7 +33932,10 @@
         "checkFailed": "Could not check {{service}} approval status.",
         "diagnosticsFailed": "Could not export {{service}} diagnostics.",
         "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
-        "removeFailed": "Could not remove {{service}}. Try again."
+        "removeFailed": "Could not remove {{service}}. Try again.",
+        "updateCredentials": "Update credentials",
+        "failedDetail": "{{service}} rejected the saved credentials. The app may have been deleted or its App Secret changed.",
+        "disconnectedRetrying": "Disconnected, retrying"
       }
     },
     "toolOauth": {
