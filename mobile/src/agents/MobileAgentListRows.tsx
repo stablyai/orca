@@ -233,7 +233,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 ? t('agents.actions.markRead', 'Mark as read')
                 : t('agents.actions.markUnread', 'Mark as unread'),
               icon: unread ? Eye : EyeOff,
-              background: colors.accentBlue,
+              background: colors.accentFill,
               foreground: colors.onAccent,
               onPress: () => props.handlers.onSetRead([row], unread)
             }
@@ -244,7 +244,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               label: t('agents.swipe.clear', 'Clear'),
               accessibilityLabel: t('agents.actions.clear', 'Clear from list'),
               icon: X,
-              background: colors.textMuted,
+              background: colors.neutralActionFill,
               foreground: colors.onAccent,
               onPress: () => props.handlers.onClear([row])
             }

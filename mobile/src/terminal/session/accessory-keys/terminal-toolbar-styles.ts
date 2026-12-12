@@ -97,7 +97,7 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
   },
   // Ctrl or Alt held for the next key, or locked on.
   itemArmed: {
-    backgroundColor: colors.accentBlue
+    backgroundColor: colors.accentFill
   },
   itemTextArmed: {
     color: colors.onAccent
@@ -229,7 +229,8 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     width: 36,
     height: 5,
     borderRadius: radii.pill,
-    backgroundColor: colors.inputBorder
+    // 3:1 on the terminal's own ground in both schemes.
+    backgroundColor: colors.textFaint
   },
   padGrabberLocked: {
     opacity: feedback.disabledOpacity

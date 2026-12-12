@@ -80,6 +80,6 @@ export const hostScreenSecondaryStylesSheet = themedStyleSheet((colors) => ({
   confirmBtnDestructiveText: {
     fontSize: typography.bodySize,
     fontWeight: '600',
-    color: '#fff'
+    color: colors.onStatusRed
   }
 }))

@@ -314,7 +314,7 @@ export function MobileBotItemCommentBox({
                   ? t('bots.items.comment.reply', 'Reply in your own words')
                   : t('bots.items.comment.replyTo', 'Reply to {{name}}…', { name: quote.asker })
             }
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.textFaint}
             selectionColor={colors.textPrimary}
           />
         }

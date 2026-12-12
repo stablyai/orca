@@ -284,7 +284,7 @@ function Facts(
                 label: t('bots.memory.edit', 'Edit'),
                 accessibilityLabel: t('bots.memory.edit', 'Edit'),
                 icon: Pencil,
-                background: colors.textMuted,
+                background: colors.neutralActionFill,
                 foreground: colors.onAccent,
                 onPress: () => props.onEdit(fact)
               },

@@ -89,7 +89,7 @@ export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) =>
     paddingVertical: 2
   },
   detailChipSelected: {
-    borderColor: colors.accentBlue,
+    borderColor: colors.accentFill,
     backgroundColor: colors.translucentFill
   },
   detailChipText: {
