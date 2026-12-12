@@ -26416,6 +26416,13 @@
     "editor": {
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
+      },
+      "reviewNotesSendMenu": {
+        "parentBot": "Parent bot",
+        "otherChildSessions": "Other child sessions",
+        "moreSessions": "More sessions ({{count}})",
+        "queuesNext": "Queues next",
+        "needsYou": "Needs you"
       }
     },
     "contextualTours": {
@@ -30264,7 +30271,9 @@
     "disabledReason": {
       "needsPermission": "Agent needs permission",
       "approvalUnseen": "Agent may be waiting for approval",
-      "hostUpdateRequired": "Update Orca on this host to send to this agent"
+      "hostUpdateRequired": "Update Orca on this host to send to this agent",
+      "botHostOffline": "Bot host is offline",
+      "botPaused": "Bot is paused"
     }
   },
   "wslDistroHold": {
