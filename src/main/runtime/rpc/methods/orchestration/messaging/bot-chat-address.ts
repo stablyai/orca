@@ -77,6 +77,7 @@ export async function routeBotMail(
     chat,
     await groupRoomClaimSession(context.runtime, callerSessionId, input.to)
   )
+  let admissionCommitted = false
   try {
     const mail = admitted.mail
     const newChat = chat === BOT_NEW_CHAT
@@ -94,7 +95,10 @@ export async function routeBotMail(
         to,
         newChat,
         chatPicked: mail.params.item !== undefined,
-        pairedDevice: !!context.pairedDeviceId
+        pairedDevice: !!context.pairedDeviceId,
+        onAdmitted: () => {
+          admissionCommitted = true
+        }
       }))
     if (toBot) {
       if (toBot.sent === false) {
@@ -105,7 +109,9 @@ export async function routeBotMail(
     // Ordinary mail takes no image blocks: its admitted files all go in its body.
     return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
   } catch (error) {
-    await admitted.discard()
+    if (!admissionCommitted) {
+      await admitted.discard()
+    }
     throw error
   }
 }

@@ -79,16 +79,25 @@ export async function admitBotItemCommentAttachments(
   if (deps.local) {
     await assertLocalImagesFit(store, local, COMMENT_IMAGE_LABELS, refused)
   }
-  const [stored, storedFiles] = await Promise.all([
-    deps.local
-      ? Promise.all(
-          local.map((path) => copyLocalAttachmentToStore(store, path, refused, false, onStored))
-        )
-      : local,
-    Promise.all(
-      others.map((path) => copyLocalAttachmentToStore(store, path, refused, true, onStored))
-    )
-  ])
+  const localCopies = deps.local
+    ? local.map((path) => copyLocalAttachmentToStore(store, path, refused, false, onStored))
+    : []
+  const fileCopies = others.map((path) =>
+    copyLocalAttachmentToStore(store, path, refused, true, onStored)
+  )
+  const results = await Promise.allSettled([...localCopies, ...fileCopies])
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed?.status === 'rejected') {
+    throw failed.reason
+  }
+  const copies = results.map((result) => {
+    if (result.status === 'rejected') {
+      throw result.reason
+    }
+    return result.value
+  })
+  const stored = deps.local ? copies.slice(0, local.length) : local
+  const storedFiles = copies.slice(localCopies.length)
   const images = await admitStoredAttachmentImages(store, stored, COMMENT_IMAGE_LABELS, refused)
   const references = storedFiles.map(formatNativeChatFileReference).join('\n')
   const text = !references
