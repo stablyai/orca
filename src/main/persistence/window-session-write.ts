@@ -37,6 +37,28 @@ const CLOSE_INTENT_FIELDS = [
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]
 
 const OWNERSHIP_BY_FIELD = new Map(Object.entries(WORKSPACE_SESSION_FIELD_OWNERSHIP))
+const EMPTY_STRING_MAP: ReadonlyMap<string, string> = new Map()
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
+
+function hasPersonRows(
+  record: Readonly<Record<string, readonly { worktreeId: string }[]>> | undefined
+): boolean {
+  return Object.values(record ?? {}).some((rows) =>
+    rows.some((row) => isPersonWorkspaceKey(row.worktreeId))
+  )
+}
+
+function saveTouchesTabFields(save: Partial<WorkspaceSessionState>): boolean {
+  return (
+    save.tabsByWorktree !== undefined ||
+    save.unifiedTabs !== undefined ||
+    save.tabGroups !== undefined ||
+    save.activeTabIdByWorktree !== undefined ||
+    save.terminalLayoutsByTabId !== undefined ||
+    save.activeTabId !== undefined ||
+    hasTeammateViewFocus(save)
+  )
+}
 
 /** The teammates' partition and any teammate-view host partition take no window write. */
 export function refusesWindowWrites(hostId: string | null | undefined): boolean {
@@ -108,22 +130,44 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
   save: T,
   stored?: Partial<WorkspaceSessionState>
 ): T {
-  let tabIdIndex: Map<string, string> | null = null
-  let fileIdIndex: Map<string, string> | null = null
+  let tabIdIndex: ReadonlyMap<string, string> | null = null
+  let fileIdIndex: ReadonlyMap<string, string> | null = null
   const index: SessionEntryOwnerIndex = {
     get worktreeIdByTabId() {
-      return (tabIdIndex ??= buildWorktreeIdByTabId({
-        tabsByWorktree: { ...stored?.tabsByWorktree, ...save.tabsByWorktree },
-        unifiedTabs: { ...stored?.unifiedTabs, ...save.unifiedTabs }
-      }))
+      if (tabIdIndex !== null) {
+        return tabIdIndex
+      }
+      // Unified tabs and open files take their owner from the row, even under a mismatched map key.
+      const hasPersonTabs =
+        Object.keys(stored?.tabsByWorktree ?? {}).some(isPersonWorkspaceKey) ||
+        Object.keys(save.tabsByWorktree ?? {}).some(isPersonWorkspaceKey) ||
+        hasPersonRows(stored?.unifiedTabs) ||
+        hasPersonRows(save.unifiedTabs)
+      tabIdIndex = hasPersonTabs
+        ? buildWorktreeIdByTabId({
+            tabsByWorktree: { ...stored?.tabsByWorktree, ...save.tabsByWorktree },
+            unifiedTabs: { ...stored?.unifiedTabs, ...save.unifiedTabs }
+          })
+        : EMPTY_STRING_MAP
+      return tabIdIndex
     },
     get worktreeIdByFileId() {
-      return (fileIdIndex ??= buildWorktreeIdByFileId({
-        openFilesByWorktree: { ...stored?.openFilesByWorktree, ...save.openFilesByWorktree }
-      }))
+      if (fileIdIndex !== null) {
+        return fileIdIndex
+      }
+      const hasPersonFiles =
+        hasPersonRows(stored?.openFilesByWorktree) || hasPersonRows(save.openFilesByWorktree)
+      fileIdIndex = hasPersonFiles
+        ? buildWorktreeIdByFileId({
+            openFilesByWorktree: { ...stored?.openFilesByWorktree, ...save.openFilesByWorktree }
+          })
+        : EMPTY_STRING_MAP
+      return fileIdIndex
     }
   }
-  const leakedTabIds = collectTeammateViewTabIds(save, stored)
+  const leakedTabIds = saveTouchesTabFields(save)
+    ? collectTeammateViewTabIds(save, stored)
+    : EMPTY_STRING_SET
   const base = stripTeammateViewSessionTabs(save, leakedTabIds)
   const next: Record<string, unknown> = {}
   for (const [field, value] of Object.entries(base)) {

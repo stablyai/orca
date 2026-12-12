@@ -10,6 +10,7 @@ import {
   type EditorPathMutationTarget
 } from '../autosave/editor-autosave'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
+import { pruneClosedRecordEntries } from '../loading/editor-panel-content-cache'
 import { isReloadableSingleFileDiffTab } from '../loading/editor-panel-diff-reload'
 import { createEditorWatcherReloadCoalescer } from './editor-watcher-reload-coalescer'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
@@ -289,12 +290,8 @@ export function usePruneClosedEditorContent(
       }
     }
     previousOpenFileIdsRef.current = openIds
-    setFileContents((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => openIds.has(key)))
-    )
-    setDiffContents((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => openIds.has(key)))
-    )
+    setFileContents((prev) => pruneClosedRecordEntries(prev, openIds))
+    setDiffContents((prev) => pruneClosedRecordEntries(prev, openIds))
   }, [
     diffReadGenerationRef,
     fileLoadRetryAttemptsRef,

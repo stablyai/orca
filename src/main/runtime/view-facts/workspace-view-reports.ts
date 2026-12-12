@@ -5,6 +5,7 @@
 import { KeyedChangeJournal } from '../../../shared/collections/keyed-change-journal'
 import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
 import type {
+  ReportedEditorFile,
   ReportedWorkspaceView,
   WindowWorkspaceView
 } from '../../../shared/workspace-layout/workspace-layout-reported-view'
@@ -161,6 +162,16 @@ export class WorkspaceViewReports {
   /** The window id currently supplying a desktop view for `workspace`, or null. */
   windowIdFor(workspace: string): number | null {
     return this.latestByWorkspace.get(workspace)?.windowId ?? null
+  }
+
+  /** Reported editor dirty/untitled states for one specific window's view of `workspace`. */
+  editorFilesForWindow(
+    workspace: string,
+    windowId: number | null
+  ): Readonly<Record<string, ReportedEditorFile>> | undefined {
+    return windowId !== null
+      ? this.byWindow.get(windowId)?.views.get(workspace)?.view.editorFiles
+      : undefined
   }
 
   /** Forgets one window view's reports on a shared connection; returns the workspaces it had reported. */

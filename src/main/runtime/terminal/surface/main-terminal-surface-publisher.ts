@@ -18,18 +18,21 @@ import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-ord
 import type { MainTerminalSurfaces, TerminalSurfaceIndex } from './terminal-surface-index'
 import { findAssembledLeaf } from './terminal-surface-assembled'
 import { IncrementalMainSurfaceComposer } from './incremental-main-surface-composer'
+import { filterOwnedMobileSessionTabs } from './main-terminal-surface-compose'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
 import { WindowMountContributions } from './window-mount-contributions'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { mergeDeferredSurfaceRefresh } from './deferred-surface-refresh'
 import { createMainTerminalSurfaceIndex } from './main-terminal-surface-index-factory'
+import { DirtyPtyTracker } from './dirty-pty-tracker'
 
 export class MainSurfacePublisher {
   private readonly index: TerminalSurfaceIndex
   /** Per-window mount and non-main surface contributions, merged incrementally across N windows. */
   private readonly contributions = new WindowMountContributions()
   private readonly composer = new IncrementalMainSurfaceComposer()
+  private readonly dirtyComposerPtys: DirtyPtyTracker
   private hasPublishedGraph = false
   /** The main surfaces the last installed graph carried. */
   private installed: MainTerminalSurfaces | null = null
@@ -43,6 +46,8 @@ export class MainSurfacePublisher {
   constructor(private readonly host: MainTerminalSurfacesHost) {
     this.index = createMainTerminalSurfaceIndex(host, () => this.schedule({ refresh: 'changed' }))
     this.ownedRows = new MainOwnedSessionRows(this.index, host)
+    this.dirtyComposerPtys = new DirtyPtyTracker(typeof host.onPtyStateChanged === 'function')
+    host.onPtyStateChanged?.(this.dirtyComposerPtys.mark)
   }
 
   /** The graph a publisher installs: main's panes merged with every live window's mount facts. */
@@ -64,25 +69,13 @@ export class MainSurfacePublisher {
     // Installing now composes every current terminal registration/exit fact, satisfying prior forceNext.
     this.forceNext = false
     // Main writes the rows of what it owns; filter before compose so incremental graph deltas keep identity.
-    const owned = this.installed.worktreeIds
-    const filteredMobileSessionTabs = graph.mobileSessionTabs?.some((rows) =>
-      owned.has(rows.worktree)
-    )
-      ? graph.mobileSessionTabs.filter((rows) => !owned.has(rows.worktree))
-      : undefined
-    const mergedInput: RuntimeSyncWindowGraph =
+    const mergedInput = filterOwnedMobileSessionTabs(
+      graph,
+      this.installed.worktreeIds,
       windowId === HEADLESS_RUNTIME_WINDOW_ID
-        ? filteredMobileSessionTabs !== undefined
-          ? { ...graph, mobileSessionTabs: filteredMobileSessionTabs }
-          : graph
-        : {
-            ...graph,
-            tabs: this.contributions.mergedTabs(),
-            leaves: this.contributions.mergedLeaves(),
-            ...(filteredMobileSessionTabs !== undefined
-              ? { mobileSessionTabs: filteredMobileSessionTabs }
-              : {})
-          }
+        ? undefined
+        : { tabs: this.contributions.mergedTabs(), leaves: this.contributions.mergedLeaves() }
+    )
     if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
       this.composer.reset()
     }
@@ -91,7 +84,11 @@ export class MainSurfacePublisher {
       this.installed,
       this.host.registered,
       this.host.exited,
-      this.contributions.mergedMounted
+      this.contributions.mergedMounted,
+      {
+        dirtyPtyIds: this.dirtyComposerPtys.take(),
+        changedMountedKeys: this.contributions.takeChangedMountedKeys()
+      }
     )
   }
 
@@ -238,10 +235,7 @@ export class MainSurfacePublisher {
       return
     }
     // Main's publish path sets republishedByMain so withMainSurfaces keeps the merged contributions intact.
-    this.host.publish(windowId, {
-      tabs: [],
-      leaves: []
-    })
+    this.host.publish(windowId, { tabs: [], leaves: [] })
   }
 
   /** Whether any live window shows or parks the tab: what a reader of "the renderer lists it" asks. */
@@ -256,6 +250,7 @@ export class MainSurfacePublisher {
 
   /** A terminal registered: main's panes reflect it now, in the same push, not at a later sync. */
   terminalRegistered(ptyId: string, worktreeId?: string): void {
+    this.dirtyComposerPtys.mark(ptyId)
     const scopeWorktree = worktreeId ?? this.host.registered(ptyId)?.worktreeId
     const scope = scopeWorktree ? [scopeWorktree] : undefined
     this.index.invalidateRouting(scope)

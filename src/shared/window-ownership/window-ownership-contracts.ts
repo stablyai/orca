@@ -191,6 +191,7 @@ export type OtherWindowTabOverview = {
   readonly faviconUrl?: string | null
   readonly pageId?: string
   readonly agentSessionAgent?: AgentType
+  readonly isDirty?: boolean
   readonly lastFocusedAt?: number
   readonly createdAt: number
 }

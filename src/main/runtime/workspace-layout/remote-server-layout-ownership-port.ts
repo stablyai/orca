@@ -25,7 +25,12 @@ import type {
   LayoutCommandResult
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import {
+  editorFileKey,
+  editorTabFile
+} from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { serverTabIdOf } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
+import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidden-tabs-overview'
 import type { GroupLayoutCommand } from '../window-ownership/window-group-commit'
 import { tagUpstreamReplyFrameSeq } from '../terminal/surface/workspace-layout-stream-hydration'
@@ -86,11 +91,7 @@ function publishedTabLabel(tab: PublishedTab, layout: PublishedWorkspaceLayout):
   if (tab.kind === 'simulator') {
     return 'Mobile Emulator'
   }
-  const file =
-    tab.editorView?.file ??
-    layout.editorFiles.find(
-      (entry) => entry.filePath === tab.entityId || tab.entityId.endsWith(`:${entry.filePath}`)
-    )
+  const file = tab.editorView?.file ?? editorTabFile(layout, tab.entityId)
   const path = file?.relativePath || file?.filePath
   return path ? fileBaseName(path) : tab.kind === 'git-graph' ? 'Git Graph' : 'Editor'
 }
@@ -111,7 +112,8 @@ export function remoteTabLabel(
 /** Build Cmd+J cross-window overview entries directly from desktop main's in-memory remote layout cache. */
 export function buildRemoteWorkspaceTabOverview(
   ws: WorkspaceIdentity,
-  cache: RemoteServerLayoutCache
+  cache: RemoteServerLayoutCache,
+  desktopOverlay?: PureClientDesktopOverlay | null
 ): WorkspaceTabOverviewEntry[] {
   const workspaceKey = getWorktreeIdFromHostIdentity(ws)
   const translated = cache.desktopLayout(workspaceKey)
@@ -121,6 +123,11 @@ export function buildRemoteWorkspaceTabOverview(
   const { published } = translated
   const hostId: ExecutionHostId =
     getExecutionHostIdFromWorktreeHostIdentity(ws) ?? LOCAL_EXECUTION_HOST_ID
+  const overlayDirtyPaths = new Set(
+    (desktopOverlay?.openFilesWithDrafts?.[workspaceKey] ?? [])
+      .filter((entry) => entry.dirtyDraftContent !== undefined)
+      .map((entry) => entry.filePath)
+  )
   const tabsById = new Map(published.tabs.map((tab) => [tab.id, tab]))
   const out: WorkspaceTabOverviewEntry[] = []
   for (const group of published.groups) {
@@ -129,13 +136,28 @@ export function buildRemoteWorkspaceTabOverview(
       if (!tab) {
         continue
       }
-      const file =
-        tab.editorView?.file ??
-        published.editorFiles.find((entry) => tab.entityId.endsWith(`:${entry.filePath}`))
+      const file = tab.editorView?.file ?? editorTabFile(published, tab.entityId)
       const browserTab =
         tab.kind === 'browser'
           ? published.browserTabs.find((entry) => entry.id === tab.entityId)
           : undefined
+      let isDirty: boolean | undefined
+      if (tab.kind === 'editor') {
+        if (tab.editorView?.view.mode === 'markdown-preview') {
+          isDirty = false
+        } else if (file?.filePath) {
+          const hasDraft =
+            overlayDirtyPaths.has(file.filePath) ||
+            published.editorDrafts?.[editorFileKey(file)]?.dirtyDraftContent !== undefined ||
+            published.editorDrafts?.[editorFileKey({ filePath: file.filePath })]
+              ?.dirtyDraftContent !== undefined
+          if (hasDraft) {
+            isDirty = true
+          } else if (desktopOverlay !== undefined) {
+            isDirty = false
+          }
+        }
+      }
       out.push({
         hostId,
         workspaceKey,
@@ -148,11 +170,22 @@ export function buildRemoteWorkspaceTabOverview(
         ...(file?.filePath ? { filePath: file.filePath } : {}),
         ...(browserTab ? { pageId: browserTab.pageIds?.[0] ?? tab.entityId } : {}),
         ...(tab.agentSessionAgent ? { agentSessionAgent: tab.agentSessionAgent } : {}),
+        ...(isDirty !== undefined ? { isDirty } : {}),
         createdAt: tab.createdAt
       })
     }
   }
   return out
+}
+
+export function readRemoteWorkspaceTabOverview(
+  ws: WorkspaceIdentity,
+  session: RemoteServerUpstreamSession | undefined,
+  readOverlay: (environmentId: string) => PureClientDesktopOverlay | null
+): WorkspaceTabOverviewEntry[] {
+  return session
+    ? buildRemoteWorkspaceTabOverview(ws, session.cache, readOverlay(session.environmentId))
+    : []
 }
 
 /** Translate desktop-ID group-transfer commands issued by windowOwnership into paired-server IDs. */

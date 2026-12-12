@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/workspace-view/sleeping-workspace-visibility'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../../../../shared/worktree/row-display/card-properties'
-import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isMainWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 
 export function hydratePersistedUIAfterStartupRead({
@@ -43,8 +43,9 @@ export function getStartupErrorFallbackUI(uiHydrated: boolean): PersistedUIState
     lastActiveRepoId: null,
     lastActiveWorktreeId: null,
     activeView: 'terminal',
+    sidebarOpen: !isTabWindow(),
     sidebarWidth: 280,
-    rightSidebarOpen: true,
+    rightSidebarOpen: !isTabWindow(),
     rightSidebarTab: 'explorer',
     rightSidebarExplorerView: 'files',
     rightSidebarWidth: 350,

@@ -102,4 +102,21 @@ describe('useBotPanelMemory', () => {
     expect(useAppStore.getState().rightSidebarOpenBeforeBots).toBeNull()
     expect(pendingWrite()).toEqual({})
   })
+
+  it('does not auto-open or hijack right sidebar persistence in a popped-out tab window', () => {
+    vi.stubGlobal('api', {
+      ui: { set: async () => {} },
+      ownership: { windowKey: 'tab-bot-1', windowKind: 'tab' }
+    })
+
+    launch(makePersistedUI({ rightSidebarOpen: false }), BOT_HOME)
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+    expect(useAppStore.getState().rightSidebarOpenBeforeBots).toBeNull()
+    expect(pendingWrite()).toEqual({})
+
+    act(() => useAppStore.getState().toggleRightSidebar())
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+    expect(pendingWrite()).toEqual({ rightSidebarOpen: true })
+    expect(window.localStorage.getItem('orca.bots.panelClosed')).toBeNull()
+  })
 })
