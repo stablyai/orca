@@ -107,6 +107,7 @@ function Card({
   const [picks, setPicks] = useState(() =>
     picked.map((pick) => (typeof pick === 'string' ? botItemHeldAnswer(pick) : pick))
   )
+  const [drafts, setDrafts] = useState<readonly string[]>(() => shape.decisions.map(() => ''))
   const [reopened, setReopened] = useState<number | null>(null)
   const [skipped, setSkipped] = useState<readonly number[]>([])
   const lines = shape.decisions.flatMap((_, index) => (answered[index] ? [] : [index]))
@@ -151,7 +152,16 @@ function Card({
   }
   return (
     <div className="bg-card px-3.5 py-3">
-      <BotItemQuestionStep shape={shape} answered={answered} steps={steps} actions={actions} />
+      <BotItemQuestionStep
+        shape={shape}
+        answered={answered}
+        steps={steps}
+        actions={actions}
+        drafts={drafts}
+        onDraftChange={(index, words) =>
+          setDrafts((previous) => previous.map((draft, at) => (at === index ? words : draft)))
+        }
+      />
     </div>
   )
 }

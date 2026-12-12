@@ -33,6 +33,7 @@ import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
+import { botItemOtherDraftsScope } from './bot-item-other-drafts'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 function NeedsYouTag(): React.JSX.Element {
@@ -237,6 +238,7 @@ export function BotItemCommentCard({
             boxScope={
               shape.decisions.length > 1 ? botItemCommentDraftScope(bot, item.uid) : undefined
             }
+            draftsScope={botItemOtherDraftsScope(bot, item.uid, event.id)}
             waiting={waiting}
             answers={entry.answers}
             byOrder={entry.byOrder}
