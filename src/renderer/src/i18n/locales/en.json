@@ -14740,7 +14740,8 @@
           "description": "Check and update paired Orca servers from this client.",
           "serverCountOne": "1 paired server",
           "fdd271abf0": "Remote Orca servers",
-          "newerCount": "{{value0}} newer than this app"
+          "newerCount": "{{value0}} newer than this app",
+          "olderCount": "{{value0}} older than this app"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "Version unavailable",
@@ -14785,7 +14786,8 @@
           "disabledByHostPolicyHelp": "Remote updates are off: this server’s administrator turned off Orca updates.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
-          "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu."
+          "managedOverSshRowMenuHelp": "This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.",
+          "olderThanClient": "Older than this app"
         },
         "BrowserLinkRoutingSetting": {
           "description": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.",
