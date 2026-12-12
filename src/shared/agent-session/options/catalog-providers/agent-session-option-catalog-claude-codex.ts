@@ -162,11 +162,12 @@ const CODEX_EFFORT_CHOICES = [
   { value: 'high', label: 'High' },
   { value: 'xhigh', label: 'Extra high' },
   { value: 'max', label: 'Max' },
-  { value: 'ultra', label: 'Ultra' }
+  { value: 'ultra', label: 'Ultra' },
+  { value: 'persistent', label: 'Persistent' }
 ]
 
 // Why: Codex can clamp higher values, so expose only each model's advertised levels.
-function codexEffort(ceiling: 'xhigh' | 'max' | 'ultra'): CatalogOption {
+function codexEffort(ceiling: 'xhigh' | 'max' | 'ultra' | 'persistent'): CatalogOption {
   const ceilingIndex = CODEX_EFFORT_CHOICES.findIndex((choice) => choice.value === ceiling)
   return {
     id: 'effort',
@@ -251,6 +252,6 @@ export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     // Codex treats multi-character writes as paste; type the command and let its picker select an account-supported model.
     midSession: { kind: 'agent-picker', command: '/model', delivery: 'type' }
   },
-  // New models may support max/ultra; unsupported efforts fall back to the model default instead of failing.
-  unknownModelOptions: [codexEffort('ultra'), CODEX_SERVICE_TIER]
+  // New models may support efforts up to persistent; unsupported efforts fall back to the model default instead of failing.
+  unknownModelOptions: [codexEffort('persistent'), CODEX_SERVICE_TIER]
 }
