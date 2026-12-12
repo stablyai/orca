@@ -49,6 +49,7 @@ export type StructuredMobileSession = Omit<
     contextUsage: NativeChatContextUsageSummary | null
     submissions: readonly AgentJournalSubmission[]
     session: MobileNativeChatSession
+    olderPagesGeneration: number
     asyncQuestionSourceScope: string
     asyncQuestionSkip: MobileStructuredAsyncQuestionSkip | null
     isWorking: boolean

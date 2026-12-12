@@ -18,7 +18,7 @@ export function createMobileBotGroupPagingRetry(): {
   historyFailures: number
   legacyReads: number
   legacy: boolean
-  readStarted: boolean
+  readGeneration: number | null
 } {
   return {
     client: null,
@@ -28,7 +28,7 @@ export function createMobileBotGroupPagingRetry(): {
     historyFailures: 0,
     legacyReads: 0,
     legacy: false,
-    readStarted: false
+    readGeneration: null
   }
 }
 
@@ -64,6 +64,7 @@ export function loadEarlierMobileBotGroupOperation(args: {
   enabled: boolean
   sourceIdentity?: string
   phase: OlderPagePhase | undefined
+  olderPagesGeneration: number
   retry: ReturnType<typeof createMobileBotGroupPagingRetry>
   loadEarlier: () => void
 }): (() => void) | undefined {
@@ -80,7 +81,7 @@ export function loadEarlierMobileBotGroupOperation(args: {
     retry.beforeSequence = args.beforeSequence
     retry.lookupFailures = 0
     retry.historyFailures = 0
-    retry.readStarted = false
+    retry.readGeneration = null
   }
   if (args.phase === 'loading' || args.phase === 'unavailable') {
     return
@@ -103,7 +104,7 @@ export function loadEarlierMobileBotGroupOperation(args: {
   }
   const read = (): void => {
     if (current) {
-      retry.readStarted = true
+      retry.readGeneration = args.olderPagesGeneration
       args.loadEarlier()
       if (args.phase === 'failed') {
         retryHistory()
@@ -164,7 +165,7 @@ export function loadEarlierMobileBotGroupOperation(args: {
   }
   if (args.phase === 'failed') {
     retryHistory()
-  } else if (!retry.readStarted) {
+  } else if (retry.readGeneration !== args.olderPagesGeneration) {
     run()
   }
   return () => {

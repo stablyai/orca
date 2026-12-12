@@ -122,13 +122,13 @@ export const MobileBotGroupReader = memo(function Reader({
     () => indexJournal(session.journal, ids),
     [indexJournal, session.journal.items, session.journal.submissions, ids]
   )
-  const { hasMore, olderPages: phase, loadEarlier, status, savedAt } = session.session
+  const { hasMore, olderPages: phase, loadEarlier: load, status, savedAt } = session.session
+  const { olderPagesGeneration: generation } = session
   const paging = useRef(createMobileBotGroupPagingRetry())
-  const oldest = session.journal.items[0]?.sequence
+  const head = session.journal.items[0]?.sequence
   const epoch = session.journal.epoch
   const { admitted, missingKey } = botGroupPagingRequest(ids, groupTurnItems, session.queued.holds)
-  const ready = status === 'ready' && savedAt === null
-  const canPage = visible && connected && ready && hasMore
+  const canPage = visible && connected && status === 'ready' && savedAt === null && hasMore
   useEffect(
     () =>
       loadEarlierMobileBotGroupOperation({
@@ -136,20 +136,19 @@ export const MobileBotGroupReader = memo(function Reader({
         sessionId,
         admitted,
         missingKey,
-        beforeSequence: oldest,
+        beforeSequence: head,
         epoch,
         enabled: canPage,
         sourceIdentity: scope,
         phase,
+        olderPagesGeneration: generation,
         retry: paging.current,
-        loadEarlier
+        loadEarlier: load
       }),
-    [client, scope, sessionId, oldest, epoch, canPage, loadEarlier, admitted, missingKey, phase]
+    [client, scope, sessionId, head, epoch, canPage, load, admitted, missingKey, phase, generation]
   )
   const view = useMemo(() => ({ ...session, groupTurnItems }), [session, groupTurnItems])
-  useEffect(() => {
-    report(turn.sessionId, view)
-  }, [turn.sessionId, view, report])
+  useEffect(() => report(turn.sessionId, view), [turn.sessionId, view, report])
   useEffect(() => () => report(turn.sessionId, null), [turn.sessionId, report])
   return null
 })
