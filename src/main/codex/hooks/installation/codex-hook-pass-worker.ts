@@ -5,7 +5,10 @@ import {
   type CapturedFileObservation,
   type ObservedFileContent
 } from '../../../filesystem/file-content-observation'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import {
+  getSystemCodexHomePath,
+  syncSystemCodexResourcesIntoManagedHome
+} from '../../configuration/homes/codex-home-paths'
 import { getCodexSettingsBaselinePath } from '../../configuration/settings/config-settings-baseline'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
@@ -27,6 +30,7 @@ export type CodexHookPassRequest =
   | { mode: 'mirror'; runtimeHomePath: string }
 
 export type CodexHookPassWorkerRequest = CodexHookPassRequest & {
+  prepareResources?: boolean
   /** The launch's owed config mirror, run first as the main thread used to. */
   configMirror: CodexSettingsPromotionHomes | null
   /** The caller's open observation scope, continued here; null when it has none. */
@@ -72,6 +76,9 @@ function runOnce(request: CodexHookPassWorkerRequest): CodexHookPassWorkerResult
   let config: CodexHookPassWorkerResult['config']
   if (request.configMirror) {
     try {
+      if (request.prepareResources) {
+        syncSystemCodexResourcesIntoManagedHome(request.runtimeHomePath)
+      }
       config = { value: syncSystemConfigIntoManagedCodexHome(request.configMirror) }
     } catch (error) {
       // Config errors fail the launch, as when main mirrored before the pass.

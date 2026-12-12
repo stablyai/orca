@@ -276,6 +276,7 @@ export type StructuredAgentSessionHostDeps = {
   onSessionTabHidden?: (sessionId: string, tabId?: string) => void
   /** Throws while a terminal may still write the record's head conversation; run before a spawn. */
   assertNoTerminalWriter?: (record: AgentSessionRecord) => Promise<void>
+  assertAccountCapacity?: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
   /** Where every failure the host carries on past is reported. Required: a host without one would
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger

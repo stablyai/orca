@@ -2889,6 +2889,7 @@
         "earlierMessages_other": "{{count}} earlier messages in the thread"
       },
       "failureWords": {
+        "accountCapacityUnavailable": "No account has verified capacity above its reserve. Refresh usage or adjust reserves in Settings → Accounts, then retry.",
         "accountSwitchInProgress": "{{agent}}'s setup is changing on this host. Try again after it finishes.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",

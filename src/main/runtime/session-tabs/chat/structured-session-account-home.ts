@@ -79,6 +79,14 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     purpose: 'read' | 'identity' = 'read'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
+    const capacityHome = await this.accounts.resolveCapacityAccount({
+      provider,
+      record,
+      settings: () => this.requireStore().getSettings()
+    })
+    if (capacityHome) {
+      return capacityHome
+    }
     const metadata = structuredAgentRuntimeMetadata(provider)
     // A chat with no conversation yet starts wherever the selection now points (its catalog read).
     const beforeFirstTurn =
@@ -125,6 +133,18 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     launchDirectory: string
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
+    const capacityHome = await this.accounts.resolveCapacityAccount({
+      provider,
+      record,
+      prepare: true,
+      settings: () => this.requireStore().getSettings()
+    })
+    if (capacityHome) {
+      return capacityHome
+    }
+    if (provider === 'claude') {
+      return null
+    }
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }

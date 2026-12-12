@@ -48,10 +48,13 @@ const rows: CapacityDashboardRow[] = [
 ]
 function Dashboard() {
   const [accounts, setAccounts] = useState(rows)
+  const [routing, setRouting] = useState(true)
   return (
     <AccountCapacityDashboard
       now={now}
       rows={accounts}
+      routingEnabled={routing}
+      setRouting={async (enabled) => setRouting(enabled)}
       save={async (row, budget) => {
         setAccounts((previous) =>
           previous.map((entry) => (entry.id === row.id ? { ...entry, budget } : entry))
@@ -67,6 +70,6 @@ export const editWork = defineFixture({
   width: 640,
   render: () => <Dashboard />,
   interact: (frame) => {
-    frame.querySelectorAll<HTMLButtonElement>('button')[1]?.click()
+    frame.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')[1]?.click()
   }
 })

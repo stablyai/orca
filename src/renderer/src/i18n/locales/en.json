@@ -22822,7 +22822,8 @@
         "runCommandWhenDone": "Run /{{command}} when it's done.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
         "attachmentsExpired": "{{names}} expired.",
-        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
+        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+        "accountCapacityUnavailable": "No account has verified capacity above its reserve. Refresh usage or adjust reserves in Settings → Accounts, then retry."
       },
       "writeNotice": {
         "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -27969,7 +27970,6 @@
       "unknown": "Refresh usage to verify capacity",
       "title": "Account capacity",
       "description": "Keep capacity for other work until reset. Use the account order below to put coding accounts first.",
-      "switchScope": "Reserves constrain automatic switches. They do not yet stop an already running session or a manual launch.",
       "claude": "Claude",
       "codex": "Codex",
       "remaining": "Remaining",
@@ -27977,7 +27977,9 @@
       "orca": "Available to Orca",
       "resets": "Limiting window resets: {{time}}",
       "checked": "Usage checked: {{time}}",
-      "system": "{{email}} (System default)"
+      "system": "{{email}} (System default)",
+      "enforcementScope": "Routing checks verified capacity before chat launches and new turns. Running turns can still consume capacity. Terminal launches are blocked for configured providers while routing is on.",
+      "routing": "Route chats by available capacity"
     }
   },
   "fileSearch": {

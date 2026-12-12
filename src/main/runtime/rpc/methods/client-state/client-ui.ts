@@ -141,7 +141,10 @@ export const CLIENT_UI_METHODS = [
       ) {
         throw new Error('Change automatic account switching from Orca Settings on desktop.')
       }
-      if (params.accountBudgets !== undefined && (plugin || isAgentRpcCaller(caller))) {
+      if (
+        (params.accountBudgets !== undefined || params.accountCapacityRouting !== undefined) &&
+        (plugin || isAgentRpcCaller(caller))
+      ) {
         throw new InvalidArgumentError('Change account reserves from Orca Settings.')
       }
       // The URL names the server that receives ORCA_GITEA_TOKEN, so only a person may repoint it.

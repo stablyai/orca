@@ -213,6 +213,10 @@ export class ClaudeProfileRouter {
     return this.describe(accountId).home
   }
 
+  managedAccounts(): readonly ClaudeManagedAccount[] {
+    return this.args.getSettings().claudeManagedAccounts
+  }
+
   async prepareAccount(accountId: string): Promise<string> {
     const profile = this.describe(accountId)
     const report = await this.setUp(profile).catch(() => null)

@@ -1,4 +1,4 @@
-import { AccountBudgetsSchema } from '../agent-accounts/account-capacity'
+import * as capacitySettings from '../agent-accounts/account-capacity'
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -153,7 +153,7 @@ const HostOwnedSettingsSchema = z.object({
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
   providerAccountOrder: ProviderAccountOrderSchema,
-  accountBudgets: AccountBudgetsSchema,
+  ...capacitySettings.ACCOUNT_CAPACITY_SETTING_SHAPE,
   automaticAccountSwitching: z.boolean(),
   pausedAccounts: PausedAccountsSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
@@ -196,7 +196,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
   providerAccountOrder: {},
-  accountBudgets: {},
+  ...capacitySettings.ACCOUNT_CAPACITY_SETTING_DEFAULTS,
   automaticAccountSwitching: false,
   pausedAccounts: {},
   deleteChatHistoryWithWorkspace: false,

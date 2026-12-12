@@ -15,6 +15,7 @@ export const SETUP_REFUSAL_SENTENCES = {
   historyInOtherAccount: (_context, _fact, _surface, say) => say('historyInOtherAccount'),
   claudeAccountFolderMissing: (_context, _fact, _surface, say) => say('claudeAccountFolderMissing'),
   claudeAccountSetupFailed: (_context, _fact, _surface, say) => say('claudeAccountSetupFailed'),
+  accountCapacityUnavailable: (_context, _fact, _surface, say) => say('accountCapacityUnavailable'),
   codexSystemHomeMissing: (_context, _fact, _surface, say) => say('codexSystemHomeMissing'),
   runtimeNotInstalled: namingAgent('runtimeNotInstalled'),
   autoPermissionUnavailable: namingAgent('autoPermissionUnavailable'),

@@ -10,8 +10,12 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../../shared/agent-accou
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 const readBudgets = (settings: HostSettingsReply) =>
-  hostAcceptsSettingWrite(settings, 'accountBudgets')
-    ? readHostOwnedSetting(settings, 'accountBudgets')
+  hostAcceptsSettingWrite(settings, 'accountBudgets') &&
+  hostAcceptsSettingWrite(settings, 'accountCapacityRouting')
+    ? {
+        budgets: readHostOwnedSetting(settings, 'accountBudgets'),
+        routing: readHostOwnedSetting(settings, 'accountCapacityRouting')
+      }
     : undefined
 
 export function AccountCapacitySection({
@@ -35,7 +39,7 @@ export function AccountCapacitySection({
   }
   const budgets =
     environmentId && remote.setting.state === 'ready'
-      ? remote.setting.value
+      ? remote.setting.value.budgets
       : model.settings.accountBudgets
   const rows: CapacityDashboardRow[] = []
   for (const provider of ['claude', 'codex'] as const) {
@@ -87,12 +91,26 @@ export function AccountCapacitySection({
   return (
     <AccountCapacityDashboard
       rows={rows}
+      routingEnabled={
+        environmentId && remote.setting.state === 'ready'
+          ? remote.setting.value.routing
+          : model.settings.accountCapacityRouting
+      }
+      setRouting={async (enabled) => {
+        const patch = { accountCapacityRouting: enabled }
+        await (environmentId
+          ? remote.update(patch, { budgets: budgets ?? {}, routing: enabled })
+          : model.updateSettingsOrThrow(patch))
+      }}
       save={async (row, budget) => {
         const patch = { accountBudgets: { [row.provider]: { [row.id]: budget } } }
         await (environmentId
           ? remote.update(patch, {
-              ...budgets,
-              [row.provider]: { ...budgets?.[row.provider], [row.id]: budget }
+              routing: remote.setting.state === 'ready' && remote.setting.value.routing,
+              budgets: {
+                ...budgets,
+                [row.provider]: { ...budgets?.[row.provider], [row.id]: budget }
+              }
             })
           : model.updateSettingsOrThrow(patch))
       }}

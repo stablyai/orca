@@ -1,4 +1,9 @@
+import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { isAgentSessionPreSpawnError } from '../providers/structured-agent-session-adapter-errors'
+import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
+import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   LaunchToolsRefresh,
@@ -69,6 +74,16 @@ export function createFreshInputAdmission(
         return { kind: 'acquire' as const, reason: 'account' as const }
       }
       await validate(signal)
+      if (retained !== true) {
+        const capacityHome = await deps.assertAccountCapacity?.(sessionId)
+        const actual = getBinding().accountHome
+        if (capacityHome && (!actual || !agentSessionAccountHomesEqual(capacityHome, actual))) {
+          return { kind: 'acquire' as const, reason: 'account' as const }
+        }
+      }
+      if (signal?.aborted || getBinding().close) {
+        await validate(signal)
+      }
       admission = enqueue(mode ?? 'own', retained === true, body)
       return admission
     })
@@ -80,6 +95,15 @@ export function createFreshInputAdmission(
         return admission
       }
       await validate(signal)
+      if (isAgentSessionPreSpawnError(error) && error.reason === 'accountCapacityUnavailable') {
+        throw new StructuredAgentSessionInputNotAdmitted({
+          state: 'rejected',
+          ...agentSessionFailureWords(
+            agentSessionFailureFact('accountCapacityUnavailable', { neverReachedAgent: true }),
+            { surface: 'rejection' }
+          )
+        })
+      }
       throw error
     }
   }

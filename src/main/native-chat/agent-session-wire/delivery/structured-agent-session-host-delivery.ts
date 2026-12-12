@@ -151,6 +151,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     startProviderChild: input.startProviderChild,
     stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
     retireOutgrownChild,
+    assertAccountCapacity: async (sessionId) => {
+      const record = deps.store.getRecord(sessionId)
+      return record ? ((await deps.assertAccountCapacity?.(record)) ?? null) : null
+    },
     childOnOtherAccount: (sessionId) =>
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
     switchForSubmission: switchHooks.switchForSubmission,

@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useNow } from '@/lib/window-activity/use-now'
 import { toast } from 'sonner'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { Switch } from '../../ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import {
   accountCapacity,
@@ -62,16 +64,14 @@ function ReserveEditor({
     }))
   const submit = async () => {
     setSaving(true)
-    try {
-      await save(draft)
-      setOpen(false)
-    } catch (error) {
-      toast.error(t('accounts.capacity.saveFailed', 'Could not save reserve'), {
-        description: errorMessage(error)
+    await save(draft)
+      .then(() => setOpen(false))
+      .catch((error) => {
+        toast.error(t('accounts.capacity.saveFailed', 'Could not save reserve'), {
+          description: errorMessage(error)
+        })
       })
-    } finally {
-      setSaving(false)
-    }
+      .finally(() => setSaving(false))
   }
   return (
     <Popover
@@ -176,19 +176,19 @@ function ReserveEditor({
 export function AccountCapacityDashboard({
   rows,
   save,
+  routingEnabled = false,
+  setRouting,
   now: fixedNow
 }: {
   rows: CapacityDashboardRow[]
   save: (row: CapacityDashboardRow, budget: AccountBudget) => Promise<void>
+  routingEnabled?: boolean
+  setRouting?: (enabled: boolean) => Promise<void>
   now?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const [clock, setClock] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setClock(Date.now()), 30_000)
-    return () => clearInterval(timer)
-  }, [])
+  const clock = useNow(30_000, fixedNow === undefined)
   const now = fixedNow ?? clock
   const labels = {
     available: t('accounts.capacity.available', 'Available'),
@@ -208,11 +208,26 @@ export function AccountCapacityDashboard({
         </p>
         <p className="text-xs text-muted-foreground">
           {t(
-            'accounts.capacity.switchScope',
-            'Reserves constrain automatic switches. They do not yet stop an already running session or a manual launch.'
+            'accounts.capacity.enforcementScope',
+            'Routing checks verified capacity before chat launches and new turns. Running turns can still consume capacity. Terminal launches are blocked for configured providers while routing is on.'
           )}
         </p>
       </div>
+      {setRouting && (
+        <Label variant="settings" className="flex items-center justify-between">
+          {t('accounts.capacity.routing', 'Route chats by available capacity')}
+          <Switch
+            checked={routingEnabled}
+            onCheckedChange={(enabled) => {
+              void setRouting(enabled).catch((error) =>
+                toast.error(t('accounts.capacity.saveFailed', 'Could not save reserve'), {
+                  description: errorMessage(error)
+                })
+              )
+            }}
+          />
+        </Label>
+      )}
       {rows.map((row) => {
         const capacity = accountCapacity(row.reading, row.budget, now)
         const limit = capacity.windows.find((window) => window.window === capacity.limitingWindow)

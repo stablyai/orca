@@ -1,11 +1,16 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { dirname, join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { resolveCapacityAccount, CAPACITY_UNAVAILABLE } from './capacity-account-routing'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  installClaudeProfileRouter,
+  getClaudeProfileRouter
+} from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { pinnedClaudeAccountRecipe } from '../../claude/structured/launch/claude-capacity-account-pin'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
@@ -18,6 +23,89 @@ import {
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
+
+it('routes personal first, admits only Work surplus, and never changes the default account', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
+  try {
+    await withClaudeAccounts(
+      ['personal', 'work'],
+      ['personal', 'work'],
+      async ({ homeOf, systemHome, settings }) => {
+        settings.activeClaudeManagedAccountId = 'work'
+        settings.accountCapacityRouting = true
+        settings.accountBudgets = {
+          claude: {
+            work: {
+              windows: {
+                session: { minimumPercent: 20, otherUsePerDayPercent: 5, inFlightPercent: 0 }
+              }
+            }
+          }
+        }
+        let personal = sessionReading('personal', 50, 2)
+        let work = sessionReading('work', 50, 2)
+        let systemUsage: ProviderRateLimits | null = null
+        const resolve = () =>
+          resolveCapacityAccount({
+            provider: 'claude',
+            settings,
+            prepare: false,
+            assertCurrent: () => {},
+            services: {
+              rateLimits: {
+                cachedAccountUsage: () =>
+                  indexAccountUsageObservations(systemUsage, [
+                    { accountId: 'personal', rateLimits: personal },
+                    { accountId: 'work', rateLimits: work }
+                  ])
+              },
+              codexAccounts: {
+                runtimeHomeService: {
+                  resolveCodexManagedAccountHomeForInactiveFetch: () => ({ kind: 'skip' }),
+                  prepareAccountHistory: async () => {
+                    throw new Error('wrong provider')
+                  }
+                }
+              }
+            }
+          })
+        expect(await resolve()).toEqual({ variable: 'CLAUDE_CONFIG_DIR', path: homeOf('personal') })
+        personal = sessionReading('personal', 100, 2)
+        expect(await resolve()).toEqual({ variable: 'CLAUDE_CONFIG_DIR', path: homeOf('work') })
+        work = sessionReading('work', 80, 2)
+        await expect(resolve()).rejects.toThrow(CAPACITY_UNAVAILABLE)
+        work = sessionReading('work', 0, 2, NOW - 300_001)
+        await expect(resolve()).rejects.toThrow(CAPACITY_UNAVAILABLE)
+        await writeFile(
+          claudeStateFile(undefined, dirname(systemHome)),
+          JSON.stringify({
+            oauthAccount: {
+              emailAddress: 'personal@example.test',
+              organizationUuid: 'personal-org'
+            }
+          })
+        )
+        await writeFile(
+          join(systemHome, '.credentials.json'),
+          JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
+        )
+        settings.accountBudgets.claude!['claude-system-default'] = { windows: {} }
+        systemUsage = sessionReading(null, 25, 2)
+        expect(await resolve()).toEqual({ variable: 'CLAUDE_CONFIG_DIR', path: systemHome })
+        const env = { CLAUDE_CONFIG_DIR: homeOf('work') }
+        expect(await pinnedClaudeAccountRecipe(getClaudeProfileRouter(), env, systemHome)).toEqual({
+          route: 'system',
+          home: systemHome,
+          configDir: null
+        })
+        expect(env).toEqual({})
+        expect(settings.activeClaudeManagedAccountId).toBe('work')
+      }
+    )
+  } finally {
+    clock.mockRestore()
+  }
+})
 
 it('never automatically spends a protected reserve, including when usage cannot be verified', async () => {
   await withClaudeAccounts(

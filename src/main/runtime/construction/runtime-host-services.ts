@@ -243,8 +243,9 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected ptyControllerInventoryGenerationByProvider = new Map<string, number>()
 
-  protected readonly accounts = new RuntimeAccountController((change) =>
-    this.onClaudeAccountSelected(change)
+  protected readonly accounts = new RuntimeAccountController(
+    (change) => this.onClaudeAccountSelected(change),
+    () => this.store?.getSettings() ?? {}
   )
 
   protected abstract onClaudeAccountSelected(

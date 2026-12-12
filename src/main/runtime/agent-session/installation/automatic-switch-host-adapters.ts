@@ -1,4 +1,5 @@
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
+import { capacityRoutingEnabled } from '../../../providers/accounts/capacity-account-routing'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
@@ -98,6 +99,9 @@ export function createHostAutomaticSwitchAdapters(
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
       switch: async (input) => {
+        if (capacityRoutingEnabled(deps.settings(), provider)) {
+          return
+        }
         if (inFlightSwitch) {
           await inFlightSwitch
           return

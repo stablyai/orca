@@ -19,9 +19,40 @@ import { readAgentAccountSwitchFrame } from '../../../../../shared/native-chat/t
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
+import { AgentSessionPreSpawnError } from '../../providers/structured-agent-session-adapter-errors'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
+
+it('rejects a new turn before provider delivery when the account reserve is reached', async () => {
+  const chat = await idleClaudeChat()
+  const child = chat.child()
+  chat.rig.host.deps.assertAccountCapacity = async () => {
+    throw new AgentSessionPreSpawnError(new Error('reserve reached'), {
+      reason: 'accountCapacityUnavailable'
+    })
+  }
+  let delivered = false
+  chat.rig.dispatch.mockImplementation(async (input) => {
+    await input.admitFreshInput?.(
+      () => {
+        delivered = true
+        return { kind: 'sent', response: Promise.resolve() }
+      },
+      input.signal,
+      'steer'
+    )
+    return { state: 'admitted' }
+  })
+  const { id, result } = chat.rig.send('Spend another turn')
+  expect(await result).toMatchObject({ ok: true })
+  await eventually(async () => {
+    const submission = await chat.rig.submission(id)
+    expect(submission?.dispatchState).toBe('rejected')
+  })
+  expect(chat.child()).toBe(child)
+  expect(delivered).toBe(false)
+})
 
 const home = (path: string) => ({ variable: 'CLAUDE_CONFIG_DIR', path })
 const settledTask = () =>

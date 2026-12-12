@@ -31,11 +31,7 @@ import {
   getSelectedClaudeAccountIdInState,
   type ClaudeAccountSelectionTarget
 } from '../../../claude-accounts/selection/runtime-selection'
-import {
-  ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE,
-  hostAccountsManagedByDesktopMessage,
-  type HostAccountLaunchEnv
-} from '../../../../shared/agent-launch/startup/host-account-launch-env'
+import type { HostAccountLaunchEnv } from '../../../../shared/agent-launch/startup/host-account-launch-env'
 import type { HostClaudeProfileRefresh } from './host-claude-profile-refresh'
 import { HostAccountLaunchEnvState } from './host-account-launch-env-state'
 import { subscribeRuntimeAccountChanges } from './runtime-account-change-subscription'
@@ -46,8 +42,15 @@ import {
   type RuntimeAccountsStreamSnapshot
 } from './runtime-account-snapshot'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
-import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
+import {
+  requireRuntimeAccountServices,
+  type AccountsSnapshot,
+  type RuntimeAccountServices
+} from './runtime-account-services'
 import { withCodexUsageRetry } from '../../../rate-limits/providers/codex/codex-usage-refresh-retry'
+import { CapacityRoutingController } from '../../../providers/accounts/capacity-routing-controller'
+import { capacityGenerationEnvironment } from '../../../providers/accounts/capacity-generation-environment'
+import type { CapacityRoutingSettings } from '../../../providers/accounts/capacity-account-routing'
 
 export type CodexRateLimitResetRpcResult = {
   scope: CodexResetCreditExpectedScope
@@ -62,12 +65,20 @@ export type CodexRateLimitResetRpcResult = {
 )
 
 export class RuntimeAccountController {
+  private readonly capacityRouting = new CapacityRoutingController()
+
+  resolveCapacityAccount(
+    input: Omit<Parameters<CapacityRoutingController['resolve']>[0], 'services'>
+  ) {
+    return this.capacityRouting.resolve({ ...input, services: this.services })
+  }
   private services: RuntimeAccountServices | null = null
   private commitMessageAgentEnvironment: CommitMessageAgentEnvironmentResolvers | null = null
   private readonly hostAccounts = new HostAccountLaunchEnvState(() => this.services !== null)
 
   constructor(
-    private readonly onClaudeAccountSelected: ClaudeAccountSelectedHandler = async () => undefined
+    private readonly onClaudeAccountSelected: ClaudeAccountSelectedHandler = async () => undefined,
+    private readonly capacitySettings: () => CapacityRoutingSettings = () => ({})
   ) {}
 
   setServices(services: RuntimeAccountServices): void {
@@ -79,7 +90,11 @@ export class RuntimeAccountController {
   }
 
   getCommitMessageAgentEnvironment(): CommitMessageAgentEnvironmentResolvers | undefined {
-    return this.commitMessageAgentEnvironment ?? this.hostAccounts.commitMessageAgentEnvironment()
+    return capacityGenerationEnvironment(
+      this.commitMessageAgentEnvironment ?? this.hostAccounts.commitMessageAgentEnvironment(),
+      this.capacitySettings,
+      (input) => this.resolveCapacityAccount(input)
+    )
   }
 
   /** Refused where this host has account services of its own: they already decide every launch. */
@@ -331,14 +346,6 @@ export class RuntimeAccountController {
   }
 
   private requireServices(): RuntimeAccountServices {
-    if (!this.services) {
-      throw this.hostAccounts.current
-        ? Object.assign(
-            new Error(hostAccountsManagedByDesktopMessage(this.hostAccounts.current.wslDistro)),
-            { code: ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE }
-          )
-        : new Error('Account services are not configured on this runtime')
-    }
-    return this.services
+    return requireRuntimeAccountServices(this.services, this.hostAccounts.current)
   }
 }

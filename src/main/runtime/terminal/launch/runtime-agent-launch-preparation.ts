@@ -1,4 +1,5 @@
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+import { capacityRoutingEnabled } from '../../../providers/accounts/capacity-account-routing'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import {
@@ -18,6 +19,14 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
     opts: TerminalCreateOptions,
     sessionOptions: Readonly<Record<string, SessionOptionValue>> | undefined = opts.sessionOptions
   ): Promise<TerminalCreateOptions> {
+    if (
+      opts.launchAgent &&
+      capacityRoutingEnabled(this.store?.getSettings() ?? {}, opts.launchAgent)
+    ) {
+      throw new Error(
+        'Capacity routing is enabled for this agent. Use Chat so Orca can check reserves before each turn; terminal sessions cannot enforce reserves.'
+      )
+    }
     const resolvedLaunch = await resolveAgentTerminalCreateOptions(
       workspace,
       opts,

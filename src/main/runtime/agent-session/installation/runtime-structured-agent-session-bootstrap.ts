@@ -1,3 +1,4 @@
+import { capacityRoutingEnabled } from '../../../providers/accounts/capacity-account-routing'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import {
@@ -200,6 +201,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       },
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
+      assertAccountCapacity: async (record) => {
+        return capacityRoutingEnabled(context.requireStore().getSettings(), record.provider)
+          ? context.resolveStructuredAgentLaunchAccountHome(record, 'identity')
+          : null
+      },
       resolveSwitchAccountHome: (agent, record, permissionMode) =>
         context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>

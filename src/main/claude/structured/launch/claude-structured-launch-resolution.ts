@@ -10,6 +10,8 @@ import { activeProviderContext } from '../../../../shared/agent-session/conversa
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { keptClaudeAgentAccountHome } from '../../relay/claude-kept-agent-account'
+import { pinnedClaudeAccountRecipe } from './claude-capacity-account-pin'
+import type { StructuredAgentSessionRuntimeDeps } from '../../../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { claudeStructuredPermissionOptions } from './claude-structured-permission-options'
 import {
   agentSessionProviderHandleKey,
@@ -70,6 +72,7 @@ export const CLAUDE_STRUCTURED_BASE_OPTIONS: ClaudeStructuredSdkOptions = {
 }
 
 export type ClaudeStructuredLaunchPartDeps = {
+  prepareLaunchAccountHome?: StructuredAgentSessionRuntimeDeps['prepareLaunchAccountHome']
   resolveLaunchArgs: () => Promise<string[]> | string[]
   resolveCommand?: ClaudeEnvDeps['resolveCommand']
   /** Explicit policy identifies the account for sign-in errors; use claudeStructuredAuthPolicyForSettings. */
@@ -114,7 +117,13 @@ export function claudeStructuredLaunchPart(
   return async (basis, identity) => {
     const { record } = basis
     const keptAccountHome = keptClaudeAgentAccountHome(record)
-    const accountHome = keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome)
+    const capacityHome = await deps.prepareLaunchAccountHome?.(
+      record,
+      await basis.launchDirectory()
+    )
+    const accountHome = capacityHome
+      ? requireLegacyAgentSessionAccountHome(capacityHome)
+      : (keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome))
     const router = getClaudeProfileRouter()
     const active = activeProviderContext(record)
     const head = active.head?.handle ?? null
@@ -147,15 +156,18 @@ export function claudeStructuredLaunchPart(
     }
     const sources = await resolveClaudeChildEnvSources(envDeps)
     const followDesktopSelection =
-      !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
+      !capacityHome && !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
     // Overlap the version probe with remaining launch preparation.
     const probeEnv = await claudeProbeEnvAsync(sources)
+    if (capacityHome) {
+      await pinnedClaudeAccountRecipe(router, probeEnv, accountHome.path)
+    }
     const probeLaunch = {
       command: sources.command,
       prefixArgs: sources.prefixArgs,
       cwd,
       env: await withClaudeLaunchAccountPin(
-        router,
+        capacityHome ? undefined : router,
         probeEnv,
         accountHome.path,
         followDesktopSelection
@@ -226,12 +238,9 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
-    const accountRecipe = await prepareClaudeLaunchAccount(
-      router,
-      baseEnv,
-      accountHome.path,
-      followDesktopSelection
-    )
+    const accountRecipe = capacityHome
+      ? await pinnedClaudeAccountRecipe(router, baseEnv, accountHome.path)
+      : await prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection)
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
