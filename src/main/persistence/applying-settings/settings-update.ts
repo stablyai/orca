@@ -106,6 +106,9 @@ export function updateSettings(
   if ('appRailAutoHide' in updates) {
     sanitizedUpdates.appRailAutoHide = updates.appRailAutoHide === true
   }
+  if ('appRailCompactAutoHide' in updates) {
+    sanitizedUpdates.appRailCompactAutoHide = updates.appRailCompactAutoHide === true
+  }
   if ('experimentalActivityCenter' in updates) {
     const railEnabled =
       'experimentalAppRail' in sanitizedUpdates

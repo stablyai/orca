@@ -8,7 +8,10 @@ export const APP_RAIL_WIDTH = 40
 export const WORKSPACE_LIST_REGION_ID = 'workspace-list-region'
 
 type AppRailSettingsState = {
-  settings: Pick<GlobalSettings, 'experimentalAppRail' | 'appRailAutoHide'> | null
+  settings: Pick<
+    GlobalSettings,
+    'experimentalAppRail' | 'appRailAutoHide' | 'appRailCompactAutoHide'
+  > | null
 }
 
 export function selectAppRailVisible(state: AppRailSettingsState): boolean {
@@ -18,6 +21,14 @@ export function selectAppRailVisible(state: AppRailSettingsState): boolean {
 /** The rail is on but hidden off the left edge; it floats back over the content on hover or keyboard focus. */
 export function selectAppRailAutoHide(state: AppRailSettingsState): boolean {
   return selectAppRailVisible(state) && state.settings?.appRailAutoHide === true
+}
+
+/**
+ * The saved opt-in for the compact floating pill. Read as its own boolean so the Settings toggle reflects the saved
+ * choice even before auto-hide is on; the rail only applies it while auto-hide is on.
+ */
+export function selectAppRailCompactAutoHide(state: AppRailSettingsState): boolean {
+  return state.settings?.appRailCompactAutoHide === true
 }
 
 /** Width the rail takes from the layout: an auto-hidden rail floats over the content and takes none. */

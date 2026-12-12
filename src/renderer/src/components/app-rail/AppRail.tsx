@@ -1,22 +1,21 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  Blocks,
-  BookOpen,
-  CalendarClock,
-  Files,
-  Layers,
-  List,
-  PanelLeftDashed,
-  Smartphone
-} from 'lucide-react'
+import { Blocks, BookOpen, CalendarClock, Files, Layers, List, Smartphone } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
-import { WORKSPACE_LIST_REGION_ID, selectAppRailAutoHide } from './app-rail-layout'
+import {
+  WORKSPACE_LIST_REGION_ID,
+  selectAppRailAutoHide,
+  selectAppRailCompactAutoHide
+} from './app-rail-layout'
 import { AppRailFrame } from './AppRailFrame'
-import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
+import {
+  appRailGroupClass,
+  appRailSettingCustomizeRows,
+  appRailToolbarClass
+} from './app-rail-compact'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
 import {
   decodeRailListState,
@@ -69,6 +68,7 @@ export function AppRail({
   const settingsActive = useAppStore((s) => s.activeView === 'settings')
   const workspaceBoardAvailable = useAppStore((s) => isWorkspaceBoardAvailable(s.settings))
   const autoHide = useAppStore(selectAppRailAutoHide)
+  const compactAutoHide = useAppStore(selectAppRailCompactAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
   const listRegionPresent = useWorkspaceListRegionPresent()
@@ -280,18 +280,15 @@ export function AppRail({
     shown: shownDestinationSet.has(id),
     onToggle: () => setRailDestinationShown(id, !shownDestinationSet.has(id))
   }))
-  // The Dock's "Turn Hiding On": a rail setting, so it sits below the page rows in the same menu.
-  customizeRows.push({
-    id: 'autoHide',
-    label: t('appRail.autoHide', 'Auto-hide rail'),
-    icon: <PanelLeftDashed className="size-3.5" aria-hidden />,
-    shown: autoHide,
-    separatorBefore: true,
-    onToggle: () => {
-      trackAppRailAutoHideToggled(!autoHide, 'customize_menu')
-      void useAppStore.getState().updateSettings({ appRailAutoHide: !autoHide })
-    }
-  })
+  // The Dock's "Turn Hiding On" and the compact pill opt-in: rail settings below the page rows in the same menu.
+  customizeRows.push(
+    ...appRailSettingCustomizeRows(
+      t('appRail.autoHide', 'Auto-hide rail'),
+      t('appRail.compactFloating', 'Compact floating rail'),
+      autoHide,
+      compactAutoHide
+    )
+  )
   const openSettings = (): void => useAppStore.getState().openSettingsPage()
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -333,6 +330,7 @@ export function AppRail({
     // The list and the Settings nav share the rail's color, so only they need its divider.
     <AppRailFrame
       autoHide={autoHide}
+      compactAutoHide={compactAutoHide}
       divider={listVisible || settingsActive}
       label={navigationLabel}
       style={style}
@@ -343,11 +341,11 @@ export function AppRail({
         role="toolbar"
         aria-orientation="vertical"
         aria-label={toolsLabel}
-        className="flex min-h-0 flex-1 flex-col items-center justify-between overflow-hidden pt-2 pb-1"
+        className={appRailToolbarClass(autoHide && compactAutoHide)}
         onKeyDownCapture={handleKeyDown}
         onFocus={handleFocus}
       >
-        <div className="flex flex-col items-center gap-3.5">
+        <div className={appRailGroupClass(autoHide && compactAutoHide)}>
           <RailItem tooltip={workspacesLabel}>
             <AppRailButton
               itemId="workspaces"
@@ -412,7 +410,14 @@ export function AppRail({
             <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
           )}
         </div>
-        <div className="flex flex-col items-center gap-3.5">
+        {autoHide && compactAutoHide ? (
+          <div
+            aria-hidden
+            data-app-rail-compact-divider=""
+            className="my-1 h-px w-5 shrink-0 bg-worktree-sidebar-border"
+          />
+        ) : null}
+        <div className={appRailGroupClass(autoHide && compactAutoHide)}>
           {revealCurrentShown ? (
             <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
           ) : null}
