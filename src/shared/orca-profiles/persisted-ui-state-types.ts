@@ -149,7 +149,7 @@ export type PersistedUIState = {
   workspaceStatuses?: WorkspaceStatusDefinition[]
   workspaceBoardOpacity?: number
   workspaceBoardColumnWidth?: number
-  /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
+  /** Dragged height of the sidebar Bots section in px; absent or null keeps the content-sized 40% cap. */
   sidebarBotsHeight?: number | null
   sidebarProjectsFirst?: boolean
   syncTaskStatusFromWorkspaceBoard?: boolean

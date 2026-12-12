@@ -10,7 +10,7 @@ import {
   computeSidebarBotsMaxHeight
 } from '../../../../shared/sidebar-bots-height'
 
-// The hook's numeric size; 0 renders the class's default 40% cap.
+// The hook's numeric size; 0 leaves the section content-sized under the class's default 40% cap.
 const DEFAULT_CAP = 0
 const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]'
 
@@ -23,13 +23,18 @@ export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
 const SPLIT_SELECTOR = '[data-sidebar-bots-split]'
 const SEARCH_HOLD_ATTRIBUTE = 'data-bots-search-hold'
 
-function applyBotsCap(section: HTMLElement, size: number): void {
-  section.style.maxHeight = size > DEFAULT_CAP ? `${size}px` : ''
+function applyBotsHeight(section: HTMLElement, size: number): void {
+  const height = size > DEFAULT_CAP ? `${size}px` : ''
+  // max-height lifts the class's 40% cap off a saved height.
+  section.style.maxHeight = height
+  if (!section.hasAttribute(SEARCH_HOLD_ATTRIBUTE)) {
+    section.style.height = height
+  }
 }
 
 /** A resize the user is making while search holds the height moves the hold with it. */
 function applyUserResize(section: HTMLElement, size: number): void {
-  applyBotsCap(section, size)
+  applyBotsHeight(section, size)
   if (size > DEFAULT_CAP && section.hasAttribute(SEARCH_HOLD_ATTRIBUTE)) {
     section.style.height = `${size}px`
   }
@@ -39,7 +44,8 @@ function applyUserResize(section: HTMLElement, size: number): void {
 type ResizeStart = { height: number; hold: string }
 
 /** Holds the Bots section at the height search opened with, so neither the field's results nor an
- *  empty state resizes it or moves Projects. Returns the release, which hands height back to content.
+ *  empty state resizes it or moves Projects. Returns the release, which restores the saved or
+ *  content height.
  *  One layout read per open; nothing runs per keystroke. */
 export function holdSidebarBotsHeightForSearch(inside: Element): () => void {
   const section = inside.closest<HTMLElement>(SPLIT_SELECTOR)
@@ -50,7 +56,8 @@ export function holdSidebarBotsHeightForSearch(inside: Element): () => void {
   section.setAttribute(SEARCH_HOLD_ATTRIBUTE, '')
   return () => {
     section.removeAttribute(SEARCH_HOLD_ATTRIBUTE)
-    section.style.height = ''
+    // max-height carries the saved height, and is empty when the section is content-sized.
+    section.style.height = section.style.maxHeight
   }
 }
 
@@ -100,7 +107,7 @@ export function SidebarBotsSplit({
   const { containerRef, onResizeStart, isResizing } = useSidebarResize<HTMLDivElement>({
     axis: 'y',
     isOpen: true,
-    width: fillsSidebar ? DEFAULT_CAP : (savedHeight ?? DEFAULT_CAP),
+    width: collapsed || projectsCollapsed ? DEFAULT_CAP : (savedHeight ?? DEFAULT_CAP),
     minWidth: SIDEBAR_BOTS_MIN_HEIGHT,
     maxWidth: Infinity,
     deltaSign: resizeDirection,
@@ -116,7 +123,7 @@ export function SidebarBotsSplit({
     },
     measureMaxSize: measureSidebarBotsMaxHeight,
     applyRenderedSize: (section, size) =>
-      dragRef.current ? applyUserResize(section, size) : applyBotsCap(section, size),
+      dragRef.current ? applyUserResize(section, size) : applyBotsHeight(section, size),
     onResizeEnd: (movedTo) => {
       const start = dragRef.current
       dragRef.current = null
@@ -125,7 +132,7 @@ export function SidebarBotsSplit({
         return
       }
       if (movedTo === null) {
-        // Back where it started: the hook put the saved cap back; put the opening hold back too.
+        // Back where it started: the hook put the saved height back; put the opening hold back too.
         section.style.height = start.hold
         return
       }
@@ -141,8 +148,8 @@ export function SidebarBotsSplit({
     }
     const renderedHeight = section.offsetHeight
     if (renderedHeight === start.height) {
-      // A search-floor-masked resize must not change the cap restored when search closes, nor the hold.
-      applyBotsCap(section, savedHeight ?? DEFAULT_CAP)
+      // A search-floor-masked resize must not change the height restored when search closes, nor the hold.
+      applyBotsHeight(section, savedHeight ?? DEFAULT_CAP)
       section.style.height = start.hold
       return
     }
