@@ -10,9 +10,10 @@ import { REPEATED_FLAG_SEPARATOR } from './args'
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
 // slack find --workspace / --search and slack read --before / --download / --out were dropped,
-// drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root, and
+// drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root,
 // computer --window-id / --window-index acted on the app's last window, bot tools add --name used the
-// derived name, and bot tools connect --finish started a new sign-in.
+// derived name, bot tools connect --finish started a new sign-in, and webhooks calls --call listed
+// every call instead of one.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -127,6 +128,8 @@ describe('empty selector flags', () => {
       `github.com${REPEATED_FLAG_SEPARATOR}`
     ],
     ['set offline', 'state', ['set', 'offline'], []],
+    ['webhooks calls', 'call', ['webhooks', 'calls'], [['hook', 'hk_1']]],
+    ['webhooks calls', 'call', ['webhooks', 'calls'], [['hook', 'hk_1']], '   '],
     [
       'emulator tap',
       'device',
