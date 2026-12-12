@@ -12,6 +12,13 @@ import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-se
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
 import {
+  allLiveWindowsHaveSettled,
+  applyCacheCommitToPartitionStores,
+  DeferredDowngradeCoordinator,
+  disposePartitionStores,
+  handBackOnDowngrade
+} from './remote-server-pure-client-downgrade'
+import {
   mergeDesktopOverlayIntoSession,
   projectLastSeenWorkspaceSessionResult,
   RemoteServerLastSeenStore,
@@ -19,7 +26,6 @@ import {
 } from './remote-server-last-seen-store'
 import {
   snapshotMapFromRemoteCache,
-  updatedEntriesFromRemoteCache,
   type PureClientPartitionsHooks,
   type ReadableRemoteLayoutCache,
   type RemoteLayoutStructuralDelta
@@ -40,23 +46,35 @@ export class RemoteServerPureClientPartitions {
   private readonly settledWindowsByEnv = new Map<string, Set<string>>()
   private readonly verifiedNonPureEnvs = new Set<string>()
   private readonly exclusionListeners = new Set<(hostId: ExecutionHostId) => void>()
+  private readonly downgrades = new DeferredDowngradeCoordinator()
   private hooks: PureClientPartitionsHooks = {}
 
   initialize(profileDirectory: string, hooks?: PureClientPartitionsHooks): void {
     this.hooks = hooks ?? {}
     this.lastSeen.initialize(profileDirectory, (loadedEnvIds) => {
       for (const envId of loadedEnvIds) {
-        if (!this.verifiedNonPureEnvs.has(envId)) {
+        if (!this.verifiedNonPureEnvs.has(envId) && !this.downgrades.has(envId)) {
           this.notifyExclusion(envId)
         }
       }
     })
     this.overlay.initialize(profileDirectory)
+    this.downgrades.beginLoad(
+      Promise.all([this.lastSeen.ready(), this.overlay.ready()]),
+      (envId, stillApplies) => {
+        if (this.verifiedNonPureEnvs.has(envId)) {
+          return
+        }
+        if (stillApplies()) {
+          this.applyPureClientDowngrade(envId)
+        } else if (this.lastSeen.has(envId)) {
+          this.notifyExclusion(envId)
+        }
+      }
+    )
   }
 
-  ready = async (): Promise<void> => {
-    await Promise.all([this.lastSeen.ready(), this.overlay.ready()])
-  }
+  ready = (): Promise<void> => this.downgrades.ready()
 
   onExclusionChanged(listener: (hostId: ExecutionHostId) => void): () => void {
     this.exclusionListeners.add(listener)
@@ -64,6 +82,7 @@ export class RemoteServerPureClientPartitions {
   }
 
   onPureClientActivated(environmentId: string): void {
+    this.downgrades.delete(environmentId)
     const hadActive = this.activePureEnvs.has(environmentId)
     this.activePureEnvs.add(environmentId)
     if (this.verifiedNonPureEnvs.delete(environmentId) || !hadActive) {
@@ -72,27 +91,28 @@ export class RemoteServerPureClientPartitions {
   }
 
   /** Verified old/downgraded server or refused stream: hand offline copy + overlay back before lifting freeze (S6). */
-  onPureClientDowngraded(environmentId: string): void {
+  onPureClientDowngraded(environmentId: string, stillApplies?: () => boolean): void {
     if (this.verifiedNonPureEnvs.has(environmentId)) {
       return
     }
-    const hostId = toRuntimeExecutionHostId(environmentId)
-    const handBack = this.readLastSeenSessionResult(hostId)
-    const hasSaved =
-      this.lastSeen.has(environmentId) || this.overlay.getMerged(environmentId) !== null
-    let handedBack = !hasSaved
-    if (handBack?.incomplete) {
-      console.warn(
-        `[pure-client-partitions] skipping downgrade handback for ${environmentId}: last-seen projection is incomplete`
-      )
-    } else if (handBack && this.hooks.onHandBackToStore) {
-      this.hooks.onHandBackToStore(hostId, handBack.session)
-      handedBack = true
+    this.downgrades.enqueueOrApply(
+      environmentId,
+      stillApplies,
+      () => this.clearEnvironment(environmentId, null, true),
+      () => this.applyPureClientDowngrade(environmentId)
+    )
+  }
+
+  cancelPendingDowngrades(environmentId?: string): void {
+    for (const envId of this.downgrades.cancel(environmentId)) {
+      if (this.lastSeen.has(envId) && !this.verifiedNonPureEnvs.has(envId)) {
+        this.notifyExclusion(envId)
+      }
     }
-    this.clearEnvironment(environmentId, true, !handedBack)
   }
 
   onEnvironmentRemoved = (environmentId: string): void => {
+    this.downgrades.delete(environmentId)
     this.clearEnvironment(environmentId, false)
   }
 
@@ -117,7 +137,7 @@ export class RemoteServerPureClientPartitions {
     const windows = this.settledWindowsByEnv.get(environmentId) ?? new Set<string>()
     windows.add(windowKey)
     this.settledWindowsByEnv.set(environmentId, windows)
-    if (this.allLiveWindowsSettled(environmentId, windowKey)) {
+    if (allLiveWindowsHaveSettled(windows, this.hooks.getLiveWindowKeys?.() ?? [], windowKey)) {
       this.promoteFrozen(environmentId, liveSnapshot, storedSession)
       return true
     }
@@ -128,13 +148,13 @@ export class RemoteServerPureClientPartitions {
     windowKey: string,
     cacheForEnv: (environmentId: string) => ReadableRemoteLayoutCache | undefined
   ): void {
+    const live = this.hooks.getLiveWindowKeys?.() ?? []
     for (const [envId, windows] of this.settledWindowsByEnv) {
       windows.delete(windowKey)
       if (
         !this.handoverSettledEnvs.has(envId) &&
         !this.verifiedNonPureEnvs.has(envId) &&
-        windows.size > 0 &&
-        this.allLiveWindowsSettled(envId)
+        allLiveWindowsHaveSettled(windows, live)
       ) {
         this.promoteFrozen(envId, snapshotMapFromRemoteCache(cacheForEnv(envId)))
       }
@@ -152,21 +172,8 @@ export class RemoteServerPureClientPartitions {
     cache: ReadableRemoteLayoutCache | undefined,
     delta?: RemoteLayoutStructuralDelta
   ): void {
-    if (!cache?.hadLiveSnapshot || !this.canTrack(envId)) {
-      return
-    }
-    if (delta?.kind === 'delta') {
-      this.lastSeen.updateWorkspacesDelta(
-        envId,
-        updatedEntriesFromRemoteCache(cache, delta.updatedKeys),
-        delta.removedKeys
-      )
-      this.overlay.removeWorkspaces(envId, delta.removedKeys)
-      return
-    }
-    const snapshot = snapshotMapFromRemoteCache(cache)
-    if (snapshot) {
-      this.overlay.removeWorkspaces(envId, this.lastSeen.update(envId, snapshot))
+    if (cache?.hadLiveSnapshot && this.canTrack(envId)) {
+      applyCacheCommitToPartitionStores(this.lastSeen, this.overlay, envId, cache, delta)
     }
   }
 
@@ -246,17 +253,22 @@ export class RemoteServerPureClientPartitions {
     )
 
   dispose = (): void => {
-    for (const [label, store] of [
+    this.downgrades.dispose()
+    disposePartitionStores([
       ['last-seen store', this.lastSeen],
       ['desktop overlay store', this.overlay]
-    ] as const) {
-      try {
-        store.dispose()
-      } catch (error) {
-        console.warn(`[pure-client-partitions] failed to flush ${label} on dispose:`, error)
-      }
-    }
+    ])
     this.exclusionListeners.clear()
+  }
+
+  private applyPureClientDowngrade(environmentId: string): void {
+    const handedBack = handBackOnDowngrade({
+      environmentId,
+      handBack: this.readLastSeenSessionResult(toRuntimeExecutionHostId(environmentId)),
+      hasSaved: this.lastSeen.has(environmentId) || this.overlay.getMerged(environmentId) !== null,
+      onHandBackToStore: this.hooks.onHandBackToStore
+    })
+    this.clearEnvironment(environmentId, true, !handedBack)
   }
 
   private ensureOverlayMigrated(envId: string, stored?: WorkspaceSessionState | null): void {
@@ -269,16 +281,16 @@ export class RemoteServerPureClientPartitions {
 
   private clearEnvironment(
     envId: string,
-    markVerifiedNonPure: boolean,
+    markVerifiedNonPure: boolean | null,
     preserveSaved = false
   ): void {
     const wasFrozen = this.isKnownPureOrFrozen(envId)
     const wasExcluded = this.activePureEnvs.delete(envId) || wasFrozen
     this.handoverSettledEnvs.delete(envId)
     this.settledWindowsByEnv.delete(envId)
-    if (markVerifiedNonPure) {
+    if (markVerifiedNonPure === true) {
       this.verifiedNonPureEnvs.add(envId)
-    } else {
+    } else if (markVerifiedNonPure === false) {
       this.verifiedNonPureEnvs.delete(envId)
     }
     if (!preserveSaved) {
@@ -308,17 +320,6 @@ export class RemoteServerPureClientPartitions {
       this.notifyExclusion(envId)
       this.hooks.onFreezeChanged?.(envId, true)
     }
-  }
-
-  private allLiveWindowsSettled(envId: string, reportingWindowKey?: string): boolean {
-    const settled = this.settledWindowsByEnv.get(envId)
-    const live = this.hooks.getLiveWindowKeys?.() ?? []
-    if (!settled || settled.size === 0) {
-      return false
-    }
-    return live.length === 0
-      ? Boolean(reportingWindowKey ? settled.has(reportingWindowKey) : settled.size > 0)
-      : live.every((key) => settled.has(key))
   }
 
   private notifyExclusion(envId: string): void {
