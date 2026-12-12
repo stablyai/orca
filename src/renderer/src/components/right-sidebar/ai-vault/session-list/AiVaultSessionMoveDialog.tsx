@@ -1,5 +1,6 @@
 import { useMemo, type JSX } from 'react'
 import { Folder, GitBranch } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   CommandDialog,
   CommandEmpty,
@@ -11,6 +12,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
+import { reownNativeChatComposerDraft } from '../../../native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '../../../native-chat/drafts/native-chat-draft-scope'
+import { dropRetiredChatTab } from '@/lib/agent-session/chat-move/drop-retired-chat-tab'
 import { notifyAiVaultChatMoved } from '../scanning/ai-vault-chat-moved'
 import { worktreeMoveWslDistro } from './ai-vault-move-destination-distro'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
@@ -24,7 +28,7 @@ import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts
 
 type MoveOption = { workspaceId: string; label: string; path: string; folder: boolean }
 
-/** Picks the project, on the chat's own host, that a closed chat moves to. */
+/** Picks the project, on the chat's own host, that a chat moves to. */
 export function AiVaultSessionMoveDialog({
   session,
   sessionId,
@@ -117,12 +121,27 @@ export function AiVaultSessionMoveDialog({
     settings,
     worktrees
   ])
-  const openInProject = (option: MoveOption): Promise<boolean> =>
-    activateAiVaultStructuredSession({
-      agent: session.agent,
-      executionHostId: session.executionHostId,
-      structuredSession: { sessionId, workspaceId: option.workspaceId }
+  const openIn = (workspaceId: string | null): Promise<boolean> =>
+    workspaceId === null
+      ? Promise.resolve(false)
+      : activateAiVaultStructuredSession({
+          agent: session.agent,
+          executionHostId: session.executionHostId,
+          structuredSession: { sessionId, workspaceId }
+        })
+  // A failed reopen says so and offers the same open again.
+  const reopen = (workspaceId: string | null): void => {
+    void openIn(workspaceId).then((opened) => {
+      if (!opened) {
+        toast.error(t('chats.move.reopenFailed', "The chat didn't reopen"), {
+          action: {
+            label: t('chats.move.openChat', 'Open Chat'),
+            onClick: () => reopen(workspaceId)
+          }
+        })
+      }
     })
+  }
   const move = (option: MoveOption): void => {
     onOpenChange(false)
     void moveOrcaChatToWorkspace(
@@ -135,22 +154,21 @@ export function AiVaultSessionMoveDialog({
       },
       option.workspaceId,
       option.label,
-      closeOpen ? undefined : () => void openInProject(option),
-      { closeOpen }
-    ).then((moved) => {
+      closeOpen ? undefined : () => void openIn(option.workspaceId),
+      { closeOpen, reopenInPlace: () => reopen(currentWorkspaceId) }
+    ).then(async (moved) => {
       if (!moved) {
         return
       }
       notifyAiVaultChatMoved()
+      // The unsent draft was written for the old workspace; removing that one must not delete it.
+      reownNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(sessionId), {
+        workspaceId: option.workspaceId,
+        executionHostId: session.executionHostId
+      })
       if (closeOpen) {
-        // The host closed its tab; this drops any copy the window still shows, then follows the chat.
-        const state = useAppStore.getState()
-        for (const tab of state.unifiedTabsByWorktree[currentWorkspaceId ?? ''] ?? []) {
-          if (tab.contentType === 'agent-session' && tab.entityId === sessionId) {
-            state.closeUnifiedTab(tab.id)
-          }
-        }
-        void openInProject(option)
+        await dropRetiredChatTab(currentWorkspaceId, sessionId)
+        reopen(option.workspaceId)
       }
     })
   }

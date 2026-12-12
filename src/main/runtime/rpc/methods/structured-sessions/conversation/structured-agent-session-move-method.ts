@@ -5,7 +5,7 @@ import { ownerOnly } from '../../bots-caller-gates'
 import { requireStructuredCapability } from '../creation/structured-agent-session-gate'
 
 export const STRUCTURED_AGENT_SESSION_MOVE_METHOD = defineLayoutWriteMethod({
-  // Files a closed chat under another project on this host; its journal and transcript stay.
+  // Files a chat under another project on this host; its journal and transcript stay.
   name: 'agentSession.move',
   permission: 'workspace',
   share: 'not-shared',

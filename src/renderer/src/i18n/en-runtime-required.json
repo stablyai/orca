@@ -2186,6 +2186,7 @@
       "groupRoom": "A group room's chat can't be moved",
       "home": "A managed agent's Home Chat can't be moved",
       "notFound": "This chat is no longer on this host",
+      "notLoaded": "Open the chat once, then move it",
       "open": "Close the chat before moving it",
       "otherHost": "A chat can only move to a project on the same host",
       "unsupported": "This agent's chats can't be moved yet",

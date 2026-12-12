@@ -35276,6 +35276,8 @@
       "failed": "Couldn't move the chat",
       "open": "Close the chat before moving it",
       "busy": "Stop the reply first, then move the chat",
+      "notLoaded": "Open the chat once, then move it",
+      "reopenFailed": "The chat didn't reopen",
       "otherHost": "A chat can only move to a project on the same host",
       "floating": "Pick a project to move the chat to",
       "workerOwed": "An orchestration still waits on this chat",
