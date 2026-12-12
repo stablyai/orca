@@ -28,7 +28,9 @@ function formatBlockerName(p: ProviderRateLimits, blocker: RateLimitWindow, t: T
           : blocker.windowMinutes > 0
             ? formatWindowLabel(blocker.windowMinutes)
             : t('auto.components.status.bar.tooltip.94038ad2fa', 'Session')
-  const lower = word.toLocaleLowerCase(getIntlLocale())
+  const locale = getIntlLocale()
+  // German capitalizes nouns, so its label keeps the case it is given.
+  const lower = locale.startsWith('de') ? word : word.toLocaleLowerCase(locale)
   return isGroupedUsagePool(blocker)
     ? `${formatPoolGroupLabel(blocker.group, p.buckets ?? [])} ${lower}`.trim()
     : lower
