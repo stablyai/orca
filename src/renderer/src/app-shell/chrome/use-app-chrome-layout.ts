@@ -34,19 +34,7 @@ export function useAppChromeLayout() {
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const isFullScreen = useAppStore((s) => s.isFullScreen)
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
-  const {
-    leftSidebarAppearanceMode,
-    leftSidebarTintColor,
-    leftSidebarTintOpacity,
-    showTitlebarAppNameSetting
-  } = useAppStore(
-    useShallow((s) => ({
-      leftSidebarAppearanceMode: s.settings?.leftSidebarAppearanceMode,
-      leftSidebarTintColor: s.settings?.leftSidebarTintColor,
-      leftSidebarTintOpacity: s.settings?.leftSidebarTintOpacity,
-      showTitlebarAppNameSetting: s.settings?.showTitlebarAppName
-    }))
-  )
+  const settings = useAppStore((s) => s.settings)
   const appRailVisible = useAppStore(selectAppRailVisible)
   // Zero while the rail auto-hides: it floats over the content instead of taking a column.
   const appRailWidth = useAppStore(selectAppRailWidth)
@@ -70,19 +58,7 @@ export function useAppChromeLayout() {
     hasRequestedBackgroundTerminalWorktreeMount
   )
 
-  const leftSidebarStyle = useMemo(
-    () =>
-      resolveLeftSidebarStyleVariables(
-        leftSidebarAppearanceMode === undefined
-          ? undefined
-          : {
-              leftSidebarAppearanceMode,
-              leftSidebarTintColor,
-              leftSidebarTintOpacity
-            }
-      ),
-    [leftSidebarAppearanceMode, leftSidebarTintColor, leftSidebarTintOpacity]
-  )
+  const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
 
   // Floating tabs need workbench unsaved-close/quit protection even without an active workspace.
   const floatingWorkspaceHasTabs = useAppStore(
@@ -121,22 +97,15 @@ export function useAppChromeLayout() {
   }, [sidebarOpen, rightSidebarOpen, appRailWidth])
 
   const titlebarLeftControlsRef = useRef<HTMLDivElement | null>(null)
+  const [collapsedSidebarHeaderWidth, setCollapsedSidebarHeaderWidth] = useState(0)
   useLayoutEffect(() => {
     const controls = titlebarLeftControlsRef.current
-    const rootStyle = document.documentElement.style
     if (!controls) {
-      rootStyle.setProperty('--collapsed-sidebar-header-width', '0px')
       return
     }
 
-    let lastAppliedPx = ''
     const updateWidth = (): void => {
-      // Tab strips start right of the rail, so they only reserve the header's overhang past it.
-      const nextPx = `${Math.max(0, controls.getBoundingClientRect().width - appRailWidth)}px`
-      if (nextPx !== lastAppliedPx) {
-        lastAppliedPx = nextPx
-        rootStyle.setProperty('--collapsed-sidebar-header-width', nextPx)
-      }
+      setCollapsedSidebarHeaderWidth(controls.getBoundingClientRect().width)
     }
 
     updateWidth()
@@ -147,7 +116,7 @@ export function useAppChromeLayout() {
     return () => observer.disconnect()
   }, [
     isFullScreen,
-    showTitlebarAppNameSetting,
+    settings?.showTitlebarAppName,
     showSidebar,
     leftTitlebarChromeLayout.isFloating,
     sidebarOpen,
@@ -160,6 +129,8 @@ export function useAppChromeLayout() {
     activeTabCanExpand,
     appRailVisible,
     appRailWidth,
+    // Tab strips start right of the rail, so they only reserve the header's overhang past it.
+    collapsedSidebarHeaderWidth: Math.max(0, collapsedSidebarHeaderWidth - appRailWidth),
     creationLayoutActive,
     hasActiveWorktree,
     isFullScreen,
@@ -172,7 +143,7 @@ export function useAppChromeLayout() {
     showSidebar,
     // Keep the pending composer in the same viewport as the workspace it hands off to.
     showRightSidebarControls: canShowRightSidebarForView(activeView),
-    showTitlebarAppName: showTitlebarAppNameSetting !== false,
+    showTitlebarAppName: settings?.showTitlebarAppName !== false,
     showTitlebarExpandButton: workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded,
     // Whether the list shows (the saved state, except collapsed on a rail page).
     sidebarOpen,
