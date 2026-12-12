@@ -23,6 +23,10 @@ import { linuxNativeToolchainImage } from '../linux/build-wayland-clipboard.mjs'
 const PROVIDER_EXEC_EXECUTABLE = 'orca-provider-exec'
 // Equals the desktop's minimumSystemVersion; the pinned server Node needs a newer macOS anyway.
 export const MACOS_DEPLOYMENT_TARGET = '13.4'
+// macOS 12 hosts cannot build or run 13.4-targeted binaries; `ORCA_MACOS_BUILD_DEPLOYMENT_TARGET=12.0`
+// (set by serve-on-macos-12 setups) keeps release builds at the 13.4 floor while letting local builds run.
+const MACOS_BUILD_DEPLOYMENT_TARGET =
+  process.env.ORCA_MACOS_BUILD_DEPLOYMENT_TARGET ?? MACOS_DEPLOYMENT_TARGET
 const SOURCE = 'native/provider-exec/provider-exec.c'
 const WARNINGS = ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror']
 const LINUX_HARDENING = [
@@ -61,7 +65,7 @@ function toolchainFor({ platform, slotLibc }, hostCompiler) {
 
 export function providerExecFingerprint(root, target, toolchain) {
   const hash = createHash('sha256').update(
-    `${target}\0${toolchain}\0${process.env.CC ?? ''}\0${HOST_GLIBC_RUNTIME ?? ''}`
+    `${target}\0${toolchain}\0${process.env.CC ?? ''}\0${HOST_GLIBC_RUNTIME ?? ''}\0${process.env.ORCA_MACOS_BUILD_DEPLOYMENT_TARGET ?? ''}`
   )
   const inputs = [SOURCE, 'config/scripts/native-build/posix/build-provider-exec.mjs']
   if (toolchain === 'docker') {
@@ -161,13 +165,21 @@ export function buildProviderExec({
   }
   const source = join(root, SOURCE)
   if (toolchain === 'xcrun-clang') {
+    // The macOS 12 SDK lacks macOS 13+ symbols (proc_signal_with_audittoken); provider-exec.c
+    // weak-imports them with runtime NULL checks, so opt-in macOS 12 builds defer resolution to
+    // load time. Stock builds add no flags, keeping the link command and output unchanged.
+    const macOsTwelveCompatFlags =
+      MACOS_BUILD_DEPLOYMENT_TARGET === MACOS_DEPLOYMENT_TARGET
+        ? []
+        : ['-Wl,-undefined,dynamic_lookup']
     invoke('xcrun', [
       'clang',
       '-arch',
       parsed.arch === 'x64' ? 'x86_64' : 'arm64',
-      `-mmacosx-version-min=${MACOS_DEPLOYMENT_TARGET}`,
+      `-mmacosx-version-min=${MACOS_BUILD_DEPLOYMENT_TARGET}`,
       ...WARNINGS,
       '-fstack-protector-strong',
+      ...macOsTwelveCompatFlags,
       source,
       '-o',
       output
