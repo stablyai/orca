@@ -33,11 +33,54 @@ describe('nativeTitleBarOptions', () => {
 })
 
 describe('titleBarOverlayOptions', () => {
-  it('scales the overlay height with UI zoom and follows the light theme', () => {
+  it('scales the overlay height with UI zoom and follows the light and dark defaults', () => {
     expect(titleBarOverlayOptions(false, 1.2)).toEqual({
       color: '#ffffff',
       symbolColor: '#0a0a0a',
       height: 43
+    })
+    expect(titleBarOverlayOptions(true, 1)).toEqual({
+      color: '#171717',
+      symbolColor: '#fafafa',
+      height: 36
+    })
+  })
+
+  it('uses validated custom painted hex colors when provided', () => {
+    expect(titleBarOverlayOptions(false, 1, { color: '#302040', symbolColor: '#f5f0ff' })).toEqual({
+      color: '#302040',
+      symbolColor: '#f5f0ff',
+      height: 36
+    })
+    expect(
+      titleBarOverlayOptions(true, 1, { color: '#302040cc', symbolColor: '#fafafaee' })
+    ).toEqual({
+      color: '#302040cc',
+      symbolColor: '#fafafaee',
+      height: 36
+    })
+  })
+
+  it('falls back to built-in defaults when custom colors are missing or invalid', () => {
+    expect(
+      titleBarOverlayOptions(true, 1, {
+        color: 'rgb(48, 32, 64)',
+        symbolColor: '#fff'
+      })
+    ).toEqual({
+      color: '#171717',
+      symbolColor: '#fafafa',
+      height: 36
+    })
+    expect(
+      titleBarOverlayOptions(false, 1, {
+        color: '#302040',
+        symbolColor: 'not-a-color'
+      })
+    ).toEqual({
+      color: '#302040',
+      symbolColor: '#0a0a0a',
+      height: 36
     })
   })
 })
