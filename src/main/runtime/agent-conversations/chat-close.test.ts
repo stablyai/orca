@@ -26,6 +26,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
+import { currentRunCoordinatorOrcaSessionId } from '../orchestration/db/runs/run-coordinator-orca-session'
 import { readAgentSessionRecordStore } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../orchestration/mailbox/routing/structured-session-mail-address'
 import type { RpcContext } from '../rpc/core'
@@ -129,7 +130,25 @@ async function setup() {
     await r.settleAccepted(sent, 'reply')
     await eventually(() => expect(r.host.readStatusSummary(PLAIN)?.status).toBe('idle'))
   }
-  return { r, bot, call, place, closeChatTabs, finishTurn }
+  return { r, d, bot, call, place, closeChatTabs, finishTurn }
+}
+
+/** An active Run the side chat coordinates; reads who coordinates it now. */
+function sideChatRun(d: OrchestrationDb): () => string | null {
+  const run = d.createRun({
+    objective: 'side work',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: TASK_CHAT
+  })
+  const task = d.createTask({ runId: run.id, spec: 'side work' })
+  d.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: 'term_side',
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  })
+  return () => currentRunCoordinatorOrcaSessionId(d.getRun(run.id)!)
 }
 
 const closed = (sessionId: string, alreadyClosed: boolean) => ({
@@ -289,5 +308,47 @@ describe('chat.close', () => {
       )
     ).toMatchObject(closed(PLAIN, false))
     expect(place(PLAIN)).toBe('closed')
+  })
+
+  it("retries a side chat's failed Run handover on a repeat close, then answers already closed", async () => {
+    const { d, call, place } = await setup()
+    const coordinator = sideChatRun(d)
+    vi.spyOn(d, 'fenceUnacknowledgedMailboxDeliveries').mockImplementationOnce(() => {
+      throw new Error('database is locked')
+    })
+
+    expect(await call('chat.close', { sessionId: TASK_CHAT })).toMatchObject(
+      refused('agent_unavailable')
+    )
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(coordinator()).toBe(TASK_CHAT)
+
+    expect(await call('chat.close', { sessionId: TASK_CHAT })).toMatchObject(
+      closed(TASK_CHAT, true)
+    )
+    expect(coordinator()).toBe(HOME)
+    expect(await call('chat.close', { sessionId: TASK_CHAT })).toMatchObject(
+      closed(TASK_CHAT, true)
+    )
+  })
+
+  it("hands a side chat's Runs to Home Chat once the start a --force close cut has ended", async () => {
+    const { r, d, call } = await setup()
+    const coordinator = sideChatRun(d)
+    // A restarted host starts the side chat's agent again on its next send; hold that acquire.
+    await r.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(r.host)
+    r.starts.mockClear()
+    const release = r.holdNextStart()
+    void r.send('more work', undefined, { sessionId: TASK_CHAT }).result.catch(() => undefined)
+    await eventually(() => expect(r.starts).toHaveBeenCalled())
+
+    expect(await call('chat.close', { sessionId: TASK_CHAT, force: true })).toMatchObject(
+      closed(TASK_CHAT, false)
+    )
+    expect(coordinator()).toBe(TASK_CHAT)
+
+    release()
+    await eventually(() => expect(coordinator()).toBe(HOME))
   })
 })

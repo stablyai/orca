@@ -6,6 +6,7 @@ import { botHomeOfSession } from '../../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { assertBotGroupSessionAccess } from '../../bots/bot-group-session-access'
+import { sideChatOwesRunHandover } from '../../bots/bot-side-chat-active-runs'
 import { prepareClosingBotSideChatHandover } from '../../bots/bot-side-chat-handover'
 import { callerTabPerson } from '../../bots/team-share/teammate-rules'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -21,6 +22,7 @@ import {
   resolveLineageRunningSession
 } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../orchestration/mailbox/routing/structured-session-mail-address'
+import { structuredSessionCloseSettled } from '../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { RpcContext } from '../rpc/core'
 import { noteStructuredAgentSessionClose } from '../rpc/methods/structured-sessions/creation/structured-agent-session-close-before-create'
 import { ensureStructuredHostOrRefusal } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
@@ -71,10 +73,29 @@ export async function closeChat(
     orcaSessionId
   })
   const surface = captureStructuredSessionSurface(host, sessionId, ctx.runtime)
+  const handOver = prepareClosingBotSideChatHandover(host, sessionId, ctx.runtime)
+  const owesRuns = () =>
+    handOver !== null &&
+    sideChatOwesRunHandover(ctx.runtime.getExistingOrchestrationDb(), sessionId)
+  // A side chat's Runs leave with it; a close that couldn't move them says so, and closing again retries.
+  const handOverRuns = async (): Promise<void> => {
+    await handOver?.()
+    if (owesRuns()) {
+      throw new AgentConversationRefusal(
+        CODES.unavailable,
+        `Closed chat ${orcaSessionId}, but Orca couldn't hand its active Runs over to Home Chat. Run \`orca chat close --session ${orcaSessionId}\` again to retry.`
+      )
+    }
+  }
   if (!isOpen(host, sessionId, surface)) {
+    if (owesRuns()) {
+      await handOverRuns()
+    }
     return answer(true)
   }
-  const handOver = prepareClosingBotSideChatHandover(host, sessionId, ctx.runtime)
+  const starting = () =>
+    host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)
+  const wasStarting = starting()
   // Judged in the session's lane, as the stop is: a turn can't start between the check and the stop.
   const admission: { refused?: StructuredAgentSessionCloseWork['state'] } = {}
   try {
@@ -111,7 +132,21 @@ export async function closeChat(
       throw retired.error
     }
   }
-  await handOver?.()
+  if ((wasStarting || starting()) && !structuredSessionCloseSettled(sessionId)) {
+    // The cut start's acquire may return long after: hand over once it has ended, without waiting on it.
+    void host.reads
+      .startAttemptsEnded(sessionId)
+      .then(() => (structuredSessionCloseSettled(sessionId) ? handOver?.() : undefined))
+      .catch((error: unknown) =>
+        host.deps.logger.warn('handing over a closed chat after its cancelled start failed', {
+          scope: 'cancelled-start-close',
+          sessionId,
+          error
+        })
+      )
+  } else {
+    await handOverRuns()
+  }
   return answer(false)
 }
 

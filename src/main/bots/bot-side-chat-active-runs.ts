@@ -3,8 +3,10 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import type { Automation } from '../../shared/automations/automation-definition'
 import {
   formatOrcaSessionAddress,
+  isOrcaSessionId,
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
+import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { scopedCrewChange } from '../runtime/orchestration/crew/crew-changes'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
@@ -104,6 +106,15 @@ export function sideChatOwesNoRunsOrAutomations(
   return (
     readSideChatRuns(db, fromIds, false).runIds.length === 0 &&
     !sideChatBoundAutomations(automations, botId, matchIds).some((a) => a.enabled)
+  )
+}
+
+/** Active Runs a closed side chat still coordinates: a handover it owes Home Chat. */
+export function sideChatOwesRunHandover(db: OrchestrationDb | null, sessionId: string): boolean {
+  return (
+    isOrcaSessionId(sessionId) &&
+    readSideChatRuns(db, [...new Set([canonicalOrcaSessionId(sessionId), sessionId])], false).runIds
+      .length > 0
   )
 }
 
