@@ -818,6 +818,13 @@
       "keywordEndOfFile": "파일 끝",
       "62aa3336d9": "마지막 줄바꿈 삽입"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim 모드",
+      "title": "편집기 키 바인딩",
+      "description": "편집 가능한 파일과 diff에서 Vim 이동 키와 명령을 사용합니다.",
+      "default": "기본값"
+    },
     "editorEndOfLine": {
       "title": "줄 끝",
       "description": "새 파일과 아직 줄 바꿈이 없는 파일의 줄 끝 형식입니다. 자동은 파일의 워크스페이스를 실행하는 시스템을 따릅니다. Linux, macOS, WSL은 LF, Windows는 CRLF입니다. 줄 바꿈이 있는 파일은 기존 형식을 유지합니다.",

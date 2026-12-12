@@ -989,6 +989,13 @@
       "keywordEndOfFile": "ファイルの末尾",
       "62aa3336d9": "末尾に改行を挿入"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim モード",
+      "title": "エディターのキーバインド",
+      "description": "編集可能なファイルや差分で Vim の移動操作とコマンドを使います。",
+      "default": "デフォルト"
+    },
     "editorEndOfLine": {
       "title": "改行コード",
       "description": "新規ファイルと、まだ改行のないファイルの改行コードです。「自動」は、ファイルのワークスペースを実行しているシステムに合わせます（Linux、macOS、WSL は LF、Windows は CRLF）。改行のあるファイルは既存の改行コードを維持します。",

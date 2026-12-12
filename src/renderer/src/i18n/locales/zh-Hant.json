@@ -1799,6 +1799,13 @@
       "keywordEndOfFile": "檔案結尾",
       "62aa3336d9": "插入結尾換行符號"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim 模式",
+      "title": "編輯器快速鍵",
+      "description": "在可編輯的檔案和差異檢視中使用 Vim 移動鍵和指令。",
+      "default": "預設"
+    },
     "editorEndOfLine": {
       "title": "行尾",
       "description": "新檔案與尚無換行的檔案所使用的行尾字元。「自動」會依執行該檔案所屬工作區的系統決定：Linux、macOS 與 WSL 使用 LF，Windows 使用 CRLF。已有換行的檔案會保留原本的行尾。",
