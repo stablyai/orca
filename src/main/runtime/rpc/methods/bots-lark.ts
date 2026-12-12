@@ -2,6 +2,7 @@
 import {
   BOT_LARK_OFF,
   LARK_APP_ID_PATTERN,
+  type ConnectorLarkAppStatus,
   type ConnectorLarkCheckApprovalResult,
   type ConnectorLarkDiagnosticsResult,
   type ConnectorLarkManualConnectResult,
@@ -142,15 +143,25 @@ export const BOT_LARK_METHODS = [
     handler: (
       { appId },
       ctx
-    ): Promise<ConnectorLarkResult<{ paired: boolean; ownerOpenId?: string }>> =>
-      withHost<{ paired: boolean; ownerOpenId?: string }>(ctx, async (host) => {
-        const cred = await host.credentialStore.getApp(appId)
-        if (!cred?.ownerOpenId) {
-          return ok({ paired: false })
+    ): Promise<
+      ConnectorLarkResult<{ paired: boolean; ownerOpenId?: string; app?: ConnectorLarkAppStatus }>
+    > =>
+      withHost<{ paired: boolean; ownerOpenId?: string; app?: ConnectorLarkAppStatus }>(
+        ctx,
+        async (host) => {
+          const cred = await host.credentialStore.getApp(appId)
+          if (!cred?.ownerOpenId) {
+            return ok({ paired: false })
+          }
+          host.router.clearPairingCode(appId)
+          const live = (await host.listAppStates(cred.botId)).find((entry) => entry.appId === appId)
+          return ok({
+            paired: true,
+            ownerOpenId: cred.ownerOpenId,
+            ...(live ? { app: toLarkAppStatus(live) } : {})
+          })
         }
-        host.router.clearPairingCode(appId)
-        return ok({ paired: true, ownerOpenId: cred.ownerOpenId })
-      })
+      )
   }),
   defineMethod({
     name: 'bots.lark.checkApproval',

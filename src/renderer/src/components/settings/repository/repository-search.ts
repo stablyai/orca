@@ -222,34 +222,31 @@ export function getRepositoryPaneSearchEntries(
   t: Translate = translate
 ): SettingsSearchEntry[] {
   const parts = getRepositorySearchParts(repo, options, t)
-  const entries = [
-    projectAgentAccessSearch(t),
-    getRepositoryFormatterSearchEntry(t),
-    parts.agentTrust,
-    parts.browserProfile,
-    parts.jira,
-    parts.displayName,
-    parts.icon
-  ]
-  for (const entry of [parts.github, parts.fork, parts.projectRuntime]) {
-    if (entry) {
-      entries.push(entry)
+  const entries: SettingsSearchEntry[] = []
+  const add = (
+    projectSubPage: NonNullable<SettingsSearchEntry['projectSubPage']>,
+    ...items: (SettingsSearchEntry | undefined)[]
+  ): void => {
+    for (const item of items) {
+      if (item) {
+        entries.push({ ...item, projectSubPage })
+      }
     }
   }
+  add('worktrees', getRepositoryFormatterSearchEntry(t))
+  add('agents', projectAgentAccessSearch(t), parts.agentTrust, parts.browserProfile)
+  add('general', parts.jira, parts.displayName, parts.icon)
+  add('source-control', parts.github, parts.fork)
+  add('hosts', parts.projectRuntime)
   if (!isFolderRepo(repo)) {
-    entries.push(...getRepositoryGitWorktreeSearchEntries(repo, t))
-    entries.push(...getRepositoryWorkspaceCleanupSearchEntries(repo, t))
+    add('worktrees', ...getRepositoryGitWorktreeSearchEntries(repo, t))
+    add('hooks', ...getRepositoryWorkspaceCleanupSearchEntries(repo, t))
   }
-  entries.push(parts.sidebarVisibility, parts.removeProject)
-  if (parts.sourceControlAi) {
-    entries.push(...parts.sourceControlAi)
-  }
-  if (parts.mcp) {
-    entries.push(...parts.mcp)
-  }
-  if (parts.hooks) {
-    entries.push(...parts.hooks)
-  }
+  add('general', parts.sidebarVisibility)
+  entries.push(parts.removeProject)
+  add('source-control', ...(parts.sourceControlAi ?? []))
+  add('mcp', ...(parts.mcp ?? []))
+  add('hooks', ...(parts.hooks ?? []))
   return entries
 }
 

@@ -6753,7 +6753,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Sem dados de uso de {{server}}",
-            "remoteOwnerNotConfigured": "Não configurado em {{server}}",
+            "remoteOwnerNotConfigured": "Não configurado",
             "claudeUnknownOnHost": "O uso do Claude não está disponível em {{server}}. Talvez não haja uma sessão iniciada lá ou a cobrança seja por chave de API.",
             "remoteOwnerSignInSavedHere": "O login dele está salvo apenas neste computador.",
             "f8b8dbed85": "Uso indisponível",

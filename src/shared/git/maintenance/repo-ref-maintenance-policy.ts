@@ -70,6 +70,8 @@ export type RepoRefMaintenanceTarget = {
   isOptedOut?(signal: AbortSignal): Promise<boolean>
   /** True while work on *this repo* is in flight -- a fetch, a create, a removal. */
   isBusy?(): boolean
+  /** True while an active non-monitoring agent is working in *this repo*. */
+  isAgentBusy?(): boolean
   /** Repair object lookup metadata before counting refs, under the busy-safe pack-index admission. */
   maintainPackIndex?(
     signal: AbortSignal,
@@ -79,6 +81,12 @@ export type RepoRefMaintenanceTarget = {
   ): Promise<PackIndexMaintenanceOutcome | void>
   /** Geometrically consolidate fragmented packfiles when idle, suspending pooled readers around pack removal. */
   repackPacks?(
+    signal: AbortSignal,
+    span: RefMaintenanceSpan,
+    canWrite: () => boolean
+  ): Promise<PackRepackMaintenanceOutcome | void>
+  /** High-fragmentation geometric repack fallback allowed under pack-index admission while an agent works continuously. */
+  repackSeverePacks?(
     signal: AbortSignal,
     span: RefMaintenanceSpan,
     canWrite: () => boolean

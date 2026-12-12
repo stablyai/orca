@@ -36,11 +36,13 @@ import { readRepoCommonDirFromGit } from '../../worktrees/catalog/worktree-list-
 // Maintain native/WSL repos locally; SSH maintenance belongs on its execution host.
 
 export type RepoMaintenanceActivityProbe = () => boolean
+export type RepoMaintenanceRepoAgentBusyProbe = (repoPath: string, repoKey: string) => boolean
 
 const REPO_BUSY_PROBE_MAX = 64
 
 let activityProbe: RepoMaintenanceActivityProbe | null = null
 let packIndexActivityProbe: RepoMaintenanceActivityProbe | null = null
+let repoAgentBusyProbe: RepoMaintenanceRepoAgentBusyProbe | null = null
 let shared: RepoRefMaintenance | null = null
 let activePackRepackTermination: Promise<void> | null = null
 // All arming paths must share the current per-repo busy probe.
@@ -62,10 +64,12 @@ export function setRepoRefMaintenanceBusyProbe(key: string, probe: () => boolean
 /** The main entry point supplies agent, battery, creation and quit activity unavailable in the Git layer. */
 export function setRepoMaintenanceActivityProbe(
   probe: RepoMaintenanceActivityProbe | null,
-  packIndexProbe: RepoMaintenanceActivityProbe | null = probe
+  packIndexProbe: RepoMaintenanceActivityProbe | null = probe,
+  perRepoAgentBusyProbe: RepoMaintenanceRepoAgentBusyProbe | null = null
 ): void {
   activityProbe = probe
   packIndexActivityProbe = packIndexProbe
+  repoAgentBusyProbe = perRepoAgentBusyProbe
 }
 
 function isDisabled(): boolean {
@@ -187,9 +191,38 @@ export function createLocalRepoRefMaintenanceTarget(
     })
     return commonDir
   }
+  const runRepack = async (
+    signal: AbortSignal,
+    span: Parameters<NonNullable<RepoRefMaintenanceTarget['repackPacks']>>[1],
+    canWrite: () => boolean,
+    severeOnly: boolean
+  ) => {
+    if (!(await isMappedDriveClassificationVerified(args.repoPath))) {
+      return 'deferred' as const
+    }
+    await assertWslUncPathRunning(args.repoPath, effectiveWslDistro)
+    const liveWslDistro = resolveWslAccessDistro()
+    return repackRepoPacks({
+      repoPath: args.repoPath,
+      ...(liveWslDistro ? { wslDistro: liveWslDistro } : {}),
+      signal,
+      span,
+      canWrite,
+      ...(severeOnly ? { severeOnly: true } : {}),
+      onActiveWriter: (termination) => {
+        const trackedTermination = termination.finally(() => {
+          if (activePackRepackTermination === trackedTermination) {
+            activePackRepackTermination = null
+          }
+        })
+        activePackRepackTermination = trackedTermination
+      }
+    })
+  }
   return {
     key: args.key,
     isBusy: () => repoBusyProbes.get(args.key)?.() ?? false,
+    isAgentBusy: () => repoAgentBusyProbe?.(args.repoPath, args.key) ?? false,
     async resolveRefsDirectory(signal: AbortSignal) {
       const resolved = await resolveCommonDir(signal)
       return resolved ? refsDirectoryForMainProcess(resolved, effectiveWslDistro) : undefined
@@ -235,28 +268,8 @@ export function createLocalRepoRefMaintenanceTarget(
       }
       return 'failed'
     },
-    async repackPacks(signal, span, canWrite) {
-      if (!(await isMappedDriveClassificationVerified(args.repoPath))) {
-        return 'deferred'
-      }
-      await assertWslUncPathRunning(args.repoPath, effectiveWslDistro)
-      const liveWslDistro = resolveWslAccessDistro()
-      return repackRepoPacks({
-        repoPath: args.repoPath,
-        ...(liveWslDistro ? { wslDistro: liveWslDistro } : {}),
-        signal,
-        span,
-        canWrite,
-        onActiveWriter: (termination) => {
-          const trackedTermination = termination.finally(() => {
-            if (activePackRepackTermination === trackedTermination) {
-              activePackRepackTermination = null
-            }
-          })
-          activePackRepackTermination = trackedTermination
-        }
-      })
-    },
+    repackPacks: (signal, span, canWrite) => runRepack(signal, span, canWrite, false),
+    repackSeverePacks: (signal, span, canWrite) => runRepack(signal, span, canWrite, true),
     async packRefs(
       lock: PackedRefsLockReporter,
       admissionSignal?: AbortSignal,

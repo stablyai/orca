@@ -28,6 +28,7 @@ import type {
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
+import { takeDeferredSwitchCuts } from './structured-agent-session-switch-eligibility'
 import {
   createAccountSwitchVerdicts,
   eligibleAccountSwitchCut
@@ -191,9 +192,7 @@ function createAccountSwitchController(
               }
             })
           if (!adapter.idle()) {
-            for (const key of candidateKeys) {
-              deferredKeys.add(key)
-            }
+            candidateKeys.forEach((key) => deferredKeys.add(key))
             continue
           }
           let failed = false
@@ -205,7 +204,8 @@ function createAccountSwitchController(
               return undefined
             })
           const moved = result && !('reasons' in result) ? result : undefined
-          trackChatAccountSwitchAttempt(provider, store.hostId, candidates, result, failed)
+          const decided = takeDeferredSwitchCuts(result, candidates, candidateKeys, deferredKeys)
+          trackChatAccountSwitchAttempt(provider, store.hostId, decided, result, failed)
           const canNote = (cut: AutomaticAccountSwitchCut) =>
             cut.cut.turnEndedAt > adapter.after() && isCurrent(cut)
           const wroteReasons =
@@ -227,7 +227,7 @@ function createAccountSwitchController(
                 until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
               })
             }
-            record()
+            verdicts.recordCandidates(decided, undefined, isMovedBySwitch, processedKeys, released)
           }
         }
         await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released, {

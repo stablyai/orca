@@ -477,4 +477,69 @@ describe('RepoRefMaintenance pack-index admission', () => {
 
     maintenance.dispose()
   })
+
+  it('runs severe repack while a repo agent is active, defers moderate fragmentation without clean cooldown, and keeps hard busy gated', async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'orca-ref-maint-'))
+    writeFileSync(join(tempDir, 'ref-a'), '0000000000000000000000000000000000000000\n')
+    let repoAgentBusy = true
+    let hardBusy = false
+    let severeReady = false
+    const calls: string[] = []
+
+    const maintenance = new RepoRefMaintenance({
+      now: () => Date.now(),
+      isBusy: () => hardBusy,
+      isPackIndexBusy: () => hardBusy,
+      quietPeriodMs: 1_000,
+      looseRefThreshold: 1
+    })
+
+    const refsDir = tempDir
+    maintenance.arm({
+      key: 'local::/repo/.git',
+      resolveRefsDirectory: async () => refsDir,
+      isAgentBusy: () => repoAgentBusy,
+      repackPacks: async () => {
+        calls.push('repack-normal')
+        return 'repacked' as const
+      },
+      repackSeverePacks: async () => {
+        calls.push(severeReady ? 'repack-severe-run' : 'repack-severe-defer')
+        return severeReady ? ('repacked' as const) : ('deferred' as const)
+      },
+      maintainPackIndex: async () => {
+        calls.push('midx')
+        return 'written' as const
+      },
+      packRefs: async () => {
+        calls.push('pack-refs')
+      }
+    })
+
+    // Hard busy (battery/quit/worktree op): nothing runs, not even severe repack.
+    hardBusy = true
+    await vi.advanceTimersByTimeAsync(1_000)
+    await maintenance.whenAttemptSettled()
+    expect(calls).toEqual([])
+
+    // Agent active on this repo + moderate fragmentation (128..511): severe probe defers without 6h cooldown; MIDX runs.
+    hardBusy = false
+    await vi.advanceTimersByTimeAsync(2_000)
+    await maintenance.whenAttemptSettled()
+    expect(calls).toEqual(['repack-severe-defer', 'midx'])
+
+    // Fragmentation crosses >= 512 while agent is STILL active: severe fallback repacks immediately!
+    severeReady = true
+    await vi.advanceTimersByTimeAsync(4_000)
+    await maintenance.whenAttemptSettled()
+    expect(calls).toEqual(['repack-severe-defer', 'midx', 'repack-severe-run'])
+
+    // Agent goes idle / pseudo-inactive -> pending pack-refs finishes cleanly.
+    repoAgentBusy = false
+    await vi.advanceTimersByTimeAsync(8_000)
+    await maintenance.whenAttemptSettled()
+    expect(calls).toEqual(['repack-severe-defer', 'midx', 'repack-severe-run', 'pack-refs'])
+
+    maintenance.dispose()
+  })
 })

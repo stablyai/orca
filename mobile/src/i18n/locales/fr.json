@@ -6753,7 +6753,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "Aucun usage depuis {{server}}",
-            "remoteOwnerNotConfigured": "Non configuré sur {{server}}",
+            "remoteOwnerNotConfigured": "Non configuré",
             "claudeUnknownOnHost": "L’usage de Claude n’est pas disponible depuis {{server}}. Il n’y est peut-être pas connecté, ou il utilise peut-être la facturation par clé API.",
             "remoteOwnerSignInSavedHere": "Sa connexion est enregistrée uniquement sur cet ordinateur.",
             "f8b8dbed85": "Utilisation indisponible",
