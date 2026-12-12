@@ -6,6 +6,7 @@ import type {
   MistralVibeUsageScope
 } from '../../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
 import { useAppStore } from '../../store'
+import { appStoreActions } from '@/store/actions'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { MistralVibeUsageDetails } from './MistralVibeUsageDetails'
 import { StatCard } from './StatCard'
@@ -61,12 +62,12 @@ export function MistralVibeAnalyticsPane(): React.JSX.Element {
   const recentSessions = useAppStore((state) => state.mistralVibeUsageRecentSessions)
   const scope = useAppStore((state) => state.mistralVibeUsageScope)
   const range = useAppStore((state) => state.mistralVibeUsageRange)
-  const observeMistralVibeUsage = useAppStore((state) => state.observeMistralVibeUsage)
-  const setMistralVibeUsageEnabled = useAppStore((state) => state.setMistralVibeUsageEnabled)
-  const refreshMistralVibeUsage = useAppStore((state) => state.refreshMistralVibeUsage)
-  const setMistralVibeUsageScope = useAppStore((state) => state.setMistralVibeUsageScope)
-  const setMistralVibeUsageRange = useAppStore((state) => state.setMistralVibeUsageRange)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const observeMistralVibeUsage = appStoreActions.observeMistralVibeUsage
+  const setMistralVibeUsageEnabled = appStoreActions.setMistralVibeUsageEnabled
+  const refreshMistralVibeUsage = appStoreActions.refreshMistralVibeUsage
+  const setMistralVibeUsageScope = appStoreActions.setMistralVibeUsageScope
+  const setMistralVibeUsageRange = appStoreActions.setMistralVibeUsageRange
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeMistralVibeUsage)
 

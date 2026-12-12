@@ -12,6 +12,7 @@ import { buildUsageOverview, formatUsageCost, formatUsageTokens } from './usage-
 import { DailyIntensityGrid, TokenMixBar } from './usage-overview-sections'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const RECENT_DAY_COUNT = 42
 
@@ -58,22 +59,22 @@ export function UsageOverviewPane(): React.JSX.Element {
   const museSummary = useAppStore((state) => state.museUsageSummary)
   const mistralVibeDaily = useAppStore((state) => state.mistralVibeUsageDaily)
   const museDaily = useAppStore((state) => state.museUsageDaily)
-  const observeClaudeUsage = useAppStore((state) => state.observeClaudeUsage)
-  const observeCodexUsage = useAppStore((state) => state.observeCodexUsage)
-  const observeOpenCodeUsage = useAppStore((state) => state.observeOpenCodeUsage)
-  const observeMistralVibeUsage = useAppStore((state) => state.observeMistralVibeUsage)
-  const observeMuseUsage = useAppStore((state) => state.observeMuseUsage)
-  const refreshClaudeUsage = useAppStore((state) => state.refreshClaudeUsage)
-  const refreshCodexUsage = useAppStore((state) => state.refreshCodexUsage)
-  const refreshOpenCodeUsage = useAppStore((state) => state.refreshOpenCodeUsage)
-  const refreshMistralVibeUsage = useAppStore((state) => state.refreshMistralVibeUsage)
-  const refreshMuseUsage = useAppStore((state) => state.refreshMuseUsage)
-  const enableClaudeUsage = useAppStore((state) => state.enableClaudeUsage)
-  const enableCodexUsage = useAppStore((state) => state.enableCodexUsage)
-  const enableOpenCodeUsage = useAppStore((state) => state.enableOpenCodeUsage)
-  const enableMistralVibeUsage = useAppStore((state) => state.enableMistralVibeUsage)
-  const enableMuseUsage = useAppStore((state) => state.enableMuseUsage)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const observeClaudeUsage = appStoreActions.observeClaudeUsage
+  const observeCodexUsage = appStoreActions.observeCodexUsage
+  const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
+  const observeMistralVibeUsage = appStoreActions.observeMistralVibeUsage
+  const observeMuseUsage = appStoreActions.observeMuseUsage
+  const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
+  const refreshCodexUsage = appStoreActions.refreshCodexUsage
+  const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
+  const refreshMistralVibeUsage = appStoreActions.refreshMistralVibeUsage
+  const refreshMuseUsage = appStoreActions.refreshMuseUsage
+  const enableClaudeUsage = appStoreActions.enableClaudeUsage
+  const enableCodexUsage = appStoreActions.enableCodexUsage
+  const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
+  const enableMistralVibeUsage = appStoreActions.enableMistralVibeUsage
+  const enableMuseUsage = appStoreActions.enableMuseUsage
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
   useUsageObservation(observeCodexUsage)
