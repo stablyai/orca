@@ -289,3 +289,25 @@ it('drops a check result that arrives after its server was re-paired, and re-che
   // The default check was running, so the earlier RC track was not used for the new pairing.
   expect(call).not.toHaveBeenCalled()
 })
+
+it('re-checks a re-paired server on its own store’s track, not on another store’s running check', async () => {
+  const { state, list, call } = setup()
+  const other = createTestStore()
+  const publishOther = other.getState().setRuntimeEnvironments
+  publishOther(paired(1))
+  await other.getState().refreshRemoteServerUpdates()
+  let releaseList = (): void => {}
+  list.mockImplementationOnce(
+    () => new Promise((resolve) => (releaseList = () => resolve(paired(1))))
+  )
+  const rcCheck = state().refreshRemoteServerUpdates({ includePrerelease: true })
+  call.mockClear()
+
+  publishOther(paired(2))
+  await vi.waitFor(() =>
+    expect(other.getState().remoteServerUpdates.get(HOST)?.phase).toBe('available')
+  )
+  expect(call).not.toHaveBeenCalled()
+  releaseList()
+  await rcCheck
+})
