@@ -41,7 +41,7 @@ async function setUp(
 ) {
   vi.useFakeTimers()
   const db = createDatabase('orca-pointer-working-hold-')
-  const { runtime, write } = await createRuntime(db, {
+  const { runtime, write, notifyAgentStatusRowChanged } = await createRuntime(db, {
     launchAgent: agent,
     foregroundProcess: agent,
     ...(options.hookRows ? { getPublicAgentStatusSnapshotForPane: options.hookRows } : {})
@@ -89,7 +89,18 @@ async function setUp(
   const typed = () =>
     write.mock.calls.filter(([ptyId]) => ptyId === PTY_ID).map(([, data]) => String(data))
   const pointers = () => typed().filter(isMailboxPointer).length
-  return { db, dispatch, mailbox, post, send, check, title, typed, pointers }
+  return {
+    db,
+    dispatch,
+    mailbox,
+    post,
+    send,
+    check,
+    title,
+    typed,
+    pointers,
+    notifyAgentStatusRowChanged
+  }
 }
 
 it('keeps one wake-up pointer while a working worker has not read the queued mail', async () => {
@@ -216,6 +227,71 @@ it('uses a fresh hook working start when the agent never reports an idle title',
     // Same working title; the hook is the only evidence that a new turn began.
     startedAt = Date.now() + 60_000
     await send('Second')
+    expect(pointers()).toBe(2)
+    expect(typed().at(-1)).toBe('\r')
+  } finally {
+    db.close()
+  }
+})
+
+it('holds mail delivered in the same millisecond as the working stretch starts', async () => {
+  const deliveredAt = '2026-12-12 00:00:00.123'
+  const startedAt = Date.parse('2026-12-12T00:00:00.123Z')
+  const hookRows = (): AgentStatusIpcPayload[] => [
+    {
+      paneKey: PANE_KEY,
+      terminalHandle: TERMINAL_HANDLE,
+      connectionId: null,
+      agentType: 'codex',
+      state: 'working',
+      prompt: '',
+      receivedAt: Date.now(),
+      stateStartedAt: startedAt,
+      mainAgent: { state: 'working', stateStartedAt: startedAt }
+    }
+  ]
+  const { db, mailbox, send, pointers } = await setUp('codex', { hookRows })
+  try {
+    await send('First')
+    sqliteFor(db)
+      .prepare('UPDATE messages SET delivered_at = ? WHERE to_handle = ?')
+      .run(deliveredAt, mailbox)
+
+    await send('Second')
+    expect(pointers()).toBe(1)
+  } finally {
+    db.close()
+  }
+})
+
+it('delivers held mail when a hook reports rest without an idle title', async () => {
+  let state: 'working' | 'done' = 'working'
+  const startedAt = Date.now() - 1_000
+  const hookRows = (): AgentStatusIpcPayload[] => [
+    {
+      paneKey: PANE_KEY,
+      terminalHandle: TERMINAL_HANDLE,
+      connectionId: null,
+      agentType: 'codex',
+      state,
+      prompt: '',
+      receivedAt: Date.now(),
+      stateStartedAt: startedAt,
+      mainAgent: { state, stateStartedAt: startedAt }
+    }
+  ]
+  const { db, send, typed, pointers, notifyAgentStatusRowChanged } = await setUp('codex', {
+    hookRows
+  })
+  try {
+    await send('First')
+    await send('Second')
+    expect(pointers()).toBe(1)
+
+    state = 'done'
+    notifyAgentStatusRowChanged(PANE_KEY)
+    await vi.advanceTimersByTimeAsync(1_000)
+
     expect(pointers()).toBe(2)
     expect(typed().at(-1)).toBe('\r')
   } finally {

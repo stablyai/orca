@@ -19,7 +19,7 @@ export function hasUnreadMailTakenByPointerTarget(
          WHERE to_handle = ? AND read = 0 AND delivered_at IS NOT NULL
            AND delivery_contract = 'current_delivery'
            AND pointer_pty_id = ? AND pointer_process_incarnation = ?
-           AND CAST((julianday(delivered_at) - 2440587.5) * 86400000 AS INTEGER) >= ?
+           AND CAST(ROUND((julianday(delivered_at) - 2440587.5) * 86400000) AS INTEGER) >= ?
          LIMIT 1`
       )
       .get(toHandle, target.ptyId, target.processIncarnation, workingStartedAtEpochMs) !== undefined
