@@ -442,8 +442,8 @@ test.describe('paired current desktop on released server: end-to-end journey', (
         })
         .toEqual([tabC, tabA])
 
-      // 7. Open an editor tab (reading the file from the released server) and a browser tab.
-      const openedExtraTabs = await desktop.page.evaluate(
+      // 7. Open an editor tab (reading the file from the released server).
+      const openedEditor = await desktop.page.evaluate(
         ({ filePath, fileName, worktreeId, environmentId }) => {
           const state = window.__store!.getState()
           const fileId = state.openFile({
@@ -458,14 +458,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
             (window.__store!.getState().unifiedTabsByWorktree[worktreeId] ?? []).find(
               (tab) => tab.entityId === fileId
             )?.id ?? null
-          const browserTab = window
-            .__store!.getState()
-            .createBrowserTab(worktreeId, 'about:blank', {
-              browserRuntimeEnvironmentId: null,
-              title: 'released-server-browser',
-              activate: false
-            })
-          return { fileId, editorTabId, browserTabId: browserTab.id }
+          return { fileId, editorTabId }
         },
         {
           filePath: editorFilePath,
@@ -474,7 +467,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
           environmentId: desktop.environmentId
         }
       )
-      expect(openedExtraTabs.editorTabId).not.toBeNull()
+      expect(openedEditor.editorTabId).not.toBeNull()
       await expect(desktop.page.getByText(editorBody)).toBeVisible({
         timeout: 30_000
       })
@@ -482,18 +475,17 @@ test.describe('paired current desktop on released server: end-to-end journey', (
       await expect
         .poll(() => readDesktopTabs(desktop!.page, worktreeId1), {
           timeout: 30_000,
-          message: 'Desktop did not hold both terminal tabs plus editor and browser tabs'
+          message: 'Desktop did not hold both terminal tabs plus editor tab'
         })
         .toEqual(
           expect.arrayContaining([
             { id: tabC, kind: 'terminal', entityId: tabC },
             { id: tabA, kind: 'terminal', entityId: tabA },
-            { id: openedExtraTabs.editorTabId!, kind: 'editor', entityId: openedExtraTabs.fileId },
-            expect.objectContaining({ kind: 'browser', entityId: openedExtraTabs.browserTabId })
+            { id: openedEditor.editorTabId!, kind: 'editor', entityId: openedEditor.fileId }
           ])
         )
 
-      // 8. Sleep the workspace from the sidebar, wake it, and prove input works with no lost tabs.
+      // 8. Sleep the workspace from the sidebar, wake it, and prove input works with no lost terminal/editor tabs.
       await desktop.page.locator(`${TAB}[data-tab-id="${tabA}"]`).click()
       await expect(desktop.page.locator(PANE)).toHaveCount(1, { timeout: 30_000 })
 
@@ -551,14 +543,37 @@ test.describe('paired current desktop on released server: end-to-end journey', (
         )
         .toContain('RELEASED_WOKE_24')
 
-      // Confirm all 4 tabs survived sleep/wake.
+      // Workspace sleep intentionally shuts down browser tabs; terminal and editor tabs must survive.
       const tabsAfterWake = await readDesktopTabs(desktop.page, worktreeId1)
       expect(tabsAfterWake.map((tab) => tab.kind).sort()).toEqual([
-        'browser',
         'editor',
         'terminal',
         'terminal'
       ])
+
+      // Open a browser tab before server and desktop restarts so all tab kinds are verified across both restarts.
+      const browserTabId = await desktop.page.evaluate((worktreeId) => {
+        const browserTab = window.__store!.getState().createBrowserTab(worktreeId, 'about:blank', {
+          browserRuntimeEnvironmentId: null,
+          title: 'released-server-browser',
+          activate: false
+        })
+        return browserTab.id
+      }, worktreeId1)
+      await expect
+        .poll(() => readDesktopTabs(desktop!.page, worktreeId1), {
+          timeout: 30_000,
+          message: 'Desktop did not hold both terminal tabs plus editor and browser tabs'
+        })
+        .toEqual(
+          expect.arrayContaining([
+            { id: tabC, kind: 'terminal', entityId: tabC },
+            { id: tabA, kind: 'terminal', entityId: tabA },
+            { id: openedEditor.editorTabId!, kind: 'editor', entityId: openedEditor.fileId },
+            expect.objectContaining({ kind: 'browser', entityId: browserTabId })
+          ])
+        )
+      const openedExtraTabs = { ...openedEditor, browserTabId }
 
       // 9. Restart the released server and verify reconnect, surviving tabs, and live echo.
       const activeLeafBeforeServerRestart = (await drawnLeaves(desktop.page))[0]!
