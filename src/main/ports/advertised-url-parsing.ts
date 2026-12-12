@@ -68,10 +68,6 @@ export class PtyBuffer {
 }
 
 function mayContainHttpUrl(text: string): boolean {
-  // Without ANSI escapes, a real HTTP URL must contain '://' contiguously.
-  if (!text.includes('\x1b') && !text.includes('://')) {
-    return false
-  }
   // Control stripping cannot create any character required by an HTTP scheme.
   return (
     (text.includes('h') || text.includes('H')) &&

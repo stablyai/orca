@@ -38,8 +38,7 @@ import { DaemonHandoverController } from './daemon-handover-requests'
 import {
   buildDaemonHandoverContext,
   createDaemonServerRequestRouter,
-  disposeDaemonServerResources,
-  startDaemonServerRuntime
+  disposeDaemonServerResources
 } from './daemon-server-disposal'
 
 export class DaemonServer {
@@ -239,14 +238,18 @@ export class DaemonServer {
     )
   }
 
-  start(): Promise<void> {
-    return startDaemonServerRuntime({
-      terminalPolicy: this.terminalPolicy,
-      lifecycle: this.lifecycle,
-      automaticWork: this.automaticWork,
-      log: this.log,
-      acceptSocket: (socket) => this.connections.accept(socket)
-    })
+  async start(): Promise<void> {
+    await this.terminalPolicy.start((event, details) => this.log.log(event, details))
+    if (!this.lifecycle.isAcceptingWork()) {
+      return
+    }
+    try {
+      await this.lifecycle.start((socket) => this.connections.accept(socket))
+    } catch (error) {
+      this.terminalPolicy.dispose()
+      throw error
+    }
+    this.automaticWork.start()
   }
 
   shutdown = (): Promise<void> => this.lifecycle.shutdown()
