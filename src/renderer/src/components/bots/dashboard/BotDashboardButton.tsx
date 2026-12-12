@@ -3,13 +3,14 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { canOpenAgentDashboardPopout } from '@/components/dashboard/settings/agent-dashboard-open-mode'
 
 /** Opens or closes the Bots board from the Bots header, beside search. */
 export function BotDashboardButton(): React.JSX.Element {
   const t = useTranslate()
   const open = useAppStore((s) => s.botDashboardDrawerOpen)
-  const setOpen = useAppStore((s) => s.setBotDashboardDrawerOpen)
+  const setOpen = appStoreActions.setBotDashboardDrawerOpen
   // A browser tab cannot open a second window, so a web client keeps the in-window board.
   const popout = useAppStore(
     (s) => s.settings?.botDashboardMode === 'popout' && canOpenAgentDashboardPopout()
