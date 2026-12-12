@@ -54,7 +54,6 @@ export class PRRefreshQueueScheduler {
       // The drain serves every queued repo; a scheduling call inside a WSL user act must not lend it that act.
       void outsideWslUserAct(() => this.runDrain())
     }, delay)
-    this.timer.unref?.()
   }
 
   scheduleVisibleFollowUp(

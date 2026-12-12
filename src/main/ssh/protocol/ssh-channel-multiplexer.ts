@@ -568,7 +568,6 @@ export class SshChannelMultiplexer {
         this.handleProtocolError(new Error('Connection timed out (no ack received)'))
       }
     }, KEEPALIVE_SEND_MS)
-    this.connectionHealthTimer.unref?.()
   }
 
   private handleProtocolError(err: unknown): void {

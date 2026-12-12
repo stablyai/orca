@@ -77,9 +77,6 @@ async function runWatchdogTick(): Promise<void> {
     stallStreakTicks = 0
     return
   }
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-    return
-  }
   if (!deps.hasAttachedPtys()) {
     stallStreakTicks = 0
     return

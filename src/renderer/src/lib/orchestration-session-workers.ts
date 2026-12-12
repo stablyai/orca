@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   ORCHESTRATION_SESSION_WORKERS_METHOD,
@@ -104,36 +103,6 @@ export function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessio
   )
 }
 
-let visibilityListenerInstalled = false
-
-function ensureVisibilityListener(): void {
-  if (visibilityListenerInstalled || typeof document === 'undefined') {
-    return
-  }
-  visibilityListenerInstalled = true
-  document.addEventListener('visibilitychange', () => {
-    if (isWindowVisible()) {
-      for (const feed of feeds.values()) {
-        if (
-          !feed.unsupported &&
-          feed.listeners.size > 0 &&
-          feed.visibleViewers > 0 &&
-          feed.workers.some(sessionWorkerIsRunning)
-        ) {
-          void readFeed(feed)
-        }
-      }
-    } else {
-      for (const feed of feeds.values()) {
-        if (feed.timer) {
-          clearTimeout(feed.timer)
-          feed.timer = null
-        }
-      }
-    }
-  })
-}
-
 function schedule(feed: Feed): void {
   if (feed.timer) {
     clearTimeout(feed.timer)
@@ -145,10 +114,6 @@ function schedule(feed: Feed): void {
     feed.visibleViewers === 0 ||
     !feed.workers.some(sessionWorkerIsRunning)
   ) {
-    return
-  }
-  ensureVisibilityListener()
-  if (!isWindowVisible()) {
     return
   }
   feed.timer = setTimeout(() => {

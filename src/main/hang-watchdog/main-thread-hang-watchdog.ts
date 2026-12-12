@@ -126,7 +126,6 @@ export function installMainThreadHangWatchdog(options: {
   const heartbeatTimer = setInterval(() => {
     postMessage({ type: 'heartbeat' })
   }, HANG_WATCHDOG_HEARTBEAT_INTERVAL_MS)
-  heartbeatTimer.unref?.()
   const stop = (): void => {
     if (stopped) {
       return
