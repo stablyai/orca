@@ -8,6 +8,7 @@ import { clearPendingPRCommentAiAck } from '@/components/right-sidebar/checks-pa
 import type { ChecksPanelActiveContentModel } from '@/components/right-sidebar/checks-panel/presentation/active-content-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { PullRequestTabActivity } from './PullRequestTabActivity'
+import { PullRequestTabSideColumn } from './PullRequestTabSideColumn'
 import { PullRequestTabTitle } from './PullRequestTabTitle'
 import { PullRequestTabTopBar } from './PullRequestTabTopBar'
 
@@ -26,11 +27,13 @@ function clearPendingCommentRefs(
 export function PullRequestTabView({
   model,
   refreshError,
+  coldChecks,
   coldComments,
   commentsError
 }: {
   model: ChecksPanelActiveContentModel
   refreshError: string | null
+  coldChecks: boolean
   coldComments: boolean
   commentsError: string | null
 }): React.JSX.Element | null {
@@ -172,6 +175,7 @@ export function PullRequestTabView({
               commentsError={commentsError}
             />
           </div>
+          <PullRequestTabSideColumn model={model} coldChecks={coldChecks} />
         </div>
       </div>
 

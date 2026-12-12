@@ -34826,6 +34826,28 @@
       "unmarkAuthorAsAgent": "Unmark author as agent",
       "markAuthorAsAgent": "Mark author as agent",
       "agentTag": "agent"
+    },
+    "branch": {
+      "noConflicts": "No merge conflicts",
+      "conflicts": "Conflicts",
+      "behind": "{{count}} behind",
+      "stackPosition": "Stack {{pos}} of {{total}}",
+      "clean": "Up to date"
+    },
+    "checks": {
+      "searchPlaceholder": "Search checks…",
+      "refreshesWhileOpen": "refreshes while open",
+      "noMatches": "No checks match \"{{query}}\"",
+      "none": "None"
+    },
+    "status": {
+      "mergedInto": "Merged into {{base}}",
+      "conflicts": "Conflicts"
+    },
+    "side": {
+      "status": "Status",
+      "changes": "Changes",
+      "branch": "Branch"
     }
   }
 }

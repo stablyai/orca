@@ -30,6 +30,8 @@ export type ChecksListProps = {
   onLoadCheckDetails?: (check: PRCheckDetail) => Promise<PRCheckRunDetails | null>
   worktreeId?: string
   detailsStickySurface?: CheckDetailsStickySurface
+  /** Popover/tab hosts size to content instead of using the sidebar's drag-to-resize handle. */
+  unconstrained?: boolean
   getGitLabProjectRef?: () => GitLabProjectRef | null
   githubRepository?: GitHubRepositoryIdentity | null
 }
@@ -39,6 +41,7 @@ export function useChecksListState({
   checkDetailsContextKey,
   onLoadCheckDetails,
   worktreeId: worktreeIdOverride,
+  unconstrained = false,
   getGitLabProjectRef,
   githubRepository
 }: ChecksListProps) {
@@ -52,7 +55,7 @@ export function useChecksListState({
   )
   const detailsContextRef = useRef(checkDetailsContextKey)
   // Expanded details use the sidebar scroller; constraining the list too would create nested scrollbars.
-  const shouldConstrainCheckList = checksExpanded && expandedCheckKeys.size === 0
+  const shouldConstrainCheckList = !unconstrained && checksExpanded && expandedCheckKeys.size === 0
   const { detailsHeight, handleResizeStart } = useCheckDetailsResize(
     shouldConstrainCheckList && checks.length > 0
   )

@@ -48,14 +48,16 @@ function stackEntryStatus(entry: GitHubPRStackEntry, t: Translate = translate): 
 export function GitHubPRStackMap({
   stack,
   currentPRNumber,
-  onOpenPullRequest
+  onOpenPullRequest,
+  defaultOpen = false
 }: {
   stack: GitHubPRStack
   currentPRNumber: number
   onOpenPullRequest: (url: string, modifiers: GitHubPRStackMapNavigationModifiers) => void
+  defaultOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
   const entries = useMemo(
     () => [...(stack.entries ?? [])].sort((a, b) => b.position - a.position),
     [stack.entries]
