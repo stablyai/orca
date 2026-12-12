@@ -1,3 +1,4 @@
+import type { TabSortSettings } from '../workspace-layout/tab-groups/tab-sort-settings'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
@@ -89,6 +90,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   NativeChatUsageLimitAutoContinueSettings &
   WorktreeDeletionPreferences &
   WorktreeCardDisplaySettings &
+  TabSortSettings &
   ClaudeAccountSwitchSettings &
   AntigravityAccountSwitchSettings &
   AutomaticAccountSwitchSettings &

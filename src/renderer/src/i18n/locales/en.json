@@ -1917,6 +1917,15 @@
         "keywordRunOn": "run on",
         "keywordSsh": "ssh",
         "keywordServer": "server"
+      },
+      "sortTabs": {
+        "title": "Sort tabs alphabetically",
+        "description": "Keep tabs in each pane sorted A-Z by title. Dragging tabs within a pane snaps back.",
+        "keywords": {
+          "sort": "sort",
+          "alphabetical": "alphabetical",
+          "order": "order"
+        }
       }
     },
     "openInApp": {
