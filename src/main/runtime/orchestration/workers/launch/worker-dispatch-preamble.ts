@@ -36,6 +36,7 @@ export type PreambleParams = {
   subWorkersInOwnRun?: boolean
   // Mail already in the Dispatch's mailbox, which no wake will announce.
   unreadMail?: boolean
+  readonly?: boolean
 }
 
 /** A session address names a chat worker; any other handle is a terminal. */
@@ -166,11 +167,21 @@ ${postDoneInstructions}`
       : buildSubDispatchSection(cli, params.workerHandle)
     : ''
 
-  return `${header}${drift}${subDispatch}
+  return `${header}${params.readonly ? READ_ONLY_SECTION : ''}${drift}${subDispatch}
 
 === TASK ===
 ${params.taskSpec}`
 }
+
+const READ_ONLY_SECTION = `
+
+=== READ-ONLY TASK ===
+Do not create, change or delete files in this worktree, and do not change its Git state (no commit,
+checkout, stage or stash). Your tools are not blocked. Orca compares the Git worktree when you send
+worker_done and shows your coordinator any change. If the task needs a change, report it instead.
+Start any helper the task asks for with --readonly too.
+
+---`
 
 export type DispatchPreambleSendOptions = Pick<
   RuntimeAgentPromptWriteOptions,

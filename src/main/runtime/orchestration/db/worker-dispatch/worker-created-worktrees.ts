@@ -280,3 +280,37 @@ function readWorkerTerminals(
 export function workerEffectsCreatedWorktree(effectsJson: string, worktreeId: string): boolean {
   return readCreatedWorktreeEffect(effectsJson, worktreeId) !== null
 }
+
+export function readDispatchWorktreeId(
+  db: OrchestrationDbConnection,
+  dispatchId: string
+): string | null {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly this column.
+  const row = db.db
+    .prepare(
+      `SELECT ${WORKER_DISPATCH_WORKTREE_EXPR} AS worktree_id FROM worker_dispatches WHERE dispatch_id = ?`
+    )
+    .get(dispatchId) as { worktree_id: string | null } | undefined
+  return row?.worktree_id ?? null
+}
+
+/** Whether another worker was in this worker's worktree at any time since this one started. */
+export function anotherWorkerUsedWorktree(
+  db: OrchestrationDbConnection,
+  dispatchId: string
+): boolean {
+  const worktreeId = readDispatchWorktreeId(db, dispatchId)
+  const uses = worktreeId === null ? [] : readWorkerWorktreeUseRows(db, [worktreeId])
+  const own = uses.find((use) => use.dispatch_id === dispatchId)
+  return uses.some(
+    (use) =>
+      use !== own &&
+      (!WORKER_SETTLED_STATES.includes(use.state) ||
+        epochSecond(use.completed_at) > epochSecond(own?.created_at))
+  )
+}
+
+// Starts are stored to the second and some completions to the millisecond.
+function epochSecond(value: string | null | undefined): number {
+  return Math.floor((dispatchCompletionEpoch(value) ?? Number.NaN) / 1000)
+}

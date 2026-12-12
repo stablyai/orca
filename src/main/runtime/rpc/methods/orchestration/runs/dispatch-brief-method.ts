@@ -4,6 +4,7 @@ import {
   authorizeDispatchBriefAccess,
   buildStoredDispatchBriefPreamble
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import { ensureReadOnlyBaseline } from '../../../../orchestration/workers/readonly/worker-readonly-check'
 import { BriefParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 
 export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
@@ -12,10 +13,10 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
   share: 'not-shared',
   params: BriefParams,
   access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
-  handler: (params, ctx) => {
+  handler: async (params, ctx) => {
     const { runtime } = ctx
     const db = runtime.getOrchestrationDb()
-    const dispatch = db.getDispatchContextById(params.dispatch)
+    let dispatch = db.getDispatchContextById(params.dispatch)
     if (!dispatch) {
       throw new OrchestrationError(
         'dispatch_not_found',
@@ -27,6 +28,11 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
       throw new OrchestrationError('task_not_found', `Task ${dispatch.task_id} was not found.`)
     }
     const { stampFetched } = authorizeDispatchBriefAccess({ dispatch, db, runtime, ctx })
+    if (stampFetched) {
+      await ensureReadOnlyBaseline(runtime, db, dispatch.id)
+      // The wait can span the launch that binds the worker named in the brief.
+      dispatch = db.getDispatchContextById(dispatch.id) ?? dispatch
+    }
     const preamble = buildStoredDispatchBriefPreamble({
       runtime,
       db,

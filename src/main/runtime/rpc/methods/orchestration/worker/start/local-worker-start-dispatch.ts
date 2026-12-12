@@ -12,6 +12,7 @@ import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/wor
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { readOnlyStartOptions } from '../../../../../orchestration/workers/readonly/worker-readonly-check'
 import type { WorkerEffect } from './placement/worker-placement-topology'
 
 export function createLocalWorkerStartDispatch(
@@ -35,6 +36,7 @@ export function createLocalWorkerStartDispatch(
     createsWorktree,
     mode,
     resolvedWorktreeId,
+    coordinatorWorktreeId,
     repoSelector,
     agent,
     launchReceipt
@@ -44,6 +46,7 @@ export function createLocalWorkerStartDispatch(
     createsWorktree: boolean
     mode: WorkerStartModeReceipt
     resolvedWorktreeId: string | undefined
+    coordinatorWorktreeId: string
     repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
@@ -86,6 +89,11 @@ export function createLocalWorkerStartDispatch(
       ]
     : []
   const startOptions = {
+    ...readOnlyStartOptions(db, {
+      requested: params.readonly,
+      continues: params.retryOf ?? followUp?.of,
+      sharesCoordinatorWorktree: resolvedWorktreeId === coordinatorWorktreeId
+    }),
     worktree: requestedWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,

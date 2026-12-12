@@ -5,6 +5,7 @@ import {
   dispatchReportMailbox,
   isDispatchReportType
 } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { verifyReadOnlyReport } from '../../../../orchestration/workers/readonly/worker-readonly-check'
 import { SendParams } from './send-params'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
@@ -64,6 +65,8 @@ export const ORCHESTRATION_SEND_METHODS = [
         orchestrationCompatibilityEvidence
       } = context
       const db = runtime.getOrchestrationDb()
+      const reported = verifyReadOnlyReport(runtime, db, params)
+      params = reported instanceof Promise ? await reported : reported
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
