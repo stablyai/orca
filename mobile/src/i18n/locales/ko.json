@@ -4015,6 +4015,7 @@
       "showMoreHint": "메시지 전체를 표시합니다."
     },
     "queuedMessageCardRow": {
+      "automation": "자동화",
       "images_one": "이미지 {{count}}개",
       "images_other": "이미지 {{count}}개",
       "moreActions": "추가 작업",

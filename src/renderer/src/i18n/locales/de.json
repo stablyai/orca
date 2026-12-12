@@ -16915,6 +16915,7 @@
             "cc474e0b8c": "Notizen",
             "e131cd7128": "Die Quellcodeverwaltung ist nur für Git-Repositorys verfügbar",
             "c07b236287": "Einen Arbeitsbereich auswählen, um Änderungen anzuzeigen",
+            "discardStagedFailed": "Vorgemerkte Änderungen konnten nicht verworfen werden",
             "8a5ba6a988": "Commit-Diff konnte nicht geladen werden",
             "fe5bd1a610": "{{value0}} wird erstellt…",
             "812cb992ee": "Auf {{value0}} öffnen",
@@ -17041,6 +17042,8 @@
             "discardFailed_one": "Änderungen an {{count}} Datei konnten nicht verworfen werden",
             "discardFailed_other": "Änderungen an {{count}} Dateien konnten nicht verworfen werden",
             "discardFailedWithSample": "{{error}} (z. B. {{paths}})",
+            "discardStagedKeptWorktree_one": "Vormerkung für {{count}} Datei aufgehoben, ohne die Arbeitskopie zu ändern",
+            "discardStagedKeptWorktree_other": "Vormerkung für {{count}} Dateien aufgehoben, ohne die Arbeitskopien zu ändern",
             "compareBaseCommitsAhead_one": "{{count}} Commit vor {{ref}}",
             "compareBaseCommitsAhead_other": "{{count}} Commits vor {{ref}}",
             "compareBaseCommitsBehind_one": "{{count}} Commit hinter {{ref}}",
@@ -22528,6 +22531,7 @@
         "continueRebaseNeedsNewerHost": "Zum Fortsetzen eines Rebase braucht dieser Host eine neuere Orca-Version. Aktualisiere Orca auf diesem Host."
       },
       "runtimeGitWorkingTreeClient": {
+        "discardStagedNeedsNewerHost": "Zum sicheren Verwerfen vorgemerkter Änderungen wird eine neuere Orca-Version auf diesem Host benötigt. Aktualisiere Orca oder verwende „Vormerkung aufheben“ und prüfe die Änderungen vor dem Verwerfen.",
         "resolveConflictNeedsNewerHost": "Zum Lösen von Konflikten wird eine neuere Orca-Version auf diesem Host benötigt. Aktualisiere Orca auf diesem Host."
       },
       "bitbucket": {
@@ -26980,6 +26984,7 @@
     "discard": {
       "deleteUntrackedFileDescription": "Diese nicht versionierte Datei wird dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
       "deleteUntrackedFilesDescription_other": "Diese {{count}} nicht versionierten Dateien werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
+      "stagedDescription": "Vorgemerkte Änderungen werden zurückgesetzt und vorgemerkte neue Dateien gelöscht. Dateien, die auch nicht vorgemerkte Änderungen enthalten, werden nur aus der Vormerkung entfernt und behalten diese Änderungen. Dies kann nicht rückgängig gemacht werden.",
       "restoreStagedVersionDescription": "Die zuletzt vorgemerkte Version wird wiederhergestellt und die Löschung verworfen. Dies kann nicht rückgängig gemacht werden.",
       "unstagedChangesDescription": "Die nicht vorgemerkten Änderungen an dieser Datei werden zurückgesetzt. Dies kann nicht rückgängig gemacht werden.",
       "unstagedSelectionIncludingUntrackedDescription": "Nicht vorgemerkte Änderungen werden zurückgesetzt und alle nicht versionierten Dateien in dieser Auswahl dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
