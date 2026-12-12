@@ -11,6 +11,10 @@ import { formatUpdatedAt } from './usage-formatters'
 import { normalizeUsagePercentageDisplay } from '../../../../shared/agent-usage/display/usage-percentage-display'
 import { Button } from '../ui/button'
 import { ProviderPanel } from '../status-bar/usage/provider-usage-panel'
+import {
+  AntigravityUnreadUsage,
+  antigravityUnreadStatusResolver
+} from '../status-bar/accounts/AntigravityUnreadUsage'
 import { useAccountOwnerUsage } from '../status-bar/usage/use-owner-usage-rate-limits'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
@@ -56,6 +60,7 @@ export function AntigravityUsagePane({
     ? []
     : (rateLimits.antigravityAccounts ?? [])
   const activeAccount = accounts.find((account) => account.active)
+  const unreadStatusFor = antigravityUnreadStatusResolver(rateLimits.inactiveAntigravityReads)
   const providerLabel = t('auto.lib.agent.catalog.691dd11789', 'Antigravity')
   const currentReading = active ?? activeAccount?.rateLimits ?? null
   const refreshLabel = t('auto.components.stats.UsageOverviewPane.ca6bc5fded', 'Refresh')
@@ -119,11 +124,9 @@ export function AntigravityUsagePane({
                 p={account.rateLimits}
                 usagePercentageDisplay={usagePercentageDisplay}
               />
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                {t('accounts.antigravity.notReadYetHint', 'Updates when this account is active')}
-              </p>
-            )}
+            ) : rateLimits.inactiveAntigravityReads ? (
+              <AntigravityUnreadUsage status={unreadStatusFor(account.accountId) ?? undefined} />
+            ) : null}
           </div>
         ))}
       <AntigravitySessionUsage scan={sessionScan} />
