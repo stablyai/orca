@@ -119,10 +119,11 @@ export async function attachMainWindowServices(
   // Register after PTY handlers so macOS reactivation reinstalls management IPC (docs/daemon-staleness-ux.md §Phase 1).
   registerLazyDaemonManagementHandlers()
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
-  void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
+  void Promise.all([
+    import('../pty/history/terminal-history-gc'),
+    import('../pty/history/history-gc-worktree-ids')
+  ]).then(([{ scheduleHistoryGc }, { getKnownWorktreeIdsForHistoryGc }]) => {
     scheduleHistoryGc(async () => {
-      const { getKnownWorktreeIdsForHistoryGc } =
-        await import('../pty/history/history-gc-worktree-ids')
       // An unknown daemon inventory keeps every session folder but still runs the rest of the GC.
       const liveSessionIds = await listLiveDaemonPtyIds().catch(() => null)
       return {
