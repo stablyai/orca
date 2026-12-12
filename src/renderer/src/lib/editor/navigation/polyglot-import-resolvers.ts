@@ -6,6 +6,7 @@ export type PolyglotImportMatch = {
   importedName: string
   isModuleTarget?: boolean
   searchAllExisting?: boolean
+  isWildcard?: boolean
 }
 
 const MAX_CANDIDATES = 64
@@ -31,6 +32,15 @@ function pushUniqueCandidate(out: string[], seen: Set<string>, rawPath: string):
   }
 }
 
+function stripPythonTripleQuotedStrings(sourceText: string): string {
+  if (!sourceText.includes('"""') && !sourceText.includes("'''")) {
+    return sourceText
+  }
+  return sourceText.replace(/"""(?:\\[\s\S]|[^\\])*?"""|'''(?:\\[\s\S]|[^\\])*?'''/g, (m) =>
+    m.replace(/[^\n]/g, ' ')
+  )
+}
+
 /** Resolves repo-local Python absolute imports (`from app.billing import charge`, `import app.billing as b`). */
 export function findPythonAbsoluteSymbolImport(
   sourceText: string,
@@ -39,6 +49,7 @@ export function findPythonAbsoluteSymbolImport(
   if (!symbolName || !sourceText.includes(symbolName)) {
     return null
   }
+  const cleanText = stripPythonTripleQuotedStrings(sourceText)
   const addModulePaths = (out: string[], seen: Set<string>, dotted: string): void => {
     const slashPath = dotted.replace(/\./g, '/')
     pushUniqueCandidate(out, seen, `${slashPath}.py`)
@@ -47,7 +58,7 @@ export function findPythonAbsoluteSymbolImport(
     pushUniqueCandidate(out, seen, `src/${slashPath}/__init__.py`)
   }
 
-  for (const match of sourceText.matchAll(PY_ABS_FROM_IMPORT)) {
+  for (const match of cleanText.matchAll(PY_ABS_FROM_IMPORT)) {
     const modPath = match[1]
     const rawList = (match[2] ?? match[3] ?? '').replace(/#[^\n]*/g, '')
     for (const part of rawList.split(',')) {
@@ -63,29 +74,33 @@ export function findPythonAbsoluteSymbolImport(
       }
       const candidates: string[] = []
       const seen = new Set<string>()
-      // Check submodule file (`app/services/billing.py`) before package `__init__.py`, and module file (`app/services.py`) first.
+      // Python checks package attributes (`pkg/__init__.py`) before falling back to a submodule (`pkg/thing.py`).
       const baseSlash = modPath.replace(/\./g, '/')
       pushUniqueCandidate(candidates, seen, `${baseSlash}.py`)
       pushUniqueCandidate(candidates, seen, `src/${baseSlash}.py`)
-      addModulePaths(candidates, seen, `${modPath}.${importedName}`)
       pushUniqueCandidate(candidates, seen, `${baseSlash}/__init__.py`)
       pushUniqueCandidate(candidates, seen, `src/${baseSlash}/__init__.py`)
+      addModulePaths(candidates, seen, `${modPath}.${importedName}`)
       if (candidates.length > 0) {
         return { candidates, importedName, searchAllExisting: true }
       }
     }
   }
 
-  for (const match of sourceText.matchAll(PY_ABS_IMPORT)) {
+  for (const match of cleanText.matchAll(PY_ABS_IMPORT)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim()
       const alias = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
       const dotted = alias ? alias[1] : item
-      const localName = alias ? alias[2] : dotted.split('.').at(-1)
-      if (localName === symbolName && /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(dotted)) {
+      if (!/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(dotted)) {
+        continue
+      }
+      // Unaliased `import a.b` binds `a` (the top-level package), whereas `import a.b as x` binds `x` to `a.b`.
+      const localName = alias ? alias[2] : dotted.split('.')[0]
+      if (localName === symbolName) {
         const candidates: string[] = []
         const seen = new Set<string>()
-        addModulePaths(candidates, seen, dotted)
+        addModulePaths(candidates, seen, alias ? dotted : localName)
         if (candidates.length > 0) {
           return { candidates, importedName: symbolName, isModuleTarget: true }
         }
@@ -171,13 +186,22 @@ export function findJavaLocalSymbolImport(
         : null
     }
     addClassPath(explicitCandidates, explicitSeen, parts.join('/'))
+    // Member types (`import q.Outer.Inner;`) are declared inside `q/Outer.java`.
+    for (let end = parts.length - 1; end >= 1; end -= 1) {
+      addClassPath(explicitCandidates, explicitSeen, parts.slice(0, end).join('/'))
+    }
     return explicitCandidates.length > 0
-      ? { candidates: explicitCandidates, importedName: symbolName }
+      ? { candidates: explicitCandidates, importedName: symbolName, searchAllExisting: true }
       : null
   }
 
   return wildcardCandidates.length > 0
-    ? { candidates: wildcardCandidates, importedName: symbolName, searchAllExisting: true }
+    ? {
+        candidates: wildcardCandidates,
+        importedName: symbolName,
+        searchAllExisting: true,
+        isWildcard: true
+      }
     : null
 }
 

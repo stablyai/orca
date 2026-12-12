@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { findDocumentHighlightsInText, findLinkedJsxTagRangesInText } from './ast-editor-queries'
+import {
+  findDocumentHighlightsInText,
+  findLinkedJsxTagRangesInText,
+  isCursorLikelyInJsxTagName
+} from './ast-editor-queries'
 import { clearComposerPsr4Cache } from './language-import-resolvers'
 import { clearJavaSiblingDirCache } from './package-sibling-resolver'
 import {
@@ -349,14 +353,121 @@ describe('Co-worker review regression invariants', () => {
     )
     expect(pyTargets.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['app/billing.py:1'])
 
-    // PHP `$foo` variable (including `"$foo"` interpolation) highlights properly.
+    // PHP `$foo` variable (including `"$foo"` interpolation) highlights `$foo = 1` as Write.
     const phpSrc = `<?php\n$foo = 1;\n$msg = "$foo";\necho $foo;\n`
     const phpHits = await findDocumentHighlightsInText('php', phpSrc, 2, 1, '$foo')
-    expect(phpHits.map((h) => h.line)).toEqual([2, 3, 4])
+    expect(phpHits.map((h) => [h.line, h.isDeclaration])).toEqual([
+      [2, true],
+      [3, false],
+      [4, false]
+    ])
 
-    // Bash interpolated `"$x ${x}"` highlights properly.
+    // Bash interpolated `"$x ${x}"` highlights `x=1` as Write.
     const bashSrc = `x=1\necho "$x \${x}"\n`
     const bashHits = await findDocumentHighlightsInText('bash', bashSrc, 1, 1, 'x')
-    expect(bashHits.map((h) => `${h.line}:${h.column}`)).toEqual(['1:1', '2:8', '2:12'])
+    expect(bashHits.map((h) => `${h.line}:${h.column}:${h.isDeclaration}`)).toEqual([
+      '1:1:true',
+      '2:8:false',
+      '2:12:false'
+    ])
+
+    // Python local assignment inside function highlights `x = 1` as Write, `return x` as Read.
+    const pyLocal = await findDocumentHighlightsInText(
+      'python',
+      `def f():\n    x = 1\n    return x\n`,
+      2,
+      5,
+      'x'
+    )
+    expect(pyLocal.map((h) => [h.line, h.isDeclaration])).toEqual([
+      [2, true],
+      [3, false]
+    ])
+
+    // Unicode JSX tag names pass both the prefilter and AST pair finder.
+    expect(isCursorLikelyInJsxTagName('const x = <Ünicode>hi</Ünicode>', 13)).toBe(true)
+    const unicodeTag = await findLinkedJsxTagRangesInText(
+      'tsx',
+      `const x = <Ünicode>hi</Ünicode>\n`,
+      1,
+      13
+    )
+    expect(unicodeTag?.open.column).toBe(12)
+    expect(unicodeTag?.close.column).toBe(24)
+
+    // Python docstring `from wrong import charge` is ignored; `pkg/__init__.py` precedes submodule; `import app.billing` binds `app`.
+    const pyDoc = findPythonAbsoluteSymbolImport(
+      `"""\nfrom wrong import charge\n"""\nfrom pkg import thing\n`,
+      'thing'
+    )
+    expect(pyDoc?.candidates.indexOf('pkg/__init__.py')).toBeLessThan(
+      pyDoc?.candidates.indexOf('pkg/thing.py') ?? -1
+    )
+    expect(
+      findPythonAbsoluteSymbolImport(`"""\nfrom wrong import charge\n"""\n`, 'charge')
+    ).toBeNull()
+    const pyDotted = findPythonAbsoluteSymbolImport(`import app.billing\n`, 'app')
+    expect(pyDotted?.candidates).toContain('app/__init__.py')
+    expect(findPythonAbsoluteSymbolImport(`import app.billing\n`, 'billing')).toBeNull()
+
+    // Java: explicit member type `import q.Outer.Inner;` checks `q/Outer.java`; same-package beats wildcard `import q.*;` & excludes unnamed package.
+    const memberImp = findJavaLocalSymbolImport(
+      `package p;\nimport q.Outer.Inner;\n`,
+      'src/main/java/p/Main.java',
+      'Inner'
+    )
+    expect(memberImp?.candidates).toContain('src/main/java/q/Outer.java')
+
+    const jFiles: Record<string, string> = {
+      '/repo/src/main/java/p/Main.java': `package p;\nimport q.*;\nclass Main { Helper h; }\n`,
+      '/repo/src/main/java/p/Helper.java': `package p;\nclass Helper {}\n`,
+      '/repo/src/main/java/q/Helper.java': `package q;\nclass Helper {}\n`,
+      '/repo/src/main/java/p/Unnamed.java': `class Unnamed {}\n`
+    }
+    const jHost: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (jFiles[p] ? { content: jFiles[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in jFiles),
+      listDir: async (dir) =>
+        dir === '/repo/src/main/java/p'
+          ? [
+              { name: 'Main.java', isDirectory: false },
+              { name: 'Helper.java', isDirectory: false },
+              { name: 'Unnamed.java', isDirectory: false }
+            ]
+          : []
+    }
+    const samePkgBeatsWildcard = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/main/java/p/Main.java',
+        relativePath: 'src/main/java/p/Main.java',
+        languageId: 'java',
+        sourceText: jFiles['/repo/src/main/java/p/Main.java'],
+        lineText: 'class Main { Helper h; }',
+        lineNumber: 3,
+        column: 14,
+        symbolName: 'Helper',
+        disableWorkspaceSearch: true
+      },
+      jHost
+    )
+    expect(samePkgBeatsWildcard.map((t) => t.relativePath)).toEqual(['src/main/java/p/Helper.java'])
+    const unnamedRejected = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/main/java/p/Main.java',
+        relativePath: 'src/main/java/p/Main.java',
+        languageId: 'java',
+        sourceText: jFiles['/repo/src/main/java/p/Main.java'],
+        lineText: 'Unnamed',
+        lineNumber: 3,
+        column: 14,
+        symbolName: 'Unnamed',
+        disableWorkspaceSearch: true
+      },
+      jHost
+    )
+    expect(unnamedRejected).toEqual([])
   })
 })

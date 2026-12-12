@@ -158,11 +158,13 @@ export async function resolvePackageSiblingDefinitions(params: {
         ) {
           return []
         }
-        if (callerPackage) {
-          const siblingPackage = extractPkg(fileData.content)
-          if (siblingPackage && siblingPackage !== callerPackage) {
+        const siblingPackage = extractPkg(fileData.content)
+        if (family === 'java') {
+          if (siblingPackage !== callerPackage) {
             return []
           }
+        } else if (callerPackage && siblingPackage && siblingPackage !== callerPackage) {
+          return []
         }
         const sites = await params.findDefs(family, fileData.content, symbolName)
         return sites.map((site) => ({ ...sibling, ...site }))

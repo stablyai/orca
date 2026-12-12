@@ -17,6 +17,33 @@ export type LinkedTagRanges = {
   close: SymbolDefinitionSite
 }
 
+function isLocalHighlightWriteNode(node: Node): boolean {
+  const parent = node.parent
+  if (!parent) {
+    return false
+  }
+  const pType = parent.type
+  if (pType === 'variable_name' && parent.parent) {
+    return isLocalHighlightWriteNode(parent)
+  }
+  if (
+    pType === 'assignment' ||
+    pType === 'assignment_expression' ||
+    pType === 'augmented_assignment'
+  ) {
+    return parent.childForFieldName('left')?.id === node.id
+  }
+  if (pType === 'variable_assignment' || pType === 'variable_declarator') {
+    return parent.childForFieldName('name')?.id === node.id
+  }
+  return (
+    pType === 'parameters' ||
+    pType === 'typed_parameter' ||
+    pType === 'default_parameter' ||
+    pType === 'simple_parameter'
+  )
+}
+
 /**
  * Collects all AST-verified identifier occurrences of `symbolName` in a single parse (position-independent, cache-safe).
  * Returns `null` only when tree-sitter skips the document (minified/oversized/error); returns `[]` when parsed cleanly with 0 code occurrences.
@@ -57,10 +84,51 @@ export async function collectDocumentHighlightsForSymbol(
           }
         }
       }
-      return occurrences.map((site) => ({
-        ...site,
-        isDeclaration: declKeys.has(`${site.line}:${site.column}`)
-      }))
+      return occurrences.map((site) => {
+        if (declKeys.has(`${site.line}:${site.column}`)) {
+          return { ...site, isDeclaration: true }
+        }
+        const probeCol =
+          grammarId === 'php' && symbolName.startsWith('$') ? site.column : site.column - 1
+        const node = unwrapIdentifierToken(
+          tree.rootNode.descendantForPosition({ row: site.line - 1, column: probeCol })
+        )
+        return {
+          ...site,
+          isDeclaration: Boolean(node && isLocalHighlightWriteNode(node))
+        }
+      })
+    },
+    null
+  )
+}
+
+/** Resolves the active occurrence at `(lineNumber, column)` when a file hits the 200-occurrence highlight cap. */
+export async function findDocumentHighlightAtPosition(
+  grammarId: TreeSitterGrammarId,
+  sourceText: string,
+  lineNumber: number,
+  column: number
+): Promise<DocumentHighlightSite | null> {
+  if (lineNumber < 1 || column < 1) {
+    return null
+  }
+  return withParsedTree<DocumentHighlightSite | null>(
+    grammarId,
+    sourceText,
+    (tree) => {
+      const row = lineNumber - 1
+      const col = column - 1
+      const probes = col > 0 ? [col, col - 1] : [col]
+      for (const probeCol of probes) {
+        const node = unwrapIdentifierToken(
+          tree.rootNode.descendantForPosition({ row, column: probeCol })
+        )
+        if (node && isReferenceIdentifierNode(node)) {
+          return { ...nodeToSite(node), isDeclaration: isLocalHighlightWriteNode(node) }
+        }
+      }
+      return null
     },
     null
   )
@@ -91,28 +159,13 @@ export async function findDocumentHighlightsInText(
   if (cursorInHit) {
     return all
   }
-  // Verify directly only when the 200-occurrence cap may have omitted the cursor's occurrence.
-  const onIdent = await withParsedTree(
+  const activeSite = await findDocumentHighlightAtPosition(
     grammarId,
     sourceText,
-    (tree) => {
-      const row = lineNumber - 1
-      const col = column - 1
-      const atCursor = unwrapIdentifierToken(
-        tree.rootNode.descendantForPosition({ row, column: col })
-      )
-      const prevChar =
-        col > 0
-          ? unwrapIdentifierToken(tree.rootNode.descendantForPosition({ row, column: col - 1 }))
-          : null
-      return Boolean(
-        (atCursor && isReferenceIdentifierNode(atCursor)) ||
-        (prevChar && isReferenceIdentifierNode(prevChar))
-      )
-    },
-    false
+    lineNumber,
+    column
   )
-  return onIdent ? all : []
+  return activeSite ? [...all, activeSite] : []
 }
 
 /**
@@ -120,7 +173,7 @@ export async function findDocumentHighlightsInText(
  */
 export function isCursorLikelyInJsxTagName(lineText: string, column: number): boolean {
   let idx = Math.min(column - 1, lineText.length)
-  while (idx > 0 && /[A-Za-z0-9_$.:-]/.test(lineText[idx - 1])) {
+  while (idx > 0 && /[\p{L}\p{N}_$.:-]/u.test(lineText[idx - 1])) {
     idx -= 1
   }
   while (idx > 0 && (lineText[idx - 1] === ' ' || lineText[idx - 1] === '\t')) {

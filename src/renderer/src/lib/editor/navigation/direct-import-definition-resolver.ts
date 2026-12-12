@@ -128,16 +128,16 @@ export async function resolveDirectImportDefinitions(
   if (signal?.aborted) {
     return []
   }
-  if (langImport) {
+  if (langImport && !langImport.isWildcard) {
     const langHits = await resolveLanguageImportCandidates(langImport, params)
     if (signal?.aborted || langHits.length > 0) {
       return langHits
     }
   }
 
-  // 3. Same-package sibling files for Go (`.go`) and Java (`.java`) (zero ripgrep; enables instant Hover!).
+  // 3. Same-package sibling files for Go (`.go`) and Java (`.java`) (checked before Java wildcard imports per JLS §6.4.1).
   if (family === 'go' || family === 'java') {
-    return resolvePackageSiblingDefinitions({
+    const siblingHits = await resolvePackageSiblingDefinitions({
       family,
       worktreePath,
       relativePath,
@@ -148,6 +148,13 @@ export async function resolveDirectImportDefinitions(
       host,
       findDefs: params.findDefs
     })
+    if (signal?.aborted || siblingHits.length > 0) {
+      return siblingHits
+    }
+  }
+
+  if (langImport?.isWildcard) {
+    return resolveLanguageImportCandidates(langImport, params)
   }
 
   return []

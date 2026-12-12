@@ -1,6 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 import {
   collectDocumentHighlightsForSymbol,
+  findDocumentHighlightAtPosition,
   findLinkedJsxTagRangesInText,
   isCursorLikelyInJsxTagName
 } from './ast-editor-queries'
@@ -11,7 +12,7 @@ import {
 } from './language-grammar-registry'
 import { getNavigationModelContext } from './monaco-navigation-context'
 import { getNavigationModelInstanceId } from './monaco-navigation-preview-models'
-import { isIdentifierAtPosition, MAX_REFERENCES_PER_FILE } from './tree-sitter-document-queries'
+import { MAX_REFERENCES_PER_FILE } from './tree-sitter-document-queries'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
 type CachedHighlights = {
@@ -20,7 +21,7 @@ type CachedHighlights = {
 }
 
 const documentHighlightCache = createTimedLruCache<CachedHighlights>(32, 30_000)
-const JSX_TAG_WORD_PATTERN = /[a-zA-Z0-9_$.:-]+/
+const JSX_TAG_WORD_PATTERN = /[\p{L}\p{N}_$.:-]+/u
 const LINKED_JSX_LANGUAGES = ['typescript', 'typescriptreact', 'javascript', 'javascriptreact']
 
 function resolveModelGrammar(model: Monaco.editor.ITextModel) {
@@ -95,7 +96,7 @@ export function registerAstEditorFeatures(monaco: typeof Monaco): Monaco.IDispos
         return entry.highlights
       }
       if (entry.truncated) {
-        const onIdent = await isIdentifierAtPosition(
+        const activeSite = await findDocumentHighlightAtPosition(
           grammar.id,
           model.getValue(),
           position.lineNumber,
@@ -104,7 +105,23 @@ export function registerAstEditorFeatures(monaco: typeof Monaco): Monaco.IDispos
         if (token.isCancellationRequested) {
           return null
         }
-        return onIdent ? entry.highlights : []
+        if (!activeSite) {
+          return []
+        }
+        return [
+          ...entry.highlights,
+          {
+            range: {
+              startLineNumber: activeSite.line,
+              startColumn: activeSite.column,
+              endLineNumber: activeSite.endLine,
+              endColumn: activeSite.endColumn
+            },
+            kind: activeSite.isDeclaration
+              ? monaco.languages.DocumentHighlightKind.Write
+              : monaco.languages.DocumentHighlightKind.Read
+          }
+        ]
       }
       return []
     }
