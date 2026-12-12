@@ -1,8 +1,15 @@
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import {
+  findIndexedDetectedWorktrees,
+  findIndexedWorktreeOwnerForHost
+} from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import {
   getOrcadSshDeployment,
   isWslHostRuntimeEnvironment,
@@ -64,6 +71,19 @@ export function serverForwardsPorts(environmentId: string): boolean {
   )
 }
 
+/** With no host named, the server that would forward the port answers for a twin id, but only if it
+ *  publishes that id itself. Uses the cached owner indexes because browser-pane render calls this. */
+function serverPublishesWorktree(
+  state: ServerPortForwardState,
+  worktreeId: string,
+  hostId: ExecutionHostId
+): boolean {
+  return (
+    findIndexedWorktreeOwnerForHost(state.worktreesByRepo, worktreeId, hostId) !== null ||
+    findIndexedDetectedWorktrees(state.detectedWorktreesByRepo, worktreeId, hostId).length > 0
+  )
+}
+
 /** The workspace runs on the paired server itself; one on an SSH host or WSL distro the server reaches has another localhost. */
 export function workspaceRunsOnServer(
   environmentId: string,
@@ -76,7 +96,10 @@ export function workspaceRunsOnServer(
   }
   // The owner keeps a nested SSH target as its place; `local` is the server's own machine.
   // Match resolveNativeChatHttpLinkSourceOwner so restored folder sessions on a paired server resolve here too.
-  const owner = resolveOwnerOrLocal(state, { workspaceId: worktreeId, hostId })
+  const serverHostId = toRuntimeExecutionHostId(environmentId)
+  const ownerHostId =
+    hostId ?? (serverPublishesWorktree(state, worktreeId, serverHostId) ? serverHostId : undefined)
+  const owner = resolveOwnerOrLocal(state, { workspaceId: worktreeId, hostId: ownerHostId })
   return (
     owner.kind === 'resolved' &&
     owner.owner.endpoint.kind === 'environment' &&
