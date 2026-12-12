@@ -95,6 +95,25 @@ export function buildDaemonScriptArgs(
   ]
 }
 
+/** Whether this launch runs the daemon from the Bun AOT runtime, and as which internal child. */
+export function resolveDaemonBunAotLaunch(
+  options: Pick<DaemonChildSpawnOptions, 'forkEntryPath' | 'appImage' | 'extractedGeneration'>
+): {
+  desktopAotRuntime: string | null
+  internalChild: ReturnType<typeof resolveOrcaInternalChildName>
+} {
+  const { forkEntryPath, appImage, extractedGeneration } = options
+  const desktopAotRuntime =
+    !isBunCompiledExecutable() && !appImage && !extractedGeneration
+      ? resolveDesktopBunAotRuntimePath()
+      : null
+  const internalChild =
+    (isBunAotExecutable() || desktopAotRuntime !== null) && !appImage && !extractedGeneration
+      ? resolveOrcaInternalChildName(forkEntryPath)
+      : null
+  return { desktopAotRuntime, internalChild }
+}
+
 /** Wrappers inherit readiness IPC; use the daemon's self-reported identity, not the wrapper PID. */
 export function spawnDaemonChildProcess(
   options: DaemonChildSpawnOptions,
@@ -110,14 +129,7 @@ export function spawnDaemonChildProcess(
     fdClosingExec
   } = options
   const scriptArgs = buildDaemonScriptArgs(options)
-  const desktopAotRuntime =
-    !isBunCompiledExecutable() && !appImage && !extractedGeneration
-      ? resolveDesktopBunAotRuntimePath()
-      : null
-  const internalChild =
-    (isBunAotExecutable() || desktopAotRuntime !== null) && !appImage && !extractedGeneration
-      ? resolveOrcaInternalChildName(forkEntryPath)
-      : null
+  const { desktopAotRuntime, internalChild } = resolveDaemonBunAotLaunch(options)
   const daemonV8Flags = 'bun' in process.versions ? [] : [...DAEMON_V8_FLAGS]
   // Plain Node avoids Electron display initialization interfering with node-pty spawn-helper.
   const daemonEnv: NodeJS.ProcessEnv = {

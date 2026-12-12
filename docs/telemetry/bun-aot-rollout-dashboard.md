@@ -16,11 +16,11 @@ _(Optional: set `POSTHOG_HOST=https://eu.posthog.com` if your project is in EU C
 
 ## Tracked Events
 
-| Event                       | Key Properties                                                                                          | Emitted From                                  |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `app_opened`                | `bun_aot_runtime_enabled: boolean`                                                                      | `src/main/telemetry/client.ts`                |
-| `bun_aot_runtime_lifecycle` | `action`, `platform`, `arch`, `duration_ms?`, `bytes?`, `error_code?`                                   | `src/main/runtime/bun-aot-runtime-manager.ts` |
-| `bun_aot_runtime_health`    | `runtime_mode` (`bun_aot` \| `electron_node`), `child_role`, `ready_ms?`, `rss_mb?`, `fallback_reason?` | Desktop helper spawners / startup             |
+| Event                       | Key Properties                                                                                          | Emitted From                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `app_opened`                | `bun_aot_runtime_enabled: boolean`                                                                      | `src/main/telemetry/client.ts`                                                                                |
+| `bun_aot_runtime_lifecycle` | `action`, `platform`, `arch`, `duration_ms?`, `bytes?`, `error_code?`                                   | `src/main/runtime/bun-aot-runtime-manager.ts`                                                                 |
+| `bun_aot_runtime_health`    | `runtime_mode` (`bun_aot` \| `electron_node`), `child_role`, `ready_ms?`, `rss_mb?`, `fallback_reason?` | `src/main/telemetry/bun-aot-runtime-health.ts` (daemon, backend, scanner; sidecar has no ready handshake yet) |
 
 ---
 
