@@ -2978,6 +2978,15 @@
       "removeTitle": "Arbeitsbereich entfernen",
       "removeFolderMessage": "„{{name}}“ aus Orca entfernen? Der Ordner auf dem Datenträger bleibt erhalten."
     },
+    "removeProject": {
+      "action": "Projekt entfernen",
+      "title": "{{name}} entfernen?",
+      "message": "Entfernt dieses Projekt aus Orca auf {{host}}. Seine offenen Terminals werden geschlossen.",
+      "filesNote": "Die Dateien bleiben auf der Festplatte, sodass sich das Projekt später wieder hinzufügen lässt.",
+      "failed": "Projekt konnte nicht entfernt werden",
+      "needsUpdate": "Aktualisiere Orca auf {{host}}, um Projekte vom Telefon aus zu entfernen.",
+      "unreachable": "{{host}} ist gerade nicht erreichbar."
+    },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "„{{name}}“ ({{branch}}) löschen?",
       "deleteDestroysEnvironment": "Dadurch wird auch die Umgebung „{{environment}}“ gelöscht, die Orca dafür erstellt hat, samt nicht committeter Änderungen und laufender Terminals.",

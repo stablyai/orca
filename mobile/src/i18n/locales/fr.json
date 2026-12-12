@@ -3051,6 +3051,15 @@
       "removeTitle": "Retirer l'espace de travail",
       "removeFolderMessage": "Retirer « {{name}} » d'Orca ? Le dossier sur le disque est conservé."
     },
+    "removeProject": {
+      "action": "Retirer le projet",
+      "title": "Retirer {{name}} ?",
+      "message": "Retire ce projet d’Orca sur {{host}}. Ses terminaux ouverts sont fermés.",
+      "filesNote": "Les fichiers restent sur le disque, vous pouvez donc l’ajouter à nouveau plus tard.",
+      "failed": "Échec du retrait du projet",
+      "needsUpdate": "Mettez à jour Orca sur {{host}} pour retirer des projets depuis le téléphone.",
+      "unreachable": "{{host}} est injoignable pour le moment."
+    },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Supprimer « {{name}} » ({{branch}}) ?",
       "deleteDestroysEnvironment": "Cela détruit aussi l’environnement « {{environment}} » qu’Orca a créé pour lui, avec les modifications non validées et les terminaux en cours qui s’y trouvent.",

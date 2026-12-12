@@ -3051,6 +3051,15 @@
       "removeTitle": "Remover Espaço de Trabalho",
       "removeFolderMessage": "Remover \"{{name}}\" do Orca? A pasta no disco será mantida."
     },
+    "removeProject": {
+      "action": "Remover projeto",
+      "title": "Remover {{name}}?",
+      "message": "Remove este projeto do Orca em {{host}}. Os terminais abertos dele são fechados.",
+      "filesNote": "Os arquivos permanecem no disco, então você pode adicionar o projeto novamente mais tarde.",
+      "failed": "Falha ao remover o projeto",
+      "needsUpdate": "Atualize o Orca em {{host}} para remover projetos pelo celular.",
+      "unreachable": "Não é possível acessar {{host}} agora."
+    },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Excluir \"{{name}}\" ({{branch}})?",
       "deleteDestroysEnvironment": "Isto também destrói o ambiente \"{{environment}}\" que o Orca criou para ele, com as alterações não confirmadas e os terminais em execução nele.",

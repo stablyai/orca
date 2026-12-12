@@ -28,6 +28,7 @@ import { worktreeActivate, worktreePinWrite, worktreeSleep } from '../host-scree
 import type { HostScreenState } from '../use-host-screen-state'
 import { removeHostErrorMessage, useHostWorktreeDelete } from './use-host-worktree-delete'
 import { useHostWorktreeRowWrites } from './use-host-worktree-row-writes'
+import { useHostProjectRemoval } from './use-host-project-removal'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { workspaceRename } from './workspace-rename-mutation'
 
@@ -316,6 +317,7 @@ export function useHostWorktreeActions(args: {
 
   return {
     ...worktreeDelete,
+    ...useHostProjectRemoval({ clientForRow, fetchWorktrees, hostCapabilities, hostId, state }),
     ...rowWrites,
     handleRemoveHost,
     leaveHost,

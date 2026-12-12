@@ -2974,6 +2974,15 @@
       "removeTitle": "移除工作區",
       "removeFolderMessage": "要從 Orca 移除「{{name}}」嗎？磁碟上的資料夾會保留。"
     },
+    "removeProject": {
+      "action": "移除專案",
+      "title": "移除 {{name}}？",
+      "message": "從 {{host}} 上的 Orca 移除此專案。其開啟的終端機會關閉。",
+      "filesNote": "檔案會保留在磁碟上，之後可以重新新增。",
+      "failed": "移除專案失敗",
+      "needsUpdate": "請更新 {{host}} 上的 Orca，才能從手機移除專案。",
+      "unreachable": "目前無法連線到 {{host}}。"
+    },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "要刪除「{{name}}」（{{branch}}）嗎？",
       "deleteDestroysEnvironment": "這也會銷毀 Orca 為其建立的環境「{{environment}}」，包括其中未提交的變更和正在執行的終端機。",

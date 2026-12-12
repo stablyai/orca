@@ -2964,6 +2964,15 @@
       "sharedLinks": "Paylaşılan bağlantılar",
       "mcpServers": "MCP sunucuları"
     },
+    "removeProject": {
+      "action": "Projeyi kaldır",
+      "title": "{{name}} kaldırılsın mı?",
+      "message": "Bu projeyi {{host}} üzerindeki Orca'dan kaldırır. Açık terminalleri kapatılır.",
+      "filesNote": "Dosyalar diskte kalır; projeyi daha sonra yeniden ekleyebilirsiniz.",
+      "failed": "Proje kaldırılamadı",
+      "needsUpdate": "Telefondan proje kaldırmak için {{host}} üzerindeki Orca'yı güncelleyin.",
+      "unreachable": "{{host}} adlı cihaza şu anda erişilemiyor."
+    },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "“{{name}}” ({{branch}}) silinsin mi?",
       "deleteDestroysEnvironment": "Orca'nın bunun için oluşturduğu \"{{environment}}\" ortamı da, içindeki commit edilmemiş değişiklikler ve çalışan terminallerle birlikte yok edilir.",
