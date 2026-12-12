@@ -13,6 +13,8 @@ import type { ChatTurnReplies, SlackMirrorTurn } from './external-conversation-t
 
 export type ChatTurnsDeps = ConversationWorkersDeps &
   ChatTurnReplies & {
+    /** Live provider of a linked session; absent falls back to `link.agent`. */
+    agentOf?: (sessionId: string) => string | undefined
     readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
     pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
     /** Read once per ended turn. */

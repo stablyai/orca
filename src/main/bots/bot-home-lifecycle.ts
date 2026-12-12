@@ -201,23 +201,18 @@ export function botHomeLifecycle(
     return saved
   }
 
-  /** Judged by the agent the Home belongs to, not the CLI it runs, so an in-chat switch keeps it. */
+  /** Existing Home Chats stay open across bot default changes; only a missing record replaces. */
   const open = (host: BotChatHost, bot: Bot, of: BotHomeOf): Promise<string> | string => {
     const home = botHome(bot, of)
     const record = home ? host.deps.store.getConversation(home) : null
     if (!record) {
       return replace(host, bot, of)
     }
-    const switchedInChat = record.providerSwitchedAtFence !== undefined
-    const recordedAgent = botHomeAgent(bot, of)
-    if (recordedAgent === bot.agent && (record.provider === bot.agent || switchedInChat)) {
+    if (botHomeAgent(bot, of) !== undefined) {
       return record.sessionId
     }
-    const legacySwitchedInChat = recordedAgent === undefined && switchedInChat
-    if (record.provider !== bot.agent && !legacySwitchedInChat) {
-      return replace(host, bot, of)
-    }
-    return deps.bots.setHome(bot.id, of, { sessionId: record.sessionId, agent: bot.agent }).then(
+    const agent = isBotAgent(record.provider) ? record.provider : bot.agent
+    return deps.bots.setHome(bot.id, of, { sessionId: record.sessionId, agent }).then(
       () => record.sessionId,
       (error: unknown) => {
         console.warn('[bots] the agent a Home Chat was kept for was not recorded:', error)

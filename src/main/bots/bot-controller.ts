@@ -2,6 +2,7 @@ import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
+  type BotHomeAgentUpdate,
   type BotStore,
   persistBotStore,
   requireBotStore,
@@ -12,7 +13,7 @@ import {
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
 import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
-import type { Bot, BotAgent } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
@@ -286,10 +287,15 @@ export class BotController {
 
   /** Not a user edit: the Chat module names that person's Home Chat and its agent. Throws
    *  bot_not_shared, writing nothing, once a teammate's share is gone. */
-  setHome(botId: string, of: BotHomeOf, home: BotHomePointer, agent?: BotAgent): Promise<Bot> {
+  setHome(
+    id: string,
+    of: BotHomeOf,
+    home: BotHomePointer,
+    agent?: BotHomeAgentUpdate
+  ): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const { previous, next } = await saveBotHomeChange(this.deps, store, botId, of, home, agent)
+      const { previous, next } = await saveBotHomeChange(this.deps, store, id, of, home, agent)
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {

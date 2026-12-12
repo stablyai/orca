@@ -16,7 +16,7 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { ChatNews } from './external-conversation-chat'
+import { liveLinkAgent, type ChatNews } from './external-conversation-chat'
 import { ChatTurns, conversationWorking } from './external-conversation-chat-turns'
 import {
   allLinks,
@@ -104,6 +104,8 @@ export type ConversationWatchListener = (event: ConversationSnapshot | Conversat
 
 export type ConversationEventsDeps = {
   store: ExternalConversationLinkStore
+  /** Live provider of a linked session; absent falls back to `link.agent`. */
+  agentOf?: (sessionId: string) => string | undefined
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
   pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
@@ -224,7 +226,7 @@ export class ConversationEvents {
     this.emit({
       kind: 'linked',
       ...conversationPane(link, workspace.worktreeId),
-      agent: link.agent,
+      agent: liveLinkAgent(this.deps.agentOf, link),
       ...(actsFor ? { actsFor } : {})
     })
     this.chats.joined(link.paneKey, link.sessionId)
@@ -280,19 +282,15 @@ export class ConversationEvents {
       conversations: [...allLinks(this.deps.store)].map((linked) => {
         const { workspace, link } = linked
         const row = this.deps.readHookRow(link.paneKey)
-        // First, as showing a prompt can adopt the turn that raised it.
         const live = this.chats.shownPrompt(linked, false)
         const hears = this.chats.hears(link)
-        // A prompt the cloud shows stays shown while the chat's journal still holds it.
         const restated = live
           ? null
-          : this.shown.restate(link, (promptId, cursor) =>
-              this.deps.promptStanding(link, promptId, cursor)
-            )
+          : this.shown.restate(link, (id, cursor) => this.deps.promptStanding(link, id, cursor))
         const prompt = live ?? restated?.prompt ?? null
         const entry: ConversationSnapshot['conversations'][number] = {
           ...conversationPane(link, workspace.worktreeId),
-          agent: link.agent,
+          agent: liveLinkAgent(this.deps.agentOf, link),
           working: hears && this.chats.dates.leadWorking(link.paneKey, row),
           prompt,
           turnId: hears ? this.chats.adopt(link.paneKey) : null,
