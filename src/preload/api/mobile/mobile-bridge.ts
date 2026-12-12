@@ -5,6 +5,7 @@ import type { MobilePairingConnectionMode } from '../../../shared/remote-runtime
 import type { RuntimePairingReach } from '../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { MobileRelayMintFailure } from '../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { PreloadApi } from '../../api-types'
+import type { MobileDeviceNicknameParams } from '../../../shared/remote-runtime/pairing/mobile-device-nickname'
 
 export const mobileApi = {
   listNetworkInterfaces: (): Promise<{
@@ -63,6 +64,8 @@ export const mobileApi = {
     devices: {
       deviceId: string
       name: string
+      detectedName?: string
+      nickname?: string
       pairedAt: number
       lastSeenAt: number
       usesLegacyEncryption?: boolean
@@ -72,6 +75,9 @@ export const mobileApi = {
 
   revokeDevice: (args: { deviceId: string }): Promise<{ revoked: boolean }> =>
     ipcRenderer.invoke('mobile:revokeDevice', args),
+
+  setDeviceNickname: (args: MobileDeviceNicknameParams): Promise<{ saved: boolean }> =>
+    ipcRenderer.invoke('mobile:setDeviceNickname', args),
 
   listRuntimeAccessGrants: () => ipcRenderer.invoke('mobile:listRuntimeAccessGrants'),
 

@@ -92,6 +92,7 @@ export function createWebMobileApi(): Partial<PreloadApi> {
       getRuntimePairingUrl: () => Promise.resolve({ available: false }),
       listDevices,
       revokeDevice,
+      setDeviceNickname: () => Promise.resolve({ saved: false }),
       listRuntimeAccessGrants: () => Promise.resolve({ grants: [] }),
       revokeRuntimeAccess: () => Promise.resolve({ revoked: false }),
       getRelayStatus: () => Promise.resolve({ status: 'offline' as const }),
