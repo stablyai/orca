@@ -13728,7 +13728,8 @@
           "description": "이 클라이언트에서 페어링된 Orca 서버를 확인하고 업데이트합니다.",
           "serverCountOne": "페어링된 서버 1개",
           "fdd271abf0": "원격 Orca 서버",
-          "newerCount": "이 앱보다 최신인 서버 {{value0}}대"
+          "newerCount": "이 앱보다 최신인 서버 {{value0}}대",
+          "olderCount": "이 앱보다 오래된 서버 {{value0}}대"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "버전 확인 불가",
@@ -13772,6 +13773,7 @@
           "devBuildHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 개발 빌드를 실행합니다. 소스 체크아웃에서 업데이트하세요.",
           "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요.",
           "managedOverSshRowMenuHelp": "이 데스크톱 클라이언트는 SSH로 이 서버를 업데이트합니다. “원격 Orca 서버”에서 해당 서버의 ⋯ 메뉴를 열고 “이 호스트의 Orca 업데이트”를 선택하세요.",
+          "olderThanClient": "이 앱보다 오래된 버전",
           "pinnedUpdateUnsupportedHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 너무 오래되어 팀의 업데이트 정책을 적용할 수 없습니다. 자동 업데이트를 활성화하려면 서버에서 Orca를 수동으로 한 번 업데이트하세요.",
           "updatesDisabledByPolicyHelp": "원격 업데이트가 꺼져 있습니다: 팀에서 Orca 업데이트를 비활성화했습니다."
         },

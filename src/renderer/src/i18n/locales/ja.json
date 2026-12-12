@@ -13728,7 +13728,8 @@
           "description": "ペアリング済みの Orca サーバーを、このクライアントから確認・更新します。",
           "serverCountOne": "ペアリング済みサーバー 1 台",
           "fdd271abf0": "リモート Orca サーバー",
-          "newerCount": "このアプリより新しいサーバー {{value0}} 台"
+          "newerCount": "このアプリより新しいサーバー {{value0}} 台",
+          "olderCount": "このアプリより古いサーバー {{value0}} 台"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "バージョンを取得できません",
@@ -13772,6 +13773,7 @@
           "devBuildHelp": "リモート更新はオフです：このサーバーは開発ビルドを実行しています。ソースチェックアウトから更新してください。",
           "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Orca を更新してください。",
           "managedOverSshRowMenuHelp": "このデスクトップクライアントは SSH 経由でこのサーバーを更新します。「リモート Orca サーバー」で、サーバーの ⋯ メニューから「このホストの Orca を更新」を選択してください。",
+          "olderThanClient": "このアプリより古い",
           "pinnedUpdateUnsupportedHelp": "リモート更新はオフです：このサーバーは古いため、チームの更新ポリシーを適用できません。自動更新を有効にするには、サーバー上で Orca を一度手動で更新してください。",
           "updatesDisabledByPolicyHelp": "リモート更新はオフです：チームにより Orca の更新が無効化されています。"
         },

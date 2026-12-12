@@ -14709,7 +14709,8 @@
           "description": "從此用戶端檢查和更新已配對的 Orca 伺服器。",
           "serverCountOne": "1 台已配對的伺服器",
           "fdd271abf0": "遠端 Orca 伺服器",
-          "newerCount": "{{value0}} 台伺服器的版本比此應用程式更新"
+          "newerCount": "{{value0}} 台伺服器的版本比此應用程式更新",
+          "olderCount": "{{value0}} 台伺服器的版本比此應用程式更舊"
         },
         "RemoteServerUpdateDialog": {
           "versionUnavailable": "無法取得版本資訊",
@@ -14753,6 +14754,7 @@
           "devBuildHelp": "遠端更新已關閉：此伺服器執行的是開發版本。請從其原始碼目錄更新。",
           "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Orca。",
           "managedOverSshRowMenuHelp": "此桌面用戶端透過 SSH 更新此伺服器。請在「遠端 Orca 伺服器」中開啟此伺服器的 ⋯ 選單，並選擇「更新此主機上的 Orca」。",
+          "olderThanClient": "版本比此應用程式舊",
           "pinnedUpdateUnsupportedHelp": "遠端更新已關閉：此伺服器版本過舊，無法強制執行你團隊的更新原則。請在伺服器上手動更新 Orca 一次，以啟用自動更新。",
           "updatesDisabledByPolicyHelp": "遠端更新已關閉：你的團隊已停用 Orca 更新。"
         },
