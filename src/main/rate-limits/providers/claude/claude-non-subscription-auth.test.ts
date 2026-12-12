@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
-import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
+import { resolveClaudeBillingAuth } from './claude-non-subscription-auth'
 
 const host = vi.hoisted(() => {
   const state: {
@@ -73,7 +73,7 @@ async function detects(
   for (const name of [...CLAUDE_NON_SUBSCRIPTION_ENV, 'CLAUDE_CODE_USE_FOUNDRY']) {
     vi.stubEnv(name, env.process?.[name] ?? '')
   }
-  return claudeUsesNonSubscriptionAuth(configDir)
+  return (await resolveClaudeBillingAuth(configDir)).isNonSubscription
 }
 
 it('detects API-key or endpoint billing only from a positive setup signal', async () => {

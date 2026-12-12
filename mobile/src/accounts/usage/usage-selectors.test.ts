@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AccountsSnapshotSchema } from '../accounts-snapshot'
 import { getOtherUsageProviders, getSystemDefaultProviderUsage } from './usage-selectors'
+import { resolveUsageWindowRows } from './usage-window-rows'
 
 function snapshot(
   codexTarget: { runtime: 'host' | 'wsl'; wslDistro: string | null },
@@ -158,5 +159,37 @@ describe('getOtherUsageProviders', () => {
     expect(others[0]?.monthly?.windowMinutes).toBe(43201)
     expect(others[1]?.buckets).toHaveLength(1)
     expect(others[1]?.buckets?.[0]?.name).toBe('Gemini')
+  })
+})
+
+describe('resolveUsageWindowRows', () => {
+  it('omits empty 5h/7d placeholders for prepaid-balance-only Claude readings', () => {
+    const snap = AccountsSnapshotSchema.parse({
+      claude: { accounts: [], activeAccountId: null },
+      codex: { accounts: [], activeAccountId: null },
+      rateLimits: {
+        claude: {
+          provider: 'claude',
+          session: null,
+          weekly: null,
+          prepaidBalance: {
+            available: true,
+            entries: [{ currencyCode: 'USD', total: 7.5, granted: 0, toppedUp: 0 }]
+          },
+          updatedAt: 200,
+          error: null,
+          status: 'ok'
+        },
+        codex: null,
+        inactiveClaudeAccounts: [],
+        inactiveCodexAccounts: []
+      }
+    })
+
+    const rows = resolveUsageWindowRows(snap.rateLimits.claude, (_key, fallback) => fallback, {
+      showEmptyWindows: true
+    })
+
+    expect(rows).toEqual([])
   })
 })

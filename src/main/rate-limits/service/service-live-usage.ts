@@ -70,6 +70,11 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       )
         ? cached
         : null
+    // Status-line receipts carry no relay credential identity; do not let an older subscription
+    // session overwrite an active custom-endpoint relay reading for the same System Default home.
+    if (previous?.usageMetadata?.credentialSource?.startsWith('custom-endpoint:')) {
+      return
+    }
     const now = Date.now()
     const reportHome =
       slot && configDir ? (liveUsageHomeKey(configDir) ?? configDir) : snapshot.configDir

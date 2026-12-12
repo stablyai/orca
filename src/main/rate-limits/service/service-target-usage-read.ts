@@ -172,7 +172,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       ? this.readClaudeUsageForTarget(
           normalizeClaudeAccountSelectionTarget(target),
           signal,
-          isBlocked
+          isBlocked,
+          explicit
         )
       : this.readCodexUsageForTarget(
           normalizeCodexAccountSelectionTarget(target),
@@ -184,7 +185,8 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
   private async readClaudeUsageForTarget(
     target: NormalizedClaudeAccountSelectionTarget,
     signal: AbortSignal,
-    isBlocked: () => boolean
+    isBlocked: () => boolean,
+    explicit: boolean
   ): Promise<ProviderRead> {
     // Why null: live statusline data belongs to the desktop's own fetch target, not this read's.
     if (!this.isClaudeOAuthUsageEnabled()) {
@@ -195,12 +197,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     const loaded = await Promise.all([
       raceDeadline(this.claudeAuthPreparationResolver?.(target), combinedSignal),
       import('../providers/claude/claude-active-usage-fetch')
-    ]).catch((error: unknown) => {
-      if (providerSignal.aborted) {
-        return null
-      }
-      throw error
-    })
+    ]).catch((error: unknown) => (providerSignal.aborted ? null : Promise.reject(error)))
     if (!loaded || isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
@@ -210,6 +207,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       allowPtyFallback: this.shouldAllowClaudePtyFallback(preparation),
       allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
       networkProxySettings: this.networkProxySettingsResolver?.(),
+      ...(explicit ? { ignoreUnsupportedCustomEndpointHold: true } : {}),
       signal: combinedSignal
     })
     if (isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
