@@ -135,17 +135,20 @@ async function awaitPlacedWorkerReadiness(
   } else if (!args.workerChat) {
     // A chat takes its task as a queued send whatever it is doing, so nothing is waited on.
     if (setupEnd) {
-      const ended = await setupEndWithin(setupEnd, args.setupTimeoutMs)
+      const ended = await setupEndWithin(runtime, terminalHandle, setupEnd, args.setupTimeoutMs)
       if (!ended) {
         return {}
       }
-      persistWorkerSetupWaitOutcome({
-        ...setupStage,
-        wait: { satisfied: !ended.failed, status: 'exited' }
-      })
-      if (ended.failed) {
-        args.onSetupFailed()
-        throw new Error(SETUP_FAILED_BEFORE_AGENT)
+      // A pane gone before Setup ended: the agent wait below fails on it as it always has.
+      if (ended !== PANE_GONE) {
+        persistWorkerSetupWaitOutcome({
+          ...setupStage,
+          wait: { satisfied: !ended.failed, status: 'exited' }
+        })
+        if (ended.failed) {
+          args.onSetupFailed()
+          throw new Error(SETUP_FAILED_BEFORE_AGENT)
+        }
       }
     }
     try {
@@ -172,13 +175,26 @@ async function awaitPlacedWorkerReadiness(
   return null
 }
 
-function setupEndWithin(watch: SetupEndWatch, timeoutMs: number): Promise<SetupEnd | null> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), timeoutMs)
-    watch.onEnd((end) => {
-      clearTimeout(timer)
-      resolve(end)
-    })
+const PANE_GONE = 'pane_gone'
+
+/** Setup's end as the pane's wrapper printed it, null at the budget, or PANE_GONE once the pane
+ *  exits or is gone first. */
+function setupEndWithin(
+  runtime: Pick<OrcaRuntimeService, 'waitForTerminal'>,
+  handle: string,
+  watch: SetupEndWatch,
+  timeoutMs: number
+): Promise<SetupEnd | typeof PANE_GONE | null> {
+  const stop = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return new Promise<SetupEnd | typeof PANE_GONE | null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs)
+    watch.onEnd(resolve)
+    const gone = (): void => resolve(PANE_GONE)
+    runtime.waitForTerminal(handle, { condition: 'exit', signal: stop.signal }).then(gone, gone)
+  }).finally(() => {
+    clearTimeout(timer)
+    stop.abort()
   })
 }
 

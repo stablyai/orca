@@ -8,7 +8,11 @@ import type { OrchestrationDb } from '../../../../../../orchestration/db/orchest
 import type { WorkerEffect, WorkerSetupReceipt } from '../placement/worker-placement-topology'
 import { handOverWhenReady } from './placed-worker-readiness'
 
-const agent = vi.hoisted(() => ({ ready: false, waiting: new Set<() => void>() }))
+const agent = vi.hoisted(() => ({
+  ready: false,
+  paneExited: false,
+  waiting: new Set<() => void>()
+}))
 
 vi.mock('../../../../../../terminal/wait/launched-agent-composer-readiness', () => ({
   freshLaunchPtyId: () => null,
@@ -18,6 +22,10 @@ vi.mock('../../../../../../terminal/wait/launched-agent-composer-readiness', () 
     wait: { timeoutMs: number; signal?: AbortSignal }
   ) =>
     new Promise((resolve, reject) => {
+      if (agent.paneExited) {
+        reject(new Error('terminal_exited'))
+        return
+      }
       const settle = (outcome: () => void) => {
         clearTimeout(timer)
         agent.waiting.delete(onReady)
@@ -47,6 +55,7 @@ function agentBecomesReady(): void {
 afterEach(() => {
   vi.useRealTimers()
   agent.ready = false
+  agent.paneExited = false
   agent.waiting.clear()
 })
 
@@ -253,7 +262,24 @@ describe('a structured worker start behind wait-for-setup', () => {
 
 function terminalStartBehindSetup(budgets: { timeoutMs: number; setupTimeoutMs: number }) {
   let paneOutput: (chunk: string) => void = () => {}
+  const exitWaits = new Set<() => void>()
   const runtime = {
+    waitForTerminal: (handle: string, wait: { condition: 'exit'; signal?: AbortSignal }) =>
+      new Promise((resolve, reject) => {
+        const onExit = () => {
+          exitWaits.delete(onExit)
+          resolve({ handle, condition: wait.condition, satisfied: true, status: 'exited' })
+        }
+        exitWaits.add(onExit)
+        wait.signal?.addEventListener(
+          'abort',
+          () => {
+            exitWaits.delete(onExit)
+            reject(new Error('request_aborted'))
+          },
+          { once: true }
+        )
+      }),
     getTerminalPtyIdForHandle: () => 'pty-worker',
     subscribeToTerminalData: (_ptyId: string, listener: (chunk: string) => void) => {
       paneOutput = listener
@@ -310,7 +336,20 @@ function terminalStartBehindSetup(budgets: { timeoutMs: number; setupTimeoutMs: 
     onHandedOver: vi.fn(),
     fail: vi.fn(async () => undefined)
   })
-  return { start, print: (line: string) => paneOutput(line), setup, onSetupFailed }
+  const paneExits = () => {
+    agent.paneExited = true
+    for (const onExit of exitWaits) {
+      onExit()
+    }
+  }
+  return {
+    start,
+    print: (line: string) => paneOutput(line),
+    paneExits,
+    exitWaits: () => exitWaits.size,
+    setup,
+    onSetupFailed
+  }
 }
 
 describe('a terminal worker start behind wait-for-setup', () => {
@@ -326,6 +365,7 @@ describe('a terminal worker start behind wait-for-setup', () => {
     agentBecomesReady()
     expect(await worker.start).toBe('brief delivered')
     expect(worker.setup.state).toBe('succeeded')
+    expect(worker.exitWaits()).toBe(0)
   })
 
   it("answers at Setup's own budget while Setup still runs, before the agent's would end", async () => {
@@ -354,5 +394,23 @@ describe('a terminal worker start behind wait-for-setup', () => {
     worker.print(`${SETUP_FAILED_MESSAGE_PREFIX}1); skipping agent startup.`)
     await failed
     expect(worker.onSetupFailed).toHaveBeenCalled()
+  })
+
+  it('fails the start as soon as its terminal exits while Setup runs', async () => {
+    vi.useFakeTimers()
+    const worker = terminalStartBehindSetup({
+      timeoutMs: BUDGET_MS,
+      setupTimeoutMs: SETUP_BUDGET_MS
+    })
+    let failure: unknown
+    worker.start.catch((error: unknown) => {
+      failure = error
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+    worker.paneExits()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(failure).toMatchObject({ message: 'terminal_exited' })
+    expect(worker.onSetupFailed).not.toHaveBeenCalled()
+    expect(worker.setup.state).toBe('running')
   })
 })
