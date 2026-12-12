@@ -21,10 +21,18 @@ export function stripHookEnvelopeKeys(record: Record<string, unknown>): Record<s
 
 /** One-line description of a tool call for an approval card (Bash command, file path, else clipped JSON). */
 export function summarizeApprovalInput(toolInput: unknown): string {
-  if (toolInput && typeof toolInput === 'object') {
+  if (toolInput && typeof toolInput === 'object' && !Array.isArray(toolInput)) {
     const obj = toolInput as Record<string, unknown>
-    const direct = obj.command ?? obj.file_path ?? obj.path ?? obj.url ?? obj.pattern
-    if (typeof direct === 'string' && direct.length > 0) {
+    const direct = readFirstString(obj, [
+      'command',
+      'cmd',
+      'file_path',
+      'filePath',
+      'path',
+      'url',
+      'pattern'
+    ])
+    if (direct) {
       return ellipsizeCodeUnits(direct, 200)
     }
   }
