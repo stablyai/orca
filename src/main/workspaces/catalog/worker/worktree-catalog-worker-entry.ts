@@ -1,20 +1,3 @@
-import { parentPort } from 'node:worker_threads'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { automaticWorktreeDisplayName } from '../../../../shared/worktree/metadata/display-name-provenance'
-import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
-import {
-  areRuntimePathsEqual,
-  buildKnownOrcaWorkspaceLayouts,
-  classifyWorktreeOwnership
-} from '../../../../shared/worktree/visibility/ownership'
-import {
-  createWorktreeVisibilitySourceMatcher,
-  resolveCustomWorktreeVisibilitySources
-} from '../../../../shared/worktree/visibility/visibility-sources'
-import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
-import { preserveFolderUpgradeWorktreePathAsync } from '../folder-upgrade-worktree-path'
-import { collapsePathEqualWorktreeRows } from '../path-equal-worktree-rows'
 import {
   MAX_CACHED_IMPORTED_PATH_REPOS,
   META_FLAG_EXISTS,
@@ -55,9 +38,27 @@ export function createWorktreeCatalogWorkerProcessor() {
       importedPaths = hit.paths
     }
     const { repo, settings, gitWorktrees, metaFlagsById } = request
+
+    const { composeWorktreeId } = await import('../../../../shared/worktree/id')
+    const { automaticWorktreeDisplayName } =
+      await import('../../../../shared/worktree/metadata/display-name-provenance')
+    const { resolveConfiguredWorktreeBasePaths } =
+      await import('../../../../shared/worktree/paths/configured-worktree-base-path')
+    const { isLegacyRepoForExternalWorktreeVisibility } =
+      await import('../../../../shared/worktree/visibility/external-worktree-visibility')
+    const { areRuntimePathsEqual, buildKnownOrcaWorkspaceLayouts, classifyWorktreeOwnership } =
+      await import('../../../../shared/worktree/visibility/ownership')
+    const { createWorktreeVisibilitySourceMatcher, resolveCustomWorktreeVisibilitySources } =
+      await import('../../../../shared/worktree/visibility/visibility-sources')
+    const { shouldShowWorktree } =
+      await import('../../../../shared/worktree/visibility/worktree-visibility-resolution')
+
+    const { preserveFolderUpgradeWorktreePathAsync } =
+      await import('../folder-upgrade-worktree-path')
     const nonPrunable = (await preserveFolderUpgradeWorktreePathAsync(repo, gitWorktrees)).filter(
       (w) => !w.prunable || !!w.removalError
     )
+    const { collapsePathEqualWorktreeRows } = await import('../path-equal-worktree-rows')
     const liveWorktrees = collapsePathEqualWorktreeRows(
       repo,
       nonPrunable,

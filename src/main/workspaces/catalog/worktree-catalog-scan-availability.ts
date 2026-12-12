@@ -1,3 +1,4 @@
+import { translateWorktreePath } from '../../git/command-runner/host-routing/wsl-path-translation'
 import { realpath } from 'node:fs/promises'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
@@ -17,8 +18,7 @@ import {
 import {
   areWorktreePathsEqual,
   isWorktreePathDescendant,
-  resolveRevParsePath,
-  translateWorktreePath
+  resolveRevParsePath
 } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { listVisibleWorktreeGraphSharedStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { annotateSparseCheckoutStatus } from '../../git/worktrees/catalog/worktree-listing'

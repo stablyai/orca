@@ -7,7 +7,7 @@ import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/m
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { getErrorCode, type GitWorktreeExecOptions } from '../worktree-operation-options'
-import { translateWorktreePath } from './worktree-path-comparison'
+import { translateWorktreePath } from '../../command-runner/host-routing/wsl-path-translation'
 
 const PRUNABLE_EXISTENCE_PROBE_CONCURRENCY = 8
 

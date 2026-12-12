@@ -1,3 +1,4 @@
+import { translateWorktreePath } from '../../command-runner/host-routing/wsl-path-translation'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
@@ -24,11 +25,7 @@ import {
   isNotGitRepositoryError,
   normalizeLocalBranchRef
 } from '../worktree-operation-options'
-import {
-  areWorktreePathsEqual,
-  resolveRegisteredWorktreePath,
-  translateWorktreePath
-} from './worktree-path-comparison'
+import { areWorktreePathsEqual, resolveRegisteredWorktreePath } from './worktree-path-comparison'
 import { detectSparseCheckoutCached } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { isRepoSparseCheckoutDisabled } from '../sparse-checkout/worktree-sparse-state'
 import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'

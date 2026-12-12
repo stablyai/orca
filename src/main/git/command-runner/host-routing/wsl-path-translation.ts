@@ -50,3 +50,15 @@ export function translateWslOutputPath(
   const toWindows = wsl && isDrvfsLinuxPath(wsl.linuxPath) ? toWindowsWslUncPath : toWindowsWslPath
   return toWindows(linuxPath, distro)
 }
+
+import type { GitWorktreeExecOptions } from '../../worktrees/worktree-operation-options'
+
+export function translateWorktreePath(
+  worktreePath: string,
+  repoPath: string,
+  options: GitWorktreeExecOptions = {}
+): string {
+  const prefix = 'worktree '
+  const translated = translateWslOutputPaths(`${prefix}${worktreePath}`, repoPath, options)
+  return translated.startsWith(prefix) ? translated.slice(prefix.length) : worktreePath
+}

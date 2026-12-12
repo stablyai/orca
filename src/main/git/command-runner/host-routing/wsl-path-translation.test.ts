@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { translateWorktreePath } from '../../worktrees/catalog/worktree-path-comparison'
+import { translateWorktreePath } from './wsl-path-translation'
 import { translateWslOutputPath } from './wsl-path-translation'
 
 // Windows Git lists `C:/…`; WSL Git's `/mnt/c/…` must translate to the same spelling (#57602).
