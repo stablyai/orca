@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { stripAntigravitySessionSlotDir } from './antigravity-session-slot-cleanup'
@@ -15,7 +16,8 @@ const LOGIN =
 let home: string
 let slots: string
 const agyLogin = () => join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
-const slotLogin = (slot: string) => join(slots, slot, 'antigravity-oauth-token')
+const slotDir = (chat: string) => join(slots, nativeChatScratchFolderName(chat))
+const slotLogin = (chat: string) => join(slotDir(chat), 'antigravity-oauth-token')
 const present = (path: string) =>
   stat(path).then(
     () => true,
@@ -23,9 +25,9 @@ const present = (path: string) =>
   )
 
 /** agy's keyring fallback: the login written into the chat's own slot. */
-async function agyStrandsLoginIn(slot: string): Promise<void> {
-  await mkdir(join(slots, slot), { recursive: true })
-  await writeFile(slotLogin(slot), LOGIN, { mode: 0o600 })
+async function agyStrandsLoginIn(chat: string): Promise<void> {
+  await mkdir(slotDir(chat), { recursive: true })
+  await writeFile(slotLogin(chat), LOGIN, { mode: 0o600 })
 }
 
 describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slot', () => {
@@ -56,14 +58,14 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     expect(await readFile(slotLogin('chat-c'), 'utf8')).toBe(LOGIN)
 
     // A new chat's slot gets Orca's copy of it.
-    await mkdir(join(slots, 'chat-d'))
-    expect(await copyAgyLoginIntoAppDataDir(join(slots, 'chat-d'), home, true)).toBe(true)
+    await mkdir(slotDir('chat-d'))
+    expect(await copyAgyLoginIntoAppDataDir(slotDir('chat-d'), home, true)).toBe(true)
     expect(await readFile(slotLogin('chat-d'), 'utf8')).toBe(LOGIN)
 
     // `agy logout` in a terminal, with both chats still holding the login in their slots.
     await rm(agyLogin())
     expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
-    expect(await stripAntigravitySessionSlotDir(join(slots, 'chat-d'), home)).toBe(true)
+    expect(await stripAntigravitySessionSlotDir(slotDir('chat-d'), home)).toBe(true)
     expect(await present(agyLogin())).toBe(false)
   })
 
@@ -76,12 +78,23 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     expect(await present(agyLogin())).toBe(false)
   })
 
+  it('is published by a later check when the first could not write it', async () => {
+    await agyStrandsLoginIn('chat-c')
+    // Nothing can be written under a file.
+    await rm(join(home, '.gemini'), { recursive: true })
+    await writeFile(join(home, '.gemini'), '')
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
+
+    await rm(join(home, '.gemini'))
+    await mkdir(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(true)
+    expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)
+  })
+
   it('outlives its slot when the chat ends before anything else looked for it', async () => {
     await agyStrandsLoginIn('chat-c')
-    // Left by a publish Orca quit in the middle of.
-    await writeFile(`${slotLogin('chat-c')}.orca-sharing`, '')
 
-    expect(await stripAntigravitySessionSlotDir(join(slots, 'chat-c'), home)).toBe(true)
+    expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
 
     expect(await present(slotLogin('chat-c'))).toBe(false)
     expect(await readFile(agyLogin(), 'utf8')).toBe(LOGIN)

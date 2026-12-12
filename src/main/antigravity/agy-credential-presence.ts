@@ -38,17 +38,20 @@ export type AgyCredentialPresenceOptions = {
 // False where Orca's data folder can't be resolved.
 const strandedLoginPublished = async (
   homePath: string,
-  keychainItem: 'absent' | 'present'
+  keychainItem: 'absent' | 'present',
+  itemCreatedAt?: string
 ): Promise<boolean> => {
   try {
-    return await publishStrandedAgyLoginFromSlots(getProfileUserDataPath(), homePath, keychainItem)
+    return await publishStrandedAgyLoginFromSlots(
+      getProfileUserDataPath(),
+      homePath,
+      keychainItem,
+      itemCreatedAt
+    )
   } catch {
     return false
   }
 }
-
-// The creation date of the keychain item the chat slots were last checked against.
-let accountedKeychainItem: string | undefined
 
 const exists = (path: string): Promise<boolean> =>
   stat(path).then(
@@ -116,11 +119,10 @@ export async function agyCredentialPresence(
     })
     // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
     if (macPresence !== 'absent') {
-      // agy made the item anew, so a login it stranded in a slot is no longer the only copy and
-      // mustn't come back after a sign-out. Once per item: this reads every slot.
-      if (item.found && (!item.createdAt || item.createdAt !== accountedKeychainItem)) {
-        await strandedLoginPublished(homePath, 'present')
-        accountedKeychainItem = item.createdAt
+      // agy has an item again, so a login it stranded in a slot is no longer the only copy and
+      // mustn't come back after a sign-out.
+      if (item.found) {
+        await strandedLoginPublished(homePath, 'present', item.createdAt)
       }
       return macPresence
     }

@@ -23,6 +23,10 @@ import {
 const TOKEN_FILE = 'antigravity-oauth-token'
 const TEMP = new RegExp(`^${TOKEN_FILE}\\..+\\.tmp$`)
 
+// The marker never fails a copy or a removal.
+const markerFailed = (error: unknown): void =>
+  console.warn("[antigravity] agy's login marker not updated:", error)
+
 /** agy's login when it is whole: a file mid-rewrite (agy truncates, then writes) reads as empty or
  *  cut short, and must not replace a good copy. */
 function wholeLogin(login: Buffer | null): Buffer | null | 'unreadable' {
@@ -56,7 +60,7 @@ export async function removeAgyLoginFromAppDataDir(
   await publishStrandedAgyLogin([folder], userHome)
   await Promise.all([
     rm(join(folder, TOKEN_FILE), { force: true, maxRetries: 3 }),
-    unmarkAgyLoginShared(folder),
+    unmarkAgyLoginShared(folder).catch(markerFailed),
     sweepTemps(folder)
   ])
 }
@@ -128,10 +132,10 @@ export async function copyAgyLoginIntoAppDataDir(
         staleCopyNeedsReplacement = true
         await rm(file, { force: true })
       }
-      await unmarkAgyLoginShared(folder)
+      await unmarkAgyLoginShared(folder).catch(markerFailed)
       return true
     }
-    await markAgyLoginShared(folder)
+    await markAgyLoginShared(folder).catch(markerFailed)
     if (entry?.isFile() && (await readFile(file)).equals(login)) {
       await chmod(file, 0o600)
       return true
