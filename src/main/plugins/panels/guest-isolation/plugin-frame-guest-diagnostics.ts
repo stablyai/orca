@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { WebContents } from 'electron'
 import {
   parsePluginFrameUrl,
@@ -106,7 +107,7 @@ export function formatPluginFrameConsoleLine(
   }
   let message = withoutOrcaStackFrames(shortenPluginFrameUrls(details.message, frameKey))
   if (message.length > MESSAGE_CHAR_LIMIT) {
-    message = `${message.slice(0, MESSAGE_CHAR_LIMIT)}… (truncated)`
+    message = `${sliceAtCodeUnitLimit(message, MESSAGE_CHAR_LIMIT)}… (truncated)`
   }
   const location = pluginFrameSourceLocation(details.sourceId, details.lineNumber, frameKey)
   return { level, line: `[frame] ${location ? `${location} ` : ''}${message}` }
