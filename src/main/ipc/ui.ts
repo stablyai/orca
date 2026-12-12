@@ -8,7 +8,12 @@ import {
   snapshotWindowChromeUIState,
   type WindowChromeUIState
 } from '../../shared/ui-chrome/window-chrome-ui-state'
-import { fullAppWindows, senderIs, windowOfSender } from '../window/app-window-registry'
+import {
+  fullAppWindows,
+  senderIs,
+  windowOfSender,
+  type AppWindowKind
+} from '../window/app-window-registry'
 import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
 import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
@@ -36,13 +41,25 @@ const UI_JIRA_FILTER_IPC_CHANNELS = [
 
 export type SecondaryWindowUIStore = Pick<WindowListUIStore, 'get' | 'seed' | 'update'>
 
-function resolveSecondaryBaseChrome(store: Store, sharedUI: PersistedUIState): WindowChromeUIState {
-  return {
+function resolveSecondaryBaseChrome(
+  store: Store,
+  sharedUI: PersistedUIState,
+  kind: AppWindowKind
+): WindowChromeUIState {
+  const base: WindowChromeUIState = {
     ...snapshotWindowChromeUIState(sharedUI),
     nativeChatFontSize: resolveNativeChatAppearanceSettings(
       store.getSettings().nativeChatAppearance
     ).fontSize
   }
+  if (kind === 'tab') {
+    return {
+      ...base,
+      sidebarOpen: false,
+      rightSidebarOpen: false
+    }
+  }
+  return base
 }
 
 /** Registers shared UI state and native actions scoped to the requesting trusted renderer. */
@@ -61,13 +78,16 @@ export function registerUIHandlers(
     if (!hasSharedPersistedUIChange(previousUI, ui)) {
       return
     }
-    const fallbackChrome = resolveSecondaryBaseChrome(store, previousUI)
     for (const entry of fullAppWindows()) {
       if (entry.windowKey === MAIN_WINDOW_KEY || entry.window.isDestroyed()) {
         continue
       }
       const windowUI =
-        windowUIStore.get(entry.windowKey) ?? windowUIStore.seed(entry.windowKey, fallbackChrome)
+        windowUIStore.get(entry.windowKey) ??
+        windowUIStore.seed(
+          entry.windowKey,
+          resolveSecondaryBaseChrome(store, previousUI, entry.kind)
+        )
       try {
         entry.window.webContents.send('ui:stateChanged', overlayWindowChromeUIState(ui, windowUI))
       } catch {
@@ -86,7 +106,7 @@ export function registerUIHandlers(
     if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
       const windowUI = windowUIStore.seed(
         senderWindow.windowKey,
-        resolveSecondaryBaseChrome(store, sharedUI)
+        resolveSecondaryBaseChrome(store, sharedUI, senderWindow.kind)
       )
       return overlayWindowChromeUIState(sharedUI, windowUI)
     }
@@ -104,7 +124,7 @@ export function registerUIHandlers(
           if (!windowUIStore.get(senderWindow.windowKey)) {
             windowUIStore.seed(
               senderWindow.windowKey,
-              resolveSecondaryBaseChrome(store, store.getUI())
+              resolveSecondaryBaseChrome(store, store.getUI(), senderWindow.kind)
             )
           }
           windowUIStore.update(senderWindow.windowKey, perWindow)
