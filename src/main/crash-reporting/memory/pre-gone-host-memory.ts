@@ -12,9 +12,6 @@ import {
 // Sample frequently: post-exit reads can hide transient pressure after memory is released.
 
 export const PRE_GONE_SYSTEM_MEMORY_SAMPLE_INTERVAL_MS = 10_000
-// Avoid running statfs every 10s when the swap volume has plenty of free space.
-const HEALTHY_SWAP_VOLUME_CACHE_MS = 60_000
-const HEALTHY_SWAP_VOLUME_MIN_FREE_MB = 2_048
 
 type CrashReportDetails = Record<string, CrashReportDetailValue>
 
@@ -66,18 +63,8 @@ function commitHostMemorySample(nowMs: number): boolean {
   }
 }
 
-async function mergeSwapVolumeFreeSpace(issuedOnTick: number, nowMs: number): Promise<void> {
+async function mergeSwapVolumeFreeSpace(issuedOnTick: number): Promise<void> {
   if (swapVolumeReadInFlight) {
-    return
-  }
-  const previousSwapAt = preGoneSample?.swapVolumeSampledAtMs
-  const previousFreeMB = preGoneSample?.details[`${SYSTEM_MEMORY_KEY_PREFIX}SwapVolumeFreeMB`]
-  if (
-    previousSwapAt !== undefined &&
-    typeof previousFreeMB === 'number' &&
-    previousFreeMB >= HEALTHY_SWAP_VOLUME_MIN_FREE_MB &&
-    nowMs - previousSwapAt < HEALTHY_SWAP_VOLUME_CACHE_MS
-  ) {
     return
   }
   swapVolumeReadInFlight = true
@@ -109,7 +96,7 @@ export async function samplePreGoneSystemMemory(nowMs: number = Date.now()): Pro
     return
   }
   notifyHostMemorySample()
-  await mergeSwapVolumeFreeSpace(tick, nowMs)
+  await mergeSwapVolumeFreeSpace(tick)
 }
 
 export function startPreGoneSystemMemorySampling(

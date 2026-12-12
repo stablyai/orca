@@ -6,53 +6,14 @@ import type {
   DecodedSessionMessage
 } from '../../transcripts/session-decoded-message'
 
-type JournalTextTailEntry = { seq: number; text: string }
-
-export type JournalTextTailLoader = () => Map<string, JournalTextTailEntry[]>
-
-/** Lazily loads all journal_text_tail rows for a session epoch in one query instead of N+1 per message. */
-export function createJournalTextTailLoader(
+export function decodeStoredJournalMessage(
   db: SyncDatabase,
   hasTailTable: boolean,
   orcaSessionId: string,
-  epoch: string
-): JournalTextTailLoader {
-  let loaded: Map<string, JournalTextTailEntry[]> | null = null
-  return () => {
-    if (loaded) {
-      return loaded
-    }
-    loaded = new Map()
-    if (!hasTailTable) {
-      return loaded
-    }
-    const rows = db
-      .prepare(
-        `SELECT item_id, seq, text FROM journal_text_tail
-         WHERE session_id = ? AND epoch = ? ORDER BY item_id ASC, seq ASC`
-      )
-      .all(orcaSessionId, epoch)
-    for (const raw of rows) {
-      const row = asRecord(raw)
-      if (!row || typeof row.item_id !== 'string' || typeof row.seq !== 'number') {
-        continue
-      }
-      const entry = { seq: row.seq, text: String(row.text ?? '') }
-      const list = loaded.get(row.item_id)
-      if (list) {
-        list.push(entry)
-      } else {
-        loaded.set(row.item_id, [entry])
-      }
-    }
-    return loaded
-  }
-}
-
-export function decodeStoredJournalMessage(
-  loadTextTails: JournalTextTailLoader,
-  raw: unknown
+  epoch: string,
+  row: Record<string, unknown> | null
 ): DecodedSessionMessage | null {
+  const raw = row?.payload_json
   if (typeof raw !== 'string') {
     return null
   }
@@ -83,18 +44,21 @@ export function decodeStoredJournalMessage(
       texts.push(block.text)
     }
   }
-  if (body.role === 'assistant' && texts.length === 1) {
-    const entries = loadTextTails().get(record.itemId)
-    if (entries) {
-      let suffix = ''
-      for (const entry of entries) {
-        if (entry.seq > record.revision) {
-          suffix += entry.text
-        }
-      }
-      if (suffix) {
-        texts[0] = `${texts[0]}${suffix}`
-      }
+  if (
+    hasTailTable &&
+    body.role === 'assistant' &&
+    texts.length === 1 &&
+    record.itemId !== row?.no_tail_id
+  ) {
+    const tailRows = db
+      .prepare(
+        `SELECT text FROM journal_text_tail
+         WHERE session_id = ? AND epoch = ? AND item_id = ? AND seq > ? ORDER BY seq ASC`
+      )
+      .all(orcaSessionId, epoch, record.itemId, record.revision)
+    const suffix = tailRows.map((row) => String(asRecord(row)?.text ?? '')).join('')
+    if (suffix) {
+      texts[0] = `${texts[0]}${suffix}`
     }
   }
   const blocks: DecodedSessionBlock[] = texts
