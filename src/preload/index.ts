@@ -253,8 +253,11 @@ installHiddenWindowFramePump(
 )
 
 if (process.platform === 'darwin') {
-  installHistorySwipeWheel({
-    send: (channel, wheel) => ipcRenderer.send(channel, wheel),
-    on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
-  })
+  installHistorySwipeWheel(
+    {
+      send: (channel, wheel) => ipcRenderer.send(channel, wheel),
+      on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
+    },
+    { appSurfaceTargets: true }
+  )
 }

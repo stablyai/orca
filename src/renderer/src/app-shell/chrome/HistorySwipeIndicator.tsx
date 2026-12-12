@@ -4,6 +4,7 @@ import { cn } from '@/lib/class-names'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useAppStore } from '@/store'
 import { webviewRegistry } from '@/components/browser-pane/host-guest/webview-registry'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   canGoBackWorktreeHistory,
@@ -16,6 +17,10 @@ import {
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isMac } from './app-window-chrome'
 import { canNavigateWorktreeHistory } from './titlebar-worktree-history-controls'
+import {
+  BOT_ITEM_PANE_ATTRIBUTE,
+  REMOTE_BROWSER_PAGE_ID_ATTRIBUTE
+} from '../../../../shared/history-swipe/history-swipe-surface-targets'
 import type {
   HistorySwipeAvailability,
   HistorySwipeDirection,
@@ -28,10 +33,16 @@ const isMacDesktop = isMac && !isPairedWebClientWindow()
 type Bounds = { left: number; top: number; width: number; height: number }
 type Shown = HistorySwipeIndicatorState & { bounds: Bounds; tracking: boolean }
 
-function readBounds(browserPageId: string | null): Bounds {
+function readBounds(browserPageId: string | null, botItemPaneId?: string | null): Bounds {
   const target = browserPageId
-    ? webviewRegistry.get(browserPageId)
-    : document.querySelector('[data-app-page-column]')
+    ? (webviewRegistry.get(browserPageId) ??
+      document.querySelector(
+        `[${REMOTE_BROWSER_PAGE_ID_ATTRIBUTE}="${CSS.escape(browserPageId)}"]`
+      ))
+    : botItemPaneId
+      ? (document.querySelector(`[${BOT_ITEM_PANE_ATTRIBUTE}="${CSS.escape(botItemPaneId)}"]`) ??
+        document.querySelector('[data-app-page-column]'))
+      : document.querySelector('[data-app-page-column]')
   const rect = target?.getBoundingClientRect()
   if (rect && rect.width > 0 && rect.height > 0) {
     return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
@@ -112,23 +123,36 @@ function MacHistorySwipeIndicator(): React.JSX.Element | null {
       }
     })
     const unsubscribe = window.api.ui.onHistorySwipe((indicator) => {
+      if (!indicator) {
+        hide()
+        return
+      }
+      const isBotItemTarget = Boolean(indicator.botItemPaneId)
+      if (isBotItemTarget && isModalBackdropShown()) {
+        hide()
+        return
+      }
       // Why: main checks page history; Orca's own history lives here, so an arrow never promises a no-op.
       if (
-        !indicator ||
-        (indicator.browserPageId === null && !getAppHistoryAvailability()[indicator.direction])
+        indicator.browserPageId === null &&
+        !isBotItemTarget &&
+        !getAppHistoryAvailability()[indicator.direction]
       ) {
         hide()
         return
       }
       clearHideTimer()
       isTracking = true
-      appDirection = indicator.browserPageId === null ? indicator.direction : null
+      appDirection =
+        indicator.browserPageId === null && !isBotItemTarget ? indicator.direction : null
       setShown((current) => ({
         ...indicator,
         bounds:
-          current?.tracking && current.browserPageId === indicator.browserPageId
+          current?.tracking &&
+          current.browserPageId === indicator.browserPageId &&
+          current.botItemPaneId === indicator.botItemPaneId
             ? current.bounds
-            : readBounds(indicator.browserPageId),
+            : readBounds(indicator.browserPageId, indicator.botItemPaneId),
         tracking: true
       }))
     })
