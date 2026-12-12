@@ -179,6 +179,19 @@ jobs:
             fi
           fi
 
+          if [ -n "$AZURE_RUN_ID" ]; then
+            if [[ "$AZURE_RUN_ID" == *$'\n'* ]] || [[ "$AZURE_RUN_ID" == *$'\r'* ]] || ! [[ "$AZURE_RUN_ID" =~ ^[0-9]+$ ]]; then
+              echo "::error::Invalid or multiline azure_signing_run_id."
+              exit 1
+            fi
+          fi
+          if [ -n "$SP_RUN_ID" ]; then
+            if [[ "$SP_RUN_ID" == *$'\n'* ]] || [[ "$SP_RUN_ID" == *$'\r'* ]] || ! [[ "$SP_RUN_ID" =~ ^[0-9]+$ ]]; then
+              echo "::error::Invalid or multiline signpath_rehearsal_run_id."
+              exit 1
+            fi
+          fi
+
           AZURE_WORKFLOW_SHA=""
           AZURE_RUN_ATTEMPT=""
           SP_WORKFLOW_SHA=""
@@ -212,6 +225,9 @@ jobs:
             AZURE_WORKFLOW_SHA="$(echo "$AZURE_META" | jq -r '.head_sha')"
             AZURE_RUN_ATTEMPT="$(echo "$AZURE_META" | jq -r '.run_attempt')"
             echo "Verified Azure signing run ${AZURE_RUN_ID} (workflow_dispatch on main @ ${AZURE_WORKFLOW_SHA}, attempt=${AZURE_RUN_ATTEMPT}, conclusion=success)"
+          else
+            AZURE_RUN_ID=""
+            AZURE_ARTIFACT=""
           fi
 
           if [ "$ACTION" = "run-part-b" ]; then
@@ -242,6 +258,9 @@ jobs:
             SP_WORKFLOW_SHA="$(echo "$SP_META" | jq -r '.head_sha')"
             SP_RUN_ATTEMPT="$(echo "$SP_META" | jq -r '.run_attempt')"
             echo "Verified SignPath rehearsal run ${SP_RUN_ID} (workflow_dispatch on main @ ${SP_WORKFLOW_SHA}, attempt=${SP_RUN_ATTEMPT}, conclusion=success)"
+          else
+            SP_RUN_ID=""
+            SP_ARTIFACT=""
           fi
 
           {
@@ -858,6 +877,7 @@ jobs:
 
           $env:DRY_EXTRACT_DIR = $extractDir
           $env:DRY_INSTALLER_PATH = $rebuilt.FullName
+          $env:DRY_MAIN_HEAD = $mainHead
           node -e '
             const crypto = require("node:crypto");
             const fs = require("node:fs");
@@ -894,7 +914,7 @@ jobs:
             for (const rel of fs.readFileSync("inner-signing-list.txt", "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
               if (!fs.existsSync(path.join(extractDir, rel))) throw new Error(`Rebuilt installer missing inner target: ${rel}`);
             }
-            console.log(`Dry-run prepackaged reconstruction + static metadata audit OK: mainHead=${process.env.GITHUB_SHA} version=1.4.902+e2etest size=${bytes.length} blockMapSize=${bmSize} protocol=74`);
+            console.log(`Dry-run prepackaged reconstruction + static metadata audit OK: mainHead=${process.env.DRY_MAIN_HEAD} version=1.4.902+e2etest size=${bytes.length} blockMapSize=${bmSize} protocol=74`);
           '
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "Full secretless rehearsal dry-run PASSED (mainHead=$mainHead, sourceSha=$($env:SOURCE_SHA))."
