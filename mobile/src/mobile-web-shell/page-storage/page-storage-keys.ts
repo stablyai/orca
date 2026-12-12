@@ -26,6 +26,8 @@ export const TERMINAL_SHORTCUT_STORAGE_KEYS = [
 // Terminal settings and the device-wide Duo chat width. A later storage frame copies these into a page that is already open.
 export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   ...TERMINAL_SHORTCUT_STORAGE_KEYS,
+  'orca:defaultSessionView',
+  'orca:newAgentSurface',
   'orca:terminalTextScale',
   'orca:terminalFontStyle',
   'orca:terminalAutocompleteEnabled',
