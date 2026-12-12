@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -82,6 +83,10 @@ type Chat = {
   workReads?: number
   operationRow?: unknown
   turnEnded?: () => void
+  failureSnapshot?: AgentJournalSnapshot
+  failureReads?: number
+  failureReadError?: Error
+  provider?: 'claude' | 'codex'
 }
 
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
@@ -89,6 +94,15 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   setStructuredAgentSessionHost({
     automationRun: async () => chat.snapshot,
     queuedSendAnswer: async () => null,
+    journalReads: async () => ({
+      requestFailure: async () => {
+        chat.failureReads = (chat.failureReads ?? 0) + 1
+        if (chat.failureReadError) {
+          throw chat.failureReadError
+        }
+        return chat.failureSnapshot ?? { items: [], submissions: [] }
+      }
+    }),
     currentWork: async () => {
       chat.workReads = (chat.workReads ?? 0) + 1
       return { working: () => chat.working, hasActionablePrompt: () => false }
@@ -111,7 +125,10 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
     ensureStructuredAgentSessionHost: async () => {},
     openAgentSessionRecordStore: async () => ({
       getOperationRow: () => chat.operationRow,
-      getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
+      getConversation: () => ({
+        provider: chat.provider ?? 'claude',
+        location: { workspaceId: 'ws-1' }
+      })
     })
   } as unknown as OrcaRuntimeService
   return observeAutomationChatRun(runtime, run, new AbortController().signal, sentByRun)
@@ -194,4 +211,84 @@ it('keeps a launched Chat run on its receipt: a failed or expired one stays disp
     expect(settled.status).toBe('dispatch_failed')
     expect(settled.error).toMatch(/could not confirm this run's prompt/)
   }
+})
+
+it('reads requestFailure only on failed turns and falls back cleanly on missing or errored reads', async () => {
+  const succeededChat: Chat = { snapshot: chatWith(derivedId, 'success'), working: false }
+  const succeeded = await observeAfterRestart(succeededChat, true)
+  expect(succeeded.status).toBe('completed')
+  expect(succeededChat.failureReads ?? 0).toBe(0)
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields requestFailure returns for the failure line helper
+  const failureSnapshot = {
+    items: [
+      {
+        itemId: 'err-1',
+        turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+        body: {
+          kind: 'status',
+          tone: 'error',
+          text: "Codex couldn't respond because the service is busy.",
+          failure: agentSessionFailureFact('providerUnavailable', {
+            detail: {
+              text: 'Selected model is at capacity. Please try a different model.',
+              audience: 'log'
+            }
+          })
+        }
+      }
+    ],
+    submissions: []
+  } as unknown as AgentJournalSnapshot
+  const failedWithDetailChat: Chat = {
+    snapshot: chatWith(derivedId, 'failure'),
+    working: false,
+    provider: 'codex',
+    failureSnapshot
+  }
+  const failedWithDetail = await observeAfterRestart(failedWithDetailChat, true)
+  expect(failedWithDetail.status).toBe('dispatch_failed')
+  expect(failedWithDetailChat.failureReads).toBe(1)
+  expect(failedWithDetail.error).toBe(
+    "Codex couldn't respond because the service is busy. Pick another model, or wait a little and send again. Codex said: Selected model is at capacity. Please try a different model."
+  )
+
+  const failedReadErrorChat: Chat = {
+    snapshot: chatWith(derivedId, 'failure'),
+    working: false,
+    provider: 'codex',
+    failureReadError: new Error('sqlite busy')
+  }
+  const failedReadError = await observeAfterRestart(failedReadErrorChat, true)
+  expect(failedReadError.status).toBe('dispatch_failed')
+  expect(failedReadError.error).toBe(
+    'Codex did not complete this run. Open the chat and try again.'
+  )
+})
+
+it('uses the refusal line for rejected submissions that are not did-not-start', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the observer reads on a rejected submission
+  const rejectedSnapshot = {
+    sessionId: 'chat-1',
+    cursor: { epoch: 'e', sequence: 1 },
+    submissions: [
+      {
+        clientMessageId: derivedId,
+        fence: 1,
+        payloadFingerprint: '',
+        dispatchState: 'rejected',
+        providerItemId: null,
+        reason: null,
+        rejection: agentSessionFailureFact('usageLimitReached')
+      }
+    ],
+    items: []
+  } as unknown as AgentJournalSnapshot
+  const settled = await observeAfterRestart(
+    { snapshot: rejectedSnapshot, working: false, provider: 'codex' },
+    true
+  )
+  expect(settled.status).toBe('dispatch_failed')
+  expect(settled.error).toContain('usage limit')
+  expect(settled.error).not.toMatch(/could not confirm this run's prompt/)
 })

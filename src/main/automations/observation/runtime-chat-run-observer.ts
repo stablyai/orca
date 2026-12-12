@@ -1,7 +1,9 @@
 import {
   automationRunResultNotRecorded,
+  observationForResolvedRun,
   resolveChatAutomationRun
 } from './automation-chat-run-observation'
+import { structuredAgentSessionTurnFailureLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
 
 import type { JournalPublication } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -199,7 +201,43 @@ export async function observeAutomationChatRun(
           observed = recorded.catch(() => {})
           await recorded
           if (observation) {
-            finish(observation)
+            let resolvedObservation = observation
+            const turn = turnItem ? readAgentJournalTurn(turnItem.body) : null
+            if (
+              turnItem &&
+              turn &&
+              turn.state !== 'running' &&
+              turn.state !== 'interrupted' &&
+              readAgentJournalTurnOutcome(turn) === 'failure'
+            ) {
+              let failureLine: string | null | undefined
+              try {
+                const reads = await host.journalReads(sessionId)
+                const failureSnapshot = await reads.requestFailure('turn', turnItem.itemId)
+                failureLine = structuredAgentSessionTurnFailureLine(
+                  failureSnapshot.items,
+                  turnItem.itemId,
+                  agent
+                )
+              } catch {
+                failureLine = null
+              }
+              if (!current()) {
+                continue
+              }
+              if (failureLine) {
+                resolvedObservation =
+                  observationForResolvedRun(
+                    snapshot,
+                    submission,
+                    turnItem,
+                    agent,
+                    queued,
+                    failureLine
+                  ) ?? observation
+              }
+            }
+            finish(resolvedObservation)
             return
           }
         } while (dirty && !settled)

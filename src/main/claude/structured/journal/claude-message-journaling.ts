@@ -1,4 +1,8 @@
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   agentJournalItemKey,
@@ -123,13 +127,29 @@ export function journalClaudeMessage(
   }
   const openOutputTurn = (): void => ctx.turn.ensureOpen(message, source, observedAt)
   const messageBody = claudeMessageBody(outputEnvelope)
+  const ordinaryFailureDetail =
+    typeof message.api_error === 'string' && message.api_error !== 'usage_limit_reached'
+      ? providerDiagnostic(
+          outputEnvelope.content
+            .flatMap((part) => {
+              const value = claudeRecord(part)
+              return value?.type === 'text' && typeof value.text === 'string' ? [value.text] : []
+            })
+            .join('\n')
+            .trim() || message.api_error,
+          'log'
+        )
+      : undefined
   const ordinaryFailure =
     typeof message.api_error === 'string' && message.api_error !== 'usage_limit_reached'
       ? {
           kind: 'status' as const,
           tone: 'error' as const,
           ...agentSessionFailureWords(
-            { kind: 'providerRejected' },
+            agentSessionFailureFact(
+              'providerRejected',
+              ordinaryFailureDetail ? { detail: ordinaryFailureDetail } : {}
+            ),
             { agentName: 'Claude', provider: 'claude', surface: 'row' }
           )
         }
@@ -149,8 +169,8 @@ export function journalClaudeMessage(
     ctx.assistantFailures.assistant(message, ctx.turn.id) ??
     usageLimit ??
     ctx.threadGoal.report(message, claudeMessageIdentity(envelope), observedAt) ??
-    messageBody ??
-    ordinaryFailure
+    ordinaryFailure ??
+    messageBody
   const terminalIdentity = terminal && ctx.turn.identity && usageLimit ? ctx.turn.identity : null
   const streamed =
     body && envelope.role === 'assistant' ? ctx.streamedBlocks.reconcile(envelope) : null

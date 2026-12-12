@@ -58,22 +58,39 @@ function failureLine(text: string): string {
     .trim()
 }
 
+function failureLineWithDetail(
+  lead: string,
+  fact: AgentSessionFailureFact,
+  join: (lead: string, detail: string) => string
+): string {
+  const detail = agentSessionFailureDetailText(fact)
+  // Some sentences already quote the provider's words or name the refused model.
+  const appended = detail && !lead.includes(quotedProviderDetail(detail)) ? detail : undefined
+  const text = appended ? join(lead, appended) : lead
+  // One line: a provider's multi-line words would otherwise be cut at the first break.
+  return failureLine(text.replace(/\s+/g, ' '))
+}
+
 /** One redacted line saying why one turn failed: its typed failure, or the provider's own error. */
 export function structuredAgentSessionTurnFailureLine(
   items: readonly AgentJournalRenderItem[],
-  turnItemId: string
+  turnItemId: string,
+  agentName?: string
 ): string | undefined {
   for (const body of turnStatusRows(items, turnItemId)) {
     const fact = readAgentSessionFailureFact(body.failure)
     if (fact?.kind === 'providerRetrying') {
       continue
     }
-    const text = fact
-      ? agentSessionFailureSentence(fact, 'row')
+    const line = fact
+      ? failureLineWithDetail(
+          agentSessionFailureSentence(fact, 'row', agentName ? { agentName } : {}),
+          fact,
+          (sentence, detail) => `${sentence} ${agentName?.trim() || 'The agent'} said: ${detail}`
+        )
       : body.tone === 'error' && body.providerFrame
-        ? body.text
-        : undefined
-    const line = text ? failureLine(text) : ''
+        ? failureLine(body.text)
+        : ''
     if (line) {
       return line
     }
@@ -96,10 +113,11 @@ export function structuredAgentSessionRefusalLine(
     ...(agentName ? { agentName } : {}),
     retryControl: true
   })
-  const detail = agentSessionFailureDetailText(fact)
-  // Some sentences already quote the provider's words or name the refused model.
-  const appended = detail && !lead.includes(quotedProviderDetail(detail)) ? detail : undefined
-  const text = appended ? `${lead.replace(/\.$/, '')}: ${appended}` : lead
-  // One line: a provider's multi-line words would otherwise be cut at the first break.
-  return failureLine(text.replace(/\s+/g, ' ')) || undefined
+  return (
+    failureLineWithDetail(
+      lead,
+      fact,
+      (sentence, detail) => `${sentence.replace(/\.$/, '')}: ${detail}`
+    ) || undefined
+  )
 }
