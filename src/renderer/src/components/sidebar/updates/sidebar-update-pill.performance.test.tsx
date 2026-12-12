@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Profiler } from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
@@ -35,9 +36,11 @@ describe('sidebar update pill performance', () => {
     const hosts = new Map<string, AgentCliUpdateHost>(
       envs.map((e, i) => [e.id, { updates: i ? [] : [cli('claude')], runs: {} }])
     )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests read id/name/lastUsedAt/length only.
-    const cat = (t: number) =>
-      envs.map((e) => ({ ...e, lastUsedAt: t })) as unknown as AppState['runtimeEnvironments']
+    const cat = (t: number): AppState['runtimeEnvironments'] => {
+      const next = envs.map((e) => ({ ...e, lastUsedAt: t }))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests read id/name/lastUsedAt/length only.
+      return next as unknown as AppState['runtimeEnvironments']
+    }
     let reads = 0
     const dl = (p: number): model.PillState['updateStatus'] => ({
       state: 'downloading',
@@ -47,18 +50,36 @@ describe('sidebar update pill performance', () => {
         return p
       }
     })
+    useAppStore.setState({ agentCliUpdates: new Map(), runtimeEnvironments: cat(1) })
+    let gateRenders = 0
+    render(
+      <Profiler
+        id="gate"
+        onRender={() => {
+          gateRenders++
+        }}
+      >
+        <SidebarUpdatePillGate />
+      </Profiler>
+    )
+    const gateBefore = gateRenders
+    for (let i = 2; i <= 20; i++) {
+      act(() => useAppStore.setState({ sidebarWidth: 220 + i, runtimeEnvironments: cat(i) }))
+    }
+    expect(gateRenders - gateBefore).toBe(0)
+
     useAppStore.setState({
       updateStatus: dl(1),
       agentCliUpdates: hosts,
       runtimeEnvironments: cat(1)
     })
-    let renders = 0
-    const Gate = () => (
-      renders++,
+    let selRenders = 0
+    const Sub = () => (
+      selRenders++,
       useAppStore((s) => model.selectHasSidebarUpdatePill(s)) ? <div /> : null
     )
-    render(<Gate />)
-    const before = renders
+    render(<Sub />)
+    const selBefore = selRenders
     for (let i = 2; i <= 50; i++) {
       act(() =>
         useAppStore.setState({
@@ -68,7 +89,7 @@ describe('sidebar update pill performance', () => {
         })
       )
     }
-    expect(renders - before).toBe(0)
+    expect(selRenders - selBefore).toBe(0)
     expect(reads).toBe(0)
   })
 

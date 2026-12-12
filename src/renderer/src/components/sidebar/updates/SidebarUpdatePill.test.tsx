@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { writeAgentCliUpdateCardMemory } from '@/components/agent-cli-update/agent-cli-update-card-offer'
 import { agentCliUpdateRows } from '@/components/status-bar/updates/AgentCliUpdateList'
 import { useAppStore } from '@/store/index'
 import type { AgentCliUpdateHost } from '@/store/slices/runtime-host-updates/agent-cli-updates'
@@ -98,9 +99,19 @@ describe('SidebarUpdatePill', () => {
     })
     chk({ label: 'Orca update', action: null }, { ...AVAIL, externallyManaged: true })
     chk({ appKind: 'ready-man', action: null }, err({ version: '1.5.0', installOnQuit: true }))
+    const block = { reason: 'running-instances' as const, instances: [] }
+    chk({ appKind: 'wait', action: null }, err({ installBlock: block }))
+    chk(null, err({ version: '1.5.0', installBlock: block }), undefined, { dis: '1.5.0' })
     chk(
-      { appKind: 'wait', action: null },
-      err({ installBlock: { reason: 'running-instances', instances: [] } })
+      {
+        label: 'Codex CLI',
+        cliGroups: [
+          expect.objectContaining({ rows: [expect.objectContaining({ agent: 'codex' })] })
+        ]
+      },
+      IDLE,
+      H([C, X], failC(1000)),
+      { seen: fSeen }
     )
     chk(null, dl(33, true))
     chk(null, READY, undefined, { web: true })
@@ -183,5 +194,56 @@ describe('SidebarUpdatePill', () => {
     fireEvent.click(await fBtn('Orca failed'))
     expect(screen.queryByRole('button', { name: 'Later' })).toBeNull()
     expect(dismissUpdate).not.toHaveBeenCalled()
+
+    const quitBefore = quitAndInstall.mock.calls.length
+    const block = { reason: 'running-instances' as const, instances: [] }
+    const linux = {
+      kind: 'linux-package-install' as const,
+      packageType: 'deb' as const,
+      reason: 'manual-install-required' as const,
+      version: '1.6.0'
+    }
+    const nonRestart: [string, UpdateStatus][] = [
+      ['Update waiting', err({ version: '1.6.0', retryAction: 'install', installBlock: block })],
+      ['Orca v1.6.0 ready', err({ version: '1.6.0', retryAction: 'install', installOnQuit: true })],
+      ['Orca v1.6.0 ready', err({ retryAction: 'install', recovery: linux })]
+    ]
+    for (const [trig, s] of nonRestart) {
+      setSt({ updateStatus: s, updateCardCollapsed: true })
+      if (!screen.queryByRole('button', { name: 'Details' })) {
+        fireEvent.click(btn(trig))
+      }
+      fireEvent.click(await fBtn('Details'))
+      expect(useAppStore.getState().updateCardCollapsed).toBe(false)
+    }
+    expect(quitAndInstall).toHaveBeenCalledTimes(quitBefore)
+
+    runCli.mockClear()
+    setSt({
+      updateStatus: err({ version: '1.6.0', retryAction: 'install', userInitiated: true }),
+      agentCliUpdates: H([C], failC(3000))
+    })
+    fireEvent.click(btn('Retry'))
+    expect(runCli).toHaveBeenCalledWith({ kind: 'local' }, 'claude')
+    expect(quitAndInstall).toHaveBeenCalledTimes(quitBefore)
+
+    runCli.mockClear()
+    setSt({
+      updateStatus: IDLE,
+      agentCliUpdates: H([C, X], {
+        ...failC(4000),
+        codex: { phase: 'failed', output: 'e', finishedAt: 4000 }
+      })
+    })
+    fireEvent.click(btn('2 failed'))
+    fireEvent.click(await fBtn('Update all'))
+    expect(runCli).toHaveBeenCalledTimes(2)
+
+    window.localStorage.clear()
+    model.resetPillMemoryCache()
+    setSt({ updateStatus: IDLE, agentCliUpdates: H([X]) })
+    expect(model.selectHasSidebarUpdatePill(useAppStore.getState())).toBe(true)
+    writeAgentCliUpdateCardMemory({ closedAt: Date.now(), seen: ['\ncodex\n2'] })
+    expect(model.selectHasSidebarUpdatePill(useAppStore.getState())).toBe(false)
   })
 })

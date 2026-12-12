@@ -65,9 +65,9 @@ export function SidebarUpdatePill({ session, onSessionChange, onDismissed }: Pro
     setOpen(false)
     useAppStore.getState().setUpdateCardCollapsed(false)
   }
-  const runApp = () => {
+  const runApp = (startingLocal = false) => {
     const s = updateStatus
-    const err = s.state === 'error' ? s : null
+    const err = v.appKind === 'fail' && s.state === 'error' ? s : null
     const card =
       s.state === 'downloaded' &&
       (s.requiredByTeam || s.requiredByOrca || s.installOnQuit || s.teamRestart)
@@ -76,6 +76,7 @@ export function SidebarUpdatePill({ session, onSessionChange, onDismissed }: Pro
     } else if (
       (v.appKind === 'ready' || err?.retryAction === 'install') &&
       !v.localCliBusy &&
+      !startingLocal &&
       !card
     ) {
       setOpen(false)
@@ -98,19 +99,21 @@ export function SidebarUpdatePill({ session, onSessionChange, onDismissed }: Pro
     rows.forEach(cliList.runAgentCliUpdateRow)
   }
   const onPrimary = () => {
+    const startingLocal = v.actionRows.some((r) => r.hostKey === '')
     startClis(v.actionRows)
     const k = v.action?.kind
-    if (
-      k === 'restart' ||
-      (k === 'update' && v.appKind === 'avail') ||
-      (k === 'retry' && v.appKind === 'fail')
-    ) {
-      runApp()
+    if (k === 'restart' || (k === 'update' && v.appKind === 'avail')) {
+      runApp(startingLocal)
+    } else if (k === 'retry' && v.appKind === 'fail') {
+      const err = updateStatus.state === 'error' ? updateStatus : null
+      if (!(err?.retryAction === 'install' && (v.localCliBusy || startingLocal))) {
+        runApp(startingLocal)
+      }
     }
   }
   const onDismiss = () => {
     setOpen(false)
-    model.dismissPillClis(groups.flatMap((g) => g.rows))
+    model.dismissPillClis(v.cliGroups.flatMap((g) => g.rows))
     if (v.dismissAppVer) {
       const store = useAppStore.getState()
       store.dismissUpdate(v.dismissAppVer)
@@ -194,12 +197,13 @@ export function SidebarUpdatePill({ session, onSessionChange, onDismissed }: Pro
           )}
         </div>
         <PopoverContent
+          tone="panel"
           side="top"
           align="start"
           sideOffset={6}
           wheelScroll
           aria-label={t('statusBar.attention.updates', 'Updates')}
-          className="flex w-80 max-w-[calc(100vw-1rem)] flex-col p-0"
+          className="flex w-80 max-w-[calc(100vw-1rem)] flex-col"
         >
           <div className="max-h-[min(320px,60vh)] overflow-y-auto scrollbar-sleek">
             {v.appKind && (
@@ -221,7 +225,9 @@ export function SidebarUpdatePill({ session, onSessionChange, onDismissed }: Pro
                     variant="outline"
                     size="xs"
                     disabled={v.appKind === 'ready' && v.localCliBusy}
-                    onClick={runApp}
+                    onClick={() =>
+                      v.appKind === 'avail' || v.appKind === 'ready' ? runApp() : openCard()
+                    }
                   >
                     {appBtn}
                   </Button>
@@ -232,7 +238,7 @@ export function SidebarUpdatePill({ session, onSessionChange, onDismissed }: Pro
               <cliList.AgentCliUpdateList
                 groups={v.cliGroups}
                 onUpdate={(r) => startClis([r])}
-                onUpdateAll={() => startClis(v.startable)}
+                onUpdateAll={() => startClis(v.updateAllRows)}
               />
             )}
           </div>
