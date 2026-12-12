@@ -86,13 +86,14 @@ export function splitMarkdownTopLevelBlocks(
 ): MarkdownBlockSplit {
   let parse = parseTree
   const grewFromPrevious = previous !== null && source.startsWith(previous.source)
-  const hasBom =
-    grewFromPrevious && previous.hasBom !== undefined
+  if (grewFromPrevious && previous.whole && !math) {
+    return wholeDocument(source)
+  }
+  const hasBom = parse
+    ? grewFromPrevious && previous.hasBom !== undefined
       ? previous.hasBom || source.includes('\uFEFF', previous.source.length)
       : source.includes('\uFEFF')
-  if (grewFromPrevious && previous.whole && !math) {
-    return wholeDocument(source, false, hasBom)
-  }
+    : undefined
   // A sliced, indented opener must retain the original discovery context.
   const last = grewFromPrevious ? previous.blocks.at(-1) : undefined
   let unsettled =

@@ -32,28 +32,24 @@ export function createIncrementalSyntaxTokenizer(
 ): (code: string, budgetMs: number) => SyntaxProgress {
   let completed = ''
   let state: SyntaxHighlightState | undefined
-  const completedLines: SyntaxLine[] = []
+  let lines: SyntaxLine[] = []
   let degraded = false
 
   return (code, budgetMs) => {
     if (!code.startsWith(completed)) {
       completed = ''
       state = undefined
-      completedLines.length = 0
+      lines = []
       degraded = false
     }
     const deadline = performance.now() + budgetMs
     // Why: markdown ends a fence still being written with a newline, so the last line can grow.
     const lastBreak = code.lastIndexOf('\n', code.length - 2) + 1
-    let completedLength = completed.length
-    while (completedLength < lastBreak) {
+    while (completed.length < lastBreak) {
       if (performance.now() >= deadline) {
-        if (completedLength !== completed.length) {
-          completed = code.slice(0, completedLength)
-        }
-        return { lines: completedLines.slice(), highlightedLength: completedLength, degraded }
+        return { lines, highlightedLength: completed.length, degraded }
       }
-      const from = completedLength
+      const from = completed.length
       let end = from
       for (let count = 0; count < BATCH_LINES && end < lastBreak; count += 1) {
         const next = code.indexOf('\n', end) + 1
@@ -66,30 +62,29 @@ export function createIncrementalSyntaxTokenizer(
       state = tokenized.state
       degraded ||= tokenized.outcome !== 'ok'
       let start = from
-      for (const tokens of tokenized.lines) {
+      const batch = tokenized.lines.map((tokens) => {
         const lineEnd = tokens.reduce((offset, token) => offset + token.content.length, start)
         const ending = code.startsWith('\r\n', lineEnd) ? '\r\n' : '\n'
-        completedLines.push({ start, tokens, ending })
+        const line = { start, tokens, ending }
         start = lineEnd + ending.length
-      }
-      completedLength = end
+        return line
+      })
+      lines = [...lines, ...batch]
+      completed = code.slice(0, end)
     }
-    if (completedLength !== completed.length) {
-      completed = code.slice(0, completedLength)
-    }
-    const last = code.slice(completedLength)
+    const last = code.slice(completed.length)
     if (!last) {
-      return { lines: completedLines.slice(), highlightedLength: code.length, degraded }
+      return { lines, highlightedLength: code.length, degraded }
     }
     if (performance.now() >= deadline) {
-      return { lines: completedLines.slice(), highlightedLength: completedLength, degraded }
+      return { lines, highlightedLength: completed.length, degraded }
     }
     const text = detachedLines(last)
     const partial = highlight(text, theme, state)
     return {
       lines: [
-        ...completedLines,
-        { start: completedLength, tokens: partial.lines[0] ?? [], ending: last.slice(text.length) }
+        ...lines,
+        { start: completed.length, tokens: partial.lines[0] ?? [], ending: last.slice(text.length) }
       ],
       highlightedLength: code.length,
       degraded: degraded || partial.outcome !== 'ok'
