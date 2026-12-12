@@ -2,9 +2,9 @@ import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
 import {
   allocates,
   expandThroughNamedHelper,
-  isCachedModuleBinding,
   nestedFreshValues
 } from './app-store-freshness-analysis.mjs'
+import { isCachedModuleBinding } from './app-store-selector-cache.mjs'
 import { createNoFullStateSpreadInSetRule } from './app-store-full-spread-rule.mjs'
 import { inspectWholeHotMapSelector } from './app-store-hot-map-rule.mjs'
 import {
@@ -537,7 +537,8 @@ function noNestedFreshUnderShallowRule(sourceCode, filename) {
                     ? returnExpr
                     : nested.owner === owner
                       ? expr
-                      : nested.expr
+                      : nested.expr,
+                  nested.propKey ?? null
                 )
             )
         )
