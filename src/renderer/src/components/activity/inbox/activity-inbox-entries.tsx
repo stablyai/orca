@@ -207,7 +207,11 @@ function AgentEntryRow({
       timestamp={thread.latestTimestamp}
       line={statusLine === null ? null : plainLine(statusLine)}
       contextIcon={<AgentStateDot state={activityThreadStatusId(thread)} size="sm" />}
-      context={`${threadAgentStateLabel(thread, t)} · ${where}`}
+      context={
+        activityThreadStatusId(thread) === 'monitoring'
+          ? where
+          : `${threadAgentStateLabel(thread, t)} · ${where}`
+      }
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
       selected={selected}
       onOpen={() => {
