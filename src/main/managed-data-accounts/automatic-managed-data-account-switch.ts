@@ -31,30 +31,42 @@ import type { ManagedDataAccountService } from './service'
 export type ManagedDataSwitchDeps = {
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
-  service: () => Pick<ManagedDataAccountService, 'list' | 'environmentForAccount' | 'select'>
+  service: () => Pick<
+    ManagedDataAccountService,
+    'list' | 'environmentForAccount' | 'select' | 'onChanged'
+  >
   stateKey: (now: number, extra: string) => string
   now: () => number
 }
 
-/** The saved profile a chat's launch ran on; undefined for the user's own store or another home. */
-function cutProfileId(
+/** Resolves the saved profile a chat's launch ran on, from one read of the profile list;
+ *  undefined for the user's own store or another home. */
+function profileResolver(
   provider: ManagedDataAccountProvider,
-  home: AgentSessionAccountHome,
   state: ManagedDataAccountsState,
-  dataHome: (id: string) => string | undefined
-): string | undefined {
-  if (!isLegacyAgentSessionAccountHome(home)) {
-    const locator = home.locator
-    return provider === 'opencode' && locator.kind === 'managed'
-      ? state.accounts.find((a) => a.id.toLowerCase() === locator.managedProfileId.toLowerCase())
-          ?.id
-      : undefined
+  service: Pick<ManagedDataAccountService, 'environmentForAccount'>
+): (home: AgentSessionAccountHome) => string | undefined {
+  const byId = new Map(state.accounts.map((a) => [a.id.toLowerCase(), a.id]))
+  let byPath: Map<string, string> | undefined
+  return (home) => {
+    if (!isLegacyAgentSessionAccountHome(home)) {
+      const locator = home.locator
+      return provider === 'opencode' && locator.kind === 'managed'
+        ? byId.get(locator.managedProfileId.toLowerCase())
+        : undefined
+    }
+    byPath ??= new Map(
+      state.accounts.flatMap((a) => {
+        try {
+          const own = service.environmentForAccount(provider, a.id, state).XDG_DATA_HOME
+          return [[normalizeRuntimePathForComparison(own), a.id] as const]
+        } catch {
+          return []
+        }
+      })
+    )
+    return byPath.get(normalizeRuntimePathForComparison(home.path))
   }
-  const path = normalizeRuntimePathForComparison(home.path)
-  return state.accounts.find((a) => {
-    const own = dataHome(a.id)
-    return own !== undefined && normalizeRuntimePathForComparison(own) === path
-  })?.id
 }
 
 // OpenCode model ids are `<integration>/<model>`; a profile without that integration cannot run it.
@@ -75,28 +87,26 @@ export function createManagedDataSwitchAdapter(
   label: string,
   deps: ManagedDataSwitchDeps
 ): AutomaticSwitchAdapter {
-  const dataHome = (id: string) => {
-    try {
-      return deps.service().environmentForAccount(provider, id).XDG_DATA_HOME
-    } catch {
-      return undefined
+  // The service reports every profile change, so the sweep's stamp needs no disk read.
+  let revision = 0
+  let watched: ReturnType<ManagedDataSwitchDeps['service']> | undefined
+  const profileRevision = () => {
+    const service = deps.service()
+    if (service !== watched) {
+      watched = service
+      revision += 1
+      service.onChanged(() => {
+        revision += 1
+      })
     }
+    return revision
   }
   return {
     provider: key,
     label,
     after: () => automaticAccountSwitchAfter(deps.settings(), provider),
     idle: () => true,
-    stateKey: (now) => {
-      try {
-        const state = deps.service().list(provider)
-        const ids = state.accounts.map((a) => a.id).join(',')
-        return deps.stateKey(now, `:${state.activeAccountId}:${ids}`)
-      } catch {
-        // An unreadable profile list fails inside `switch`, which the sweep backs off from.
-        return deps.stateKey(now, ':unreadable')
-      }
-    },
+    stateKey: (now) => deps.stateKey(now, `:${profileRevision()}`),
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
       const settings = deps.settings()
       const now = deps.now()
@@ -104,7 +114,9 @@ export function createManagedDataSwitchAdapter(
       if (after >= now) {
         return
       }
-      const state = deps.service().list(provider)
+      const service = deps.service()
+      const state = service.list(provider)
+      const profileOf = profileResolver(provider, state, service)
       const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
       const cutId = (c: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(c.id, c.cut)
       const pending = cuts.filter(
@@ -119,22 +131,19 @@ export function createManagedDataSwitchAdapter(
       const active = state.accounts.find((a) => a.id === state.activeAccountId)
       const onActive: AutomaticAccountSwitchCut[] = []
       const stays: AutomaticAccountSwitchCut[] = []
+      const profiles = new Map<AutomaticAccountSwitchCut, string>()
       for (const cut of pending) {
-        const profile = cutProfileId(provider, cut.home, state, dataHome)
-        if (profile && active && profile === active.id) {
-          onActive.push(cut)
-        } else if (profile && active) {
-          stays.push(cut)
+        const profile = profileOf(cut.home)
+        if (profile && active) {
+          profiles.set(cut, profile)
+          ;(profile === active.id ? onActive : stays).push(cut)
         }
       }
       const staysOn = (list: readonly AutomaticAccountSwitchCut[], to: string) =>
         list.map((cut) => ({
           cut,
           reason: 'stays-on-profile' as const,
-          profiles: {
-            from: labelOf(cutProfileId(provider, cut.home, state, dataHome)!),
-            to
-          }
+          profiles: { from: labelOf(profiles.get(cut)!), to }
         }))
       if (!active) {
         return
@@ -199,8 +208,7 @@ export function createManagedDataSwitchAdapter(
         let selected = false
         try {
           selected =
-            (await deps.service().select(provider, target.id, active.id)).activeAccountId ===
-            target.id
+            (await service.select(provider, target.id, active.id)).activeAccountId === target.id
           return selected
         } finally {
           if (!selected) {
