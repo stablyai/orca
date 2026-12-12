@@ -82,12 +82,11 @@ export async function patchResolvedLarkPromptCard(
   prompt: LarkPendingPrompt,
   optionId: string,
   actorOpenId: string,
-  resolveActorName?: (appId: string, openId: string) => Promise<string>
+  resolveActorName?: (appId: string, openId: string) => string
 ): Promise<void> {
   const optionLabel = prompt.options?.find((opt) => opt.id === optionId)?.label ?? optionId
   const fallbackActor = prompt.ownerOnly ? 'the owner' : 'a member'
-  const actorName =
-    (await resolveActorName?.(prompt.appId, actorOpenId).catch(() => undefined)) || fallbackActor
+  const actorName = resolveActorName?.(prompt.appId, actorOpenId) || fallbackActor
   const resolved = buildResolvedPromptCard({
     title: prompt.title,
     resolutionText: `Answered by ${escapeLarkMarkdownInline(actorName)}: **${escapeLarkMarkdownInline(optionLabel)}**`

@@ -17,8 +17,6 @@ export type LarkAppRuntimeState = Omit<LarkAppCredential, 'appSecret' | 'updated
 }
 
 export type LarkOwnerPairedMetadata = {
-  ownerName?: string
-  tenantName?: string
   botName?: string
 }
 

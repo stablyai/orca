@@ -588,14 +588,12 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     expect(beforePair.groupMsgStatus).toBe('pending_admin')
     expect(beforePair.pairingCode).toMatch(/^\d{6}$/)
 
-    // App version is published in Lark Console before user sends `pair <code>`.
+    // App version is published in Lark Console before user sends `pair <code>` (no extra tenant/contact scopes).
     server.registerApp({
       appId: APP_SCOUT,
       appSecret: 'sec_scout_pair',
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
-      tenantName: 'Northstar Labs',
-      users: { ou_owner_maya: 'Maya Lin' },
       activateStatus: 2,
       groupMsgMissing: false,
       chats: [{ chatId: 'oc_group_1', name: 'Ops', members: [] }]
@@ -620,18 +618,13 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     expect(afterPair.ownerOpenId).toBe('ou_owner_maya')
     expect(afterPair.pairingCode).toBeUndefined()
     expect(afterPair.groupMsgStatus).toBe('active')
-    expect(afterPair.tenantName).toBe('Northstar Labs')
-    expect(afterPair.ownerName).toBe('Maya Lin')
+    expect(afterPair.apiErrors).toEqual([])
     expect(stateChangeCount).toBeGreaterThan(changesBeforePair)
     expect(pairedRecords).toEqual([
       expect.objectContaining({
         botId: 'bot-scout',
         appId: APP_SCOUT,
-        ownerOpenId: 'ou_owner_maya',
-        metadata: expect.objectContaining({
-          ownerName: 'Maya Lin',
-          tenantName: 'Northstar Labs'
-        })
+        ownerOpenId: 'ou_owner_maya'
       })
     ])
 
@@ -722,7 +715,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     expect(approvalCard.content).toContain('Write test string to a temp file and print it')
     expect(approvalCard.content).toContain('python3 -c \\"print(\'hello_world\')\\"')
 
-    // Clicking Allow patches the card with display name + option label (never raw open_id).
+    // Clicking Allow without ownerName patches the card with generic owner wording (never raw open_id).
     await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
       operator: { open_id: 'ou_owner_maya' },
       action: {
@@ -741,13 +734,12 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       (op) => op.kind === 'patch' && op.messageId === approvalCard.messageId
     )!
     expect(patched.content).not.toContain('ou_owner_maya')
-    expect(patched.content).toContain('Maya Lin')
-    expect(patched.content).toContain('**Allow**')
+    expect(patched.content).toContain('Answered by the owner: **Allow**')
 
-    // Fallback when ownerName is missing and contact scope is unavailable: still never leaks raw open_id.
+    // When ownerName is already known (e.g. QR registration), resolved card uses it without extra scopes.
     server.registerApp({
       appId: APP_PIP,
-      appSecret: 'sec_pip_nameless',
+      appSecret: 'sec_pip_named',
       botOpenId: 'ou_bot_pip',
       botName: 'Pip',
       activateStatus: 2
@@ -756,27 +748,28 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     bots.push(pipBot)
     const pipCred = await credStore.saveApp({
       appId: APP_PIP,
-      appSecret: 'sec_pip_nameless',
+      appSecret: 'sec_pip_named',
       region: 'lark',
       botId: 'bot-pip',
-      ownerOpenId: 'ou_owner_nameless',
+      ownerOpenId: 'ou_owner_named',
+      ownerName: 'Maya Lin',
       botOpenId: 'ou_bot_pip',
       botName: 'Pip'
     })
     await service.connectApp(pipCred)
     await server.waitForClient(APP_PIP)
     await server.pushEvent(APP_PIP, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_nameless' }, sender_type: 'user' },
+      sender: { sender_id: { open_id: 'ou_owner_named' }, sender_type: 'user' },
       message: {
         message_id: 'om_pip_dm',
-        chat_id: 'oc_dm_nameless',
+        chat_id: 'oc_dm_named',
         chat_type: 'p2p',
         message_type: 'text',
-        content: JSON.stringify({ text: 'check fallback' })
+        content: JSON.stringify({ text: 'check named' })
       }
     })
-    await vi.waitFor(() => expect(starts.some((s) => s.prompt === 'check fallback')).toBe(true))
-    const pipExternalId = starts.find((s) => s.prompt === 'check fallback')!.externalId
+    await vi.waitFor(() => expect(starts.some((s) => s.prompt === 'check named')).toBe(true))
+    const pipExternalId = starts.find((s) => s.prompt === 'check named')!.externalId
     emit({
       kind: 'prompt',
       conversation: { source: 'lark', externalId: pipExternalId },
@@ -803,12 +796,12 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       (op) => op.kind === 'send' && op.content?.includes('Approve Bash')
     )[1]!
     await server.pushEvent(APP_PIP, 'card.action.trigger', {
-      operator: { open_id: 'ou_owner_nameless' },
+      operator: { open_id: 'ou_owner_named' },
       action: {
         tag: 'button',
         value: { action: 'answer', promptId: 'item_bash_2', optionId: 'deny' }
       },
-      context: { open_message_id: secondCard.messageId, open_chat_id: 'oc_dm_nameless' }
+      context: { open_message_id: secondCard.messageId, open_chat_id: 'oc_dm_named' }
     })
     await vi.waitFor(() =>
       expect(
@@ -818,9 +811,8 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     const secondPatched = server.ops.find(
       (op) => op.kind === 'patch' && op.messageId === secondCard.messageId
     )!
-    expect(secondPatched.content).not.toContain('ou_owner_nameless')
-    expect(secondPatched.content).toContain('the owner')
-    expect(secondPatched.content).toContain('**Deny**')
+    expect(secondPatched.content).not.toContain('ou_owner_named')
+    expect(secondPatched.content).toContain('Answered by Maya Lin: **Deny**')
 
     // If posting an interactive prompt card fails, log a warning and fall back to a short text prompt.
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)

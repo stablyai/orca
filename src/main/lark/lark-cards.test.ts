@@ -97,13 +97,13 @@ describe('Lark Card JSON 2.0 builder', () => {
     }
   })
 
-  it('clips oversized prompt card bodies so approval cards stay within the 24 KB safety cap', () => {
+  it('clips oversized prompt card bodies and titles so approval cards stay within the 24 KB safety cap', () => {
     const oversizedCommand = `python3 -c "${'echo hi; '.repeat(5_000)}"`
     expect(Buffer.byteLength(oversizedCommand, 'utf-8')).toBeGreaterThan(LARK_CARD_MAX_BYTES)
     const card = buildPromptCard({
       promptId: 'prompt_big',
       kind: 'approval',
-      title: 'Approve Bash',
+      title: `Approve ${'X'.repeat(30_000)}`,
       body: oversizedCommand,
       options: [
         { id: 'allow', label: 'Allow', style: 'primary' },

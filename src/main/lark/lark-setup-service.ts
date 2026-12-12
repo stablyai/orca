@@ -9,7 +9,6 @@ import type {
 } from '../../shared/connector-bot-lark-contract'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkHostService } from './lark-host-service'
-import { fetchLarkTenantName, fetchLarkUserName } from './lark-identity-lookup'
 import {
   beginLarkRegistration,
   pollLarkRegistration,
@@ -193,14 +192,7 @@ export async function saveAndConnectLarkApp(
     input.ownerOpenId ??
     existingOwner ??
     (await client.getApplicationCreator(input.appId))?.creatorId
-  const [tenantName, ownerName] = await Promise.all([
-    input.tenantName ? Promise.resolve(input.tenantName) : fetchLarkTenantName(client),
-    input.ownerName
-      ? Promise.resolve(input.ownerName)
-      : ownerOpenId
-        ? fetchLarkUserName(client, ownerOpenId)
-        : Promise.resolve(undefined)
-  ])
+  const { tenantName, ownerName } = input
   const saved = await host.credentialStore.saveApp({
     appId: input.appId,
     appSecret: input.appSecret,

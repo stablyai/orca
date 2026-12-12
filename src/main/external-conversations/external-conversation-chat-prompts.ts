@@ -119,8 +119,9 @@ function approvalSummary(
     : rawDetail
   const limit = CONNECTOR_PROMPT_LIMITS.maxTextBytes
   if (description && detail) {
-    if (description.includes(detail)) {
-      return clipUtf8(description, limit)
+    const clippedFullDesc = clipUtf8(description, limit)
+    if (clippedFullDesc.includes(detail)) {
+      return clippedFullDesc
     }
     const separator = '\n\n'
     const sepBytes = Buffer.byteLength(separator, 'utf-8')

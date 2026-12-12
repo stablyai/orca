@@ -62,9 +62,7 @@ export class LarkHostService {
         resolveLarkActorName(appId, openId, {
           app: this.appsCache.get(appId),
           bots: this.deps.getBots(),
-          stateStore: this.stateStore,
-          client: this.clients.get(appId),
-          now: (this.deps.now ?? Date.now)()
+          stateStore: this.stateStore
         }),
       getRouter: () => this.router,
       replyJournal:

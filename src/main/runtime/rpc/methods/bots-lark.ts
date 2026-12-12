@@ -23,7 +23,6 @@ import { larkConnectorOn } from '../../../lark/lark-switch'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
-import { fetchLarkTenantName, fetchLarkUserName } from '../../../lark/lark-identity-lookup'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'
 import {
@@ -174,40 +173,21 @@ export const BOT_LARK_METHODS = [
           })
         const probe = await client.probeAccess()
         if (probe.status !== 'auth_error') {
-          const [tenantName, ownerName] = await Promise.all([
-            cred.tenantName ? Promise.resolve(cred.tenantName) : fetchLarkTenantName(client),
-            cred.ownerName || !cred.ownerOpenId
-              ? Promise.resolve(cred.ownerName)
-              : fetchLarkUserName(client, cred.ownerOpenId)
-          ])
           await host.updateAppMetadata(appId, {
             groupMsgStatus: probe.groupMsgStatus,
             ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
-            ...(probe.botName ? { botName: probe.botName } : {}),
-            ...(tenantName ? { tenantName } : {}),
-            ...(ownerName ? { ownerName } : {})
+            ...(probe.botName ? { botName: probe.botName } : {})
           })
           const savedEntry = ctx.runtime.bots
             .list()
             .find((b) => b.id === cred.botId)
             ?.larkApps?.find((entry) => entry.appId === appId)
           const nextBotName = probe.botName ?? cred.botName
-          if (
-            (tenantName && tenantName !== savedEntry?.tenantName) ||
-            (ownerName && ownerName !== savedEntry?.ownerName) ||
-            (nextBotName && nextBotName !== savedEntry?.botName)
-          ) {
+          if (nextBotName && nextBotName !== savedEntry?.botName) {
             await ctx.runtime.bots
               .update(cred.botId, (saved) => ({
                 larkApps: (saved.larkApps ?? []).map((entry) =>
-                  entry.appId === appId
-                    ? {
-                        ...entry,
-                        ...(nextBotName ? { botName: nextBotName } : {}),
-                        ...(tenantName ? { tenantName } : {}),
-                        ...(ownerName ? { ownerName } : {})
-                      }
-                    : entry
+                  entry.appId === appId ? { ...entry, botName: nextBotName } : entry
                 )
               }))
               .catch(() => undefined)

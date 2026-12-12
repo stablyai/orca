@@ -64,17 +64,10 @@ export async function pollManualFinish(
   if (needsPairing) {
     const paired = await calls.completePairing({ appId: step.app.appId })
     if (paired.ok && paired.value.paired) {
-      const refreshed = await refreshBotLark(hostId)
-      const live =
-        refreshed?.status === 'ready'
-          ? refreshed.lark.apps.find((entry) => entry.appId === step.app.appId)
-          : undefined
+      void refreshBotLark(hostId)
       dispatch({
         type: 'connected',
-        app: {
-          ...(live?.ownerOpenId ? live : step.app),
-          ownerOpenId: live?.ownerOpenId ?? paired.value.ownerOpenId
-        }
+        app: { ...step.app, ownerOpenId: paired.value.ownerOpenId }
       })
       return
     }

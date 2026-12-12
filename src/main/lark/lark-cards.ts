@@ -70,6 +70,8 @@ export function buildPromptCard(input: {
   options: readonly LarkCardButtonOption[]
   footerText?: string
 }): LarkCard2 {
+  const title = truncateUtf8(input.title, 256)
+  const footerText = input.footerText ? truncateUtf8(input.footerText, 256) : undefined
   const make = (bodyText: string): LarkCard2 => {
     const elements: Record<string, unknown>[] = bodyText.trim()
       ? [{ tag: 'markdown', content: bodyText }]
@@ -78,7 +80,7 @@ export function buildPromptCard(input: {
       elements.push({
         tag: 'button',
         type: option.style ?? 'default',
-        text: { tag: 'plain_text', content: option.label },
+        text: { tag: 'plain_text', content: truncateUtf8(option.label, 128) },
         behaviors: [
           {
             type: 'callback',
@@ -87,11 +89,11 @@ export function buildPromptCard(input: {
         ]
       })
     }
-    if (input.footerText) {
-      elements.push(footerElement(input.footerText))
+    if (footerText) {
+      elements.push(footerElement(footerText))
     }
     return makeCard(elements, {
-      title: { tag: 'plain_text', content: input.title },
+      title: { tag: 'plain_text', content: title },
       template: input.kind === 'approval' ? 'orange' : 'blue'
     })
   }

@@ -232,8 +232,6 @@ export function installConnectorHost({
                 ? {
                     ...entry,
                     ownerOpenId,
-                    ...(metadata?.ownerName ? { ownerName: metadata.ownerName } : {}),
-                    ...(metadata?.tenantName ? { tenantName: metadata.tenantName } : {}),
                     ...(metadata?.botName ? { botName: metadata.botName } : {})
                   }
                 : entry
