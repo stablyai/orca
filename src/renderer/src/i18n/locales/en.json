@@ -34801,6 +34801,7 @@
     },
     "views": "Pull request views",
     "overview": "Overview",
+    "diff": "Diff",
     "state": {
       "merged": "Merged",
       "closed": "Closed",
@@ -34846,7 +34847,9 @@
     "side": {
       "status": "Status",
       "changes": "Changes",
-      "branch": "Branch"
+      "branch": "Branch",
+      "filesChanged": "Files changed",
+      "moreFiles": "+{{count}} more files"
     },
     "linkedIssue": {
       "linked": "Linked issue",

@@ -21,7 +21,63 @@ import type { TaskSourceContext } from '../../../../shared/work-items/task-sourc
 import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { PRComment } from '../../../../shared/github/comments/comment-types'
+import { hostedReviewToGitHubWorkItem } from '@/lib/source-control/review/hosted-review-to-github-work-item'
+import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
+
+export function usePullRequestTabWorkItem(
+  activeReview: HostedReviewInfo | null,
+  repo: Repo | null,
+  activeWorktree: Worktree | null
+): GitHubWorkItem | null {
+  const headBranch = activeWorktree?.branch?.replace(/^refs\/heads\//, '') ?? null
+  const reviewProvider = activeReview?.provider
+  const reviewNumber = activeReview?.number
+  const reviewTitle = activeReview?.title
+  const reviewState = activeReview?.state
+  const reviewUrl = activeReview?.url
+  const reviewUpdatedAt = activeReview?.updatedAt
+  const reviewHeadSha = activeReview?.headSha
+  const reviewBaseRefName = activeReview?.baseRefName
+  const reviewDecision = activeReview?.reviewDecision
+  const repoId = repo?.id
+  const repoHostId = repo?.executionHostId ?? activeWorktree?.hostId
+  return useMemo(
+    () =>
+      reviewProvider && reviewNumber !== undefined && reviewTitle !== undefined
+        ? hostedReviewToGitHubWorkItem(
+            {
+              provider: reviewProvider,
+              number: reviewNumber,
+              title: reviewTitle,
+              state: reviewState,
+              url: reviewUrl,
+              updatedAt: reviewUpdatedAt ?? '',
+              headSha: reviewHeadSha,
+              baseRefName: reviewBaseRefName,
+              reviewDecision
+            },
+            repoId,
+            { branchName: headBranch, repoHostId }
+          )
+        : null,
+    [
+      headBranch,
+      repoHostId,
+      repoId,
+      reviewBaseRefName,
+      reviewDecision,
+      reviewHeadSha,
+      reviewNumber,
+      reviewProvider,
+      reviewState,
+      reviewTitle,
+      reviewUpdatedAt,
+      reviewUrl
+    ]
+  )
+}
 
 export function getLinkedIssueLabel(worktree: Worktree | null): string | null {
   if (!worktree) {

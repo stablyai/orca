@@ -117,6 +117,8 @@ export type PRFilesCombinedDiffViewerProps = {
   headSha: string | undefined
   baseSha: string | undefined
   pendingViewedPaths: ReadonlySet<string>
+  scrollToFilePath?: string | null
+  onScrollToFileHandled?: () => void
   onCommentAdded: (comment: PRComment) => void
   onViewedChange: (path: string, viewed: boolean) => Promise<boolean>
 }

@@ -41,7 +41,7 @@ import { usePRFileSectionLoader } from './section-loader'
 import { usePRFilesDiffViewPersistence } from './view-restore'
 import { buildInlineReviewComments } from './inline-comments'
 import { usePRFileSectionHeights } from './section-heights'
-import { usePRFileActiveSection } from './active-section'
+import { usePRFileActiveSection, useScrollToPRFileSection } from './active-section'
 import { openPullRequestFileOnGitHub } from './github-file-link'
 
 export function PRFilesCombinedDiffViewer({
@@ -56,6 +56,8 @@ export function PRFilesCombinedDiffViewer({
   headSha,
   baseSha,
   pendingViewedPaths,
+  scrollToFilePath,
+  onScrollToFileHandled,
   onCommentAdded,
   onViewedChange
 }: PRFilesCombinedDiffViewerProps): React.JSX.Element {
@@ -247,9 +249,7 @@ export function PRFilesCombinedDiffViewer({
     }
   })
 
-  useLayoutEffect(() => {
-    virtualizer.measure()
-  }, [sideBySide, virtualizer])
+  useLayoutEffect(() => virtualizer.measure(), [sideBySide, virtualizer])
 
   usePRFilesDiffViewPersistence({
     sections,
@@ -264,6 +264,16 @@ export function PRFilesCombinedDiffViewer({
     scrollContainerRef,
     pendingRestoreScrollTopRef
   })
+
+  useScrollToPRFileSection(
+    scrollToFilePath,
+    sections.length,
+    sectionIndexByKey,
+    virtualizer,
+    setActiveTreeSectionKey,
+    pendingRestoreScrollTopRef,
+    onScrollToFileHandled
+  )
 
   const handleTreeNavigate = useCallback(
     (entry: CombinedDiffFileTreeEntry) => {
@@ -292,25 +302,18 @@ export function PRFilesCombinedDiffViewer({
     [prUrl]
   )
 
+  const imageUploadAddress = () =>
+    githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo })
+
   const handleAddLineComment = useCallback(
     async (
       section: DiffSection,
-      {
-        lineNumber,
-        startLine,
-        body
-      }: {
-        lineNumber: number
-        startLine?: number
-        body: string
-      }
+      comment: { lineNumber: number; startLine?: number; body: string }
     ) =>
       addPullRequestLineComment({
         headSha,
         section,
-        lineNumber,
-        startLine,
-        body,
+        ...comment,
         repoPath,
         repoId,
         sourceContext,
@@ -319,20 +322,6 @@ export function PRFilesCombinedDiffViewer({
         onCommentAdded
       }),
     [headSha, onCommentAdded, prNumber, prRepo, repoId, repoPath, sourceContext]
-  )
-
-  const openOnGitHubTitle = t(
-    'auto.components.PullRequestPage.openFileOnGitHub',
-    'Open file on GitHub'
-  )
-  const addCommentLabel = t('auto.components.GitHubItemDialog.bf43425540', 'Comment')
-  const addCommentPlaceholder = t(
-    'auto.components.GitHubItemDialog.86d84a17ca',
-    'Add a review comment'
-  )
-  const imageUploadAddress = useCallback(
-    () => githubCommentImageUploadAddress({ repoPath, repoId, sourceContext, type: 'pr', prRepo }),
-    [prRepo, repoId, repoPath, sourceContext]
   )
 
   return (
@@ -395,12 +384,21 @@ export function PRFilesCombinedDiffViewer({
                     retrySection={retrySection}
                     toggleSection={toggleSection}
                     openSection={openFileOnGitHub}
-                    openSectionTitle={openOnGitHubTitle}
+                    openSectionTitle={t(
+                      'auto.components.PullRequestPage.openFileOnGitHub',
+                      'Open file on GitHub'
+                    )}
                     renderHeaderTrailingContent={renderViewedCheckbox}
                     imageUploadAddress={imageUploadAddress}
                     onAddLineComment={handleAddLineComment}
-                    addLineCommentLabel={addCommentLabel}
-                    addLineCommentPlaceholder={addCommentPlaceholder}
+                    addLineCommentLabel={t(
+                      'auto.components.GitHubItemDialog.bf43425540',
+                      'Comment'
+                    )}
+                    addLineCommentPlaceholder={t(
+                      'auto.components.GitHubItemDialog.86d84a17ca',
+                      'Add a review comment'
+                    )}
                     getCommentableLineNumbers={getCommentableLineNumbers}
                     setSectionHeights={setSectionHeights}
                     setSections={setSections}

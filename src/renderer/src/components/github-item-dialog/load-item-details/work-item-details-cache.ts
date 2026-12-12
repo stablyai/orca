@@ -156,28 +156,34 @@ export function patchCachedPRFileViewedState(
   path: string,
   viewerViewedState: GitHubPRFileViewedState
 ): GitHubPRFileViewedState | undefined {
-  const prev = workItemDetailsCache.get(cacheKey)
-  const files = prev?.details?.files
-  if (!prev?.details || !files) {
-    return undefined
-  }
-  let previousState: GitHubPRFileViewedState | undefined
-  const nextFiles = files.map((file) => {
-    if (file.path !== path) {
-      return file
+  let primaryPreviousState: GitHubPRFileViewedState | undefined
+  for (const key of siblingWorkItemDetailsCacheKeys(cacheKey)) {
+    const prev = workItemDetailsCache.get(key)
+    const files = prev?.details?.files
+    if (!prev?.details || !files) {
+      continue
     }
-    previousState = file.viewerViewedState ?? 'UNVIEWED'
-    return { ...file, viewerViewedState }
-  })
-  if (previousState === undefined || previousState === viewerViewedState) {
-    return previousState
+    let previousState: GitHubPRFileViewedState | undefined
+    const nextFiles = files.map((file) => {
+      if (file.path !== path) {
+        return file
+      }
+      previousState = file.viewerViewedState ?? 'UNVIEWED'
+      return { ...file, viewerViewedState }
+    })
+    if (key === cacheKey) {
+      primaryPreviousState = previousState
+    }
+    if (previousState === undefined || previousState === viewerViewedState) {
+      continue
+    }
+    touchWorkItemDetailsCache(key, {
+      ...prev,
+      details: { ...prev.details, files: nextFiles },
+      error: undefined
+    })
   }
-  touchWorkItemDetailsCache(cacheKey, {
-    ...prev,
-    details: { ...prev.details, files: nextFiles },
-    error: undefined
-  })
-  return previousState
+  return primaryPreviousState
 }
 
 export function patchCachedPRChecks(cacheKey: string, checks: PRCheckDetail[]): void {

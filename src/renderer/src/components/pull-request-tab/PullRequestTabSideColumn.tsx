@@ -28,13 +28,21 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { GitHubPRFile } from '../../../../shared/github/pull-requests/pull-request-types'
 import { PullRequestTabBranchPopover } from './PullRequestTabBranchPopover'
 import { PullRequestTabChecksPopover } from './PullRequestTabChecksPopover'
+import { PullRequestTabFilesChanged } from './PullRequestTabDiffAndPickers'
 import {
   getHostedReviewStateLabel,
   getReviewDecisionLabel,
   ReviewStateIcon
 } from './review-state-icon'
+
+export type PullRequestTabSideColumnGitHubDetail = {
+  files: GitHubPRFile[]
+  onOpenFileDiff: (filePath: string) => void
+  onOpenAllDiff: () => void
+}
 
 const MENU_ITEM =
   'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent disabled:opacity-50'
@@ -43,10 +51,12 @@ const ROW_BTN =
 
 export function PullRequestTabSideColumn({
   model,
-  coldChecks
+  coldChecks,
+  githubDetail
 }: {
   model: ChecksPanelActiveContentModel
   coldChecks: boolean
+  githubDetail?: PullRequestTabSideColumnGitHubDetail | null
 }): React.JSX.Element | null {
   return model.activeReview && model.repo ? (
     <PullRequestTabSideColumnContent
@@ -54,6 +64,7 @@ export function PullRequestTabSideColumn({
       activeReview={model.activeReview}
       repo={model.repo}
       coldChecks={coldChecks}
+      githubDetail={githubDetail}
     />
   ) : null
 }
@@ -62,12 +73,14 @@ function PullRequestTabSideColumnContent({
   model,
   activeReview,
   repo,
-  coldChecks
+  coldChecks,
+  githubDetail
 }: {
   model: ChecksPanelActiveContentModel
   activeReview: HostedReviewInfo
   repo: Repo
   coldChecks: boolean
+  githubDetail?: PullRequestTabSideColumnGitHubDetail | null
 }): React.JSX.Element {
   const t = useTranslate()
   const [statusOpen, setStatusOpen] = useState(false)
@@ -365,6 +378,14 @@ function PullRequestTabSideColumnContent({
           ) : null}
         </div>
       </div>
+
+      {githubDetail && githubDetail.files.length > 0 ? (
+        <PullRequestTabFilesChanged
+          files={githubDetail.files}
+          onOpenFileDiff={githubDetail.onOpenFileDiff}
+          onOpenAllDiff={githubDetail.onOpenAllDiff}
+        />
+      ) : null}
     </aside>
   )
 }
