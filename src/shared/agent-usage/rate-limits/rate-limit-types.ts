@@ -1,4 +1,5 @@
 import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './claude-reset-grants'
+import type { UsageHistoryByWindow } from './usage-window-history'
 export type * from './claude-reset-grants'
 
 export type RateLimitWindow = {
@@ -186,6 +187,8 @@ export type ProviderRateLimits = {
   updatedAt: number
   /** Human-readable error message, null when status is 'ok'. */
   error: string | null
+  /** Shown beside an 'ok' reading that needs explaining, e.g. Muse before its first turn in a window. */
+  notice?: string | null
   status: ProviderRateLimitStatus
   usageMetadata?: UsageRateLimitMetadata
   /** Today's estimated spend from local logs; set only on API-key-billed readings while usage tracking is on. */
@@ -313,6 +316,8 @@ export type RateLimitState = {
   inactiveCodexAccounts: InactiveAccountUsage[]
   /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
   antigravityAccounts?: AntigravityAccountUsage[]
+  /** Used-percent samples of each active provider window since its last reset; absent on older hosts. */
+  usageHistory?: UsageHistoryByWindow
   /** Last inactive-read outcome per saved Antigravity account without a reading; absent on older hosts. */
   inactiveAntigravityReads?: InactiveAntigravityRead[]
 }
