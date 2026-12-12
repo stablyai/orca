@@ -45,7 +45,8 @@ export const TERMINAL_QUERY_METHODS = [
         includeVisualLayouts: params.includeVisualLayouts,
         // A teammate lists their own terminals in their agent's Home, the host's everywhere else.
         takes: (filedIn) => callerTakesTabList(runtime.bots.list(), filedIn, callerScope),
-        alternateScreenGridPreviews: includePreview
+        alternateScreenGridPreviews: includePreview,
+        savedPanes: runtime.savedPaneReads()
       })
       if (includePreview && !params.includeAttention) {
         return result
