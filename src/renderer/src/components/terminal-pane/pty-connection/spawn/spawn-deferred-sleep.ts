@@ -4,6 +4,7 @@ import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsew
 import { isMainResumedSleepPaneCurrent, mainResumedSleepPane } from './main-resumed-sleep-pane'
 import { useAppStore } from '@/store/index'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { restoredPaneResumesAgent } from '../../../../../../shared/agent-session/lifecycle/resume/restored-pane-agent-resume'
 import {
   clearPaneSpawnDeferral,
   getPaneSpawnDeferral,
@@ -20,7 +21,11 @@ import {
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { releaseHiddenAgentResumeHold } from './hidden-agent-resume-deferral'
 import { startPaneThroughMainThenAttach } from './main-pane-start-request'
-import type { FreshSpawnOptions, PendingStartupCommand } from '../startup/fresh-spawn-types'
+import type {
+  ColdRestoreAgentResumeStartup,
+  FreshSpawnOptions,
+  PendingStartupCommand
+} from '../startup/fresh-spawn-types'
 
 type DeferredSpawn = {
   reason: SpawnDeferralReason
@@ -28,6 +33,16 @@ type DeferredSpawn = {
   options: FreshSpawnOptions
   /** Preserves dead-session reattach identity and WSL restore args across deferral retries. */
   retry?: () => Promise<string | null>
+}
+
+/** A deferred cold restore's saved startup, or null (plain shell, record kept) once the setting keeps its agent from resuming. */
+function savedColdRestoreStartupToRun(
+  startup: ColdRestoreAgentResumeStartup
+): ColdRestoreAgentResumeStartup | null {
+  const resumeAgentsOnRestore = useAppStore.getState().settings?.terminalResumeAgentsOnRestore
+  return restoredPaneResumesAgent(startup.sleepingRecordEntry?.record, resumeAgentsOnRestore)
+    ? startup
+    : null
 }
 
 /** Adds "Resume automatic restores" once the pane's host proves it can clear the pause. */
@@ -109,7 +124,21 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
     }
     session.deferredSpawn = null
     cancelDeferredRestoreRetry(session.cacheKey)
-    if (skipPaneResumeOwnedElsewhere(session, deferred.startupOverride)) {
+    // Rebuild fresh-spawn cold-restore startup so a newer mail-wake launchToken replaces any pre-deferral token; deferred.retry rebuilds its own plan.
+    // Why the setting check on the saved startup: it was captured before the deferral, so turning the setting off meanwhile must still open a plain shell.
+    const startup = deferred.retry
+      ? deferred.startupOverride
+      : isColdRestoreStartup(deferred.startupOverride)
+        ? (session.buildColdRestoreAgentResumeStartup() ??
+          savedColdRestoreStartupToRun(deferred.startupOverride))
+        : deferred.startupOverride
+    // Why: a plain shell resumes no agent session, so another pane holding that session must not block it.
+    const settingOpensPlainShell =
+      isColdRestoreStartup(deferred.startupOverride) && startup === null
+    if (
+      !settingOpensPlainShell &&
+      skipPaneResumeOwnedElsewhere(session, deferred.startupOverride)
+    ) {
       clearPaneSpawnDeferral(session.cacheKey)
       return Promise.resolve(null)
     }
@@ -121,12 +150,6 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
         clearPaneSpawnDeferral(session.cacheKey)
       }
     }
-    // Rebuild fresh-spawn cold-restore startup so a newer mail-wake launchToken replaces any pre-deferral token; deferred.retry rebuilds its own plan.
-    const startup = deferred.retry
-      ? deferred.startupOverride
-      : isColdRestoreStartup(deferred.startupOverride)
-        ? (session.buildColdRestoreAgentResumeStartup() ?? deferred.startupOverride)
-        : deferred.startupOverride
     const mainStartup =
       isColdRestoreStartup(startup) && mainResumedSleepPane(session, startup) ? startup : null
     const generation = session.transportStreamGeneration

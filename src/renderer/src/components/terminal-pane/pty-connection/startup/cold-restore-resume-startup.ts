@@ -24,6 +24,7 @@ import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { restoredPaneResumesAgent } from '../../../../../../shared/agent-session/lifecycle/resume/restored-pane-agent-resume'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
 import type { HeldPaneReopenOutcome } from '../../session-restore/newer-daemon/newer-daemon-hold-state'
@@ -40,6 +41,9 @@ export function findColdRestoreResumeSource(session: ConnectPanePtySession, stat
   const entry = state.agentStatusByPaneKey.get(session.cacheKey)
   const sleepingRecordEntry = session.getSleepingRecordForPane(state)
   const sleepingRecord = sleepingRecordEntry?.record
+  if (!restoredPaneResumesAgent(sleepingRecord, state.settings?.terminalResumeAgentsOnRestore)) {
+    return null
+  }
   const liveEntry = entry && entry.state !== 'done' ? entry : null
   const agent = liveEntry ? liveEntry.agentType : sleepingRecord?.agent
   if (!agent || !isResumableTuiAgent(agent)) {
