@@ -123,25 +123,35 @@ export function pruneJournalDomainRetiredPage(
   return { kind: 'domain-retired', deleted, more: false }
 }
 
-// One page at a time until 4 ms: a writer waiting behind reclaim waits at most about one page's move.
-const RECLAIM_PAGES_PER_STEP = 16
+// Free pages up to min(5%, 64 MiB) stay for SQLite to reuse; returning one moves a live page.
+const RECLAIM_KEEP_FREE_SHARE = 0.05
+const RECLAIM_KEEP_FREE_BYTES = 64 * 1024 * 1024
+// 256 pages share one commit's header and pointer-map writes; 4 ms bounds a queued writer's wait.
+const RECLAIM_PAGES_PER_STEP = 256
 const RECLAIM_STEP_MS = 4
+const RECLAIM_FILE_SQL = `SELECT c.page_count, f.freelist_count, s.page_size
+  FROM pragma_page_count AS c, pragma_freelist_count AS f, pragma_page_size AS s`
 
 /** One step in the admitted writer transaction, with no checkpoint or alternate admission path. */
 export function reclaimJournalDomainPage(db: Database.Database): JournalDomainMaintenanceResult {
   const started = performance.now()
-  let free = Number(db.pragma('freelist_count', { simple: true }))
+  const file = db.prepare(RECLAIM_FILE_SQL).get() ?? {}
+  const keep = Math.min(
+    Number(file.page_count) * RECLAIM_KEEP_FREE_SHARE,
+    RECLAIM_KEEP_FREE_BYTES / Number(file.page_size)
+  )
+  let excess = Number(file.freelist_count) - Math.floor(keep)
   for (
     let pages = 0;
-    free > 0 &&
+    excess > 0 &&
     pages < RECLAIM_PAGES_PER_STEP &&
     (pages === 0 || performance.now() - started < RECLAIM_STEP_MS);
     pages++
   ) {
     db.exec('PRAGMA incremental_vacuum(1)')
-    free--
+    excess--
   }
-  return { kind: 'page-reclaim', more: free > 0 }
+  return { kind: 'page-reclaim', more: excess > 0 }
 }
 
 export function journalDomainCompactionState(
