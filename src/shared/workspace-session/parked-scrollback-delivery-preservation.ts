@@ -1,6 +1,6 @@
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { parsePaneKey } from '../workspace-layout/stable-pane-id'
+import { layoutContainsLeafId } from '../workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceSessionState } from './workspace-session-state-types'
 
 /** Keep parked scrollback records/refs intact across intervening saves until delivered to the showing window. */
 export function preservePendingParkedScrollback(

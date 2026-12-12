@@ -14,7 +14,7 @@ import {
   deleteRetiredTerminalScrollbackSnapshots,
   setLocalWorkspaceSession
 } from './workspace-session-snapshot-publication'
-import { stripDeliveredParkedScrollbackForLeaf } from './parked-scrollback-delivery-preservation'
+import { stripDeliveredParkedScrollbackForLeaf } from '../../../../shared/workspace-session/parked-scrollback-delivery-preservation'
 import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
 import {
   sessionSnapshotOperationsContext,
