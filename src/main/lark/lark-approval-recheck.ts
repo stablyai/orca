@@ -10,7 +10,8 @@ export async function recheckLarkApproval(
     getRestClient: (appId: string) => LarkRestClient | null
     updateAppMetadata: (
       appId: string,
-      patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret'>>
+      patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
+      expected?: (existing: LarkAppCredential) => boolean
     ) => Promise<LarkAppCredential | null>
   },
   app: LarkAppCredential,
@@ -29,11 +30,15 @@ export async function recheckLarkApproval(
   try {
     const probe = await host.getRestClient(appId)?.probeAccess()
     if (probe && probe.status !== 'auth_error' && probe.groupMsgStatus !== app.groupMsgStatus) {
-      await host.updateAppMetadata(appId, {
-        groupMsgStatus: probe.groupMsgStatus,
-        ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
-        ...(probe.botName ? { botName: probe.botName } : {})
-      })
+      await host.updateAppMetadata(
+        appId,
+        {
+          groupMsgStatus: probe.groupMsgStatus,
+          ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
+          ...(probe.botName ? { botName: probe.botName } : {})
+        },
+        (existing) => existing.installationId === app.installationId && existing.botId === app.botId
+      )
     }
   } catch {
     // Left as it was; the next answered message after the interval tries again.

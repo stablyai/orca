@@ -187,12 +187,19 @@ export async function saveAndConnectLarkApp(
   if (probe.status === 'auth_error') {
     return { status: 'auth_error', error: 'invalid_credentials' }
   }
-  const existingOwner = (await host.credentialStore.getApp(input.appId))?.ownerOpenId
+  const existing = await host.credentialStore.getApp(input.appId)
+  const sameInstallation = existing?.botId === input.botId && existing.region === input.region
+  const existingOwner = sameInstallation ? existing.ownerOpenId : undefined
   const ownerOpenId =
     input.ownerOpenId ??
     existingOwner ??
     (await client.getApplicationCreator(input.appId))?.creatorId
-  const { tenantName, ownerName } = input
+  const tenantName = input.tenantName ?? (sameInstallation ? existing.tenantName : undefined)
+  const ownerName =
+    input.ownerName ??
+    (sameInstallation && ownerOpenId && existing.ownerOpenId === ownerOpenId
+      ? existing.ownerName
+      : undefined)
   const saved = await host.credentialStore.saveApp({
     appId: input.appId,
     appSecret: input.appSecret,

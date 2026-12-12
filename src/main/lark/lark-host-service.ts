@@ -237,11 +237,13 @@ export class LarkHostService {
 
   async updateAppMetadata(
     appId: string,
-    patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret'>>
+    patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
+    expected?: (existing: LarkAppCredential) => boolean
   ): Promise<LarkAppCredential | null> {
-    const updated = await this.credentialStore.updateApp(appId, patch)
+    const updated = await this.credentialStore.updateApp(appId, patch, expected)
     if (updated) {
-      if (this.appsCache.has(appId)) {
+      const cached = this.appsCache.get(appId)
+      if (cached && (!expected || expected(cached))) {
         this.appsCache.set(appId, updated)
       }
       this.deps.onStateChanged?.()
@@ -253,7 +255,7 @@ export class LarkHostService {
     const stored = botId
       ? await this.credentialStore.getAppsForBot(botId)
       : await this.credentialStore.listApps()
-    return stored.map(({ appSecret: _s, updatedAt: _u, ...meta }) => {
+    return stored.map(({ appSecret: _s, updatedAt: _u, installationId: _i, ...meta }) => {
       const last = this.stateStore.getLastInboundMessageAt(meta.appId)
       return {
         ...meta,

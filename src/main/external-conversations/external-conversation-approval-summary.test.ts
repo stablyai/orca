@@ -83,6 +83,40 @@ describe('pendingChatPrompt approvalSummary', () => {
       expect(telegram.summary).toBe('Run echo ok\n\n{"dangerouslyDisableSandbox":true}')
       expect(telegram.summary?.match(/echo ok/g)).toHaveLength(1)
     }
+
+    // Substring match inside a prose word ("ls" inside "tools") must NOT suppress the command.
+    const substringMatch = projectApproval('lark', {
+      description: 'List tools',
+      command: 'ls',
+      dangerouslyDisableSandbox: true
+    })
+    expect(substringMatch?.kind).toBe('approval')
+    if (substringMatch?.kind === 'approval') {
+      expect(substringMatch.summary).toBe(
+        'List tools\n\n```\nls\n{"dangerouslyDisableSandbox":true}\n```'
+      )
+    }
+  })
+
+  it('reclaims command budget when embedded backticks would oversize an initial fence', () => {
+    const command = `printf x # ${'`'.repeat(750)}`
+    const lark = projectApproval('lark', { command })
+    expect(lark?.kind).toBe('approval')
+    if (lark?.kind === 'approval') {
+      const summary = lark.summary ?? ''
+      expect(Buffer.byteLength(summary, 'utf-8')).toBeLessThanOrEqual(
+        CONNECTOR_PROMPT_LIMITS.maxTextBytes
+      )
+      const lines = summary.split('\n')
+      const openFence = lines[0] ?? ''
+      const closeFence = lines.at(-1) ?? ''
+      const inner = lines.slice(1, -1).join('\n')
+      expect(openFence).toMatch(/^`{3,}$/)
+      expect(closeFence).toBe(openFence)
+      expect(inner).toContain('printf x # ')
+      const longestInnerRun = Math.max(0, ...(inner.match(/`+/g)?.map((r) => r.length) ?? []))
+      expect(openFence.length).toBeGreaterThan(longestInnerRun)
+    }
   })
 
   it('clips oversized descriptions and commands within maxTextBytes while keeping the closing fence intact', () => {

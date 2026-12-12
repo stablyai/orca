@@ -62,6 +62,15 @@ export function buildStatusCard(input: {
   return makeCard(elements)
 }
 
+const LARK_CARD_TITLE_MAX_BYTES = 256
+const LARK_CARD_FOOTER_MAX_BYTES = 256
+const LARK_CARD_OPTION_MAX_BYTES = 128
+const LARK_CARD_RESOLUTION_MAX_BYTES = LARK_CARD_MAX_BYTES - 2048
+
+function escapeLegendText(text: string): string {
+  return text.replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))
+}
+
 export function buildPromptCard(input: {
   promptId: string
   kind: 'approval' | 'question'
@@ -70,17 +79,41 @@ export function buildPromptCard(input: {
   options: readonly LarkCardButtonOption[]
   footerText?: string
 }): LarkCard2 {
-  const title = truncateUtf8(input.title, 256)
-  const footerText = input.footerText ? truncateUtf8(input.footerText, 256) : undefined
+  const title = truncateUtf8(input.title, LARK_CARD_TITLE_MAX_BYTES)
+  const footerText = input.footerText
+    ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
+    : undefined
+  const rawClippedLabels = input.options.map((option) =>
+    truncateUtf8(option.label, LARK_CARD_OPTION_MAX_BYTES)
+  )
+  const hasClippedCollision =
+    new Set(rawClippedLabels).size < rawClippedLabels.length &&
+    rawClippedLabels.some((label, index) => label !== input.options[index]!.label)
+  const buttonLabels = hasClippedCollision
+    ? input.options.map((option, index) =>
+        truncateUtf8(`${index + 1}. ${option.label}`, LARK_CARD_OPTION_MAX_BYTES)
+      )
+    : rawClippedLabels
+  const fullBody = hasClippedCollision
+    ? [
+        input.body.trim(),
+        input.options
+          .map((option, index) => `${index + 1}. ${escapeLegendText(option.label)}`)
+          .join('\n')
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    : input.body
+
   const make = (bodyText: string): LarkCard2 => {
     const elements: Record<string, unknown>[] = bodyText.trim()
       ? [{ tag: 'markdown', content: bodyText }]
       : []
-    for (const option of input.options) {
+    input.options.forEach((option, index) => {
       elements.push({
         tag: 'button',
         type: option.style ?? 'default',
-        text: { tag: 'plain_text', content: truncateUtf8(option.label, 128) },
+        text: { tag: 'plain_text', content: buttonLabels[index]! },
         behaviors: [
           {
             type: 'callback',
@@ -88,7 +121,7 @@ export function buildPromptCard(input: {
           }
         ]
       })
-    }
+    })
     if (footerText) {
       elements.push(footerElement(footerText))
     }
@@ -97,15 +130,15 @@ export function buildPromptCard(input: {
       template: input.kind === 'approval' ? 'orange' : 'blue'
     })
   }
-  let card = make(input.body)
+  let card = make(fullBody)
   if (serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES) {
     return card
   }
   let budget = Math.max(256, LARK_CARD_MAX_BYTES - 2048)
-  card = make(truncateUtf8(input.body, budget))
+  card = make(truncateUtf8(fullBody, budget))
   while (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES && budget > 128) {
     budget = Math.floor(budget * 0.75)
-    card = make(truncateUtf8(input.body, budget))
+    card = make(truncateUtf8(fullBody, budget))
   }
   return serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES ? card : make('')
 }
@@ -115,12 +148,17 @@ export function buildResolvedPromptCard(input: {
   resolutionText: string
   footerText?: string
 }): LarkCard2 {
+  const title = truncateUtf8(input.title, LARK_CARD_TITLE_MAX_BYTES)
+  const resolutionText = truncateUtf8(input.resolutionText, LARK_CARD_RESOLUTION_MAX_BYTES)
+  const footerText = input.footerText
+    ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
+    : undefined
   const elements: Record<string, unknown>[] = [
-    { tag: 'markdown', content: input.resolutionText },
-    ...(input.footerText ? [footerElement(input.footerText)] : [])
+    { tag: 'markdown', content: resolutionText },
+    ...(footerText ? [footerElement(footerText)] : [])
   ]
   return makeCard(elements, {
-    title: { tag: 'plain_text', content: input.title },
+    title: { tag: 'plain_text', content: title },
     template: 'grey'
   })
 }

@@ -38,7 +38,8 @@ export async function completeLarkOwnerPairing(
     getRestClient: (appId: string) => LarkRestClient | null
     updateAppMetadata: (
       appId: string,
-      patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret'>>
+      patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
+      expected?: (existing: LarkAppCredential) => boolean
     ) => Promise<LarkAppCredential | null>
   },
   app: LarkAppCredential,
@@ -55,17 +56,26 @@ export async function completeLarkOwnerPairing(
     .getRestClient(app.appId)
     ?.probeAccess()
     .catch(() => null)
-  const updated = await host.updateAppMetadata(app.appId, {
-    ownerOpenId,
-    ...(probe && probe.status !== 'auth_error'
-      ? {
-          groupMsgStatus: probe.groupMsgStatus,
-          ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
-          ...(probe.botName ? { botName: probe.botName } : {})
-        }
-      : {})
-  })
-  // App was disconnected/deleted while probing: do not send confirmation or update the agent record.
+  const updated = await host.updateAppMetadata(
+    app.appId,
+    {
+      ownerOpenId,
+      ...(probe && probe.status !== 'auth_error'
+        ? {
+            groupMsgStatus: probe.groupMsgStatus,
+            ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
+            ...(probe.botName ? { botName: probe.botName } : {})
+          }
+        : {})
+    },
+    (existing) =>
+      existing.installationId === app.installationId &&
+      existing.botId === app.botId &&
+      existing.appSecret === app.appSecret &&
+      existing.region === app.region &&
+      !existing.ownerOpenId
+  )
+  // App was disconnected, replaced, or already paired while probing: skip confirmation and agent update.
   if (!updated) {
     return
   }

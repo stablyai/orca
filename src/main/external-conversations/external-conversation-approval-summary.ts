@@ -25,20 +25,67 @@ function clipUtf8(text: string, maxBytes: number): string {
   return `${out.trimEnd()}…`
 }
 
+const BEFORE_CMD_BOUNDARY = /[\s`'"([:]/
+const AFTER_CMD_BOUNDARY = /[\s`'")\],.;!?]/
+
+function descriptionContainsCommand(description: string, command: string): boolean {
+  if (!command) {
+    return false
+  }
+  let from = 0
+  while (from <= description.length - command.length) {
+    const idx = description.indexOf(command, from)
+    if (idx === -1) {
+      return false
+    }
+    const before = idx === 0 ? '' : description[idx - 1]!
+    const after =
+      idx + command.length === description.length ? '' : description[idx + command.length]!
+    if (
+      (before === '' || BEFORE_CMD_BOUNDARY.test(before)) &&
+      (after === '' || AFTER_CMD_BOUNDARY.test(after))
+    ) {
+      return true
+    }
+    from = idx + 1
+  }
+  return false
+}
+
 function longestBacktickRun(value: string): number {
   return Math.max(0, ...(value.match(/`+/g)?.map((run) => run.length) ?? []))
 }
 
+function fenceForInner(inner: string): { fence: string; totalBytes: number } {
+  const fence = '`'.repeat(Math.max(3, longestBacktickRun(inner) + 1))
+  return { fence, totalBytes: Buffer.byteLength(inner, 'utf-8') + fence.length * 2 + 2 }
+}
+
 function formatCodeBlock(text: string, maxBytes: number): string {
-  let fence = '`'.repeat(Math.max(3, longestBacktickRun(text) + 1))
-  let overhead = fence.length * 2 + 2
-  let inner = clipUtf8(text, Math.max(0, maxBytes - overhead))
-  fence = '`'.repeat(Math.max(3, longestBacktickRun(inner) + 1))
-  overhead = fence.length * 2 + 2
-  if (Buffer.byteLength(inner, 'utf-8') + overhead > maxBytes) {
-    inner = clipUtf8(text, Math.max(0, maxBytes - overhead))
+  const maxInner = Math.max(0, maxBytes - 8)
+  const initial = clipUtf8(text, maxInner)
+  const initialFit = fenceForInner(initial)
+  if (initialFit.totalBytes <= maxBytes) {
+    return `${initialFit.fence}\n${initial}\n${initialFit.fence}`
   }
-  return `${fence}\n${inner}\n${fence}`
+  // When embedded backticks enlarge the fence past maxBytes, binary-search the largest prefix that fits.
+  let lo = 0
+  let hi = maxInner
+  let bestInner = clipUtf8(text, 0)
+  let bestFence = fenceForInner(bestInner).fence
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2)
+    const candidate = clipUtf8(text, mid)
+    const fit = fenceForInner(candidate)
+    if (fit.totalBytes <= maxBytes) {
+      bestInner = candidate
+      bestFence = fit.fence
+      lo = mid + 1
+    } else {
+      hi = mid - 1
+    }
+  }
+  return `${bestFence}\n${bestInner}\n${bestFence}`
 }
 
 /** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram. */
@@ -60,7 +107,7 @@ export function formatConnectorApprovalSummary(
   let detail: string | undefined
   if (shell) {
     const visibleDesc = description ? clipUtf8(description, limit) : undefined
-    if (visibleDesc?.includes(shell.command)) {
+    if (visibleDesc && descriptionContainsCommand(visibleDesc, shell.command)) {
       detail =
         shell.otherArguments && !visibleDesc.includes(shell.otherArguments)
           ? shell.otherArguments
@@ -70,7 +117,8 @@ export function formatConnectorApprovalSummary(
     }
   } else {
     detail =
-      rawDetail && !(description && clipUtf8(description, limit).includes(rawDetail))
+      rawDetail &&
+      !(description && descriptionContainsCommand(clipUtf8(description, limit), rawDetail))
         ? rawDetail
         : undefined
   }
@@ -88,7 +136,9 @@ export function formatConnectorApprovalSummary(
     // Cap verbose prose first so the shell command / detail is never pushed out.
     const clippedDesc = clipUtf8(description, Math.floor(limit / 3))
     const effectiveDetail =
-      shell && description.includes(shell.command) && !clippedDesc.includes(shell.command)
+      shell &&
+      descriptionContainsCommand(description, shell.command) &&
+      !descriptionContainsCommand(clippedDesc, shell.command)
         ? shell.otherArguments
           ? `${shell.command}\n${shell.otherArguments}`
           : shell.command

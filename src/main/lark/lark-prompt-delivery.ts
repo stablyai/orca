@@ -15,13 +15,13 @@ export async function postLarkPromptCard(
   if (prompt.kind === 'unsupported') {
     return null
   }
-  const title =
+  const rawTitle =
     prompt.kind === 'approval' ? `Approve ${prompt.tool}` : (prompt.header ?? 'Question')
   const body = prompt.kind === 'approval' ? (prompt.summary ?? '') : prompt.question
   const card = buildPromptCard({
     promptId: prompt.promptId,
     kind: prompt.kind,
-    title,
+    title: rawTitle,
     body,
     options: prompt.options.map((opt) => ({
       id: opt.id,
@@ -31,6 +31,7 @@ export async function postLarkPromptCard(
     })),
     footerText: turn.botName
   })
+  const title = card.header?.title.content ?? rawTitle
   let sent: { messageId: string }
   try {
     sent = await deliverLarkMessage(client, turn, 'interactive', card, {

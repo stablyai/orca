@@ -8,7 +8,10 @@ import type { LarkApiErrorRecord } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkWsConnectionState, LarkWsHistoryEntry } from './lark-ws-manager'
 
-export type LarkAppRuntimeState = Omit<LarkAppCredential, 'appSecret' | 'updatedAt'> & {
+export type LarkAppRuntimeState = Omit<
+  LarkAppCredential,
+  'appSecret' | 'updatedAt' | 'installationId'
+> & {
   wsState: LarkWsConnectionState
   wsHistory: LarkWsHistoryEntry[]
   apiErrors: LarkApiErrorRecord[]
