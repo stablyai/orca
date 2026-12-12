@@ -1,8 +1,9 @@
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
+import { shouldRetainTaskPageLinearIssues } from '../issues/task-page-linear-cache-selectors'
 import type { TaskPageLinearInOrcaEffectsModel } from '../issues/use-task-page-linear-in-orca-effects'
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import type { LinearCollectionResult } from '../../../../../../shared/linear/workspace-types'
@@ -33,13 +34,18 @@ export function useTaskPageLinearCustomViewEffects(model: TaskPageLinearInOrcaEf
     setLinearCustomViewsError,
     selectedLinearCustomView,
     setLinearCustomViewIssuesResult,
-    linearCustomViewIssueResult: { read: consumeLinearRead, setLoading: finishLinearLoading },
+    linearCustomViewIssueResult: {
+      read: consumeLinearRead,
+      setLoading: finishLinearLoading,
+      data: retainedCustomViewIssues
+    },
     linearCustomViewIssueLimit,
     setLinearCustomViewProjectsResult,
     setLinearCustomViewContentsLoading,
     setLinearCustomViewContentsError,
     filteredLinearIssues
   } = model
+  const getRetainedIssueCount = useEffectEvent(() => retainedCustomViewIssues.items.length)
   useEffect(() => {
     if (!taskResumeApplied || taskSource !== 'linear' || linearMode !== 'views') {
       return
@@ -111,6 +117,7 @@ export function useTaskPageLinearCustomViewEffects(model: TaskPageLinearInOrcaEf
       })
       return
     }
+    const retainedIssueCount = getRetainedIssueCount()
     let cancelled = false
     setLinearCustomViewContentsLoading(true)
     setLinearCustomViewContentsError(null)
@@ -132,13 +139,15 @@ export function useTaskPageLinearCustomViewEffects(model: TaskPageLinearInOrcaEf
             }
             return
           }
+          const collectionError = view.data?.errors?.[0]
+          const retainRows = shouldRetainTaskPageLinearIssues(retainedIssueCount, view)
           consumeLinearRead(lease, view, {
-            ...(view.data ? { data: view.data } : {}),
+            ...(view.data && !retainRows ? { data: view.data } : {}),
             error:
               view.kind === 'error'
                 ? taskProviderErrorText(linearIssueReadError(view.error))
-                : view.data?.errors?.length
-                  ? taskProviderErrorText(linearIssueReadError(view.data.errors[0].message))
+                : view.kind === 'data' && collectionError
+                  ? taskProviderErrorText(linearIssueReadError(collectionError.message))
                   : null,
             loading: view.kind === 'loading'
           })

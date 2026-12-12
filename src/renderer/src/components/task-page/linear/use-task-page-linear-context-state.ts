@@ -1,4 +1,4 @@
-import { useLinearIssueResult } from '@/lib/work-items/linear/linear-issue-committed-state'
+import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
@@ -35,14 +35,14 @@ export function useTaskPageLinearContextStatePrelude(model: TaskPageLinearViewSt
   })
   const source = model.linearTaskSourceContext ?? defaultScopeSource(model.settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
-  const linearCustomViewIssueResult = useLinearIssueResult<LinearCollectionResult<LinearIssue>>(
+  const linearCustomViewIssueResult = useLinearIssueListResult<LinearCollectionResult<LinearIssue>>(
     JSON.stringify([
       scopeKey,
       selectedLinearCustomView?.id,
       selectedLinearCustomView?.workspaceId,
-      selectedLinearCustomView?.model,
-      linearCustomViewIssueLimit
+      selectedLinearCustomView?.model
     ]),
+    linearCustomViewIssueLimit,
     { items: [] },
     getLinearSourceScope(source)
   )
