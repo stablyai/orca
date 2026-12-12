@@ -881,7 +881,7 @@
   );
 }
 
-/* Ghostty-style URL hover: glued to the pane's true bottom-left corner. */
+/* The hover hint sits in the bottom-left corner unless it would cover the cursor row. */
 .pane-link-tooltip {
   position: absolute;
   box-sizing: border-box;
@@ -906,4 +906,23 @@
   font-family: inherit;
   color: #a1a1aa;
   background: rgba(24, 24, 27, 0.85);
+}
+
+.pane-link-tooltip[data-above-cursor] {
+  top: var(--orca-pane-top-banner-height, 0px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  border-width: 0 0 1px 1px;
+  border-style: solid;
+  border-radius: 0 0 0 4px;
+}
+
+:is(
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  )
+  > .pane-link-tooltip[data-above-cursor] {
+  top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px));
 }
