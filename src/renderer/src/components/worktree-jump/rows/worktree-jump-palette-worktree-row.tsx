@@ -101,7 +101,7 @@ export function WorktreeJumpPaletteWorktreeRow({
                   className="shrink-0 inline-flex items-center"
                 >
                   {isSshDisconnected ? (
-                    <ServerOff className="size-3.5 text-red-400" aria-hidden="true" />
+                    <ServerOff className="size-3.5 text-destructive" aria-hidden="true" />
                   ) : (
                     <Server className="size-3.5 text-muted-foreground" aria-hidden="true" />
                   )}
