@@ -10,6 +10,7 @@ import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/c
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { splitTranscriptStreamLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
+import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { claudeSessionIdForRewind } from '../structured/lifecycle/claude-structured-session-id'
 import { materializeClaudeRewindTranscript } from './claude-rewind-transcript'
 
@@ -138,14 +139,18 @@ export const claudeForkForRewind: NonNullable<
     return { ok: false, reason: 'invalid-target' }
   }
   const router = getClaudeProfileRouter()
+  const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
+  // The fork goes where the chat continues, which the launch check also searches.
+  const chatHome = claudeLastLaunchedHome(record) ?? recordHome
   const fork = await resolveClaudeRewindFork({
     orcaSessionId: record.sessionId,
     rewindOperationId,
     head,
     prompt: beforeMessage,
-    destinationConfigDir: requireLegacyAgentSessionAccountHome(record.accountHome).path,
+    destinationConfigDir: chatHome,
     claudeConfigDirs: [
-      requireLegacyAgentSessionAccountHome(record.accountHome).path,
+      chatHome,
+      recordHome,
       ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
     ]
   })
