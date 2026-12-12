@@ -96,3 +96,28 @@ export const savedAccounts = defineFixture({
     </div>
   )
 })
+
+// Two saved profiles for one account and organization: the older copy is flagged for removal.
+const duplicateAccounts: ClaudeRateLimitAccountsState['accounts'] = [
+  { ...accounts[0], organizationUuid: 'org-example' },
+  { ...accounts[0], id: 'work-copy', organizationUuid: 'org-example', updatedAt: day - 1 }
+]
+
+export const duplicateSavedAccounts = defineFixture({
+  width: 720,
+  render: () => {
+    const duplicateModel = {
+      ...model,
+      claudeAccounts: { accounts: duplicateAccounts, activeAccountId: 'work' }
+    }
+    return (
+      <div className="bg-background p-6">
+        <SettingsGroup title="Claude">
+          <div data-settings-row="" className="space-y-2 py-3">
+            {duplicateAccounts.map((account) => renderClaudeAccountRow(account, duplicateModel))}
+          </div>
+        </SettingsGroup>
+      </div>
+    )
+  }
+})

@@ -72,6 +72,7 @@ function fixture(
   ]
   const state: ClaudeRateLimitAccountsState = {
     accounts,
+    systemDefaultEmail: 'personal@example.com',
     activeAccountId: wsl ? null : 'selected',
     activeAccountIdsByRuntime: {
       host: wsl ? null : 'selected',

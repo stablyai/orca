@@ -131,6 +131,10 @@ export function buildClaudeStatusSwitchGroups(
         {
           id: null,
           label: translate('auto.components.status.bar.StatusBar.c676918adc', 'System default'),
+          // Why: it runs whichever login the user's own Claude folder holds; name it.
+          ...(target.runtime === 'host' && state.systemDefaultEmail
+            ? { detail: state.systemDefaultEmail }
+            : {}),
           active: activeId === null,
           runtimeTarget: target
         },
