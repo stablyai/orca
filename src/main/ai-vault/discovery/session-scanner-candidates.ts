@@ -3,7 +3,7 @@ import { readCodexRolloutSessionMetaId } from '../../codex/history/rollouts/code
 import {
   codexRolloutHardlinkIdentity,
   canonicalCodexRolloutKey,
-  codexSessionRootRank,
+  compareCodexRolloutAliasPriority,
   dedupeCodexRolloutFileAliases,
   groupCodexRolloutCopyAliases
 } from '../scanners/codex/codex-session-root-dedup'
@@ -116,8 +116,7 @@ export async function sessionCandidatesFromDiscoveries(
     group.sort(
       (a, b) =>
         Number(a.file.sizeBytes === 0) - Number(b.file.sizeBytes === 0) ||
-        codexSessionRootRank(a.codexHome) - codexSessionRootRank(b.codexHome) ||
-        Number(a.file.path.endsWith('.zst')) - Number(b.file.path.endsWith('.zst')) ||
+        compareCodexRolloutAliasPriority(a.file.path, a.codexHome, b.file.path, b.codexHome) ||
         (a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : 0)
     )
     if (outrankedCopies.length > 0) {

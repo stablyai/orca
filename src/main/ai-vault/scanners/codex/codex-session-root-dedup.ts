@@ -4,6 +4,13 @@ import { sessionFileExecutionNamespace } from '../../../../shared/ai-vault/scann
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { sessionSortTime } from '../../parsing/session-scanner-accumulator'
+import {
+  codexSessionRootRank,
+  compareCodexRolloutAliasPriority,
+  isArchivedCodexRolloutPath
+} from './session-scanner-codex-paths'
+
+export { codexSessionRootRank, compareCodexRolloutAliasPriority, isArchivedCodexRolloutPath }
 
 // Bridging and backfill expose one rollout through multiple roots; list only its canonical alias (#7521).
 
@@ -18,12 +25,6 @@ function lastPathSegment(filePath: string): string {
 // Codex archives idle rollouts as .jsonl.zst and restores the .jsonl on resume, so both names alias one rollout.
 function codexRolloutAliasName(fileName: string): string {
   return fileName.endsWith('.zst') ? fileName.slice(0, -'.zst'.length) : fileName
-}
-
-/** Returns null when both or neither alias is archived; otherwise whether `filePath` is the live one. */
-function codexLiveAliasBeats(filePath: string, bestPath: string): boolean | null {
-  const archived = filePath.endsWith('.zst')
-  return archived === bestPath.endsWith('.zst') ? null : !archived
 }
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
@@ -106,17 +107,6 @@ export function codexRolloutHardlinkIdentity(file: {
   return `${dev}:${ino}`
 }
 
-/** Prefer the real host home, then managed homes, so resume uses the canonical authentication lane. */
-export function codexSessionRootRank(codexHome: string | null): number {
-  if (codexHome === null) {
-    return 0
-  }
-  const segments = codexHome.split(/[\\/]/).filter(Boolean)
-  const isSharedRuntimeHome = segments.at(-2) === 'codex-runtime-home' && segments.at(-1) === 'home'
-  const isPerAccountManagedHome = segments.at(-3) === 'codex-accounts' && segments.at(-1) === 'home'
-  return isSharedRuntimeHome || isPerAccountManagedHome ? 1 : 2
-}
-
 /**
  * Proven hardlink aliases must not consume parse budget; same-name copies still need session-ID proof.
  * Returns `candidates` itself when none is an alias.
@@ -125,7 +115,9 @@ export function dedupeCodexRolloutFileAliases<T>(
   candidates: T[],
   accessors: CodexAliasAccessors<T>
 ): T[] {
-  let bestByAlias: Map<string, { candidate: T; rank: number; filePath: string }> | undefined
+  let bestByAlias:
+    | Map<string, { candidate: T; codexHome: string | null; filePath: string }>
+    | undefined
   let aliased = false
   for (const candidate of candidates) {
     if (!accessors.isCodex(candidate)) {
@@ -141,12 +133,15 @@ export function dedupeCodexRolloutFileAliases<T>(
       continue
     }
     const aliasKey = `${sessionFileExecutionNamespace(filePath)}\0${fileName}\0${hardlinkIdentity}`
-    const rank = codexSessionRootRank(accessors.getCodexHome(candidate))
+    const codexHome = accessors.getCodexHome(candidate)
     bestByAlias ??= new Map()
     const best = bestByAlias.get(aliasKey)
     aliased ||= best !== undefined
-    if (!best || rank < best.rank || (rank === best.rank && filePath < best.filePath)) {
-      bestByAlias.set(aliasKey, { candidate, rank, filePath })
+    const priority = best
+      ? compareCodexRolloutAliasPriority(filePath, codexHome, best.filePath, best.codexHome)
+      : -1
+    if (!best || priority < 0 || (priority === 0 && filePath < best.filePath)) {
+      bestByAlias.set(aliasKey, { candidate, codexHome, filePath })
     }
   }
   if (!aliased || !bestByAlias) {
@@ -248,22 +243,20 @@ export async function groupCodexRolloutCopyAliases<T>(
     if (group.length < 2) {
       continue
     }
-    const bestById = new Map<string, { candidate: T; rank: number; filePath: string }>()
+    const bestById = new Map<string, { candidate: T; codexHome: string | null; filePath: string }>()
     for (const candidate of group) {
       const id = idByCandidate.get(candidate)
       if (!id) {
         continue
       }
       const filePath = accessors.getFilePath(candidate)
-      const rank = codexSessionRootRank(accessors.getCodexHome(candidate))
+      const codexHome = accessors.getCodexHome(candidate)
       const best = bestById.get(id)
-      if (
-        !best ||
-        rank < best.rank ||
-        (rank === best.rank &&
-          (codexLiveAliasBeats(filePath, best.filePath) ?? filePath < best.filePath))
-      ) {
-        bestById.set(id, { candidate, rank, filePath })
+      const priority = best
+        ? compareCodexRolloutAliasPriority(filePath, codexHome, best.filePath, best.codexHome)
+        : -1
+      if (!best || priority < 0 || (priority === 0 && filePath < best.filePath)) {
+        bestById.set(id, { candidate, codexHome, filePath })
       }
     }
     for (const candidate of group) {
@@ -316,14 +309,14 @@ export function codexSessionAliasKey(session: AiVaultSession): string | null {
 }
 
 export function codexSessionAliasBeats(candidate: AiVaultSession, best: AiVaultSession): boolean {
-  const candidateRank = codexSessionRootRank(candidate.codexHome)
-  const bestRank = codexSessionRootRank(best.codexHome)
-  if (candidateRank !== bestRank) {
-    return candidateRank < bestRank
-  }
-  const live = codexLiveAliasBeats(candidate.filePath, best.filePath)
-  if (live !== null) {
-    return live
+  const priority = compareCodexRolloutAliasPriority(
+    candidate.filePath,
+    candidate.codexHome,
+    best.filePath,
+    best.codexHome
+  )
+  if (priority !== 0) {
+    return priority < 0
   }
   const candidateTime = sessionSortTime(candidate)
   const bestTime = sessionSortTime(best)
