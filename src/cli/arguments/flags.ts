@@ -144,7 +144,7 @@ export function getOptionalJsonFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): string | undefined {
-  const value = getOptionalStringFlag(flags, name)
+  const value = getPresentStringFlag(flags, name)
   if (value === undefined) {
     return undefined
   }

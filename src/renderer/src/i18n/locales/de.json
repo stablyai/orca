@@ -16915,7 +16915,6 @@
             "cc474e0b8c": "Notizen",
             "e131cd7128": "Die Quellcodeverwaltung ist nur für Git-Repositorys verfügbar",
             "c07b236287": "Einen Arbeitsbereich auswählen, um Änderungen anzuzeigen",
-            "a5e5a11090": "Verwerfen aller Änderungen fehlgeschlagen — die Vormerkung der Dateien konnte vor dem Verwerfen nicht aufgehoben werden",
             "8a5ba6a988": "Commit-Diff konnte nicht geladen werden",
             "fe5bd1a610": "{{value0}} wird erstellt…",
             "812cb992ee": "Auf {{value0}} öffnen",
@@ -17528,7 +17527,6 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "Alle nicht vorgemerkten Änderungen verwerfen?",
-                  "ddf36f291c": "Alle vorgemerkten Änderungen werden zurückgesetzt und ihre Vormerkung aufgehoben. Vorgemerkte neue Dateien werden gelöscht. Dies kann nicht rückgängig gemacht werden.",
                   "5ddd8cac7f": "Alle vorgemerkten Änderungen verwerfen?",
                   "d4df3a61df": "Änderungen an „{{value0}}“ verwerfen?",
                   "5c0bdbc4cb": "„{{value0}}“ wiederherstellen?",

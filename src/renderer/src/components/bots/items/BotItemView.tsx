@@ -8,9 +8,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { selectFocusedTab } from '@/lib/focused-chat-workers'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { useBotItemViewFileContext, useBotItemWebLinkSource } from './bot-item-link-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
@@ -25,7 +23,6 @@ import {
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { botErrorMessage } from '../bot-presentation'
 import { useBotTranscriptFollow } from '../use-bot-transcript-follow'
-import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NativeChatFileLinkExistenceContext } from '../../native-chat/links/actions/native-chat-file-link-existence'
 import {
@@ -60,8 +57,6 @@ import {
 import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
-
-const NO_FOLDERS: never[] = []
 
 export function BotItemView({
   bot,
@@ -210,12 +205,8 @@ export function BotItemBody({
         toast.error(botErrorMessage(error))
       )
   )
-  // Comment and description links open as in chat, from the bot's folder; the panel has no tab of
-  // its own, so opens place beside the bot workspace's focused tab, as a click in that chat would.
-  const sourceTabId = useAppStore(
-    (state) => selectFocusedTab(state, folderWorkspaceKey(bot.folderWorkspaceId))?.id ?? ''
-  )
-  const fileContext = useBotGroupFileContexts(NO_FOLDERS, bot, sourceTabId).get(bot.id)
+  const fileContext = useBotItemViewFileContext(bot)
+  const resolveWebLinkSource = useBotItemWebLinkSource(bot.hostId)
   const runtimeContext = fileContext?.runtimeContext
   const attachTo = useMemo(
     () =>
@@ -294,7 +285,8 @@ export function BotItemBody({
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {
     sessionId: null,
-    isVisible: true
+    isVisible: true,
+    resolveWebLinkSource
   })
   const linkActionHost = useNativeChatLinkActionRequestHost(links.requestLinkActions, pane)
   return (
