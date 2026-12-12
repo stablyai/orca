@@ -57,4 +57,24 @@ describe('importOneSource into the dropped folder', () => {
     })
     expect((await readdir(join(root, 'project copy'))).sort()).toEqual(['readme.md', 'sub'])
   })
+
+  it.each([
+    ['release.v2', true, 'release.v2 copy'],
+    ['notes.txt', false, 'notes copy.txt']
+  ])('names the copy of %s next to its extension rule', async (name, isDirectory, expected) => {
+    const source = join(root, 'src')
+    const dest = join(root, 'dest')
+    await mkdir(join(dest, ...(isDirectory ? [name] : [])), { recursive: true })
+    await mkdir(source)
+    if (isDirectory) {
+      await mkdir(join(source, name))
+    } else {
+      await writeFile(join(source, name), 'a')
+      await writeFile(join(dest, name), 'b')
+    }
+
+    const result = await importOneSource(join(source, name), dest, new Set())
+
+    expect(result).toMatchObject({ status: 'imported', destPath: join(dest, expected) })
+  })
 })
