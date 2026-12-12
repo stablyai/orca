@@ -20,6 +20,7 @@ import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use
 import { translate } from '../../../i18n/mobile-i18n'
 import {
   parkMobileStructuredAgentSwitchPick,
+  retireMobileStructuredAgentSwitchPick,
   spendMobileStructuredAgentSwitchPick
 } from './mobile-structured-agent-switch-picks'
 import type { AgentSessionWriteFailure } from '../../../../../src/shared/agent-session/failures/agent-session-write-failure'
@@ -97,11 +98,10 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   // Spent once the host takes it (a queued card carries its own target) or refuses the pick itself,
   // which would refuse every later message. Any other refusal hands the draft back with it, and an
   // unconfirmed send keeps it until the journal records the message.
-  if (
-    target &&
-    (outcome.outcome === 'accepted' || outcome.outcome === 'queued' || refusesPick(result))
-  ) {
+  if (target && (outcome.outcome === 'accepted' || outcome.outcome === 'queued')) {
     spendMobileStructuredAgentSwitchPick(input.sessionId, target)
+  } else if (target && refusesPick(result)) {
+    retireMobileStructuredAgentSwitchPick(input.sessionId, target)
   } else if (target && outcome.outcome === 'unknown') {
     parkMobileStructuredAgentSwitchPick(input.sessionId, target, input.clientMessageId)
   }

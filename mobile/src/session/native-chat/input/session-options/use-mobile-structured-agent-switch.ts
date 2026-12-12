@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
-  retireOvertakenMobileStructuredAgentSwitchPick,
+  observeMobileStructuredAgentSwitchRunning,
   setMobileStructuredAgentSwitchPick,
   useMobileStructuredAgentSwitchPick
 } from '../../agent-session/mobile-structured-agent-switch-picks'
@@ -44,8 +44,8 @@ export function useMobileStructuredAgentSwitch(args: {
     }
   }, [])
   useEffect(() => {
-    if (sessionId && activeAgent && picked) {
-      retireOvertakenMobileStructuredAgentSwitchPick(sessionId, activeAgent)
+    if (sessionId && activeAgent) {
+      observeMobileStructuredAgentSwitchRunning(sessionId, activeAgent)
     }
   }, [sessionId, activeAgent, picked])
   const pick = useCallback(

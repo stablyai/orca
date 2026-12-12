@@ -15,12 +15,15 @@ export type MobileStructuredSendSelection = Pick<
 // it (a queued card keeps its own target), so a pick never outlives its message to undo a later
 // switch made elsewhere, and a pick of the running agent still goes out to undo a queued switch.
 const picks = new Map<string, string>()
-// The agent each pick was made over: once the chat runs any other, the pick is spent.
+// The agent each pick was made over: once the chat runs another one this phone did not send, the
+// pick is spent.
 const pickedOver = new Map<string, string>()
-// Picks an unconfirmed send carried, by its message id: retired once the journal records it.
-const parked = new Map<string, { sessionId: string; agent: string }>()
-// The target this phone's own send last handed the host, per chat: its arrival is no overtaking.
-const sentTargets = new Map<string, string>()
+// Targets this phone's sends handed the host, oldest first, until the chat is seen running them.
+const sentTargets = new Map<string, string[]>()
+// The agent last seen running per chat, to tell a switch from a re-render.
+const lastRunning = new Map<string, string>()
+// Unconfirmed sends' targets by message id; `superseded` once the user picked again.
+const parked = new Map<string, { sessionId: string; agent: string; superseded: boolean }>()
 const listeners = new Map<string, Set<() => void>>()
 
 export function readMobileStructuredAgentSwitchPick(sessionId: string): string | undefined {
@@ -37,50 +40,55 @@ export function setMobileStructuredAgentSwitchPick(
   }
   picks.set(sessionId, agent)
   pickedOver.set(sessionId, running)
-  // A new pick supersedes what unconfirmed sends carried: a late record must not retire it.
-  forgetParked(sessionId)
-  listeners.get(sessionId)?.forEach((listener) => listener())
+  // A late record of an older unconfirmed send still counts as this phone's switch, but must not
+  // retire the new pick.
+  for (const entry of parked.values()) {
+    if (entry.sessionId === sessionId) {
+      entry.superseded = true
+    }
+  }
+  notify(sessionId)
 }
 
 /** Retires the pick a send carried, unless the user picked again meanwhile. */
 export function retireMobileStructuredAgentSwitchPick(sessionId: string, agent: string): void {
   if (picks.get(sessionId) === agent && picks.delete(sessionId)) {
     pickedOver.delete(sessionId)
-    forgetParked(sessionId)
-    listeners.get(sessionId)?.forEach((listener) => listener())
+    notify(sessionId)
   }
 }
 
 /** The host took a send carrying `agent`: the pick is spent, and the switch it brings is our own. */
 export function spendMobileStructuredAgentSwitchPick(sessionId: string, agent: string): void {
-  sentTargets.set(sessionId, agent)
+  sentTargets.set(sessionId, [...(sentTargets.get(sessionId) ?? []), agent])
   retireMobileStructuredAgentSwitchPick(sessionId, agent)
 }
 
-function forgetParked(sessionId: string): void {
-  for (const [id, entry] of parked) {
-    if (entry.sessionId === sessionId) {
-      parked.delete(id)
-    }
-  }
-}
-
-/** The chat runs another agent than the one the pick was made over: whoever switched it, the pick
- *  was carried out or overtaken, and kept it would silently undo that switch. While the chat still
- *  runs the agent it was made over, the pick stays, a deliberate undo of a queued switch included. */
-export function retireOvertakenMobileStructuredAgentSwitchPick(
+/** The host reports the chat running `running`. Our own sent switch landing rebases a later pick
+ *  onto it; any other agent than the pick was made over means a switch made elsewhere carried the
+ *  pick out or overtook it, and kept it would silently undo that switch. A pick of the agent it was
+ *  made over, a deliberate undo of a queued switch, stays while the chat still runs that agent. */
+export function observeMobileStructuredAgentSwitchRunning(
   sessionId: string,
   running: string
 ): void {
+  const sent = sentTargets.get(sessionId) ?? []
+  const own = sent.indexOf(running)
+  const changed = lastRunning.has(sessionId) && lastRunning.get(sessionId) !== running
+  lastRunning.set(sessionId, running)
   const picked = picks.get(sessionId)
   const over = pickedOver.get(sessionId)
-  if (sentTargets.get(sessionId) === running) {
-    // This phone's own switch landed: a pick made after it now stands over the agent it brought.
-    sentTargets.delete(sessionId)
+  if (own !== -1) {
+    // Earlier targets were drained or dropped before this one ran.
+    sentTargets.set(sessionId, sent.slice(own + 1))
     if (picked !== undefined && over !== running) {
       pickedOver.set(sessionId, running)
     }
     return
+  }
+  if (changed) {
+    // Someone else switched: what this phone sent before can no longer be told apart.
+    sentTargets.delete(sessionId)
   }
   if (picked !== undefined && over !== undefined && over !== running) {
     retireMobileStructuredAgentSwitchPick(sessionId, picked)
@@ -93,7 +101,7 @@ export function parkMobileStructuredAgentSwitchPick(
   agent: string,
   clientMessageId: string
 ): void {
-  parked.set(clientMessageId, { sessionId, agent })
+  parked.set(clientMessageId, { sessionId, agent, superseded: false })
 }
 
 /** The journal recorded an unconfirmed send (true) or its text went back to the composer (false). */
@@ -101,11 +109,20 @@ export function settleMobileStructuredAgentSwitchPick(
   clientMessageId: string,
   sent: boolean
 ): void {
-  const pick = parked.get(clientMessageId)
+  const entry = parked.get(clientMessageId)
   parked.delete(clientMessageId)
-  if (pick && sent) {
-    spendMobileStructuredAgentSwitchPick(pick.sessionId, pick.agent)
+  if (!entry || !sent) {
+    return
   }
+  if (entry.superseded) {
+    sentTargets.set(entry.sessionId, [...(sentTargets.get(entry.sessionId) ?? []), entry.agent])
+  } else {
+    spendMobileStructuredAgentSwitchPick(entry.sessionId, entry.agent)
+  }
+}
+
+function notify(sessionId: string): void {
+  listeners.get(sessionId)?.forEach((listener) => listener())
 }
 
 function subscribe(sessionId: string, listener: () => void): () => void {
