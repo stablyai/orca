@@ -1,0 +1,20 @@
+import type { SelfChat } from './imessage-state'
+import type { SelfRow } from './chat-db-reader'
+import type { Reply, attemptReply } from './selfchat-engine'
+
+export type Setup = SelfChat & { botId: string }
+export type Binding = { generation: string; botId: string; owner: string; dedicated: boolean }
+export type Command =
+  | { kind: 'open'; setup?: Setup }
+  | { kind: 'scan'; generation: string; signature: string }
+  | { kind: 'ack'; generation: string; key: string }
+  | { kind: 'reply'; generation: string; reply: Reply }
+  | { kind: 'disconnect'; generation: string }
+
+export type Result = {
+  binding?: Binding
+  rows?: SelfRow[]
+  outcome?: Awaited<ReturnType<typeof attemptReply>>
+  error?: 'busy' | 'unavailable' | 'locked'
+}
+export type Transport = (command: Command) => Promise<Result>

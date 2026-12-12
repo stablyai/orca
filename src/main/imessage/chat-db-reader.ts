@@ -1,3 +1,4 @@
+import { verifyChat } from './verified-chat'
 import { isTransientReadError } from './imessage-retry'
 import { createHmac } from 'node:crypto'
 import { statSync } from 'node:fs'
@@ -16,6 +17,7 @@ const OVERLAP = 64
 export type SelfRow = {
   id: number
   key: string
+  sender: string
   fromMe: boolean
   created: number
   text: string
@@ -24,38 +26,6 @@ export type SelfRow = {
 function identity(path: string): string {
   const stat = statSync(path, { bigint: true })
   return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`
-}
-
-function verifyChat(db: DatabaseSync, target: SelfChat): number {
-  const { address, accountId, chatGuid } = target
-  const chats = db
-    .prepare(`SELECT ROWID AS id, chat_identifier, account_login FROM chat
-    WHERE guid = ? AND service_name = 'iMessage' AND style = 45 LIMIT 2`)
-    .all(chatGuid)
-  const chat = chats[0]
-  if (
-    !accountId ||
-    !chatGuid ||
-    chats.length !== 1 ||
-    typeof chat.id !== 'number' ||
-    canonicalEmail(address) !== address ||
-    canonicalEmail(chat.chat_identifier) !== address ||
-    (chat.account_login && canonicalEmail(chat.account_login) !== address)
-  ) {
-    throw new Error('IMESSAGE_CHAT_CHANGED')
-  }
-  const participants = db
-    .prepare(`SELECT h.id, h.service FROM chat_handle_join j
-    LEFT JOIN handle h ON h.ROWID = j.handle_id WHERE j.chat_id = ? LIMIT 2`)
-    .all(chat.id)
-  if (
-    participants.length !== 1 ||
-    participants[0].service !== 'iMessage' ||
-    canonicalEmail(participants[0].id) !== address
-  ) {
-    throw new Error('IMESSAGE_PARTICIPANTS_CHANGED')
-  }
-  return chat.id
 }
 
 type Snapshot = { db: DatabaseSync; chat: number; file: string; high: number }
@@ -100,14 +70,16 @@ export function connect(
 
 function loadRows(
   source: Snapshot,
-  address: string,
+  target: SelfChat,
   after: number,
   through: number,
   since: number,
   now: number,
   secret: Uint8Array,
-  state: DatabaseSync
+  state?: DatabaseSync
 ) {
+  const { address } = target
+  const login = target.dedicatedAccount ?? address
   const { db, chat } = source
   const envelopes = db.prepare(`SELECT m.ROWID AS id, m.guid, m.account, m.destination_caller_id,
     m.is_from_me, m.date, m.handle_id, h.id AS sender, h.service AS sender_service
@@ -124,7 +96,7 @@ function loadRows(
     CASE WHEN text IS NULL OR text = '' THEN attributedBody END AS rich
     FROM message WHERE ROWID = ? AND
       CASE WHEN text IS NULL OR text = '' THEN length(attributedBody) ELSE length(cast(text AS BLOB)) END <= ?`)
-  const known = state.prepare('SELECT 1 FROM observed WHERE key = ? OR source_id = ?')
+  const known = state?.prepare('SELECT 1 FROM observed WHERE key = ? OR source_id = ?')
   const rows: SelfRow[] = []
   let invalid = 0
   for (const row of envelopes.all(after, through, chat)) {
@@ -132,12 +104,15 @@ function loadRows(
       typeof row.guid !== 'string' ||
       !row.guid ||
       typeof row.date !== 'bigint' ||
-      canonicalEmail(row.destination_caller_id) !== address ||
-      (row.account && canonicalEmail(row.account) !== address)
+      canonicalEmail(row.destination_caller_id) !== login ||
+      (row.account && canonicalEmail(row.account) !== login)
     ) {
       continue
     }
     const fromMe = Number(row.is_from_me) === 1
+    if (target.dedicatedAccount && fromMe) {
+      continue
+    }
     if (
       (!fromMe || row.handle_id) &&
       (row.sender_service !== 'iMessage' || canonicalEmail(row.sender) !== address)
@@ -147,7 +122,7 @@ function loadRows(
     const created = Number(row.date / 1000000n) + APPLE_EPOCH_MS
     const id = Number(row.id)
     const key = createHmac('sha256', secret).update(row.guid).digest('hex')
-    if (created < since || created > now + 1000 || known.get(key, id)) {
+    if (created < since || created > now + 1000 || known?.get(key, id)) {
       continue
     }
     const data = body.get(id, MAX_BODY_BYTES)
@@ -156,7 +131,7 @@ function loadRows(
       invalid++
       continue
     }
-    rows.push({ id, key, created, fromMe, text })
+    rows.push({ id, key, created, fromMe, text, sender: canonicalEmail(row.sender) ?? address })
   }
   return { rows, invalid }
 }
@@ -226,7 +201,7 @@ export function scan(
             late.push(
               ...loadRows(
                 source,
-                target.address,
+                target,
                 id - 1,
                 id,
                 Math.max(connected, now - RECOVERY_MS),
@@ -239,7 +214,7 @@ export function scan(
         }
         const { rows, invalid } = loadRows(
           source,
-          target.address,
+          target,
           after,
           through,
           Math.max(connected, now - RECOVERY_MS),
@@ -254,6 +229,9 @@ export function scan(
             consume(row, secret)
             accepted++
           }
+        }
+        if (state.prepare('SELECT 1 FROM pending LIMIT 1 OFFSET 200').get()) {
+          throw new Error('IMESSAGE_OVERFLOW')
         }
         if (through !== cursor) {
           state
@@ -290,5 +268,40 @@ export function verifySendTarget(reader: Reader): void {
     ) {
       throw new Error('IMESSAGE_DATABASE_CHANGED')
     }
+  })
+}
+
+export function recoverPending(
+  reader: Reader,
+  now: number,
+  digest: (secret: Uint8Array, text: string) => string
+): SelfRow[] {
+  const { state, connection, target, path } = reader
+  const secret = connectionKey(state, connection, target)
+  const pending = state
+    .prepare(`SELECT o.source_id, o.key, r.digest FROM pending p JOIN observed o ON o.key=p.key
+    JOIN request r ON r.key=p.key ORDER BY o.source_id LIMIT 200`)
+    .all()
+  if (!pending.length) {
+    return []
+  }
+  return snapshot(path, target, (source) => {
+    const saved = state
+      .prepare('SELECT file FROM checkpoint WHERE generation=? AND paused=0')
+      .get(connection.generation)
+    if (saved?.file !== source.file) {
+      throw new Error('IMESSAGE_DATABASE_CHANGED')
+    }
+    const rows: SelfRow[] = []
+    for (const entry of pending) {
+      const id = Number(entry.source_id)
+      const [row] = loadRows(source, target, id - 1, id, now - RECOVERY_MS, now, secret).rows
+      if (row && row.key === entry.key && digest(secret, row.text) === entry.digest) {
+        rows.push(row)
+      } else {
+        state.prepare('DELETE FROM pending WHERE key=?').run(entry.key)
+      }
+    }
+    return rows
   })
 }

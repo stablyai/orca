@@ -22,59 +22,73 @@ function normalizeForComparison(text: string): string {
   return unified.slice(start).normalize('NFC')
 }
 
-function digest(secret: Uint8Array, text: string): string {
+export function digest(secret: Uint8Array, text: string): string {
   return createHmac('sha256', secret)
     .update('text:')
     .update(normalizeForComparison(text))
     .digest('hex')
 }
 
-function match(state: DatabaseSync, row: SelfRow, secret: Uint8Array, signature: string) {
+function match(
+  state: DatabaseSync,
+  row: SelfRow,
+  secret: Uint8Array,
+  signature: string,
+  dedicated: boolean
+) {
   const hash = digest(secret, row.text)
-  // Use creation time so a late scan can still reconcile a timely echo.
-  const echoes = state
-    .prepare(`SELECT reply, outgoing, incoming FROM attempt
+  if (!dedicated) {
+    // Use creation time so a late scan can still reconcile a timely echo.
+    const echoes = state
+      .prepare(`SELECT reply, outgoing, incoming FROM attempt
     WHERE digest=? AND sent>? AND sent<=? AND (outgoing IS NULL OR incoming IS NULL) LIMIT 2`)
-    .all(hash, row.created - ECHO_TTL_MS, row.created + EARLY_SKEW)
-  const companions = state
-    .prepare(`SELECT key FROM request WHERE digest=? AND direction<>?
+      .all(hash, row.created - ECHO_TTL_MS, row.created + EARLY_SKEW)
+    const companions = state
+      .prepare(`SELECT key FROM request WHERE digest=? AND direction<>?
     AND created BETWEEN ? AND ? AND companion IS NULL LIMIT 2`)
-    .all(hash, Number(row.fromMe), row.created - PAIR_SKEW, row.created + PAIR_SKEW)
-  if (echoes.length) {
-    const echo = echoes[0]
-    const otherKey = row.fromMe ? echo.incoming : echo.outgoing
-    const otherTime =
-      otherKey && state.prepare('SELECT created FROM observed WHERE key=?').get(otherKey)?.created
-    if (
-      echoes.length > 1 ||
-      companions.length ||
-      (row.fromMe ? echo.outgoing : echo.incoming) ||
-      (typeof otherTime === 'number' && Math.abs(otherTime - row.created) > PAIR_SKEW)
-    ) {
-      throw new Error('IMESSAGE_AMBIGUOUS_ECHO')
+      .all(hash, Number(row.fromMe), row.created - PAIR_SKEW, row.created + PAIR_SKEW)
+    if (echoes.length) {
+      const echo = echoes[0]
+      const otherKey = row.fromMe ? echo.incoming : echo.outgoing
+      const otherTime =
+        otherKey && state.prepare('SELECT created FROM observed WHERE key=?').get(otherKey)?.created
+      if (
+        echoes.length > 1 ||
+        companions.length ||
+        (row.fromMe ? echo.outgoing : echo.incoming) ||
+        (typeof otherTime === 'number' && Math.abs(otherTime - row.created) > PAIR_SKEW)
+      ) {
+        throw new Error('IMESSAGE_AMBIGUOUS_ECHO')
+      }
+      state
+        .prepare(
+          row.fromMe
+            ? 'UPDATE attempt SET outgoing=? WHERE reply=?'
+            : 'UPDATE attempt SET incoming=? WHERE reply=?'
+        )
+        .run(row.key, echo.reply)
+      return 'echo'
     }
-    state
-      .prepare(
-        row.fromMe
-          ? 'UPDATE attempt SET outgoing=? WHERE reply=?'
-          : 'UPDATE attempt SET incoming=? WHERE reply=?'
-      )
-      .run(row.key, echo.reply)
-    return 'echo'
-  }
-  if (signature && normalizeForComparison(row.text).startsWith(signature)) {
-    throw new Error('IMESSAGE_UNMATCHED_REPLY')
-  }
-  if (companions.length > 1) {
-    throw new Error('IMESSAGE_AMBIGUOUS_PAIR')
-  }
-  if (companions.length === 1) {
-    state.prepare('UPDATE request SET companion=? WHERE key=?').run(row.key, companions[0].key)
-    return 'paired'
+    const normalized = normalizeForComparison(row.text)
+    if (
+      (signature && normalized.startsWith(signature)) ||
+      (normalized.startsWith('[') &&
+        state.prepare('SELECT 1 FROM attempt WHERE digest=?').get(hash))
+    ) {
+      throw new Error('IMESSAGE_UNMATCHED_REPLY')
+    }
+    if (companions.length > 1) {
+      throw new Error('IMESSAGE_AMBIGUOUS_PAIR')
+    }
+    if (companions.length === 1) {
+      state.prepare('UPDATE request SET companion=? WHERE key=?').run(row.key, companions[0].key)
+      return 'paired'
+    }
   }
   state
     .prepare('INSERT INTO request VALUES(?,?,?,?,NULL)')
     .run(row.key, hash, Number(row.fromMe), row.created)
+  state.prepare('INSERT INTO pending VALUES(?)').run(row.key)
   return 'request'
 }
 
@@ -84,7 +98,13 @@ export function readSelfChat(reader: Reader, now: number, signature: string) {
   let echoes = 0
   let paired = 0
   const result = scan(reader, now, (row, secret) => {
-    const disposition = match(reader.state, row, secret, signature)
+    const disposition = match(
+      reader.state,
+      row,
+      secret,
+      signature,
+      Boolean(reader.target.dedicatedAccount)
+    )
     if (disposition === 'request') {
       requests.push(row)
     } else if (disposition === 'echo') {
@@ -110,7 +130,8 @@ export async function attemptReply(
   const target = { ...reader.target }
   const { text, id, request } = reply
   if (!id || !text.trim() || text.includes('\0') || Buffer.byteLength(text) > 4096) {
-    throw new Error('IMESSAGE_INVALID_REPLY')
+    console.warn('[imessage] skipping invalid reply')
+    return 'invalid'
   }
   const outcome = transaction(state, () => {
     const secret = connectionKey(state, connection, target)
@@ -121,7 +142,7 @@ export async function attemptReply(
     ) {
       return 'paused'
     }
-    if (state.prepare('SELECT 1 FROM attempt WHERE reply=? OR request=?').get(id, request)) {
+    if (state.prepare('SELECT 1 FROM attempt WHERE reply=?').get(id)) {
       return 'already-attempted'
     }
     if (!state.prepare('SELECT 1 FROM request WHERE key=?').get(request)) {
@@ -144,6 +165,7 @@ export async function attemptReply(
     }
     const hash = digest(secret, text)
     if (
+      !target.dedicatedAccount &&
       state
         .prepare(`SELECT 1 FROM attempt WHERE digest=? AND sent>? AND
       (outgoing IS NULL OR incoming IS NULL)`)

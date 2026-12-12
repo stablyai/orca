@@ -1,6 +1,9 @@
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
-import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
+import {
+  drainLocalReplies,
+  localReplyText
+} from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { deliverLarkAnswer, type LarkDeliveryTarget } from './lark-bridge-delivery'
 import { parseLarkConversationExternalId } from './lark-message-text'
@@ -116,27 +119,23 @@ export class LarkReplyDrainer {
         return
       }
       after = page.at(-1)?.deliveryId ?? after
-      const groups = new Map<string, FilledRow[]>()
-      for (const row of page) {
-        if (row.conversation.source !== 'lark' || !row.fill) {
-          continue
-        }
-        const key = `${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
-        groups.set(key, [...(groups.get(key) ?? []), { ...row, fill: row.fill }])
-      }
-      for (const group of groups.values()) {
-        if (this.drainTokens.get(appId) !== token) {
-          break
-        }
-        try {
-          const ids = group.map(({ deliveryId }) => deliveryId)
-          await this.sendGroup(client, appId, group[0]!, ids)
-          await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
-        } catch (error) {
+      await drainLocalReplies(
+        journal,
+        account,
+        'lark',
+        page,
+        async (first, ids) => {
+          if (this.drainTokens.get(appId) !== token) {
+            return false
+          }
+          await this.sendGroup(client, appId, first, ids)
+          return true
+        },
+        (error) => {
           hadFailure = true
           console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
         }
-      }
+      )
       if (this.drainTokens.get(appId) !== token) {
         return
       }
@@ -157,18 +156,17 @@ export class LarkReplyDrainer {
     row: FilledRow,
     deliveryIds: readonly string[]
   ): Promise<void> {
-    const { outcome, prose, answerDeliveryId, tookMs, toolsRan } = row.fill
+    const { outcome, answerDeliveryId, tookMs } = row.fill
     const externalId = row.conversation.externalId
     await this.deps.recallStatusCard(client, externalId, deliveryIds)
-    if (outcome === 'quiet' || outcome === 'unattributed' || outcome === 'stop_covered') {
+    const markdown = localReplyText(row.fill)
+    if (markdown === null) {
       return
     }
     const target = this.resolveTarget(appId, externalId)
     if (!target) {
       return
     }
-    const markdown =
-      outcome === 'answered' && prose ? prose : outcomeSentence(outcome, 'Orca', toolsRan)
     const footerText =
       outcome === 'answered' && tookMs !== undefined
         ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
