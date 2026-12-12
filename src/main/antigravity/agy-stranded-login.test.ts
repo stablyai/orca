@@ -12,10 +12,11 @@ import { stripAntigravitySessionSlotDir } from './antigravity-session-slot-clean
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 
 // Real file calls, with two places a test can hold one or hear of it.
-const files = vi.hoisted(() => ({
-  beforeReaddir: null as ((path: string) => Promise<void> | undefined) | null,
-  afterStat: null as ((path: string) => void) | null
-}))
+type FileHooks = {
+  beforeReaddir: ((path: string) => Promise<void> | undefined) | null
+  afterStat: ((path: string) => void) | null
+}
+const files = vi.hoisted((): FileHooks => ({ beforeReaddir: null, afterStat: null }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   const readdir = async (...args: Parameters<typeof actual.readdir>) => {
