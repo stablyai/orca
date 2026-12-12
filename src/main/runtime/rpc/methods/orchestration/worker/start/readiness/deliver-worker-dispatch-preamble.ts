@@ -10,6 +10,10 @@ import {
   orcaSessionIdOrHandle,
   resolveDispatchAssigneeParty
 } from '../../../../../../orchestration/addressing/orchestration-party'
+import {
+  ensureReadOnlyBaseline,
+  isReadOnlyWorker
+} from '../../../../../../orchestration/workers/readonly/worker-readonly-check'
 import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
   buildWindowsDispatchBriefPointerForTarget,
@@ -55,6 +59,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   structuredTurnStart?: WorkerTurnStartObservation
 }> {
   const { runtime, structuredSession, terminalHandle } = args
+  await ensureReadOnlyBaseline(runtime, args.db, args.dispatchId)
   // A reused structured worker is a chat too, though its handle is not an Orca session ID.
   const chat = structuredSession
     ? null
@@ -69,6 +74,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     taskId: args.taskId,
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
+    readonly: isReadOnlyWorker(args.db, args.dispatchId),
     coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
     coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
     // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.

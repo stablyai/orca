@@ -21,6 +21,7 @@ export type WorkerStartReceipt = {
   nextCommands?: string[]
   /** `--item`: the item the worker was linked to. */
   linkedItem?: LinkedItem
+  readonly?: { gitSnapshot: string; detail: string }
 }
 
 type LinkedItem = { number: number; title: string; chatTitle: string | null }
@@ -51,8 +52,13 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   }
   if (value.lastError) {
     lines.push(`${value.failedStage ?? 'start'}: ${value.lastError}`)
-  } else if (value.warning) {
-    lines.push(`Warning: ${value.warning}`)
+  } else {
+    if (value.readonly) {
+      lines.push(`Read-only (${value.readonly.gitSnapshot}): ${value.readonly.detail}`)
+    }
+    if (value.warning) {
+      lines.push(`Warning: ${value.warning}`)
+    }
   }
   if (value.state !== 'ready' && (value.state === 'outcome_unknown' || value.effects?.length)) {
     lines.push(`Effects: ${JSON.stringify(value.effects ?? [])}`)

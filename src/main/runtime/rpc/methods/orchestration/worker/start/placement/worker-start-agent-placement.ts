@@ -23,6 +23,7 @@ import {
   type OrchestrationWorkerLaunchReceipt
 } from '../launch/worker-launch-preferences'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
+import { holdReadOnlyBriefUntilLaunched } from '../../../../../../orchestration/workers/readonly/worker-readonly-check'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
@@ -130,7 +131,9 @@ export async function placeWorkerAgent(
     args.db.recordDispatchBriefContext(args.dispatchId, { extraSpec })
   }
   const startupPrompt = await resolveWorkerPlacementStartupPrompt(args)
-  const launched = await launchWorkerAgent(args, existing, startupPrompt)
+  const launched = await holdReadOnlyBriefUntilLaunched(args.db, args.dispatchId, () =>
+    launchWorkerAgent(args, existing, startupPrompt)
+  )
   // A reopen refused before spawning anything: the fresh agent gets the earlier work instead.
   return extraSpec ? { ...launched, extraSpec } : launched
 }

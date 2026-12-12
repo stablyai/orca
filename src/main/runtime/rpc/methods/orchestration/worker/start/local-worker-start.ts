@@ -26,6 +26,7 @@ import {
   persistGatedSetupSpawnFailure,
   persistWorkerReadinessStage
 } from './readiness/worker-setup-gate'
+import { withReadOnlyReceipt } from '../../../../../orchestration/workers/readonly/worker-readonly-check'
 import { failWorkerStartWithReceipt } from './worker-start-receipt'
 import {
   assertExplicitWorkerUsable,
@@ -142,6 +143,7 @@ export async function startLocalWorker(args: {
     createsWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktree?.id,
+    coordinatorWorktreeId,
     repoSelector: creationTarget?.repoSelector,
     agent,
     launchReceipt: launch.receipt
@@ -303,5 +305,5 @@ export async function startLocalWorker(args: {
     result = await failStart(error)
   }
   recordOutcome(result)
-  return result
+  return withReadOnlyReceipt(db, started.dispatch.id, result)
 }

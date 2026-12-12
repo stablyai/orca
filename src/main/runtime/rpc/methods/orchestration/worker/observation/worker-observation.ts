@@ -187,6 +187,12 @@ export async function showContextOnlyWorker(
   }
 }
 
+function withoutReadOnlyBaseline(startOptions: string): unknown {
+  return JSON.parse(startOptions, (key, value: unknown) =>
+    key === 'readonlyBaseline' ? undefined : value
+  )
+}
+
 // Decode residual_resources once and emit only residualResources; competing raw/parsed forms obscure authority.
 export function exposeWorker(worker: WorkerDispatchRow) {
   return {
@@ -199,7 +205,7 @@ export function exposeWorker(worker: WorkerDispatchRow) {
     setupState: worker.setup_state,
     effects: JSON.parse(worker.effects) as unknown[],
     residualResources: JSON.parse(worker.residual_resources) as unknown[],
-    startOptions: JSON.parse(worker.start_options) as unknown,
+    startOptions: withoutReadOnlyBaseline(worker.start_options),
     lastError: worker.last_error,
     createdAt: worker.created_at,
     updatedAt: worker.updated_at

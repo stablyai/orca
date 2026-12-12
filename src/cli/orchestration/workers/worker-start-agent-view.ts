@@ -67,6 +67,7 @@ type WorkerStartFields = {
   failedStage?: string
   lastError?: string
   warning?: string
+  readonly?: string
   residualResources?: string[]
   nextCommands?: string[]
   keptOpen?: true
@@ -103,6 +104,10 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         failedStage: value.failedStage,
         lastError: unobserved ? undefined : value.lastError,
         warning: value.lastError ? undefined : value.warning,
+        readonly:
+          value.readonly && !value.lastError
+            ? `${value.readonly.gitSnapshot}: ${value.readonly.detail}`
+            : undefined,
         // Its terminal is the live worker, and abandon or a screen read would invite a retry.
         residualResources:
           value.state !== 'ready' && !unobserved && residual.length ? residual : undefined,

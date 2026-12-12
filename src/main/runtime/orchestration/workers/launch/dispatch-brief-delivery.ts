@@ -18,6 +18,7 @@ import {
   buildWindowsDispatchBriefPointerWithHint,
   resolveWindowsBriefPointerSandboxHint
 } from './windows-brief-pointer-sandbox-hint'
+import { isReadOnlyWorker } from '../readonly/worker-readonly-check'
 import { buildDispatchPreamble } from './worker-dispatch-preamble'
 
 export { buildWindowsDispatchBriefPointer }
@@ -124,6 +125,7 @@ export function buildStoredDispatchBriefPreamble(args: {
     taskId: task.id,
     dispatchId: dispatch.id,
     taskSpec,
+    readonly: isReadOnlyWorker(db, dispatch.id),
     coordinatorHandle,
     coordinatedFrom: db.getPeerRun(dispatch.run_id)?.home_label,
     workerHandle,
