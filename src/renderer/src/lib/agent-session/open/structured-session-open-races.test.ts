@@ -15,6 +15,7 @@ import {
 } from './activate-ai-vault-structured-session'
 import { resumeAiVaultSessionHere } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-here'
 import { readBotGroupsForOpen, refreshBotHostGroups } from '../../bot-group-list'
+import { openBotGroup } from '../../bot-group-catalog'
 import { publishBotGroups } from '../../bot-group-catalog-snapshot'
 
 const rpc = vi.hoisted(() => vi.fn<(method: string) => Promise<unknown>>())
@@ -294,6 +295,30 @@ it('opens a known room while an unrelated group refresh is still pending', async
     groups.resolve({ groups: [room] })
     await Promise.all([refresh, opening])
   }
+})
+
+it('keeps distinct saved rooms with the same title and reuses their tabs across switches', async () => {
+  const saved = {
+    ...room,
+    threads: ['a', 'b'].map((id) => ({
+      id,
+      createdAt: 1,
+      title: 'Same',
+      members: [{ botId: 'researcher', sessionId: `bot-group-member-${id}` }]
+    }))
+  }
+  publishBotGroups([saved])
+  const active = () => useAppStore.getState().getActiveTab('folder:research-home')
+  await openBotGroup(saved, 'b')
+  const first = active()
+  expect(first?.entityId).toBe('b')
+  await openBotGroup(saved, 'a')
+  expect(active()?.entityId).toBe('a')
+  await openBotGroup(saved)
+  expect(active()?.entityId).toBe('research-room')
+  await openBotGroup(saved, 'b')
+  expect(active()?.id).toBe(first?.id)
+  expect(useAppStore.getState().unifiedTabsByWorktree['folder:research-home']).toHaveLength(3)
 })
 
 it('refreshes a stale host catalog on a miss and opens the newly listed group thread', async () => {
