@@ -68,6 +68,7 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
   '--split-divider': 'Divider between split tab groups',
   '--split-divider-hover': 'Split divider while hovered or dragged',
   '--chat-user-message': 'Your messages in chat; may be translucent, it paints over the chat',
+  '--chat-unread': 'The "New" marker that separates what you have already read from new messages',
   '--chat-bold-foreground': 'Bold text in chat messages',
   '--chat-muted-foreground':
     'Secondary chat text: tool rows, status lines, timestamps and hunk headers',
