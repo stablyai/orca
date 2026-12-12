@@ -47,6 +47,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
     const timeoutMs = clampOrchestrationAskTimeoutMs(parsedTimeoutMs)
     // An empty --to must not fall back to the coordinator while the caller named another run.
     const toFlag = getPresentStringFlag(flags, 'to')
+    const run = getPresentNonBlankStringFlag(flags, 'run')
     const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
     // A whitespace-only question passes the server's presence check and would deliver a blank question.
     const question = getPresentNonBlankStringFlag(flags, 'question')
@@ -87,7 +88,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       'orchestration.ask',
       {
         to,
-        run: getOptionalStringFlag(flags, 'run'),
+        run,
         question,
         resume,
         options: getOptionalStringFlag(flags, 'options'),

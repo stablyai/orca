@@ -11,6 +11,7 @@ import {
 import type { WorkerStopReceipt } from '../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import {
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
@@ -168,6 +169,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     }
     const cursor = getPresentStringFlag(flags, 'cursor')
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
+    const on = getPresentNonBlankStringFlag(flags, 'on')
     const scope = await resolveWorkerListRunScope(flags, cwd, client)
     const requiresCurrentListSemantics =
       flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
@@ -176,7 +178,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       run: scope.run,
       terminalState,
       ...(flags.has('include-remote') ? { includeRemote: true } : {}),
-      on: getOptionalStringFlag(flags, 'on'),
+      on,
       cursor,
       limit
     })

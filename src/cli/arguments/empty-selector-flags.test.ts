@@ -90,6 +90,46 @@ describe('empty selector flags', () => {
       ['orchestration', 'worker-start'],
       [['spec', 'x']]
     ],
+    // A blank --run fell back to the caller's Run and a blank --on to this machine.
+    [
+      'orchestration ask',
+      'run',
+      ['orchestration', 'ask'],
+      [
+        ['from', 'term_1'],
+        ['question', 'x']
+      ]
+    ],
+    [
+      'orchestration reply',
+      'run',
+      ['orchestration', 'reply'],
+      [
+        ['id', 'm1'],
+        ['body', 'x']
+      ]
+    ],
+    [
+      'orchestration reply',
+      'on',
+      ['orchestration', 'reply'],
+      [
+        ['id', 'm1'],
+        ['body', 'x']
+      ],
+      '   '
+    ],
+    [
+      'orchestration dispatch',
+      'run',
+      ['orchestration', 'dispatch'],
+      [
+        ['task', 't1'],
+        ['to', 'term_1']
+      ]
+    ],
+    ['orchestration worker-list', 'on', ['orchestration', 'worker-list'], []],
+    ['orchestration request-show', 'on', ['orchestration', 'request-show'], [['request', 'r1']]],
     ['bot new-chat', 'bot', ['bot', 'new-chat'], []],
     ['bot memory forget', 'bot', ['bot', 'memory', 'forget'], [['fact', 'x']]],
     ['bot chats', 'bot', ['bot', 'chats'], []],

@@ -1,7 +1,7 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
-  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
@@ -22,6 +22,8 @@ import { formatMessageViewText, toMessageView, type MessageView } from './messag
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
     const { flags, client, cwd, json } = ctx
+    const run = getPresentNonBlankStringFlag(flags, 'run')
+    const on = getPresentNonBlankStringFlag(flags, 'on')
     await requirePeerMailCarrier(ctx)
     const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
     const result = await callOrchestrationMutation<{
@@ -31,8 +33,8 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     }>(client, flags, 'orchestration.reply', {
       id: getRequiredStringFlag(flags, 'id'),
       body: await readTextOrFileFlag(flags, cwd, 'body', true),
-      run: getOptionalStringFlag(flags, 'run'),
-      on: getOptionalStringFlag(flags, 'on'),
+      run,
+      on,
       from
     })
     if (!flags.has('full')) {

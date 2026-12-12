@@ -1,13 +1,13 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printOrchestrationReceipt } from '../agent-view'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { OrchestrationMutationRequestShowResult } from '../../../shared/orchestration/orchestration-mutation-request'
 
 export const ORCHESTRATION_REQUEST_SHOW_HANDLER: Record<string, CommandHandler> = {
   'orchestration request-show': async ({ flags, client, json }) => {
     const request = getRequiredStringFlag(flags, 'request')
-    const on = getOptionalStringFlag(flags, 'on')
+    const on = getPresentNonBlankStringFlag(flags, 'on')
     const result = await client
       .call<OrchestrationMutationRequestShowResult>('orchestration.requestShow', {
         request,

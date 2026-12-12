@@ -1,6 +1,10 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printOrchestrationReceipt } from '../agent-view'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
+  getRequiredStringFlag
+} from '../../arguments/flags'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
@@ -9,6 +13,7 @@ import { injectedSessionAddress } from '../../../shared/agent-session/lifecycle/
 
 export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration dispatch': async ({ flags, client, cwd, json }) => {
+    const run = getPresentNonBlankStringFlag(flags, 'run')
     const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
     const dryRun = flags.has('dry-run') ? true : undefined
     const returnPreamble = flags.has('return-preamble') ? true : undefined
@@ -21,7 +26,7 @@ export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
       preamble?: string
     }>(client, flags, 'orchestration.dispatch', {
       task: getRequiredStringFlag(flags, 'task'),
-      run: getOptionalStringFlag(flags, 'run'),
+      run,
       to,
       from,
       inject: flags.has('inject') ? true : undefined,
