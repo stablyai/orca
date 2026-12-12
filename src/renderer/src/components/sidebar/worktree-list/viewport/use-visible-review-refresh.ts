@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { useAppStore } from '@/store'
@@ -9,6 +9,7 @@ import { getMountedWorktreeOptionsById } from '../rows/option-dom'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_VISIBLE_REVIEW_IDS: string[] = []
+const SCROLL_REPORT_IDLE_MS = 120
 
 export function installWorktreeVisibleRefreshVisibilityListener(onChange: () => void): () => void {
   document.addEventListener('visibilitychange', onChange)
@@ -84,16 +85,32 @@ export function useVisiblePrRefreshReporting(args: {
       ? cardProps.includes('status')
       : cardProps.includes('pr') || cardProps.includes('ci'))
 
+  // Keep virtualItems/renderRows in refs so scrolling does not tear down and re-add DOM listeners.
+  const latestRowsRef = useRef({ renderRows: args.renderRows, virtualItems: args.virtualItems })
+  useLayoutEffect(() => {
+    latestRowsRef.current = { renderRows: args.renderRows, virtualItems: args.virtualItems }
+  })
+  const updateRef = useRef<(() => void) | null>(null)
+
   useEffect(() => {
+    let idleTimer: ReturnType<typeof setTimeout> | null = null
+    const clearIdle = (): void => {
+      if (idleTimer !== null) {
+        clearTimeout(idleTimer)
+        idleTimer = null
+      }
+    }
     const update = (): void => {
+      clearIdle()
       const scroll = args.scrollRef.current
       if (!enabled || !scroll || document.visibilityState !== 'visible') {
         publish(EMPTY_VISIBLE_REVIEW_IDS)
         return
       }
+      const { renderRows, virtualItems } = latestRowsRef.current
       const candidates = visibleReviewCardIds({
-        renderRows: args.renderRows,
-        virtualItems: args.virtualItems,
+        renderRows,
+        virtualItems,
         viewportTop: scroll.scrollTop,
         viewportHeight: scroll.clientHeight
       })
@@ -113,15 +130,31 @@ export function useVisiblePrRefreshReporting(args: {
         )
       )
     }
+    const scheduleDebouncedUpdate = (): void => {
+      clearIdle()
+      idleTimer = setTimeout(() => {
+        idleTimer = null
+        update()
+      }, SCROLL_REPORT_IDLE_MS)
+    }
+    updateRef.current = update
     update()
     const stopVisibility = installWorktreeVisibleRefreshVisibilityListener(update)
     const scroll = args.scrollRef.current
-    const stopScroll = scroll ? installVisibleReviewCardScrollListener(scroll, update) : () => {}
+    const stopScroll = scroll
+      ? installVisibleReviewCardScrollListener(scroll, scheduleDebouncedUpdate)
+      : () => {}
     return () => {
+      updateRef.current = null
+      clearIdle()
       stopVisibility()
       stopScroll()
     }
-  }, [enabled, args.renderRows, args.virtualItems, args.scrollRef, publish])
+  }, [enabled, args.scrollRef, publish])
+
+  useEffect(() => {
+    updateRef.current?.()
+  }, [args.renderRows])
 
   useEffect(() => () => publish(EMPTY_VISIBLE_REVIEW_IDS), [publish])
 }

@@ -287,7 +287,7 @@ export function BotMemoryList({
                   {fact.source ? <FactSource source={fact.source} /> : null}
                 </div>
               ) : null}
-              <div className="pointer-events-none absolute top-1.5 right-2 flex items-center gap-0.5 rounded-md bg-sidebar/90 pl-1.5 opacity-0 backdrop-blur-xs transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
+              <div className="pointer-events-none absolute top-1.5 right-2 flex items-center gap-0.5 rounded-md bg-sidebar/90 pl-1.5 opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-focus-within:backdrop-blur-xs group-hover:pointer-events-auto group-hover:opacity-100 group-hover:backdrop-blur-xs">
                 <Button
                   type="button"
                   variant="muted-field-icon"

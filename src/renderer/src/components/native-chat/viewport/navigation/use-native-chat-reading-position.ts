@@ -11,6 +11,7 @@ import {
 // Why: a chat view released while hidden comes back where its reader left off, not at the end.
 // A newer read generation can supersede the first page while the chat's read owner reactivates.
 const MAX_RESTORE_ATTEMPTS = 5
+const READING_POSITION_SCROLL_IDLE_MS = 120
 /**
  * Older pages (200 rows each) a return reads to reach its bookmark; one deeper opens at the end, so a switch never
  * replays a long chat's history.
@@ -116,15 +117,15 @@ export function useNativeChatReadingPosition({
   useLayoutEffect(() => {
     gaveUpRef.current = false
   }, [key])
-  // Track detached scroll position passively so a slot swap still has the outgoing chat's position after commit.
+  // Track detached scroll position on scroll idle so scrolling avoids per-frame DOM layout walks while a slot swap still has the outgoing chat's position.
   useEffect(() => {
     const container = scrollRef.current
     if (!isVisible || !ready || !tab || !container) {
       return
     }
-    let frame = 0
+    let idleTimer: ReturnType<typeof setTimeout> | null = null
     const capture = (): void => {
-      frame = 0
+      idleTimer = null
       const position = !latest.current.readerAtEnd()
         ? readingPositionOf(
             container,
@@ -135,14 +136,19 @@ export function useNativeChatReadingPosition({
       cachedDetachedRef.current = { tabId: tab.tabId, key, position }
     }
     const onScroll = (): void => {
-      if (frame === 0) {
-        frame = requestAnimationFrame(capture)
+      // Clear stale cache while scrolling so an immediate tab switch falls back to live measurement.
+      cachedDetachedRef.current = null
+      if (idleTimer !== null) {
+        clearTimeout(idleTimer)
       }
+      idleTimer = setTimeout(capture, READING_POSITION_SCROLL_IDLE_MS)
     }
     container.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       container.removeEventListener('scroll', onScroll)
-      cancelAnimationFrame(frame)
+      if (idleTimer !== null) {
+        clearTimeout(idleTimer)
+      }
     }
   }, [isVisible, ready, tab, key, scrollRef])
   // Leaving reads the rows while they are still laid out, before a hide takes them off the page.

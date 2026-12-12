@@ -108,7 +108,7 @@ export function NativeChatAutomaticSwitchDivider({
       <span
         className={cn(
           'min-w-0 text-pretty text-center [overflow-wrap:anywhere]',
-          running && 'shimmer motion-reduce:animate-none'
+          running && 'shimmer shimmer-duration-2400 shimmer-steps-30 motion-reduce:animate-none'
         )}
       >
         {label}
