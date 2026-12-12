@@ -43,7 +43,14 @@ export async function readVibeStoreJson(
     }
     throw error
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  let text: string
+  try {
+    // Keeps a byte-order mark, which JSON then rejects as before.
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks))
+  } catch {
+    throw new SyntaxError('Vibe session metadata is not valid UTF-8')
+  }
+  return JSON.parse(text)
 }
 
 export async function checkVibeStoreDirectory(directory: string, signal?: AbortSignal) {

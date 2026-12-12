@@ -1,6 +1,7 @@
 import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { SessionParseReadRequirement } from '../../ai-vault/parse-cache/session-scanner-parse-cache'
 import {
+  failedReadStamp,
   requiresWholeRead,
   type SessionSearchIndexedFile
 } from '../storage/session-search-file-cursor'
@@ -33,7 +34,7 @@ export function sessionSearchReadDecision(
   if (!row) {
     return 'any'
   }
-  if (heldOut(row, file.mtimeMs)) {
+  if (heldOut(row, failedReadStamp(file))) {
     return 'skip'
   }
   if (row.state === 'due') {
@@ -68,12 +69,12 @@ export function isCurrentSessionSearchAlias(args: SessionSearchReadDecisionArgs)
   )
 }
 
-/** A held-out file is retried only when its mtime changes. */
-function heldOut(row: SessionSearchFileRow, mtimeMs: number): boolean {
+/** A held-out file is retried only when its failed-read stamp changes. */
+function heldOut(row: SessionSearchFileRow, stamp: number): boolean {
   return (
     row.state === 'failed' &&
     row.failCount >= SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT &&
-    row.failedMtimeMs === mtimeMs
+    row.failedMtimeMs === stamp
   )
 }
 

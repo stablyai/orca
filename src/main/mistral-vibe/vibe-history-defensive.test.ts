@@ -272,21 +272,33 @@ it('rereads a session for search when its log grows under a later-dated CURRENT'
   const indexed = await observe(true)
   const stamp = fileVersionStamp(indexed) ?? null
   await appendFile(log, 'second\n')
-  const decide = async (revision: boolean) =>
+  const decide = (file: Awaited<ReturnType<typeof observe>>, held = false) =>
     sessionSearchReadDecision({
-      candidate: { agent: 'mistral-vibe', file: await observe(revision), codexHome: null },
+      candidate: { agent: 'mistral-vibe', file, codexHome: null },
       row: {
         path: current,
         identity: null,
         mtimeMs: indexed.mtimeMs,
         sizeBytes: stamp,
-        state: 'current',
-        failCount: 0,
-        failedMtimeMs: null
+        state: held ? 'failed' : 'current',
+        failCount: held ? 3 : 0,
+        failedMtimeMs: held ? stamp : null
       },
       cursor: { byteOffset: stamp, mtimeMs: indexed.mtimeMs, sizeBytes: stamp },
       cutoffMs: null
     })
 
-  expect([await decide(true), await decide(false)]).not.toContain('skip')
+  expect([decide(await observe(true)), decide(await observe(false))]).not.toContain('skip')
+  // Three failed reads hold the unchanged source out, and the grown log releases it.
+  expect([decide(indexed, true), decide(await observe(true), true)]).toEqual(['skip', 'any'])
+})
+
+it('refuses store metadata that is not valid UTF-8 and keeps a written replacement character', async () => {
+  const title = (bytes: number[]) =>
+    Buffer.concat([Buffer.from('{"title":"'), Buffer.from(bytes), Buffer.from('"}')])
+  await writeFile(join(home, 'written.json'), title([0x61, 0xef, 0xbf, 0xbd, 0xc3, 0xa9]))
+  await writeFile(join(home, 'damaged.json'), title([0x61, 0xff]))
+
+  expect(await readVibeStoreJson(join(home, 'written.json'), 1024)).toEqual({ title: 'a\ufffdé' })
+  await expect(readVibeStoreJson(join(home, 'damaged.json'), 1024)).rejects.toThrow(SyntaxError)
 })

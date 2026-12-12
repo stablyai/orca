@@ -1,4 +1,5 @@
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
+import { failedReadStamp } from '../storage/session-search-file-cursor'
 import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type {
   TranscriptMessage,
@@ -67,7 +68,12 @@ export class SessionSearchWorkerStore extends SessionSearchWorkerStoreBase {
         .then((response) => {
           if (response.failure === 'write' && !failed) {
             failed = true
-            this.setFileState(candidate.file.path, 'failed', candidate.file.mtimeMs)
+            this.setFileState(
+              candidate.file.path,
+              'failed',
+              candidate.file.mtimeMs,
+              failedReadStamp(candidate.file)
+            )
             for (const [dependent, path] of this.invalidations) {
               if (dependent !== owner && path === candidate.file.path) {
                 dependent.abort()
