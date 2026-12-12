@@ -23,9 +23,11 @@ export function FolderWorkspaceNestedReposSection({
     !folderWorkspace.connectionId &&
     (!folderWorkspace.executionHostId ||
       folderWorkspace.executionHostId === LOCAL_EXECUTION_HOST_ID)
+  // Why: a plain folder that was never upgraded to a multi-repo project must not list every nested repo.
+  const isMultiRepoTaskFolder = (folderWorkspace.taskFolderMembers?.length ?? 0) > 0
 
   const loadStatus = useCallback(async (): Promise<void> => {
-    if (!isLocalFolder) {
+    if (!isLocalFolder || !isMultiRepoTaskFolder) {
       setSnapshot(null)
       return
     }
@@ -39,13 +41,18 @@ export function FolderWorkspaceNestedReposSection({
     } catch {
       setSnapshot(null)
     }
-  }, [isLocalFolder, folderWorkspace.folderPath, folderWorkspace.taskFolderMembers])
+  }, [
+    isLocalFolder,
+    isMultiRepoTaskFolder,
+    folderWorkspace.folderPath,
+    folderWorkspace.taskFolderMembers
+  ])
 
   useEffect(() => {
     void loadStatus()
   }, [loadStatus, refreshTick])
 
-  if (!snapshot || snapshot.repositories.length === 0) {
+  if (!isMultiRepoTaskFolder || !snapshot || snapshot.repositories.length === 0) {
     return null
   }
 
