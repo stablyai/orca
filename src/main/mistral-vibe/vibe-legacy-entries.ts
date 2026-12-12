@@ -1,6 +1,7 @@
 import { isVibeObject, type VibeObject } from './vibe-wire-values'
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
+type LegacyToolEffect = VibeObject & { state: { status: 'completed'; outputText?: string } }
 
 /** Vibe stores content as text; older records can hold text parts. */
 function contentText(value: unknown): string {
@@ -42,14 +43,14 @@ function toolInput(value: unknown): unknown {
 /** Rebuild the history entries Vibe's own reader projects from a `messages.jsonl` log. */
 export function vibeLegacyEntries(records: readonly VibeObject[], createdAt: number): VibeObject[] {
   const entries: VibeObject[] = []
-  const effects = new Map<string, VibeObject>()
-  const effect = (id: string, toolName: string, input: unknown, at: number): VibeObject => {
-    const entry = {
+  const effects = new Map<string, LegacyToolEffect>()
+  const effect = (id: string, toolName: string, input: unknown, at: number): LegacyToolEffect => {
+    const entry: LegacyToolEffect = {
       id,
       createdAt: at,
       type: 'effect',
       detail: { kind: 'tool', toolName, input },
-      state: { status: 'completed' } as VibeObject
+      state: { status: 'completed' }
     }
     entries.push(entry)
     return entry
@@ -70,7 +71,7 @@ export function vibeLegacyEntries(records: readonly VibeObject[], createdAt: num
           { command: str(shell.command) },
           at
         )
-        ;(entry.state as VibeObject).outputText = contentText(message.content)
+        entry.state.outputText = contentText(message.content)
       }
       return
     }
@@ -123,7 +124,7 @@ export function vibeLegacyEntries(records: readonly VibeObject[], createdAt: num
       const target =
         effects.get(id) ??
         effect(id || `history:${index}:effect`, str(message.name) || 'tool', {}, at)
-      ;(target.state as VibeObject).outputText = contentText(message.content)
+      target.state.outputText = contentText(message.content)
     }
   })
   return entries
