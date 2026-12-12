@@ -47,6 +47,7 @@ import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-
 import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
 import type {
   AddWorktreeOptions,
+  VerifiedWorktreeBase,
   AddWorktreeResult
 } from '../../git/worktrees/worktree-operation-options'
 import {
@@ -66,6 +67,7 @@ import {
   hasLocalWorktreeBaseRef,
   isTrackingCandidateFallbackUsable,
   probeLocalExactCommitRef,
+  probeLocalWorktreeBaseRef,
   resolveExactLocalBranchRef
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { resolveWorktreeCreateBase } from '../../workspaces/creation/worktree-create-base'
@@ -1183,6 +1185,7 @@ async function performLocalWorktreeCreate(
     promise: Promise<RemoteFetchResult>
   } | null = null
   let legacyFetchPromise: Promise<void> | null = null
+  let verifiedBase: VerifiedWorktreeBase | undefined
 
   if (runtime) {
     const reusedTrackingBase = resolvedTrackingBaseProbes.get(baseBranch)
@@ -1262,13 +1265,17 @@ async function performLocalWorktreeCreate(
           }
         }
       }
-    } else if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions))) {
-      // Local bases retain best-effort origin refresh; verified review SHAs already have their objects.
-      legacyFetchPromise = runtime
-        .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
-        .then(() => undefined)
-        .catch(() => undefined)
-      emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
+    } else {
+      const localBase = await probeLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions)
+      verifiedBase = localBase.verified
+      if (!localBase.usable) {
+        // Local bases retain best-effort origin refresh; verified review SHAs already have their objects.
+        legacyFetchPromise = runtime
+          .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
+          .then(() => undefined)
+          .catch(() => undefined)
+        emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
+      }
     }
   } else {
     if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions))) {
@@ -1781,7 +1788,8 @@ async function performLocalWorktreeCreate(
       ? addProjectGitOptions(existingBranchOption)
       : preparedWorktreeOptions),
     // pathIsAvailable only picks a path that does not exist and claims it.
-    pathProvenAbsent: true
+    pathProvenAbsent: true,
+    ...(verifiedBase ? { verifiedBase } : {})
   }
   let addResult: AddWorktreeResult
   try {
