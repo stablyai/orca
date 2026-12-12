@@ -3,6 +3,7 @@
 import { basename } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { ToolKind } from '../acp/generated/acp-protocol.generated'
 import {
   readAppendedLinesResult,
@@ -130,10 +131,8 @@ const inferToolKind = (name: string): ToolKind =>
   Object.hasOwn(TOOL_KIND_BY_NAME, name) ? TOOL_KIND_BY_NAME[name] : 'other'
 
 function clipText(text: string, maxChars: number): string {
-  const singleLine = text.replace(/\s+/g, ' ').trim()
-  return singleLine.length > maxChars
-    ? `${singleLine.slice(0, Math.max(0, maxChars - 1))}…`
-    : singleLine
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > maxChars ? `${sliceAtCodeUnitLimit(line, maxChars - 1)}…` : line
 }
 
 function formatChildToolTitle(name: string, args: Record<string, unknown>): string {
