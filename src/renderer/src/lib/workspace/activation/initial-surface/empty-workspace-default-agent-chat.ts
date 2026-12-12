@@ -18,12 +18,39 @@ import {
   chosenAgentChatUnlearned,
   agentChoiceOpensAsChat
 } from '@/lib/agent-session/launch/inventory/host-chat-program'
-import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import type * as AgentSessionLaunchPlanModule from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import type * as LaunchAgentInNewTabModule from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
+
+type DefaultChatLaunchModules = {
+  planAgentSessionLaunch: typeof AgentSessionLaunchPlanModule.planAgentSessionLaunch
+  launchAgentInNewTabWithOutcome: typeof LaunchAgentInNewTabModule.launchAgentInNewTabWithOutcome
+}
+
+let loadedDefaultChatLaunch: DefaultChatLaunchModules | null = null
+let loadingDefaultChatLaunch: Promise<DefaultChatLaunchModules> | null = null
+
+function loadDefaultChatLaunchModule(): Promise<DefaultChatLaunchModules> {
+  if (loadedDefaultChatLaunch) {
+    return Promise.resolve(loadedDefaultChatLaunch)
+  }
+  if (!loadingDefaultChatLaunch) {
+    loadingDefaultChatLaunch = Promise.all([
+      import('@/lib/agent-session/launch/routing/agent-session-launch-plan'),
+      import('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab')
+    ]).then(([planMod, launchMod]) => {
+      loadedDefaultChatLaunch = {
+        planAgentSessionLaunch: planMod.planAgentSessionLaunch,
+        launchAgentInNewTabWithOutcome: launchMod.launchAgentInNewTabWithOutcome
+      }
+      return loadedDefaultChatLaunch
+    })
+  }
+  return loadingDefaultChatLaunch
+}
 
 type DefaultChatHost = { target: AgentDetectionTarget; preferences: AgentLaunchPreferences }
 
@@ -46,12 +73,18 @@ function defaultChatHost(state: AppState, worktreeId: string): DefaultChatHost |
 export function emptyWorkspaceDefaultChatAwaitsDetection(worktreeId: string): boolean {
   const state = useAppStore.getState()
   const host = defaultChatHost(state, worktreeId)
-  const detected = host && readDetectedAgentsForTarget(state, host.target)
+  if (!host) {
+    return false
+  }
+  if (!loadedDefaultChatLaunch) {
+    return true
+  }
+  const detected = readDetectedAgentsForTarget(state, host.target)
   const workspace = worktreeLaunchWorkspace(worktreeId)
   return (
     detected === null ||
     (!!detected &&
-      chosenAgentChatUnlearned(state, host?.preferences.defaultTuiAgent, detected, workspace))
+      chosenAgentChatUnlearned(state, host.preferences.defaultTuiAgent, detected, workspace))
   )
 }
 
@@ -61,12 +94,15 @@ export async function loadEmptyWorkspaceDefaultChatDetection(worktreeId: string)
   if (!host) {
     return
   }
-  await acquireAgentLaunchChoices(
-    worktreeLaunchWorkspace(worktreeId),
-    () => ensureDetectedAgentsForTarget(state, host.target),
-    undefined,
-    true
-  ).catch(() => undefined)
+  await Promise.all([
+    acquireAgentLaunchChoices(
+      worktreeLaunchWorkspace(worktreeId),
+      () => ensureDetectedAgentsForTarget(state, host.target),
+      undefined,
+      true
+    ).catch(() => undefined),
+    loadDefaultChatLaunchModule().catch(() => undefined)
+  ])
 }
 
 /** Open the configured default chat for an empty workspace; null or host decline seeds a shell, never an unrequested agent TUI. */
@@ -90,8 +126,42 @@ export function openDefaultAgentChatInEmptyWorkspace(
   if (!agent) {
     return null
   }
+  if (!loadedDefaultChatLaunch) {
+    void loadDefaultChatLaunchModule().then((mod) => {
+      const latestState = useAppStore.getState()
+      if (
+        latestState.activeWorktreeId !== worktreeId ||
+        latestState.reconcileWorktreeTabModel(worktreeId).renderableTabCount > 0
+      ) {
+        return
+      }
+      const plan = mod.planAgentSessionLaunch(latestState, {
+        requestId: createNonSecureContextUuid(),
+        agent,
+        workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
+        tuiCustomization: { cwd: initialCwd }
+      })
+      if (plan.route === 'terminal-tui') {
+        seedShell()
+        return
+      }
+      const result = mod.launchAgentInNewTabWithOutcome({
+        agent,
+        worktreeId,
+        initialCwd,
+        launchSource: 'unknown',
+        agentSessionLaunchPlan: plan,
+        pendingActivationSpawn: true,
+        onStructuredHostDeclined: () => ({ opened: seedShell() })
+      })
+      if (!result || 'refused' in result) {
+        seedShell()
+      }
+    })
+    return { primaryTabId: null }
+  }
   // No user gesture: opening this empty workspace is the one action this chat serves.
-  const agentSessionLaunchPlan = planAgentSessionLaunch(state, {
+  const agentSessionLaunchPlan = loadedDefaultChatLaunch.planAgentSessionLaunch(state, {
     requestId: createNonSecureContextUuid(),
     agent,
     workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
@@ -101,7 +171,7 @@ export function openDefaultAgentChatInEmptyWorkspace(
   if (agentSessionLaunchPlan.route === 'terminal-tui') {
     return null
   }
-  const result = launchAgentInNewTabWithOutcome({
+  const result = loadedDefaultChatLaunch.launchAgentInNewTabWithOutcome({
     agent,
     worktreeId,
     initialCwd,
