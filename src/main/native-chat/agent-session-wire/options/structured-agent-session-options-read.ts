@@ -24,6 +24,7 @@ import type {
 import { journalOpenReadRefusal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   confirmedCurrentOptions,
+  liveOptionsWireResult,
   structuredAgentSessionCapabilityView,
   type StructuredAgentSessionLiveOptions,
   type StructuredAgentSessionRestingOptions as RestingOptions
@@ -116,12 +117,11 @@ export async function readStructuredAgentSessionOptions(
     ))
   let options: Omit<AgentSessionOptionsResult, 'rewind'>
   if (live) {
-    const { catalogListing, effortFixed: _fixed, projectCurrent: _project, ...answer } = live
-    options = answer
+    options = liveOptionsWireResult(live)
     // Fill missing live listings from saved catalog state; absent records keep the child’s answer.
-    if (!catalogListing && !answer.listedModelIds && store.getConversation(sessionId)) {
+    if (!live.catalogListing && !options.listedModelIds && store.getConversation(sessionId)) {
       const { listedModelIds } = await atRest()
-      options = listedModelIds ? { ...answer, listedModelIds } : answer
+      options = listedModelIds ? { ...options, listedModelIds } : options
     }
   } else {
     const { inventory, fallback: _fallback, ...answer } = await atRest()
@@ -252,10 +252,12 @@ export async function readStructuredAgentSessionOptions(
       current.serviceTier = projected.options.serviceTier
     }
   }
-  const autoPermissionOffered =
-    started.kind === 'live' &&
-    session.child === started.child &&
-    options.current.autoPermissionOffered === true
+  const permissions =
+    agent === 'mistral-vibe' && started.kind === 'live'
+      ? session.child === started.child
+        ? (live?.readPermissions?.() ?? live?.current)
+        : undefined
+      : live?.current
   return {
     ...options,
     ...recovery,
@@ -286,10 +288,10 @@ export async function readStructuredAgentSessionOptions(
       ...(options.current.fastModeState ? { fastModeState: options.current.fastModeState } : {}),
       ...(confirmed?.length ? { confirmed } : {}),
       ...(permissionMode ? { permissionMode } : {}),
-      ...(agent === 'mistral-vibe' ? { autoPermissionOffered } : {}),
-      ...(live && options.current.reportedPermissionMode !== undefined
-        ? { reportedPermissionMode: options.current.reportedPermissionMode }
-        : { reportedPermissionMode: undefined })
+      ...(agent === 'mistral-vibe'
+        ? { autoPermissionOffered: permissions?.autoPermissionOffered === true }
+        : {}),
+      reportedPermissionMode: permissions?.reportedPermissionMode
     },
     rewind: structuredAgentSessionRewindView(adapter, sessionId, agent, record),
     conversationCommands: capabilities?.compact ? ['clear', 'compact'] : ['clear'],

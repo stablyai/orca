@@ -21,6 +21,7 @@ import {
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   agentChatPermissionModes,
+  permissionModeOfferedOnSwitch,
   savedChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
@@ -327,8 +328,7 @@ export function NativeChatComposerPermissionPicker({
     .map((choice) => choice.value)
     .filter(isAgentChatPermissionMode)
     .filter((mode) => !switchSupport || switchSupport.modes.includes(mode))
-    // A pending Vibe switch has no running account to advertise Smart.
-    .filter((mode) => switchAgent !== 'mistral-vibe' || mode !== 'auto')
+    .filter((mode) => permissionModeOfferedOnSwitch(switchAgent, mode))
   if (modes.length === 0) {
     return null
   }

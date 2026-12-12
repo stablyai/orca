@@ -26,15 +26,16 @@ export async function readVibeStoredHistory(
   try {
     const result = await waitForPromiseWithSignal(
       readPrivateHistory(directory, sessionId, combined, read),
-      combined
+      signal
     )
     combined.throwIfAborted()
     return result
   } catch (error) {
-    if (deadline.aborted && combined.reason === deadline.reason) {
+    signal?.throwIfAborted()
+    // A deadline is store-local only after the lease has released its child and private home.
+    if (deadline.aborted && error === deadline.reason) {
       throw new VibeStoredSessionError('Vibe history read timed out', { cause: error })
     }
-    combined.throwIfAborted()
     throw error
   }
 }

@@ -1,7 +1,10 @@
 // Saved choices describe requested policy; runtime observations never replace that intent.
 import type { AgentChatPermissionMode } from '../../../agent-launch/permissions/agent-chat-permission-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
-import { agentChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
+import {
+  agentChatPermissionModes,
+  vibeAutoPermissionOffered
+} from '../../../agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../agent-launch/permissions/agent-permission-settings-source'
 import type { StructuredAgentSessionOptionRecord } from '../reconciliation/structured-agent-session-option-state'
 import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
@@ -110,7 +113,12 @@ export function structuredAgentSessionPermissionDescriptor(state: {
       ...(reportedValue !== undefined ? { reportedValue } : {}),
       settingsAgent: state.record.agent,
       choices: support.modes
-        .filter((mode) => !vibe || mode !== 'auto' || state.autoPermissionOffered === true)
+        .filter(
+          (mode) =>
+            !vibe ||
+            mode !== 'auto' ||
+            vibeAutoPermissionOffered(state.autoPermissionOffered, state.reportedPermissionMode)
+        )
         .map((value) => ({
           value,
           ...agentChatPermissionModeCopy(state.record.agent, value)

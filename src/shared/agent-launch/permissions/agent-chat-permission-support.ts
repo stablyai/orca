@@ -115,6 +115,24 @@ export function agentChatPermissionModes(agent: string): AgentChatPermissionMode
   return isNativeChatAgent(agent) ? AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent] : null
 }
 
+/** A pending switch has no running Vibe account to confirm Smart approval. */
+export function permissionModeOfferedOnSwitch(
+  agent: string | undefined,
+  mode: string | undefined
+): boolean {
+  return agent !== 'mistral-vibe' || mode !== 'auto'
+}
+
+export function vibeAutoPermissionOffered(
+  smartListed: boolean | undefined,
+  reportedMode: string | null | undefined
+): boolean {
+  return (
+    smartListed === true &&
+    (reportedMode === 'ask' || reportedMode === 'accept-edits' || reportedMode === 'auto')
+  )
+}
+
 /** The saved choice if this agent offers it; anything else asks, never grants more access. */
 export function savedChatPermissionMode(
   support: AgentChatPermissionModeSupport,
