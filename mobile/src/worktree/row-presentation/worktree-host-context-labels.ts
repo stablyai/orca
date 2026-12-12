@@ -113,9 +113,10 @@ export function buildWorktreeHostContextOf(
     const hostContextHealthLabel =
       sources.hostHealthLabelById?.get(hostContextHostId) ??
       getHostHealthBadgeLabel(sources.hostHealthById.get(hostContextHostId))
-    const hostContextLabel = labels
-      ? labels.get(getResolvedWorktreeRowIdentity(worktree, sources.repoHostIdByRepoId))
-      : hostContextHealthLabel && getHostContextLabel(hostContextHostId, sources)
+    // Majority-host rows have no mixed label but still name an unhealthy host.
+    const hostContextLabel =
+      labels?.get(getResolvedWorktreeRowIdentity(worktree, sources.repoHostIdByRepoId)) ??
+      (hostContextHealthLabel && getHostContextLabel(hostContextHostId, sources))
     if (!hostContextLabel) {
       return undefined
     }
