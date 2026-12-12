@@ -4,6 +4,17 @@ import {
   statusPreviewForEntry
 } from './activity-thread-presentation'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { FIRST_PANE_ID } from '../../../../../shared/workspace-layout/pane-key'
+import {
+  isTerminalLeafId,
+  parsePaneKey
+} from '../../../../../shared/workspace-layout/stable-pane-id'
+import {
+  collectRuntimePaneLeafIds,
+  liveSlotIdsAreDense
+} from '../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
+import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { resolveAgentRowPaneLiveTitle } from '../../dashboard/rows/agent-row-pane-live-title'
 import type {
   ActivityEvent,
   ActivityLiveAgentSnapshot,
@@ -14,6 +25,14 @@ type PaneThreadInputs = {
   events: readonly ActivityEvent[]
   live: ActivityLiveAgentSnapshot | undefined
   paneEntry: AgentStatusEntry | undefined
+  /** The row's own pane title in a split tab (null when unresolved); undefined for a single-pane tab. */
+  paneLiveTitle: string | null | undefined
+}
+
+/** Where a split pane's own title lives; tab.title names only the tab's focused pane. */
+export type ActivityPaneTitleSources = {
+  terminalLayoutsByTabId: Record<string, TerminalLayoutSnapshot>
+  runtimePaneTitlesByTabId: Record<string, Record<number, string>>
 }
 
 /** Reuse unchanged thread objects and list identity so memoized rows/search caches survive unrelated store writes. */
@@ -76,7 +95,7 @@ function reuseThreadIfEqual(
 /** One pane's thread from its events (newest first) and live turn. */
 function buildPaneThread(
   paneKey: string,
-  { events, live, paneEntry }: PaneThreadInputs,
+  { events, live, paneEntry, paneLiveTitle }: PaneThreadInputs,
   generatedTitlesEnabled: boolean
 ): AgentPaneThread {
   let thread: AgentPaneThread | undefined
@@ -84,7 +103,7 @@ function buildPaneThread(
     if (!thread) {
       thread = {
         paneKey,
-        paneTitle: paneTitleForEvent(event, generatedTitlesEnabled),
+        paneTitle: paneTitleForEvent(event, generatedTitlesEnabled, paneLiveTitle),
         worktree: event.worktree,
         repo: event.repo,
         tab: event.tab,
@@ -109,7 +128,7 @@ function buildPaneThread(
     thread.latestTimestamp = Math.max(thread.latestTimestamp, event.timestamp)
     if (!thread.latestEvent || event.observedAt > thread.latestEvent.observedAt) {
       thread.latestEvent = event
-      thread.paneTitle = paneTitleForEvent(event, generatedTitlesEnabled)
+      thread.paneTitle = paneTitleForEvent(event, generatedTitlesEnabled, paneLiveTitle)
       thread.agentType = event.agentType
       thread.tab = event.tab
       thread.responsePreview = statusPreviewForEntry(
@@ -123,7 +142,7 @@ function buildPaneThread(
   if (live && !thread) {
     thread = {
       paneKey,
-      paneTitle: paneTitleForEntry(live.entry, live.tab, generatedTitlesEnabled),
+      paneTitle: paneTitleForEntry(live.entry, live.tab, generatedTitlesEnabled, paneLiveTitle),
       worktree: live.worktree,
       repo: live.repo,
       tab: live.tab,
@@ -140,7 +159,12 @@ function buildPaneThread(
     }
   } else if (live && thread) {
     // Why: row title/time/target must follow the active turn (not historical events) so a running agent never shows the previous prompt as primary.
-    thread.paneTitle = paneTitleForEntry(live.entry, live.tab, generatedTitlesEnabled)
+    thread.paneTitle = paneTitleForEntry(
+      live.entry,
+      live.tab,
+      generatedTitlesEnabled,
+      paneLiveTitle
+    )
     thread.worktree = live.worktree
     thread.repo = live.repo
     thread.tab = live.tab
@@ -160,16 +184,54 @@ function buildPaneThread(
   return { ...built, events: [...built.events].sort((a, b) => b.observedAt - a.observedAt) }
 }
 
+/** Numeric slots map to leaves by position only while they are dense; after a pane closes they
+ *  can name the wrong leaf, so keep just the titles keyed by a durable leaf id. */
+function trustedPaneTitles(
+  layout: TerminalLayoutSnapshot | undefined,
+  paneTitles: Record<number, string> | undefined
+): Record<number, string> | undefined {
+  if (!paneTitles) {
+    return undefined
+  }
+  const keys = Object.keys(paneTitles)
+  // Same density test the sidebar's title-derived rows use.
+  const slots = keys
+    .map(Number)
+    .filter((slot) => slot >= FIRST_PANE_ID)
+    .sort((a, b) => a - b)
+  if (
+    slots.length === 0 ||
+    liveSlotIdsAreDense(slots, collectRuntimePaneLeafIds(layout?.root).length)
+  ) {
+    return paneTitles
+  }
+  const byLeafId = keys.filter(isTerminalLeafId)
+  return Object.fromEntries(byLeafId.map((key) => [key, paneTitles[key as unknown as number]]))
+}
+
 export function buildAgentPaneThreads(
   args: {
     events: ActivityEvent[]
     liveAgentByPaneKey: Record<string, ActivityLiveAgentSnapshot>
     paneEntryByPaneKey?: Record<string, AgentStatusEntry>
     generatedTitlesEnabled?: boolean
+    paneTitles?: ActivityPaneTitleSources
   },
   reuseCache?: AgentPaneThreadReuseCache
 ): AgentPaneThread[] {
   const generatedTitlesEnabled = args.generatedTitlesEnabled === true
+  // Why: in a split tab, tab.title belongs to the focused pane, so each row reads its own pane's title.
+  const paneLiveTitleFor = (paneKey: string, tabId: string): string | null | undefined =>
+    resolveAgentRowPaneLiveTitle(
+      args.paneTitles?.terminalLayoutsByTabId[tabId],
+      trustedPaneTitles(
+        args.paneTitles?.terminalLayoutsByTabId[tabId],
+        args.paneTitles?.runtimePaneTitlesByTabId[tabId]
+      ),
+      parsePaneKey(paneKey)?.leafId,
+      // Status entries carry no runtime pane slot; the leaf id locates the pane.
+      undefined
+    )
   // Panes list in first-event order, then live-only panes in live order.
   const eventsByPaneKey = new Map<string, ActivityEvent[]>()
   for (const event of args.events) {
@@ -194,12 +256,16 @@ export function buildAgentPaneThreads(
   let keptPaneCount = 0
   const built = paneKeys
     .map((paneKey) => {
+      const events = eventsByPaneKey.get(paneKey) ?? NO_EVENTS
+      const live = Object.hasOwn(args.liveAgentByPaneKey, paneKey)
+        ? args.liveAgentByPaneKey[paneKey]
+        : undefined
       const inputs: PaneThreadInputs = {
-        events: eventsByPaneKey.get(paneKey) ?? NO_EVENTS,
-        live: Object.hasOwn(args.liveAgentByPaneKey, paneKey)
-          ? args.liveAgentByPaneKey[paneKey]
-          : undefined,
-        paneEntry: args.paneEntryByPaneKey?.[paneKey]
+        events,
+        live,
+        paneEntry: args.paneEntryByPaneKey?.[paneKey],
+        // Every listed pane has an event or a live turn, all on the tab its pane key names.
+        paneLiveTitle: paneLiveTitleFor(paneKey, (live ?? events[0]).tab.id)
       }
       const previous = reuseCache?.previousByPaneKey.get(paneKey)
       const thread =
@@ -207,6 +273,7 @@ export function buildAgentPaneThreads(
         previous !== undefined &&
         previous.live === inputs.live &&
         previous.paneEntry === inputs.paneEntry &&
+        previous.paneLiveTitle === inputs.paneLiveTitle &&
         arrayItemsEqual(previous.events, inputs.events)
           ? previous.thread
           : reuseThreadIfEqual(
