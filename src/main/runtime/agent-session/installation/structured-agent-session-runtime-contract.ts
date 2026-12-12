@@ -74,6 +74,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
   idleCompaction?: StructuredAgentSessionHostDeps['idleCompaction']
+  resumeWorkOnRestart?: StructuredAgentSessionHostDeps['resumeWorkOnRestart']
   /** What a chat saved before its agent had modes ran with; fills that chat's mode once. */
   resolveAgentFullAccess?: (agent: string) => boolean
   /** The user's per-agent environment overlay from settings, laid over every agent's base env. */

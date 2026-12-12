@@ -26,6 +26,7 @@ import type { AgentSessionJournal } from '../../agent-session-journal/journal-st
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import { continuationEnvelopeOf } from './structured-agent-session-restart-continuation-envelope'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { RestartVerdictTracker } from './structured-agent-session-restart-verdict-deadline'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { liftStructuredQueueRestartHold } from '../delivery/structured-agent-session-queued-pause'
 
@@ -76,10 +77,7 @@ export type StructuredAgentSessionContinuationHost = {
 export function continuationDeps(
   host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'>,
   stillWanted: () => Promise<boolean>,
-  options?: {
-    answerWaitMs?: number
-    boundSettlement?: <T>(task: () => Promise<T>) => Promise<T>
-  }
+  options?: Partial<Pick<RestartVerdictTracker, 'answerWaitMs' | 'boundSettlement' | 'automatic'>>
 ): StructuredAgentSessionContinuationDeps {
   return {
     currentFence: host.conversationFence,
@@ -136,7 +134,7 @@ export function continuationDeps(
       const session = host.sessions.get(sessionId)
       const fence = host.conversationFence(sessionId)
       if (session && fence !== null) {
-        await liftStructuredQueueRestartHold(session.journal, fence)
+        await liftStructuredQueueRestartHold(session.journal, fence, options)
       }
     }
   }
@@ -191,7 +189,7 @@ export type StructuredAgentSessionContinuationDeps = {
   ) => Promise<ContinuationSubmission | undefined>
   /** Attribute host continuation/failure; older clients render tone as plain text. */
   note: (sessionId: string, text: string, tone?: 'error' | 'warning') => Promise<void>
-  /** Release cards held only by the restart once the person's continuation is accepted. */
+  /** Release cards held only by the restart once the continuation is accepted. */
   liftRestartHold: (sessionId: string) => Promise<void>
   /** Required to report best-effort note failures. */
   logger: StructuredAgentSessionLogger

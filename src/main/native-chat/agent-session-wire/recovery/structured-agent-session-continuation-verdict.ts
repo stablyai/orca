@@ -263,15 +263,17 @@ export async function noteContinuationOutcome(
   sessionId: string,
   result: StructuredAgentSessionContinuationOutcome
 ): Promise<void> {
-  try {
-    await deps.liftRestartHold(sessionId)
-  } catch {
-    deps.logger.warn('releasing queued messages after a restart continuation failed', {
-      scope: 'restart-continuation-queue',
-      sessionId
-    })
-  }
   if (result.outcome === 'continued') {
+    // Only a continuation the agent took releases what the restart held; a refused, unknown or
+    // pending one leaves the queue to the person.
+    try {
+      await deps.liftRestartHold(sessionId)
+    } catch {
+      deps.logger.warn('releasing queued messages after a restart continuation failed', {
+        scope: 'restart-continuation-queue',
+        sessionId
+      })
+    }
     // Attribute only accepted dispatch; note failure must not turn delivered work into failure.
     try {
       await deps.note(sessionId, AGENT_SESSION_RESTART_CONTINUATION_NOTE)

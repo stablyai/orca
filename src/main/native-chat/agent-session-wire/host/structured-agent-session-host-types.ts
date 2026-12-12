@@ -222,6 +222,9 @@ export type StructuredAgentSessionHostDeps = {
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
+  /** "Resume work after a restart": on, Orca sends what a restart held once nothing else holds it;
+   *  never in a chat of a paused bot, or of any bot while bots are off. */
+  resumeWorkOnRestart?: (sessionId?: string) => boolean
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean

@@ -21,7 +21,10 @@ type BotChatRestartWakeRuntime = {
 }
 
 /** An unpaused bot's own chat with bots on; never a worker a Dispatch started in its home. */
-function wakeableBotChat(runtime: BotChatRestartWakeRuntime, sessionId: string): boolean {
+export function wakeableBotChat(
+  runtime: Pick<BotChatRestartWakeRuntime, 'bots' | 'getOrchestrationDb'>,
+  sessionId: string
+): boolean {
   const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
   if (!bot || bot.paused) {
     return false

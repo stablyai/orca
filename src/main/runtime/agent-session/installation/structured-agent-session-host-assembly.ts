@@ -109,6 +109,7 @@ export async function installOnJournal(
       : {}),
     ...(deps.idleSweep ? { idleSweep: deps.idleSweep } : {}),
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
+    ...(deps.resumeWorkOnRestart ? { resumeWorkOnRestart: deps.resumeWorkOnRestart } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,

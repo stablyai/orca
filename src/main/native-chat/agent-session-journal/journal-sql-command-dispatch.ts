@@ -267,6 +267,7 @@ export async function runJournalSqlCommand(
     case 'queue-resume':
     case 'queue-reopen':
     case 'queue-reopen-mark':
+    case 'queue-restart-release':
     case 'shutdown-cut': {
       const result = applyJournalDomainControlCommand(
         db,

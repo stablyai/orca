@@ -118,11 +118,34 @@ export function journalQueueReopenBoundary(
   marks: JournalQueuePauseMarks,
   floor: JournalReopenFloor | null
 ): number {
-  const current = floor?.epoch === epoch ? floor : null
+  const held = journalQueueHeldBoundary(epoch, marks, floor)
+  const restart = journalQueueRestartBoundary(epoch, marks, floor)
+  return Math.max(held, restart > (marks.restartReleasedSequence ?? 0) ? restart : 0)
+}
+
+/** The part of the boundary a close, delete or split stands for: a restart release never lifts it. */
+export function journalQueueHeldBoundary(
+  epoch: string,
+  marks: JournalQueuePauseMarks,
+  floor: JournalReopenFloor | null
+): number {
   // Every mark raises the reopen boundary too, so a held one above it is stale: an older build's
   // fork or import reset only the column it knows.
   const saved = Math.min(marks.heldSequence ?? 0, marks.reopenedSequence)
-  const held = Math.max(saved, current?.held ?? 0)
-  const restart = Math.max(marks.reopenedSequence, current?.sequence ?? 0)
-  return Math.max(held, restart > (marks.restartReleasedSequence ?? 0) ? restart : 0)
+  return Math.max(saved, floor?.epoch === epoch ? (floor.held ?? 0) : 0)
+}
+
+/** The restart part, released or not. A floor whose held part is its whole height has none. */
+export function journalQueueRestartBoundary(
+  epoch: string,
+  marks: JournalQueuePauseMarks,
+  floor: JournalReopenFloor | null
+): number {
+  const restart = floor?.epoch === epoch ? journalReopenFloorRestart(floor) : 0
+  return Math.max(marks.reopenedSequence, restart)
+}
+
+/** A floor's restart slot: its height, unless the held slot alone reaches it. */
+export function journalReopenFloorRestart(floor: JournalReopenFloor): number {
+  return floor.sequence > (floor.held ?? 0) ? floor.sequence : 0
 }
