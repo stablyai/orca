@@ -31,7 +31,8 @@ function list(
   messages: NativeChatMessage[],
   isWorking: boolean,
   deliveryNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>,
-  activityText?: string
+  activityText?: string,
+  journalSubmissions?: readonly AgentJournalSubmission[]
 ): React.JSX.Element {
   const session: NativeChatLiveSession = {
     messages,
@@ -51,6 +52,7 @@ function list(
         isWorking={isWorking}
         expandSignal={false}
         deliveryNotices={deliveryNotices}
+        journalSubmissions={journalSubmissions}
         turnActivity={activityText ? { kind: 'description', text: activityText } : null}
       />
     </TooltipProvider>
@@ -67,10 +69,10 @@ function activity(): string | null {
 it.each([
   ['claude', 'Claude'],
   ['codex', 'Codex']
-] as const)('waits on %s from Send until its first output', (agent, name) => {
+] as const)('sends to %s, then waits on it until its first output', (agent, name) => {
   // The first frame after Send: the host has not heard of the turn yet.
   const view = render(list(agent, [sent], false, sending))
-  expect(activity()).toBe(`Waiting for ${name}…`)
+  expect(activity()).toBe(`Sending to ${name}…`)
   expect(screen.queryByText('Sending…')).toBeNull()
 
   view.rerender(list(agent, [sent], true))
@@ -119,7 +121,7 @@ it('waits on the agent for a queued message only once it is dispatched', () => {
   view.rerender(
     list('claude', [...working, queued], false, new Map([[queued.id, { sending: true }]]))
   )
-  expect(activity()).toBe('Waiting for Claude…')
+  expect(activity()).toBe('Sending to Claude…')
 })
 
 it('keeps waiting through system notes, and yields to live activity', () => {
@@ -162,7 +164,7 @@ it('never waits on a terminal echo whose write went unconfirmed', () => {
 
   // The same echo while its send is in flight is what the line waits on.
   view.rerender(list('claude', [...answered, lost], false, new Map([[lost.id, { sending: true }]])))
-  expect(activity()).toBe('Waiting for Claude…')
+  expect(activity()).toBe('Sending to Claude…')
 })
 
 function submission(state: AgentJournalSubmission['dispatchState'], reason: string | null) {
@@ -178,7 +180,7 @@ function submission(state: AgentJournalSubmission['dispatchState'], reason: stri
   } satisfies AgentJournalSubmission
 }
 
-it('keeps waiting once the host has the write and before its first run or output', () => {
+it('keeps the line once the host has the write and before the agent takes it', () => {
   const recorded = row(agentJournalSubmissionKey('c1'), 'user', 'Fix the parser.')
   const notices = structuredAgentSessionDeliveryNotices({
     pending: [],
@@ -188,7 +190,7 @@ it('keeps waiting once the host has the write and before its first run or output
   })
   // The host recorded the send and has not reported a run yet.
   render(list('claude', [recorded], false, notices))
-  expect(activity()).toBe('Waiting for Claude…')
+  expect(activity()).toBe('Sending to Claude…')
 })
 
 it('drops Waiting and keeps the failure on the message when the send is refused', () => {
@@ -210,4 +212,67 @@ it('drops Waiting and keeps the failure on the message when the send is refused'
   cleanup()
   render(userRow(notice!))
   expect(screen.getByText(notice!.text!)).toBeTruthy()
+})
+
+it('names the target agent while sending and waiting during a cross-agent switch', () => {
+  const switchRow = row(agentJournalSubmissionKey('c-switch'), 'user', 'Take over on Codex.')
+  const pendingNotices = structuredAgentSessionDeliveryNotices({
+    pending: [
+      {
+        clientMessageId: 'c-switch',
+        sessionId: 's1',
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'Take over on Codex.' }]
+        },
+        previewUris: [],
+        queuedAt: 1,
+        targetSelection: { agent: 'codex' },
+        phase: 'sending',
+        issued: true
+      }
+    ],
+    submissions: [],
+    agentName: 'Claude',
+    startFailures: []
+  })
+  const view = render(list('claude', [switchRow], false, pendingNotices))
+  expect(activity()).toBe('Sending to Codex…')
+
+  const pendingSubmission: AgentJournalSubmission = {
+    ...submission('pending', null),
+    clientMessageId: 'c-switch',
+    targetSelection: { agent: 'codex' }
+  }
+  const hostPendingNotices = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [pendingSubmission],
+    agentName: 'Claude',
+    startFailures: []
+  })
+  view.rerender(
+    list('claude', [switchRow], false, hostPendingNotices, undefined, [pendingSubmission])
+  )
+  expect(activity()).toBe('Sending to Codex…')
+
+  const acceptedSubmission: AgentJournalSubmission = {
+    ...pendingSubmission,
+    dispatchState: 'accepted',
+    resolvedAt: 2
+  }
+  view.rerender(list('claude', [switchRow], true, new Map(), undefined, [acceptedSubmission]))
+  expect(activity()).toBe('Waiting for Codex…')
+
+  view.rerender(
+    list(
+      'claude',
+      [switchRow, row('reply-codex', 'assistant', 'On it.')],
+      true,
+      new Map(),
+      undefined,
+      [acceptedSubmission]
+    )
+  )
+  expect(activity()).toBe('Working…')
 })

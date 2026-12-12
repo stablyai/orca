@@ -10,6 +10,7 @@ import type { BotCreateParams } from '../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../bot-avatar'
 import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../bot-types'
 import { tuiAgentDisplayName } from '../agent-launch/catalog/tui-agent-display-names'
+import { BotLaunchSchema, type BotLaunch } from './bot-launch'
 import {
   BOT_CONNECTOR_NAMES,
   type BotTemplate,
@@ -72,6 +73,7 @@ export const BotProposalSchema = lazyZodSchema(() =>
     worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
     agent: z.enum(BOT_AGENTS).optional(),
+    launch: BotLaunchSchema.optional(),
     destination: BotOfferDestinationSchema.optional()
   })
 )
@@ -138,6 +140,7 @@ export function proposalCreateParams(
   return {
     name: proposal.name.trim(),
     agent,
+    ...(agent === proposal.agent && proposal.launch ? { launch: proposal.launch } : {}),
     ...(proposal.mascot && isBotMascotId(proposal.mascot)
       ? { avatar: mascotAvatar(proposal.mascot) }
       : {}),
@@ -223,13 +226,29 @@ export type BotCreateOffer = Omit<BotCreateOfferRecord, 'proposal'> & {
   proposal: Omit<BotProposal, 'destination'>
 }
 
+export function botCreateOfferLaunchText(launch: BotLaunch | undefined): string {
+  return [launch?.model, launch?.options?.effort].filter(Boolean).join(' · ')
+}
+
+export function botCreateOfferRunText({
+  agent,
+  launch
+}: Pick<BotProposal, 'agent' | 'launch'>): string {
+  return agent
+    ? [tuiAgentDisplayName(agent) ?? agent, botCreateOfferLaunchText(launch)]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+}
+
 /** The line a client that can't draw the card shows instead. */
 export function botCreateOfferText(offer: BotCreateOfferRecord, botName: string): string {
-  const { name, purpose, worktrees, agent, destination } = offer.proposal
+  const { name, purpose, worktrees, destination } = offer.proposal
   const takes = worktrees?.length
     ? ` It would take over ${worktrees.map((entry) => entry.name).join(', ')}.`
     : ''
-  const runs = agent ? ` It would run on ${tuiAgentDisplayName(agent) ?? agent}.` : ''
+  const setup = botCreateOfferRunText(offer.proposal)
+  const runs = setup ? ` It would run on ${setup}.` : ''
   const action = destination
     ? ` Proposed computer: ${destination.label}. Accepting this offer requires remote bot creation support.`
     : ' Create it from New bot in Orca.'

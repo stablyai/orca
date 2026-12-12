@@ -3,7 +3,9 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
+  readlink,
   rm,
   stat,
   symlink,
@@ -13,14 +15,17 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import { resolveAntigravityBrainDir } from './antigravity-brain-paths'
+import { prepareAntigravityCopySlot } from './antigravity-session-store-hooks'
+import { findAntigravitySessionTranscript } from './antigravity-transcript-import'
 import {
   antigravityCanonicalAppDataDir,
   antigravitySessionSlotDir,
-  deleteAntigravitySessionSlot,
   prepareAntigravitySessionStore,
   resolveAntigravitySessionSlot
 } from './antigravity-session-store'
+import { deleteAntigravitySessionSlot } from './antigravity-session-slot-cleanup'
 
 const dirs: string[] = []
 const makeRoot = async (prefix: string) => {
@@ -40,6 +45,10 @@ const makeRoot = async (prefix: string) => {
 afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
+
+// Creating symlinks on Windows needs a privilege test hosts may lack.
+const installationIdPlatforms =
+  process.platform === 'win32' ? (['win32'] as const) : (['darwin', 'win32'] as const)
 
 describe('antigravity per-chat session store', () => {
   it('isolates slots, dereferences symlinked settings, preserves keyring mtime and slot MCP tokens, and deletes safely', async () => {
@@ -119,6 +128,115 @@ describe('antigravity per-chat session store', () => {
     await expect(lstat(slotDir)).rejects.toThrow()
     expect(await readFile(join(canonical, 'plugin_data', 'state.json'), 'utf8')).toBe('{"ok":true}')
   })
+
+  it('keeps the MCP tool cache per slot and unlinks one shared by an earlier build', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-mcp-cache-')
+    const canonicalTool = join(canonical, 'mcp', 'srv', 'tool.json')
+    await mkdir(join(canonical, 'mcp', 'srv'), { recursive: true })
+    await mkdir(join(canonical, 'skills'), { recursive: true })
+    await writeFile(canonicalTool, '{"name":"tool"}')
+    const legacySlot = antigravitySessionSlotDir(dataDir, 'chat-legacy')
+    await mkdir(legacySlot, { recursive: true })
+    await symlink(join(canonical, 'mcp'), join(legacySlot, 'mcp'), 'junction')
+    for (const sessionId of ['chat-legacy', 'chat-new']) {
+      const { slotDir } = await prepareAntigravitySessionStore({
+        dataDirectory: dataDir,
+        sessionId,
+        geminiDir,
+        canonicalAppDataDir: canonical,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        clearOverrideAuthState: false
+      })
+      await expect(lstat(join(slotDir, 'mcp'))).rejects.toMatchObject({ code: 'ENOENT' })
+      expect((await lstat(join(slotDir, 'skills'))).isSymbolicLink()).toBe(true)
+    }
+    expect(await readFile(canonicalTool, 'utf8')).toBe('{"name":"tool"}')
+  })
+
+  it.each(installationIdPlatforms)(
+    'links every slot to the home installation_id, seeding one only in an existing home (%s)',
+    async (platform) => {
+      const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-install-id-')
+      const prepare = (sessionId: string) =>
+        prepareAntigravitySessionStore({
+          dataDirectory: dataDir,
+          sessionId,
+          geminiDir,
+          canonicalAppDataDir: canonical,
+          isOrcaOwnedHome: false,
+          userHome,
+          isGoogleLogin: true,
+          clearOverrideAuthState: false,
+          platform
+        })
+      const homeId = join(canonical, 'installation_id')
+      const expectLinked = async (sessionId: string) => {
+        const slotId = join(antigravitySessionSlotDir(dataDir, sessionId), 'installation_id')
+        const [slot, home] = await Promise.all([lstat(slotId), stat(homeId)])
+        if (platform === 'win32') {
+          expect(slot.isFile()).toBe(true)
+          expect(slot.ino).toBe(home.ino)
+        } else {
+          expect(slot.isSymbolicLink()).toBe(true)
+          expect(await readlink(slotId)).toBe(homeId)
+        }
+      }
+
+      // Creating agy's own folder would later make every slot share MCP tokens through it.
+      await prepare('chat-first')
+      await expect(stat(canonical)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      await mkdir(canonical, { recursive: true })
+      await prepare('chat-a')
+      // The seed matches the format agy writes: 36 bytes, no newline.
+      const seeded = await readFile(homeId, 'utf8')
+      expect(seeded).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+      )
+      await expectLinked('chat-a')
+
+      // A slot that generated its own id under an earlier build joins the home's id.
+      const legacySlot = antigravitySessionSlotDir(dataDir, 'chat-legacy')
+      await mkdir(legacySlot, { recursive: true })
+      await writeFile(join(legacySlot, 'installation_id'), '11111111-2222-4333-8444-555555555555')
+      await prepare('chat-legacy')
+      await expectLinked('chat-legacy')
+      expect(await readFile(homeId, 'utf8')).toBe(seeded)
+    }
+  )
+
+  it.each(installationIdPlatforms)(
+    'links concurrent first slots in a fresh home to one seeded installation_id (%s)',
+    async (platform) => {
+      const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-install-race-')
+      await mkdir(canonical, { recursive: true })
+      const sessionIds = Array.from({ length: 10 }, (_, i) => `chat-${i}`)
+      await Promise.all(
+        sessionIds.map((sessionId) =>
+          prepareAntigravitySessionStore({
+            dataDirectory: dataDir,
+            sessionId,
+            geminiDir,
+            canonicalAppDataDir: canonical,
+            isOrcaOwnedHome: false,
+            userHome,
+            isGoogleLogin: true,
+            clearOverrideAuthState: false,
+            platform
+          })
+        )
+      )
+      const homeId = join(canonical, 'installation_id')
+      const home = await stat(homeId)
+      for (const sessionId of sessionIds) {
+        const slotId = join(antigravitySessionSlotDir(dataDir, sessionId), 'installation_id')
+        expect((await stat(slotId)).ino).toBe(home.ino)
+      }
+      expect(await readdir(canonical)).toEqual(['installation_id'])
+    }
+  )
 
   it('re-stages uncommitted migration on retry, copies swarm/subagent brains, guards concurrent DB/brain writes, and respects cancel', async () => {
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-mig-')
@@ -322,5 +440,174 @@ describe('antigravity per-chat session store', () => {
       'live-replacement'
     )
     expect(await readFile(join(canonical, 'conversations', `${convB}.db`), 'utf8')).toBe('canon-b')
+  })
+
+  it('wires unpooled ANTIGRAVITY_LAUNCH_SPEC slots, last-flag brain dir, and isolated fork/CLI copy', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-fork-')
+    expect('sharedServer' in ANTIGRAVITY_LAUNCH_SPEC).toBe(false)
+    expect('sharedToolProcess' in ANTIGRAVITY_LAUNCH_SPEC).toBe(false)
+
+    // Go flag semantics: last --app-data-dir wins when Orca-home args precede per-chat slot args.
+    const testEnv = { HOME: userHome, USERPROFILE: userHome }
+    const wrapperHome = join(userHome, 'wrapper', 'home')
+    const wrapperEnv = { HOME: wrapperHome, USERPROFILE: wrapperHome }
+    const slotArgs = await ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
+      sessionId: 'chat-parent',
+      dataDirectory: dataDir,
+      env: testEnv,
+      assertCurrent: () => undefined
+    })
+    const parentSlot = antigravitySessionSlotDir(dataDir, 'chat-parent')
+    expect(
+      resolveAntigravityBrainDir({
+        args: ['acp', '--app-data-dir', 'antigravity-acp', ...(slotArgs?.args ?? [])],
+        env: testEnv
+      })
+    ).toBe(join(parentSlot, 'brain'))
+    // An `agy` wrapper that re-exports HOME still opens the slot Orca prepared.
+    expect(
+      resolveAntigravityBrainDir({
+        args: ['acp', ...(slotArgs?.args ?? [])],
+        env: wrapperEnv
+      })
+    ).toBe(join(parentSlot, 'brain'))
+
+    // Automatic account switch lookup finds transcripts stored only in the per-session slot.
+    const parentConv = '11111111-6007-4ca0-8b42-e3223c31ac7b'
+    const slotLogDir = join(parentSlot, 'brain', parentConv, '.system_generated', 'logs')
+    await mkdir(slotLogDir, { recursive: true })
+    const slotTranscript = join(slotLogDir, 'transcript_full.jsonl')
+    await writeFile(slotTranscript, '{"step":1}\n')
+    expect(
+      await findAntigravitySessionTranscript({
+        sessionId: 'chat-parent',
+        providerSessionId: parentConv,
+        accountHome: { variable: 'GEMINI_HOME', path: geminiDir },
+        launchEnv: testEnv,
+        dataDirectory: dataDir
+      })
+    ).toBe(slotTranscript)
+
+    // Seed parent slot DB and fork into child slot without modifying parent slot.
+    const childConv = '22222222-6007-4ca0-8b42-e3223c31ac7b'
+    const cliConv = '33333333-6007-4ca0-8b42-e3223c31ac7b'
+    await writeFile(join(parentSlot, 'conversations', `${parentConv}.db`), 'parent-db')
+
+    const forkSlot = await prepareAntigravityCopySlot({
+      dataDirectory: dataDir,
+      sourceSessionId: 'chat-parent',
+      targetSessionId: 'chat-child',
+      providerSessionId: parentConv,
+      geminiDir,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    })
+    expect(
+      resolveAntigravityBrainDir({
+        args: ['acp', ...forkSlot.args],
+        env: wrapperEnv
+      })
+    ).toBe(join(forkSlot.slotDir, 'brain'))
+    expect(
+      await readFile(join(forkSlot.slotDir, 'conversations', `${parentConv}.db`), 'utf8')
+    ).toBe('parent-db')
+    await writeFile(join(forkSlot.slotDir, 'conversations', `${childConv}.db`), 'child-fork-db')
+    await forkSlot.finalize(childConv)
+    await forkSlot.cleanup()
+    await expect(
+      lstat(join(forkSlot.slotDir, 'conversations', `${parentConv}.db`))
+    ).rejects.toThrow()
+    expect(await readFile(join(forkSlot.slotDir, 'conversations', `${childConv}.db`), 'utf8')).toBe(
+      'child-fork-db'
+    )
+    expect(await readFile(join(parentSlot, 'conversations', `${parentConv}.db`), 'utf8')).toBe(
+      'parent-db'
+    )
+
+    // CLI copy runs in temp slot, copies new DB into canonical, and deletes temp slot.
+    const cliSlot = await prepareAntigravityCopySlot({
+      dataDirectory: dataDir,
+      sourceSessionId: 'chat-parent',
+      providerSessionId: parentConv,
+      geminiDir,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    })
+    await writeFile(join(cliSlot.slotDir, 'conversations', `${cliConv}.db`), 'cli-copy-db')
+    await cliSlot.finalize(cliConv)
+    await cliSlot.cleanup()
+    await expect(lstat(cliSlot.slotDir)).rejects.toThrow()
+    expect(await readFile(join(canonical, 'conversations', `${cliConv}.db`), 'utf8')).toBe(
+      'cli-copy-db'
+    )
+
+    // Uncommitted .migrating parent slot falls back to authoritative canonical DB.
+    const migConv = '44444444-6007-4ca0-8b42-e3223c31ac7b'
+    await writeFile(join(parentSlot, 'conversations', `${migConv}.db`), 'stale-slot-db')
+    await writeFile(join(parentSlot, 'conversations', `${migConv}.db.migrating`), '1')
+    await writeFile(join(canonical, 'conversations', `${migConv}.db`), 'canonical-fresh-db')
+    const migFork = await prepareAntigravityCopySlot({
+      dataDirectory: dataDir,
+      sourceSessionId: 'chat-parent',
+      targetSessionId: 'chat-mig-child',
+      providerSessionId: migConv,
+      geminiDir,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    })
+    expect(await readFile(join(migFork.slotDir, 'conversations', `${migConv}.db`), 'utf8')).toBe(
+      'canonical-fresh-db'
+    )
+    // Failed fork removes staged parent DB plus any partial child DB written before abort.
+    await writeFile(join(migFork.slotDir, 'conversations', `${childConv}.db`), 'orphan-child-db')
+    await migFork.cleanup()
+    await expect(lstat(migFork.slotDir)).rejects.toThrow()
+
+    // ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore forwards discardMigration alongside commitMigration.
+    const hooked = await ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
+      sessionId: 'chat-discard-hook',
+      dataDirectory: dataDir,
+      env: testEnv,
+      resumeNativeId: migConv,
+      assertCurrent: () => undefined
+    })
+    const hookSlot = antigravitySessionSlotDir(dataDir, 'chat-discard-hook')
+    expect(typeof hooked?.commitMigration).toBe('function')
+    expect(typeof hooked?.discardMigration).toBe('function')
+    await hooked!.discardMigration!()
+    await expect(lstat(join(hookSlot, 'conversations', `${migConv}.db`))).rejects.toThrow()
+    await expect(
+      lstat(join(hookSlot, 'conversations', `${migConv}.db.migrating`))
+    ).rejects.toThrow()
+
+    // Aborted copy preparation leaves no leaked slot directory or credential copy.
+    await writeFile(join(canonical, 'antigravity-oauth-token'), JSON.stringify({ access: 'tok' }))
+    const beforeSlots = new Set(await readdir(join(dataDir, 'agy-sessions')))
+    let checks = 0
+    await expect(
+      prepareAntigravityCopySlot({
+        dataDirectory: dataDir,
+        sourceSessionId: 'chat-parent',
+        providerSessionId: parentConv,
+        geminiDir,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        clearOverrideAuthState: false,
+        assertCurrent: () => {
+          checks += 1
+          if (checks >= 2) {
+            throw new Error('aborted-mid-prep')
+          }
+        }
+      })
+    ).rejects.toThrow('aborted-mid-prep')
+    expect(new Set(await readdir(join(dataDir, 'agy-sessions')))).toEqual(beforeSlots)
   })
 })

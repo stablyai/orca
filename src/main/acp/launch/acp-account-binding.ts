@@ -34,7 +34,7 @@ export type AcpAccountBinding = {
 
 export function directoryAccountBinding(
   variable: string,
-  defaultHome: (homePath: string, launchEnv: NodeJS.ProcessEnv) => string
+  defaultHome: (homePath: string, env: NodeJS.ProcessEnv) => string
 ): AcpAccountBinding {
   return {
     pin: { accountHomeVariable: variable },
@@ -43,7 +43,7 @@ export function directoryAccountBinding(
       path: resolveStructuredEnvAccountHomePath({
         launchEnv,
         variable,
-        defaultPath: (homePath) => defaultHome(homePath, launchEnv)
+        defaultPath: defaultHome
       })
     }),
     environment: (home, env) => {

@@ -25,7 +25,7 @@ export function useMobileNativeChatStructuredComposer(args: {
   const { structured, acceptsFiles, compactInstructions, files, threadGoal, mcpPanel } = args
   const { accountUsage, onCommandNotice } = args
   const conversationCommands = args.conversationCommands ?? NO_COMMANDS
-  const { commands, refresh, setMenuOpen } = args.sessionCommands
+  const { commands, onMenuOpen, setMenuOpen } = args.sessionCommands
   const { files: pendingFiles, attachFiles, attachPastedText, removeFiles } = files
   // Memoize commands separately so attachment changes cannot rebuild the menu catalog.
   const offersMcpPanel = mcpPanel !== null
@@ -43,7 +43,7 @@ export function useMobileNativeChatStructuredComposer(args: {
       structured
         ? {
             catalog,
-            onSlashMenuOpen: refresh,
+            onSlashMenuOpen: onMenuOpen,
             onSlashMenuDemand: setMenuOpen,
             onAttachFiles: acceptsFiles ? () => void attachFiles() : undefined,
             onAttachPastedText:
@@ -68,7 +68,7 @@ export function useMobileNativeChatStructuredComposer(args: {
       attachPastedText,
       catalog,
       pendingFiles,
-      refresh,
+      onMenuOpen,
       removeFiles,
       setMenuOpen,
       structured

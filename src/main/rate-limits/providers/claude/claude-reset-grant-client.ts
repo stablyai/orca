@@ -24,6 +24,7 @@ import {
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
 import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
+import { resolveClaudeResetGrantUserAgent, sanitizeClaudeResetReason } from './claude-reset-grants'
 
 const CLAUDE_RESET_PROGRAM = 'cedar_ember'
 const CLAUDE_RESET_CLAIM_TIMEOUT_MS = 25_000
@@ -87,6 +88,7 @@ export async function claimClaudeResetGrant(args: {
   signal?: AbortSignal
   shouldAbortBeforeSend?: () => boolean
   account?: ClaudeUsageAccount
+  cliVersion?: string | null
 }): Promise<ClaudeRateLimitResetOutcome> {
   if (!CLAUDE_ORG_UUID_REGEX.test(args.organizationUuid)) {
     return 'authError'
@@ -100,6 +102,14 @@ export async function claimClaudeResetGrant(args: {
   if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
     return 'staleOffer'
   }
+  const userAgent = await resolveClaudeResetGrantUserAgent(args.cliVersion, args.signal)
+  if (args.signal?.aborted || args.shouldAbortBeforeSend?.()) {
+    return 'staleOffer'
+  }
+  if (!userAgent) {
+    console.warn('[claude-reset-grants] redeem skipped: Claude CLI version unknown')
+    return 'failed'
+  }
   let dispatched = false
   try {
     const response = await requestClaudeOAuthEndpoint(
@@ -107,6 +117,7 @@ export async function claimClaudeResetGrant(args: {
       args.token,
       {
         method: 'POST',
+        userAgent,
         body: JSON.stringify({
           program: CLAUDE_RESET_PROGRAM,
           grant_id: args.grantId,
@@ -121,21 +132,52 @@ export async function claimClaudeResetGrant(args: {
       args.signal,
       args.account
     )
-    return response.status === 401 || response.status === 403
-      ? 'authError'
-      : response.status === 429
-        ? 'rateLimited'
-        : response.ok
-          ? mapClaimResponseOutcome(await response.json().catch(() => null))
-          : 'failed'
+    if (response.status === 401 || response.status === 403) {
+      console.warn('[claude-reset-grants] redeem failed', {
+        status: response.status,
+        outcome: 'authError'
+      })
+      return 'authError'
+    }
+    if (response.status === 429) {
+      console.warn('[claude-reset-grants] redeem failed', {
+        status: 429,
+        outcome: 'rateLimited'
+      })
+      return 'rateLimited'
+    }
+    if (!response.ok) {
+      console.warn('[claude-reset-grants] redeem failed', {
+        status: response.status,
+        outcome: 'failed'
+      })
+      return 'failed'
+    }
+    const raw: unknown = await response.json().catch(() => null)
+    const outcome = mapClaimResponseOutcome(raw)
+    if (outcome !== 'reset') {
+      const reason =
+        raw && typeof raw === 'object' && !Array.isArray(raw) && 'reason' in raw
+          ? sanitizeClaudeResetReason(raw.reason)
+          : outcome
+      console.warn('[claude-reset-grants] redeem did not reset', { outcome, reason })
+    }
+    return outcome
   } catch (error) {
-    return dispatched
+    const outcome = dispatched
       ? 'unconfirmed'
       : error instanceof DOMException &&
           error.name === 'AbortError' &&
           (args.signal?.aborted || args.shouldAbortBeforeSend?.())
         ? 'staleOffer'
         : 'failed'
+    if (outcome !== 'staleOffer') {
+      console.warn('[claude-reset-grants] redeem failed', {
+        outcome,
+        error: error instanceof Error ? error.name : 'unknown'
+      })
+    }
+    return outcome
   }
 }
 export async function executeClaudeResetGrant(args: {

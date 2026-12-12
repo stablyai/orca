@@ -110,7 +110,7 @@ export function BotChatStatusSlot({
               {stopped ? (
                 <GaugeMaxIcon className="size-[8px] text-status-warning" strokeWidth={3} />
               ) : chat.live === 'replying' ? (
-                <AgentWorkingSpinner className="size-[7px]" />
+                <AgentWorkingSpinner size={7} />
               ) : (
                 <span className="block size-[7px] rounded-full bg-agent-question" />
               )}

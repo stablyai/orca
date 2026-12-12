@@ -64,6 +64,13 @@ const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   ['view_file', 'read'],
   ['search', 'search'],
   ['list', 'listFiles'],
+  // Antigravity's search, listing and web tools. Qwen Code and Gemini CLI also send
+  // grep_search, and Grok sends list_dir.
+  ['grep_search', 'search'],
+  ['find_by_name', 'search'],
+  ['list_dir', 'listFiles'],
+  ['search_web', 'webSearch'],
+  ['read_url_content', 'webSearch'],
   // Rollout shell names classify glyphs here; the activity set separately controls live-row wording.
   ['exec', 'unknown'],
   ['local_shell', 'unknown'],

@@ -190,6 +190,15 @@ public static class OrcaDesktopWin32 {
     private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern bool BitBlt(IntPtr destHdc, int destX, int destY, int width, int height, IntPtr srcHdc, int srcX, int srcY, uint rop);
+
+    [DllImport("user32.dll")]
     private static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
 
     [DllImport("user32.dll")]
@@ -408,6 +417,34 @@ public static class OrcaDesktopWin32 {
         // Why: PrintWindow waits on the target's WM_PRINT with no timeout; a stuck render must not stall the serve loop.
         thread.Join(timeoutMilliseconds);
         return capture.Take();
+    }
+
+    // Fallback screen-region capture via GDI BitBlt when PrintWindow renders blank; avoids the managed desktop-capture call that trips Defender AMSI in PowerShell.
+    public static System.Drawing.Bitmap CaptureScreenRegion(int x, int y, int width, int height) {
+        const uint srcCopy = 0x00CC0020;
+        if (width <= 0 || height <= 0) { return null; }
+        var screenDc = GetDC(IntPtr.Zero);
+        if (screenDc == IntPtr.Zero) { return null; }
+        System.Drawing.Bitmap bitmap = null;
+        try {
+            bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using (var graphics = System.Drawing.Graphics.FromImage(bitmap)) {
+                var destDc = graphics.GetHdc();
+                try {
+                    if (!BitBlt(destDc, 0, 0, width, height, screenDc, x, y, srcCopy)) {
+                        return null;
+                    }
+                } finally {
+                    graphics.ReleaseHdc(destDc);
+                }
+            }
+            var result = bitmap;
+            bitmap = null;
+            return result;
+        } finally {
+            if (bitmap != null) { bitmap.Dispose(); }
+            ReleaseDC(IntPtr.Zero, screenDc);
+        }
     }
 
     private static System.Drawing.Bitmap RenderWindow(IntPtr hwnd, int width, int height) {
@@ -1646,22 +1683,19 @@ function Get-OrcaBoundedScreenshotPayload([System.Drawing.Bitmap]$Bitmap, $Reque
 function Get-OrcaScreenshot($ScreenshotRequest, $WindowFrame, [IntPtr]$WindowHandle) {
     if ($null -eq $ScreenshotRequest -or $null -eq $WindowFrame) { return $null }
     $bitmap = $null
-    $graphics = $null
     try {
         $width = [int][Math]::Max(1, [Math]::Round($WindowFrame.width))
         $height = [int][Math]::Max(1, [Math]::Round($WindowFrame.height))
         $bitmap = [OrcaDesktopWin32]::CaptureWindow($WindowHandle, $width, $height, $WindowResponseTimeoutMilliseconds)
         if ($null -eq $bitmap) {
             # Screen copy shows whatever is on top, so it is only the fallback for windows that render blank.
-            $bitmap = New-Object System.Drawing.Bitmap $width, $height
-            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-            $graphics.CopyFromScreen([int][Math]::Round($WindowFrame.x), [int][Math]::Round($WindowFrame.y), 0, 0, $bitmap.Size)
+            $bitmap = [OrcaDesktopWin32]::CaptureScreenRegion([int][Math]::Round($WindowFrame.x), [int][Math]::Round($WindowFrame.y), $width, $height)
         }
+        if ($null -eq $bitmap) { return $null }
         Get-OrcaBoundedScreenshotPayload $bitmap $ScreenshotRequest
     } catch {
         $null
     } finally {
-        if ($null -ne $graphics) { $graphics.Dispose() }
         if ($null -ne $bitmap) { $bitmap.Dispose() }
     }
 }

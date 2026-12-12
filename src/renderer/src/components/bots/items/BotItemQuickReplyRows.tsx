@@ -19,6 +19,7 @@ const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
 const ROW =
   'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px]'
+const OPTION_SLOT = 'flex h-[19px] shrink-0 items-center'
 
 /** An open question's rows: a tinted block on the body's edges, under the question. */
 export const BOT_ITEM_OPEN_QUESTION_BLOCK =
@@ -69,7 +70,7 @@ export function BotItemQuickReplyRows({
   /** Controlled checked labels, when the parent owns them (e.g. footer Send in multi-question asks). */
   checked?: ReadonlySet<string>
   onCheckedChange?: (update: (previous: ReadonlySet<string>) => ReadonlySet<string>) => void
-  onOther: (words: string) => void
+  onOther: (words: string) => boolean | void
   /** Answer in the comment box instead, which can attach files: it names this question again. The
    *  only way for a question with no replies; Shift- or Alt-Enter in Other… otherwise. */
   onAnswerInBox: (words: string) => void
@@ -131,8 +132,9 @@ export function BotItemQuickReplyRows({
     if (!answer) {
       return
     }
-    clearUncontrolled()
-    onOther(answer)
+    if (onOther(answer) !== false) {
+      clearUncontrolled()
+    }
   }
 
   const sendToBox = (extra?: string): void => {
@@ -149,8 +151,9 @@ export function BotItemQuickReplyRows({
     const words = other.trim()
     if (words) {
       // A controlled field is cleared by its owner once the answer is taken.
-      clearUncontrolled()
-      onOther(words)
+      if (onOther(words) !== false) {
+        clearUncontrolled()
+      }
     } else if (recommended) {
       pick(recommended)
     }
@@ -215,10 +218,9 @@ export function BotItemQuickReplyRows({
             key={reply.label}
             type="button"
             aria-pressed={multi || current !== undefined ? on : undefined}
-            title={reply.detail ? `${reply.label}\n${reply.detail}` : reply.label}
             className={cn(
               ROW,
-              'outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+              'items-start py-[7.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
               // The suggested row takes the card's own surface, lifted off the block's tint.
               reply.recommended
                 ? 'bg-background hover:bg-background/70 dark:bg-muted dark:hover:bg-muted/70'
@@ -238,23 +240,33 @@ export function BotItemQuickReplyRows({
               }
             }}
           >
-            <Key label={String(index + 1)} />
+            <span className={OPTION_SLOT}>
+              <Key label={String(index + 1)} />
+            </span>
             {multi ? (
-              <span
-                aria-hidden
-                className={cn(
-                  'flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border',
-                  on
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-muted-foreground/45 bg-background dark:border-muted-foreground/60'
-                )}
-              >
-                {on ? <Check className="size-2.5" strokeWidth={3} /> : null}
+              <span aria-hidden className={OPTION_SLOT}>
+                <span
+                  className={cn(
+                    'flex size-3.5 items-center justify-center rounded-[4px] border',
+                    on
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-muted-foreground/45 bg-background dark:border-muted-foreground/60'
+                  )}
+                >
+                  {on ? <Check className="size-2.5" strokeWidth={3} /> : null}
+                </span>
               </span>
             ) : null}
-            <span className="min-w-0 flex-1 truncate text-foreground">{reply.label}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-foreground">{reply.label}</span>
+              {reply.detail ? (
+                <span className="block break-words text-xs text-muted-foreground">
+                  {reply.detail}
+                </span>
+              ) : null}
+            </span>
             {reply.recommended ? (
-              <span title={suggested} className="flex flex-none">
+              <span title={suggested} className={OPTION_SLOT}>
                 <Star
                   role="img"
                   aria-label={suggested}
@@ -263,7 +275,9 @@ export function BotItemQuickReplyRows({
               </span>
             ) : null}
             {!multi && on ? (
-              <Check aria-hidden className="size-3.5 shrink-0 text-theme-accent" />
+              <span aria-hidden className={OPTION_SLOT}>
+                <Check className="size-3.5 text-theme-accent" />
+              </span>
             ) : null}
           </button>
         )

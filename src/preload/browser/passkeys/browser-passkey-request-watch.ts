@@ -58,9 +58,7 @@ export function installBrowserPasskeyRequestWatch(
           : controller.signal
         // Swap only the signal; every other member reads from the page's own object.
         const withSignal = new Proxy(options, {
-          get: (target, key) =>
-            // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy `get` trap: raw string|symbol pass-through; the receiver stays the page's object on purpose.
-            key === 'signal' ? signal : Reflect.get(target, key)
+          get: (target, key) => (key === 'signal' ? signal : Reflect.get(target, key))
         })
         if (mayAskSystem()) {
           for (const stale of held) {

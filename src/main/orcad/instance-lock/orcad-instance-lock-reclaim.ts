@@ -13,7 +13,10 @@ import {
 import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { OrcadInstanceLockError } from './orcad-data-root-privacy'
-import { readNodeFileSyncWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import {
+  readNodeFileSyncWithinLimit,
+  readNodeFileWithinLimit
+} from '../../../shared/file-content/node-bounded-file-reader'
 import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 
 export const MAX_ORCAD_LOCK_BYTES = 64 * 1024
@@ -220,6 +223,18 @@ export function readBoundedLockFile(path: string): string | null {
   try {
     const { buffer, stats } = readNodeFileSyncWithinLimit(path, MAX_ORCAD_LOCK_BYTES)
     return stats.isFile() ? buffer.toString('utf8') : null
+  } catch {
+    return null
+  }
+}
+
+/** For per-beat reads on Electron main, where a slow disk stalled every window (#59246). */
+export async function readBoundedLockFileAsync(path: string): Promise<string | null> {
+  try {
+    const { buffer } = await readNodeFileWithinLimit(path, MAX_ORCAD_LOCK_BYTES, {
+      regularFileOnly: true
+    })
+    return buffer.toString('utf8')
   } catch {
     return null
   }

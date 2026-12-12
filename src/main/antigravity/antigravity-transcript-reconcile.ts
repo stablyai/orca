@@ -22,7 +22,11 @@ import {
   findAntigravityTranscriptSource,
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
-import { findAntigravityReconcileMatchedPrefix } from './antigravity-transcript-turn-matching'
+import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
+import {
+  findAntigravityReconcileMatchedPrefix,
+  withoutUnrecordedAntigravitySteers
+} from './antigravity-transcript-turn-matching'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
 const RECONCILE_CONCURRENCY = new PrioritySemaphore(4)
@@ -212,11 +216,33 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        const matchedPrefix = findAntigravityReconcileMatchedPrefix(
-          baseline.journalTurns,
-          read.turns
-        )
-        if (matchedPrefix === baseline.journalTurns.length && matchedPrefix === read.turns.length) {
+        const journalTurns = withoutUnrecordedAntigravitySteers(baseline.journalTurns, read.turns)
+        const matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, read.turns)
+        let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
+        try {
+          normalizePlans = await planNormalizedAntigravityUserSteps({
+            providerSessionId,
+            epoch: baseline.physicalCursor.epoch,
+            sequence: baseline.physicalCursor.sequence,
+            journalTurns,
+            transcriptTurns: read.turns,
+            matchedPrefix,
+            keptStepRevisions: baseline.keptStepRevisions,
+            check
+          })
+        } catch (error) {
+          if (error instanceof Error && error.message === 'too-large') {
+            cacheOutcome = 'cooldown'
+            warn('plan-too-large')
+            return null
+          }
+          throw error
+        }
+        if (
+          matchedPrefix === journalTurns.length &&
+          matchedPrefix === read.turns.length &&
+          normalizePlans.length === 0
+        ) {
           cacheOutcome = 'ok'
           return null
         }
@@ -224,7 +250,7 @@ async function runReconcile(
           sessionId: record.sessionId,
           providerSessionId,
           isFullTranscript: source.isFullTranscript,
-          baseline,
+          baseline: { ...baseline, journalTurns },
           transcriptTurns: read.turns,
           matchedPrefix,
           history,
@@ -236,7 +262,8 @@ async function runReconcile(
           warn(planned.reason)
           return null
         }
-        if (planned.plans.length === 0) {
+        const allPlans = [...normalizePlans, ...planned.plans]
+        if (allPlans.length === 0) {
           cacheOutcome = 'ok'
           return null
         }
@@ -244,7 +271,7 @@ async function runReconcile(
           warn('file-changed')
           return null
         }
-        return planned.plans
+        return allPlans
       }
     })
 

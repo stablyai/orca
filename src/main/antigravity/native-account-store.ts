@@ -22,11 +22,15 @@ export type StoredAntigravityAccount = AntigravityAccountSummary & {
   credentials: string
   /** Last-known successful quota readings cached per runtime target so inactive rows never swap agy's login. */
   usage?: StoredAntigravityUsage[]
+  /** When usage last found this login signed out; a later saved credential (`updatedAt`) or ok reading clears it. */
+  signedOutAt?: number
 }
 /** agy's login as Orca last read it, keyed by the fingerprint its keychain item had then, so a
  *  later listing can name it without reading the secret, which may raise a keychain dialog. */
 export type VerifiedAntigravityLogin = {
   fingerprint: string
+  /** The keychain item's `cdat`, which agy's in-place token refreshes keep. */
+  createdAt?: string
   email: string | null
   subject: string | null
   authMethod: string
@@ -89,6 +93,7 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
   return (
     isRecord(value) &&
     typeof value.fingerprint === 'string' &&
+    (value.createdAt === undefined || typeof value.createdAt === 'string') &&
     nullableString(value.email) &&
     nullableString(value.subject) &&
     typeof value.authMethod === 'string' &&
@@ -185,14 +190,22 @@ export function createEncryptedAntigravityAccountStore(
               ({
                 usage,
                 displayName,
+                signedOutAt,
                 ...account
-              }: StoredAntigravityAccount & { usage?: unknown; displayName?: unknown }) => {
+              }: StoredAntigravityAccount & {
+                usage?: unknown
+                displayName?: unknown
+                signedOutAt?: unknown
+              }) => {
                 const validUsage = sanitizeStoredAntigravityUsage(usage)
                 const validDisplayName = sanitizeStoredDisplayName(displayName)
                 return {
                   ...account,
                   ...(validDisplayName ? { displayName: validDisplayName } : {}),
-                  ...(validUsage ? { usage: validUsage } : {})
+                  ...(validUsage ? { usage: validUsage } : {}),
+                  ...(typeof signedOutAt === 'number' && Number.isFinite(signedOutAt)
+                    ? { signedOutAt }
+                    : {})
                 }
               }
             ),
@@ -210,6 +223,9 @@ export function createEncryptedAntigravityAccountStore(
               ? {
                   verifiedLogin: {
                     fingerprint: value.verifiedLogin.fingerprint,
+                    ...(value.verifiedLogin.createdAt
+                      ? { createdAt: value.verifiedLogin.createdAt }
+                      : {}),
                     email: value.verifiedLogin.email,
                     subject: value.verifiedLogin.subject,
                     authMethod: value.verifiedLogin.authMethod,

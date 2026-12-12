@@ -2,6 +2,7 @@ import {
   collectCompactWorkspaceWords,
   foldWorkspaceNameWhitespaceToHyphen
 } from './workspace-name-text-scanner'
+import { foldLatinAccents } from '../../text/latin-accent-folding'
 import { escapeRegex } from '../../text/regex-escaping'
 import type { JiraIssueKeyCasing } from '../../ui-chrome/ui-chrome-types'
 import { JIRA_ISSUE_KEY_PATTERN } from '../../jira/jira-issue-url'
@@ -22,7 +23,7 @@ function stripDanglingDisplayApostrophes(input: string): string {
 }
 
 export function slugifyForWorkspaceName(input: string): string {
-  const normalized = removeIntraWordApostrophes(input)
+  const normalized = removeIntraWordApostrophes(foldLatinAccents(input))
     .trim()
     .toLowerCase()
     .replace(/[\\/]+/g, '-')
