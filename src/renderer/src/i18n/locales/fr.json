@@ -9905,7 +9905,7 @@
             "choose": "Choisir une image",
             "remove": "Supprimer",
             "mode": "Mode d'image",
-            "autoTranslucency": "Les terminaux et les discussions deviennent translucides pour laisser apparaître l'image. Réglez cela dans Terminal → Opacité de l'arrière-plan.",
+            "autoTranslucency": "Les terminaux et les discussions deviennent translucides pour laisser apparaître l'image. Réglez cela dans Apparence → Terminal → Avancé → Fenêtre → Opacité de l'arrière-plan.",
             "modeDescription": "Utilisez une image partout ou choisissez-en une pour chaque zone.",
             "shared": "Même image",
             "separate": "Images séparées",

@@ -33,6 +33,7 @@ import { usePluginFontRegistration } from '../../store/plugins/appearance/plugin
 import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '../../store/index'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
+import { cacheBackgroundImageUrl, cachedBackgroundImageUrl } from './background-image-cache'
 
 const BACKGROUND_IMAGE_SLOTS = [
   { area: 'left', variable: '--orca-sidebar-background-image', dataset: 'sidebarBackground' },
@@ -48,9 +49,6 @@ const WINDOW_BACKGROUND = {
   variable: '--orca-window-background-image',
   dataset: 'windowBackground'
 } as const
-
-/** Reuse the minted media URL while the app runs; a path change still reads the new file. */
-const backgroundImageUrls = new Map<string, string>()
 
 export function useDocumentAppearance(): void {
   const {
@@ -164,7 +162,8 @@ export function useDocumentAppearance(): void {
         mode: s.settings?.backgroundImageMode === 'separate' ? 'separate' : 'shared',
         left: paths.left,
         right: paths.right,
-        center: paths.center
+        center: paths.center,
+        revision: s.settings?.backgroundImageRevision
       }
     })
   )
@@ -183,7 +182,7 @@ export function useDocumentAppearance(): void {
       return true
     }
     const readImage = async (path: string): Promise<string | null> => {
-      const cached = backgroundImageUrls.get(path)
+      const cached = cachedBackgroundImageUrl(path)
       if (cached) {
         return cached
       }
@@ -197,7 +196,7 @@ export function useDocumentAppearance(): void {
       }).catch(() => null)
       const url = file?.mediaUrl ?? null
       if (url) {
-        backgroundImageUrls.set(path, url)
+        cacheBackgroundImageUrl(path, url)
       }
       return url
     }

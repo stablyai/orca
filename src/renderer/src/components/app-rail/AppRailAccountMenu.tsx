@@ -34,11 +34,6 @@ const LazyOrcaProfileSignOutConfirmDialog = lazyWithRetry(
 
 export type AppRailAccount = { name: string; email: string | undefined; initial: string }
 
-// Why: preload the lazy Settings route while the menu is open, so it opens without a blank frame.
-function preloadSettingsRoute(): void {
-  void import('../settings/Settings')
-}
-
 /** How the signed-in account reads on the rail: its name (else email, else `fallbackName`) and that name's initial. */
 export function appRailAccount(
   cloud: OrcaProfileCloudSummary | undefined,
@@ -134,7 +129,6 @@ export function AppRailAccountMenu({
         onOpenChange={(open) => {
           if (open) {
             viewAtOpenRef.current = useAppStore.getState().activeView
-            preloadSettingsRoute()
           }
           setMenuOpen(open)
           help.handleMenuOpenChange(open)

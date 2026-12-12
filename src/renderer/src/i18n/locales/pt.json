@@ -8149,7 +8149,7 @@
             "choose": "Escolher imagem",
             "remove": "Remover",
             "mode": "Modo de imagem",
-            "autoTranslucency": "Os terminais e chats ficam translúcidos para mostrar a imagem. Ajuste em Terminal → Opacidade do Fundo.",
+            "autoTranslucency": "Os terminais e chats ficam translúcidos para mostrar a imagem. Ajuste em Aparência → Terminal → Avançado → Janela → Opacidade do Fundo.",
             "modeDescription": "Use uma imagem em todos os lugares ou escolha uma para cada área.",
             "shared": "Mesma imagem",
             "separate": "Imagens separadas",

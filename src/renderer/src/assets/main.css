@@ -2217,6 +2217,14 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
+/* A collapsed sidebar uses the rule above; keep the shared image visible in its top strip. */
+:root[data-window-background]
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  [data-tab-group-strip-id][data-shell-top-strip] {
+  background-color: transparent;
+}
+
 /* A short divider sits between two unselected, unhovered tabs only. It is the left tab's ::after, because the active slot's
    ::before is the docked tab's backing; [data-active-tab-dock] marks the selected slot. */
 :where([data-shell-card] [data-tab-group-strip-id]) [data-tab-strip-slot] {

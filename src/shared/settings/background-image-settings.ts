@@ -7,6 +7,8 @@ export type BackgroundImageSettings = {
   /** Absent = shared. */
   backgroundImageMode?: 'shared' | 'separate'
   backgroundImages?: { left?: string; right?: string; center?: string }
+  /** Bumped on image selection so re-selecting the same path reloads an overwritten file. */
+  backgroundImageRevision?: number
 }
 
 /** How much of the terminal/chat surface stays opaque over a picture; the rest shows the image. */

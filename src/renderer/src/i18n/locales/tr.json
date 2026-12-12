@@ -10076,7 +10076,7 @@
             "choose": "Resim seç",
             "remove": "Kaldır",
             "mode": "Resim modu",
-            "autoTranslucency": "Terminaller ve sohbetler görselin görünmesi için yarı saydam olur. Terminal → Arka Plan Opaklığı bölümünden ayarlayın.",
+            "autoTranslucency": "Terminaller ve sohbetler görselin görünmesi için yarı saydam olur. Görünüm → Terminal → Gelişmiş → Pencere → Arka Plan Opaklığı bölümünden ayarlayın.",
             "modeDescription": "Her yerde tek bir görsel kullanın veya her alan için ayrı bir görsel seçin.",
             "shared": "Aynı görsel",
             "separate": "Ayrı görseller",

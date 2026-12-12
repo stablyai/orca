@@ -10070,7 +10070,7 @@
             "choose": "Bild auswählen",
             "remove": "Entfernen",
             "mode": "Bildmodus",
-            "autoTranslucency": "Terminals und Chats werden halbtransparent, damit das Bild durchscheint. Anpassen unter Terminal → Hintergrunddeckkraft.",
+            "autoTranslucency": "Terminals und Chats werden halbtransparent, damit das Bild durchscheint. Anpassen unter Darstellung → Terminal → Erweitert → Fenster → Hintergrunddeckkraft.",
             "modeDescription": "Ein Bild überall verwenden oder für jeden Bereich ein eigenes auswählen.",
             "shared": "Gleiches Bild",
             "separate": "Getrennte Bilder",

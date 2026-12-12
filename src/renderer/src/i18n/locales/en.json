@@ -10357,7 +10357,7 @@
             "choose": "Choose image",
             "remove": "Remove",
             "mode": "Image mode",
-            "autoTranslucency": "Terminals and chats turn translucent so the image shows through. Adjust it in Terminal → Background opacity.",
+            "autoTranslucency": "Terminals and chats turn translucent so the image shows through. Adjust it in Appearance → Terminal → Advanced → Window → Background opacity.",
             "modeDescription": "Use one image everywhere, or choose one for each area.",
             "shared": "Same image",
             "separate": "Separate images",

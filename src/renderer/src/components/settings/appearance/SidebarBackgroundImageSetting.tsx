@@ -7,6 +7,7 @@ import { SettingsRow, SettingsSegmentedControl } from '../form-controls/Settings
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { clearBackgroundImageCache } from '@/app-shell/appearance/background-image-cache'
 import { getSidebarBackgroundImageEntry } from './appearance-sidebar-search'
 
 type ImageArea = 'shared' | 'left' | 'right' | 'center'
@@ -108,11 +109,11 @@ export function SidebarBackgroundImageSetting({
   const mode = settings.backgroundImageMode === 'separate' ? 'separate' : 'shared'
   const applyImage = (area: ImageArea, path: string): void => {
     const updates = imageUpdate(settings, area, path)
-    // Why: choosing the chat/terminal image should show it immediately, even from the opaque default.
-    if (
-      (area === 'shared' || area === 'center') &&
-      (settings.terminalBackgroundOpacity ?? 1) >= 1
-    ) {
+    // Why: reselecting an overwritten file must reload it, even when the path is unchanged.
+    clearBackgroundImageCache(path)
+    updates.backgroundImageRevision = Date.now()
+    // Why: choosing any image should show it immediately, even from the opaque default.
+    if ((settings.terminalBackgroundOpacity ?? 1) >= 1) {
       updates.terminalBackgroundOpacity = AUTO_BACKGROUND_IMAGE_OPACITY
     }
     updateSettings(updates)
@@ -138,6 +139,8 @@ export function SidebarBackgroundImageSetting({
       return
     }
     const center = images?.center ?? settings.sidebarBackgroundImage
+    const anyImage =
+      images?.left || images?.right || images?.center || settings.sidebarBackgroundImage
     const updates: Partial<GlobalSettings> = {
       backgroundImageMode: 'separate',
       backgroundImages: {
@@ -146,7 +149,7 @@ export function SidebarBackgroundImageSetting({
         center
       }
     }
-    if (center && (settings.terminalBackgroundOpacity ?? 1) >= 1) {
+    if (anyImage && (settings.terminalBackgroundOpacity ?? 1) >= 1) {
       updates.terminalBackgroundOpacity = AUTO_BACKGROUND_IMAGE_OPACITY
     }
     updateSettings(updates)
@@ -157,7 +160,7 @@ export function SidebarBackgroundImageSetting({
   )
   const autoTranslucency = t(
     'auto.components.settings.AppearancePane.sidebarBackgroundImage.autoTranslucency',
-    'Terminals and chats turn translucent so the image shows through. Adjust it in Terminal → Background opacity.'
+    'Terminals and chats turn translucent so the image shows through. Adjust it in Appearance → Terminal → Advanced → Window → Background opacity.'
   )
   const areaRows = [
     {

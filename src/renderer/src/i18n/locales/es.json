@@ -9409,7 +9409,7 @@
             "choose": "Elegir imagen",
             "remove": "Quitar",
             "mode": "Modo de imagen",
-            "autoTranslucency": "Los terminales y chats se vuelven translúcidos para que se vea la imagen. Ajústalo en Terminal → Opacidad del fondo.",
+            "autoTranslucency": "Los terminales y chats se vuelven translúcidos para que se vea la imagen. Ajústalo en Apariencia → Terminal → Avanzado → Ventana → Opacidad del fondo.",
             "modeDescription": "Usa una imagen en todas partes o elige una para cada área.",
             "shared": "Misma imagen",
             "separate": "Imágenes separadas",
