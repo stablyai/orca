@@ -282,7 +282,7 @@ export function RemoteBrowserPageViewport({
         style={remoteFrameStyle}
       />
       {showNewTabPage ? (
-        <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
+        <BrowserNewTabPage page={{ id: browserTab.id, worktreeId }} onOpenUrl={onNavigateToUrl} />
       ) : null}
       {annotateOverlays}
       <RemoteBrowserLinkStatusBubble
