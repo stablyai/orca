@@ -1322,6 +1322,40 @@ body[data-modal-overlay-open]
   }
 }
 
+/* Keep real focus on an overlay's auto-focused button while hiding its ring until keyboard navigation or focus change. */
+[data-suppress-initial-focus-ring]
+  :is([data-slot='button'], [data-slot='dialog-close'], [data-slot='sheet-close']):focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+[data-suppress-initial-focus-ring]
+  :is(
+    [data-slot='button'],
+    [data-slot='dialog-close'],
+    [data-slot='sheet-close']
+  ):focus-visible:not(:hover, :active) {
+  outline-style: none;
+}
+
+@media (hover: hover) {
+  [data-suppress-initial-focus-ring]
+    [data-slot='dialog-footer']
+    [data-slot='button']:not(:disabled, [aria-disabled='true']):focus-visible:hover:not(:active) {
+    outline: 1px solid var(--ring);
+    outline-offset: 1px;
+    --tw-ring-shadow: 0 0 #0000;
+  }
+}
+
+[data-suppress-initial-focus-ring]
+  [data-slot='button'][data-variant='outline']:focus-visible:not(:hover, :active) {
+  border-color: var(--border);
+
+  .dark & {
+    border-color: var(--input);
+  }
+}
+
 /* Tailwind must generate this utility; a plain class silently emits no scrollbar-none CSS. */
 @utility scrollbar-none {
   -ms-overflow-style: none;
