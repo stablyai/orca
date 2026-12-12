@@ -22168,7 +22168,7 @@
       },
       "tool": {
         "result": "結果",
-        "exitCode": "{{value0}} を出る",
+        "exitCode": "終了コード {{value0}}",
         "milliseconds": "{{value0}}ms",
         "failedCount": "{{value0}} 件失敗",
         "failedCallsLabel": "失敗したツール呼び出し: {{value0}}",
