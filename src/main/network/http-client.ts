@@ -48,7 +48,9 @@ async function fetchThroughNodeProxy(
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('Proxy settings are invalid')
   }
-  return fetchWithNodeEnvProxy(url, init, buildConfiguredProxyEnv(proxy))
+  return fetchWithNodeEnvProxy(url, init, buildConfiguredProxyEnv(proxy), {
+    proxyCaPath: proxy.httpProxyCaPath
+  })
 }
 
 const nodeHttpClient: MainHttpClient = {

@@ -83,10 +83,10 @@ export class ClaudeAccountService {
     timeoutMs,
     options
   ) => {
-    const { httpProxyUrl, httpProxyBypassRules } = this.store.getSettings()
+    const { httpProxyUrl, httpProxyBypassRules, httpProxyCaPath } = this.store.getSettings()
     return this.runLoginCommand(args, config, timeoutMs, {
       ...options,
-      networkProxySettings: { httpProxyUrl, httpProxyBypassRules }
+      networkProxySettings: { httpProxyUrl, httpProxyBypassRules, httpProxyCaPath }
     })
   }
 

@@ -144,11 +144,11 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
   // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
-  const { httpProxyUrl, httpProxyBypassRules } = store.getSettings()
+  const { httpProxyUrl, httpProxyBypassRules, httpProxyCaPath } = store.getSettings()
   void control
     .call(
       BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-      { op: 'proxySettings', httpProxyUrl, httpProxyBypassRules },
+      { op: 'proxySettings', httpProxyUrl, httpProxyBypassRules, httpProxyCaPath },
       abortSignal
     )
     .catch(() => {})

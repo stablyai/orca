@@ -1,6 +1,8 @@
 export type NetworkProxySettings = {
   httpProxyUrl?: string | null
   httpProxyBypassRules?: string | null
+  /** Absolute path to a PEM CA bundle for a TLS-intercepting proxy. */
+  httpProxyCaPath?: string | null
 }
 
 // One English table: `message` stays English; the settings UI translates by code.
@@ -17,11 +19,28 @@ export type ProxyUrlValidationResult =
   | { ok: true; value: string; message?: undefined }
   | { ok: false; value: ''; message: string; code: ProxyUrlFailureCode }
 
+export const PROXY_CA_PATH_FAILURE_COPY = {
+  tooLong: 'Proxy CA path is too long.',
+  notAbsolute: 'Enter an absolute path to a PEM file.',
+  invalidCharacters: 'Proxy CA path contains invalid characters.'
+} as const
+
+export type ProxyCaPathFailureCode = keyof typeof PROXY_CA_PATH_FAILURE_COPY
+
+export type ProxyCaPathValidationResult =
+  | { ok: true; value: string; message?: undefined }
+  | { ok: false; value: ''; message: string; code: ProxyCaPathFailureCode }
+
 function proxyUrlFailure(code: ProxyUrlFailureCode): ProxyUrlValidationResult {
   return { ok: false, value: '', message: PROXY_URL_FAILURE_COPY[code], code }
 }
 
+function proxyCaPathFailure(code: ProxyCaPathFailureCode): ProxyCaPathValidationResult {
+  return { ok: false, value: '', message: PROXY_CA_PATH_FAILURE_COPY[code], code }
+}
+
 const PROXY_URL_MAX_LENGTH = 2048
+const PROXY_CA_PATH_MAX_LENGTH = 4096
 const PROXY_BYPASS_RULES_MAX_LENGTH = 4096
 const PROXY_PROTOCOLS = new Set(['http:', 'https:', 'socks:', 'socks4:', 'socks5:'])
 const URL_SCHEME_RE = /^([a-z][a-z0-9+.-]*):(\/?)/i
@@ -80,6 +99,31 @@ export function normalizeProxyBypassRules(value: unknown): string {
     .map((rule) => rule.trim())
     .filter(Boolean)
     .join(';')
+}
+
+/** Validates an optional absolute PEM bundle path; existence is checked where the file is read. */
+export function normalizeProxyCaPath(value: unknown): ProxyCaPathValidationResult {
+  if (typeof value !== 'string') {
+    return { ok: true, value: '' }
+  }
+  const trimmed = value.trim()
+  if (!trimmed) {
+    return { ok: true, value: '' }
+  }
+  if (trimmed.length > PROXY_CA_PATH_MAX_LENGTH) {
+    return proxyCaPathFailure('tooLong')
+  }
+  if (/[\0\r\n]/.test(trimmed)) {
+    return proxyCaPathFailure('invalidCharacters')
+  }
+  // Renderer has no node:path; check POSIX, Windows drive, and UNC absolute prefixes directly.
+  const isPosixAbsolute = trimmed.startsWith('/')
+  const isWindowsDriveAbsolute = /^[A-Za-z]:[\\/]/.test(trimmed)
+  const isWindowsUncAbsolute = /^\\\\[^\\/\s]+\\[^\\/\s]+/.test(trimmed)
+  if (!isPosixAbsolute && !isWindowsDriveAbsolute && !isWindowsUncAbsolute) {
+    return proxyCaPathFailure('notAbsolute')
+  }
+  return { ok: true, value: trimmed }
 }
 
 // curl and Chromium treat a scheme-less proxy env value (`host:port`) as an HTTP proxy.
@@ -146,6 +190,11 @@ export function buildConfiguredProxyEnv(
   const noProxy = bypassRules ? bypassRules.replaceAll(';', ',') : ''
   env.NO_PROXY = noProxy
   env.no_proxy = noProxy
+  // Export the proxy CA only alongside an active configured proxy so direct sessions never inherit extra trust.
+  const caPath = normalizeProxyCaPath(settings?.httpProxyCaPath)
+  if (caPath.ok && caPath.value) {
+    env.NODE_EXTRA_CA_CERTS = caPath.value
+  }
   return env
 }
 

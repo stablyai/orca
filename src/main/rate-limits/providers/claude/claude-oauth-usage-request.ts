@@ -157,7 +157,7 @@ export async function requestClaudeOAuthEndpoint(
       )
     }
     const isPost = options.method === 'POST'
-    const proxyKey = `${accountProxy.httpProxyUrl}\0${accountProxy.httpProxyBypassRules}`
+    const proxyKey = `${accountProxy.httpProxyUrl}\0${accountProxy.httpProxyBypassRules}\0${accountProxy.httpProxyCaPath ?? ''}`
     const failed = !isPost ? failedAccountProxyBackoff.get(proxyKey) : undefined
     if (failed && failed.until > Date.now()) {
       throw new Error(failed.message)

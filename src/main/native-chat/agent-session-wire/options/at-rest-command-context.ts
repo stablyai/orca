@@ -23,7 +23,8 @@ const launchSettings = new Set([
   'terminalWindowsShell',
   'terminalWindowsPowerShellImplementation',
   'httpProxyUrl',
-  'httpProxyBypassRules'
+  'httpProxyBypassRules',
+  'httpProxyCaPath'
 ])
 
 export function retireAtRestCommandSettings(keys: Iterable<string>): void {

@@ -1,4 +1,5 @@
 import type { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import type { BrowserRoutePartitionBinding } from '../partitions/browser-route-partition-binding-file'
 import type {
   BrowserRoutePartitionIdentity,
@@ -37,6 +38,7 @@ export type BrowserRouteSessionRegistryDependencies = {
     viewer: BrowserRouteViewer
   }): void | Promise<void>
   clearPolicies(input: { partition: string; session: BrowserRouteElectronSession }): void
+  readProxySettings?: () => NetworkProxySettings | null
   retirePageAuthority(input: BrowserRoutePageAuthorityRetirement): boolean
   bindingStore: BrowserRoutePartitionBindingStore
   releaseEvictedPartitions?: (partitions: readonly string[]) => void

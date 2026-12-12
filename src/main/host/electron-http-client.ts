@@ -55,9 +55,11 @@ async function fetchThroughProxy(
   url: string,
   init?: RequestInit
 ): Promise<Response> {
-  // Hash so proxy credentials never appear in the partition name.
+  // Hash so proxy credentials never appear in the partition name; include CA path to isolate cert verdicts.
   const key = createHash('sha256')
-    .update(`${proxy.httpProxyUrl ?? ''}\0${proxy.httpProxyBypassRules ?? ''}`)
+    .update(
+      `${proxy.httpProxyUrl ?? ''}\0${proxy.httpProxyBypassRules ?? ''}\0${proxy.httpProxyCaPath ?? ''}`
+    )
     .digest('hex')
     .slice(0, 32)
   const proxySession = session.fromPartition(`orca-proxy-${key}`)
@@ -80,7 +82,7 @@ function applyPartitionProxyCoalesced(
   proxy: NetworkProxySettings | undefined,
   probeUrl: string
 ): Promise<PartitionProxyApplyResult> {
-  const key = `${proxy?.httpProxyUrl ?? ''}\0${proxy?.httpProxyBypassRules ?? ''}`
+  const key = `${proxy?.httpProxyUrl ?? ''}\0${proxy?.httpProxyBypassRules ?? ''}\0${proxy?.httpProxyCaPath ?? ''}`
   const existing = pendingPartitionProxy.get(targetSession)
   if (existing?.key === key) {
     return existing.promise
