@@ -6,6 +6,7 @@ import type { LinkPlacementState } from '@/lib/links/placement/link-open-intent'
 import { collectTabGroupLayoutGroupIds } from '../../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { resolveLinkOpenSidePlacement } from '@/lib/links/placement/adjacent-link-open-group'
 import type { AppState } from '../../../types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type {
   Tab,
   TabGroup,
@@ -130,7 +131,9 @@ export type EditorLinkOpenPlacement =
 
 /** Honor/refuse explicit captured targets; automatic links rank around source’s current group. */
 export function resolveEditorLinkOpenPlacement(
-  state: LinkPlacementState,
+  state: LinkPlacementState & {
+    settings?: Partial<Pick<GlobalSettings, 'openFileLinksBesideSource'>> | null
+  },
   worktreeId: string,
   intent: EditorOpenLinkIntent,
   fileId: string,
@@ -162,6 +165,7 @@ export function resolveEditorLinkOpenPlacement(
     contentType: editorTabContentTypeForMode(mode)
   })
   if (
+    state.settings?.openFileLinksBesideSource !== false &&
     groupId === source.groupId &&
     !tabs.some(
       (tab) =>
