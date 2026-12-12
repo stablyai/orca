@@ -8,13 +8,9 @@ import { useAppStore } from '@/store'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import {
-  folderWorkspaceKey,
-  getActiveSidebarWorkspaceId
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   capBotWorkspaceLines,
   countLiveBotWorkspaces
@@ -32,14 +28,12 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
-import { useBotWorkspaceOrder } from './use-bot-workspace-order'
-import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
-import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
+import { useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import { setBotSidebarChildren } from './bot-sidebar-child-presence'
 import { useBotSidebarPaging } from './bot-sidebar-paging'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
-import { lineHoldsActive } from './bot-window-shortcut-targets'
+import { useBotSidebarEntryWorkspaces } from './use-bot-sidebar-entry-workspaces'
 import {
   useBotEntryShortcutWorkersLifecycle,
   useBotExpandedShortcutWorkersReport,
@@ -63,68 +57,7 @@ export type BotSidebarEntryDrag = {
   onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
 }
 
-/** Worker workspaces for one bot's sidebar entry, ordered and filtered by sleeping-worker visibility. */
-export function useBotSidebarEntryWorkspaces(
-  bot: Bot,
-  home: FolderWorkspace,
-  ignoreSleepingWorkers = false
-): {
-  ordered: Worktree[]
-  workspaces: Worktree[]
-  lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
-  activeLine: Worktree | undefined
-} {
-  // Full-page Tasks/Activity views have no open workspace line, as in AttachedWorktreeCards.
-  const activeWorktreeId = useAppStore((s) =>
-    s.activeView === 'tasks' || s.activeView === 'activity'
-      ? null
-      : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
-  )
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
-  const ordered = useBotWorkspaceOrder(childWorktrees)
-  // The open workspace's line, or the line it is nested under, so that line stays listed too.
-  const activeLine = useMemo(() => {
-    const active = { worktreeId: activeWorktreeId, hostId: activeHostId }
-    return activeWorktreeId
-      ? ordered.find(
-          (worktree) =>
-            isActiveSidebarWorkspace(worktree, active) ||
-            lineHoldsActive(worktree, lineageChildrenByParentIdentity, active)
-        )
-      : undefined
-  }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
-  const hideSleeping = useAppStore(
-    (s) => !ignoreSleepingWorkers && s.botSidebarView.hideSleepingWorkers
-  )
-  const ownershipIndex = useWindowOwnershipIndex()
-  // Joined ids keep the selector's result stable between unrelated store writes.
-  const sleepingIds = useAppStore((s) =>
-    hideSleeping
-      ? ordered
-          .filter(
-            (worktree) =>
-              worktree !== activeLine &&
-              getSidebarWorkspaceMarkerWindowKey(
-                worktree.id,
-                worktree.hostId ?? home.executionHostId,
-                ownershipIndex
-              ) === null &&
-              selectIsSleepingWorktree(s, worktree.id)
-          )
-          .map((worktree) => worktree.id)
-          .join('\n')
-      : ''
-  )
-  const workspaces = useMemo(() => {
-    if (!sleepingIds) {
-      return ordered
-    }
-    const sleeping = new Set(sleepingIds.split('\n'))
-    return ordered.filter((worktree) => !sleeping.has(worktree.id))
-  }, [ordered, sleepingIds])
-  return { ordered, workspaces, lineageChildrenByParentIdentity, activeLine }
-}
+export { useBotSidebarEntryWorkspaces }
 
 export function BotSidebarEntry({
   bot,

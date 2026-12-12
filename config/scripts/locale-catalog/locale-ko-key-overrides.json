@@ -372,7 +372,7 @@
     "ko": "/"
   },
   "auto.components.TaskPage.8a07f21e76": {
-    "ko": "건강도"
+    "ko": "진행 현황"
   },
   "auto.components.TaskPage.8f06dbb9e5": {
     "ko": "리뷰어가 요청됨"
@@ -1152,7 +1152,7 @@
     "ko": "비공개"
   },
   "auto.components.linear.project.view.surfaces.f5ef24cf46": {
-    "ko": "건강도"
+    "ko": "진행 현황"
   },
   "auto.components.linear.scope.selector.89f6580dbf": {
     "ko": "팀 검색..."
