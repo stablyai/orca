@@ -28,7 +28,7 @@ it('routes automatic turns only from finished inventory, preserves pins, and rej
     modelCatalog: {
       read: async () => ({
         origin: 'probe' as const,
-        fetchedAt: Date.now(),
+        fetchedAt: 1_700_000_000_000,
         models: [{ id: 'approved', label: 'Approved', isDefault: true, efforts: [] }]
       })
     }
@@ -48,6 +48,26 @@ it('routes automatic turns only from finished inventory, preserves pins, and rej
     )
   ).toEqual({ model: 'old' })
   expect(await routeStructuredModel(deps, record, { model: 'manual' })).toEqual({ model: 'manual' })
+  policy = {
+    ...policy,
+    candidates: [
+      ...policy.candidates,
+      {
+        id: 'economy',
+        provider: 'codex',
+        model: 'old',
+        quality: 2,
+        relativeCost: 0.5,
+        evidence: 'Routine checks passed',
+        approved: true
+      }
+    ]
+  }
+  const routine = { ...record, options: { ...record.options, routingTask: 'routine' } }
+  expect(await routeStructuredModel(deps, routine, { model: 'old' }, true)).toEqual({
+    model: 'approved'
+  })
+
   await expect(
     routeStructuredModel(
       {

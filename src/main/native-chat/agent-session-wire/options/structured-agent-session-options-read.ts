@@ -1,5 +1,4 @@
 import { modelRoutingReadFields } from './structured-model-routing'
-import { structuredAgentSessionForkSupport } from './structured-agent-session-option-models'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
 import { withinAgentModelCatalogRead } from '../../agent-model-catalog/agent-model-catalog-operation'
@@ -25,6 +24,7 @@ import { journalOpenReadRefusal } from '../../agent-session-journal/replay/journ
 import {
   confirmedCurrentOptions,
   structuredAgentSessionCapabilityView,
+  structuredAgentSessionForkSupport,
   type StructuredAgentSessionLiveOptions,
   type StructuredAgentSessionRestingOptions as RestingOptions
 } from './structured-agent-session-option-models'

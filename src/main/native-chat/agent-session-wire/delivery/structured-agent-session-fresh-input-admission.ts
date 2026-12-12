@@ -1,4 +1,3 @@
-import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { isAgentSessionPreSpawnError } from '../providers/structured-agent-session-adapter-errors'
@@ -10,7 +9,10 @@ import type {
   LaunchToolsRefresh,
   StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
-import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionHostDeps,
+  StructuredAgentSessionProviderChild
+} from '../host/structured-agent-session-host-types'
 import type {
   StructuredAgentSessionAdmitHostInput,
   StructuredAgentSessionInputAdmission

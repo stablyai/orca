@@ -20,8 +20,8 @@ export function ModelRoutingCandidateEditor({
   const t = useTranslate()
   return (
     <div className="space-y-3 rounded-md border border-border p-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
+      <div className="flex flex-wrap gap-3">
+        <div className="min-w-0 grow basis-48 space-y-1">
           <Label htmlFor={`${candidate.id}-provider`}>
             {t('accounts.modelRouting.provider', 'Provider')}
           </Label>
@@ -50,7 +50,7 @@ export function ModelRoutingCandidateEditor({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1">
+        <div className="min-w-0 grow basis-48 space-y-1">
           <Label htmlFor={`${candidate.id}-model`}>
             {t('accounts.modelRouting.model', 'Model ID')}
           </Label>
@@ -61,7 +61,7 @@ export function ModelRoutingCandidateEditor({
             onChange={(event) => change({ model: event.target.value })}
           />
         </div>
-        <div className="space-y-1">
+        <div className="min-w-0 grow basis-48 space-y-1">
           <Label htmlFor={`${candidate.id}-quality`}>
             {t('accounts.modelRouting.quality', 'Validated quality')}
           </Label>
@@ -91,7 +91,7 @@ export function ModelRoutingCandidateEditor({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1">
+        <div className="min-w-0 grow basis-48 space-y-1">
           <Label htmlFor={`${candidate.id}-cost`}>
             {t('accounts.modelRouting.cost', 'Relative usage cost')}
           </Label>
@@ -105,7 +105,7 @@ export function ModelRoutingCandidateEditor({
             onChange={(event) => change({ relativeCost: Number(event.target.value) })}
           />
         </div>
-        <div className="space-y-1">
+        <div className="min-w-0 grow basis-48 space-y-1">
           <Label htmlFor={`${candidate.id}-effort`}>
             {t('accounts.modelRouting.effort', 'Effort (optional)')}
           </Label>
@@ -116,7 +116,7 @@ export function ModelRoutingCandidateEditor({
             onChange={(event) => change({ effort: event.target.value || undefined })}
           />
         </div>
-        <div className="space-y-1">
+        <div className="min-w-0 grow basis-48 space-y-1">
           <Label htmlFor={`${candidate.id}-evidence`}>
             {t('accounts.modelRouting.evidence', 'Validation evidence')}
           </Label>

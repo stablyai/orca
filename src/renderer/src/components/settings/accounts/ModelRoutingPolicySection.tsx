@@ -126,9 +126,8 @@ export function ModelRoutingPolicyEditor({
       await save({ ...next, previous: prior })
     } catch {
       setError(t('accounts.modelRouting.saveFailed', 'Could not save model policy'))
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   return (
     <section

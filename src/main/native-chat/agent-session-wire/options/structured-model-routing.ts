@@ -119,7 +119,7 @@ export async function captureRoutedExecutionOptions(
   ctx: Parameters<typeof captureStructuredExecutionOptions>[0],
   params: StructuredSendAdmissionParams,
   state: {
-    record: Parameters<typeof routeStructuredModel>[1] | undefined
+    record: Parameters<typeof routeStructuredModel>[1] | null | undefined
     stale: boolean
     switchesAgent: boolean
   }
