@@ -54,7 +54,8 @@ import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
 import type { UncHostGlobalSettings } from '../file-access/unc-host'
 import type {
   WslBridgeRemovalNoticeSetting,
-  WslDriveLegacyGitSetting
+  WslDriveLegacyGitSetting,
+  WslRuntimeRetiredNoticeSetting
 } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
@@ -129,6 +130,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalBunAotRuntime?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
+  WslRuntimeRetiredNoticeSetting &
   AiReviewGlobalSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean

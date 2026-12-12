@@ -29,6 +29,7 @@ import {
   countActiveBotSidebarFilters,
   type BotSidebarSortBy
 } from '../../../../shared/bots/bot-sidebar-view'
+import { appStoreActions } from '@/store/actions'
 
 // Take the render's t: React Compiler caches the choices on their inputs, so module translate()
 // here kept the sort menu in the previous language after a switch.
@@ -52,7 +53,7 @@ function BotHostsOptionItem({
 }): React.JSX.Element {
   const t = useTranslate()
   const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
-  const setVisibleHostIds = useAppStore((s) => s.setBotsVisibleHostIds)
+  const setVisibleHostIds = appStoreActions.setBotsVisibleHostIds
   return (
     <SidebarHostScopeMenuSection
       hostVisibilityLabel={getSidebarHostVisibilityLabel(visibleHostIds, botHostOptions, t)}
@@ -88,7 +89,7 @@ export function BotSidebarOptionsMenu({
     shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, s.botsVisibleHostIds)
   )
   const view = useAppStore((s) => s.botSidebarView)
-  const setView = useAppStore((s) => s.setBotSidebarView)
+  const setView = appStoreActions.setBotSidebarView
   const hostFiltered = useAppStore((s) => s.botsVisibleHostIds !== null)
   const activeFilterCount =
     countActiveBotSidebarFilters(sharingOffered ? view : { ...view, hideSharedBots: false }) +

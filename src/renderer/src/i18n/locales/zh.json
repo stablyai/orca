@@ -332,7 +332,8 @@
       },
       "tilingWindowMode": {
         "title": "平铺式窗口管理器模式",
-        "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小"
+        "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小",
+        "restartDescription": "重启 Orca 以应用窗口边框更改。"
       },
       "reduceVisualEffects": {
         "description": "关闭对话框和菜单背后的模糊效果，并在重启后关闭窗口半透明效果，适用于远程桌面和没有 GPU 的计算机",
@@ -880,6 +881,14 @@
         "tooLarge": "仓库图标图片不得超过 256 KB"
       }
     },
+    "editor": {
+      "remoteJsonSchemas": "下载 JSON Schema",
+      "remoteJsonSchemasDescription": "从网络获取 Schema 和已知文件名映射，用于 JSON 校验和补全。离线使用时可关闭，工作区中的 Schema 仍可正常使用。",
+      "remoteJsonSchemasKeywordSchema": "架构",
+      "remoteJsonSchemasKeywordValidation": "校验",
+      "remoteJsonSchemasKeywordOffline": "离线",
+      "remoteJsonSchemasKeywordPrivacy": "隐私"
+    },
     "editorFormatOnSave": {
       "description": "在手动保存和自动保存前格式化文本。在设置 > 项目中配置格式化程序命令。默认关闭",
       "keywords": "格式化程序 保存时格式化 prettier biome gofmt",
@@ -1127,7 +1136,13 @@
         "title": "命令行",
         "otherTerminals": "在其他终端中使用 {{command}}",
         "skillTitle": "供智能体使用的 Orca 技能",
-        "description": "Orca 自带的终端已内置该命令"
+        "description": "Orca 自带的终端已内置该命令",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows 用户 PATH 注册表仅在 Windows 上可用。",
+          "readKeyFailed": "Orca 无法读取 Windows 用户 PATH 注册表项。",
+          "unsupportedFormat": "Windows 用户 PATH 注册表值的格式不受支持。",
+          "readValueFailed": "Orca 无法读取 Windows 用户 PATH 注册表值。"
+        }
       },
       "previewTabs": {
         "title": "预览标签页",
@@ -2209,7 +2224,8 @@
       "upgradeUnavailable": "此分组没有可升级的本地仓库。",
       "upgradeBannerTitle": "升级为多仓库项目",
       "upgradeBannerDescription": "将此文件夹分组转换为单个多仓库项目，享受协同工作树和统一的源代码管理。你的自定义钩子和工作区都会保留。",
-      "upgradeButton": "升级为多仓库项目"
+      "upgradeButton": "升级为多仓库项目",
+      "upgradedToMultiRepoSessionRekeyWarning": "已将“{{name}}”升级为多仓库项目，但现有聊天尚未重新关联。请重启 Orca 以完成关联。"
     },
     "experimental": {
       "bunAotRuntime": {
@@ -2655,6 +2671,9 @@
           "removeProjectFailed": "移除项目失败",
           "wslFilesystemBoundaryTitle": "此项目存储在 Windows 驱动器上",
           "wslFilesystemBoundaryDescription": "此项目的 Git 在 {{distro}} 中运行，并通过 WSL 文件系统桥访问 Windows 驱动器，其速度预计比存储在 {{distro}} 内部的副本慢约 20 倍",
+          "wslMappedDriveBoundaryTitle": "{{name}} 是通过盘符打开的 {{distro}} 自身文件",
+          "wslMappedDriveBoundaryDescription": "{{drive}} 通过网络共享映射到 {{distro}}。此项目的 Git 在 {{gitDistro}} 中通过 /mnt/{{letter}} 运行，速度较慢，且如果该驱动器未挂载到此处则会失败。",
+          "wslMappedDriveBoundaryNoHost": "请改从 \\\\wsl.localhost\\{{distro}} 添加，以在其自身路径上运行 Git。",
           "moveToGroupOtherHost": "无法将项目移动到分组",
           "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组，项目只能加入保存在其所在计算机上的分组",
           "pendingRemovalRefused": "服务器保留了你在其离线期间移除的项目",
@@ -3197,7 +3216,9 @@
         "chatOpenHideDetails": "隐藏详情"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Provisioned-root 配方不支持稀疏检出"
+        "sparseCheckoutUnsupported": "Provisioned-root 配方不支持稀疏检出",
+        "hostLocalProjectUnsupported": "临时虚拟机需要带有网络 Git 远程仓库（例如 GitHub）的项目。请为此仓库添加一个远程仓库，等待 Orca 重新检查后再试（可能需要几分钟）。",
+        "remoteIdentityPending": "Orca 仍在检查此仓库的 Git 远程仓库。请稍后再试。"
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "此工作树已被侧边栏筛选条件隐藏，工作区已打开，但不会显示在“空间”中"
@@ -4923,7 +4944,8 @@
               "def355ff38": "可以合并",
               "e42c5bae67": "GitHub 显示此 PR 可以合并且检查已通过",
               "cbf0113af6": "GitHub 显示此 PR 可以合并",
-              "autoMergeOn": "自动合并已开启"
+              "autoMergeOn": "自动合并已开启",
+              "viewerMergeDenied": "您的 GitHub 账户无法合并到此仓库"
             }
           }
         },
@@ -6579,7 +6601,8 @@
             "refreshing": "正在刷新…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API 密钥 · 估算",
-            "apiSpendToday": "今日 {{value}}"
+            "apiSpendToday": "今日 {{value}}",
+            "showingMachine": "正在显示 {{machine}} 的使用量"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "正在更新 {{value0}}/{{value1}}",
@@ -6774,6 +6797,13 @@
             "logsHaveNoPrices": "费用未知：{{provider}} 日志中无定价信息",
             "partlyPriced": "按 API 公开定价估算。部分模型没有定价，因此实际费用会更高。",
             "listPrices": "按 API 公开定价估算"
+          },
+          "UsageOptionsMenu": {
+            "title": "使用量选项",
+            "machine": "计算机",
+            "currentWorkspace": "当前工作区",
+            "unreachable": "无法连接",
+            "show": "显示"
           }
         }
       },
@@ -15512,7 +15542,8 @@
         },
         "PluginSettingsSection": {
           "reset": "重置",
-          "title": "设置"
+          "title": "设置",
+          "resetSetting": "将 {{title}} 重置为默认"
         },
         "FontAutocomplete": {
           "installedFontsUnavailable": "无法列出已安装的字体，输入任意已安装字体的名称即可使用"
@@ -22603,6 +22634,7 @@
           "stoppedCount_one": "{{count}} 个已停止",
           "unverifiableCount_one": "{{count}} 个状态不可用"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} 个 token",
         "unnamed": "子智能体",
         "started_other": "已启动 {{count}} 个子智能体",
@@ -24721,6 +24753,7 @@
         "models": {
           "retired": "已不再提供，删除即可释放空间",
           "sendsToOpenAi": "会把你的音频发送给 OpenAI",
+          "openAiCompatibleLabel": "OpenAI 兼容",
           "delete": "删除",
           "inUse": "使用中",
           "use": "使用",
@@ -25628,6 +25661,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "打开",
+        "copyId": "复制 ID"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "要从 Orca 中移除 {{name}}？",
         "ghostHostLine": "{{host}} 已不再是已保存的主机。文件会保留在该主机上",
@@ -26706,6 +26743,8 @@
         "timedOut": "导出超时"
       }
     },
+    "jsonSchemaProblems": "JSON 问题",
+    "jsonSchemaProblemsTruncated": "显示前 {{shown}} 项，共 {{total}} 项",
     "gitBlame": {
       "uncommitted": "未提交的更改",
       "openCommitFailed": "无法加载提交差异",
@@ -29211,6 +29250,13 @@
     "useButton": "使用本地构建",
     "cancelButton": "取消"
   },
+  "wslRuntimeRetired": {
+    "hint": "要在 WSL 中运行智能体，请改在对应的 WSL 主机上添加该项目。",
+    "addedTitle": "{{name}} 在 Windows 上运行",
+    "pinnedBody": "Orca 不再在 WSL 中运行存储在 Windows 驱动器上的项目，因此该项目的 Git、终端和智能体都在 Windows 上运行。如果也要在 {{distro}} 中运行智能体，请将该文件夹也添加到 {{distro}}。",
+    "leaveProject": "无法再次选择 WSL；你可以改在对应的 WSL 主机上添加该项目。",
+    "leaveDefault": "无法再次选择 WSL；你可以改在对应的 WSL 主机上添加项目。使用默认设置的项目也会退出 WSL。"
+  },
   "runtime": {
     "health": {
       "local": "本机",
@@ -29766,6 +29812,7 @@
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
       "chatDidNotTakeRun": "智能体的聊天未在 {{seconds}} 秒内接收此运行。",
@@ -34006,7 +34053,8 @@
         "tokenRejected": "令牌被拒绝",
         "privacyOn": "群组隐私模式已开启",
         "finishSetup": "完成设置",
-        "waitingForPairCode": "正在等待配对码"
+        "waitingForPairCode": "正在等待配对码",
+        "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板"
       },
       "whoCanAsk": {
         "loadFailed": "无法从 Telegram 加载用户列表。请重试。",
@@ -34842,6 +34890,10 @@
     "runtime": {
       "pairServerFirst": "请先将此网页客户端与 Orca 服务器配对。"
     }
+  },
+  "pullRequestTab": {
+    "openAction": "打开拉取请求",
+    "title": "拉取请求"
   },
   "relayedWsl": {
     "errors": {

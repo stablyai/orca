@@ -3,10 +3,10 @@ import type { AgentHookSource } from '../../../shared/agent-hook-listener/transp
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import { normalizeHookEventName } from '../../../shared/agent-hook-listener/provider-event-names'
 import { parseAgentHookJson } from '../../../shared/agent-hook-listener/request-body'
-import { parseJsonObjectString } from '../../../shared/agent-hook-listener/interactive-tool'
 import { readAntigravityToolCall } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-tool-fields'
 import {
   normalizeCopilotEventName,
+  parseJsonArgs,
   readCopilotToolCall,
   resolveCopilotEventName
 } from '../../../shared/agent-hook-listener/providers/copilot/copilot-tool-fields'
@@ -98,13 +98,11 @@ function readToolFields(
   }
   if (source === 'copilot') {
     const call = readCopilotToolCall(hook)
-    const args = hook.toolArgs
     return {
       tool: firstString(hook, ['tool_name', 'toolName', 'name']) ?? call.toolName,
       input:
         firstValue(hook, ['tool_input', 'toolInput']) ??
-        parseJsonObjectString(args) ??
-        args ??
+        parseJsonArgs(hook.toolArgs) ??
         firstValue(hook, ['input', 'arguments']) ??
         call.toolInputSource,
       output: firstValue(hook, ['tool_result', 'toolResult', 'tool_response', 'toolResponse'])

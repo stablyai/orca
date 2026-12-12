@@ -2780,6 +2780,7 @@
       "showMoreHint": "Shows the whole message"
     },
     "queuedMessageCardRow": {
+      "automation": "Automation",
       "images_one": "{{count}} image",
       "images_other": "{{count}} images",
       "sendAgainHint": "Send this message again",
