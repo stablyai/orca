@@ -37,7 +37,9 @@ export async function sendChatTask(args: {
   dispatch: ChatTaskDispatch
   /** Who the task is from (`dispatchTaskSource`), shown on the chat's card or turn. */
   from: AgentMessageSource
-  preamble: string
+  /** The text, or how to choose it once the chat's live session, this send's operation and the
+   *  runtime fence it carries are known. */
+  preamble: string | ((sessionId: string, operationId: string, fence: number) => Promise<string>)
 }): Promise<ChatTaskDelivery> {
   const sessionId = args.dispatch.assignee_orca_session_id
   const host = getStructuredAgentSessionHost()
@@ -51,10 +53,15 @@ export async function sendChatTask(args: {
       `The task was not delivered: ${observed && observed.status !== 'live' ? observed.reason : 'the chat cannot be reached here.'}`
     )
   }
+  const operationId = chatTaskOperationId(args.dispatch)
+  const text =
+    typeof args.preamble === 'string'
+      ? args.preamble
+      : await args.preamble(observed.session.sessionId, operationId, observed.session.currentFence)
   const body: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
-    blocks: [{ type: 'text', text: args.preamble }],
+    blocks: [{ type: 'text', text }],
     from: args.from
   }
   const outcome = await sendAgentTurn({
@@ -66,7 +73,7 @@ export async function sendChatTask(args: {
       body,
       // As a person's message is: a busy chat queues it as a card, sent when the queue reaches it.
       delivery: 'queue',
-      operationId: chatTaskOperationId(args.dispatch),
+      operationId,
       expectedRuntimeFence: observed.session.currentFence
     }
   })
