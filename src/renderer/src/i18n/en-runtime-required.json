@@ -1382,6 +1382,7 @@
     "lib": {
       "cli": {
         "detail": {
+          "appImagePayloadStale": "{{commandPath}} does not point to the current Orca AppImage payload.",
           "devLauncherOnly": "Development mode uses a generated launcher for validation only.",
           "differentLauncher": "{{path}} points to a different launcher.",
           "launcherMissing": "The bundled CLI launcher is missing from this Orca build.",
@@ -1399,9 +1400,12 @@
           "windowsPathCheckFailed": "The Orca launcher exists, but Orca could not check your Windows user PATH.",
           "windowsPathTimedOut": "Windows PATH command timed out after {{ms}}ms.",
           "wslCommandTimedOut": "WSL command timed out after {{ms}}ms.",
+          "wslDistroRemoved": "{{distro}} is no longer an installed WSL distro, so nothing is registered in it.",
           "wslDistroUnreachable": "Could not reach the WSL distro. Try again.",
           "wslHomeUnresolved": "Unable to resolve the WSL home directory.",
           "wslInteropUnavailable": "WSL Windows interop is unavailable; Orca cannot launch the Windows CLI from WSL.",
+          "wslNotResponding": "WSL ({{distro}}) did not respond in time. It may still be starting; refresh to try again.",
+          "wslNotRespondingRetry": "WSL ({{distro}}) did not respond in time. It may still be starting; try again.",
           "wslRegistrationUnavailable": "WSL CLI registration is unavailable.",
           "wslWindowsOnly": "WSL CLI registration is only available on Windows."
         }
@@ -1525,6 +1529,11 @@
           "localBaseRefSyncedMoved_one": "New branch {{value0}} has your {{count}} commit",
           "localBaseRefSyncedMoved_other": "New branch {{value0}} has your {{count}} commits"
         }
+      }
+    },
+    "web": {
+      "preloadApi": {
+        "cliManagedOnServer": "CLI registration is managed on the Orca server, not in the web browser."
       }
     }
   },
