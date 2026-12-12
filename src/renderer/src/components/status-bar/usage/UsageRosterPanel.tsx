@@ -245,7 +245,7 @@ export function UsageRosterPanel({
   )
   const order = useAppStore((s) => s.usageOrder)
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const sorted = sortUsageRosterProviders(providers, order)
+  const sorted = sortUsageRosterProviders(providers, order, now)
 
   const refreshContext = React.useMemo(
     () =>

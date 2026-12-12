@@ -8,7 +8,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
@@ -34,6 +33,7 @@ import {
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import { sortUsageRosterProviders } from './usage/usage-headline-sections'
+import { useSortedUsageProviders } from './usage/use-sorted-usage-providers'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
 
@@ -73,8 +73,7 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
-  const usageOrder = useAppStore((s) => s.usageOrder)
-  const rosterProviders = sortUsageRosterProviders(unsortedProviders, usageOrder)
+  const rosterProviders = useSortedUsageProviders(unsortedProviders)
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   // Why re-sorted: a narrow bar folds chips from the end, so keep the ones nearest their limit in any order.

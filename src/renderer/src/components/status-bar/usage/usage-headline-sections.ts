@@ -70,7 +70,7 @@ function providerRosterSortRank(p: ProviderRateLimits): number {
   return p.usageMetadata?.ownerNotSetUp ? -3 : -2
 }
 
-function soonestPrimaryReset(p: ProviderRateLimits): number | null {
+function soonestPrimaryReset(p: ProviderRateLimits, now: number): number | null {
   const resets = getUsageWindowSections(p).flatMap(({ window }) => {
     const resetsAt =
       window && !isScopedUsageWindow(p, window) ? validResetAt(window.resetsAt) : null
@@ -80,12 +80,11 @@ function soonestPrimaryReset(p: ProviderRateLimits): number | null {
     return null
   }
   // Why: like the reset caption, a passed reset in a stale snapshot must not outrank the next pending one.
-  const now = Date.now()
   const pending = resets.filter((resetAt) => resetAt > now)
   return Math.min(...(pending.length > 0 ? pending : resets))
 }
 
-function usageOrderRank(p: ProviderRateLimits, order: UsageOrder): number {
+function usageOrderRank(p: ProviderRateLimits, order: UsageOrder, now: number): number {
   const rank = providerRosterSortRank(p)
   if (rank < 0 || order === 'least-left') {
     return rank
@@ -93,19 +92,22 @@ function usageOrderRank(p: ProviderRateLimits, order: UsageOrder): number {
   if (order === 'most-left') {
     return 100 - rank
   }
-  const reset = soonestPrimaryReset(p)
+  const reset = soonestPrimaryReset(p, now)
   return reset === null ? 0 : Number.MAX_SAFE_INTEGER - reset
 }
 
 /** Shared order for both the bottom bar and the Usage popover; non-readings trail unless the order is fixed. */
 export function sortUsageRosterProviders(
   providers: readonly ProviderRateLimits[],
-  order: UsageOrder = 'least-left'
+  order: UsageOrder = 'least-left',
+  now = Date.now()
 ): ProviderRateLimits[] {
   if (order === 'fixed') {
     return [...providers]
   }
-  const ranks = new Map(providers.map((provider) => [provider, usageOrderRank(provider, order)]))
+  const ranks = new Map(
+    providers.map((provider) => [provider, usageOrderRank(provider, order, now)])
+  )
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 
