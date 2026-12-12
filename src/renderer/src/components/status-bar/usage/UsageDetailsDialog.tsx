@@ -74,7 +74,8 @@ export function UsageDetailsDialog({
   display,
   canSignIn,
   onSignIn,
-  onManageAccounts
+  onManageAccounts,
+  onOpenAccounts
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -85,6 +86,8 @@ export function UsageDetailsDialog({
   canSignIn: (provider: ProviderId) => boolean
   onSignIn: (provider: ProviderId) => void
   onManageAccounts: () => void
+  /** Absent when no host can open Settings. */
+  onOpenAccounts?: (provider: ProviderId) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const now = useResetCountdownClock(
@@ -329,6 +332,7 @@ export function UsageDetailsDialog({
             canSignIn={canSignIn}
             onSignIn={onSignIn}
             onManageAccounts={onManageAccounts}
+            onOpenAccounts={onOpenAccounts}
             resetActionByProvider={{ codex: codexResetButton, claude: claudeReset.rowAction }}
           />
         )}

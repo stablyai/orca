@@ -18,6 +18,7 @@ import { UsageDetailsCaption, UsageDetailsWindowCell } from './UsageDetailsViewP
 import { UsageDetailsAccountTable } from './UsageDetailsAccountTable'
 import { UsageDetailsRail, useUsageDetailsRailScrollSpy } from './UsageDetailsRail'
 import { hasUsageDetailsChart } from './usage-details-readings-fallback'
+import { getUsageProviderAccountsSectionId } from './usage-provider-settings-target'
 import { UsageEmptyChart } from './UsageTrendChart'
 import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
 
@@ -130,6 +131,7 @@ export function UsageDetailsSubContentView({
   canSignIn,
   onSignIn,
   onManageAccounts,
+  onOpenAccounts,
   resetActionByProvider
 }: {
   sections: readonly UsageDetailsAgentSection[]
@@ -142,6 +144,7 @@ export function UsageDetailsSubContentView({
   canSignIn: (provider: ProviderId) => boolean
   onSignIn: (provider: ProviderId) => void
   onManageAccounts: () => void
+  onOpenAccounts?: (provider: ProviderId) => void
   resetActionByProvider?: Partial<Record<ProviderId, React.ReactNode>>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -315,6 +318,11 @@ export function UsageDetailsSubContentView({
                           resetAction={resetAction}
                           canSignIn={canSignIn(section.provider)}
                           onSignIn={() => onSignIn(section.provider)}
+                          onOpenAccounts={
+                            onOpenAccounts && getUsageProviderAccountsSectionId(section.provider)
+                              ? () => onOpenAccounts(section.provider)
+                              : undefined
+                          }
                           onHoverAccount={(accountId) =>
                             setHovered(accountId ? { provider: section.provider, accountId } : null)
                           }

@@ -22,7 +22,8 @@ export function billingUsageResult(
     status: 'ok',
     usageMetadata: {
       source: 'oauth',
-      authProvenance: provenance
+      authProvenance: provenance,
+      account: { id: null, email: session.email?.trim() || null }
     }
   }
 }

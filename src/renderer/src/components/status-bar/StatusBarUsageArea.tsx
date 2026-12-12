@@ -35,6 +35,7 @@ import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import { isOwnerNotSetUpPlaceholder } from './usage/owner-usage-rate-limits'
+import { getUsageOwnerHostScope } from './usage/use-owner-usage-rate-limits'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
 
@@ -287,6 +288,14 @@ export function StatusBarUsageArea({
               setUsageDetailsOpen(false)
               handleManageAccounts()
             }}
+            onOpenAccounts={
+              getUsageOwnerHostScope(remoteOwner)
+                ? (provider) => {
+                    setUsageDetailsOpen(false)
+                    handleOpenProviderAccounts(provider)
+                  }
+                : undefined
+            }
           />
         )}
         {anyVisible && !isEmptyUsageState && (
