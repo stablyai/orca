@@ -26,6 +26,7 @@ import { RepositoryFormatterSection } from '../RepositoryFormatterSection'
 import { RepositoryWindowsRuntimeSection } from '../runtime/RepositoryWindowsRuntimeSection'
 import { RepositoryAgentTrustSection } from '../RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from '../RepositoryBrowserProfileSection'
+import { RepositoryAgentAccountSection } from '../RepositoryAgentAccountSection'
 import { RepositoryMcpSection } from '../mcp/RepositoryMcpSection'
 import { RepositoryForkSyncSection } from '../source-control/RepositoryForkSyncSection'
 import { RepositoryGitHubAccountSection } from '../source-control/RepositoryGitHubAccountSection'
@@ -223,6 +224,7 @@ export function ProjectSettingsSubpageView(
       content = (
         <SettingsGroup title={t('settings.project.hub.agents', 'Agent trust & browser')}>
           <RepositoryAgentTrustSection repo={repo} updateRepo={updateSelectedRepo} forceVisible />
+          <RepositoryAgentAccountSection repo={repo} updateRepo={updateSelectedRepo} forceVisible />
           <RepositoryBrowserProfileSection
             repo={repo}
             updateRepo={updateSelectedRepo}

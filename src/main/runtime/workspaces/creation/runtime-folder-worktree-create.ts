@@ -1,3 +1,4 @@
+import { pickAgentAccountPins } from '../../../../shared/agent-accounts/agent-account-pin'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
@@ -153,7 +154,10 @@ export async function createRuntimeFolderWorktree(args: {
       ...(args.createdWithAgent ? { createdWithAgent: args.createdWithAgent } : {}),
       ...(request.comment !== undefined ? { comment: request.comment } : {}),
       ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
-      ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
+      ...(request.workspaceStatus !== undefined
+        ? { workspaceStatus: request.workspaceStatus }
+        : {}),
+      ...pickAgentAccountPins(request)
     })
   )
   args.onWorkspaceCreated?.(worktreeId)

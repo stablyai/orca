@@ -1,3 +1,4 @@
+import { readWorkspaceAccountPinFlag } from '../accounts/workspace-account-pin-flag'
 import { withFolderSetupSupportWarning } from './folder-setup-support-warning'
 import { withWorktreeSelectorRecovery } from './worktree-selector-recovery'
 import { cliCaller } from '../automations/automation-caller-chat'
@@ -125,6 +126,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const agentLaunch = startupAgent
       ? readCliAgentLaunch(flags, startupAgent, { createsWorktree: true })
       : undefined
+    const accountPin = await readWorkspaceAccountPinFlag(context, startupAgent)
     const setupDecision = getOptionalSetupDecision(flags)
     const noParent = flags.get('no-parent') === true
     const inferParent = !explicitParentWorktree && !explicitParentWorkspace && !noParent
@@ -176,6 +178,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...linearIssueLink,
       ...(linkedItems ? { linkedItems } : {}),
       comment: getOptionalStringFlag(flags, 'comment'),
+      ...accountPin,
       runHooks: flags.get('run-hooks') === true,
       activate,
       // CLI activation targets its runtime's desktop, never unrelated paired viewers.
@@ -214,7 +217,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     printLineageSummary(created.result, json)
     printResult(created, json, formatWorktreeShow)
   },
-  'worktree set': async ({ flags, client, cwd, json }) => {
+  'worktree set': async (ctx) => {
+    const { flags, client, cwd, json } = ctx
     assertWorktreeParentFlagsCompatible(
       flags,
       'Choose either --parent-worktree or --no-parent, not both.'
@@ -226,7 +230,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       allowNull: true
     })
     const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-    if (await setIfFolderWorkspace(client, flags, worktree, json)) {
+    const accountPin = await readWorkspaceAccountPinFlag(ctx, getOptionalStringFlag(flags, 'agent'))
+    if (await setIfFolderWorkspace(client, flags, worktree, json, accountPin)) {
       return
     }
     await assertGitLabLinkFlagProjectsMatch(flags, client, { worktree })
@@ -239,6 +244,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       // An explicit empty value clears the stored comment.
       comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
       workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
+      ...accountPin,
       ...readFlags,
       ...parentFields,
       noParent: flags.get('no-parent') === true

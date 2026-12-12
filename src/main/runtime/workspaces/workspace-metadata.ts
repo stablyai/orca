@@ -1,4 +1,8 @@
 import type {
+  AgentAccountPinUpdates,
+  RepoAgentAccountField
+} from '../../../shared/agent-accounts/agent-account-pin'
+import type {
   RemoteFetchResult,
   RemoteTrackingBase
 } from '../repositories/runtime-remote-fetch-controller'
@@ -89,18 +93,19 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
   /** A teammate's write leaves the owner's unread mark (rule 6). */
   async updateManagedWorktreeMeta(
     worktreeSelector: string,
-    requested: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
-      pushTarget?: GitPushTarget | null
-      /** Paired Hand to bot owner stamp; verified against this store's installationId. */
-      handedOverBotOwner?: WorkspaceBotOwner
-      lineage?: {
-        parentWorktree?: string
-        matchFolderWorkspaces?: boolean
-        crossStoreParent?: CrossStoreParentRef
-        crossStoreParentIsBotHome?: true
-        noParent?: boolean
-      }
-    },
+    requested: Omit<Partial<WorktreeMeta>, 'pushTarget' | RepoAgentAccountField> &
+      AgentAccountPinUpdates & {
+        pushTarget?: GitPushTarget | null
+        /** Paired Hand to bot owner stamp; verified against this store's installationId. */
+        handedOverBotOwner?: WorkspaceBotOwner
+        lineage?: {
+          parentWorktree?: string
+          matchFolderWorkspaces?: boolean
+          crossStoreParent?: CrossStoreParentRef
+          crossStoreParentIsBotHome?: true
+          noParent?: boolean
+        }
+      },
     writer: RpcCallerScope | undefined
   ) {
     if (!this.store) {

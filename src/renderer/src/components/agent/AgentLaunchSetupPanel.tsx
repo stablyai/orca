@@ -1,3 +1,4 @@
+import { ProjectAccountRow } from './ProjectAccountRow'
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
@@ -142,12 +143,14 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     models.length,
     searching
   )
-  const handleUse = (surface: AgentPickerSurface) => {
+  const accountSave = useState(false)
+  const handleUse = (surface: AgentPickerSurface, prompt?: string) => {
     const current = getDraft()
-    return current ? props.onUse({ ...acceptAgentPickerArguments(entry, current), surface }) : false
+    const accepted = current && { ...acceptAgentPickerArguments(entry, current), surface }
+    return accepted ? props.onUse(prompt ? { ...accepted, prompt } : accepted) : false
   }
   const use = (surface: AgentPickerSurface) =>
-    mode === 'select' ? handleUse(surface) : footer.current?.launch(surface)
+    !accountSave[0] && (mode === 'select' ? handleUse(surface) : footer.current?.launch(surface))
   // Enter opens the surface switched on under Open in; the launch card's filled button is its default.
   const enterSurface = offeredSurface(entry, mode === 'select' ? draft.surface : undefined)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
@@ -393,21 +396,13 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
               />
             </div>
           ) : null}
+          {!searching ? <ProjectAccountRow {...{ entry, disabled }} save={accountSave} /> : null}
           <AgentLaunchSetupFooter
             ref={footer}
-            entry={entry}
+            {...{ entry, disabled }}
             terminalBlocked={props.terminalBlocked}
-            disabled={disabled}
-            onLaunch={(surface, prompt) => {
-              const current = getDraft()
-              return current
-                ? props.onUse({
-                    ...acceptAgentPickerArguments(entry, current),
-                    surface,
-                    ...(prompt ? { prompt } : {})
-                  })
-                : false
-            }}
+            launchBlocked={accountSave[0]}
+            onLaunch={handleUse}
           />
         </>
       )}

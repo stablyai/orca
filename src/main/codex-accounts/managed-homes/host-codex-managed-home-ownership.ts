@@ -49,6 +49,9 @@ export type HostCodexManagedHomeVerdict =
 /** Thrown for a proven trust failure; safe to clear selection on. */
 export class UntrustedManagedCodexHomeError extends Error {}
 
+export const PINNED_CODEX_HOME_UNUSABLE_MESSAGE =
+  "The Codex account this workspace or project uses can't be used. Choose another account for it."
+
 /** Refuse the operation while preserving selection, credentials and home directories. */
 export class ManagedCodexHomeTemporarilyUnavailableError extends Error {
   constructor(

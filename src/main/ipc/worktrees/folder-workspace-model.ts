@@ -1,3 +1,4 @@
+import { pickAgentAccountPins } from '../../../shared/agent-accounts/agent-account-pin'
 import { randomUUID } from 'node:crypto'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../shared/workspace/status/workspace-statuses'
@@ -83,6 +84,7 @@ export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: Workt
     ...(meta.botOwner !== undefined ? { botOwner: meta.botOwner } : {}),
     ...(meta.priorWorktreeIds !== undefined ? { priorWorktreeIds: meta.priorWorktreeIds } : {}),
     workspaceStatus: meta.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    ...pickAgentAccountPins(meta),
     diffComments: meta.diffComments,
     mobileDiffReview: meta.mobileDiffReview,
     ...(creatorProvenance ? { creatorProvenance } : {})

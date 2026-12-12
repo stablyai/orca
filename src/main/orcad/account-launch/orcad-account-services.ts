@@ -1,3 +1,4 @@
+import type { StructuredCodexLaunchHomeInput } from '../../runtime/agent-session/environment/structured-agent-account-home'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
@@ -20,13 +21,12 @@ import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/env
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 
-type StructuredLaunchInput = {
-  launchEnv: NodeJS.ProcessEnv
-  pollWindowsSandboxMarker?: boolean
-}
+type StructuredLaunchInput = StructuredCodexLaunchHomeInput
 
 type OrcadAccountServices = {
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
+  /** A terminal's Codex home: a pin saved on this host, else the client's, else the host's. */
+  prepareCodexTerminalHome: GetSelectedCodexHomePath
   prepareClaudeAuth: PrepareClaudeAuth
   /** Pin auto-resume to the account home that recorded the session. */
   prepareCodexSessionResume: PrepareCodexSessionResume
@@ -85,6 +85,11 @@ export function createOrcadAccountServices(args: {
   })
   return {
     prepareCodexHome,
+    prepareCodexTerminalHome: async (target, launchEnv, context) =>
+      (codexRuntimeHome.hasHostAccountPin(target)
+        ? null
+        : await clientCodexHomes.selectLaunchHome(target, launchEnv, context)) ??
+      prepareCodexHome(target, launchEnv, context),
     prepareClaudeAuth,
     // Client-owned sessions live outside the host’s trusted home list.
     prepareCodexSessionResume: async (resumeArgs) =>
@@ -92,16 +97,20 @@ export function createOrcadAccountServices(args: {
         ? null
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
-      prepareCodexStructuredLaunch: async ({ launchEnv, pollWindowsSandboxMarker }) =>
-        (await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
-        prepareCodexHome(
-          undefined,
-          launchEnv,
+      // A pin saved on this host wins over the account the client's selection sent.
+      prepareCodexStructuredLaunch: async ({ launchEnv, worktreeId, pollWindowsSandboxMarker }) => {
+        const launchContext =
           pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
-        ),
-      resolveCodexStructuredLaunchHome: ({ launchEnv }) =>
-        clientCodexHomes.readLaunchHome(launchEnv) ??
-        codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv),
+        return codexRuntimeHome.hasHostAccountPin({ worktreeId })
+          ? prepareCodexHome({ worktreeId }, launchEnv, launchContext)
+          : ((await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
+              prepareCodexHome(undefined, launchEnv, launchContext))
+      },
+      resolveCodexStructuredLaunchHome: ({ launchEnv, worktreeId }) =>
+        codexRuntimeHome.hasHostAccountPin({ worktreeId })
+          ? codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv, { worktreeId })
+          : (clientCodexHomes.readLaunchHome(launchEnv) ??
+            codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv)),
       prepareCodexCatalogProbeHome: (homePath) =>
         codexRuntimeHome.prepareHostCodexHomeForReadOnlyAppServer(
           homePath,

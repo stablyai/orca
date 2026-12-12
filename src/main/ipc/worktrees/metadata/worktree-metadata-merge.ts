@@ -1,3 +1,4 @@
+import { pickAgentAccountPins } from '../../../../shared/agent-accounts/agent-account-pin'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
@@ -119,6 +120,7 @@ export function mergeWorktree(
     ...(meta?.pushTarget !== undefined ? { pushTarget: meta.pushTarget } : {}),
     ...(meta?.priorWorktreeIds !== undefined ? { priorWorktreeIds: meta.priorWorktreeIds } : {}),
     workspaceStatus: meta?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    ...pickAgentAccountPins(meta),
     diffComments: meta?.diffComments,
     mobileDiffReview: meta?.mobileDiffReview
   }

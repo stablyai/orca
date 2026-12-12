@@ -230,3 +230,18 @@ export function noteDisabledOrRemoteTerminalLimit(
     })
   }
 }
+
+/** Keep the 64 newest settled outcomes so late awaiters still find them. */
+export function keepSettledOutcome(
+  settledKeys: Set<string>,
+  outcomeByPane: Map<string, unknown>,
+  paneKey: string
+): void {
+  settledKeys.delete(paneKey)
+  settledKeys.add(paneKey)
+  if (settledKeys.size > 64) {
+    const oldest = settledKeys.values().next().value!
+    settledKeys.delete(oldest)
+    outcomeByPane.delete(oldest)
+  }
+}

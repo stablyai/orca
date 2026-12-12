@@ -1,3 +1,9 @@
+import { translate } from '@/i18n/i18n'
+import {
+  encodeAgentAccountPinClearsForRpc,
+  hasAgentAccountPinUpdate
+} from '../../../../shared/agent-accounts/agent-account-pin'
+import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { createFolderWorkspaceCreateAction } from './folder-workspace-creation'
 import { createFolderWorkspaceDeleteAction } from './folder-workspace-removal'
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
@@ -109,6 +115,16 @@ export function createFolderWorkspaceMutationActions(
           'Update the remote runtime to link Jira'
         )
       }
+      if (target.kind === 'environment' && hasAgentAccountPinUpdate(updates)) {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY,
+          translate(
+            'accounts.workspacePin.updateRemote',
+            'Update Orca on that computer to choose the account this workspace uses.'
+          )
+        )
+      }
       const updateTicket = folderWorkspaceUpdates.begin(
         updateIdentity,
         Object.keys(updates) as FolderWorkspaceUpdateField[]
@@ -121,7 +137,7 @@ export function createFolderWorkspaceMutationActions(
                 await callRuntimeRpc<{ folderWorkspace: FolderWorkspace | null }>(
                   target,
                   'folderWorkspace.update',
-                  { folderWorkspaceId, updates },
+                  { folderWorkspaceId, updates: encodeAgentAccountPinClearsForRpc(updates) },
                   { timeoutMs: 15_000 }
                 )
               ).folderWorkspace

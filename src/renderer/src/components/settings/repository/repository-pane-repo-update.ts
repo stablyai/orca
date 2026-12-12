@@ -1,3 +1,7 @@
+import type {
+  AgentAccountPinUpdates,
+  RepoAgentAccountField
+} from '../../../../../shared/agent-accounts/agent-account-pin'
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 
@@ -9,10 +13,12 @@ export type RepositoryPaneRepoUpdate = Omit<
   | 'ghAccount'
   | 'workspaceCleanupPolicy'
   | 'browserProfileId'
-> & {
-  sourceControlAi?: Repo['sourceControlAi'] | null
-  externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
-  ghAccount?: GhAccountBinding | null
-  workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
-  browserProfileId?: string | null
-}
+  | RepoAgentAccountField
+> &
+  AgentAccountPinUpdates & {
+    sourceControlAi?: Repo['sourceControlAi'] | null
+    externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
+    ghAccount?: GhAccountBinding | null
+    workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
+    browserProfileId?: string | null
+  }

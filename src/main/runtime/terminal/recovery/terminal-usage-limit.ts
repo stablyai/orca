@@ -1,3 +1,4 @@
+import { workspaceRunsOwnAccount } from '../../../providers/accounts/workspace-account-pin'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -21,6 +22,7 @@ import {
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
   observeTerminalLimitGate,
+  keepSettledOutcome,
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
@@ -127,13 +129,7 @@ export class TerminalUsageLimit {
       })
       .finally(() => {
         if (limit !== null && this.outcomeByPane.get(change.paneKey)?.promise === promise) {
-          this.settledOutcomeKeys.delete(change.paneKey)
-          this.settledOutcomeKeys.add(change.paneKey)
-          if (this.settledOutcomeKeys.size > 64) {
-            const oldest = this.settledOutcomeKeys.values().next().value!
-            this.settledOutcomeKeys.delete(oldest)
-            this.outcomeByPane.delete(oldest)
-          }
+          keepSettledOutcome(this.settledOutcomeKeys, this.outcomeByPane, change.paneKey)
         }
       })
     if (limit !== null) {
@@ -181,6 +177,10 @@ export class TerminalUsageLimit {
     const account = pane ? terminal.paneAccount(pane) : undefined
     if (!pane || account === undefined) {
       return UNMOVED
+    }
+    if (workspaceRunsOwnAccount(adapter.provider, pane.pty)) {
+      const reasonText = automaticAccountSwitchReasonText('workspace-pinned', adapter.label)
+      return limit === null ? UNMOVED : { outcome: 'unmoved', reasonText }
     }
     const mover = this.deps.paneMover()
     const paneMoved = (): boolean => {

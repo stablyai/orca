@@ -1,3 +1,4 @@
+import type { StructuredCodexLaunchHomeInput } from '../../runtime/agent-session/environment/structured-agent-account-home'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { mainProcessState as state } from '../main-process-state'
 
@@ -10,22 +11,20 @@ export const prepareCodexRuntimeHomeForLaunch = createCodexRuntimeHomeLaunchPrep
 export const codexStructuredLaunchHomeResolvers = {
   prepareCodexStructuredLaunch: ({
     launchEnv,
+    worktreeId,
     pollWindowsSandboxMarker
-  }: {
-    launchEnv: NodeJS.ProcessEnv
-    pollWindowsSandboxMarker?: boolean
-  }) =>
+  }: StructuredCodexLaunchHomeInput) =>
     prepareCodexRuntimeHomeForLaunch(
-      undefined,
+      worktreeId ? { worktreeId } : undefined,
       launchEnv,
       pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
     ),
   // Throw like preparation: null would silently key the catalog to the system home instead of the account.
-  resolveCodexStructuredLaunchHome: ({ launchEnv }: { launchEnv: NodeJS.ProcessEnv }) => {
+  resolveCodexStructuredLaunchHome: ({ launchEnv, worktreeId }: StructuredCodexLaunchHomeInput) => {
     const runtimeHome = state.core.codexRuntimeHome
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }
-    return runtimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv)
+    return runtimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv, { worktreeId })
   }
 }

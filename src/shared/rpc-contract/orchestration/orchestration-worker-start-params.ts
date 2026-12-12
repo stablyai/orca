@@ -1,3 +1,4 @@
+import { normalizeRepoAgentAccountId } from '../../agent-accounts/agent-account-pin'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
@@ -32,6 +33,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       baseBranch: OptionalString,
       displayName: OptionalString,
       comment: OptionalString,
+      /** `--account` resolved on this host; null clears an existing workspace's pin. */
+      claudeAccountId: z.unknown().transform(normalizeRepoAgentAccountId).optional(),
+      codexAccountId: z.unknown().transform(normalizeRepoAgentAccountId).optional(),
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,

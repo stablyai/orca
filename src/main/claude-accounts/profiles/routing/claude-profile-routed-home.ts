@@ -11,11 +11,12 @@ import { claudeProfileMissing } from './claude-profile-launch-errors'
 export async function claudeRoutedHomeAsync(
   router: Pick<
     ClaudeProfileRouter,
-    'selectedProfile' | 'savedAccount' | 'userConfigDir' | 'userHome'
+    'launchProfile' | 'savedAccount' | 'userConfigDir' | 'userHome'
   >,
-  availability: 'checked' | 'identity' = 'checked'
+  availability: 'checked' | 'identity' = 'checked',
+  pinnedAccountId?: string | null
 ): Promise<string | null> {
-  const profile = router.selectedProfile()
+  const profile = router.launchProfile(pinnedAccountId)
   if (!profile) {
     return null
   }

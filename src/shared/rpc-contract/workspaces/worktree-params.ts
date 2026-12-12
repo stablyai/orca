@@ -1,3 +1,4 @@
+import { normalizeRepoAgentAccountId } from '../../agent-accounts/agent-account-pin'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
@@ -62,6 +63,9 @@ export const WorktreeSet = lazyZodSchema(() =>
     sparsePresetId: OptionalString,
     baseRef: OptionalString,
     workspaceStatus: OptionalString,
+    // Why: null returns the workspace to its project's account; older hosts strip both.
+    claudeAccountId: z.unknown().transform(normalizeRepoAgentAccountId).optional(),
+    codexAccountId: z.unknown().transform(normalizeRepoAgentAccountId).optional(),
     pushTarget: z
       .object({
         remoteName: z.string(),

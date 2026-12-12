@@ -1,3 +1,5 @@
+import type { AgentAccountPinUpdates } from '../../../shared/agent-accounts/agent-account-pin'
+import { readWorkspaceAccountPinFlag } from '../../accounts/workspace-account-pin-flag'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
@@ -55,6 +57,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         )
       }
     }
+    const accountPin = await readWorkerAccountPin(ctx)
     const task = getPresentNonBlankStringFlag(flags, 'task')
     const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
     const taskTitle = getOptionalStringFlag(flags, 'task-title')
@@ -80,6 +83,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
+      ...accountPin,
       setup: getOptionalStringFlag(flags, 'setup'),
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
@@ -173,4 +177,21 @@ export async function keepWorkerOpen(client: RuntimeClient, dispatch: string): P
   } catch (error) {
     return error instanceof RuntimeClientError ? error.code : 'keep_open_failed'
   }
+}
+
+/** `--account`: the host creates the new workspace on it or saves it on the one it resolves. */
+async function readWorkerAccountPin(
+  ctx: Parameters<CommandHandler>[0]
+): Promise<AgentAccountPinUpdates | undefined> {
+  if (!ctx.flags.has('account')) {
+    return undefined
+  }
+  // Account ids belong to one computer, and this command resolves them on the one it reaches.
+  if (ctx.flags.has('on') || ctx.flags.has('terminal') || ctx.flags.has('retry-of')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--account cannot combine with --on, --terminal or --retry-of. Set the account on that workspace with orca worktree set --agent <id> --account.'
+    )
+  }
+  return readWorkspaceAccountPinFlag(ctx, getOptionalStringFlag(ctx.flags, 'agent'))
 }

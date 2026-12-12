@@ -44,6 +44,10 @@ export type FolderWorkspace = {
   /** User-authored sidebar ordering. Higher values render earlier in Manual sort. */
   manualOrder?: number
   workspaceStatus?: WorkspaceStatus
+  /** Saved Claude account this workspace's sessions launch under, over its project's. */
+  claudeAccountId?: string
+  /** Saved Codex account this workspace's sessions launch under, over its project's. */
+  codexAccountId?: string
   createdWithAgent?: TuiAgent
   pendingFirstAgentMessageRename?: boolean
   firstAgentMessageRenameError?: string | null
