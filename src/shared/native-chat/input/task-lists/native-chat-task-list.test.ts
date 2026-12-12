@@ -136,7 +136,8 @@ it('docks a finished list until a later turn starts, and an unfinished one acros
   for (const notANewTurn of [
     user('held', { steers: true }),
     user('queued', { queued: true }),
-    user('unsent', { unsent: true })
+    user('unsent', { unsent: true }),
+    user('echo', { deliveryState: 'unknown' })
   ]) {
     expect(nativeChatDockedTaskList([...turn, notANewTurn])).toEqual({ tasks })
   }
