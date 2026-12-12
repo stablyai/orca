@@ -66,12 +66,13 @@ export function useListedRevealTarget({
 type AppliedAncestors = { token: number; paths: Set<string>; kept: Set<string>; stopped: boolean }
 
 /**
- * Returns the ancestors to expand that this request has not applied yet. Once a folder open when
- * the request began, or one it expanded, is closed, a listing arriving later must not reopen the tree.
+ * Returns the ancestors to expand that this request has not applied yet, or null once a folder open
+ * when the request began, or one it expanded, was closed: a listing arriving later must not reopen
+ * the tree, so the request ends.
  */
 export function useNewlyListedAncestors(
   gens: FileExplorerRevealGenerations
-): (target: ListedRevealTarget, worktreeId: string) => string[] {
+): (target: ListedRevealTarget, worktreeId: string) => string[] | null {
   const appliedRef = useRef<AppliedAncestors>({
     token: -1,
     paths: new Set(),
@@ -97,7 +98,7 @@ export function useNewlyListedAncestors(
         }
       }
       if (applied.stopped) {
-        return []
+        return null
       }
       const fresh = target.ancestorDirs
         .slice(0, target.listedAncestorCount)

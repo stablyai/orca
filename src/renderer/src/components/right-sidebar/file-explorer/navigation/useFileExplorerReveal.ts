@@ -128,6 +128,10 @@ export function useFileExplorerReveal({
     }
     const expandToken = gens.expandToken()
     const ancestorDirs = takeNewlyListedAncestors(pendingRevealTarget, activeWorktreeId)
+    if (!ancestorDirs) {
+      clearPendingExplorerReveal(pendingExplorerReveal)
+      return
+    }
 
     useAppStore.setState((state) => {
       const currentExpanded = state.expandedDirs[activeWorktreeId] ?? new Set<string>()

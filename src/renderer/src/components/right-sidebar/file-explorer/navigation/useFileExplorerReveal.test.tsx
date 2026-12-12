@@ -75,6 +75,42 @@ describe('reveal expansion ownership', () => {
   })
 })
 
+describe('reveal ended by the user closing a folder', () => {
+  it('clears the request instead of waiting for ancestors it will no longer open', () => {
+    useAppStore.setState({ expandedDirs: { W: new Set(['/r/other']) } })
+    const clear = vi.fn()
+    const { rerender } = renderHook(() => {
+      const virtualizer = useVirtualizer<HTMLDivElement, Element>({
+        count: 0,
+        getScrollElement: () => null,
+        estimateSize: () => 22
+      })
+      useFileExplorerReveal({
+        activeWorktreeId: 'W',
+        worktreePath: '/r',
+        pendingExplorerReveal: REVEAL,
+        clearPendingExplorerReveal: clear,
+        expanded: NO_EXPANDED,
+        dirCache: DIR_CACHE,
+        loadingDirPaths: EMPTY_FILE_EXPLORER_LOADING_DIRS,
+        rootCache: ROOT,
+        rowProjection: NO_ROWS,
+        loadDir: async () => true,
+        setSelectedPath: ignore,
+        setFlashingPath: ignore,
+        flashTimeoutRef: FLASH_TIMEOUT,
+        virtualizer
+      })
+    })
+    expect(clear).not.toHaveBeenCalled()
+
+    act(() => useAppStore.setState({ expandedDirs: { W: new Set() } }))
+    rerender()
+
+    expect(clear).toHaveBeenCalledWith(REVEAL)
+  })
+})
+
 describe('inline actions owned by an explorer reveal', () => {
   const folder = ROOT.children[0]
   const file: TreeNode = {
