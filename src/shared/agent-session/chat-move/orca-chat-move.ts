@@ -11,6 +11,7 @@ export type OrcaChatMoveRefusal =
   | 'open'
   | 'busy'
   | 'not-loaded'
+  | 'starting'
   | 'other-host'
   | 'floating'
   | 'workers'
@@ -37,6 +38,8 @@ export function orcaChatMoveRefusalText(t: ChatMoveTranslate, reason: OrcaChatMo
       return t('chats.move.busy', 'Stop the reply first, then move the chat')
     case 'not-loaded':
       return t('chats.move.notLoaded', 'Open the chat once, then move it')
+    case 'starting':
+      return t('chats.move.starting', 'Wait for the chat to finish starting, then move it')
     case 'other-host':
       return t('chats.move.otherHost', 'A chat can only move to a project on the same host')
     case 'floating':
