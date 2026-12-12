@@ -3,11 +3,7 @@ import {
   RUNTIME_PROTOCOL_VERSION,
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
 } from '../../src/shared/remote-runtime/protocol/protocol-version'
-import {
-  applyTerminalQuickCommandMutation,
-  type TerminalQuickCommandMutation
-} from '../../src/shared/terminal/quick-commands/terminal-quick-commands'
-import type { TerminalQuickCommand } from '../../src/shared/terminal/quick-commands/terminal-quick-command-types'
+import { TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES } from '../../src/shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { handleMockFilePreviewRequest } from './mock-server-file-preview-data'
 import { handleMockForkedChatsRequest } from './mock-server-forked-chats-scenario'
 import { handleMockGitRequest, resetMockGitState } from './mock-server-git-state'
@@ -19,6 +15,10 @@ import {
   resetMockNativeChatState,
   type MockNativeChatOptions
 } from './mock-server-native-chat-scenario'
+import {
+  handleMockQuickCommandsRequest,
+  resetMockQuickCommands
+} from './mock-server-quick-commands-rpc'
 import { handleMockSessionTabsRequest } from './mock-server-session-tabs-fixture'
 import { handleMockTasksRequest } from './mock-server-tasks-rpc'
 import { handleMockTerminalRequest } from './mock-server-terminal-stream'
@@ -36,31 +36,9 @@ const MOCK_RPC_DELAY_MS = readScenarioNumber('MOCK_RPC_DELAY_MS', 0)
 const FAKE_REPOS = createMockRepos(MOCK_REPO_COUNT)
 let fakeWorktrees = createMockWorktrees(FAKE_REPOS, MOCK_WORKTREE_COUNT)
 
-const INITIAL_QUICK_COMMANDS: readonly TerminalQuickCommand[] = [
-  {
-    id: 'qc-codex-review',
-    label: 'codex review',
-    action: 'agent-prompt',
-    agent: 'codex',
-    prompt: 'please review this diff for correctness and edge cases.',
-    scope: { type: 'global' }
-  },
-  {
-    id: 'qc-dev-server',
-    label: 'dev server',
-    action: 'terminal-command',
-    command: 'pnpm dev',
-    appendEnter: true,
-    scope: { type: 'global' }
-  }
-]
-
-// Mutable commands let mock-backed mobile sheet add/edit/delete like a paired desktop.
-let fakeQuickCommands: TerminalQuickCommand[] = INITIAL_QUICK_COMMANDS.map((cmd) => ({ ...cmd }))
-
 export function resetMockHostState(): void {
   fakeWorktrees = createMockWorktrees(FAKE_REPOS, MOCK_WORKTREE_COUNT)
-  fakeQuickCommands = INITIAL_QUICK_COMMANDS.map((cmd) => ({ ...cmd }))
+  resetMockQuickCommands()
   mockScenarioSummary.worktreeCount = fakeWorktrees.length
   resetMockGitState()
   resetMockAccountSubscriptions()
@@ -155,6 +133,7 @@ export function handleRequest(
     handleMockFilePreviewRequest(request, respond, success, error) ||
     handleMockAccountRequest(request, respond, success, error) ||
     handleMockTasksRequest(request, respond, success) ||
+    handleMockQuickCommandsRequest(request, respond, success) ||
     handleMockHostMetadataRequest(request, respond, success) ||
     handleMockNativeChatRequest(request, respond, success, error, ws, options?.nativeChat) ||
     handleMockSessionTabsRequest(request, respond, success, terminalListWorktreeId) ||
@@ -170,7 +149,11 @@ export function handleRequest(
           runtimeId: 'mock-runtime',
           protocolVersion: RUNTIME_PROTOCOL_VERSION,
           minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-          capabilities: ['accounts.codex-reset-credit.v1', 'mobile.tasks.v1'],
+          capabilities: [
+            'accounts.codex-reset-credit.v1',
+            'mobile.tasks.v1',
+            ...TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES
+          ],
           graphStatus: 'ready',
           windowCount: 1,
           tabCount: 2,
@@ -204,19 +187,6 @@ export function handleRequest(
         })
       )
       break
-
-    case 'settings.getTerminalQuickCommands':
-      respond(success(request.id, { terminalQuickCommands: fakeQuickCommands }))
-      break
-
-    case 'settings.updateTerminalQuickCommands': {
-      const updates = (request.params ?? {}) as { mutation?: TerminalQuickCommandMutation }
-      if (updates.mutation) {
-        fakeQuickCommands = applyTerminalQuickCommandMutation(fakeQuickCommands, updates.mutation)
-      }
-      respond(success(request.id, { terminalQuickCommands: fakeQuickCommands }))
-      break
-    }
 
     case 'ui.get':
       respond(

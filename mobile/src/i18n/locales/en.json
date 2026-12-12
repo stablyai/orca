@@ -1996,6 +1996,14 @@
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
         "unread": "Steer · waiting to be read"
+      },
+      "quickPrompts": {
+        "savePrompt": "Save prompt",
+        "openQuickCommands": "Open Quick Commands",
+        "preview": "Preview {{label}}",
+        "insert": "Insert {{label}}",
+        "insertAction": "Insert",
+        "editAction": "Edit"
       }
     },
     "hostOfflineBanner": {

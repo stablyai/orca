@@ -1,7 +1,16 @@
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
+import {
+  terminalQuickCommandMatchesWorkspaceProject,
+  type TerminalQuickCommandProjectSetup
+} from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-project-scope'
+import {
   flattenTerminalQuickCommand,
+  getTerminalQuickCommandScope,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
@@ -16,6 +25,31 @@ const MAX_QUICK_COMMAND_DISPLAY_PREVIEW_LENGTH = 240
 
 export function supportsMobileQuickCommands(capabilities: readonly string[] | undefined): boolean {
   return capabilities?.includes(TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY) === true
+}
+
+export type QuickCommandWorkspace = {
+  repoId: string | null
+  executionHostId: string | null
+  projectSetups: readonly TerminalQuickCommandProjectSetup[]
+}
+
+export function quickCommandsForWorkspace<T extends TerminalQuickCommand>(
+  commands: readonly T[],
+  { repoId, executionHostId, projectSetups }: QuickCommandWorkspace
+): { repo: T[]; global: T[] } {
+  const targetHostId = normalizeExecutionHostId(executionHostId) ?? LOCAL_EXECUTION_HOST_ID
+  const matching = commands.filter((command) =>
+    terminalQuickCommandMatchesWorkspaceProject(command, {
+      commandHostId: LOCAL_EXECUTION_HOST_ID,
+      projectHostSetups: projectSetups,
+      targetHostId,
+      targetRepoId: repoId
+    })
+  )
+  return {
+    repo: matching.filter((command) => getTerminalQuickCommandScope(command).type === 'repo'),
+    global: matching.filter((command) => getTerminalQuickCommandScope(command).type !== 'repo')
+  }
 }
 
 export type MobileQuickCommandLaunch = {
