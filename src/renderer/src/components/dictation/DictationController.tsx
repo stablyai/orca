@@ -43,13 +43,15 @@ import {
   type DictationSession,
   type DictationSessionEvent
 } from './dictation-session-machine'
+import { appStoreActions } from '@/store/actions'
 
 export function DictationController() {
   const dictationState = useAppStore((s) => s.dictationState)
-  const setDictationState = useAppStore((s) => s.setDictationState)
-  const setLiveText = useAppStore((s) => s.setLiveText)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const settings = useAppStore((s) => s.settings)
+  const setDictationState = appStoreActions.setDictationState
+  const setLiveText = appStoreActions.setLiveText
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const voice = useAppStore((s) => s.settings?.voice)
+  const terminalShortcutPolicy = useAppStore((s) => s.settings?.terminalShortcutPolicy)
   const keybindings = useAppStore((s) => s.keybindings)
   const {
     start: startCapture,
@@ -77,7 +79,7 @@ export function DictationController() {
   const [recordingKey, setRecordingKey] = useState(0)
   const isIdle = useCallback(() => sessionRef.current.phase === 'idle', [])
   const { setupTarget, closeSetup, hasPendingStart, invalidatePendingStart, readyToRecord } =
-    useDictationSpeechModelSetup(settings?.voice, isIdle, setPillAnchor)
+    useDictationSpeechModelSetup(voice, isIdle, setPillAnchor)
   const queuedSend = useDictationQueuedSend(sessionRef, keptRef)
   const { clear: clearQueuedSend, release: releaseQueuedSend } = queuedSend
   const cleanup = useDictationCleanup(keptRef)
@@ -207,18 +209,18 @@ export function DictationController() {
       return
     }
 
-    const modelId = settings?.voice?.sttModel
+    const modelId = voice?.sttModel
     if (!modelId) {
       showDictationNoModelToast()
       return
     }
 
-    if (!settings?.voice?.enabled) {
+    if (!voice?.enabled) {
       showDictationDisabledToast()
       return
     }
 
-    if (!(await readyToRecord(settings.voice)) || !canStartDictation(sessionRef.current.phase)) {
+    if (!(await readyToRecord(voice)) || !canStartDictation(sessionRef.current.phase)) {
       return
     }
 
@@ -254,12 +256,12 @@ export function DictationController() {
 
     try {
       // Capture and buffer before slow worker startup so speech during model load is retained.
-      const preferredMicrophoneDeviceId = settings?.voice?.microphoneDeviceId ?? null
+      const preferredMicrophoneDeviceId = voice?.microphoneDeviceId ?? null
       const captureResult = await startCapture({
         bufferAudio: true,
         sessionId,
         microphoneDeviceId: preferredMicrophoneDeviceId,
-        microphoneDeviceLabel: settings?.voice?.microphoneDeviceLabel ?? null,
+        microphoneDeviceLabel: voice?.microphoneDeviceLabel ?? null,
         onFrame: kept.keep,
         onCaptureLost: () => {
           if (isCurrent()) {
@@ -326,7 +328,7 @@ export function DictationController() {
       showFailure(dictationStartFailureKind(message), () => showDictationStartErrorToast(message))
     }
   }, [
-    settings,
+    voice,
     dispatch,
     startCapture,
     flushBufferedAudio,
@@ -341,7 +343,7 @@ export function DictationController() {
   ])
 
   const retryDictation = useDictationRetry({
-    modelId: settings?.voice?.sttModel,
+    modelId: voice?.sttModel,
     sessionRef,
     keptRef,
     deliverRef,
@@ -363,7 +365,7 @@ export function DictationController() {
     }
   }, [startDictation, stopDictation, hasPendingStart, invalidatePendingStart])
 
-  useDictationControls(settings?.voice, dictationState, {
+  useDictationControls(voice, dictationState, {
     start: () => void startDictation(),
     stop: () => void stopDictation(),
     cancel: cancelDictation,
@@ -378,15 +380,16 @@ export function DictationController() {
     canStartDictation: () => canStartDictation(sessionRef.current.phase),
     isDictationUnderway: () => isDictationUnderway(sessionRef.current.phase),
     keybindings,
-    settings,
+    voice,
+    terminalShortcutPolicy,
     startDictation,
     stopDictation
   })
 
   useDictationSilenceStop(
     dictationState === 'listening',
-    settings?.voice?.dictationMode,
-    stopAfterSilenceSeconds(settings?.voice),
+    voice?.dictationMode,
+    stopAfterSilenceSeconds(voice),
     getLastSpeechAt,
     isHolding,
     () => void stopDictation()
