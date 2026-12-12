@@ -111,27 +111,21 @@ export function finishNativeChatComposerSubmission(
   }
 }
 
-/** Coalesce typing, persist hand-backs/clears immediately, and remove empty drafts so sent input cannot return. */
 function samePastedTextFiles(
-  a: Readonly<Record<string, unknown>> | undefined,
-  b: Readonly<Record<string, unknown>> | undefined
+  left: Readonly<Record<string, string>> | undefined,
+  right: Readonly<Record<string, string>> | undefined
 ): boolean {
-  if (a === b) {
+  if (left === right) {
     return true
   }
-  const aKeys = a ? Object.keys(a) : []
-  const bKeys = b ? Object.keys(b) : []
-  if (aKeys.length !== bKeys.length) {
-    return false
-  }
-  for (const key of aKeys) {
-    if (!b || !Object.hasOwn(b, key) || !Object.is(a![key], b[key])) {
-      return false
-    }
-  }
-  return true
+  const keys = Object.keys(left ?? {})
+  return (
+    keys.length === Object.keys(right ?? {}).length &&
+    keys.every((key) => right && Object.hasOwn(right, key) && left?.[key] === right[key])
+  )
 }
 
+/** Coalesce typing, persist hand-backs/clears immediately, and remove empty drafts so sent input cannot return. */
 export function updateNativeChatComposerDraft(
   reference: string,
   change: NativeChatComposerDraftChange,
@@ -147,8 +141,7 @@ export function updateNativeChatComposerDraft(
   const text = change.text ?? current.text
   const document = 'document' in change ? change.document : current.document
   const sourcePasted = change.pastedTextFiles ?? current.pastedTextFiles
-  const hasSourcePasted = sourcePasted !== undefined && Object.keys(sourcePasted).length > 0
-  const pastedTextFiles = hasSourcePasted
+  const pastedTextFiles = sourcePasted
     ? Object.fromEntries(
         Object.entries(sourcePasted).filter(([id]) => text.includes(nativeChatPastedTextToken(id)))
       )
