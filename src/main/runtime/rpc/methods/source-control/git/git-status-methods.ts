@@ -40,36 +40,24 @@ export const GIT_STATUS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitStatusParams,
-    handler: async (params, { runtime, signal, clientCapabilities }) => {
-      const options =
-        params.includeIgnored === undefined &&
-        params.includeLineStats === undefined &&
-        params.bypassEffectiveUpstreamNegativeCache === undefined &&
-        params.reuseLineStats === undefined &&
-        params.branchLineTotalMergeBase === undefined &&
-        params.admissionTier === undefined &&
-        signal === undefined
-          ? undefined
-          : {
-              ...(params.includeIgnored === undefined
-                ? {}
-                : { includeIgnored: params.includeIgnored }),
-              ...(params.includeLineStats === undefined
-                ? {}
-                : { includeLineStats: params.includeLineStats }),
-              ...(params.bypassEffectiveUpstreamNegativeCache === true
-                ? { bypassEffectiveUpstreamNegativeCache: true }
-                : {}),
-              ...(params.reuseLineStats === true ? { reuseLineStats: true } : {}),
-              ...(params.branchLineTotalMergeBase === undefined
-                ? {}
-                : { branchLineTotalMergeBase: params.branchLineTotalMergeBase }),
-              admissionTier: params.admissionTier ?? 'status',
-              ...(signal ? { signal } : {})
-            }
-      const status = await (options === undefined
-        ? runtime.getRuntimeGitStatus(params.worktree, { admissionTier: 'status' })
-        : runtime.getRuntimeGitStatus(params.worktree, options))
+    handler: async (params, { runtime, signal, clientCapabilities, clientKind }) => {
+      const origin = params.origin ?? (clientKind === 'mobile' ? 'mobile' : undefined)
+      const status = await runtime.getRuntimeGitStatus(params.worktree, {
+        ...(origin === undefined ? {} : { origin }),
+        ...(params.includeIgnored === undefined ? {} : { includeIgnored: params.includeIgnored }),
+        ...(params.includeLineStats === undefined
+          ? {}
+          : { includeLineStats: params.includeLineStats }),
+        ...(params.bypassEffectiveUpstreamNegativeCache === true
+          ? { bypassEffectiveUpstreamNegativeCache: true }
+          : {}),
+        ...(params.reuseLineStats === true ? { reuseLineStats: true } : {}),
+        ...(params.branchLineTotalMergeBase === undefined
+          ? {}
+          : { branchLineTotalMergeBase: params.branchLineTotalMergeBase }),
+        admissionTier: params.admissionTier ?? 'status',
+        ...(signal ? { signal } : {})
+      })
       return {
         ...status,
         conflictOperation: projectConflictOperation(status.conflictOperation, clientCapabilities)

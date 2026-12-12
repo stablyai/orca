@@ -169,7 +169,7 @@ export function useSequencerRecovery({
             ownerHostId: copy.hostId,
             pushTarget: worktreeCopyPushTarget(state, worktreeId, copy.hostId),
             deps: state,
-            request: { shouldApply }
+            request: { origin: 'post-mutation', shouldApply }
           }).catch(() => {})
         }
         window.dispatchEvent(new CustomEvent(GIT_GRAPH_REFRESH_EVENT, { detail: worktreeId }))

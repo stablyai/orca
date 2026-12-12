@@ -194,7 +194,7 @@ it('reads status without line stats', async () => {
   renderHook(() => useChecksPanelGitStatusHost(null))
   await settle()
   expect(mocks.getRuntimeGitStatus.mock.calls.map(([, options]) => options)).toEqual([
-    { admissionTier: 'status', includeLineStats: false }
+    { admissionTier: 'status', includeLineStats: false, origin: 'checks-panel' }
   ])
 })
 

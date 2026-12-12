@@ -6,6 +6,7 @@ import type {
   GitDiffResult
 } from '../../../shared/git/diff/git-diff-compare-types'
 import type { GitMutationInFlight } from '../../../shared/git/commands/git-mutation-in-flight'
+import type { GitStatusOrigin } from '../../../shared/git/status/git-status-origin'
 import type {
   GitConflictOperation,
   GitStagingArea,
@@ -28,6 +29,7 @@ export type GitInspectionApi = {
   status: (args: {
     worktreePath: string
     connectionId?: string
+    origin?: GitStatusOrigin
     admissionTier?: 'interactive' | 'status' | 'background'
     includeIgnored?: boolean
     includeLineStats?: boolean

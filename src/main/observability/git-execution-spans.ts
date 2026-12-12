@@ -207,7 +207,8 @@ function shouldRecordGitSpan(
 }
 
 function addGitAttributes(span: ActiveSpan, meta: GitSpanArgs): void {
-  span.setAttribute('git.subcommand', gitSubcommandFromArgs(meta.args))
+  const subcommand = gitSubcommandFromArgs(meta.args)
+  span.setAttribute('git.subcommand', subcommand)
   // Git arguments may contain user content; record counts instead.
   span.setAttribute('git.arg_count', meta.args.length)
   span.setAttribute('git.variant', gitCommandVariant(meta.args))
@@ -222,6 +223,9 @@ function addGitAttributes(span: ActiveSpan, meta: GitSpanArgs): void {
     span.setAttribute('git.reason', cause.reason)
     span.setAttribute('git.cache', cause.cache)
     span.setAttribute('git.common_dir_hash', cause.commonDirHash ?? 'unknown')
+    if (subcommand === 'status' && cause.statusOrigin !== undefined) {
+      span.setAttribute('git.status_origin', cause.statusOrigin)
+    }
   }
   if (meta.cwd) {
     span.setAttribute('cwd', meta.cwd)

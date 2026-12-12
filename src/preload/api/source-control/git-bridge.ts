@@ -32,16 +32,8 @@ import type { PreloadApi } from '../../api-types'
 type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
 
 export const gitApi = {
-  status: (args: {
-    worktreePath: string
-    connectionId?: string
-    includeIgnored?: boolean
-    bypassEffectiveUpstreamNegativeCache?: boolean
-    reuseLineStats?: boolean
-    branchLineTotalMergeBase?: string
-    requestToken?: string
-    wakeWslDistro?: boolean
-  }) => ipcRenderer.invoke('git:status', args),
+  status: (args: Parameters<PreloadApi['git']['status']>[0]) =>
+    ipcRenderer.invoke('git:status', args),
   cancelStatus: (args: { requestToken: string }): Promise<void> =>
     ipcRenderer.invoke('git:cancelStatus', args),
   setStatusUpstreamRefWatch: (args: {

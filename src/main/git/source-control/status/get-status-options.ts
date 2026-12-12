@@ -1,6 +1,8 @@
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import type { GitStatusOrigin } from '../../../../shared/git/status/git-status-origin'
 
 export type GetStatusOptions = GitRuntimeOptions & {
+  origin?: GitStatusOrigin
   includeIgnored?: boolean
   includeLineStats?: boolean
   reuseLineStats?: boolean

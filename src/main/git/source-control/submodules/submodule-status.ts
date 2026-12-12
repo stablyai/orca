@@ -35,7 +35,7 @@ export async function getSubmoduleStatus(
   const [workingResult, fromOid, toOid] = await Promise.all([
     options.staged
       ? Promise.resolve<GitStatusResult>({ entries: [], conflictOperation: 'unknown' })
-      : getStatus(submoduleWorktreePath, options),
+      : getStatus(submoduleWorktreePath, { ...options, origin: 'submodule' }),
     // A clean moved gitlink still needs committed range rows.
     options.staged
       ? readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)

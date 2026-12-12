@@ -67,6 +67,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
   return {
     status: async ({
       worktreePath,
+      origin,
       includeIgnored,
       includeLineStats,
       bypassEffectiveUpstreamNegativeCache,
@@ -77,6 +78,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       const params = {
         worktree: toRuntimeWorktreeSelector(worktree.id),
+        ...(origin ? { origin } : {}),
         includeIgnored,
         includeLineStats,
         bypassEffectiveUpstreamNegativeCache,

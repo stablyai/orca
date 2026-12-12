@@ -1,4 +1,5 @@
 import { getRuntimeGitStatusNotingWslRefusal } from './wsl-status-refusals'
+import type { GitStatusOrigin } from '../../../../../../shared/git/status/git-status-origin'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { getBranchLineTotalMergeBase } from './branch-line-total-request-gate'
 import {
@@ -117,6 +118,7 @@ export async function refreshGitStatusForWorktree({
   pushTarget?: GitPushTarget
   deps: GitStatusRefreshDeps
   request?: {
+    origin?: GitStatusOrigin
     admissionTier?: 'interactive' | 'status' | 'background'
     reuseLineStats?: boolean
     signal?: AbortSignal
@@ -133,6 +135,7 @@ export async function refreshGitStatusForWorktree({
       { target, worktreeId, worktreePath, connectionId },
       {
         admissionTier: request?.admissionTier ?? 'status',
+        ...(request?.origin ? { origin: request.origin } : {}),
         ...(request?.reuseLineStats === true ? { reuseLineStats: true } : {}),
         ...(request?.signal ? { signal: request.signal } : {}),
         ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {}),
@@ -260,22 +263,16 @@ export async function refreshGitStatusForWorktreeStrict({
 }): Promise<{ status: GitStatusResult; upstreamStatus: GitUpstreamStatus }> {
   beginStrictUpstreamRefresh(worktreeId)
   clearAutomaticPushTargetUpstreamStatusCache()
-  const strictBranchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
+  const branchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
   const status = await getRuntimeGitStatusNotingWslRefusal(
-    {
-      target,
-      worktreeId,
-      worktreePath,
-      connectionId
-    },
+    { target, worktreeId, worktreePath, connectionId },
     {
       admissionTier: 'interactive',
+      origin: 'review',
       // User-triggered reconciliation bypasses automatic polling's no-upstream backoff.
       bypassEffectiveUpstreamNegativeCache: true,
       // Keep the total gate after commit/push so missing totals cannot blank the updated chip.
-      ...(strictBranchLineTotalMergeBase
-        ? { branchLineTotalMergeBase: strictBranchLineTotalMergeBase }
-        : {})
+      ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {})
     }
   )
 

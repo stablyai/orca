@@ -67,7 +67,11 @@ type ChecksPanelGitStatusEffectsInput = Pick<
 
 const GIT_STATUS_FAILURE_RETRY_MS = 3000
 // Why no line stats: the panel reads only dirty/head/branch/upstream, never per-file counts.
-const GIT_STATUS_READ_OPTIONS = { admissionTier: 'status', includeLineStats: false } as const
+const GIT_STATUS_READ_OPTIONS = {
+  admissionTier: 'status',
+  includeLineStats: false,
+  origin: 'checks-panel'
+} as const
 const CHECKS_PANEL_GIT_STATUS_MIN_INTERVAL_MS = 3000
 const CHECKS_PANEL_GIT_STATUS_SLOW_BACKOFF = {
   idleMultiplier: 1,

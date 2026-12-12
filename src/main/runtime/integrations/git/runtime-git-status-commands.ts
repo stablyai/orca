@@ -136,6 +136,7 @@ export class RuntimeGitStatusCommands {
         getStatus: () =>
           provider.getStatus(worktreePath, {
             admissionTier: 'interactive',
+            origin: 'branch-switch',
             includeLineStats: false
           }),
         checkout: () => provider.checkoutBranch(worktreePath, checkoutTarget, undefined, detached),
@@ -160,7 +161,11 @@ export class RuntimeGitStatusCommands {
         localGitOptionsForTarget(target),
         {
           getStatus: () =>
-            provider.getStatus(path, { admissionTier: 'interactive', includeLineStats: false }),
+            provider.getStatus(path, {
+              admissionTier: 'interactive',
+              origin: 'branch-switch',
+              includeLineStats: false
+            }),
           checkout: (branch, creation) =>
             creation
               ? provider.checkoutBranch(path, branch, creation)
