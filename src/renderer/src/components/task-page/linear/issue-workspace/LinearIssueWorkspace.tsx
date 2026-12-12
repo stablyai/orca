@@ -4,7 +4,12 @@ import * as VisuallyHidden from 'radix-ui/visually-hidden'
 
 import { LinearIssueTextEditor } from '@/components/task-page/linear/issue-workspace/LinearIssueTextEditor'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { findLinearIssueWorkspaceAttachment } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
+import {
+  findLinearIssueWorkspaceAttachment,
+  normalizeLinearIdentifier
+} from '@/lib/work-items/linear/linear-issue-workspace-attachment'
+import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
 import { openLinearIssueWorkspaceOrStart } from '@/lib/work-items/linear/linear-issue-workspace-open'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -18,7 +23,8 @@ import { LinearIssueSubIssues } from './linear-issue-sub-issues'
 import { useLinearIssueWorkspaceDetail } from './linear-issue-workspace-detail-state'
 import { LinearIssueWorkspaceHeader } from './linear-issue-workspace-header'
 import { LinearIssueWorkspaceSidebar } from './linear-issue-workspace-sidebar'
-import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { useShallow } from 'zustand/react/shallow'
+import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 type LinearIssueWorkspaceProps = {
@@ -52,25 +58,47 @@ function LinearIssueWorkspaceIssue({
   requestKey
 }: LinearIssueWorkspaceIssueProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
-  const providerSettings = sourceContext ?? defaultScopeSource(settings)
+  const defaultHost = useAppStore(useShallow((state) => defaultScopeHost(state.settings)))
+  const providerSettings = sourceContext ?? defaultHost
   const allWorktrees = useAllWorktrees()
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
-  // Why stamps: the open action ranks by live activity, so the label must name the same workspace.
-  const worktreeActivityStamps = useAppStore((state) => state.worktreeActivityStamps)
-  const folderActivityStamps = useAppStore((state) => state.folderActivityStamps)
-  const attachmentWorkspaces = useMemo(
-    () =>
-      withWorkspaceActivityStamps(
-        [...allWorktrees, ...folderWorkspaces.map(folderWorkspaceToWorktree)],
-        { worktreeActivityStamps, folderActivityStamps }
-      ),
-    [allWorktrees, folderWorkspaces, worktreeActivityStamps, folderActivityStamps]
-  )
   const detail = useLinearIssueWorkspaceDetail({ issue, providerSettings, requestKey })
+  const matchingWorkspaces = useMemo(() => {
+    const identifier = normalizeLinearIdentifier(detail.displayed.identifier)
+    if (!identifier) {
+      return []
+    }
+    return [...allWorktrees, ...folderWorkspaces.map(folderWorkspaceToWorktree)].filter(
+      (worktree) =>
+        !worktree.isArchived &&
+        !isWorktreeRetiredByRemoval(worktree) &&
+        getWorkspaceAttachments(worktree).some(
+          (item) =>
+            item.provider === 'linear' &&
+            normalizeLinearIdentifier(item.identifier ?? item.linearIdentifier) === identifier
+        )
+    )
+  }, [allWorktrees, folderWorkspaces, detail.displayed.identifier])
+  // Why stamps: the open action ranks multiple matches by live activity, so only tie-break when >1 workspace matches.
+  const attachedWorkspaceId = useAppStore((state) => {
+    if (matchingWorkspaces.length === 0) {
+      return null
+    }
+    if (matchingWorkspaces.length === 1) {
+      return findLinearIssueWorkspaceAttachment(matchingWorkspaces, detail.displayed)?.id ?? null
+    }
+    const stamped = withWorkspaceActivityStamps(matchingWorkspaces, {
+      worktreeActivityStamps: state.worktreeActivityStamps,
+      folderActivityStamps: state.folderActivityStamps
+    })
+    return findLinearIssueWorkspaceAttachment(stamped, detail.displayed)?.id ?? null
+  })
   const attachedWorkspace = useMemo(
-    () => findLinearIssueWorkspaceAttachment(attachmentWorkspaces, detail.displayed),
-    [attachmentWorkspaces, detail.displayed]
+    () =>
+      attachedWorkspaceId
+        ? (matchingWorkspaces.find((worktree) => worktree.id === attachedWorkspaceId) ?? null)
+        : null,
+    [matchingWorkspaces, attachedWorkspaceId]
   )
   const attachedWorkspaceLabel = attachedWorkspace
     ? getWorktreeAttachmentLabel(attachedWorkspace)
@@ -173,7 +201,7 @@ export default function LinearIssueWorkspace({
   backLabel = 'Back',
   sourceContext
 }: LinearIssueWorkspaceProps): React.JSX.Element {
-  const settings = useAppStore((state) => state.settings)
+  const hostEnvId = useAppStore((state) => state.settings?.activeRuntimeEnvironmentId)
   if (!issue) {
     if (variant === 'page') {
       return (
@@ -182,7 +210,7 @@ export default function LinearIssueWorkspace({
     }
     return <Sheet open={false} onOpenChange={(open) => !open && onClose()} />
   }
-  const requestKey = `${sourceContext?.hostId ?? settings?.activeRuntimeEnvironmentId ?? 'local'}:${issue.workspaceId ?? 'selected'}:${issue.id}`
+  const requestKey = `${sourceContext?.hostId ?? hostEnvId ?? 'local'}:${issue.workspaceId ?? 'selected'}:${issue.id}`
   return (
     <LinearIssueWorkspaceIssue
       key={requestKey}

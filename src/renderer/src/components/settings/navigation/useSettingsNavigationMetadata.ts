@@ -1,4 +1,5 @@
 import { shallow } from 'zustand/shallow'
+import { useShallow } from 'zustand/react/shallow'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -164,8 +165,26 @@ export function useSettingsNavigationMetadata(
   const botsEnabled = useBotsEnabled()
   const bots = useBots(botsEnabled)
   const projectHostSetupProjection = useProjectHostSetupProjection()
-  const settings = useAppStore((state) => state.settings)
-  const optInOnlyExperiments = optInOnlyExperimentRows ?? getOptInOnlyExperimentVisibility(settings)
+  const {
+    scopeHostEnvId,
+    worktreeCardStyleInSettings,
+    floatingWorkspaceInSettings,
+    workspaceBoardAvailable,
+    showAgentDashboardExperiment
+  } = useAppStore(
+    useShallow((state) => ({
+      scopeHostEnvId: state.settings?.activeRuntimeEnvironmentId,
+      worktreeCardStyleInSettings: isWorktreeCardStyleInSettings(state.settings),
+      floatingWorkspaceInSettings: isFloatingWorkspaceInSettings(state.settings),
+      workspaceBoardAvailable: isWorkspaceBoardAvailable(state.settings),
+      showAgentDashboardExperiment:
+        optInOnlyExperimentRows?.agentDashboard ??
+        getOptInOnlyExperimentVisibility(state.settings).agentDashboard
+    }))
+  )
+  const groupingSettings = useAppStore(
+    useShallow((state) => getProjectGroupingSettings(state.settings))
+  )
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] =
     useAppStoreWithHostStatuses((state, statuses) => {
       const policy = getClientCreationActionPolicy(state, state.activeWorktreeId, statuses)
@@ -175,11 +194,7 @@ export function useSettingsNavigationMetadata(
       ] as const
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
-  const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
-  const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
-  const groupingSettings = getProjectGroupingSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
   const isMac = isMacUserAgent()
@@ -197,7 +212,7 @@ export function useSettingsNavigationMetadata(
     })
   )
   // Why: navigation is shared with the palette, which has no host picker.
-  const runtimeTarget = defaultScopeHost(settings)
+  const runtimeTarget = useAppStore(useShallow((state) => defaultScopeHost(state.settings)))
   const mcpServersAvailable = useMcpServersAvailable(
     isWebClient ? { kind: 'local' } : runtimeTarget,
     isWebClient ? undefined : pickedHost
@@ -206,9 +221,7 @@ export function useSettingsNavigationMetadata(
     isWindows,
     isWebClient,
     runtimeTarget,
-    windowsTerminalCapabilityOwnerKey: useWindowsTerminalCapabilityOwnerKey(
-      settings?.activeRuntimeEnvironmentId
-    )
+    windowsTerminalCapabilityOwnerKey: useWindowsTerminalCapabilityOwnerKey(scopeHostEnvId)
   })
 
   return useMemo(
@@ -232,7 +245,7 @@ export function useSettingsNavigationMetadata(
               floatingWorkspaceShortcutsActive,
               workspaceBoardAvailable,
               isDev: import.meta.env.DEV,
-              showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
+              showAgentDashboardExperiment,
               isLinearConnected,
               accountSelfDeleteAvailable,
               mcpServersAvailable,
@@ -266,7 +279,7 @@ export function useSettingsNavigationMetadata(
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,
-      optInOnlyExperiments.agentDashboard,
+      showAgentDashboardExperiment,
       isLinearConnected,
       accountSelfDeleteAvailable,
       mcpServersAvailable,
