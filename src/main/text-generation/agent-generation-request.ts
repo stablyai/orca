@@ -50,6 +50,8 @@ export async function runGenerationRequest(input: {
   operation: TextGenerationOperation
   spawnAgent: SpawnSourceControlAgent
   shouldExecute?: () => boolean
+  /** How long a local agent may run; the source-control default when absent. */
+  timeoutMs?: number
 }): Promise<InternalTextGenerationResult> {
   const params = {
     ...input.params,
@@ -68,6 +70,7 @@ export async function runGenerationRequest(input: {
   // The lookup awaits before the agent registers its cancel token, so the lane token covers it.
   const local = input.target.kind === 'local' ? input.target : null
   const lookupTarget = local && !params.agentCommandOverride?.trim() ? local : null
+  const budgetMs = input.timeoutMs || SOURCE_CONTROL_GENERATION_TIMEOUT_MS
   const lookupStartedAt = Date.now()
   const managedBinary = lookupTarget
     ? await runCancelableLocalGeneration(
@@ -76,7 +79,7 @@ export async function runGenerationRequest(input: {
         (_isCanceled, signal) =>
           managedGenerationBinary(params.agentId, planned.plan, lookupTarget, true, signal),
         lookupTarget.laneId,
-        SOURCE_CONTROL_GENERATION_TIMEOUT_MS
+        budgetMs
       )
     : null
   if (managedBinary !== null && typeof managedBinary !== 'string') {
@@ -85,14 +88,14 @@ export async function runGenerationRequest(input: {
   // The lookup and the agent share one budget, so a timeout names all of it, never the remainder.
   const timedOut = {
     success: false as const,
-    ...textGenerationFailure('timedOut', { seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000 })
+    ...textGenerationFailure('timedOut', { seconds: budgetMs / 1000 })
   }
   const lookupElapsedMs = lookupTarget ? Math.max(0, Date.now() - lookupStartedAt) : 0
-  if (lookupElapsedMs >= SOURCE_CONTROL_GENERATION_TIMEOUT_MS) {
+  if (lookupElapsedMs >= budgetMs) {
     return timedOut
   }
   const remainingTimeoutMs =
-    lookupElapsedMs > 0 ? SOURCE_CONTROL_GENERATION_TIMEOUT_MS - lookupElapsedMs : undefined
+    lookupElapsedMs > 0 ? budgetMs - lookupElapsedMs : input.timeoutMs || undefined
   const localPlan = (result: Extract<typeof planned, { ok: true }>) =>
     input.target.kind === 'local'
       ? { ...result.plan, args: result.localArgs, binary: managedBinary ?? result.plan.binary }
@@ -219,7 +222,8 @@ export async function runGenerationRequest(input: {
     !isCustomAgentId(input.params.agentId) ||
     input.operation === 'pull-request-fields' ||
     input.operation === 'jira-issue-summary' ||
-    input.operation === 'bot-suggestions'
+    input.operation === 'bot-suggestions' ||
+    input.operation === 'code-review'
   ) {
     return result
   }

@@ -1,6 +1,7 @@
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
+import type { AiReviewGlobalSettings } from '../ai-review/ai-review-types'
 import type { ProjectGroupingClientSettings } from '../project/grouping/project-grouping-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
@@ -129,7 +130,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalBunAotRuntime?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
-  WslRuntimeRetiredNoticeSetting & {
+  WslRuntimeRetiredNoticeSetting &
+  AiReviewGlobalSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     providerAccountOrder?: ProviderAccountOrder

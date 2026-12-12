@@ -1,0 +1,227 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import type {
+  AiReviewRange,
+  AiReviewReviewer,
+  AiReviewRunStatus
+} from '../../../../shared/ai-review/ai-review-types'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useAppStore } from '@/store'
+import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
+import { translate } from '@/i18n/i18n'
+import {
+  aiReviewErrorMessage,
+  cancelAiReviewRun,
+  listAiReviewers,
+  startAiReviewRun,
+  subscribeAiReviewRuns
+} from './ai-review-client'
+
+const RESUBSCRIBE_DELAY_MS = 5_000
+
+// One toast per finished run, however many review controls follow it in this window.
+const announcedRuns = new Set<string>()
+
+function announceFinished(run: AiReviewRunStatus): void {
+  if (announcedRuns.has(run.runId)) {
+    return
+  }
+  announcedRuns.add(run.runId)
+  const total = run.reviewers.reduce((sum, reviewer) => sum + (reviewer.findingCount ?? 0), 0)
+  const failed = run.reviewers.filter((reviewer) => reviewer.state === 'failed')
+  const title = translate('aiReview.toast.finished', 'AI review finished. Findings: {{total}}', {
+    total
+  })
+  if (failed.length > 0) {
+    toast.warning(title, {
+      description: failed
+        .map((reviewer) =>
+          translate('aiReview.toast.reviewerFailed', '{{reviewer}}: {{error}}', {
+            reviewer: reviewer.label,
+            error: reviewer.error ?? ''
+          })
+        )
+        .join('\n')
+    })
+  } else {
+    toast.success(title)
+  }
+}
+
+function targetKey(target: RuntimeClientTarget | null): string | null {
+  return target ? (target.kind === 'local' ? 'local' : `env:${target.environmentId}`) : null
+}
+
+export type AiReviewState = {
+  target: RuntimeClientTarget | null
+  run: AiReviewRunStatus | null
+  reviewers: AiReviewReviewer[] | null
+  error: string | null
+  starting: boolean
+  loadReviewers: () => void
+  start: (reviewerIds: string[], range: AiReviewRange) => Promise<void>
+  cancel: () => void
+}
+
+export function useAiReview(worktreeId: string | null): AiReviewState {
+  const key = useAppStore((s) =>
+    worktreeId ? targetKey(tryRuntimeTargetForWorktreeOwner(s, worktreeId)) : null
+  )
+  // The key is stable across renders; rebuild the target from it so effects do not refire.
+  const target = useMemo<RuntimeClientTarget | null>(
+    () =>
+      key === null
+        ? null
+        : key === 'local'
+          ? { kind: 'local' }
+          : { kind: 'environment', environmentId: key.slice('env:'.length) },
+    [key]
+  )
+  const [run, setRun] = useState<AiReviewRunStatus | null>(null)
+  const [reviewers, setReviewers] = useState<AiReviewReviewer[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  // Kept apart from action errors so a recovered subscription can clear only its own.
+  const [streamError, setStreamError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
+  const seenRunning = useRef(new Set<string>())
+  // Replies for a workspace this hook no longer shows are dropped.
+  const owner = `${key ?? ''}|${worktreeId ?? ''}`
+  const currentOwner = useRef(owner)
+  useEffect(() => {
+    currentOwner.current = owner
+  }, [owner])
+
+  useEffect(() => {
+    setRun(null)
+    setReviewers(null)
+    setError(null)
+    setStreamError(null)
+    setStarting(false)
+    if (!target || !worktreeId) {
+      return
+    }
+    let stop = (): void => {}
+    let retry: ReturnType<typeof setTimeout> | null = null
+    let disposed = false
+    const follow = (): void => {
+      stop = subscribeAiReviewRuns(target, worktreeId, {
+        onRun: (next) => {
+          setStreamError(null)
+          // The host has no run where this window saw one running (e.g. it restarted): interrupted.
+          setRun((current) =>
+            current?.state === 'running' && next === null
+              ? { ...current, state: 'interrupted' }
+              : next
+          )
+          if (next?.state === 'running') {
+            seenRunning.current.add(next.runId)
+          } else if (next?.state === 'done' && seenRunning.current.has(next.runId)) {
+            announceFinished(next)
+          }
+        },
+        onLost: (lost) => {
+          if (lost !== undefined) {
+            setStreamError(aiReviewErrorMessage(lost))
+          }
+          // Release the lost subscription before a retry registers its replacement.
+          stop()
+          stop = () => {}
+          if (!disposed && retry === null) {
+            retry = setTimeout(() => {
+              retry = null
+              if (!disposed) {
+                follow()
+              }
+            }, RESUBSCRIBE_DELAY_MS)
+          }
+        }
+      })
+    }
+    follow()
+    return () => {
+      disposed = true
+      if (retry !== null) {
+        clearTimeout(retry)
+      }
+      stop()
+    }
+  }, [target, worktreeId])
+
+  const loadReviewers = useCallback(() => {
+    if (!target || !worktreeId) {
+      return
+    }
+    const requestedBy = owner
+    const current = (): boolean => currentOwner.current === requestedBy
+    listAiReviewers(target, worktreeId).then(
+      (next) => {
+        if (current()) {
+          setReviewers(next)
+        }
+      },
+      (failure: unknown) => {
+        if (current()) {
+          setError(aiReviewErrorMessage(failure))
+        }
+      }
+    )
+  }, [owner, target, worktreeId])
+
+  const start = useCallback(
+    async (reviewerIds: string[], range: AiReviewRange) => {
+      if (!target || !worktreeId) {
+        return
+      }
+      const requestedBy = owner
+      const current = (): boolean => currentOwner.current === requestedBy
+      setStarting(true)
+      setError(null)
+      try {
+        const started = await startAiReviewRun(target, {
+          worktreeId,
+          range,
+          reviewers: reviewerIds,
+          promptTemplate: useAppStore.getState().settings?.aiReview?.promptTemplate
+        })
+        seenRunning.current.add(started.runId)
+        if (current()) {
+          setRun(started)
+        }
+        // Read settings again after the await so edits made meanwhile are kept.
+        const latest = useAppStore.getState().settings?.aiReview
+        void useAppStore.getState().updateSettings({
+          aiReview: { ...latest, defaultReviewers: reviewerIds }
+        })
+      } catch (failure) {
+        if (current()) {
+          setError(aiReviewErrorMessage(failure))
+        }
+      } finally {
+        if (current()) {
+          setStarting(false)
+        }
+      }
+    },
+    [owner, target, worktreeId]
+  )
+
+  const cancel = useCallback(() => {
+    if (!target || !worktreeId || run?.state !== 'running') {
+      return
+    }
+    cancelAiReviewRun(target, worktreeId, run.runId).catch((failure: unknown) =>
+      setError(aiReviewErrorMessage(failure))
+    )
+  }, [run, target, worktreeId])
+
+  return {
+    target,
+    run,
+    reviewers,
+    error: error ?? streamError,
+    starting,
+    loadReviewers,
+    start,
+    cancel
+  }
+}

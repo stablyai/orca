@@ -35,6 +35,8 @@ export const USAGE_ANALYTICS_RUNTIME_CAPABILITY = 'usage.analytics.v1' as const
 // A Mac answers settings for the phones it relays, so read this from the host that answers the write.
 export const HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY =
   'settings.host-notification-settings.v1' as const
+// Why: clients offer Review with AI only on hosts that serve review.*; older hosts would refuse it.
+export const AI_REVIEW_RUNTIME_CAPABILITY = 'review.ai-review.v1' as const
 
 // The paired host itself: status, environments, control, updates and the servers it manages.
 export const HOST_RUNTIME_CAPABILITIES = [
@@ -55,5 +57,6 @@ export const HOST_RUNTIME_CAPABILITIES = [
   ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY,
   USAGE_ANALYTICS_RUNTIME_CAPABILITY,
   HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY,
-  RUNTIME_BINARY_CHANNELS_CAPABILITY
+  RUNTIME_BINARY_CHANNELS_CAPABILITY,
+  AI_REVIEW_RUNTIME_CAPABILITY
 ] as const

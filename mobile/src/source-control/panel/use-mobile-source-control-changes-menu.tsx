@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CircleX, RefreshCw } from 'lucide-react-native'
+import { CircleX, RefreshCw, Sparkles } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -8,6 +8,8 @@ import {
   mobileConflictAbortLabel
 } from '../conflicts/mobile-source-control-conflict-abort'
 import { buildChangesMenuGroups } from '../workflows/mobile-source-control-actions'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { MobileAiReviewSheet } from '../ai-review/MobileAiReviewSheet'
 
 type AbortableOperation = 'merge' | 'rebase'
 
@@ -17,16 +19,21 @@ export function useMobileSourceControlChangesMenu({
   busyAction,
   conflictOperation,
   onRefresh,
-  abortConflictOperation
+  abortConflictOperation,
+  aiReview
 }: {
   gitMenu: { groups: ActionSheetAction[][]; forcePush: ActionSheetAction | null }
   busyAction: string | null
   conflictOperation: string | null | undefined
   onRefresh: () => void
   abortConflictOperation: (operation: AbortableOperation) => Promise<unknown> | void
+  /** Review with AI on the workspace's host; absent where there is no workspace client. */
+  aiReview?: { client: RpcClient | null; worktreeId: string; branchBaseRef: string | null }
 }) {
   const t = useMobileTranslation()
   const [confirming, setConfirming] = useState<AbortableOperation | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const offersAiReview = aiReview !== undefined
   const operation =
     conflictOperation === 'merge' || conflictOperation === 'rebase' ? conflictOperation : null
   const ioBusy = busyAction !== null
@@ -45,6 +52,15 @@ export function useMobileSourceControlChangesMenu({
             disabled: ioBusy,
             onPress: onRefresh
           },
+          aiReview: offersAiReview
+            ? {
+                id: 'ai-review',
+                label: t('sourceControl.aiReview.title', 'Review with AI'),
+                icon: Sparkles,
+                closeBeforePress: true,
+                onPress: () => setReviewing(true)
+              }
+            : null,
           abort: operation
             ? {
                 id: 'abort',
@@ -62,7 +78,7 @@ export function useMobileSourceControlChangesMenu({
             : null
         }
       ),
-    [busyAction, gitMenu, ioBusy, onRefresh, operation, t]
+    [busyAction, gitMenu, ioBusy, offersAiReview, onRefresh, operation, t]
   )
   const abortConfirm = (
     <ConfirmModal
@@ -88,7 +104,16 @@ export function useMobileSourceControlChangesMenu({
       onCancel={() => setConfirming(null)}
     />
   )
-  return { groups, abortConfirm }
+  const aiReviewSheet = aiReview ? (
+    <MobileAiReviewSheet
+      visible={reviewing}
+      onClose={() => setReviewing(false)}
+      client={aiReview.client}
+      worktreeId={aiReview.worktreeId}
+      branchBaseRef={aiReview.branchBaseRef}
+    />
+  ) : null
+  return { groups, abortConfirm, aiReviewSheet }
 }
 
 function withId(action: ActionSheetAction): ActionSheetAction & { id: string } {
