@@ -25,6 +25,8 @@ export type BotSidebarView = {
   hideSharedBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
+  /** Rows listed first in every sort, in the order they were pinned; keyed by host and id. */
+  pinnedIds: string[]
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
@@ -32,7 +34,8 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hidePausedBots: false,
   hideSleepingBots: false,
   hideSharedBots: false,
-  hideSleepingWorkers: false
+  hideSleepingWorkers: false,
+  pinnedIds: []
 }
 
 /** Saved or relayed options, any missing or unknown field at its default. */
@@ -45,8 +48,48 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,
-    hideSleepingWorkers: saved.hideSleepingWorkers === true
+    hideSleepingWorkers: saved.hideSleepingWorkers === true,
+    pinnedIds: Array.isArray(saved.pinnedIds)
+      ? [...new Set(saved.pinnedIds.filter((id): id is string => typeof id === 'string'))]
+      : []
   }
+}
+
+/** A Manual drop's saved orders, for every row in the saved order: each row that doesn't drag (pinned or
+ *  filtered out) keeps its slot and the dropped rows fill the others in turn, so a row unpinned or shown
+ *  again later is back in its own place. Null unless the drop orders exactly the rows that drag now, so a
+ *  stale drop saves nothing. */
+export function botSidebarManualDropOrders(
+  savedIds: readonly string[],
+  dragIds: readonly string[],
+  dropped: readonly (string | undefined)[]
+): [string, number][] | null {
+  const drags = new Set(dragIds)
+  const free = savedIds.flatMap((id, slot) => (drags.has(id) ? [slot] : []))
+  const left = new Set(savedIds.filter((id) => drags.has(id)))
+  const orders: [string, number][] = []
+  for (let index = 0; index < Math.max(free.length, dropped.length); index++) {
+    const id = dropped[index]
+    if (id === undefined || !left.delete(id) || index >= free.length) {
+      return null
+    }
+    orders.push([id, free[index]!])
+  }
+  return [
+    ...savedIds.flatMap((id, slot): [string, number][] => (drags.has(id) ? [] : [[id, slot]])),
+    ...orders
+  ]
+}
+
+/** Pinned rows first, in pin order; the rest keep the sort's order. Filters still apply to pinned rows. */
+export function withPinnedBotsFirst(ids: string[], pinnedIds: readonly string[]): string[] {
+  const shown = new Set(ids)
+  const pinned = pinnedIds.filter((id) => shown.has(id))
+  if (pinned.length === 0) {
+    return ids
+  }
+  const isPinned = new Set(pinned)
+  return [...pinned, ...ids.filter((id) => !isPinned.has(id))]
 }
 
 /** How many options differ from the default, for the button's badge. */
