@@ -4,35 +4,12 @@ import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot
 } from '../../worker-threads/worker-thread-entry-path'
-
-export type DesktopScriptPlatform = 'linux' | 'windows'
-
-export const DESKTOP_SCRIPT_PROVIDER_PATH_ENV = 'ORCA_COMPUTER_DESKTOP_SCRIPT_PROVIDER_PATH'
-
-export function desktopScriptPlatform(
-  platform: NodeJS.Platform = process.platform
-): DesktopScriptPlatform | null {
-  if (platform === 'linux') {
-    return 'linux'
-  }
-  if (platform === 'win32') {
-    return 'windows'
-  }
-  return null
-}
-
-function providerRelativePath(platform: DesktopScriptPlatform): string {
-  return platform === 'windows'
-    ? join('computer-use-windows', 'runtime.ps1')
-    : join('computer-use-linux', 'runtime.py')
-}
-
-export function packagedDesktopScriptProviderPath(
-  resourcesPath: string,
-  platform: DesktopScriptPlatform
-): string {
-  return join(resourcesPath, providerRelativePath(platform))
-}
+import {
+  DESKTOP_SCRIPT_PROVIDER_PATH_ENV,
+  desktopScriptPlatform,
+  desktopScriptProviderRelativePath,
+  packagedDesktopScriptProviderPath
+} from './desktop-script-provider-layout'
 
 export function resolveDesktopScriptProviderPath(
   platform = desktopScriptPlatform()
@@ -45,7 +22,7 @@ export function resolveDesktopScriptProviderPath(
     return null
   }
 
-  const relativePath = providerRelativePath(platform)
+  const relativePath = desktopScriptProviderRelativePath(platform)
   const layout = currentWorkerEntryLayout(__dirname)
   const packaged = layout.resourcesPath
     ? [packagedDesktopScriptProviderPath(layout.resourcesPath, platform)]

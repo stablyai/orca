@@ -2,11 +2,11 @@ import {
   DESKTOP_SCRIPT_PROVIDER_PATH_ENV,
   desktopScriptPlatform,
   packagedDesktopScriptProviderPath
-} from '../desktop-script/desktop-script-provider-paths'
+} from '../desktop-script/desktop-script-provider-layout'
 import {
   MACOS_COMPUTER_USE_APP_PATH_ENV,
   packagedMacOSComputerUseAppPath
-} from '../macos-native/macos-native-provider-paths'
+} from '../macos-native/macos-native-provider-layout'
 
 export function packagedProviderPathEnv(
   resourcesPath: string,

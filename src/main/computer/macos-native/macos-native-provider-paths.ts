@@ -4,12 +4,10 @@ import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot
 } from '../../worker-threads/worker-thread-entry-path'
-
-export const MACOS_COMPUTER_USE_APP_PATH_ENV = 'ORCA_COMPUTER_MACOS_HELPER_APP_PATH'
-
-export function packagedMacOSComputerUseAppPath(resourcesPath: string): string {
-  return join(resourcesPath, 'Orca Computer Use.app')
-}
+import {
+  MACOS_COMPUTER_USE_APP_PATH_ENV,
+  packagedMacOSComputerUseAppPath
+} from './macos-native-provider-layout'
 
 export function resolveMacOSComputerUseAppPath(): string | null {
   const override = process.env[MACOS_COMPUTER_USE_APP_PATH_ENV]
