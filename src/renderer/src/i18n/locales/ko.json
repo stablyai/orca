@@ -259,7 +259,8 @@
       },
       "tilingWindowMode": {
         "title": "타일링 창 관리자 모드",
-        "description": "최소화·최대화 버튼을 숨기고 워크스페이스 탭을 맨 위쪽 가장자리로 옮깁니다. 창 이동과 크기 조절은 창 관리자로 하세요."
+        "description": "최소화·최대화 버튼을 숨기고 워크스페이스 탭을 맨 위쪽 가장자리로 옮깁니다. 창 이동과 크기 조절은 창 관리자로 하세요.",
+        "restartDescription": "창 프레임 변경 사항을 적용하려면 Orca를 다시 시작하세요."
       },
       "reduceVisualEffects": {
         "description": "대화상자와 메뉴 뒤의 흐림 효과를 끄고, 다시 시작한 뒤 창 반투명 효과도 끕니다. 원격 데스크톱이나 GPU가 없는 컴퓨터에서 도움이 됩니다.",
@@ -1462,7 +1463,13 @@
         "title": "명령줄",
         "otherTerminals": "다른 터미널의 {{command}}",
         "skillTitle": "에이전트용 Orca 스킬",
-        "description": "Orca 자체 터미널에는 이미 있습니다."
+        "description": "Orca 자체 터미널에는 이미 있습니다.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows 사용자 PATH 레지스트리는 Windows에서만 사용할 수 있습니다.",
+          "readKeyFailed": "Orca가 Windows 사용자 PATH 레지스트리 키를 읽지 못했습니다.",
+          "unsupportedFormat": "Windows 사용자 PATH 레지스트리 값이 지원되지 않는 형식입니다.",
+          "readValueFailed": "Orca가 Windows 사용자 PATH 레지스트리 값을 읽지 못했습니다."
+        }
       },
       "previewTabs": {
         "title": "미리보기 탭",
@@ -2136,7 +2143,8 @@
       "upgradeUnavailable": "이 그룹에는 업그레이드할 로컬 저장소가 없습니다.",
       "upgradeBannerTitle": "멀티 저장소 프로젝트로 업그레이드",
       "upgradeBannerDescription": "이 폴더 그룹을 연동된 워크트리와 통합 소스 제어를 갖춘 단일 멀티 저장소 프로젝트로 변환합니다. 사용자 지정 훅과 워크스페이스는 유지됩니다.",
-      "upgradeButton": "멀티 저장소 프로젝트로 업그레이드"
+      "upgradeButton": "멀티 저장소 프로젝트로 업그레이드",
+      "upgradedToMultiRepoSessionRekeyWarning": "\"{{name}}\"을(를) 멀티 저장소 프로젝트로 업그레이드했지만 기존 채팅을 아직 다시 연결하지 못했습니다. 연결을 완료하려면 Orca를 다시 시작하세요."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -3131,7 +3139,9 @@
         "chatOpenHideDetails": "세부 정보 숨기기"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "프로비저닝된 루트 레시피는 스파스 체크아웃을 지원하지 않습니다."
+        "sparseCheckoutUnsupported": "프로비저닝된 루트 레시피는 스파스 체크아웃을 지원하지 않습니다.",
+        "hostLocalProjectUnsupported": "임시 VM에는 GitHub 같은 네트워크 Git 원격 저장소가 연결된 프로젝트가 필요합니다. 이 저장소에 원격을 추가한 다음 Orca가 다시 확인할 때까지 몇 분 정도 기다린 뒤 다시 시도하세요.",
+        "remoteIdentityPending": "Orca가 이 저장소의 Git 원격을 아직 확인하고 있습니다. 잠시 후 다시 시도하세요."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "이 워크트리는 사이드바 필터에 의해 숨겨져 있습니다. 워크스페이스가 열렸지만 Spaces에 표시되지 않습니다."
@@ -34241,6 +34251,14 @@
       "retry": "새로고침"
     }
   },
+  "installedBundleReplaced": {
+    "detailWithVersions": "이제 {{installedVersion}} 버전이 설치되었지만 이 창은 여전히 {{runningVersion}} 버전을 실행 중입니다. Orca를 다시 시작할 때까지 일부 패널과 파일이 열리지 않을 수 있습니다.",
+    "detail": "설치된 파일이 이 창에서 실행 중인 빌드와 더 이상 일치하지 않습니다. Orca를 다시 시작할 때까지 일부 패널과 파일이 열리지 않을 수 있습니다.",
+    "restart": "Orca 다시 시작",
+    "later": "나중에",
+    "title": "디스크의 Orca가 업데이트됨",
+    "message": "실행 중에 이 컴퓨터의 Orca가 업데이트되었습니다."
+  },
   "crashReport": {
     "freeze": {
       "attachmentsOmitted": "저장된 멈춤 보고서와 진단 로그를 첨부하지 않았습니다: {{value0}}",
@@ -34778,5 +34796,9 @@
       "updateFromHostComputer": "이 WSL 호스트가 실행 중인 컴퓨터의 Orca에서 업데이트하세요.",
       "machineCantReach": "지금은 {{machine}}에서 이 WSL 호스트에 연결할 수 없습니다. 중지되어 있다면 {{machine}}의 Orca에서 시작한 후 다시 시도하세요."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "PR 열기",
+    "title": "PR"
   }
 }
