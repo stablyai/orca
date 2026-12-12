@@ -58,6 +58,8 @@ export type GitHubIssueTimelineTarget = {
   repository?: string
 }
 
+export type GitHubTimelineReviewState = 'approved' | 'changes_requested' | 'commented' | 'dismissed'
+
 export type GitHubIssueTimelineItem = {
   id: string
   event:
@@ -68,6 +70,14 @@ export type GitHubIssueTimelineItem = {
     | 'closed'
     | 'reopened'
     | 'moved_columns_in_project'
+    | 'committed'
+    | 'review_requested'
+    | 'reviewed'
+    | 'merged'
+    | 'ready_for_review'
+    | 'convert_to_draft'
+    | 'head_ref_force_pushed'
+    | 'labeled'
   actor: string
   actorAvatarUrl: string
   createdAt: string
@@ -78,6 +88,13 @@ export type GitHubIssueTimelineItem = {
   previousColumnName?: string | null
   columnName?: string | null
   projectName?: string | null
+  commitSha?: string
+  commitMessage?: string
+  commitUrl?: string
+  requestedReviewer?: string
+  reviewState?: GitHubTimelineReviewState
+  labelName?: string
+  labelColor?: string
 }
 
 export type GitHubCommentResult = { ok: true; comment: PRComment } | { ok: false; error: string }

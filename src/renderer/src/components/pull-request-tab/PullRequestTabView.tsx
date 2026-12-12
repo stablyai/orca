@@ -363,6 +363,9 @@ export function PullRequestTabView({
                   model={model}
                   coldComments={coldComments}
                   commentsError={commentsError}
+                  timelineItems={details?.timelineItems}
+                  openedAuthor={displayWorkItem?.author}
+                  openedAt={displayWorkItem?.createdAt}
                 />
               </div>
               <PullRequestTabSideColumn

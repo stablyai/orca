@@ -1,16 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getPRChecksObservationMock, getPRCommentsMock, getPRDetailContextMock, getPRFilesMock } =
-  vi.hoisted(() => ({
-    getPRChecksObservationMock: vi.fn(),
-    getPRCommentsMock: vi.fn(),
-    getPRDetailContextMock: vi.fn(),
-    getPRFilesMock: vi.fn()
-  }))
+const {
+  getIssueTimelineItemsMock,
+  getPRChecksObservationMock,
+  getPRCommentsMock,
+  getPRDetailContextMock,
+  getPRFilesMock
+} = vi.hoisted(() => ({
+  getIssueTimelineItemsMock: vi.fn(),
+  getPRChecksObservationMock: vi.fn(),
+  getPRCommentsMock: vi.fn(),
+  getPRDetailContextMock: vi.fn(),
+  getPRFilesMock: vi.fn()
+}))
 
 vi.mock('../repositories/github-repository-identity', () => ({
+  ghRepoExecOptions: () => ({}),
+  githubRepoContext: () => ({}),
   withGitHubRepoExecution: (_path: string, _conn: unknown, _opts: unknown, fn: () => unknown) =>
     fn()
+}))
+vi.mock('../issues/issue-timeline', () => ({
+  getIssueTimelineItems: getIssueTimelineItemsMock
 }))
 vi.mock('../execution/github-operation-slots', () => ({
   acquire: vi.fn().mockResolvedValue(undefined),
@@ -76,9 +87,19 @@ describe('getWorkItemDetails skipChecksAndComments', () => {
     getPRChecksObservationMock.mockResolvedValue({
       checks: [{ name: 'ci', status: 'completed', conclusion: 'success', url: '' }]
     })
+    getIssueTimelineItemsMock.mockResolvedValue([
+      {
+        id: 'ev-1',
+        event: 'review_requested',
+        actor: 'alice',
+        actorAvatarUrl: '',
+        createdAt: '2026-01-05T08:00:00Z',
+        requestedReviewer: 'bob'
+      }
+    ])
   })
 
-  it('skips PR checks and comments reads when skipChecksAndComments is true', async () => {
+  it('skips PR checks and comments reads when skipChecksAndComments is true while doing one cached timeline read', async () => {
     const result = await getWorkItemDetails(
       '/repo',
       42,
@@ -94,15 +115,44 @@ describe('getWorkItemDetails skipChecksAndComments', () => {
     expect(result?.body).toBe('PR description')
     expect(result?.comments).toEqual([])
     expect(result?.checks).toEqual([])
+    expect(result?.timelineItems).toHaveLength(1)
     expect(getPRCommentsMock).not.toHaveBeenCalled()
     expect(getPRChecksObservationMock).not.toHaveBeenCalled()
+    expect(getIssueTimelineItemsMock).toHaveBeenCalledTimes(1)
+    expect(getIssueTimelineItemsMock).toHaveBeenCalledWith(
+      { owner: 'sample-org', repo: 'sample-repo' },
+      42,
+      expect.any(Object),
+      false,
+      { includePullRequestEvents: true, maxPages: 1 }
+    )
   })
 
-  it('fetches PR checks and comments when skipChecksAndComments is omitted', async () => {
+  it('returns empty timelineItems when the auxiliary PR timeline read fails', async () => {
+    getIssueTimelineItemsMock.mockRejectedValueOnce(new Error('GitHub timeline unavailable'))
+    const result = await getWorkItemDetails(
+      '/repo',
+      42,
+      'pr',
+      null,
+      {},
+      undefined,
+      undefined,
+      true,
+      undefined,
+      { skipChecksAndComments: true }
+    )
+    expect(result?.body).toBe('PR description')
+    expect(result?.timelineItems).toEqual([])
+  })
+
+  it('fetches PR checks and comments without timeline when skipChecksAndComments is omitted', async () => {
     const result = await getWorkItemDetails('/repo', 42, 'pr')
     expect(result?.comments).toHaveLength(1)
     expect(result?.checks).toHaveLength(1)
+    expect(result?.timelineItems).toBeUndefined()
     expect(getPRCommentsMock).toHaveBeenCalledTimes(1)
     expect(getPRChecksObservationMock).toHaveBeenCalledTimes(1)
+    expect(getIssueTimelineItemsMock).not.toHaveBeenCalled()
   })
 })

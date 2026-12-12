@@ -1,5 +1,7 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import {
+  ghRepoExecOptions,
+  githubRepoContext,
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../repositories/github-repository-identity'
@@ -7,8 +9,8 @@ import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-
 
 import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/work-item-types'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
-import { getPRChecksObservation } from '../client/check/get-pr-checks'
 import type { PRChecksObservation } from '../client/check/pr-checks-last-outcome'
+import { getPRChecksForDetails } from './work-item-pr-checks'
 import { ownerRepoFromPullRequestUrl } from '../client/github-exec-scope'
 import { getPRComments } from '../client/fetch/get-pr-comments'
 import {
@@ -24,6 +26,7 @@ import {
   getIssueBodyAndComments,
   getIssueDetailsViaGraphQL
 } from '../issues/issue-work-item-details'
+import { getIssueTimelineItems } from '../issues/issue-timeline'
 import {
   getPRFiles,
   getPRMetadata,
@@ -37,44 +40,12 @@ import {
   getWorkItemParticipants
 } from './work-item-participants'
 
-function localGitOptionArgs(options: LocalGitExecOptions = {}): [] | [LocalGitExecOptions] {
-  return Object.keys(options).length > 0 ? [options] : []
-}
-
 async function withWorkItemDetailsPermit<T>(operation: () => Promise<T>): Promise<T> {
   await acquire()
   try {
     return await operation()
   } finally {
     release()
-  }
-}
-
-async function getPRChecksForDetails(
-  repoPath: string,
-  prNumber: number,
-  headSha: string | undefined,
-  repository: GitHubApiRepository | null,
-  canonical: boolean,
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): Promise<PRChecksObservation> {
-  if (!repository) {
-    return { checks: [] }
-  }
-  try {
-    return await getPRChecksObservation(
-      repoPath,
-      prNumber,
-      headSha,
-      repository,
-      { noCache: true, userRefresh: canonical },
-      connectionId,
-      ...localGitOptionArgs(localGitOptions)
-    )
-  } catch (error) {
-    console.warn('getWorkItemDetails PR checks failed:', error)
-    return { checks: [] }
   }
 }
 
@@ -224,37 +195,53 @@ export async function getWorkItemDetails(
       const detailContext = withWorkItemDetailsPermit(() =>
         getPRDetailContext(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
       )
-      const [{ viewedStates, participants }, metadata, files, comments] = await Promise.all([
-        detailContext,
-        detailContext.then(
-          ({ metadata }) =>
-            metadata ??
-            withWorkItemDetailsPermit(() =>
-              getPRMetadata(
+      const prTimelineOptions = ghRepoExecOptions(
+        githubRepoContext(repoPath, connectionId, localGitOptions)
+      )
+      const localExtra = Object.keys(localGitOptions).length > 0 ? [localGitOptions] : []
+      const [{ viewedStates, participants }, metadata, files, comments, timelineItems] =
+        await Promise.all([
+          detailContext,
+          detailContext.then(
+            ({ metadata }) =>
+              metadata ??
+              withWorkItemDetailsPermit(() =>
+                getPRMetadata(
+                  repoPath,
+                  item.number,
+                  resolvedRepository,
+                  connectionId,
+                  localGitOptions
+                )
+              )
+          ),
+          withWorkItemDetailsPermit(() =>
+            getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions, {
+              noCache: canonical
+            })
+          ),
+          !options?.skipChecksAndComments && resolvedRepository
+            ? getPRComments(
                 repoPath,
                 item.number,
-                resolvedRepository,
+                // An explicit refresh must not join or reuse a read that started before it.
+                { prRepo: resolvedRepository, noCache: canonical },
                 connectionId,
-                localGitOptions
+                ...localExtra
               )
-            )
-        ),
-        withWorkItemDetailsPermit(() =>
-          getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions, {
-            noCache: canonical
-          })
-        ),
-        !options?.skipChecksAndComments && resolvedRepository
-          ? getPRComments(
-              repoPath,
-              item.number,
-              // An explicit refresh must not join or reuse a read that started before it.
-              { prRepo: resolvedRepository, noCache: canonical },
-              connectionId,
-              ...localGitOptionArgs(localGitOptions)
-            )
-          : Promise.resolve([])
-      ])
+            : Promise.resolve([]),
+          options?.skipChecksAndComments && resolvedRepository
+            ? withWorkItemDetailsPermit(() =>
+                getIssueTimelineItems(
+                  resolvedRepository,
+                  item.number,
+                  prTimelineOptions,
+                  canonical,
+                  { includePullRequestEvents: true, maxPages: 1 }
+                )
+              ).catch(() => [])
+            : Promise.resolve(undefined)
+        ])
 
       const headSha = metadata.headSha ?? item.headSha
       const [mentionParticipants, { checks, summary }] = await Promise.all([
@@ -300,6 +287,7 @@ export async function getWorkItemDetails(
         body: metadata.body,
         bodyImageUrls: metadata.bodyImageUrls,
         comments,
+        ...(timelineItems !== undefined ? { timelineItems } : {}),
         headSha: metadata.headSha,
         baseSha: metadata.baseSha,
         pullRequestId: viewedStates?.pullRequestId,
