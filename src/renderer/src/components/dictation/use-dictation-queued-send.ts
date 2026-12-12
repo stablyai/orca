@@ -8,7 +8,7 @@ export type DictationQueuedSendKind = 'chat' | 'terminal'
 
 type QueuedSend = (stillQueued: () => boolean) => void | Promise<void>
 
-type ComposerSendQueue = (root: HTMLElement, send: () => void) => boolean
+type ComposerSendQueue = (root: HTMLElement, draftScope: string | null, send: () => void) => boolean
 let composerSendQueue: ComposerSendQueue | null = null
 
 /**
@@ -17,7 +17,8 @@ let composerSendQueue: ComposerSendQueue | null = null
  */
 export function useSendAfterDictation<Intent>(
   root: RefObject<HTMLElement | null>,
-  sendMessage: (intent?: Intent) => void
+  sendMessage: (intent?: Intent) => void,
+  draftScope?: string | null
 ): (intent?: Intent) => void {
   const pendingRef = useRef<{ intent?: Intent } | null>(null)
   const [landedTick, setLandedTick] = useState(0)
@@ -35,7 +36,9 @@ export function useSendAfterDictation<Intent>(
       pendingRef.current = { intent }
       setLandedTick((tick) => tick + 1)
     }
-    if (!root.current || !composerSendQueue?.(root.current, queue)) {
+    const element = root.current
+    const scope = draftScope ?? element?.dataset.nativeChatComposerScope ?? null
+    if (!element || !composerSendQueue?.(element, scope, queue)) {
       sendMessage(intent)
     }
   }
@@ -74,9 +77,14 @@ export function useDictationQueuedSend(
   )
 
   useEffect(() => {
-    composerSendQueue = (root, send) => {
+    composerSendQueue = (root, draftScope, send) => {
       const target = keptRef.current?.target
-      return target?.kind === 'composer' && target.root === root && queue('chat', send)
+      return (
+        target?.kind === 'composer' &&
+        target.root === root &&
+        (target.draftScope ?? root.dataset.nativeChatComposerScope ?? null) === draftScope &&
+        queue('chat', send)
+      )
     }
     return () => {
       composerSendQueue = null
@@ -104,7 +112,7 @@ export function useDictationQueuedSend(
     setQueuedKind(null)
   }, [])
 
-  /** Runs this session's queued send once its words land, none if any went to the clipboard; the pill waits for it. */
+  /** Runs this session's queued send once its words land, none if any went to the clipboard or none landed; the pill waits for it. */
   const release = useCallback(
     async (run: number): Promise<void> => {
       const queued = queuedRef.current
@@ -113,7 +121,9 @@ export function useDictationQueuedSend(
         clear()
         return
       }
-      const landed = await delivery.settled()
+      // An empty or blank transcript lands no words and misses nothing, so settled() alone would still send
+      // whatever the target holds now — text typed after the click, or an empty line.
+      const landed = (await delivery.settled()) && delivery.landedText().trim() !== ''
       // A cancel or failure while the words were landing drops the send.
       const stillQueued = (): boolean => sessionRef.current.run === run
       await sendIfStillQueued(queued.send, landed, stillQueued).finally(() => {

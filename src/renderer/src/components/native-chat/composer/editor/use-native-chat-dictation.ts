@@ -2,13 +2,18 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useState, type RefObject } from 'react'
 import { useAppStore } from '../../../../store/index'
 import { dispatchDictationControl } from '../../../dictation/dictation-control-events'
+import { isLiveDictationComposerTarget } from '../../../dictation/dictation-insertion-target'
 
 export function useNativeChatDictation(
   textareaRef: RefObject<NativeChatComposerInput | null>,
-  disabled: boolean
+  disabled: boolean,
+  root?: RefObject<HTMLElement | null>,
+  draftScopeKey?: string
 ): {
   dictationDisabled: boolean
   isDictating: boolean
+  /** The live run dictates into this composer, so its transcript lands here and Send can queue it. */
+  isDictatingComposer: boolean
   isDictationHoldMode: boolean
   toggleDictation: () => void
   startHoldDictation: () => void
@@ -22,6 +27,12 @@ export function useNativeChatDictation(
     dictationState === 'starting' ||
     dictationState === 'listening' ||
     dictationState === 'stopping'
+  const composer = root?.current ?? null
+  const isDictatingComposer =
+    isDictating &&
+    isLiveDictationComposerTarget(composer) &&
+    (draftScopeKey === undefined ||
+      draftScopeKey === (composer?.dataset.nativeChatComposerScope ?? null))
   const dictationDisabled = !isDictating && (disabled || voiceSettings?.enabled !== true)
   const focusForDictation = useCallback(() => textareaRef.current?.focus(), [textareaRef])
   const toggleDictation = useCallback(() => {
@@ -47,6 +58,7 @@ export function useNativeChatDictation(
   return {
     dictationDisabled,
     isDictating,
+    isDictatingComposer,
     isDictationHoldMode: voiceSettings?.dictationMode === 'hold',
     toggleDictation,
     startHoldDictation,

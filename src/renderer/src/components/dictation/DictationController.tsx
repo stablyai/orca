@@ -2,7 +2,8 @@ import { useRef, useCallback, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAudioCapture } from '@/components/dictation/use-audio-capture'
 import { DictationIndicator } from './DictationIndicator'
-import { captureInsertionTarget } from './dictation-insertion-target'
+import { captureInsertionTarget, type DictationInsertionTarget } from './dictation-insertion-target'
+import { setLiveDictationComposerTarget } from './dictation-composer-target'
 import { captureDictationContext } from './dictation-context'
 import { dictationPillAnchorFor, type DictationPillAnchor } from './dictation-pill-anchor'
 import {
@@ -43,6 +44,13 @@ import {
   type DictationSession,
   type DictationSessionEvent
 } from './dictation-session-machine'
+
+function setComposerTarget(target: DictationInsertionTarget | null): void {
+  setLiveDictationComposerTarget(
+    target?.kind === 'composer' ? target.root : null,
+    target?.kind === 'composer' ? (target.draftScope ?? null) : null
+  )
+}
 
 export function DictationController() {
   const dictationState = useAppStore((s) => s.dictationState)
@@ -91,6 +99,9 @@ export function DictationController() {
       sessionRef.current = next
       if (next.sessionId === null) {
         deliverRef.current = null
+        setLiveDictationComposerTarget(null)
+      } else if (event.type === 'retry') {
+        setComposerTarget(keptRef.current?.target ?? null)
       }
       if (next.sessionId !== previous.sessionId) {
         setLiveText(NO_DICTATION_LIVE_TEXT)
@@ -223,12 +234,13 @@ export function DictationController() {
       return
     }
 
+    const insertionTarget = captureInsertionTarget()
+    setComposerTarget(insertionTarget)
     const { run, sessionId } = dispatch({ type: 'start' })
     if (sessionId === null) {
       return
     }
     const isCurrent = (): boolean => sessionRef.current.run === run
-    const insertionTarget = captureInsertionTarget()
     const deliver = createDictationTranscriptDelivery(shouldHoldForCleanup())
     deliverRef.current = (text) => deliver(text, insertionTarget)
     const context = captureDictationContext()

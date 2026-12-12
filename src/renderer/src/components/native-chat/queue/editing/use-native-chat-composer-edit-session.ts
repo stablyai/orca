@@ -126,7 +126,7 @@ export function useNativeChatComposerEditSession({
     },
     [editSession, setNotice, acceptsText]
   )
-  const sendOrQueue = useSendAfterDictation(root, submission.send)
+  const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       if (!editSession) {

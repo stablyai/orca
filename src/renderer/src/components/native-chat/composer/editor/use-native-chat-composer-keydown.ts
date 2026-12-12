@@ -31,8 +31,10 @@ export type UseNativeChatComposerKeyDownArgs = {
   mentionKey?: (event: KeyboardEvent<HTMLElement>, activeSuggestion: number) => boolean
   activeSuggestion: number
   draft: string
-  /** Image chips count as composer content, like typed text. */
+  /** Non-text content counts as composer content, like typed text. */
   hasAttachments?: boolean
+  /** A dictated transcript is on its way, so modified Enter can send it. */
+  isDictating?: boolean
   recall?: NativeChatComposerRecall | undefined
   isComposing: () => boolean
   completePickerItem: (item: NativeChatPickerItem) => void
@@ -59,6 +61,7 @@ export function useNativeChatComposerKeyDown({
   activeSuggestion,
   draft,
   hasAttachments = false,
+  isDictating = false,
   recall,
   isComposing,
   completePickerItem,
@@ -169,7 +172,7 @@ export function useNativeChatComposerKeyDown({
         event.preventDefault()
         if (!modified) {
           send()
-        } else if (draft.trim() !== '' || hasAttachments) {
+        } else if (draft.trim() !== '' || hasAttachments || isDictating) {
           // The other thing than the setting, for this one message.
           send({ alternate: true })
         } else if (chordSteersHead && !event.repeat) {
@@ -221,6 +224,7 @@ export function useNativeChatComposerKeyDown({
       inputRef,
       interrupt,
       isComposing,
+      isDictating,
       mentionFiles,
       send,
       steerHead,
