@@ -12,7 +12,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { hydrateRuntimeEnvironmentSshState } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useAppStore } from '@/store'
-import { useAppStoreKeysWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreKeys3When, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   useAppStoreWithHostStatusesWhen,
   useRuntimeHostDisconnected,
@@ -24,14 +24,6 @@ import {
   selectRuntimeAwareSshTargetRemoved
 } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import type { WorktreeCardProps } from './worktree-card-model'
-
-const SSH_TARGET_LABEL_KEYS = [
-  'sshConnectionStates',
-  'sshTargetLabels',
-  'removedSshTargetLabels',
-  'sshTargetsHydrated',
-  'sshStateByEnvironment'
-] as const
 
 const noopUnsubscribe = (): void => {}
 const subscribeToNothing = (): (() => void) => noopUnsubscribe
@@ -147,12 +139,18 @@ export function useWorktreeCardHostStatus({
     selectKnownUnreachable
   )
   // Why: read the target label from its owning host's store instead of exposing HUB-private SSH metadata as client-local state.
-  const sshTargetLabel = useAppStoreKeysWhen(
+  const sshTargetLabel = useAppStoreKeys3When(
     hasSshConnection,
-    SSH_TARGET_LABEL_KEYS,
-    (s) =>
+    'sshTargetLabels',
+    'removedSshTargetLabels',
+    'sshStateByEnvironment',
+    (sshTargetLabels, removedSshTargetLabels, sshStateByEnvironment) =>
       sshConnectionId
-        ? selectRuntimeAwareSshTargetLabel(s, sshOwnerEnvironmentId, sshConnectionId)
+        ? selectRuntimeAwareSshTargetLabel(
+            { sshTargetLabels, removedSshTargetLabels, sshStateByEnvironment },
+            sshOwnerEnvironmentId,
+            sshConnectionId
+          )
         : '',
     ''
   )

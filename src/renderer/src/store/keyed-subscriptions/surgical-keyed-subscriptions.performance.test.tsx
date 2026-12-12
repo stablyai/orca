@@ -2,13 +2,11 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey, useAppStoreKeys } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreKeys2 } from '@/store/use-app-store-keys'
 import { subscribeReleasedLayoutInputs } from '@/components/terminal/workbench/released-layout-inputs'
 import { getMostUrgentPromptCacheStartedAt } from '@/components/sidebar/workspace-card/activity/prompt-cache-timer-selection'
 import { usePromptCacheCountdownStartedAt } from '@/components/sidebar/workspace-card/activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-send-targets'
-
-const PAIR_KEYS = ['activeTabId', 'activeWorktreeId'] as const
 
 describe('surgical keyed subscription performance contracts', () => {
   afterEach(() => {
@@ -26,9 +24,9 @@ describe('surgical keyed subscription performance contracts', () => {
         selectorCalls += 1
         return id === worktreeId
       })
-      useAppStoreKeys(PAIR_KEYS, (s) => {
+      useAppStoreKeys2('activeTabId', 'activeWorktreeId', (activeTabId, activeWorktreeId) => {
         selectorCalls += 1
-        return s.activeTabId === worktreeId || s.activeWorktreeId === worktreeId
+        return activeTabId === worktreeId || activeWorktreeId === worktreeId
       })
       useIsWorktreePickingSendTarget(worktreeId, true)
       usePromptCacheCountdownStartedAt(worktreeId, true)

@@ -1,19 +1,18 @@
 // @vitest-environment happy-dom
-import { useLayoutEffect } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from './index'
-import { useShallow } from './shallow'
+import { shallow } from './shallow'
 import {
   useAppStoreKey,
-  useAppStoreKeys,
-  useAppStoreKeysWhen,
+  useAppStoreKeys2,
+  useAppStoreKeys2When,
+  useAppStoreKeys3,
+  useAppStoreKeys3When,
   useAppStoreKeyWhen
 } from './use-app-store-keys'
 
-const MULTI_KEYS = ['activeTabId', 'activeWorktreeId'] as const
-
-describe('useAppStoreKey / useAppStoreKeys', () => {
+describe('useAppStoreKey / useAppStoreKeys2 / useAppStoreKeys3', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
@@ -88,7 +87,7 @@ describe('useAppStoreKey / useAppStoreKeys', () => {
     expect(observed).toBe('tab-3')
   })
 
-  it('composes useAppStoreKeys with useShallow and ignores unrelated writes', () => {
+  it('supports shallow equality on useAppStoreKeys2 and ignores unrelated writes', () => {
     let renders = 0
     let selectorCalls = 0
     let observed: { isTargetTab: boolean; active: string | null } = {
@@ -98,15 +97,17 @@ describe('useAppStoreKey / useAppStoreKeys', () => {
 
     function Probe(): null {
       renders += 1
-      observed = useAppStoreKeys(
-        MULTI_KEYS,
-        useShallow((s) => {
+      observed = useAppStoreKeys2(
+        'activeTabId',
+        'activeWorktreeId',
+        (activeTabId, activeWorktreeId) => {
           selectorCalls += 1
           return {
-            isTargetTab: s.activeTabId === 'tab-target',
-            active: s.activeWorktreeId
+            isTargetTab: activeTabId === 'tab-target',
+            active: activeWorktreeId
           }
-        })
+        },
+        shallow
       )
       return null
     }
@@ -135,100 +136,97 @@ describe('useAppStoreKey / useAppStoreKeys', () => {
     expect(observed).toEqual({ isTargetTab: true, active: null })
   })
 
-  it('gates useAppStoreKeysWhen and avoids subscription churn for inline key tuples', () => {
+  it('gates useAppStoreKeys2When and useAppStoreKeys3When and switches cleanly on dynamic keys', () => {
     const subscribeKeysSpy = vi.spyOn(useAppStore, 'subscribeKeys')
-    let observed: string | null = null
+    let observed2: string | null = null
+    let observed3 = ''
 
-    function Probe({ enabled, tick }: { enabled: boolean; tick: number }): null {
+    function Probe({
+      enabled,
+      primaryKey,
+      tick
+    }: {
+      enabled: boolean
+      primaryKey: 'activeTabId' | 'activeWorktreeId'
+      tick: number
+    }): null {
       void tick
-      observed = useAppStoreKeysWhen(
+      observed2 = useAppStoreKeys2When(
         enabled,
-        ['activeTabId', 'activeWorktreeId'],
-        (s) => s.activeTabId ?? s.activeWorktreeId,
+        primaryKey,
+        'activeWorktreeId',
+        (first, second) => first ?? second,
         'disabled'
+      )
+      observed3 = useAppStoreKeys3(
+        'activeTabId',
+        'activeWorktreeId',
+        'activeRepoId',
+        (tabId, worktreeId, repoId) => `${tabId ?? '-'}|${worktreeId ?? '-'}|${repoId ?? '-'}`
       )
       return null
     }
 
-    const { rerender } = render(<Probe enabled={false} tick={0} />)
-    expect(observed).toBe('disabled')
-    expect(subscribeKeysSpy).not.toHaveBeenCalled()
-
-    rerender(<Probe enabled={true} tick={1} />)
+    const { rerender } = render(<Probe enabled={false} primaryKey="activeTabId" tick={0} />)
+    expect(observed2).toBe('disabled')
+    expect(observed3).toBe('-|-|-')
+    // Only useAppStoreKeys3 subscribes while useAppStoreKeys2When is disabled.
     expect(subscribeKeysSpy).toHaveBeenCalledTimes(1)
 
-    // Re-rendering with a fresh inline array literal containing the same keys must not resubscribe.
-    rerender(<Probe enabled={true} tick={2} />)
-    expect(subscribeKeysSpy).toHaveBeenCalledTimes(1)
+    rerender(<Probe enabled={true} primaryKey="activeTabId" tick={1} />)
+    expect(subscribeKeysSpy).toHaveBeenCalledTimes(2)
+
+    // Re-rendering with unchanged keys must not resubscribe.
+    rerender(<Probe enabled={true} primaryKey="activeTabId" tick={2} />)
+    expect(subscribeKeysSpy).toHaveBeenCalledTimes(2)
 
     act(() => {
-      useAppStore.setState({ activeWorktreeId: 'wt-inline' })
+      useAppStore.setState({ activeWorktreeId: 'wt-inline', activeRepoId: 'repo-1' })
     })
-    expect(observed).toBe('wt-inline')
+    expect(observed2).toBe('wt-inline')
+    expect(observed3).toBe('-|wt-inline|repo-1')
+
+    // Switching key1 dynamically resubscribes to the new key and reads its live value.
+    rerender(<Probe enabled={true} primaryKey="activeWorktreeId" tick={3} />)
+    expect(subscribeKeysSpy).toHaveBeenCalledTimes(3)
+    expect(observed2).toBe('wt-inline')
   })
 
-  it('keeps frozen identity-stable slices across unrelated writes and isolates unsubscribed keys', () => {
-    let layoutEffectRuns = 0
-    let observedSlice: { readonly activeTabId: string | null } | null = null
-    let observedSliceKeys: string[] = []
-    let observedUnsubscribed: unknown = 'sentinel'
+  it('keeps useAppStoreKeys3When silent when disabled and wakes only on its 3 keys when enabled', () => {
+    let calls = 0
+    let observed: string | null = null
 
-    function IdentityProbe(): null {
-      const slice = useAppStoreKeysWhen(true, ['activeTabId'], (s) => s, null)
-      observedSlice = slice
-      observedSliceKeys = slice ? Object.keys(slice) : []
-      observedUnsubscribed = slice ? Reflect.get(slice, 'activeWorktreeId') : 'missing'
-      useLayoutEffect(() => {
-        layoutEffectRuns += 1
-        // Unrelated store write must not invalidate the identity-selected slice or loop.
-        useAppStore.setState((s) => ({ sortEpoch: s.sortEpoch + 1 }))
-      }, [slice])
+    function Probe({ enabled }: { enabled: boolean }): null {
+      observed = useAppStoreKeys3When(
+        enabled,
+        'activeTabId',
+        'activeWorktreeId',
+        'activeRepoId',
+        (tab, wt, repo) => {
+          calls += 1
+          return `${tab ?? ''}:${wt ?? ''}:${repo ?? ''}`
+        },
+        null
+      )
       return null
     }
 
+    const { rerender } = render(<Probe enabled={false} />)
+    expect(observed).toBeNull()
+    expect(calls).toBe(0)
+
+    rerender(<Probe enabled={true} />)
+    const afterEnableCalls = calls
+    expect(observed).toBe('::')
+
     act(() => {
-      useAppStore.setState({ activeTabId: 'tab-x', activeWorktreeId: 'wt-secret' })
+      useAppStore.setState((s) => ({ sortEpoch: s.sortEpoch + 1 }))
     })
-    const { rerender } = render(<IdentityProbe />)
-    const initialSlice = observedSlice
-    expect(layoutEffectRuns).toBe(1)
-    expect(observedSliceKeys).toEqual(['activeTabId'])
-    expect(observedUnsubscribed).toBeUndefined()
-    expect(Object.isFrozen(initialSlice)).toBe(true)
+    expect(calls).toBe(afterEnableCalls)
 
-    rerender(<IdentityProbe />)
-    expect(observedSlice).toBe(initialSlice)
-    expect(layoutEffectRuns).toBe(1)
-  })
-
-  it('rejects dynamic/union key tuples, wide arrays, and unsubscribed reads at compile time', () => {
-    function TypeChecks({ flag }: { flag: boolean }): null {
-      const unionKeys = flag ? (['activeTabId'] as const) : (['activeWorktreeId'] as const)
-      // @ts-expect-error union key tuples are rejected at the keys parameter
-      useAppStoreKeys(unionKeys, () => null)
-
-      const unionElementKey = flag ? 'activeWorktreeId' : 'activeTabId'
-      // @ts-expect-error union-valued tuple elements are rejected at the keys parameter
-      useAppStoreKeys([unionElementKey], () => null)
-
-      const wideKeys: ('activeTabId' | 'activeWorktreeId')[] = ['activeTabId']
-      // @ts-expect-error non-tuple arrays are rejected at the keys parameter
-      useAppStoreKeys(wideKeys, () => null)
-
-      const variadicKeys: readonly ['activeTabId', ...'activeWorktreeId'[]] = ['activeTabId']
-      // @ts-expect-error variadic tuples are rejected at the keys parameter
-      useAppStoreKeysWhen(true, variadicKeys, () => null, null)
-
-      useAppStoreKeys(['activeTabId'], (s) => {
-        // @ts-expect-error omitted keys cannot be read even inside Boolean(...)
-        void Boolean(s.activeWorktreeId)
-        // @ts-expect-error slice properties are readonly
-        s.activeTabId = 'mutated'
-        return s.activeTabId
-      })
-      return null
-    }
-
-    expect(typeof TypeChecks).toBe('function')
+    act(() => {
+      useAppStore.setState({ activeRepoId: 'repo-9' })
+    })
+    expect(observed).toBe('::repo-9')
   })
 })

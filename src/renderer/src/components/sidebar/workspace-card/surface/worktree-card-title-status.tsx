@@ -4,8 +4,8 @@ import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-ag
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import { useAppStore } from '@/store'
 import {
-  useAppStoreKeys,
-  useAppStoreKeysWhen,
+  useAppStoreKeys2,
+  useAppStoreKeys2When,
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
@@ -61,8 +61,6 @@ const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
 const EMPTY_CHILD_REFS: readonly LineageChildRef[] = []
 const EMPTY_UNREAD: readonly boolean[] = []
-const AGENT_SIGNAL_KEYS = ['agentStatusByPaneKey', 'acknowledgedAgentsByPaneKey'] as const
-const ACTIVITY_STAMP_KEYS = ['worktreeActivityStamps', 'folderActivityStamps'] as const
 const noopUnsubscribe = (): void => {}
 const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const getFalse = (): boolean => false
@@ -75,9 +73,13 @@ const subscribeAppStore = (listener: () => void): (() => void) => useAppStore.su
 function createAgentRowsUnreadSelector(agents: readonly DashboardAgentRow[]) {
   let previous: boolean[] = []
   return (
-    state: Pick<AppState, 'agentStatusByPaneKey' | 'acknowledgedAgentsByPaneKey'>
+    agentStatusByPaneKey: AppState['agentStatusByPaneKey'],
+    acknowledgedAgentsByPaneKey: AppState['acknowledgedAgentsByPaneKey']
   ): readonly boolean[] => {
-    const next = selectAgentRowsUnread(state, agents)
+    const next = selectAgentRowsUnread(
+      { agentStatusByPaneKey, acknowledgedAgentsByPaneKey },
+      agents
+    )
     if (
       next.length === previous.length &&
       next.every((value, index) => value === previous[index])
@@ -121,7 +123,13 @@ function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
     () => (hasAgents ? createAgentRowsUnreadSelector(agents) : getEmptyUnread),
     [agents, hasAgents]
   )
-  const unread = useAppStoreKeysWhen(hasAgents, AGENT_SIGNAL_KEYS, selectUnread, EMPTY_UNREAD)
+  const unread = useAppStoreKeys2When(
+    hasAgents,
+    'agentStatusByPaneKey',
+    'acknowledgedAgentsByPaneKey',
+    selectUnread,
+    EMPTY_UNREAD
+  )
   const lineageTree = useMemo(() => buildAgentRowLineageTree(agents), [agents])
   return useMemo(
     () => buildSlotAgentSignals(agents, unread, lineageTree),
@@ -201,8 +209,15 @@ export function WorktreeCardTitleStatusProvider({
     () => composeWorktreeHostIdentity(worktree.hostId, worktree.id),
     [worktree.hostId, worktree.id]
   )
-  const activityAt = useAppStoreKeys(ACTIVITY_STAMP_KEYS, (s) =>
-    selectWorkspaceLastActivityAt(selectActivityStampsFor(s, worktree.id), worktree, activityKey)
+  const activityAt = useAppStoreKeys2(
+    'worktreeActivityStamps',
+    'folderActivityStamps',
+    (worktreeActivityStamps, folderActivityStamps) =>
+      selectWorkspaceLastActivityAt(
+        selectActivityStampsFor({ worktreeActivityStamps, folderActivityStamps }, worktree.id),
+        worktree,
+        activityKey
+      )
   )
   const lastActivityAt = activityAt > 0 ? activityAt : null
   const visibleAgentTargets = useMemo(
