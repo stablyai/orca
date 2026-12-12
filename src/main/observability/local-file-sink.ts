@@ -1,5 +1,6 @@
 // Trace writes are queued and appended off the event loop; a stalled disk drops spans instead of freezing the process.
 
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { chmodSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createBoundedLogFileWriter, DEFAULT_MAX_QUEUED_CHARS } from './bounded-log-file-writer'
@@ -82,7 +83,8 @@ export function createLocalFileSink(opts: LocalFileSinkOptions): LocalFileSink {
   function oversizeMarker(record: unknown, droppedChars: number): string | null {
     const span =
       typeof record === 'object' && record !== null ? (record as Record<string, unknown>) : {}
-    const name = typeof span.name === 'string' ? span.name.slice(0, MAX_MARKER_NAME_CHARS) : null
+    const name =
+      typeof span.name === 'string' ? sliceAtCodeUnitLimit(span.name, MAX_MARKER_NAME_CHARS) : null
     const traceId = typeof span.traceId === 'string' ? span.traceId.slice(0, 32) : null
     const marker = droppedRecordMarker({
       reason: 'oversize',
