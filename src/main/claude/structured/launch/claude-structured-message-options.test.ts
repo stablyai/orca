@@ -280,3 +280,49 @@ describe('dispatchClaudeMessage mail-notice option handling', () => {
     expect(h.setPermissionMode).not.toHaveBeenCalled()
   })
 })
+
+describe('dispatchClaudeMessage session-resetting slash commands', () => {
+  it('rejects /clear, /reset, and /new before writing to Claude, and still delivers later messages', async () => {
+    const h = openHarness()
+    await h.startSession()
+
+    for (const [index, text] of [
+      '/clear',
+      '/clear extra',
+      '/clear\nfollow-up',
+      '/reset',
+      '/reset now',
+      '/new',
+      '/new topic'
+    ].entries()) {
+      const outcome = await h.adapter.dispatch({
+        sessionId: 'chat-1',
+        clientMessageId: `reset-${index}`,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+        fence: 1
+      })
+      expect(outcome).toMatchObject({
+        state: 'rejected',
+        rejection: { kind: 'commandUnavailable' }
+      })
+    }
+    expect(h.sent).toHaveLength(0)
+
+    // Case-sensitive, leading-whitespace, and non-command variants still reach Claude normally.
+    for (const [index, text] of [
+      '/CLEAR',
+      ' /clear',
+      '/clearx',
+      'please explain /clear'
+    ].entries()) {
+      const outcome = await h.adapter.dispatch({
+        sessionId: 'chat-1',
+        clientMessageId: `allowed-${index}`,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+        fence: 1
+      })
+      expect(outcome.state).toBe('admitted')
+    }
+    expect(h.sent).toHaveLength(4)
+  })
+})

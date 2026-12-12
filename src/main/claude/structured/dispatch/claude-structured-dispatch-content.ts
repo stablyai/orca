@@ -184,6 +184,12 @@ export async function claudeDispatchMessageContent(
       agentSessionFailureFact('emptyMessage')
     )
   }
+  if (claudeDispatchResetsSession(content)) {
+    throw new ClaudeDispatchContentError(
+      'Claude chat reset commands are not available as message prompts',
+      agentSessionFailureFact('commandUnavailable')
+    )
+  }
   return content
 }
 
@@ -202,6 +208,13 @@ const CLAUDE_RENAME_COMMAND = /^\/(?:rename|name)(?:\s|$)/
 
 export function claudeDispatchRenamesSession(content: readonly unknown[]): boolean {
   return CLAUDE_RENAME_COMMAND.test(claudeDispatchPrompt(content) ?? '')
+}
+
+// Claude's /clear, /reset and /new switch session_id mid-stream; command names are case-sensitive.
+const CLAUDE_RESET_COMMAND = /^\/(?:clear|reset|new)(?:\s|$)/
+
+export function claudeDispatchResetsSession(content: readonly unknown[]): boolean {
+  return CLAUDE_RESET_COMMAND.test(claudeDispatchPrompt(content) ?? '')
 }
 
 /** Bound waiter metadata for large images; replay uses this digest only when identity cannot match. */
