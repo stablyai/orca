@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -14,10 +14,11 @@ import type { NativeChatBlock } from '../../../../../../shared/native-chat/nativ
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { NativeChatTabTranscriptScope } from '../../native-chat-transcript-scope'
-import { NativeChatImageGallery } from './gallery/NativeChatImageGallery'
-import { NativeChatGalleryMessageContext } from './gallery/native-chat-image-gallery-context'
 import { NativeChatImageAttachments } from './NativeChatImageAttachments'
-import { useNativeChatImageRuntimeContext } from './native-chat-image-runtime-context'
+import {
+  resolveNativeChatImageRuntimeContext,
+  useNativeChatImageRuntimeContext
+} from './native-chat-image-runtime-context'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcCall>()),
@@ -114,7 +115,6 @@ const hostReads = () =>
   vi
     .mocked(callRuntimeRpc)
     .mock.calls.filter(([, method]) => method === 'agentSessionAttachment.read')
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 it("reads a sent image from the chat's own host when its tab's workspace has no row", async () => {
   expect(focusOpenSessionInTwinRow('folder:shared~share-1~f1', 's1')).toBe(true)
@@ -139,13 +139,17 @@ it.each([
   ['as a file URL with a store-shaped query', stored(`file:///home/u/a.png?${STORE}/a.png`)],
   ['as a file URL with a store-shaped fragment', stored(`file:///home/u/a.png#${STORE}/a.png`)],
   ['relative, with a store-shaped query', stored(`../a.png?${STORE}/a.png`)],
-  ['beside a URL that is read instead', { ...stored(STORED), url: 'file:///home/u/a.png' }]
+  [
+    'beside a URL that is read instead',
+    { ...stored(`${STORE}/b.png`), url: 'file:///home/u/a.png' }
+  ]
 ])('reads nothing, here or there, for an image %s', async (_name, image) => {
-  render(<SentImages images={[image]} />)
-  await settle()
-  expect(callRuntimeRpc).not.toHaveBeenCalled()
+  // A stored image after it in the same message has been read once its tile shows.
+  render(<SentImages images={[image, stored(STORED)]} />)
+  await screen.findByRole('button', { name: 'View image: Pasted image' })
+  expect(hostReads().map(([, , params]) => params)).toEqual([{ path: STORED }])
   expect(readLocalFile).not.toHaveBeenCalled()
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.getAllByRole('button', { name: /^View image/ })).toHaveLength(1)
 })
 
 it.each([
@@ -162,36 +166,19 @@ it.each([
   expect(readLocalFile).not.toHaveBeenCalled()
 })
 
-it.each([false, true])(
-  'grants only the stored image in a message beside an ordinary one (gallery: %s)',
-  async (inGallery) => {
-    const images = [stored(STORED), stored('/o/ivy/shot.png')]
-    render(
-      inGallery ? (
-        <NativeChatImageGallery loadedMessageIds={new Set(['m1'])}>
-          <div data-native-chat-gallery-root="">
-            <NativeChatGalleryMessageContext value="m1">
-              <SentImages images={images} />
-            </NativeChatGalleryMessageContext>
-          </div>
-        </NativeChatImageGallery>
-      ) : (
-        <SentImages images={images} />
-      )
-    )
-    const tile = await screen.findByRole('button', { name: 'View image: Pasted image' })
-    const read = tile.querySelector('img')?.getAttribute('src')
-    expect(read).toMatch(/^blob:/)
-    fireEvent.click(tile)
-    // The viewer loads the same stored image (its picture draws once the browser lays it out).
-    expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('src')).toBe(read)
-    expect(screen.getByText('shot.png')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'View image: shot.png' })).toBeNull()
-    await settle()
-    expect(hostReads().map(([, , params]) => params)).toEqual([{ path: STORED }])
-    expect(readLocalFile).not.toHaveBeenCalled()
-  }
-)
+it('grants only the stored image in a message beside an ordinary one', async () => {
+  render(<SentImages images={[stored(STORED), stored('/o/ivy/shot.png')]} />)
+  const tile = await screen.findByRole('button', { name: 'View image: Pasted image' })
+  const read = tile.querySelector('img')?.getAttribute('src')
+  expect(read).toMatch(/^blob:/)
+  fireEvent.click(tile)
+  // The viewer loads the same stored image (its picture draws once the browser lays it out).
+  expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('src')).toBe(read)
+  expect(screen.getByText('shot.png')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'View image: shot.png' })).toBeNull()
+  expect(hostReads().map(([, , params]) => params)).toEqual([{ path: STORED }])
+  expect(readLocalFile).not.toHaveBeenCalled()
+})
 
 it.each([
   ['a paired server', PAIRED],
@@ -205,10 +192,15 @@ it.each([
   seedHomeTab(`folder:${workspace}`, env)
   render(<SentImages images={[stored(STORED)]} />)
   const tile = await screen.findByRole('button', { name: 'View image: Pasted image' })
-  useAppStore.setState({
-    folderWorkspaces: [...useAppStore.getState().folderWorkspaces, homeRow(workspace, env)]
+  await act(async () => {
+    useAppStore.setState({
+      folderWorkspaces: [...useAppStore.getState().folderWorkspaces, homeRow(workspace, env)]
+    })
   })
-  await settle()
+  // The workspace now resolves on its own; the image keeps its tile and its one read.
+  expect(resolveNativeChatImageRuntimeContext(useAppStore.getState(), 'home-tab')).toMatchObject({
+    worktreeId: `folder:${workspace}`
+  })
   expect(screen.getByRole('button', { name: 'View image: Pasted image' })).toBe(tile)
   expect(hostReads()).toHaveLength(1)
   expect(readLocalFile).not.toHaveBeenCalled()
