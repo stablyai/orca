@@ -1,13 +1,19 @@
 import { useEffect } from 'react'
 import type { EmulatorPaneSession, SimulatorDeviceRow } from './emulator-pane-types'
 
-export const EMULATOR_LOCAL_SHUTDOWN_EVENT = 'orca:emulator-shutdown'
+/** The pane's own Shut down, or main's word that a CLI shutdown or kill ended the session. */
+export const EMULATOR_SESSION_ENDED_EVENT = 'orca:emulator-session-ended'
+
+function readEventDetailField(ev: Event, key: string): unknown {
+  const detail: unknown = ev instanceof CustomEvent ? ev.detail : undefined
+  return typeof detail === 'object' && detail !== null ? Reflect.get(detail, key) : undefined
+}
 
 type UseEmulatorPaneSessionEventsArgs = {
   worktreeId: string
   applySession: (info: EmulatorPaneSession['info'], attached?: boolean) => void
   refreshDevices: (bootedTarget?: string | null) => Promise<SimulatorDeviceRow[]>
-  clearSessionAfterShutdown: (deviceTarget?: string | null) => void
+  clearSessionAfterShutdown: (deviceTarget: string | null, deviceStopped: boolean) => void
 }
 
 export function useEmulatorPaneSessionEvents({
@@ -37,16 +43,17 @@ export function useEmulatorPaneSessionEvents({
 
   useEffect(() => {
     const onShutdown = (ev: Event): void => {
-      const detail = (ev as CustomEvent).detail as {
-        worktreeId?: string
-        deviceUdid?: string | null
-      }
-      if (detail?.worktreeId && detail.worktreeId !== worktreeId) {
+      const eventWorktreeId = readEventDetailField(ev, 'worktreeId')
+      if (eventWorktreeId && eventWorktreeId !== worktreeId) {
         return
       }
-      clearSessionAfterShutdown(detail?.deviceUdid)
+      const deviceUdid = readEventDetailField(ev, 'deviceUdid')
+      clearSessionAfterShutdown(
+        typeof deviceUdid === 'string' ? deviceUdid : null,
+        readEventDetailField(ev, 'deviceStopped') !== false
+      )
     }
-    window.addEventListener(EMULATOR_LOCAL_SHUTDOWN_EVENT, onShutdown)
-    return () => window.removeEventListener(EMULATOR_LOCAL_SHUTDOWN_EVENT, onShutdown)
+    window.addEventListener(EMULATOR_SESSION_ENDED_EVENT, onShutdown)
+    return () => window.removeEventListener(EMULATOR_SESSION_ENDED_EVENT, onShutdown)
   }, [clearSessionAfterShutdown, worktreeId])
 }
