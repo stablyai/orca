@@ -68,11 +68,19 @@ export async function healUnreachableActiveEnvironment(args: {
     const response: RuntimeRpcResponse<unknown> = await probe.call('status.get', undefined, {
       timeoutMs: HEAL_PROBE_TIMEOUT_MS
     })
-    if (args.isCancelled() || args.abortSignal.aborted || !response.ok) {
+    // Why: a re-pair during the probe replaced the active environment — closing
+    // clients or writing the override would hit a pairing this probe never verified.
+    const active = webRuntimeState.activeEnvironment
+    const stillActive =
+      active?.id === environment.id &&
+      (active.pairingRevision ?? active.createdAt) ===
+        (environment.pairingRevision ?? environment.createdAt)
+    if (args.isCancelled() || args.abortSignal.aborted || !response.ok || !stillActive) {
       return
     }
     setEndpointOverride(environment.id, {
       endpoint: originEndpoint,
+      pairingRevision: environment.pairingRevision ?? environment.createdAt,
       forEndpoint: preferred.endpoint
     })
     closeActiveRuntimeClients()

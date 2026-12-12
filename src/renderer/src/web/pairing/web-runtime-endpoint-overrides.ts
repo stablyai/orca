@@ -2,6 +2,9 @@ import type { StoredWebRuntimeEnvironment } from './web-runtime-environment'
 
 export type StoredEndpointOverride = {
   endpoint: string
+  // Why: re-pairing the same server keeps its id and can restore the original
+  // endpoint URL, so only the pairing revision tells the pairings apart.
+  pairingRevision: number
   // Why: only the exact stored endpoint this override was minted for may be
   // redirected — a re-pair or a user edit replaces it, and the override must die
   // rather than misdirect the environment.
@@ -23,7 +26,11 @@ export function getEndpointOverride(
   environment: StoredWebRuntimeEnvironment
 ): StoredEndpointOverride | null {
   const override = readEndpointOverrides()[environment.id]
-  if (!override || typeof override.endpoint !== 'string') {
+  if (
+    !override ||
+    typeof override.endpoint !== 'string' ||
+    override.pairingRevision !== (environment.pairingRevision ?? environment.createdAt)
+  ) {
     return null
   }
   const preferred =
