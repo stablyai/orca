@@ -39,14 +39,14 @@ async function fetchFromSession(
     isHttpUrl(url) &&
     (await hasConfiguredProxyCredentials(proxySession, init?.signal ?? undefined))
   ) {
-    return fetchWithProxyLogin(new Request(url, init), proxySession)
+    return fetchWithProxyLogin(new Request(url, init), proxySession, init?.credentials)
   }
   return proxySession.fetch(url, init)
 }
 
 async function fetchFromDefaultSession(url: string, init?: RequestInit): Promise<Response> {
-  // Not ready falls through too: the default-session request guard cancels it.
-  return fetchFromSession(session.defaultSession, url, init)
+  // Not ready falls through (default-session guard cancels it); omit cookies so main fetch stays stateless like headless Node.
+  return fetchFromSession(session.defaultSession, url, { ...init, credentials: 'omit' })
 }
 
 /** One in-memory partition per proxy so concurrent requests through different proxies never share a session. */
@@ -65,7 +65,7 @@ async function fetchThroughProxy(
   if (applied.source !== 'settings') {
     throw new Error('Proxy settings are invalid')
   }
-  return fetchFromSession(proxySession, url, init)
+  return fetchFromSession(proxySession, url, { ...init, credentials: 'omit' })
 }
 
 type PartitionProxyApplyResult = Awaited<ReturnType<typeof applyProxySettingsToSession>>
@@ -121,7 +121,7 @@ async function fetchFromPartition(
   return fetchFromSession(targetSession, url, init)
 }
 
-/** Chromium honors session/proxy state; read defaultSession per call because it throws before app readiness. */
+/** Chromium honors proxy/TLS state without ambient cookies; read defaultSession per call because it throws before app readiness. */
 export const electronHttpClient: MainHttpClient = {
   fetch: fetchFromDefaultSession,
   appliesConfiguredProxy: true,

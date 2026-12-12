@@ -87,6 +87,12 @@ export const GHOSTTY_BARE_TRUE_KEYS: ReadonlySet<string> = new Set(
   Object.keys(GHOSTTY_BOOLEAN_FIELD_PARSERS)
 )
 
+// A blank value resets these keys to Ghostty's default; their parsers map it to that default.
+const GHOSTTY_BLANK_RESETS_TO_DEFAULT: ReadonlySet<string> = new Set([
+  'background-opacity',
+  'unfocused-split-opacity'
+])
+
 export function mapGhosttyToOrca(
   parsed: Record<string, string | string[]>,
   isMacOS = process.platform === 'darwin'
@@ -118,7 +124,6 @@ export function mapGhosttyToOrca(
     },
 
     'background-opacity': (v) => {
-      // Blank value resets Ghostty's background-opacity to its opaque default (1).
       const num = v.trim() ? Number(v) : 1
       return Number.isFinite(num) && num >= 0 && num <= 1
         ? { key: 'terminalBackgroundOpacity', value: num }
@@ -201,11 +206,10 @@ export function mapGhosttyToOrca(
     },
 
     'unfocused-split-opacity': (v) => {
-      const num = Number(v)
-      if (!Number.isFinite(num) || num < 0 || num > 1) {
-        return null
-      }
-      return { key: 'terminalInactivePaneOpacity', value: num }
+      const num = v.trim() ? Number(v) : 0.7
+      return Number.isFinite(num)
+        ? { key: 'terminalInactivePaneOpacity', value: Math.min(1, Math.max(0.15, num)) }
+        : null
     },
 
     'window-padding-x': (v) => {
@@ -305,7 +309,7 @@ export function mapGhosttyToOrca(
       continue
     }
 
-    if (!value.trim() && key !== 'background-opacity') {
+    if (!value.trim() && !GHOSTTY_BLANK_RESETS_TO_DEFAULT.has(key)) {
       unsupportedKeys.push(key)
       continue
     }

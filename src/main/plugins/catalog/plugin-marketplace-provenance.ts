@@ -118,7 +118,8 @@ export async function cacheValidatedMarketplace(
       )
     )
   }
-  return fetched
+  // Only metadata is persisted. Release the Git batch buffers before snapshot validation and I/O.
+  return { marketplaceCommit: fetched.marketplaceCommit, marketplace: fetched.marketplace }
 }
 
 export function validateMarketplaceProvenance(
