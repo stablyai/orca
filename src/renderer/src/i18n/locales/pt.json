@@ -1991,6 +1991,10 @@
     }
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "Tamanho da fonte da barra lateral esquerda",
+      "description": "Ajuste o tamanho do texto e a altura das linhas de projetos e conversas na barra lateral esquerda."
+    },
     "appearance": {
       "language": {
         "title": "Idioma",

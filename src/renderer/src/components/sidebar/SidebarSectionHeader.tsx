@@ -58,7 +58,7 @@ export function SidebarSectionHeader({
       ref={headerRef}
       data-sidebar-section-header={fold ? sectionId : undefined}
       className={cn(
-        'group/sidebar-header mt-2 flex h-8 min-w-0 shrink-0 items-center justify-between gap-1.5 px-2',
+        'group/sidebar-header mt-2 flex min-h-8 min-w-0 shrink-0 items-center justify-between gap-1.5 px-2',
         isDragging && 'pointer-events-none opacity-0',
         isOver &&
           !isDragging &&
@@ -67,9 +67,9 @@ export function SidebarSectionHeader({
     >
       <div
         className={cn(
-          'flex min-w-0 items-center gap-1',
+          'sidebar-scaled-row flex h-8 min-w-0 items-center gap-1',
           // The fold button spans the free header width; group/section-header lets summaries react to it.
-          fold && 'group/section-header relative h-full flex-1'
+          fold && 'group/section-header relative flex-1'
         )}
         data-sidebar-section={fold ? sectionId : undefined}
         data-contextual-tour-target={tourTarget}

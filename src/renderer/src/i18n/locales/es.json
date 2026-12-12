@@ -39,6 +39,10 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "Tamaño de letra de la barra lateral izquierda",
+      "description": "Ajusta el tamaño del texto y la altura de las filas de proyectos y chats en la barra lateral izquierda."
+    },
     "chat": {
       "permissionsAgentsLink": "Configuración → Agentes",
       "permissionsTitle": "Permisos para chats nuevos",

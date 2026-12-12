@@ -39,6 +39,10 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "左サイドバーの文字サイズ",
+      "description": "左サイドバーに表示するプロジェクトとチャットの文字サイズと行の高さを調整します。"
+    },
     "chat": {
       "launch": {
         "on": "チャット UI はオンです",

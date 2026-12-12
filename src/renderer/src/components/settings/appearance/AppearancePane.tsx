@@ -29,8 +29,7 @@ import {
 } from './appearance-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import {
-  getSidebarEntries,
-  getLeftSidebarAppearanceEntry,
+  getSidebarAppearanceSearchEntries,
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
@@ -142,12 +141,10 @@ export function AppearancePane({
       description: windowSidebarSummary
     },
     ...getStatusBarEntries(),
-    ...getSidebarEntries(),
+    ...getSidebarAppearanceSearchEntries(Boolean(workspaceCardLayoutEntry), t),
     ...getLayoutEntries(),
     ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : []),
-    getLeftSidebarAppearanceEntry(),
-    ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : []),
-    ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
+    ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : [])
   ]
 
   const interfaceMatches = matchesSettingsSearch(searchQuery, interfaceSearchEntries)

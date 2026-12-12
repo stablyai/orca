@@ -1,5 +1,11 @@
 import type React from 'react'
 
+import {
+  DEFAULT_LEFT_SIDEBAR_FONT_SIZE,
+  MAX_LEFT_SIDEBAR_FONT_SIZE,
+  MIN_LEFT_SIDEBAR_FONT_SIZE,
+  normalizeLeftSidebarFontSize
+} from '../../../../../shared/sidebar-list/appearance/left-sidebar-appearance'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { TilingModeRestartBanner } from './TilingModeRestartBanner'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -7,6 +13,7 @@ import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosu
 import { SettingsGroupNestedRows, SettingsGroupSubsection } from '../section-layout/SettingsGroup'
 import { useAppStore } from '../../../store/index'
 import {
+  NumberField,
   SettingsRow,
   SettingsSegmentedControl,
   SettingsSwitchRow
@@ -16,6 +23,7 @@ import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearan
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
+  getLeftSidebarFontSizeEntry,
   getShowPinnedWorktreesInGroupsEntry
 } from './appearance-sidebar-search'
 import { getStatusBarToggles } from './appearance-status-bar-search'
@@ -70,6 +78,7 @@ export function AppearanceWindowSidebarSection({
   const statusBarUsageFormatEntry = getStatusBarUsageFormatEntry()
   const statusBarUsageFormat = useAppStore((state) => state.statusBarUsageFormat)
   const setStatusBarUsageFormat = useAppStore((state) => state.setStatusBarUsageFormat)
+  const fontSizeEntry = getLeftSidebarFontSizeEntry(t)
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
   const sidebarEntries = getSidebarEntries()
   const layoutEntries = getLayoutEntries()
@@ -136,6 +145,20 @@ export function AppearanceWindowSidebarSection({
         forceVisible={forceVisiblePrimary}
       >
         <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
+      </SearchableSetting>
+
+      <SearchableSetting {...fontSizeEntry} forceVisible={forceVisiblePrimary}>
+        <NumberField
+          label={fontSizeEntry.title}
+          description={fontSizeEntry.description}
+          value={normalizeLeftSidebarFontSize(settings.leftSidebarFontSize)}
+          defaultValue={DEFAULT_LEFT_SIDEBAR_FONT_SIZE}
+          min={MIN_LEFT_SIDEBAR_FONT_SIZE}
+          max={MAX_LEFT_SIDEBAR_FONT_SIZE}
+          integer
+          suffix="px"
+          onChange={(leftSidebarFontSize) => updateSettings({ leftSidebarFontSize })}
+        />
       </SearchableSetting>
 
       {worktreeCardStyleEntry ? (

@@ -105,7 +105,7 @@ export function HostSectionHeader({
   const isSuspended = row.health === 'suspended'
   const detail = getHostHeaderDetail(row, t)
   return (
-    <div className="px-2 pt-1">
+    <div className="sidebar-scaled-row px-2 pt-1">
       {/* Why: outlined card + server glyph marks hosts as machines, not mere groups. */}
       <div
         role="button"

@@ -2467,6 +2467,27 @@ html.native-shell .app-layout {
   height: 2px;
 }
 
+/* Scale content inside measured rows so scrolling, dragging and resizing stay in viewport pixels. */
+:where(
+  .sidebar-scaled-row,
+  .sidebar-scaled-children > *,
+  [data-worktree-card-surface],
+  [data-activity-sticky-header] > *,
+  [data-activity-inbox-key],
+  [data-bot-search-result]
+) {
+  zoom: var(--left-sidebar-row-scale);
+
+  /* Attached workspace cards already inherit their enclosing bot row's zoom. */
+  & > * {
+    --left-sidebar-row-scale: 1;
+  }
+}
+
+.sidebar-group-below-host {
+  top: calc(36px * var(--left-sidebar-row-scale, 1) - 1px);
+}
+
 /* Sidebar edges resize without a highlight; only the cursor changes. */
 .panel-drag-handle.is-edge-left > .panel-drag-handle-band,
 .panel-drag-handle.is-edge-left:is(

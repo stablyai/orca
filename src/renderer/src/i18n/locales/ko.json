@@ -39,6 +39,10 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "왼쪽 사이드바 글자 크기",
+      "description": "왼쪽 사이드바에 표시되는 프로젝트와 채팅의 글자 크기와 행 높이를 조정합니다."
+    },
     "chat": {
       "permissionsAgentsLink": "설정 → 에이전트",
       "permissionsTitle": "새 채팅의 권한",

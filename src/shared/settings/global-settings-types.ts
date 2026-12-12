@@ -36,7 +36,6 @@ import type {
   BranchPrefixStrategy,
   FloatingTerminalTriggerLocation,
   JiraIssueKeyCasing,
-  LeftSidebarAppearanceMode,
   OpenInApplication,
   SourceControlGroupOrder,
   SourceControlViewMode,
@@ -69,10 +68,6 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  Existing workspaces and user-typed names are never rewritten. */
   jiraIssueKeyCasing?: JiraIssueKeyCasing
   theme: 'system' | 'dark' | 'light'
-  /** Controls the left sidebar surface without changing terminal brightness. */
-  leftSidebarAppearanceMode: LeftSidebarAppearanceMode
-  leftSidebarTintColor?: string
-  leftSidebarTintOpacity?: number
   appIcon: AppIconId
   appFontFamily: string
   editorAutoSave: boolean

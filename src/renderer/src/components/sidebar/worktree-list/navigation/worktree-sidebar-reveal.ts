@@ -6,18 +6,20 @@ import {
 } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 
 const WORKTREE_REVEAL_TOP_CLEARANCE = 6
-export const WORKTREE_SIDEBAR_REVEAL_TOP_INSET =
-  GROUP_HEADER_ROW_HEIGHT + WORKTREE_REVEAL_TOP_CLEARANCE
 
 // Why: with host sections the group pins beneath the pinned host card, so the inset must clear both tiers.
-export function getWorktreeSidebarRevealTopInset(hasHostHeaders: boolean): number {
-  return WORKTREE_SIDEBAR_REVEAL_TOP_INSET + (hasHostHeaders ? HOST_STICKY_PINNED_HEIGHT : 0)
+export function getWorktreeSidebarRevealTopInset(hasHostHeaders: boolean, rowScale = 1): number {
+  return (
+    (GROUP_HEADER_ROW_HEIGHT + (hasHostHeaders ? HOST_STICKY_PINNED_HEIGHT : 0)) * rowScale +
+    WORKTREE_REVEAL_TOP_CLEARANCE
+  )
 }
 
 // The range extractor keeps the pinned host mounted whenever host sections exist.
 function getPinnedHeaderRevealInset(container: HTMLElement): number {
   return getWorktreeSidebarRevealTopInset(
-    container.querySelector('[data-worktree-virtual-row-key^="host:"]') !== null
+    container.querySelector('[data-worktree-virtual-row-key^="host:"]') !== null,
+    Number(container.getAttribute('data-sidebar-row-scale') ?? 1)
   )
 }
 

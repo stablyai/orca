@@ -39,6 +39,10 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "左侧栏字号",
+      "description": "调整左侧栏中项目和聊天的字号与行高。"
+    },
     "chat": {
       "permissionsAgentsLink": "设置 → 智能体",
       "permissionsTitle": "新聊天的权限",

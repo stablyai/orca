@@ -658,6 +658,10 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "Taille du texte de la barre latérale gauche",
+      "description": "Ajustez la taille du texte et la hauteur des lignes des projets et des discussions dans la barre latérale gauche."
+    },
     "chat": {
       "permissionsAgentsLink": "Paramètres → Agents",
       "permissionsTitle": "Autorisations pour les nouveaux chats",

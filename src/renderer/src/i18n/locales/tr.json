@@ -1020,6 +1020,10 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "Sol kenar çubuğu yazı tipi boyutu",
+      "description": "Sol kenar çubuğundaki projelerin ve sohbetlerin metin boyutunu ve satır yüksekliğini ayarlayın."
+    },
     "chat": {
       "permissionsAgentsLink": "Ayarlar → Ajanlar",
       "permissionsTitle": "Yeni sohbetlerin izinleri",

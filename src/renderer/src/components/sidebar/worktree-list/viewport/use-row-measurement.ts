@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store'
 import { observeOffscreenRow } from '@/lib/window-activity/offscreen-animation-pause'
@@ -49,14 +49,15 @@ export function useVirtualRowMeasurementSync(args: {
     scrollAnchorRef,
     shouldSkipScrollAnchorRestore
   } = args
-  const { virtualizer, isCurrentVirtualRowElement } = virtualization
+  const { virtualizer, isCurrentVirtualRowElement, rowIndexByKey, rowScale } = virtualization
   const prCacheLen = useAppStore((s) => countRecordKeysByReference(s.prCache))
   const issueCacheLen = useAppStore((s) => countRecordKeysByReference(s.issueCache))
-  const { rowIndexByKey } = virtualization
+  const previousRowScale = useRef(rowScale)
   const totalSize = virtualizer.getTotalSize()
   const virtualItems = virtualizer.getVirtualItems()
   const activeStickyIndexes = getActiveStickyIndexesForScroll({
     rows: renderRows,
+    rowScale,
     rangeStartIndex: virtualization.stickyRangeStartIndexRef.current,
     scrollOffset: virtualizer.scrollOffset ?? scrollOffsetRef.current,
     stickyHeaderIndexes: virtualization.stickyHeaderIndexes,
@@ -93,6 +94,10 @@ export function useVirtualRowMeasurementSync(args: {
   )
 
   useLayoutEffect(() => {
+    if (previousRowScale.current !== rowScale) {
+      previousRowScale.current = rowScale
+      virtualizer.measure()
+    }
     pruneStaleVirtualRowElementCache({
       activeRowKeys: rowIndexByKey,
       virtualizer
@@ -103,6 +108,7 @@ export function useVirtualRowMeasurementSync(args: {
     return () => window.cancelAnimationFrame(frameId)
   }, [
     rowIndexByKey,
+    rowScale,
     prCacheLen,
     issueCacheLen,
     measureMountedRows,

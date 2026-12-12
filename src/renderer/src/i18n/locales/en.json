@@ -1036,6 +1036,10 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "Left sidebar font size",
+      "description": "Adjust the text size and row height for projects and chats in the left sidebar."
+    },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
       "permissionsTitle": "Permissions for new chats",

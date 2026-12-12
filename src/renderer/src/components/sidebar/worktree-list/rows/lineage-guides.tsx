@@ -5,6 +5,7 @@ import type { LineageRail, LineageRowGuides } from '../listing/lineage-row-proje
 const TITLE_CENTER = 'var(--worktree-lineage-title-center, 16px)'
 // Why: starts the stem just under the parent's status-lane icon instead of crossing it.
 const STEM_TOP_BELOW_TITLE = 'var(--worktree-lineage-stem-clearance, 12px)'
+const ROW_SCALE = 'var(--left-sidebar-row-scale, 1)'
 // Why: rows that draw their own status glyph stop the tick short of it; the virtual list ends at the card border.
 const tickWidth = (px: number) => `max(0px, calc(${px}px - var(--worktree-lineage-tick-trim, 0px)))`
 
@@ -34,7 +35,7 @@ export function LineageGuides({
     return null
   }
 
-  const titleCenter = `calc(${before}px + ${TITLE_CENTER})`
+  const titleCenter = `calc(${before}px + ${TITLE_CENTER} * ${ROW_SCALE})`
   const { branch } = guides
   return (
     <div
@@ -91,7 +92,7 @@ export function LineageGuides({
           className="absolute bottom-0 w-px"
           style={{
             left: guides.stem - rowLeft,
-            top: `calc(${titleCenter} + ${STEM_TOP_BELOW_TITLE})`
+            top: `calc(${titleCenter} + ${STEM_TOP_BELOW_TITLE} * ${ROW_SCALE})`
           }}
         />
       )}

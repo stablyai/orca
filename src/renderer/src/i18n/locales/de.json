@@ -1020,6 +1020,10 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "Schriftgröße der linken Seitenleiste",
+      "description": "Passt Schriftgröße und Zeilenhöhe für Projekte und Chats in der linken Seitenleiste an."
+    },
     "chat": {
       "permissionsAgentsLink": "Einstellungen → Agenten",
       "permissionsTitle": "Berechtigungen für neue Chats",

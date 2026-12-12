@@ -37,13 +37,14 @@ export function useSidebarRowsVirtualizer<TItemElement extends Element>(
 // Guard virtual row identity so recycled DOM nodes cannot overwrite another slot’s measured height.
 export function useWorktreeListVirtualizer(args: {
   projection: LineageRowProjection
+  rowScale: number
   renderRows: RenderRow[]
   firstHeaderIndex: number
   scrollRef: React.RefObject<HTMLDivElement | null>
   scrollOffsetRef: React.MutableRefObject<number>
   programmaticScrollMarks: ProgrammaticScrollMarks
 }) {
-  const { renderRows, firstHeaderIndex, scrollRef, scrollOffsetRef } = args
+  const { renderRows, firstHeaderIndex, rowScale, scrollRef, scrollOffsetRef } = args
   const stickyHeaderIndexes = useMemo(() => getStickyHeaderIndexes(renderRows), [renderRows])
   const hasHostHeaders = stickyHeaderIndexes.some(
     (index) => renderRows[index]?.type === 'host-header'
@@ -97,12 +98,7 @@ export function useWorktreeListVirtualizer(args: {
         // Why: a stale ResizeObserver row after remount would write a wrong height; return current size to no-op it.
         return (
           measured?.size ??
-          estimateRenderRowSize(
-            renderRows,
-            index ?? -1,
-            firstHeaderIndex,
-            activeStickyRef.current.groupIndex
-          )
+          estimateRenderRowSize(renderRows, index ?? -1, firstHeaderIndex, rowScale)
         )
       }
       const index = getVirtualRowIndex(element)
@@ -110,12 +106,7 @@ export function useWorktreeListVirtualizer(args: {
         index !== null &&
         (renderRows[index]?.type === 'header' || renderRows[index]?.type === 'host-header')
       ) {
-        return estimateRenderRowSize(
-          renderRows,
-          index,
-          firstHeaderIndex,
-          activeStickyRef.current.groupIndex
-        )
+        return estimateRenderRowSize(renderRows, index, firstHeaderIndex, rowScale)
       }
       const row = index === null ? undefined : renderRows[index]
       if (row?.type === 'item' || row?.type === 'folder-workspace') {
@@ -130,7 +121,7 @@ export function useWorktreeListVirtualizer(args: {
       const box = entry?.borderBoxSize?.[0]
       return Math.round(box ? box.blockSize : element.offsetHeight) + 6
     },
-    [firstHeaderIndex, isCurrentVirtualRowElement, renderRows]
+    [firstHeaderIndex, isCurrentVirtualRowElement, renderRows, rowScale]
   )
 
   const [smoothScrollRevision, onRetired] = useReducer((revision: number) => revision + 1, 0)
@@ -144,12 +135,7 @@ export function useWorktreeListVirtualizer(args: {
     estimateSize: (index) => {
       const frame = args.projection.frames[index]
       return (
-        estimateRenderRowSize(
-          renderRows,
-          index,
-          firstHeaderIndex,
-          activeStickyRef.current.groupIndex
-        ) +
+        estimateRenderRowSize(renderRows, index, firstHeaderIndex, rowScale) +
         (renderRows[index]?.type === 'item' || renderRows[index]?.type === 'folder-workspace'
           ? frame.before + frame.closing + frame.after
           : 0)
@@ -171,7 +157,7 @@ export function useWorktreeListVirtualizer(args: {
     overscan: 10,
     gap: WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP,
     // Why: the sticky group header lives inside the virtual list, so scroll math needs the same top inset as the DOM reveal.
-    scrollPaddingStart: getWorktreeSidebarRevealTopInset(hasHostHeaders),
+    scrollPaddingStart: getWorktreeSidebarRevealTopInset(hasHostHeaders, rowScale),
     // Why: seed scrollOffset from the ref (not 0) so the first getVirtualItems() after remount picks the right rows.
     initialOffset: () => scrollOffsetRef.current,
     scrollToFn: smoothReveal.scrollTo,
@@ -182,6 +168,7 @@ export function useWorktreeListVirtualizer(args: {
   return {
     virtualizer,
     smoothScrollRevision,
+    rowScale,
     programmaticScrollMarks: args.programmaticScrollMarks,
     rowIndexByKey: args.projection.rowIndexByKey,
     restoreSignal: args.projection.restoreSignal,

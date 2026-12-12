@@ -1020,6 +1020,10 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "左側欄字級",
+      "description": "調整左側欄中專案和聊天的字級與列高。"
+    },
     "chat": {
       "permissionsAgentsLink": "設定 → 代理程式",
       "permissionsTitle": "新聊天的權限",

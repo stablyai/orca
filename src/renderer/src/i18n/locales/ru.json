@@ -1096,6 +1096,10 @@
     "refreshingDetails": "Обновление сведений о проверке…"
   },
   "settings": {
+    "leftSidebarFontSize": {
+      "title": "Размер шрифта левой боковой панели",
+      "description": "Настройте размер текста и высоту строк проектов и чатов на левой боковой панели."
+    },
     "chat": {
       "permissionsAgentsLink": "Настройки → Агенты",
       "permissionsTitle": "Разрешения для новых чатов",

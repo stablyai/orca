@@ -26,6 +26,7 @@ import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsSeenVersion, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
+import { SidebarRowScaleContext } from '@/components/sidebar/sidebar-row-scale-context'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
 import type { ThreadReadFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
@@ -67,8 +68,6 @@ import {
 
 const NO_BOTS: readonly Bot[] = []
 const NO_KEYS: ReadonlySet<string> = new Set()
-// Title, two body lines and the context line; rows measure themselves once mounted.
-const ROW_HEIGHT_ESTIMATE_PX = 96
 
 /**
  * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, unread
@@ -87,6 +86,7 @@ export default function ActivityInbox({
   setReadFilter: (filter: ThreadReadFilter) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const rowScale = React.useContext(SidebarRowScaleContext)
   const { storeData, allThreads } = useAllAgentPaneThreads({ inbox: true })
   const allBots = useSyncExternalStore(subscribeToBotChanges, readBots)
   const botsEnabled = useAppStore(selectBotsEnabled)
@@ -212,17 +212,16 @@ export default function ActivityInbox({
     [setReadFilter]
   )
   // On every entry, filtered or not, so a filter or search never drops a row's group.
-  const ordering = useMemo(
+  const { ordered: orderedEntries, ranks } = useMemo(
     () => orderActivityInboxEntries(committedRanks, entries),
     [committedRanks, entries]
   )
   useEffect(() => {
     // Only a change commits: committing equal ranks would render again for nothing.
-    if (!sameActivityInboxRanks(committedRanks, ordering.ranks)) {
-      setCommittedRanks(ordering.ranks)
+    if (!sameActivityInboxRanks(committedRanks, ranks)) {
+      setCommittedRanks(ranks)
     }
-  }, [committedRanks, ordering.ranks])
-  const orderedEntries = ordering.ordered
+  }, [committedRanks, ranks])
   // Unreads is a filter too: clearing leaves nothing hiding rows.
   const clearFilters = useCallback(() => {
     setStatusFilter('all')
@@ -423,11 +422,12 @@ export default function ActivityInbox({
               onFocus={keyboard.onFocus}
             >
               <VirtualizedList
+                key={rowScale}
                 rows={shownEntries}
                 getRowKey={(entry) => entry.key}
                 renderRow={renderRow}
                 scrollElement={scrollElement}
-                estimateRowHeightPx={ROW_HEIGHT_ESTIMATE_PX}
+                estimateRowHeightPx={96 * rowScale}
                 activeRowKey={popoverItemKey ?? keyboard.focusedKey ?? undefined}
                 revealActiveRowOnKeyChangeOnly
               />
