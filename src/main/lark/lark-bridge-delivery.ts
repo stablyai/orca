@@ -1,13 +1,10 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
-import type {
-  ConnectorAsker,
-  ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
-import { buildPromptCard, buildStatusCard, prepareAnswerDelivery } from './lark-cards'
+import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { buildStatusCard, prepareAnswerDelivery } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
-import type { LarkPendingPrompt, LarkRoutedMessage } from './lark-router'
+import type { LarkRoutedMessage } from './lark-router'
 
 export type LarkDeliveryTarget = {
   appId: string
@@ -83,7 +80,7 @@ async function replyPreferringThread<T>(
 export async function deliverLarkMessage(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
-  msgType: 'interactive' | 'file',
+  msgType: 'interactive' | 'file' | 'text',
   content: Record<string, unknown>,
   options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
 ): Promise<{ messageId: string }> {
@@ -147,48 +144,6 @@ export async function openLarkGroupThread(
       .catch(() => undefined)
   }
   return { threadId, statusMessageId }
-}
-
-export async function postLarkPromptCard(
-  client: LarkRestClient,
-  turn: ActiveLarkTurnUi,
-  externalId: string,
-  prompt: ConnectorPrompt,
-  replyInThreadDisabled: Set<string>
-): Promise<LarkPendingPrompt | null> {
-  if (prompt.kind === 'unsupported') {
-    return null
-  }
-  const title =
-    prompt.kind === 'approval' ? `Approve ${prompt.tool}` : (prompt.header ?? 'Question')
-  const body = prompt.kind === 'approval' ? (prompt.summary ?? '') : prompt.question
-  const card = buildPromptCard({
-    promptId: prompt.promptId,
-    kind: prompt.kind,
-    title,
-    body,
-    options: prompt.options.map((opt) => ({
-      id: opt.id,
-      label: opt.label,
-      style:
-        opt.id === 'allow' || opt.id === 'approve' ? ('primary' as const) : ('default' as const)
-    })),
-    footerText: turn.botName
-  })
-  const sent = await deliverLarkMessage(client, turn, 'interactive', card, {
-    replyInThreadDisabled
-  }).catch(() => null)
-  return sent?.messageId
-    ? {
-        appId: turn.appId,
-        externalId,
-        promptId: prompt.promptId,
-        kind: prompt.kind,
-        title,
-        openMessageId: sent.messageId,
-        ownerOnly: prompt.kind === 'approval' || prompt.raisedBy === 'orca'
-      }
-    : null
 }
 
 /** Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries. */
