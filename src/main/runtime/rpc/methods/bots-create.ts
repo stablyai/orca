@@ -1,6 +1,6 @@
-// `bots.create`: the owner's New bot, in Orca (desktop or phone). A bot only proposes one
-// (`bots.createOffer`); creating from its card records the new bot against that card.
-import { BotCreate } from '../../../../shared/rpc-contract/bots-params'
+// Local CLI requests need one desktop confirmation. Chat offers are accepted by the owner.
+import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { BotCreate, type BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../shared/bots/bot-made-for-workspaces'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
@@ -8,24 +8,20 @@ import { ownerOnly } from './bots-caller-gates'
 import { createBotFromShare } from '../../../bots/sharing/bot-share-create'
 import { botTemplateCreation, createBotFromTemplate } from '../../../bots/bot-template-create'
 import { botShareCreateDeps } from './bots-share-create-deps'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
 export const BOT_CREATE_METHOD = defineMethod({
   name: 'bots.create',
   permission: 'workspace',
   share: 'not-shared',
   params: BotCreate,
-  handler: async (
-    { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params },
-    context
-  ) => {
+  handler: async (input, context) => {
     const { runtime } = context
     runtime.bots.assertEnabled()
-    // A bot proposes new bots (`bot create --offer`); only its owner creates one, in Orca.
-    ownerOnly(
-      context,
-      'A bot can’t create a bot. Propose one with `orca bot create --offer`; your owner creates it from the card.'
-    )
+    const { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params } =
+      context.caller?.kind === 'local-cli'
+        ? await approvedLocalBot(input, context)
+        : ownerBot(input, context)
     let bot
     if (fromShare) {
       bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })
@@ -76,3 +72,55 @@ export const BOT_CREATE_METHOD = defineMethod({
     return { bot }
   }
 })
+
+function ownerBot(input: BotCreateParams, context: RpcContext): BotCreateParams {
+  ownerOnly(
+    context,
+    'A bot can’t create a bot. Propose one with `orca bot create --offer`; your owner creates it from the card.'
+  )
+  return input
+}
+
+let awaitingApproval = false
+
+async function approvedLocalBot(
+  input: BotCreateParams,
+  context: RpcContext
+): Promise<BotCreateParams> {
+  const { name, agent } = input
+  if (
+    !name ||
+    !agent ||
+    /[\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name) ||
+    Object.keys(input).some((key) => key !== 'name' && key !== 'agent')
+  ) {
+    throw new InvalidArgumentError('Local bot creation requires only a name and agent.')
+  }
+  const confirm = getRuntimeDesktopSurface().confirmBotCreation
+  if (!confirm || context.plugin || (context.callerScope && context.callerScope.kind !== 'owner')) {
+    throw new InvalidArgumentError('Bot creation needs approval in the local Orca desktop.')
+  }
+  if (awaitingApproval) {
+    throw new InvalidArgumentError('Another bot creation request is awaiting approval.')
+  }
+  const { runtime } = context
+  const windowId = runtime.getAuthoritativeWindowId(
+    'Open the local Orca window to approve bot creation.'
+  )
+  const timeout = AbortSignal.timeout(90_000)
+  const signal = context.signal ? AbortSignal.any([context.signal, timeout]) : timeout
+  awaitingApproval = true
+  try {
+    if (
+      signal.aborted ||
+      !(await confirm(windowId, name, agent, signal)) ||
+      signal.aborted ||
+      !runtime.isAuthoritativeWindowLive(windowId)
+    ) {
+      throw new InvalidArgumentError('Bot creation was not approved in the local Orca window.')
+    }
+    return { name, agent }
+  } finally {
+    awaitingApproval = false
+  }
+}
