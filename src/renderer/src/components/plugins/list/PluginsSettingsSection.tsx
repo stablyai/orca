@@ -1,16 +1,12 @@
 import { isPluginAutoUpdateOn } from '../../../../../shared/plugins/catalog/plugin-update-policy'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { PluginHostInstallSource } from '../../../../../preload/api/plugins/plugin-host-api'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { PluginDevelopmentDialog } from '../dialogs/PluginDevelopmentDialog'
-import { PluginInstallDialog } from '../dialogs/PluginInstallDialog'
 import { sourceInstallTrustPrompt } from '../presentation/plugin-install-trust'
 import { usePluginInstallTrust } from '../state/use-plugin-install-trust'
-import { PluginRemoveDialog } from '../dialogs/PluginRemoveDialog'
-import { PluginRollbackDialog } from '../dialogs/PluginRollbackDialog'
 import { PluginsHeaderActions } from './PluginSettingsMenu'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
 import { RequiredPluginWarnings } from './RequiredPluginWarnings'
@@ -25,6 +21,7 @@ import { isPluginEnabled } from '../presentation/plugin-status-presentation'
 import { applyPluginThemesNow } from '../state/plugin-theme-apply'
 import { PluginsSectionFrame } from './PluginsSectionFrame'
 import { openShortcutsSettingsFromPlugins } from '../../settings/navigation/open-plugins-settings'
+import { LazyPluginDialogs } from '../dialogs/lazy-plugin-dialogs'
 
 type PluginsSettingsSectionProps = {
   mounted: boolean
@@ -381,40 +378,47 @@ export function PluginsSettingsSection({
         page={page}
         onOpenShortcuts={() => openShortcutsSettingsFromPlugins(railPage !== undefined)}
       />
-      <PluginInstallDialog
-        key={installKind ?? 'closed'}
-        open={installKind !== null}
-        initialKind={installKind ?? 'local-path'}
-        onOpenChange={(open) => {
-          if (!open) {
-            setInstallKind(null)
-          }
-        }}
-        onInstall={install}
-      />
-      <PluginDevelopmentDialog
-        open={developmentOpen}
-        onOpenChange={setDevelopmentOpen}
-        paths={settings.devPluginPaths}
-        busy={devPathsBusy}
-        onChange={updateDevPaths}
-      />
-      <PluginRemoveDialog
-        plugin={removePlugin}
-        busy={Boolean(removePlugin && busyPluginKeys.has(removePlugin.pluginKey))}
-        onCancel={() => setRemovePluginId(null)}
-        onConfirm={(pluginKey) => void remove(pluginKey)}
-      />
-      <PluginRollbackDialog
-        plugin={marketplaceLifecycle.rollbackPlugin}
-        busy={Boolean(
-          marketplaceLifecycle.rollbackPlugin &&
-          busyPluginKeys.has(marketplaceLifecycle.rollbackPlugin.pluginKey)
+      <Suspense fallback={null}>
+        {installKind !== null && (
+          <LazyPluginDialogs.Install
+            key={installKind}
+            open
+            initialKind={installKind}
+            onOpenChange={(open) => {
+              if (!open) {
+                setInstallKind(null)
+              }
+            }}
+            onInstall={install}
+          />
         )}
-        error={marketplaceLifecycle.rollbackError}
-        onCancel={marketplaceLifecycle.cancelRollback}
-        onConfirm={(pluginKey) => void marketplaceLifecycle.confirmRollback(pluginKey)}
-      />
+        {developmentOpen && (
+          <LazyPluginDialogs.Development
+            open
+            onOpenChange={setDevelopmentOpen}
+            paths={settings.devPluginPaths}
+            busy={devPathsBusy}
+            onChange={updateDevPaths}
+          />
+        )}
+        {removePlugin && (
+          <LazyPluginDialogs.Remove
+            plugin={removePlugin}
+            busy={busyPluginKeys.has(removePlugin.pluginKey)}
+            onCancel={() => setRemovePluginId(null)}
+            onConfirm={(pluginKey) => void remove(pluginKey)}
+          />
+        )}
+        {marketplaceLifecycle.rollbackPlugin && (
+          <LazyPluginDialogs.Rollback
+            plugin={marketplaceLifecycle.rollbackPlugin}
+            busy={busyPluginKeys.has(marketplaceLifecycle.rollbackPlugin.pluginKey)}
+            error={marketplaceLifecycle.rollbackError}
+            onCancel={marketplaceLifecycle.cancelRollback}
+            onConfirm={(pluginKey) => void marketplaceLifecycle.confirmRollback(pluginKey)}
+          />
+        )}
+      </Suspense>
     </>
   )
   return (

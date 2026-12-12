@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { Suspense, useMemo, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -34,7 +34,7 @@ import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
 import { useAiVaultPanelHostScope } from '../scope/ai-vault-host-scope'
 import { useAiVaultPanelScope } from '../scope/use-ai-vault-panel-scope'
 import { usePersistedAiVaultViewOptions } from '../scope/use-persisted-ai-vault-view-options'
-import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
+import { LazyAgentSessionContinuationDialog } from '@/components/agent-session-continuation/lazy-agent-session-continuation-dialog'
 import { AiVaultScanIssueBanners } from '../scanning/AiVaultScanIssueBanners'
 import { useAiVaultSessionDeleteAction } from '../session-actions/ai-vault-session-delete-action'
 import { useAiVaultPanelSearch } from '../search/use-ai-vault-search'
@@ -88,8 +88,7 @@ export default function AiVaultPanel({
       worktreesByRepo: selectWorktreesByRepo(state)
     }))
   )
-  const settings = useAppStore((s) => s.settings)
-  const agentCmdOverrides = settings?.agentCmdOverrides
+  const agentCmdOverrides = useAppStore((s) => s.settings?.agentCmdOverrides)
   const paneActions = useAiVaultOriginalPaneActions()
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listKeyboardRef = useRef<AiVaultSessionListKeyboard>(null)
@@ -391,12 +390,14 @@ export default function AiVaultPanel({
         )}
       </AiVaultPanelSearch>
       {launchActions.continuationOpen && (
-        <AgentSessionContinuationDialog
-          open
-          request={launchActions.continuationRequest}
-          onOpenChange={launchActions.handleContinuationDialogOpenChange}
-          onStarted={onSessionOpened}
-        />
+        <Suspense fallback={null}>
+          <LazyAgentSessionContinuationDialog
+            open
+            request={launchActions.continuationRequest}
+            onOpenChange={launchActions.handleContinuationDialogOpenChange}
+            onStarted={onSessionOpened}
+          />
+        </Suspense>
       )}
     </div>
   )

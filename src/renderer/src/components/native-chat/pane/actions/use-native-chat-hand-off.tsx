@@ -1,13 +1,13 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useAppStore } from '@/store/index'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { structuredChatDisplayName } from '../../../../../../shared/agent-session/view/structured-chat-row-name'
-import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
+import { LazyAgentSessionContinuationDialog } from '@/components/agent-session-continuation/lazy-agent-session-continuation-dialog'
 import { buildAgentSessionContinuationPrompt } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import type { AgentSessionContinuationRequest } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -197,16 +197,18 @@ export function useNativeChatHandOff({
     open,
     reset: retire,
     dialog: currentAttempt ? (
-      <AgentSessionContinuationDialog
-        key={currentAttempt.operation}
-        open
-        request={request}
-        onOpenChange={(isOpen) => {
-          if (!isOpen && active.current === currentAttempt) {
-            retire()
-          }
-        }}
-      />
+      <Suspense fallback={null}>
+        <LazyAgentSessionContinuationDialog
+          key={currentAttempt.operation}
+          open
+          request={request}
+          onOpenChange={(isOpen) => {
+            if (!isOpen && active.current === currentAttempt) {
+              retire()
+            }
+          }}
+        />
+      </Suspense>
     ) : null
   }
 }

@@ -1,7 +1,18 @@
-import { SkillShareDialog } from './sharing/SkillShareDialog'
-import { SkillInstallDialog } from './installation/SkillInstallDialog'
-import { SkillInstallManagementDialog } from './installation/SkillInstallManagementDialog'
+import { Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { DiscoveredSkill } from '../../../../shared/skills/discovery/skills'
+
+const SkillShareDialog = lazyWithRetry(() =>
+  import('./sharing/SkillShareDialog').then((m) => ({ default: m.SkillShareDialog }))
+)
+const SkillInstallDialog = lazyWithRetry(() =>
+  import('./installation/SkillInstallDialog').then((m) => ({ default: m.SkillInstallDialog }))
+)
+const SkillInstallManagementDialog = lazyWithRetry(() =>
+  import('./installation/SkillInstallManagementDialog').then((m) => ({
+    default: m.SkillInstallManagementDialog
+  }))
+)
 
 export function SkillsPageDialogs({
   shareSkills,
@@ -21,23 +32,29 @@ export function SkillsPageDialogs({
   onManagementOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   return (
-    <>
-      <SkillShareDialog
-        skills={shareSkills}
-        open={shareSkills.length > 0}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) {
-            onCloseShare()
-          }
-        }}
-      />
-      <SkillInstallDialog
-        key={installLink || 'manual-install'}
-        open={installOpen}
-        initialLink={installLink}
-        onOpenChange={onInstallOpenChange}
-      />
-      <SkillInstallManagementDialog open={managementOpen} onOpenChange={onManagementOpenChange} />
-    </>
+    <Suspense fallback={null}>
+      {shareSkills.length > 0 ? (
+        <SkillShareDialog
+          skills={shareSkills}
+          open
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) {
+              onCloseShare()
+            }
+          }}
+        />
+      ) : null}
+      {installOpen ? (
+        <SkillInstallDialog
+          key={installLink || 'manual-install'}
+          open
+          initialLink={installLink}
+          onOpenChange={onInstallOpenChange}
+        />
+      ) : null}
+      {managementOpen ? (
+        <SkillInstallManagementDialog open onOpenChange={onManagementOpenChange} />
+      ) : null}
+    </Suspense>
   )
 }

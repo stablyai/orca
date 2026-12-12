@@ -1,4 +1,5 @@
 import {
+  Suspense,
   useCallback,
   useLayoutEffect,
   useMemo,
@@ -11,7 +12,7 @@ import { useAppStore } from '@/store/index'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
-import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
+import { LazyAgentSessionContinuationDialog } from '@/components/agent-session-continuation/lazy-agent-session-continuation-dialog'
 import { buildAgentSessionContinuationPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import { ClaudeSwitcherMenu } from '@/components/status-bar/accounts/ClaudeSwitcherMenu'
@@ -338,17 +339,19 @@ export function NativeChatUsageLimitActionsProvider({
         </NativeChatDock>
       </NativeChatOrcaStopContext.Provider>
       {request ? (
-        <AgentSessionContinuationDialog
-          open
-          request={request}
-          onStarted={prepared?.onStarted}
-          onOpenChange={(open) => {
-            if (!open) {
-              intent.current = { key: intentKey, pending: false }
-              setPrepared(null)
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <LazyAgentSessionContinuationDialog
+            open
+            request={request}
+            onStarted={prepared?.onStarted}
+            onOpenChange={(open) => {
+              if (!open) {
+                intent.current = { key: intentKey, pending: false }
+                setPrepared(null)
+              }
+            }}
+          />
+        </Suspense>
       ) : null}
     </UsageLimitActionsContext.Provider>
   )
