@@ -1,5 +1,4 @@
-import { BackendRequestSchema } from './backend-service-contract'
-import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
+import { parseBackendRequest, parseBackendRpcResponse } from './backend-port-rpc-parse'
 import {
   BackendRpcChannelBudget,
   BackendRpcStallWatch,
@@ -235,45 +234,46 @@ export class BackendPortRpc {
       this.stallWatch.reset(this.isInFlight)
       return
     }
-    const response = RuntimeRpcEnvelopeSchema.safeParse(message)
-    if (response.success && !('_keepalive' in response.data)) {
-      const reply = response.data
-      const call = this.pending.get(reply.id)
+    const response = parseBackendRpcResponse(message)
+    if (response) {
+      const call = this.pending.get(response.id)
       if (!call) {
         return
       }
-      if (this.peerIncarnation !== undefined && reply._meta?.runtimeId !== this.peerIncarnation) {
+      if (
+        this.peerIncarnation !== undefined &&
+        response._meta?.runtimeId !== this.peerIncarnation
+      ) {
         this.close()
         return
       }
-      this.pending.delete(reply.id)
+      this.pending.delete(response.id)
       this.activeTrackedCalls = Math.max(0, this.activeTrackedCalls - (call.idleExempt ? 0 : 1))
       this.pendingBudget.release(call.bucket)
       call.release?.()
       this.stallWatch.reset(this.isInFlight)
-      this.port.postMessage({ ack: reply.id })
+      this.port.postMessage({ ack: response.id })
       if (call.settled) {
         return
       }
-      if (reply.ok) {
-        call.resolve(reply.result)
+      if (response.ok) {
+        call.resolve(response.result)
       } else {
-        call.reject(Object.assign(new Error(reply.error.message), { code: reply.error.code }))
+        call.reject(Object.assign(new Error(response.error.message), { code: response.error.code }))
       }
       return
     }
-    const parsed = BackendRequestSchema.safeParse(message)
-    if (!parsed.success || this.admitted.has(parsed.data.id)) {
+    const request = parseBackendRequest(message)
+    if (!request || this.admitted.has(request.id)) {
       this.close()
       return
     }
-    const bucket = this.admittedBudget.tryAcquire(parsed.data.method)
+    const bucket = this.admittedBudget.tryAcquire(request.method)
     if (bucket === null) {
       this.close()
       return
     }
     this.stallWatch.reset(this.isInFlight)
-    const request = parsed.data
     const cancel = new AbortController()
     this.admitted.set(request.id, { bucket, state: cancel })
     let reply

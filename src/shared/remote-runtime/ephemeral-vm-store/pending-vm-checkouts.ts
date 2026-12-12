@@ -1,5 +1,3 @@
-import * as z from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 
 /** A VM's primary checkout, registered on its host before the create that owns it finishes. */
@@ -55,17 +53,26 @@ export function isPendingVmCheckout(
   )
 }
 
-const PendingVmCheckoutSchema = lazyZodSchema(() =>
-  z.object({ repoId: z.string(), path: z.string() })
-)
-
 /** Untrusted IPC input: keep only well-formed entries, bounded. */
 export function parsePendingVmCheckouts(value: unknown): PendingVmCheckout[] {
   if (!Array.isArray(value)) {
     return []
   }
-  return value.slice(0, PENDING_VM_CHECKOUTS_LIMIT).flatMap((entry: unknown) => {
-    const parsed = PendingVmCheckoutSchema.safeParse(entry)
-    return parsed.success ? [{ repoId: parsed.data.repoId, path: parsed.data.path }] : []
-  })
+  const out: PendingVmCheckout[] = []
+  const limit = Math.min(value.length, PENDING_VM_CHECKOUTS_LIMIT)
+  for (let i = 0; i < limit; i++) {
+    const entry: unknown = value[i]
+    if (
+      typeof entry === 'object' &&
+      entry !== null &&
+      !Array.isArray(entry) &&
+      'repoId' in entry &&
+      'path' in entry &&
+      typeof entry.repoId === 'string' &&
+      typeof entry.path === 'string'
+    ) {
+      out.push({ repoId: entry.repoId, path: entry.path })
+    }
+  }
+  return out
 }

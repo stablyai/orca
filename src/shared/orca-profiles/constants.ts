@@ -11,7 +11,6 @@ import type { PersistedState } from './persisted-state-types'
 import type { PersistedUIState } from './persisted-ui-state-types'
 
 import type { WorkspaceSessionState } from '../workspace-session/workspace-session-state-types'
-import { EMPTY_CODEX_RESET_CREDIT_ATTEMPT_LEDGER } from '../agent-accounts/codex/codex-reset-credit-attempt-ledger'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../status-bar/status-bar-defaults'
 import type { VoiceSettings } from '../speech/speech-types'
 import { DICTATION_LANGUAGE_AUTO } from '../speech/models/dictation-language'
@@ -115,7 +114,7 @@ export function getDefaultPersistedState(homedir: string): PersistedState {
     automationRuns: [],
     onboarding: getDefaultOnboardingState(),
     featureInteractionTelemetryBuckets: {},
-    codexResetCreditAttemptLedger: structuredClone(EMPTY_CODEX_RESET_CREDIT_ATTEMPT_LEDGER)
+    codexResetCreditAttemptLedger: { version: 1, attempts: [] }
   }
 }
 

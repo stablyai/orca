@@ -2,10 +2,12 @@ import { ipcRenderer } from 'electron'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_CONNECTION_CHANGED,
-  BACKEND_STALL_REPORT,
-  type BackendConnectionPurpose,
-  type BackendConnectionStatus,
-  type BackendConnectionListener
+  BACKEND_STALL_REPORT
+} from '../../shared/backend/backend-service-channels'
+import type {
+  BackendConnectionPurpose,
+  BackendConnectionStatus,
+  BackendConnectionListener
 } from '../../shared/backend/backend-service-contract'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
 import { acquireBackendPort } from '../backend/acquire-backend-port'

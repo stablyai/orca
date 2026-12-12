@@ -3,11 +3,14 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 
-export const BACKEND_PORT_REQUEST = 'backend:connect'
-export const BACKEND_PORT_DELIVERY = 'backend:port'
-export const BACKEND_CONNECTION_CHANGED = 'backend:connectionChanged'
-export const BACKEND_STALL_REPORT = 'backend:stallReport'
-export const BACKEND_UTILITY_PROCESS_NAME = 'Orca backend'
+export {
+  BACKEND_PORT_REQUEST,
+  BACKEND_PORT_DELIVERY,
+  BACKEND_CONNECTION_CHANGED,
+  BACKEND_STALL_REPORT,
+  BACKEND_UTILITY_PROCESS_NAME,
+  BACKEND_PUBLIC_USAGE_METHOD
+} from './backend-service-channels'
 
 export type BackendConnectionPurpose = 'demand' | 'recovery'
 export type BackendSupervisorRole = 'usage' | 'runtime'
@@ -83,7 +86,6 @@ export const UsageCallParams = lazyZodSchema(() =>
   })
 )
 export type UsageCall = z.infer<typeof UsageCallParams>
-export const BACKEND_PUBLIC_USAGE_METHOD = 'usage.public'
 export type BackendResponse = RuntimeRpcResponse<unknown>
 
 export const BackendServiceSchema = lazyZodSchema(() => z.enum(['usage', 'runtime']))

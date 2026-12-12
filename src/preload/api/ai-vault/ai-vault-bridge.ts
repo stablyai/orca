@@ -1,6 +1,8 @@
-import { createSessionSearchClient } from '../../../shared/ai-vault/search/ai-vault-search-client'
+import { AI_VAULT_AGENTS } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { redactForTransport } from '../../../shared/ai-vault/search/ai-vault-search-transport'
 import type {
   AiVaultSearchRequest,
+  AiVaultSearchResponse,
   AiVaultSearchStatus
 } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import type {
@@ -29,24 +31,34 @@ import {
   type AiVaultScanProgressUpdate
 } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 
-function searchClient(
-  executionHostScope?: ExecutionHostScope
-): ReturnType<typeof createSessionSearchClient> {
-  // Main negotiates and redacts every remote leg before answering this same-build IPC boundary.
-  return createSessionSearchClient(
-    (method, params) =>
-      method === 'aiVault.searchSessions'
-        ? ipcRenderer.invoke('aiVault:searchSessions', params, executionHostScope)
-        : ipcRenderer.invoke('aiVault:searchStatus', executionHostScope),
-    'ipc'
-  )
-}
-
 export const aiVaultApi = {
-  searchSessions: (request: AiVaultSearchRequest, executionHostScope?: ExecutionHostScope) =>
-    searchClient(executionHostScope).searchSessions(request),
-  searchStatus: (executionHostScope?: ExecutionHostId) =>
-    searchClient(executionHostScope).searchStatus(),
+  // Main validates, negotiates, and redacts every remote leg before answering this same-build IPC boundary.
+  searchSessions: async (
+    request: AiVaultSearchRequest,
+    executionHostScope?: ExecutionHostScope
+  ): Promise<AiVaultSearchResponse> => {
+    const result: AiVaultSearchResponse = await ipcRenderer.invoke(
+      'aiVault:searchSessions',
+      {
+        ...request,
+        supportedAgents: [...AI_VAULT_AGENTS],
+        supportsQoderHistory: true,
+        supportsJcodeHistory: true
+      },
+      executionHostScope
+    )
+    if (result.kind !== 'results') {
+      return result
+    }
+    const { debug, ...fields } = result
+    return {
+      ...fields,
+      hits: result.hits.map((hit) => redactForTransport(hit, 'ipc')),
+      ...(request.debug && debug ? { debug } : {})
+    }
+  },
+  searchStatus: (executionHostScope?: ExecutionHostId): Promise<AiVaultSearchStatus> =>
+    ipcRenderer.invoke('aiVault:searchStatus', executionHostScope),
   setSearchEnabled: (
     executionHostId: ExecutionHostId,
     enabled: boolean

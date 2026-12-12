@@ -1,8 +1,10 @@
 import {
   BACKEND_PORT_DELIVERY,
-  BACKEND_PORT_REQUEST,
-  type BackendConnectionPurpose,
-  type BackendPortDelivery
+  BACKEND_PORT_REQUEST
+} from '../../shared/backend/backend-service-channels'
+import type {
+  BackendConnectionPurpose,
+  BackendPortDelivery
 } from '../../shared/backend/backend-service-contract'
 
 export class BackendPortAcquisitionError extends Error {

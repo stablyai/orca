@@ -1,11 +1,13 @@
 import {
   BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL,
   BROWSER_CLIENT_PAGE_RENDERER_REQUEST_CHANNEL,
-  BrowserClientPageRendererOutcome,
-  BrowserClientPageRendererReply,
-  BrowserClientPageRendererRequest,
-  type BrowserClientPageRendererOutcome as RendererOutcome,
-  type BrowserClientPageRendererRequest as RendererRequest
+  parseBrowserClientPageRendererOutcome,
+  parseBrowserClientPageRendererReply,
+  parseBrowserClientPageRendererRequest
+} from '../../../shared/browser/client-hosting/browser-client-page-renderer-parse'
+import type {
+  BrowserClientPageRendererOutcome as RendererOutcome,
+  BrowserClientPageRendererRequest as RendererRequest
 } from '../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 
 const DEFAULT_MAX_PENDING = 512
@@ -127,11 +129,11 @@ class BrowserClientPageRendererRequests {
     if (this.disposed) {
       return
     }
-    const parsed = BrowserClientPageRendererRequest.safeParse(candidate)
-    if (!parsed.success || this.pending.has(parsed.data.requestId)) {
+    const parsed = parseBrowserClientPageRendererRequest(candidate)
+    if (!parsed || this.pending.has(parsed.requestId)) {
       return
     }
-    const request = freezeRequest(parsed.data)
+    const request = freezeRequest(parsed)
     if (this.pending.size >= this.maxPending) {
       this.sendFailed(request, 'browser_client_page_renderer_request_capacity')
       return
@@ -187,13 +189,13 @@ class BrowserClientPageRendererRequests {
     ) {
       return
     }
-    const outcome = BrowserClientPageRendererOutcome.safeParse(candidate)
-    if (!outcome.success || !outcomeMatchesRequest(outcome.data, pending.request)) {
+    const outcome = parseBrowserClientPageRendererOutcome(candidate)
+    if (!outcome || !outcomeMatchesRequest(outcome, pending.request)) {
       this.fail(pending, 'browser_client_page_renderer_result_invalid')
       return
     }
     this.settle(pending)
-    this.sendReply(pending.request, outcome.data)
+    this.sendReply(pending.request, outcome)
   }
 
   private failSubscriberRequests(generation: number, errorCode: string): void {
@@ -235,7 +237,7 @@ class BrowserClientPageRendererRequests {
 
   private sendReply(request: RendererRequest, outcome: RendererOutcome): void {
     const nextPage = request.type === 'rekeyPage' ? { nextPage: request.nextPage } : {}
-    const reply = BrowserClientPageRendererReply.safeParse(
+    const reply = parseBrowserClientPageRendererReply(
       outcome.type === 'failed'
         ? {
             ...outcome,
@@ -245,11 +247,11 @@ class BrowserClientPageRendererRequests {
           }
         : { ...outcome, requestId: request.requestId, page: request.page, ...nextPage }
     )
-    if (!reply.success) {
+    if (!reply) {
       return
     }
     try {
-      this.options.ipc.send(BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL, reply.data)
+      this.options.ipc.send(BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL, reply)
     } catch {}
   }
 }
