@@ -5,6 +5,7 @@ import {
   agentHasWorkspace,
   type AgentWorkspaceSet
 } from '../../runtime/workspaces/process-listing/agent-workspace-set'
+import { preserveSortedWorktreePsRows } from '../../runtime/workspaces/process-listing/worktree-ps-row-identity'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { chatWorkspaceOf } from './teammate-client-events'
@@ -60,7 +61,7 @@ function teammateWorkspaceListsOf(set: AgentWorkspaceSet) {
       const worktrees = page.worktrees.filter((row) => has(row.worktreeId))
       return {
         ...page,
-        worktrees: worktrees.slice(0, limit),
+        worktrees: preserveSortedWorktreePsRows(page.worktrees, worktrees.slice(0, limit)),
         totalCount: worktrees.length,
         truncated: worktrees.length > limit
       }

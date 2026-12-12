@@ -29,6 +29,7 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../shared/agent-session/identity/orca-session-address'
+import { readWorktreePsRowToken } from './worktree-ps-row-identity'
 
 type OrchestrationDisplay = {
   taskTitle?: string | null
@@ -219,6 +220,10 @@ export function attachRuntimeWorktreeAgentRows(args: {
     }
   }
   for (const summary of args.summaries.values()) {
+    // Untouched Stage-A base rows already carry sidebarStatus: 'inactive' with no agents or titles.
+    if (readWorktreePsRowToken(summary) !== undefined) {
+      continue
+    }
     summary.sidebarStatus = resolveRuntimeWorktreeSidebarStatus(
       summary,
       now,
