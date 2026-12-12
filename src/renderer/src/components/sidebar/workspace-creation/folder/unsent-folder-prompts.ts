@@ -9,3 +9,7 @@ export const useUnsentFolderPrompts = create<{
   retain: (prompt) => set((state) => ({ prompts: [...state.prompts, prompt] })),
   discardFirst: () => set((state) => ({ prompts: state.prompts.slice(1) }))
 }))
+
+export function discardFirstUnsentFolderPrompt(): void {
+  useUnsentFolderPrompts.getState().discardFirst()
+}

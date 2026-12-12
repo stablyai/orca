@@ -25,7 +25,10 @@ import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/A
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
-import { useUnsentFolderPrompts } from '../components/sidebar/workspace-creation/folder/unsent-folder-prompts'
+import {
+  discardFirstUnsentFolderPrompt,
+  useUnsentFolderPrompts
+} from '../components/sidebar/workspace-creation/folder/unsent-folder-prompts'
 import { useAppStore } from '../store/index'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
@@ -154,7 +157,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         <Suspense fallback={null}>
           <UnsentFolderPromptDialog
             prompt={unsentFolderPrompt}
-            onClose={useUnsentFolderPrompts.getState().discardFirst}
+            onClose={discardFirstUnsentFolderPrompt}
           />
         </Suspense>
       ) : null}

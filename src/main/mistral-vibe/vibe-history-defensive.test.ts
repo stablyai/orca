@@ -256,7 +256,7 @@ it('rereads a session for search when its log grows under a later-dated CURRENT'
   const log = join(home, 'journal.log')
   await writeFile(current, '{}')
   await writeFile(log, 'first\n')
-  const ahead = new Date(Date.now() + 3_600_000)
+  const ahead = new Date('2100-01-01T00:00:00Z')
   await utimes(current, ahead, ahead)
   const observe = async (revision: boolean) => {
     const seen = await observeSessionFile(current, undefined, undefined, async () =>

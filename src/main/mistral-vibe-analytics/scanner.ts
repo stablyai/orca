@@ -174,7 +174,7 @@ async function scanReadableHomes(
               continue
             }
             const rows = [...ledgerEventRows(home, db, id)].map(
-              (row) => JSON.parse(String(row.body)) as MistralVibeUsageParsedEvent
+              (row): MistralVibeUsageParsedEvent => JSON.parse(String(row.body))
             )
             try {
               await saveVibeRecoveryCopy(userData, home, id, revision, rows)
