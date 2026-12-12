@@ -24477,6 +24477,7 @@
       "railTickLabel": "Mensagem {{index}} de {{count}}: {{text}}",
       "railMatchCount": "{{count}} de {{total}}",
       "question": {
+        "addNote": "Adicionar uma nota",
         "otherPlaceholder": "Digite sua resposta",
         "cancel": "Cancelar",
         "send": "Enviar",

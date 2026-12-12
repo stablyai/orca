@@ -23533,6 +23533,7 @@
         "expand": "展開"
       },
       "question": {
+        "addNote": "新增備註",
         "otherPlaceholder": "輸入你的回答",
         "cancel": "取消",
         "send": "送出",

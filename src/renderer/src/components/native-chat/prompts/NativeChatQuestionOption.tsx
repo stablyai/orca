@@ -1,4 +1,6 @@
-import { Check } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
@@ -16,7 +18,8 @@ export function NativeChatQuestionOption({
   selected,
   disabled,
   onSelect,
-  onEnter
+  onEnter,
+  onAddNote
 }: {
   badge: string
   label: string
@@ -28,16 +31,19 @@ export function NativeChatQuestionOption({
   onSelect: () => void
   /** Enter on the row: the card picks it, or confirms when it is the chosen single-select row. */
   onEnter: () => void
+  /** Picks the row without sending it, to write beside it; its button sits at the row's end. */
+  onAddNote?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { shown, recommended } = nativeChatQuestionOptionLabel(label)
+  const addNoteLabel = t('components.native-chat.question.addNote', 'Add a note')
   return (
     // The tile wraps the row and its preview, so the preview reads as part of the picked option.
     // One root whether or not the preview shows, so selecting never remounts the focused row.
     // Focus is an outline outside the tile and picked is a ring inside it, so a focused row never reads as picked.
     <div
       className={cn(
-        'rounded-[10px] outline-offset-2 outline-foreground/45 transition-colors has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-solid',
+        '@container relative rounded-[10px] outline-offset-2 outline-foreground/45 transition-colors has-[>button[aria-pressed]:focus-visible]:outline-2 has-[>button[aria-pressed]:focus-visible]:outline-solid',
         selected
           ? 'bg-accent text-accent-foreground ring-[1.5px] ring-inset ring-foreground/45'
           : 'bg-foreground/5 text-foreground has-[>button:hover]:bg-foreground/8'
@@ -65,7 +71,10 @@ export function NativeChatQuestionOption({
           }
         }}
         aria-pressed={selected}
-        className="flex w-full items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-left focus-visible:outline-none disabled:pointer-events-none"
+        className={cn(
+          'flex w-full items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-left focus-visible:outline-none disabled:pointer-events-none',
+          onAddNote && '@min-[12rem]:pr-11'
+        )}
       >
         <span
           className={cn(
@@ -98,6 +107,27 @@ export function NativeChatQuestionOption({
           ) : null}
         </span>
       </button>
+      {onAddNote ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="muted-field-icon"
+              size="icon-xs"
+              aria-label={addNoteLabel}
+              disabled={disabled}
+              onClick={onAddNote}
+              // Its own line on a tile too narrow to give up a column beside the text.
+              className="mr-2 mb-1.5 ml-auto flex @min-[12rem]:absolute @min-[12rem]:top-2.25 @min-[12rem]:right-2 @min-[12rem]:m-0"
+            >
+              <Plus />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {addNoteLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       {/* Indented to the label column (padding + badge + gap) and pulled up against the description. */}
       {preview && selected ? (
         <pre

@@ -22369,6 +22369,7 @@
         "expand": "展開"
       },
       "question": {
+        "addNote": "メモを追加",
         "otherPlaceholder": "答えを入力してください",
         "cancel": "キャンセル",
         "send": "送信",
