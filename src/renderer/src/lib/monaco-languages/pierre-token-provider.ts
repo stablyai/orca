@@ -247,12 +247,16 @@ export function createPierreTokensProviderFromRuntime(
 
 export async function createPierreTokensProvider(
   lang: Lang,
-  mapTokenName?: (tokenName: string) => string
+  mapTokenName?: (tokenName: string) => string,
+  prepareLine?: (line: string) => string
 ): Promise<Monaco.languages.TokensProvider> {
   const runtime = await loadPierreRuntime()
-  return createPierreTokensProviderFromRuntime(
+  const provider = createPierreTokensProviderFromRuntime(
     runtime,
     lang,
     mapTokenName ?? defaultPierreScopeMapper(lang)
   )
+  return prepareLine
+    ? { ...provider, tokenize: (line, state) => provider.tokenize(prepareLine(line), state) }
+    : provider
 }
