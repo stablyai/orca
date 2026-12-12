@@ -155,8 +155,10 @@ export function PullRequestTabTopBar({
       <div className="flex min-w-0 items-center gap-1.5">
         {linkedIssueLabel ? (
           <>
-            <span className="shrink-0 font-mono text-muted-foreground">{linkedIssueLabel}</span>
-            <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
+            <span className="hidden shrink-0 font-mono text-muted-foreground @[600px]:inline">
+              {linkedIssueLabel}
+            </span>
+            <ChevronRight className="hidden size-3 shrink-0 text-muted-foreground/60 @[600px]:block" />
           </>
         ) : null}
         <ReviewStateIcon state={review.state} provider={review.provider} />

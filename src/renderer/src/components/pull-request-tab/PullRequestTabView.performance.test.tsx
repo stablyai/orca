@@ -22,6 +22,7 @@ vi.mock('@/components/right-sidebar/source-control/ai/SourceControlAgentActionDi
   SourceControlAgentActionDialog: () => null
 }))
 vi.mock('./PullRequestTabActivity', () => ({ PullRequestTabActivity: () => null }))
+vi.mock('./PullRequestTabNarrowBadges', () => ({ PullRequestTabNarrowBadges: () => null }))
 vi.mock('./PullRequestTabSideColumn', () => ({ PullRequestTabSideColumn: () => null }))
 
 import { PullRequestTabView } from './PullRequestTabView'

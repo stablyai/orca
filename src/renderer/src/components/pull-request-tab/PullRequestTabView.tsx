@@ -24,6 +24,7 @@ import {
   usePullRequestTabWorkItem
 } from './PullRequestTabGitHubDetail'
 import { PullRequestTabDiffPane, PullRequestTabSwitcherRow } from './PullRequestTabDiffAndPickers'
+import { PullRequestTabNarrowBadges } from './PullRequestTabNarrowBadges'
 import { PullRequestTabSideColumn } from './PullRequestTabSideColumn'
 import { PullRequestTabTitle } from './PullRequestTabTitle'
 import { PullRequestTabTopBar } from './PullRequestTabTopBar'
@@ -119,8 +120,6 @@ export function PullRequestTabView({
   if (tabState.reviewKey !== reviewKey) {
     setTabState({ reviewKey, tab: 'overview', scrollToFilePath: null })
   }
-  const activeTab = tabState.tab
-  const scrollToFilePath = tabState.scrollToFilePath
   const diffComments = useMemo(() => {
     const optimistic = liveDetails.details?.comments
     if (!optimistic?.length) {
@@ -151,7 +150,6 @@ export function PullRequestTabView({
     () => setTabState((prev) => ({ ...prev, scrollToFilePath: null })),
     []
   )
-
   const diffStats = useMemo(() => {
     let additions = 0
     let deletions = 0
@@ -189,6 +187,8 @@ export function PullRequestTabView({
         }
       : null
 
+  const cacheKey = liveDetails.detailsCacheKey
+  const handleOpenAllDiff = () => setTabState({ reviewKey, tab: 'diff', scrollToFilePath: null })
   const githubSideDetail =
     isGitHub && displayWorkItem
       ? {
@@ -198,19 +198,27 @@ export function PullRequestTabView({
           loading: detailsPending,
           files,
           onMutated: liveDetails.invalidateCurrentDetailsCache,
-          onReviewersRequested: (nextReviewRequests) => {
-            if (liveDetails.detailsCacheKey) {
-              patchCachedPRReviewRequests(liveDetails.detailsCacheKey, nextReviewRequests)
-            }
-          },
+          onReviewersRequested: (next) => cacheKey && patchCachedPRReviewRequests(cacheKey, next),
           onOpenFileDiff: handleOpenFileDiff,
-          onOpenAllDiff: () => setTabState({ reviewKey, tab: 'diff', scrollToFilePath: null })
+          onOpenAllDiff: handleOpenAllDiff
         }
       : null
 
+  const handleResetAgentDialog = (open: boolean) => {
+    if (open) {
+      return
+    }
+    setAgentComposerState(null)
+    if (!commentResolutionLaunchAcceptedRef.current) {
+      pendingCommentResolutionRef.current = null
+      claimedCommentResolutionRef.current = null
+      clearPendingPRCommentAiAck()
+    }
+  }
+
   return (
     <GitHubWorkItemTargetContext.Provider value={liveDetails.targetContext}>
-      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
+      <div className="@container flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
         {refreshError ? (
           <div
             role="alert"
@@ -241,7 +249,7 @@ export function PullRequestTabView({
         />
 
         <PullRequestTabSwitcherRow
-          activeTab={activeTab}
+          activeTab={tabState.tab}
           showDiffTab={Boolean(isGitHub && displayWorkItem)}
           fileCount={files.length}
           canReview={canReview}
@@ -260,7 +268,7 @@ export function PullRequestTabView({
           }
         />
 
-        {activeTab === 'diff' && isGitHub && displayWorkItem ? (
+        {tabState.tab === 'diff' && isGitHub && displayWorkItem ? (
           <PullRequestTabDiffPane
             workItem={displayWorkItem}
             files={files}
@@ -274,7 +282,7 @@ export function PullRequestTabView({
             headSha={details?.headSha}
             baseSha={details?.baseSha}
             pendingViewedPaths={liveDetails.pendingViewedPaths}
-            scrollToFilePath={scrollToFilePath}
+            scrollToFilePath={tabState.scrollToFilePath}
             onScrollToFileHandled={handleScrollToFileHandled}
             onRetry={liveDetails.invalidateCurrentDetailsCache}
             onCommentAdded={(comment) => {
@@ -286,10 +294,10 @@ export function PullRequestTabView({
         ) : (
           <div
             ref={setChecksPanelContentRef}
-            className="scrollbar-sleek @container min-h-0 flex-1 overflow-y-auto"
+            className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
           >
-            <div className="mx-auto flex max-w-[1160px] flex-row items-start gap-10 px-6 pb-12 pt-4">
-              <div className="min-w-0 max-w-[820px] flex-1">
+            <div className="mx-auto flex max-w-[1160px] flex-row items-start px-5 pb-10 pt-3 @[860px]:gap-10 @[860px]:px-6 @[860px]:pb-12 @[860px]:pt-4">
+              <div className="min-w-0 flex-1 @[860px]:max-w-[820px]">
                 <PullRequestTabTitle
                   title={activeReview.title}
                   editingTitle={editingTitle}
@@ -331,14 +339,19 @@ export function PullRequestTabView({
                       updatedAt={activeReview.updatedAt}
                     />
                   ) : null}
-                  {detachedHeadDisplay ? (
+                  {detachedHeadDisplay && (
                     <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />
-                  ) : null}
+                  )}
                 </div>
-                {activeWorktree ? <PullRequestTabLinkedIssueBox worktree={activeWorktree} /> : null}
+                <PullRequestTabNarrowBadges
+                  model={model}
+                  coldChecks={coldChecks}
+                  githubDetail={githubSideDetail}
+                />
+                {activeWorktree && <PullRequestTabLinkedIssueBox worktree={activeWorktree} />}
                 {isGitHub && displayWorkItem ? (
                   <PullRequestTabDescription
-                    key={liveDetails.detailsCacheKey ?? displayWorkItem.id}
+                    key={cacheKey ?? displayWorkItem.id}
                     item={displayWorkItem}
                     repoPath={repo?.path ?? null}
                     sourceContext={sourceContext}
@@ -348,15 +361,9 @@ export function PullRequestTabView({
                     participants={details?.participants ?? []}
                     loading={detailsPending}
                     detailsLoaded={detailsLoaded}
-                    onBodyUpdated={(nextBody, representation) => {
-                      if (liveDetails.detailsCacheKey) {
-                        patchCachedWorkItemBody(
-                          liveDetails.detailsCacheKey,
-                          nextBody,
-                          representation
-                        )
-                      }
-                    }}
+                    onBodyUpdated={(b, rep) =>
+                      cacheKey && patchCachedWorkItemBody(cacheKey, b, rep)
+                    }
                   />
                 ) : null}
                 <PullRequestTabActivity
@@ -379,16 +386,7 @@ export function PullRequestTabView({
 
         <SourceControlAgentActionDialog
           open={sourceControlAiActionsVisible && agentComposerState !== null}
-          onOpenChange={(open) => {
-            if (!open) {
-              setAgentComposerState(null)
-              if (!commentResolutionLaunchAcceptedRef.current) {
-                pendingCommentResolutionRef.current = null
-                claimedCommentResolutionRef.current = null
-                clearPendingPRCommentAiAck()
-              }
-            }
-          }}
+          onOpenChange={handleResetAgentDialog}
           actionId={agentComposerState?.actionId ?? 'fixChecks'}
           title={
             agentComposerState?.title ??

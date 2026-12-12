@@ -8,6 +8,7 @@ import { ReviewerPickerRow } from './picker-row'
 
 export function ReviewerPicker({
   open,
+  inline = false,
   submitting,
   canRequestReview,
   reviewerInput,
@@ -28,6 +29,7 @@ export function ReviewerPicker({
   onRequestReviewer
 }: {
   open: boolean
+  inline?: boolean
   submitting: boolean
   canRequestReview: boolean
   reviewerInput: string
@@ -51,6 +53,117 @@ export function ReviewerPicker({
   const reviewerListId = useId()
   const reviewerRowId = (index: number): string => `${reviewerListId}-${index}`
   const activeReviewerRow = actionableReviewerRows[activeReviewerIndex] ?? null
+  const pickerBody = (
+    <>
+      <div className="border-b border-border/70 p-2">
+        <Input
+          ref={reviewerInputRef}
+          value={reviewerInput}
+          onChange={(event) => onInputChange(event.target.value)}
+          disabled={submitting || !canRequestReview}
+          placeholder={t('auto.components.PullRequestPage.3bde131f49', 'Type or choose a user')}
+          aria-label={t('auto.components.PullRequestPage.a04c137bb7', 'Reviewer')}
+          role="combobox"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-controls={reviewerListId}
+          aria-activedescendant={activeReviewerRow ? reviewerRowId(activeReviewerIndex) : undefined}
+          className="h-8 min-w-0 cursor-text rounded-md border-border/50 bg-background text-xs"
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' && actionableReviewerRows.length > 0) {
+              event.preventDefault()
+              onActiveIndexChange((current) => (current + 1) % actionableReviewerRows.length)
+              return
+            }
+            if (event.key === 'ArrowUp' && actionableReviewerRows.length > 0) {
+              event.preventDefault()
+              onActiveIndexChange(
+                (current) =>
+                  (current - 1 + actionableReviewerRows.length) % actionableReviewerRows.length
+              )
+              return
+            }
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              onEnter()
+              return
+            }
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              onOpenChange(false)
+            }
+          }}
+        />
+      </div>
+      <div id={reviewerListId} className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+        {reviewerMetadataLoading ? (
+          <div className="px-3 py-2 text-[13px] text-muted-foreground">
+            {t('auto.components.PullRequestPage.57750f4a8c', 'Loading...')}
+          </div>
+        ) : filteredReviewerCandidates.length > 0 ? (
+          <>
+            {suggestedReviewerRows.length > 0 ? (
+              <>
+                <div className="border-b border-border/70 bg-muted/50 px-3 py-1.5 text-[12px] font-semibold text-foreground">
+                  {t('auto.components.PullRequestPage.828f045847', 'Suggestions')}
+                </div>
+                {suggestedReviewerRows.map((reviewer, index) => (
+                  <ReviewerPickerRow
+                    key={`suggested:${reviewer.login}`}
+                    id={reviewerRowId(index)}
+                    reviewer={reviewer}
+                    suggested
+                    active={actionableReviewerRows[activeReviewerIndex]?.login === reviewer.login}
+                    selected={selectedReviewerLogins.has(reviewer.login.toLowerCase())}
+                    activeIndex={index}
+                    disabled={submitting || !canRequestReview}
+                    onHover={onActiveIndexChange}
+                    onRequest={onRequestReviewer}
+                  />
+                ))}
+              </>
+            ) : null}
+            <div className="border-b border-border/70 bg-muted/50 px-3 py-1.5 text-[12px] font-semibold text-foreground">
+              {t('auto.components.PullRequestPage.2760fa29a4', 'Everyone else')}
+            </div>
+            {everyoneElseReviewerRows.length > 0 ? (
+              everyoneElseReviewerRows.map((reviewer, index) => (
+                <ReviewerPickerRow
+                  key={`reviewer:${reviewer.login}`}
+                  id={reviewerRowId(suggestedReviewerRows.length + index)}
+                  reviewer={reviewer}
+                  suggested={false}
+                  active={actionableReviewerRows[activeReviewerIndex]?.login === reviewer.login}
+                  selected={selectedReviewerLogins.has(reviewer.login.toLowerCase())}
+                  activeIndex={suggestedReviewerRows.length + index}
+                  disabled={submitting || !canRequestReview}
+                  onHover={onActiveIndexChange}
+                  onRequest={onRequestReviewer}
+                />
+              ))
+            ) : (
+              <div className="px-3 py-2 text-[13px] text-muted-foreground">
+                {t('auto.components.PullRequestPage.5ad00c7a0e', 'No matching reviewers.')}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="px-3 py-2 text-[13px] text-muted-foreground">
+            {reviewerMetadataError ??
+              (hasReviewerMetadata
+                ? t('auto.components.PullRequestPage.5ad00c7a0e', 'No matching reviewers.')
+                : t(
+                    'auto.components.PullRequestPage.56ec6eafb7',
+                    'Open the PR details to view current reviewers.'
+                  ))}
+          </div>
+        )}
+      </div>
+    </>
+  )
+  if (inline) {
+    return pickerBody
+  }
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
@@ -76,112 +189,7 @@ export function ReviewerPicker({
           event.preventDefault()
         }}
       >
-        <div className="border-b border-border/70 p-2">
-          <Input
-            ref={reviewerInputRef}
-            value={reviewerInput}
-            onChange={(event) => onInputChange(event.target.value)}
-            disabled={submitting || !canRequestReview}
-            placeholder={t('auto.components.PullRequestPage.3bde131f49', 'Type or choose a user')}
-            aria-label={t('auto.components.PullRequestPage.a04c137bb7', 'Reviewer')}
-            role="combobox"
-            aria-expanded={open}
-            aria-haspopup="listbox"
-            aria-controls={reviewerListId}
-            aria-activedescendant={
-              activeReviewerRow ? reviewerRowId(activeReviewerIndex) : undefined
-            }
-            className="h-8 min-w-0 cursor-text rounded-md border-border/50 bg-background text-xs"
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowDown' && actionableReviewerRows.length > 0) {
-                event.preventDefault()
-                onActiveIndexChange((current) => (current + 1) % actionableReviewerRows.length)
-                return
-              }
-              if (event.key === 'ArrowUp' && actionableReviewerRows.length > 0) {
-                event.preventDefault()
-                onActiveIndexChange(
-                  (current) =>
-                    (current - 1 + actionableReviewerRows.length) % actionableReviewerRows.length
-                )
-                return
-              }
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                onEnter()
-                return
-              }
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                onOpenChange(false)
-              }
-            }}
-          />
-        </div>
-        <div id={reviewerListId} className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-          {reviewerMetadataLoading ? (
-            <div className="px-3 py-2 text-[13px] text-muted-foreground">
-              {t('auto.components.PullRequestPage.57750f4a8c', 'Loading...')}
-            </div>
-          ) : filteredReviewerCandidates.length > 0 ? (
-            <>
-              {suggestedReviewerRows.length > 0 ? (
-                <>
-                  <div className="border-b border-border/70 bg-muted/50 px-3 py-1.5 text-[12px] font-semibold text-foreground">
-                    {t('auto.components.PullRequestPage.828f045847', 'Suggestions')}
-                  </div>
-                  {suggestedReviewerRows.map((reviewer, index) => (
-                    <ReviewerPickerRow
-                      key={`suggested:${reviewer.login}`}
-                      id={reviewerRowId(index)}
-                      reviewer={reviewer}
-                      suggested
-                      active={actionableReviewerRows[activeReviewerIndex]?.login === reviewer.login}
-                      selected={selectedReviewerLogins.has(reviewer.login.toLowerCase())}
-                      activeIndex={index}
-                      disabled={submitting || !canRequestReview}
-                      onHover={onActiveIndexChange}
-                      onRequest={onRequestReviewer}
-                    />
-                  ))}
-                </>
-              ) : null}
-              <div className="border-b border-border/70 bg-muted/50 px-3 py-1.5 text-[12px] font-semibold text-foreground">
-                {t('auto.components.PullRequestPage.2760fa29a4', 'Everyone else')}
-              </div>
-              {everyoneElseReviewerRows.length > 0 ? (
-                everyoneElseReviewerRows.map((reviewer, index) => (
-                  <ReviewerPickerRow
-                    key={`reviewer:${reviewer.login}`}
-                    id={reviewerRowId(suggestedReviewerRows.length + index)}
-                    reviewer={reviewer}
-                    suggested={false}
-                    active={actionableReviewerRows[activeReviewerIndex]?.login === reviewer.login}
-                    selected={selectedReviewerLogins.has(reviewer.login.toLowerCase())}
-                    activeIndex={suggestedReviewerRows.length + index}
-                    disabled={submitting || !canRequestReview}
-                    onHover={onActiveIndexChange}
-                    onRequest={onRequestReviewer}
-                  />
-                ))
-              ) : (
-                <div className="px-3 py-2 text-[13px] text-muted-foreground">
-                  {t('auto.components.PullRequestPage.5ad00c7a0e', 'No matching reviewers.')}
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="px-3 py-2 text-[13px] text-muted-foreground">
-              {reviewerMetadataError ??
-                (hasReviewerMetadata
-                  ? t('auto.components.PullRequestPage.5ad00c7a0e', 'No matching reviewers.')
-                  : t(
-                      'auto.components.PullRequestPage.56ec6eafb7',
-                      'Open the PR details to view current reviewers.'
-                    ))}
-            </div>
-          )}
-        </div>
+        {pickerBody}
       </PopoverContent>
     </Popover>
   )
