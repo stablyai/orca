@@ -151,16 +151,22 @@ function resolveBase(root, requestedBase) {
   throw new Error('Pass the pull request base SHA or make origin/main available locally.')
 }
 
+/** The commit a change is measured against: the PR merge's first parent, else merge-base with the base ref. */
+export function resolveComparisonBase(root, requestedBase) {
+  // PR checkout HEAD is the merge commit: first parent identifies base without shallow-clone missing payload ancestry.
+  // Local branch tips still need merge-base to isolate their changes.
+  return (
+    resolvePullRequestDiffBase(root, null) ??
+    runGit(root, ['merge-base', resolveBase(root, requestedBase), 'HEAD']).trim()
+  )
+}
+
 export function collectAddedLineRanges(
   root,
   requestedBase,
   { includePath = (file) => isRootCodeQualityPath(file) && SOURCE_FILE_PATTERN.test(file) } = {}
 ) {
-  // PR checkout HEAD is the merge commit: first parent identifies base without shallow-clone missing payload ancestry.
-  // Local branch tips still need merge-base to isolate their changes.
-  const comparisonBase =
-    resolvePullRequestDiffBase(root, null) ??
-    runGit(root, ['merge-base', resolveBase(root, requestedBase), 'HEAD']).trim()
+  const comparisonBase = resolveComparisonBase(root, requestedBase)
   const changedEntries = splitNullDelimited(
     runGit(root, ['diff', '--name-status', '--find-renames', '-z', comparisonBase, '--'])
   )

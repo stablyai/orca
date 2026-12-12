@@ -1,33 +1,21 @@
 // Derive method/schema bindings from host registry; a hand-maintained catalog of 600 methods would drift from dispatcher.
 import { execFileSync } from 'node:child_process'
-import {
-  existsSync,
-  globSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
-import { createRequire } from 'node:module'
+import { existsSync, globSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import * as esbuild from 'esbuild'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
+import {
+  importSpecifier,
+  loadRpcRegistryBundle,
+  REGISTRY_ENTRY,
+  REPO_ROOT,
+  scratchDir
+} from './rpc-registry-bundle.mjs'
 
-const REPO_ROOT = path.resolve(import.meta.dirname, '../../..', '..')
 const SHARED_DIR = path.join(REPO_ROOT, 'src', 'shared')
 const CONTRACT_DIR = path.join(SHARED_DIR, 'rpc-contract')
 const RPC_DIR = path.join(REPO_ROOT, 'src', 'main', 'runtime', 'rpc')
-const REGISTRY_ENTRY = path.join(RPC_DIR, 'methods', 'rpc-method-registry.ts')
 const OUTPUT_PATH = path.join(CONTRACT_DIR, 'rpc-params-catalog.generated.ts')
-
-// Create ignored out/ before mkdtemp; keep scratch under repo for external node_modules resolution and formatter config discovery.
-function scratchDir(prefix) {
-  const root = path.join(REPO_ROOT, 'out')
-  mkdirSync(root, { recursive: true })
-  return mkdtempSync(path.join(root, prefix))
-}
 
 const posix = (value) => value.split(path.sep).join('/')
 const repoPath = (absolute) => posix(path.relative(REPO_ROOT, absolute))
@@ -70,42 +58,18 @@ function indexableModules() {
   return [...modules].sort()
 }
 
-// Bundle once so registry and schema exports share object identities.
-function loadRegistryAndSchemas(modules) {
-  const buildDir = scratchDir('rpc-params-catalog-')
-  try {
-    const entry = path.join(buildDir, 'entry.ts')
-    const importOf = (file) => JSON.stringify(posix(path.relative(buildDir, file)))
-    writeFileSync(
-      entry,
-      [
-        `export { ALL_RPC_METHODS } from ${importOf(REGISTRY_ENTRY)}`,
-        'export const SCHEMA_MODULES = {',
-        ...modules.map(
-          (file) => `  ${JSON.stringify(repoPath(file))}: require(${importOf(file)}),`
-        ),
-        '}'
-      ].join('\n')
-    )
-    const outfile = path.join(buildDir, 'bundle.cjs')
-    esbuild.buildSync({
-      entryPoints: [entry],
-      bundle: true,
-      platform: 'node',
-      format: 'cjs',
-      outfile,
-      logLevel: 'error',
-      packages: 'external',
-      // Why: the catalog types every method a build can register, every dark switch's included.
-      define: { ORCA_SIDEBAR_INPUTS: '"main"', ORCA_LAYOUT_OWNER: '"main"' }
-    })
-    // A layout-owner build's startup setting: the switch module reads it when the bundle loads.
-    process.env.ORCA_LAYOUT_OWNER_RESOLVED = 'main'
-    const loaded = createRequire(import.meta.url)(outfile)
-    return { methods: loaded.ALL_RPC_METHODS, schemaModules: loaded.SCHEMA_MODULES }
-  } finally {
-    rmSync(buildDir, { recursive: true, force: true })
-  }
+async function loadRegistryAndSchemas(modules) {
+  const loaded = await loadRpcRegistryBundle(
+    [
+      `export { ALL_RPC_METHODS } from ${importSpecifier(REGISTRY_ENTRY)}`,
+      'export const SCHEMA_MODULES = {',
+      ...modules.map(
+        (file) => `  ${JSON.stringify(repoPath(file))}: require(${importSpecifier(file)}),`
+      ),
+      '}'
+    ].join('\n')
+  )
+  return { methods: loaded.ALL_RPC_METHODS, schemaModules: loaded.SCHEMA_MODULES }
 }
 
 // Schema identity defines wire contracts; structurally equal objects remain distinct.
@@ -238,9 +202,9 @@ function formatted(source) {
   }
 }
 
-function main() {
+async function main() {
   const check = process.argv.includes('--check')
-  const generated = formatted(render(loadRegistryAndSchemas(indexableModules())))
+  const generated = formatted(render(await loadRegistryAndSchemas(indexableModules())))
   const current = existsSync(OUTPUT_PATH) ? readFileSync(OUTPUT_PATH, 'utf8') : null
   if (generated === current) {
     if (!check) {
@@ -259,4 +223,4 @@ function main() {
   console.log(`wrote ${repoPath(OUTPUT_PATH)}`)
 }
 
-main()
+await main()
