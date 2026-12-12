@@ -1087,6 +1087,7 @@
       "detailed": "Detailed",
       "compact": "Compact",
       "fullList": "Full list",
+      "agentLastResponse": "Agent last response",
       "githubTicket": "GitHub ticket",
       "linearIssue": "Linear issue",
       "jiraIssue": "Jira issue",

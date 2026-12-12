@@ -3099,6 +3099,7 @@
       "compact": "Compacto",
       "detailed": "Detallado",
       "fullList": "Lista completa",
+      "agentLastResponse": "Última respuesta del agente",
       "githubIssues": "Issues de GitHub",
       "githubTicket": "Ticket de GitHub",
       "host": "Host",

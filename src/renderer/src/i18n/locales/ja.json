@@ -26586,7 +26586,8 @@
       "agentCount_one": "{{count}} 個の Agent"
     },
     "cardProperties": {
-      "agentModel": "Agent のモデル"
+      "agentModel": "Agent のモデル",
+      "agentLastResponse": "Agent の最後の応答"
     },
     "wslHostOffer": {
       "title": "{{distro}} をホストとして実行（推奨）",

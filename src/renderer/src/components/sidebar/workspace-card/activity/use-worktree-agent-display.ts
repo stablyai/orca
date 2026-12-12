@@ -6,7 +6,8 @@ export function useWorktreeAgentDisplay() {
   return useAppStore(
     useShallow((s) => ({
       agentActivityDisplayMode: s.agentActivityDisplayMode ?? DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE,
-      showAgentModels: s.showAgentModels === true
+      showAgentModels: s.showAgentModels === true,
+      showAgentLastResponse: s.showAgentLastResponse !== false
     }))
   )
 }

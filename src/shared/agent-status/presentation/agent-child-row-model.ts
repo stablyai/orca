@@ -62,6 +62,11 @@ export type AgentChildRowModel = {
   owned: AgentChildRowModel[]
 }
 
+/** The row without its last-message trail, for when a surface hides agent replies. */
+export function withoutAgentChildRowMessage(row: AgentChildRowModel): AgentChildRowModel {
+  return row.detail?.kind === 'message' ? { ...row, detail: null } : row
+}
+
 export type AgentChildRowContext = {
   /** A stale parent makes every live claim beneath it unverifiable. */
   parentEvidenceFresh: boolean

@@ -25,6 +25,7 @@ import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { translate } from '@/i18n/i18n'
 import { compactAgentStatusLine } from '../../../../../../shared/agent-status/presentation/agent-compact-status'
+import { withoutAgentChildRowMessage } from '../../../../../../shared/agent-status/presentation/agent-child-row-model'
 import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-order'
 import type { ProgramStatusPresentation } from '../../../../../../shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
@@ -102,6 +103,7 @@ function getCompactAgentTime(
 
 type CompactAgentRowProps = {
   showModel?: boolean
+  showLastResponse?: boolean
   agent: DashboardAgentRowData
   now: number
   parentConversationDescription?: string
@@ -124,6 +126,7 @@ type CompactAgentRowProps = {
 export const CompactAgentRow = React.memo(function CompactAgentRow({
   agent,
   showModel = true,
+  showLastResponse = true,
   now,
   parentConversationDescription,
   onActivate,
@@ -170,7 +173,14 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   }
   const stableMessage =
     turnHoldable && !currentMessage && held?.turn === turn ? held.message : undefined
-  const secondary = getCompactAgentSecondary(agent, now, stableMessage, presentation, t)
+  // An empty override drops the assistant text so the line falls back to status or agent type.
+  const secondary = getCompactAgentSecondary(
+    agent,
+    now,
+    showLastResponse ? stableMessage : '',
+    presentation,
+    t
+  )
   const { leadingText, trailingText } = getCompactAgentLineOrder(agent, primary, secondary, t)
   const shownText = (text: string): string =>
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text
@@ -262,7 +272,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         <>
           {/* Share chat-strip child content so both surfaces report the same state. */}
           <AgentChildRowContent
-            row={agent.childRow}
+            row={showLastResponse ? agent.childRow : withoutAgentChildRowMessage(agent.childRow)}
             now={now}
             leadClassName={leadClassName}
             trailClassName={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}

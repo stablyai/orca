@@ -163,7 +163,15 @@ export function useHostViewSettings(args: {
           .then((outcome) => outcome === 'refused' && refused())
         return
       }
-      void hostViewSettingsWrite.request(client, payload).catch(() => {})
+      void hostViewSettingsWrite
+        .request(client, payload)
+        .then((reply) => {
+          // An older desktop refuses keys it does not know; re-read so the phone matches it.
+          if (!hostViewSettingsWrite.interpret(reply).accepted && clientRef.current === client) {
+            refused()
+          }
+        })
+        .catch(() => {})
     },
     [client, applyViewState, pendingChanges, refused]
   )
@@ -215,6 +223,11 @@ export function useHostViewSettings(args: {
 
   const setAgentActivityDisplayMode = useCallback(
     (value: AgentActivityDisplayMode) => persistViewSettings({ agentActivityDisplayMode: value }),
+    [persistViewSettings]
+  )
+
+  const setShowAgentLastResponse = useCallback(
+    (value: boolean) => persistViewSettings({ showAgentLastResponse: value }),
     [persistViewSettings]
   )
 
@@ -300,6 +313,7 @@ export function useHostViewSettings(args: {
     setAgentActivityDisplayMode,
     setCardLayout,
     setProjectOrderBy,
+    setShowAgentLastResponse,
     toggleCardProperty,
     handleGroupChange,
     handleSortChange,

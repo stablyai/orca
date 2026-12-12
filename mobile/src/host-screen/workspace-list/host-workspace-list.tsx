@@ -108,7 +108,7 @@ export function HostWorkspaceList({
   )
   const { collapsedGroups } = controller
   const isSearching = state.search.trim().length > 0
-  const { groupBy, agentActivityDisplayMode } = state.view
+  const { groupBy, agentActivityDisplayMode, showAgentLastResponse } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
   const reduced = useReduceMotion()
   const folds = useHostListFolds({
@@ -197,6 +197,7 @@ export function HostWorkspaceList({
               hideRepo={groupBy === 'repo' && !view.showProjectName}
               cardDetails={cardDetails}
               agentActivityDisplayMode={agentActivityDisplayMode}
+              showAgentLastResponse={showAgentLastResponse}
               onPress={openWorktreeSession}
               onAgentPress={openWorktreeSession}
               statusLive={statusLive && !view.hostContextHealthLabel}
@@ -241,6 +242,7 @@ export function HostWorkspaceList({
       repoLookById,
       groupBy,
       agentActivityDisplayMode,
+      showAgentLastResponse,
       openWorktreeSession,
       statusLive,
       setActionTarget,
