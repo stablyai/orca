@@ -125,6 +125,7 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
       cause: outcome?.failed ?? closed
     })
   }
+  run.signal.throwIfAborted()
   if (outcome) {
     throw outcome.failed
   }

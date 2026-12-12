@@ -276,7 +276,7 @@ export class AcpStructuredTurns {
         .then(
           (): PromptResponse => ({ stopReason: 'end_turn' }),
           (error: unknown): PromptResponse => {
-            if (controller.signal.aborted) {
+            if (controller.signal.aborted && error === controller.signal.reason) {
               return { stopReason: 'cancelled' }
             }
             throw error
