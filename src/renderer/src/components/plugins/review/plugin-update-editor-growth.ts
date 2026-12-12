@@ -27,8 +27,9 @@ const contentKindOf = (editor: EditorReach): string =>
 /**
  * How the update's editors reach further than the installed ones, per editor id as main compares
  * them: file types no installed editor opened, file types an editor now opens by default, content
- * kinds an editor switched to over files it already opened, and whether file reach changed in a
- * way none of those name (a new id over held files, an editor without an id).
+ * kinds an editor switched to over files it already opened (or `bytes` over files only a text
+ * editor opened), and whether file reach changed in a way none of those name (a new id over held
+ * files, an editor without an id).
  */
 export function editorGrowth(
   installed: EditorManifest | null | undefined,
@@ -36,6 +37,12 @@ export function editorGrowth(
 ): { files: string[]; defaults: string[]; contentKinds: string[]; other: boolean } {
   const held = installed?.contributes.customEditors ?? []
   const heldKeys = new Set(held.flatMap(selectorsOf).map((selector) => selector.key))
+  const nonBytesKeys = new Set(
+    held
+      .filter((editor) => contentKindOf(editor) !== 'bytes')
+      .flatMap(selectorsOf)
+      .map((selector) => selector.key)
+  )
   const files: string[] = []
   const defaults: string[] = []
   const contentKinds: string[] = []
@@ -55,6 +62,13 @@ export function editorGrowth(
     files.push(...unheld.map((selector) => selector.label))
     if (added.length > unheld.length) {
       other = true
+    }
+    // Why: a bytes editor taking files a text editor opened reads them raw, whatever its id.
+    if (
+      contentKindOf(editor) === 'bytes' &&
+      added.some((selector) => nonBytesKeys.has(selector.key))
+    ) {
+      contentKinds.push('bytes')
     }
     if (before) {
       if (editor.priority !== 'option' && before.priority === 'option') {

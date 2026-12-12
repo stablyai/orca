@@ -138,13 +138,48 @@ describe('custom editor lines in the plugin update review', () => {
       ).lines
     ).toEqual(['Opens new file types: .env'])
     expect(review([editor()], [editor({ id: 'renamed' })]).lines).toEqual([FILES_CHANGED])
+  })
+
+  it('names raw bytes when a bytes editor takes files a text editor opened', () => {
     expect(review([editor()], [editor({ id: 'renamed', contentKind: 'bytes' })]).lines).toEqual([
+      RAW_BYTES,
+      FILES_CHANGED
+    ])
+    // Why same id: the editor kept its kind, but now reaches files only a text editor opened.
+    const raw = editor({ id: 'raw', extensions: ['.raw'], filenames: [], contentKind: 'bytes' })
+    const grid = editor({ id: 'grid', extensions: ['.grid'], filenames: [] })
+    expect(review([raw, grid], [{ ...raw, extensions: ['.raw', '.grid'] }, grid]).lines).toEqual([
+      RAW_BYTES,
       FILES_CHANGED
     ])
   })
 
+  it('matches text holders across case and alongside bytes holders', () => {
+    const raw = editor({ id: 'raw', extensions: ['.Grid'], filenames: [], contentKind: 'bytes' })
+    const grid = editor({ id: 'grid', extensions: ['.GRID'], filenames: [] })
+    const taker = editor({
+      id: 'taker',
+      extensions: ['.grid'],
+      filenames: [],
+      contentKind: 'bytes'
+    })
+    expect(review([raw, grid], [raw, grid, taker]).lines).toEqual([RAW_BYTES, FILES_CHANGED])
+    // Why silent: only bytes editors opened these files, so none reach the editor in a new form.
+    expect(review([raw], [raw, taker]).lines).toEqual([FILES_CHANGED])
+  })
+
   it('fails closed without the installed manifest or an editor id', () => {
-    expect(review(null, [editor({ contentKind: 'bytes' })]).lines).toEqual([FILES_CHANGED])
+    expect(review(null, [editor()]).lines).toEqual([FILES_CHANGED])
+    expect(review(null, [editor({ contentKind: 'bytes' })]).lines).toEqual([
+      RAW_BYTES,
+      FILES_CHANGED
+    ])
+    expect(
+      review(null, [
+        editor({ contentKind: 'bytes' }),
+        editor({ id: 'grid', extensions: ['.grid'], filenames: [], contentKind: 'bytes' })
+      ]).lines
+    ).toEqual([RAW_BYTES, FILES_CHANGED])
     // Why direct: the manifest schema refuses an editor without an id before main compares it.
     const held = { contributes: { customEditors: [editor()] } }
     // Why unheld selectors: held ones already flag `other`, so only the id guard can flag these.
@@ -154,5 +189,9 @@ describe('custom editor lines in the plugin update review', () => {
       }
     }
     expect(editorGrowth(held, unnamed)).toMatchObject({ files: ['.grid'], other: true })
+    const unnamedBytes = {
+      contributes: { customEditors: [editor({ id: undefined, contentKind: 'bytes' })] }
+    }
+    expect(editorGrowth(held, unnamedBytes)).toMatchObject({ contentKinds: ['bytes'], other: true })
   })
 })

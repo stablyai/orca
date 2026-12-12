@@ -100,10 +100,20 @@ function editorGrowthLines(
   next: EditorManifest,
   t: Translate
 ): string[] {
-  // Why generic without the installed manifest: nothing to compare against yet.
+  // Why generic without the installed manifest: nothing to compare against yet, but a bytes
+  // editor may still read files raw that the installed version only saw as text.
   const growth = installed
     ? editorGrowth(installed, next)
-    : { files: [], defaults: [], contentKinds: [], other: true }
+    : {
+        files: [],
+        defaults: [],
+        contentKinds: (next.contributes.customEditors ?? []).some(
+          (editor) => editor.contentKind === 'bytes'
+        )
+          ? ['bytes']
+          : [],
+        other: true
+      }
   const lines = [
     ...(growth.files.length > 0
       ? [
