@@ -122,6 +122,42 @@ it('reads a reset the CLI names as a day at a time', () => {
   })
 })
 
+it('rolls an omitted-year reset that has passed into the next year', () => {
+  const dec30 = Date.parse('2026-12-30T15:00:00.000Z')
+  const row = new ClaudeUsageLimits().assistant(
+    limitAssistant("You've hit your weekly limit · resets Jan 2, 9am (America/New_York)"),
+    dec30
+  )
+  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: { window: 'weekly', resetsAt: Date.parse('2027-01-02T14:00:00.000Z') }
+  })
+})
+
+it('leaves an explicit-year reset untouched even when it has passed', () => {
+  const dec30 = Date.parse('2026-12-30T15:00:00.000Z')
+  const row = new ClaudeUsageLimits().assistant(
+    limitAssistant("You've hit your weekly limit · resets Jan 2, 2026, 9am (America/New_York)"),
+    dec30
+  )
+  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: { window: 'weekly', resetsAt: Date.parse('2026-01-02T14:00:00.000Z') }
+  })
+})
+
+it('keeps an omitted-year reset still ahead in the current year', () => {
+  const dec31 = Date.parse('2026-12-31T15:00:00.000Z')
+  const row = new ClaudeUsageLimits().assistant(
+    limitAssistant("You've hit your weekly limit · resets Dec 31, 3pm (America/New_York)"),
+    dec31
+  )
+  // Dec 31 3pm New York is 20:00Z, still ahead of 15:00Z, so it stays in 2026.
+  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+    usageLimit: { window: 'weekly', resetsAt: Date.parse('2026-12-31T20:00:00.000Z') }
+  })
+})
+
 it("never lets the result's limit line override a login failure the turn already typed", () => {
   const row = new ClaudeUsageLimits().result(
     { type: 'result', is_error: true, result: "You've hit your limit · resets 3pm" },

@@ -61,7 +61,12 @@ function claudeResetAt(text: string, now: number): number | undefined {
     return undefined
   }
   const year = yearText ? Number(yearText) : today.year
-  return zonedEpoch({ year, month, day: Number(dayText), hour, minute }, zone)
+  const day = Number(dayText)
+  const at = zonedEpoch({ year, month, day, hour, minute }, zone)
+  if (!yearText && at !== undefined && at <= now) {
+    return zonedEpoch({ year: year + 1, month, day, hour, minute }, zone)
+  }
+  return at
 }
 
 type WallClock = { year: number; month: number; day: number; hour: number; minute: number }
