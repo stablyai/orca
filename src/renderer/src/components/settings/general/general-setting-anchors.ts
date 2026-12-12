@@ -88,5 +88,9 @@ export function generalSetting(
   sectionId: string,
   entry: SettingsSearchEntry
 ): GeneralSearchDescriptor {
-  return { sectionId, page: GENERAL_SETTING_OWNERS[sectionId] ?? null, entry }
+  return {
+    sectionId,
+    page: GENERAL_SETTING_OWNERS[sectionId] ?? null,
+    entry: entry.targetSectionId ? entry : { ...entry, targetSectionId: sectionId }
+  }
 }
