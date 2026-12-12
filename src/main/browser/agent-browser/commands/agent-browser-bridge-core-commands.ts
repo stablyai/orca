@@ -24,6 +24,7 @@ import { AgentBrowserBridgeQueue } from '../command-queue/agent-browser-bridge-q
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import { agentBrowserSnapshotArgs } from '../protocol/agent-browser-snapshot-arguments'
+import { runPageRead } from '../command-queue/agent-browser-page-read-lane'
 import { enrichSnapshotWithDomInteractiveFallback } from '../observation/agent-browser-snapshot-dom-fallback'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
@@ -47,9 +48,8 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
       wc.on('did-navigate', onDocNavigate)
       try {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's snapshot --json answers the snapshot and refs of BrowserSnapshotResult; page fields are set below.
-        const result = (await this.execAgentBrowser(
-          sessionName,
-          agentBrowserSnapshotArgs(options)
+        const result = (await runPageRead(target.browserPageId, () =>
+          this.execAgentBrowser(sessionName, agentBrowserSnapshotArgs(options))
         )) as BrowserSnapshotResult
         // The agent now holds this tree, so its next action diffs against a fresh baseline.
         this.forgetDeltaBaseline(sessionName)
