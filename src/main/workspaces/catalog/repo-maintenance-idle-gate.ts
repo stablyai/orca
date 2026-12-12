@@ -1,6 +1,11 @@
 import { powerMonitor } from 'electron'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import {
+  getCanonicalRepoKey,
+  peekCanonicalRepoKey
+} from '../../git/repositories/canonical-repo-key'
 import {
   disposeLocalRepoRefMaintenance,
   postponeRepoRefMaintenance,
@@ -41,7 +46,8 @@ export function hasActiveMaintenanceAgentForRepo(
   targetRepoPath: string,
   targetRepoKey: string,
   activeWorktreeIds: readonly (string | undefined)[],
-  getRepoPathById?: (repoId: string) => string | undefined
+  getRepoPathById?: (repoId: string) => string | undefined,
+  peekOwnerRepoKey?: (repoPath: string) => string | undefined
 ): boolean {
   if (activeWorktreeIds.length === 0) {
     return false
@@ -65,6 +71,17 @@ export function hasActiveMaintenanceAgentForRepo(
       return true
     }
     const ownerRepoPath = getRepoPathById(parsed.repoId)
+    if (peekOwnerRepoKey && normCommonDir !== null) {
+      const ownerKey = peekOwnerRepoKey(ownerRepoPath ?? parsed.worktreePath)
+      if (!ownerKey) {
+        // Canonical identity not warmed yet (e.g. a linked worktree registered separately from its main checkout); fail safe until cached.
+        return true
+      }
+      const ownerCommonDir = extractCommonDirFromRepoKey(ownerKey)
+      if (ownerCommonDir && normalizeRuntimePathForComparison(ownerCommonDir) === normCommonDir) {
+        return true
+      }
+    }
     if (!ownerRepoPath) {
       continue
     }
@@ -78,6 +95,17 @@ export function hasActiveMaintenanceAgentForRepo(
     }
   }
   return false
+}
+
+function peekOrWarmCanonicalRepoKey(repoPath: string): string | undefined {
+  const wslDistro = parseWslUncPath(repoPath)?.distro
+  const options = wslDistro ? { wslDistro } : {}
+  const cached = peekCanonicalRepoKey(repoPath, options)
+  if (cached !== undefined) {
+    return cached
+  }
+  void getCanonicalRepoKey(repoPath, { ...options, admissionTier: 'background' }).catch(() => {})
+  return undefined
 }
 
 export function installRepoMaintenanceIdleGate(
@@ -103,7 +131,8 @@ export function installRepoMaintenanceIdleGate(
             repoPath,
             repoKey,
             inputs.getActiveAgentWorktreeIds?.() ?? [],
-            inputs.getRepoPathById
+            inputs.getRepoPathById,
+            peekOrWarmCanonicalRepoKey
           )
       : null
   )
