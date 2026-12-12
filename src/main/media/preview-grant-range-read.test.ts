@@ -55,22 +55,35 @@ describe('readPreviewGrantRange', () => {
     const pngUrl = await mint('logo.png', ONE_BY_ONE_PNG)
     const videoUrl = await mint('clip.mp4', Buffer.from([0, 0, 0, 24]))
 
-    const full = await readPreviewGrantRange(sender, pngUrl, 0, ONE_BY_ONE_PNG.length + 16)
-    expect(Buffer.from(full).equals(ONE_BY_ONE_PNG)).toBe(true)
+    const full = await readPreviewGrantRange(sender, {
+      url: pngUrl,
+      offset: 0,
+      length: ONE_BY_ONE_PNG.length + 16
+    })
+    expect(Buffer.from(full.bytes).equals(ONE_BY_ONE_PNG)).toBe(true)
     expect(
-      (await readPreviewGrantRange(sender, pngUrl, ONE_BY_ONE_PNG.length, 16)).byteLength
+      (
+        await readPreviewGrantRange(sender, {
+          url: pngUrl,
+          offset: ONE_BY_ONE_PNG.length,
+          length: 16
+        })
+      ).bytes.byteLength
     ).toBe(0)
 
     await expect(
-      readPreviewGrantRange({ ...sender, id: sender.id + 1 }, pngUrl, 0, 16)
+      readPreviewGrantRange(
+        { ...sender, id: sender.id + 1 },
+        { url: pngUrl, offset: 0, length: 16 }
+      )
     ).rejects.toThrow('Preview is no longer available')
-    await expect(readPreviewGrantRange(sender, videoUrl, 0, 4)).rejects.toThrow(
-      'Preview is no longer available'
-    )
+    await expect(
+      readPreviewGrantRange(sender, { url: videoUrl, offset: 0, length: 4 })
+    ).rejects.toThrow('Preview is no longer available')
 
     emitter.emit('destroyed')
-    await expect(readPreviewGrantRange(sender, pngUrl, 0, 16)).rejects.toThrow(
-      'Preview is no longer available'
-    )
+    await expect(
+      readPreviewGrantRange(sender, { url: pngUrl, offset: 0, length: 16 })
+    ).rejects.toThrow('Preview is no longer available')
   })
 })

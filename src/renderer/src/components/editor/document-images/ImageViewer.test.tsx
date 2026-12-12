@@ -11,8 +11,10 @@ const MEDIA_URL = 'orca-media://file/grant-token?revision=1'
 
 const writeClipboardImage = vi.fn(async () => {})
 const readPreviewRange = vi.fn(
-  async ({ offset, length }: { url: string; offset: number; length: number }) =>
-    ONE_BY_ONE_PNG_BYTES.slice(offset, offset + length)
+  async ({ offset, length }: { url: string; offset: number; length: number }) => ({
+    bytes: ONE_BY_ONE_PNG_BYTES.slice(offset, offset + length),
+    version: 'v1'
+  })
 )
 
 const originalFetch = globalThis.fetch
@@ -95,9 +97,10 @@ it('copies an orca-media PNG from the editor viewer’s right-click menu', async
 
 it('refuses an oversized orca-media PNG without writing to the clipboard', async () => {
   const oversized = new Uint8Array(4 * 1024 * 1024)
-  readPreviewRange.mockImplementation(async ({ length }) =>
-    oversized.subarray(0, Math.min(length, oversized.byteLength))
-  )
+  readPreviewRange.mockImplementation(async ({ length }) => ({
+    bytes: oversized.subarray(0, Math.min(length, oversized.byteLength)),
+    version: 'v1'
+  }))
 
   render(<ImageViewer src={MEDIA_URL} filePath="/workspace/huge.png" mimeType="image/png" />)
 
