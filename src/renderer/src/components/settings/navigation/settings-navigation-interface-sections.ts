@@ -48,6 +48,7 @@ export function buildInterfaceSettingsSections(
           showDesktopThemeImports: showDesktopOnlySettings,
           showSystemTray: showDesktopOnlySettings && !isMac,
           showMenuBarIcon: showDesktopOnlySettings && isMac,
+          showNotchStatus: showDesktopOnlySettings && isMac,
           showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
           showWorkspaceCardLayout
         }),
