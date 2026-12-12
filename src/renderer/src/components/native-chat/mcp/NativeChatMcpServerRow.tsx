@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { MoreHorizontal } from 'lucide-react'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpServer,
@@ -6,8 +7,15 @@ import type {
 } from '../../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { mcpServerStatusLine } from './native-chat-mcp-server-text'
@@ -96,24 +104,32 @@ export function NativeChatMcpServerRow({
       {t('components.native-chat.mcp.cancel', 'Cancel')}
     </Button>
   )
+  // Reconnecting picks the new sign-in up.
+  const done = signIn ? (
+    <Button
+      type="button"
+      size="xs"
+      disabled={busy}
+      onClick={() => run({ action: 'reconnect', server: signIn.server })}
+    >
+      <PendingLabel pending={pending?.action === 'reconnect'}>
+        {t('components.native-chat.mcp.signIn.done', 'Done')}
+      </PendingLabel>
+    </Button>
+  ) : null
   const actions = signIn ? (
     <>
       {signIn.finish === 'external' ? (
-        // The provider's site finishes it; reconnecting picks the new sign-in up.
-        <Button
-          type="button"
-          size="xs"
-          disabled={busy}
-          onClick={() => run({ action: 'reconnect', server: signIn.server })}
-        >
-          <PendingLabel pending={pending?.action === 'reconnect'}>
-            {t('components.native-chat.mcp.signIn.done', 'Done')}
-          </PendingLabel>
-        </Button>
+        // The provider's site finishes it.
+        done
       ) : (
-        <Button type="button" variant="ghost" size="xs" onClick={() => openUrl(signIn.url)}>
-          {t('components.native-chat.mcp.signIn.openAgain', 'Open again')}
-        </Button>
+        <>
+          <Button type="button" variant="ghost" size="xs" onClick={() => openUrl(signIn.url)}>
+            {t('components.native-chat.mcp.signIn.openAgain', 'Open again')}
+          </Button>
+          {/* A connected server shows no change when the browser finishes; a remote host pastes instead. */}
+          {signIn.again && runtime === 'local' ? done : null}
+        </>
       )}
       {cancel}
     </>
@@ -177,6 +193,18 @@ export function NativeChatMcpServerRow({
           {statusLine}
         </span>
         {actions}
+        {server.canSignInAgain &&
+        agentSessionMcpShownStatus(server) === 'connected' &&
+        !server.orca?.signsIn &&
+        !signIn ? (
+          <McpServerMenu
+            name={name}
+            displayName={agentSessionMcpServerDisplayName(server)}
+            pending={pending?.action === 'signIn'}
+            busy={busy}
+            run={run}
+          />
+        ) : null}
         {server.canToggle && !signIn && server.orcaChange !== 'removed' ? (
           <Switch
             size="compact"
@@ -210,6 +238,59 @@ export function NativeChatMcpServerRow({
         </p>
       ) : null}
     </li>
+  )
+}
+
+/** A connected server's sign-in can't be redone from its status, so it opens from this menu. */
+function McpServerMenu({
+  name,
+  displayName,
+  pending,
+  busy,
+  run
+}: {
+  name: string
+  displayName: string
+  pending: boolean
+  busy: boolean
+  run: (operation: McpServerAction) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('components.native-chat.mcp.rowActions', 'More actions for {{name}}', {
+    name: displayName
+  })
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
+  return (
+    <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
+      {/* The label would sit over the open menu it names. */}
+      <Tooltip open={tooltipOpen && !menuOpen} onOpenChange={setTooltipOpen}>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-xs"
+              className="shrink-0"
+              disabled={busy}
+              aria-label={label}
+            >
+              <PendingLabel pending={pending}>
+                <MoreHorizontal className="size-3.5" />
+              </PendingLabel>
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => run({ action: 'signIn', server: name })}>
+          {t('components.native-chat.mcp.signIn.again', 'Sign in again')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
