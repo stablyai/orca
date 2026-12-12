@@ -123,13 +123,7 @@ export class AcpAgentTurns {
     if (!this.dialect.reactiveWakeups) {
       return []
     }
-    // A shell that finished inside a prompt turn leaves no wake to settle it; settle
-    // wake-pinned tasks an earlier turn confirmed and this turn never re-confirmed.
-    const wakeSettled = wakeTurn
-      ? this.settleWakePinned(turn, ending.at, join)
-      : this.dialect.wakeSettlesBackgroundTasks
-        ? this.settleWakePinned(turn, ending.at, join, this.backgroundTasks.promptUnconfirmed(turn))
-        : []
+    const wakeSettled = wakeTurn ? this.settleWakePinned(turn, ending.at, join) : []
     const liveInTurn = nextTurn !== undefined && this.dialect.inTurnBackgroundExecute === true
     const { events, tasks } = this.tools.background(
       turn,
@@ -144,15 +138,12 @@ export class AcpAgentTurns {
   private settleWakePinned(
     turn: string,
     at: number,
-    join: ProviderTimelineJoin,
-    taskIds: string[] = this.backgroundTasks.wakePinnedUnconfirmed(turn)
+    join: ProviderTimelineJoin
   ): ProviderTimelineEvent[] {
-    // OpenCode v2 sends no per-shell completion notice (anomalyco/opencode#67647); settle on turn end.
-    const updates = taskIds.map((taskId) => ({
-      taskId,
-      state: 'unverifiable' as const,
-      settledAt: at
-    }))
+    // OpenCode v2 sends no per-shell completion notice (anomalyco/opencode#67647); settle on wake end.
+    const updates = this.backgroundTasks
+      .wakePinnedUnconfirmed(turn)
+      .map((taskId) => ({ taskId, state: 'unverifiable' as const, settledAt: at }))
     for (const settled of updates) {
       this.tools.backgrounded.settleExternal(settled)
     }

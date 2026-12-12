@@ -65,16 +65,6 @@ export class AcpBackgroundTaskTimeline {
       .map(([id]) => id)
   }
 
-  /** Wake-pinned tasks confirmed by an earlier turn: no-turn confirmations keep wake-only settlement. */
-  promptUnconfirmed(turn: string): string[] {
-    return [...this.wakePinned.entries()]
-      .filter(
-        ([id, confirmedTurn]) =>
-          this.running.has(id) && confirmedTurn !== undefined && confirmedTurn !== turn
-      )
-      .map(([id]) => id)
-  }
-
   clear(): void {
     this.running.clear()
     this.wakePinned.clear()
