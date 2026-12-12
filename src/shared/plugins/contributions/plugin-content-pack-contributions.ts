@@ -12,7 +12,8 @@ import {
   pluginFieldDoc,
   pluginPathFieldDoc,
   PLUGIN_MANIFEST_V2_SINCE,
-  PLUGIN_SCHEMA_SINCE_V1
+  PLUGIN_SCHEMA_SINCE_V1,
+  PLUGIN_PLATFORM_KEYBINDINGS_SINCE
 } from '../manifest/plugin-schema-field-docs'
 import { pluginFileMatchFields } from './plugin-file-match'
 
@@ -74,6 +75,26 @@ export const pluginLanguagePackContributionSchema = lazyZodSchema(() =>
     .meta({ id: 'LanguagePackContribution', description: 'An interface translation.' })
 )
 
+function pluginKeyChordSchema() {
+  return z
+    .string()
+    .min(1)
+    .max(128)
+    .transform((value, ctx) => {
+      const normalized = normalizeKeybinding(value)
+      if (!normalized.ok) {
+        ctx.addIssue({ code: 'custom', message: normalized.error })
+        return z.NEVER
+      }
+      // Older Orca builds reject a literal `+` key (`Mod++`), so require the portable `Plus` spelling.
+      if (normalized.value.endsWith('+Plus') && !/\bplus\b/i.test(value)) {
+        ctx.addIssue({ code: 'custom', message: 'write the + key as Plus, like Mod+Plus' })
+        return z.NEVER
+      }
+      return normalized.value
+    })
+}
+
 export const pluginKeybindingContributionSchema = lazyZodSchema(() =>
   z
     .object({
@@ -84,30 +105,28 @@ export const pluginKeybindingContributionSchema = lazyZodSchema(() =>
           ['jupyter.restartKernel']
         )
       ),
-      key: z
-        .string()
-        .min(1)
-        .max(128)
+      key: pluginKeyChordSchema().meta(
+        pluginFieldDoc(
+          'Fallback key chord, such as `Mod+Shift+K`. `Mod` is Cmd on macOS and Ctrl elsewhere.',
+          PLUGIN_SCHEMA_SINCE_V1,
+          ['Mod+Shift+K']
+        )
+      ),
+      platforms: z
+        .object({
+          darwin: pluginKeyChordSchema().optional().describe('Default chord on macOS.'),
+          linux: pluginKeyChordSchema().optional().describe('Default chord on Linux.'),
+          win32: pluginKeyChordSchema().optional().describe('Default chord on Windows.')
+        })
+        .strict()
+        .optional()
         .meta(
           pluginFieldDoc(
-            'Key chord Orca recognizes, such as `Mod+Shift+K`. `Mod` is Cmd on macOS and Ctrl elsewhere. Each chord may be bound once on every platform.',
-            PLUGIN_SCHEMA_SINCE_V1,
-            ['Mod+Shift+K']
+            'Override `key` on selected platforms. Resolved chords must be unique on each platform.',
+            PLUGIN_PLATFORM_KEYBINDINGS_SINCE,
+            [{ darwin: 'Cmd+Ctrl+K' }]
           )
-        )
-        .transform((value, ctx) => {
-          const normalized = normalizeKeybinding(value)
-          if (!normalized.ok) {
-            ctx.addIssue({ code: 'custom', message: normalized.error })
-            return z.NEVER
-          }
-          // Older Orca builds reject a literal `+` key (`Mod++`), so require the portable `Plus` spelling.
-          if (normalized.value.endsWith('+Plus') && !/\bplus\b/i.test(value)) {
-            ctx.addIssue({ code: 'custom', message: 'write the + key as Plus, like Mod+Plus' })
-            return z.NEVER
-          }
-          return normalized.value
-        }),
+        ),
       when: pluginCommandWhenSchema.optional().meta({
         ...pluginFieldDoc(
           "Where the shortcut is active; must match its command's `when`.",

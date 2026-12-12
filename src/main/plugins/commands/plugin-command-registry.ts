@@ -1,3 +1,4 @@
+import { resolvePluginKeybinding } from '../../../shared/plugins/contributions/plugin-keybinding-platform'
 import {
   isPluginCommandAliasActionId,
   pluginCommandKeybindingActionId,
@@ -68,7 +69,7 @@ export class PluginCommandRegistry {
     const registrations = candidates.map((plugin) => ({
       pluginKey: plugin.pluginKey,
       approved: isApproved(plugin),
-      commands: registrationsForManifest(plugin.pluginKey, plugin.manifest)
+      commands: registrationsForManifest(plugin.pluginKey, plugin.manifest, platform)
     }))
 
     this.previews.clear()
@@ -159,7 +160,8 @@ function effectiveCommandKeybindings(
 
 function registrationsForManifest(
   pluginKey: string,
-  manifest: PluginManifest
+  manifest: PluginManifest,
+  platform: NodeJS.Platform
 ): PluginCommandRegistration[] {
   const bindingsByCommand = new Map<string, PluginKeybindingContribution[]>()
   for (const binding of manifest.contributes.keybindings) {
@@ -180,7 +182,7 @@ function registrationsForManifest(
       command.action === undefined
         ? { type: 'worker' as const }
         : { type: 'built-in' as const, action: command.action as PluginCommandAliasActionId },
-    keybindings: keybindingsForCommand(command, bindingsByCommand.get(command.id) ?? []),
+    keybindings: keybindingsForCommand(command, bindingsByCommand.get(command.id) ?? [], platform),
     ...(command.replaces !== undefined && isPluginCommandAliasActionId(command.replaces)
       ? { replaces: command.replaces }
       : {})
@@ -189,10 +191,11 @@ function registrationsForManifest(
 
 function keybindingsForCommand(
   command: PluginCommandContribution,
-  keybindings: readonly PluginKeybindingContribution[]
+  keybindings: readonly PluginKeybindingContribution[],
+  platform: NodeJS.Platform
 ): PluginCommandKeybinding[] {
   return keybindings.map((keybinding) => ({
-    key: keybinding.key,
+    key: resolvePluginKeybinding(keybinding, platform),
     when: keybinding.when ?? command.when ?? 'global'
   }))
 }

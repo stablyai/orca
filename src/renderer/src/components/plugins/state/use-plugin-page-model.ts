@@ -1,3 +1,5 @@
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { resolvePluginKeybinding } from '../../../../../shared/plugins/contributions/plugin-keybinding-platform'
 import { useEffect, useState } from 'react'
 import type {
   PluginMarketplaceHostInstallPreview,
@@ -188,8 +190,9 @@ export function usePluginPageModel({
     )
   } else if (shownPreview) {
     const { commands, keybindings } = shownPreview.manifest.contributes
+    const platform = getShortcutPlatform()
     shortcuts = keybindings.map((binding) => ({
-      key: binding.key,
+      key: resolvePluginKeybinding(binding, platform),
       command: commands.find((command) => command.id === binding.command)?.title ?? binding.command
     }))
   } else {
