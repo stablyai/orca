@@ -68,7 +68,11 @@ export async function relayRuntimeClientCall(
       return null
     }
     // This computer renders the host's client-placed pages; the host itself can't screencast them.
-    const hostedHere = relay.localRequestFor(request, admission.environmentId)
+    // A close still goes to the host: it owns the page's record and retires this render with it.
+    const hostedHere =
+      request.method === 'browser.tabClose'
+        ? null
+        : relay.localRequestFor(request, admission.environmentId)
     if (hostedHere) {
       return hostedHere
     }
