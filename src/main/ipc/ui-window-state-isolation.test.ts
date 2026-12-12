@@ -72,6 +72,10 @@ import {
 } from '../window/app-window-registry'
 import { AppWindowListCoordinator } from '../window/window-list/app-window-list-coordinator'
 import { createDesktopStatusBarVisibilitySource } from '../window/window-list/window-status-bar-visibility'
+import {
+  resolveInitialSecondaryWindowChromeUI,
+  SECONDARY_WINDOW_WIDE_RIGHT_SIDEBAR_MIN_WIDTH
+} from '../window/ownership/secondary-window-initial-bounds'
 import { registerUIHandlers } from './ui'
 
 const PRIMARY_DISPLAY: FakeDisplay = {
@@ -742,5 +746,148 @@ describe('multi-window per-window UI state isolation and restore', () => {
       browserSiteDisplayController.onGuestRetired(mainGuest.id)
       coordinator.dispose()
     }
+  })
+
+  it('starts tab pop-outs with both sidebars hidden, isolates and persists per-window toggles, and leaves other kinds unchanged', async () => {
+    const store = createFakeStore({ sidebarOpen: true, rightSidebarOpen: true })
+    const session1 = new AppWindowListCoordinator({ saveDebounceMs: 10 })
+    await session1.initialize(profileDir)
+    registerUIHandlers(store, { windowUIStore: session1.ui })
+
+    const main1 = openRegisteredWindow('main', MAIN_WINDOW_KEY)
+    const proj1 = openRegisteredWindow('project', 'proj-unchanged')
+    const ws1 = openRegisteredWindow('workspace', 'ws-unchanged')
+    const bot1 = openRegisteredWindow('bot', 'bot-unchanged')
+    const tab1 = openRegisteredWindow('tab', 'tab-1')
+    const tab2 = openRegisteredWindow('tab', 'tab-2')
+
+    const wide = SECONDARY_WINDOW_WIDE_RIGHT_SIDEBAR_MIN_WIDTH + 100
+    const narrow = SECONDARY_WINDOW_WIDE_RIGHT_SIDEBAR_MIN_WIDTH - 100
+    const inheritedBothOpen = { sidebarOpen: true, rightSidebarOpen: true }
+
+    // Project, workspace, and bot windows keep their existing initial sidebar rules.
+    for (const kind of ['project', 'workspace', 'bot'] as const) {
+      expect(resolveInitialSecondaryWindowChromeUI(inheritedBothOpen, wide, kind)).toMatchObject({
+        sidebarOpen: true,
+        rightSidebarOpen: true
+      })
+      expect(resolveInitialSecondaryWindowChromeUI(inheritedBothOpen, narrow, kind)).toMatchObject({
+        sidebarOpen: true,
+        rightSidebarOpen: false
+      })
+    }
+
+    // Tab pop-outs always start with both sidebars hidden, even at wide widths.
+    const tabSeed = resolveInitialSecondaryWindowChromeUI(inheritedBothOpen, wide, 'tab')
+    expect(tabSeed).toMatchObject({ sidebarOpen: false, rightSidebarOpen: false })
+
+    session1.ui.seed(
+      'proj-unchanged',
+      resolveInitialSecondaryWindowChromeUI(inheritedBothOpen, wide, 'project')
+    )
+    session1.ui.seed(
+      'ws-unchanged',
+      resolveInitialSecondaryWindowChromeUI(inheritedBothOpen, wide, 'workspace')
+    )
+    session1.ui.seed(
+      'bot-unchanged',
+      resolveInitialSecondaryWindowChromeUI(inheritedBothOpen, wide, 'bot')
+    )
+    session1.ui.seed('tab-1', tabSeed)
+    // tab-2 intentionally omits pre-seeding to verify the ui:get fallback path also defaults tab sidebars hidden.
+
+    expect(invokeGetUI(main1)).toMatchObject({ sidebarOpen: true, rightSidebarOpen: true })
+    expect(invokeGetUI(proj1)).toMatchObject({ sidebarOpen: true, rightSidebarOpen: true })
+    expect(invokeGetUI(ws1)).toMatchObject({ sidebarOpen: true, rightSidebarOpen: true })
+    expect(invokeGetUI(bot1)).toMatchObject({ sidebarOpen: true, rightSidebarOpen: true })
+    expect(invokeGetUI(tab1)).toMatchObject({ sidebarOpen: false, rightSidebarOpen: false })
+    expect(invokeGetUI(tab2)).toMatchObject({ sidebarOpen: false, rightSidebarOpen: false })
+
+    // Toggling sidebars in tab-1 stays isolated to tab-1.
+    invokeSetUI(tab1, { sidebarOpen: true })
+    expect(invokeGetUI(tab1)).toMatchObject({ sidebarOpen: true, rightSidebarOpen: false })
+    expect(invokeGetUI(tab2)).toMatchObject({ sidebarOpen: false, rightSidebarOpen: false })
+    expect(invokeGetUI(main1)).toMatchObject({ sidebarOpen: true, rightSidebarOpen: true })
+
+    invokeSetUI(tab2, { rightSidebarOpen: true })
+    expect(invokeGetUI(tab1)).toMatchObject({ sidebarOpen: true, rightSidebarOpen: false })
+    expect(invokeGetUI(tab2)).toMatchObject({ sidebarOpen: false, rightSidebarOpen: true })
+
+    // No remembering across pop-outs: a brand-new tab popped out after toggling sidebars on still starts hidden.
+    const tab3 = openRegisteredWindow('tab', 'tab-3')
+    session1.ui.seed(
+      'tab-3',
+      resolveInitialSecondaryWindowChromeUI(
+        {
+          sidebarOpen: invokeGetUI(tab1).sidebarOpen,
+          rightSidebarOpen: invokeGetUI(tab2).rightSidebarOpen
+        },
+        wide,
+        'tab'
+      )
+    )
+    expect(invokeGetUI(tab3)).toMatchObject({ sidebarOpen: false, rightSidebarOpen: false })
+
+    // Persist and restore across restart: each tab window keeps its own sidebar state.
+    session1.freezeAndFlushForQuit()
+    session1.dispose()
+    resetAppWindowRegistryForTests()
+
+    const session2 = new AppWindowListCoordinator({
+      saveDebounceMs: 10,
+      firstPaintFallbackMs: 5,
+      yieldAfterPaint: () => Promise.resolve()
+    })
+    await session2.initialize(profileDir)
+    registerUIHandlers(store, { windowUIStore: session2.ui })
+
+    const restoredByKey = new Map<string, FakeBrowserWindow>()
+    for (const kind of ['project', 'workspace', 'bot', 'tab'] as const) {
+      session2.registerSecondaryWindowOpener(kind, (planned) => {
+        const win = openRegisteredWindow(kind, planned.windowKey)
+        restoredByKey.set(planned.windowKey, win)
+        return asBrowserWindow(win)
+      })
+    }
+
+    const main2 = openRegisteredWindow('main', MAIN_WINDOW_KEY)
+    const restoreResult = await session2.restoreSecondaryWindowsAfterPrimary(asBrowserWindow(main2))
+    expect(restoreResult.restoredKeys).toEqual(
+      expect.arrayContaining([
+        'proj-unchanged',
+        'ws-unchanged',
+        'bot-unchanged',
+        'tab-1',
+        'tab-2',
+        'tab-3'
+      ])
+    )
+
+    expect(invokeGetUI(restoredByKey.get('proj-unchanged')!)).toMatchObject({
+      sidebarOpen: true,
+      rightSidebarOpen: true
+    })
+    expect(invokeGetUI(restoredByKey.get('ws-unchanged')!)).toMatchObject({
+      sidebarOpen: true,
+      rightSidebarOpen: true
+    })
+    expect(invokeGetUI(restoredByKey.get('bot-unchanged')!)).toMatchObject({
+      sidebarOpen: true,
+      rightSidebarOpen: true
+    })
+    expect(invokeGetUI(restoredByKey.get('tab-1')!)).toMatchObject({
+      sidebarOpen: true,
+      rightSidebarOpen: false
+    })
+    expect(invokeGetUI(restoredByKey.get('tab-2')!)).toMatchObject({
+      sidebarOpen: false,
+      rightSidebarOpen: true
+    })
+    expect(invokeGetUI(restoredByKey.get('tab-3')!)).toMatchObject({
+      sidebarOpen: false,
+      rightSidebarOpen: false
+    })
+
+    session2.dispose()
   })
 })
