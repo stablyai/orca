@@ -116,6 +116,17 @@ export function withStatusTransaction(
       })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: optional internal symbol hook present when backed by createChunkedStore.
     const chunkedApi = api as ChunkedStoreApi<AppState>
+    if (typeof chunkedApi.subscribeKeys === 'function') {
+      const subscribeKeys = chunkedApi.subscribeKeys
+      chunkedApi.subscribeKeys = (keys, listener) =>
+        subscribeKeys(keys, (state, prevState) => {
+          try {
+            listener(state, prevState)
+          } catch (error) {
+            console.error('Store keyed observer failed', error)
+          }
+        })
+    }
     const transaction = createStatusTransaction()
     const agentStatuses = createAgentStatusTransactionOwner()
     const wrap = (write: typeof set): typeof set => {
@@ -129,6 +140,7 @@ export function withStatusTransaction(
         transaction.hostStatuses = undefined
         let replaceNext: AppState | null = null
         let mergePatch: Record<string | symbol, unknown> | null = null
+        let committedBase: AppState = current
         let agentDraft!: StagedAgentStatusDraft
         try {
           let requested: AppState | Partial<AppState>
@@ -165,12 +177,16 @@ export function withStatusTransaction(
               stageHostStatusDraft(transaction, current, stagedView)
               stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
-              if (get() === stagingBase || attempt >= MAX_STAGING_RETRIES) {
+              if (get() === stagingBase) {
+                committedBase = stagingBase
                 replaceNext = hasChangedEntry(rawReplace, replacePatch)
                   ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto rawReplace yields a complete AppState.
                     ({ ...rawReplace, ...replacePatch } as AppState)
                   : rawReplace
                 break
+              }
+              if (attempt >= MAX_STAGING_RETRIES) {
+                throw new Error('Status transaction staging exceeded maximum re-entrant retries')
               }
             }
           } else {
@@ -198,9 +214,13 @@ export function withStatusTransaction(
               stageHostStatusDraft(transaction, current, stagedView)
               stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
-              if (get() === stagingBase || attempt >= MAX_STAGING_RETRIES) {
+              if (get() === stagingBase) {
+                committedBase = stagingBase
                 mergePatch = patch
                 break
+              }
+              if (attempt >= MAX_STAGING_RETRIES) {
+                throw new Error('Status transaction staging exceeded maximum re-entrant retries')
               }
             }
           }
@@ -208,6 +228,28 @@ export function withStatusTransaction(
           transaction.hostStatuses = outerHostStatuses
         }
         agentDraft.commit()
+        // If a getter invoked during projection publication re-entered the store, reconcile derived pairings against the latest state before root write.
+        const postCommitBase = get()
+        if (postCommitBase !== committedBase) {
+          if (replaceNext !== null) {
+            const reconcilePatch = clonePatch(null)
+            stagePairedDeviceIds(
+              postCommitBase,
+              createDraftOverlay(replaceNext, reconcilePatch),
+              undefined
+            )
+            if (hasChangedEntry(replaceNext, reconcilePatch)) {
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging reconciled pairings onto replaceNext yields a complete AppState.
+              replaceNext = { ...replaceNext, ...reconcilePatch } as AppState
+            }
+          } else if (mergePatch !== null) {
+            stagePairedDeviceIds(
+              postCommitBase,
+              createDraftOverlay(postCommitBase, mergePatch),
+              undefined
+            )
+          }
+        }
         const commitRootWrite = (): void => {
           if (replaceNext !== null) {
             write(replaceNext, true)

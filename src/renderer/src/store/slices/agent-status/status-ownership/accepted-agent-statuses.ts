@@ -188,14 +188,15 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     return changes
   }
 
+  hasPendingChanges(): boolean {
+    return Boolean(
+      this.pending || this.operations.length > 0 || this.moved.size > 0 || this.refreshes.length > 0
+    )
+  }
+
   /** Materialize fallible facts before either owner or presentation is published. */
   prepare(base?: AcceptedAgentStatuses): () => void {
-    if (
-      !this.pending &&
-      this.operations.length === 0 &&
-      this.moved.size === 0 &&
-      this.refreshes.length === 0
-    ) {
+    if (!this.hasPendingChanges()) {
       return NOOP_COMMIT
     }
     const changes = this.changes()

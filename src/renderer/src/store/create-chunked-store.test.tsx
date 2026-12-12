@@ -355,5 +355,43 @@ describe('createChunkedStore invariants', () => {
     })
     expect(projHook.result.current.tabAgentTypesByTabId['tab-tx']).toBe('codex')
     projHook.unmount()
+
+    // Stale committed same-owner handle passed alongside a re-entrant getter never rolls back sessionRevision
+    const staleHandle = useAppStore.getState().agentStatusByPaneKey
+    const revBeforeStale = staleHandle.sessionRevision
+    useAppStore.setState({
+      agentStatusByPaneKey: staleHandle,
+      get activeRepoId() {
+        const innerDraft = useAppStore.getState().agentStatusByPaneKey.replace([
+          [
+            'tab-rev:stale-inner',
+            {
+              ...entry,
+              paneKey: 'tab-rev:stale-inner',
+              providerSession: { id: 'sess-stale-inner', key: 'session_id' as const }
+            }
+          ]
+        ])
+        useAppStore.setState({ agentStatusByPaneKey: innerDraft })
+        return useAppStore.getState().activeRepoId
+      }
+    })
+    expect(useAppStore.getState().agentStatusByPaneKey.sessionRevision).toBe(revBeforeStale + 1)
+
+    // Throwing subscribeKeys observer must be isolated so later keyed observers still run
+    let secondKeyedCalls = 0
+    const unsubThrow = useAppStore.subscribeKeys(['sortEpoch'], () => {
+      throw new Error('keyed observer failure')
+    })
+    const unsubSecond = useAppStore.subscribeKeys(['sortEpoch'], () => {
+      secondKeyedCalls += 1
+    })
+    try {
+      useAppStore.setState((s) => ({ sortEpoch: s.sortEpoch + 1 }))
+      expect(secondKeyedCalls).toBe(1)
+    } finally {
+      unsubThrow()
+      unsubSecond()
+    }
   })
 })

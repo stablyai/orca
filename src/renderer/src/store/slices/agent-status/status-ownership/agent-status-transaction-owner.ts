@@ -23,6 +23,12 @@ export function createAgentStatusTransactionOwner() {
           ...Array.from(current.agentStatusByPaneKey.keys(), (key) => [key, null] as const),
           ...incoming
         ])
+      } else if (
+        next.agentStatusByPaneKey !== current.agentStatusByPaneKey &&
+        !next.agentStatusByPaneKey.hasPendingChanges()
+      ) {
+        // Normalize stale committed same-owner handles to the latest committed handle so revisions never move backwards.
+        next.agentStatusByPaneKey = current.agentStatusByPaneKey
       }
       const statuses = next.agentStatusByPaneKey
       const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
