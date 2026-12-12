@@ -54,6 +54,7 @@ export function buildAgentResumeStartupPlan(args: {
   fork?: boolean
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
+  prompt?: string
   /** Claude only: the folder this one launch runs in, over the pane's selected account. */
   claudeResumeFolder?: ClaudeResumeFolder
   /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
@@ -149,9 +150,10 @@ export function buildAgentResumeStartupPlan(args: {
   const suppressedCommand = suppression.args.length
     ? `${baseCommand.command} ${suppression.args.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
     : baseCommand.command
+  const launchArgv = args.prompt ? [...argv, args.prompt] : argv
   // Last step on the agent line, so the head-parsing steps above see the program, not `&`.
   const agentLaunch = withPowerShellCallOperator(
-    buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell),
+    buildAgentResumeLaunchCommand(args.agent, suppressedCommand, launchArgv, shell),
     args.shell
   )
   const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`

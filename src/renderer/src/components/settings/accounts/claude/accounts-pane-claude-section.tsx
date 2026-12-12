@@ -13,6 +13,7 @@ import { Label } from '../../../ui/label'
 import { ClaudeIcon } from '../../../status-bar/accounts/provider-icons'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { ClaudeOAuthUsageSetting } from './claude-oauth-usage-setting'
+import { ClaudeContinueBusySessionsSetting } from './claude-continue-busy-sessions-setting'
 import { RunningSessionSwitchSetting } from '../running-session-switch-setting'
 import { claudeAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
@@ -312,6 +313,9 @@ export function renderClaudeAccountsSection(
             value={settings.claudeAccountSwitchRunningSessions}
             onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
           />
+        )}
+        {isRemoteAccountScope ? null : (
+          <ClaudeContinueBusySessionsSetting settings={settings} updateSettings={updateSettings} />
         )}
       </SettingsGroup>
     </div>
