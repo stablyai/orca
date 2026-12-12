@@ -17,11 +17,8 @@ import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/s
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
 import type { SetProjectSecretBindingInput } from './project-secret-binding-input'
-import {
-  foldBitbucketSshBindings,
-  followRenamedProjectBindings,
-  takeBindingWithShadows
-} from './bitbucket-binding-fold'
+import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
+import { followRenamedProjectBindings } from './project-secret-binding-rekey'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,

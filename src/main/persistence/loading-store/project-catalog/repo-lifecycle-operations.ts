@@ -16,7 +16,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { applyProjectHostSetupCompatibilityState } from '../../tracking-repos/project-host-compatibility'
+import { applyRepoProjectCatalog } from './project-secret-succession'
 import { RepoOrderPersistenceOperations } from '../../tracking-repos/repo-order-operations'
 import { pruneWorktreeStateForRepo as pruneWorktreeStateForRepoOperation } from '../../tracking-repos/repo-worktree-pruning'
 import { collectDeregisteredRepoIds } from '../../tracking-repos/deregistered-repo-residue'
@@ -287,7 +287,7 @@ export function getRepoUpdateOperations(
 
 export function syncProjectHostSetupCompatibilityState(owner: RepoLifecycleOperations): void {
   const { runtime, scheduling } = owner[repoLifecycleOperationsContext]
-  const movedBindings = applyProjectHostSetupCompatibilityState(runtime.state, runtime.state.repos)
+  const movedBindings = applyRepoProjectCatalog(runtime.state, runtime.state.repos)
   if (movedBindings.length > 0) {
     // Why: the bot-view listener republishes bots only when 'projects' and a bot domain share a write.
     scheduleSave(scheduling, [...REPO_CATALOG_DOMAINS, ...movedBindings])

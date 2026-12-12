@@ -105,5 +105,11 @@ describe('HostProjectSecretBindingStore Project ID succession', () => {
       ['BOTH', '$KEPT']
     ])
     expect((await store.listSummaries('repo:r1')).map((entry) => entry.name)).toEqual(['BOTH'])
+
+    // The kept collision must not rewrite the file on every later pass (each launch).
+    const compact = JSON.stringify(JSON.parse(await fs.readFile(filePath, 'utf8')))
+    await fs.writeFile(filePath, compact)
+    await store.followRenamedProjects(new Map([['repo:r1', 'github:acme/api']]))
+    expect(await fs.readFile(filePath, 'utf8')).toBe(compact)
   })
 })

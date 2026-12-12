@@ -10,9 +10,16 @@ export type ProjectIdentitySuccession = {
 }
 
 /** Saved state bound by Project ID; worktree metadata and automations re-derive or skip it. */
-export type ProjectIdBindings = Partial<
-  Pick<PersistedState, 'bots' | 'botsNewerAgents' | 'botOfferDrafts' | 'folderWorkspaces'>
->
+export const PROJECT_ID_BINDING_DOMAINS = [
+  'bots',
+  'botsNewerAgents',
+  'botOfferDrafts',
+  'folderWorkspaces'
+] as const satisfies readonly (keyof PersistedState)[]
+
+export type ProjectIdBindingDomain = (typeof PROJECT_ID_BINDING_DOMAINS)[number]
+
+export type ProjectIdBindings = Partial<Pick<PersistedState, ProjectIdBindingDomain>>
 
 export type FollowedProjectIdBindings = {
   /** Only the domains a rename rewrote. */
