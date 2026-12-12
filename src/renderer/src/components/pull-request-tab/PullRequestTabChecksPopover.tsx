@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, CircleX, LoaderCircle, RefreshCw, Search, Wrench } from 'lucide-react'
+import {
+  ChevronDown,
+  CircleDashed,
+  CircleX,
+  LoaderCircle,
+  RefreshCw,
+  Search,
+  Wrench
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -14,7 +22,10 @@ import {
   getBrokenChecks,
   isBrokenCheck
 } from '../../../../shared/source-control/checks/pr-checks-fix-prompt'
-import { summarizeProviderChecks } from '../../../../shared/source-control/checks/provider-check-summary'
+import {
+  getProviderChecksOutcome,
+  summarizeProviderChecks
+} from '../../../../shared/source-control/checks/provider-check-summary'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
@@ -36,6 +47,8 @@ export function PullRequestTabChecksPopover({
   const [search, setSearch] = useState('')
   const [rerunning, setRerunning] = useState(false)
   const mountedRef = useRef(true)
+  const stateRequestKeyRef = useRef(model.stateRequestKey)
+  stateRequestKeyRef.current = model.stateRequestKey
 
   useEffect(() => {
     mountedRef.current = true
@@ -57,7 +70,11 @@ export function PullRequestTabChecksPopover({
   const brokenCount = useMemo(() => getBrokenChecks(checks).length, [checks])
   const pipelineFailed = gitLabPipelineCheck ? isBrokenCheck(gitLabPipelineCheck) : false
   const summary = useMemo(() => summarizeProviderChecks(checks), [checks])
-  const showTriage = brokenCount > 0 || pipelineFailed || summary.pending > 0
+  const outcome = getProviderChecksOutcome(summary)
+  const failingCount = Math.max(0, summary.failed - (summary.cancelled ?? 0))
+  const cancelledCount = summary.cancelled ?? 0
+  const showTriage =
+    pipelineFailed || outcome === 'failure' || outcome === 'cancelled' || outcome === 'pending'
   const canRerun = Boolean(activeReview?.provider === 'github' && pr && repo && checks.length > 0)
 
   const handleRerun = useCallback(
@@ -65,6 +82,7 @@ export function PullRequestTabChecksPopover({
       if (!pr || !repo || rerunning) {
         return
       }
+      const rerunRequestKey = stateRequestKeyRef.current
       setRerunning(true)
       try {
         const host = parseExecutionHostId(getRepoExecutionHostId(repo))
@@ -83,7 +101,7 @@ export function PullRequestTabChecksPopover({
                 { timeoutMs: 30_000 }
               )
             : await window.api.gh.rerunPRChecks({ repoPath: repo.path, repoId: repo.id, ...params })
-        if (!mountedRef.current) {
+        if (!mountedRef.current || stateRequestKeyRef.current !== rerunRequestKey) {
           return
         }
         if (!result.ok) {
@@ -97,7 +115,7 @@ export function PullRequestTabChecksPopover({
         )
         void handleRefresh()
       } catch (err) {
-        if (mountedRef.current) {
+        if (mountedRef.current && stateRequestKeyRef.current === rerunRequestKey) {
           toast.error(
             err instanceof Error
               ? err.message
@@ -116,30 +134,30 @@ export function PullRequestTabChecksPopover({
   if (!activeReview) {
     return null
   }
-  const failingCount = Math.max(0, summary.failed - (summary.cancelled ?? 0))
+  const triageKind =
+    pipelineFailed || outcome === 'failure'
+      ? 'failure'
+      : outcome === 'pending'
+        ? 'pending'
+        : 'cancelled'
   const triageLabel =
     pipelineFailed && gitLabPipelineCheck
       ? t('auto.components.right.sidebar.checks.panel.content.pipelineFailed', '{{name}} failed', {
           name: gitLabPipelineCheck.name
         })
-      : brokenCount > 0
+      : triageKind === 'failure'
         ? t(
             'auto.components.right.sidebar.checks.panel.content.failingChecks',
             '{{count}} failing checks',
-            {
-              count: failingCount || brokenCount,
-              defaultValue_one: '{{count}} failing check'
-            }
+            { count: failingCount, defaultValue_one: '{{count}} failing check' }
           )
-        : t(
-            'auto.components.right.sidebar.checks.panel.content.pendingChecks',
-            '{{count}} checks pending',
-            {
-              count: summary.pending,
-              defaultValue_one: '{{count}} check pending'
-            }
-          )
-  const triageIsFailure = pipelineFailed || brokenCount > 0
+        : triageKind === 'pending'
+          ? t(
+              'auto.components.right.sidebar.checks.panel.content.pendingChecks',
+              '{{count}} checks pending',
+              { count: summary.pending, defaultValue_one: '{{count}} check pending' }
+            )
+          : `${cancelledCount} ${t('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')}`
 
   return (
     <div className="flex flex-col">
@@ -236,19 +254,23 @@ export function PullRequestTabChecksPopover({
         {showTriage ? (
           <div
             className={cn(
-              'mx-2 my-1.5 flex items-center gap-2 rounded-md px-2.5 py-2 text-xs',
-              triageIsFailure
-                ? 'bg-destructive/10 text-foreground'
-                : 'bg-amber-500/10 text-foreground'
+              'mx-2 my-1.5 flex items-center gap-2 rounded-md px-2.5 py-2 text-xs text-foreground',
+              triageKind === 'failure'
+                ? 'bg-destructive/10'
+                : triageKind === 'pending'
+                  ? 'bg-amber-500/10'
+                  : 'bg-muted/60'
             )}
           >
-            {triageIsFailure ? (
+            {triageKind === 'failure' ? (
               <CircleX className="size-3.5 shrink-0 text-rose-500" />
-            ) : (
+            ) : triageKind === 'pending' ? (
               <LoaderCircle className="size-3.5 shrink-0 animate-spin text-amber-500 motion-reduce:animate-none" />
+            ) : (
+              <CircleDashed className="size-3.5 shrink-0 text-muted-foreground" />
             )}
             <span className="font-medium">{triageLabel}</span>
-            {!triageIsFailure ? (
+            {triageKind === 'pending' ? (
               <span className="text-muted-foreground">
                 · {t('pullRequestTab.checks.refreshesWhileOpen', 'refreshes while open')}
               </span>
