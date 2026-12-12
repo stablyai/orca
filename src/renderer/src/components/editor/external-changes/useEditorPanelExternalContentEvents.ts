@@ -20,6 +20,7 @@ import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
   externalChangeRecordViewIds,
   updateStaleEditorText,
+  withDiffModifiedText,
   withRecordDiskText
 } from '../model-lifetime/buffer-text/editor-buffer-adapter'
 
@@ -202,21 +203,30 @@ export function useEditorPanelExternalContentEvents({
       if (file.mode === 'edit' || file.mode === 'markdown-preview') {
         return
       }
-      setDiffContents((prev) => {
-        const existing = prev[file.id]
-        if (!existing || existing.kind !== 'text') {
-          return prev
-        }
-        return { ...prev, [file.id]: { ...existing, modifiedContent: detail.content } }
-      })
+      setDiffContents((prev) => withDiffModifiedText(prev, file.id, detail.content))
     }
     const onCacheStale = (event: Event): void => {
       if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
         const fileId: string = event.detail.fileId
-        setFileContents((prev) => updateStaleEditorText(prev, fileId, event.detail.savedContent))
+        const savedContent: string | undefined = event.detail.savedContent
+        setFileContents((prev) => updateStaleEditorText(prev, fileId, savedContent))
+        if (savedContent !== undefined) {
+          // A diff tab's clean baseline is its modified side; tabs without a diff entry are left as is.
+          setDiffContents((prev) => withDiffModifiedText(prev, fileId, savedContent))
+        }
+        // Why: given the disk text, a drafted tab needs no reread, and a failed one would replace its editor with an error.
+        const draftShown =
+          savedContent !== undefined &&
+          (event.detail.keepBuffer === true ||
+            useAppStore.getState().editorDrafts[fileId] !== undefined)
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
-        if (file && isVisibleRef.current && fileId === activeContentFileIdRef.current) {
+        if (
+          file &&
+          !draftShown &&
+          isVisibleRef.current &&
+          fileId === activeContentFileIdRef.current
+        ) {
           void loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {
             force: true
           })
