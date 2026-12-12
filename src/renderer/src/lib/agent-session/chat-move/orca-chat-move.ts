@@ -32,7 +32,9 @@ export type OrcaChatMoveTarget = {
 export async function moveOrcaChatToWorkspace(
   target: OrcaChatMoveTarget,
   workspaceId: string,
-  workspaceLabel: string
+  workspaceLabel: string,
+  /** Offered on the success toast as "Open Chat". */
+  openChat?: () => void
 ): Promise<boolean> {
   const failed = (): false => {
     toast.error(translate('chats.move.failed', "Couldn't move the chat"))
@@ -84,7 +86,10 @@ export async function moveOrcaChatToWorkspace(
       return false
     }
     toast.success(
-      translate('chats.move.done', 'Moved the chat to {{project}}', { project: workspaceLabel })
+      translate('chats.move.done', 'Moved the chat to {{project}}', { project: workspaceLabel }),
+      openChat
+        ? { action: { label: translate('chats.move.openChat', 'Open Chat'), onClick: openChat } }
+        : undefined
     )
     return true
   } catch {
