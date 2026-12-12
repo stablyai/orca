@@ -24,4 +24,22 @@ describe('selectAutoAdvertisedPairingAddress', () => {
       ])
     ).toBe('192.168.0.103')
   })
+
+  it('keeps a Tailscale tailnet ahead of a real adapter', () => {
+    expect(
+      selectAutoAdvertisedPairingAddress([
+        { name: 'Wi-Fi', address: '192.168.0.103' },
+        { name: 'tailscale0', address: '100.96.0.2' }
+      ])
+    ).toBe('100.96.0.2')
+  })
+
+  it('does not let a Twingate CGNAT tunnel outrank a real adapter', () => {
+    expect(
+      selectAutoAdvertisedPairingAddress([
+        { name: 'tun0', address: '100.96.0.2', tunnel: true },
+        { name: 'Wi-Fi', address: '192.168.0.103' }
+      ])
+    ).toBe('192.168.0.103')
+  })
 })

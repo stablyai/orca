@@ -1,9 +1,15 @@
 import { parsePairingCodeDetailed, type PairingCodeParseFailureReason } from './pairing'
 import type { PairingOffer } from './mobile-relay-pairing-offer'
 import { isPrivateIpv6Address } from '../../network/private-ipv6-address'
-import { isTailnetIPv4Address } from '../../network/tailnet-address'
+import { isTailnetIPv4Address as isCgnatIPv4Address } from '../../network/tailnet-address'
 
-export type RemotePairingEndpointKind = 'loopback' | 'tailscale' | 'lan' | 'public' | 'custom'
+export type RemotePairingEndpointKind =
+  | 'loopback'
+  | 'tailscale'
+  | 'vpn'
+  | 'lan'
+  | 'public'
+  | 'custom'
 
 export type ParsedHostAccessLink = {
   pairing: PairingOffer
@@ -52,6 +58,10 @@ function isPrivateIPv4Address(hostname: string): boolean {
 }
 
 function getEmbeddedIPv4Address(hostname: string): string | null {
+  const dotted = hostname.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i)
+  if (dotted) {
+    return dotted[1]!
+  }
   const match = hostname.match(/^::(?:ffff:)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i)
   if (!match) {
     return null
@@ -77,8 +87,11 @@ export function classifyRemotePairingHostname(hostname: string): RemotePairingEn
   ) {
     return 'loopback'
   }
-  if (isTailnetIPv4Address(normalized)) {
+  if (normalized.endsWith('.ts.net')) {
     return 'tailscale'
+  }
+  if (isCgnatIPv4Address(normalized)) {
+    return 'vpn'
   }
   if (isPrivateIPv4Address(normalized) || isPrivateIpv6Address(normalized)) {
     return 'lan'
