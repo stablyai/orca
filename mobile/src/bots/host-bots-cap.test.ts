@@ -45,6 +45,7 @@ function build(opts: {
   count: number
   working?: number[]
   search?: string
+  hideSleepingBots?: boolean
   linkedProjectOf?: number
   /** A worker workspace, working, under this bot (by index), listed only under it. */
   workingWorkerOf?: number
@@ -80,7 +81,7 @@ function build(opts: {
     hostLabel: 'Mac',
     bots,
     hideBotCreated: true,
-    view: DEFAULT_BOT_SIDEBAR_VIEW,
+    view: { ...DEFAULT_BOT_SIDEBAR_VIEW, hideSleepingBots: opts.hideSleepingBots ?? false },
     workspaceLineage,
     worktreeLineage: {}
   }
@@ -152,6 +153,14 @@ describe('the phone Bots cap', () => {
     const { capped, listedIdentities } = build({ count: 6, linkedProjectOf: 3 })
     expect(capped?.hidden).toBe(2)
     expect(listedIdentities.has('local|project')).toBe(false)
+  })
+
+  it('keeps a bot active in name search from its linked project without listing its chats', () => {
+    const result = build({ count: 1, linkedProjectOf: 0, search: 'Bot 0', hideSleepingBots: true })
+    const rows = result.sections.flatMap((section) => section.data)
+    expect(rows.map(({ row, view }) => [row.displayName, view.botFacts?.foldLive])).toEqual([
+      ['Bot 0', 'working']
+    ])
   })
 
   it('shows only the permitted descendants beneath a chat-linked project', () => {

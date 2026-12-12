@@ -108,7 +108,7 @@ export function drawHostBotEntries(
     const groupKey = hostBotFoldKey(hostId, home.id)
     const folded = inputs.collapsedGroups.has(groupKey)
     const tree =
-      query || offline || (folded && bot.hasChatWorkspaceLinks === false)
+      offline || (folded && bot.hasChatWorkspaceLinks === false)
         ? undefined
         : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
     const placement = placeHostBotChatTree(tree, hostRows, hostId, hostOf)
