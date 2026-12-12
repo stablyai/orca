@@ -102,22 +102,20 @@ function baseInput(
   }
 }
 
+const resolve = (
+  sender: Partial<AgentMessageSender>,
+  overrides: Partial<CrossHostBotResolutionInput> = {}
+) => resolveCrossHostSenderBot(baseInput({ sender: makeSender(sender), ...overrides }))
+
 describe('resolveCrossHostSenderBot', () => {
   it('resolves exact botHostId + botId for online and offline paired hosts, desktop->server, and server->server', () => {
-    const studioBot = baseInput().bots[1]!
-    expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ botHostId: 'install-studio', botId: 'bot-pixel' })
-        })
-      )
-    ).toEqual(studioBot)
-
+    const [localBot, studioBot, linuxBot] = baseInput().bots
+    expect(resolve({ botHostId: 'install-studio', botId: 'bot-pixel' })).toEqual(studioBot)
     // Offline paired host keeps last-verified installationId in snapshot and kept bot list.
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ botHostId: 'install-studio', botId: 'bot-pixel' }),
+      resolve(
+        { botHostId: 'install-studio', botId: 'bot-pixel' },
+        {
           statusByEnvironmentId: new Map([
             [
               'env-studio',
@@ -128,39 +126,29 @@ describe('resolveCrossHostSenderBot', () => {
               })
             ]
           ])
-        })
+        }
       )
     ).toEqual(studioBot)
-
-    // Desktop -> paired server (matches OWN_LINEAGE_STORE_KEY -> local).
-    const localBot = baseInput().bots[0]!
+    // Desktop -> paired server (OWN_LINEAGE_STORE_KEY -> local) and Server A -> Server B.
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          receivingHostId: STUDIO_HOST,
-          sender: makeSender({ botHostId: 'install-local', botId: 'bot-local', host: 'My Laptop' })
-        })
+      resolve(
+        { botHostId: 'install-local', botId: 'bot-local', host: 'My Laptop' },
+        { receivingHostId: STUDIO_HOST }
       )
     ).toEqual(localBot)
-
-    // Server A -> Server B.
-    const linuxBot = baseInput().bots[2]!
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          receivingHostId: STUDIO_HOST,
-          sender: makeSender({ botHostId: 'install-linux', botId: 'bot-scout', host: 'Linux Box' })
-        })
+      resolve(
+        { botHostId: 'install-linux', botId: 'bot-scout', host: 'Linux Box' },
+        { receivingHostId: STUDIO_HOST }
       )
     ).toEqual(linuxBot)
   })
 
-  it('refuses revoked, removed, shared, and receiving hosts, and never falls back to name when botHostId is present', () => {
-    // Revoked host (blocked)
+  it('refuses revoked, removed, shared, teammate, and receiving hosts, and never falls back to name when botHostId is present', () => {
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ botHostId: 'install-studio', botId: 'bot-pixel' }),
+      resolve(
+        { botHostId: 'install-studio', botId: 'bot-pixel' },
+        {
           statusByEnvironmentId: new Map([
             [
               'env-studio',
@@ -170,29 +158,19 @@ describe('resolveCrossHostSenderBot', () => {
               })
             ]
           ])
-        })
+        }
       )
     ).toBeNull()
-
-    // Removed host
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ botHostId: 'install-studio', botId: 'bot-pixel' }),
-          removedEnvironmentIds: new Set(['env-studio'])
-        })
+      resolve(
+        { botHostId: 'install-studio', botId: 'bot-pixel' },
+        { removedEnvironmentIds: new Set(['env-studio']) }
       )
     ).toBeNull()
-
-    // Shared teammate host
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({
-            botHostId: 'install-shared',
-            botId: 'bot-shared',
-            host: 'Teammate'
-          }),
+      resolve(
+        { botHostId: 'install-shared', botId: 'bot-shared', host: 'Teammate' },
+        {
           bots: [makeBot('bot-shared', 'Pixel', SHARED_HOST)],
           statusByEnvironmentId: new Map([
             [
@@ -204,93 +182,38 @@ describe('resolveCrossHostSenderBot', () => {
             ]
           ]),
           sharedEnvironmentIds: new Set(['env-shared'])
-        })
+        }
       )
     ).toBeNull()
-
-    // Receiving host excluded
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          receivingHostId: LOCAL_EXECUTION_HOST_ID,
-          sender: makeSender({ botHostId: 'install-local', botId: 'bot-local' })
-        })
+      resolve(
+        { botHostId: 'install-local', botId: 'bot-local' },
+        { receivingHostId: LOCAL_EXECUTION_HOST_ID }
       )
     ).toBeNull()
-
-    // Deleted botId with matching display name must NEVER fall back to name match.
+    expect(resolve({ botHostId: 'install-studio', botId: 'bot-deleted', name: 'Pixel' })).toBeNull()
+    expect(resolve({ name: 'Pixel', host: 'Studio Mac', teammate: true })).toBeNull()
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ botHostId: 'install-studio', botId: 'bot-deleted', name: 'Pixel' })
-        })
-      )
-    ).toBeNull()
-
-    // Teammate-flagged sender whose (host, name) collides with an owner's paired bot must return null.
-    expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ name: 'Pixel', host: 'Studio Mac', teammate: true })
-        })
-      )
-    ).toBeNull()
-
-    // Unknown receivingHostId fails closed instead of matching local/paired bots.
-    expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          receivingHostId: null,
-          sender: makeSender({ botHostId: 'install-studio', botId: 'bot-pixel' })
-        })
-      )
+      resolve({ botHostId: 'install-studio', botId: 'bot-pixel' }, { receivingHostId: null })
     ).toBeNull()
   })
 
   it('resolves partial structured botId (without botHostId) by unique host name or unique cross-host botId, never by display name', () => {
     const studioBot = baseInput().bots[1]!
-    // Matches by verified machineName
+    expect(resolve({ botId: 'bot-pixel', host: 'studio mac' })).toEqual(studioBot)
+    expect(resolve({ botId: 'bot-pixel', host: 'Old Studio Name' })).toEqual(studioBot)
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ botId: 'bot-pixel', host: 'studio mac' })
-        })
-      )
-    ).toEqual(studioBot)
-
-    // Renamed host falls back to unique botId across eligible hosts
-    expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ botId: 'bot-pixel', host: 'Old Studio Name' })
-        })
-      )
-    ).toEqual(studioBot)
-
-    // Duplicate botId across two eligible hosts returns null
-    expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ botId: 'dup-id', host: 'Renamed Host' }),
-          bots: [makeBot('dup-id', 'Pixel', STUDIO_HOST), makeBot('dup-id', 'Pixel', LINUX_HOST)]
-        })
+      resolve(
+        { botId: 'dup-id', host: 'Renamed Host' },
+        { bots: [makeBot('dup-id', 'Pixel', STUDIO_HOST), makeBot('dup-id', 'Pixel', LINUX_HOST)] }
       )
     ).toBeNull()
-
-    // Missing botId never falls back to display name
-    expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ botId: 'missing-id', name: 'Pixel', host: 'Studio Mac' })
-        })
-      )
-    ).toBeNull()
-
+    expect(resolve({ botId: 'missing-id', name: 'Pixel', host: 'Studio Mac' })).toBeNull()
     // Path 2 fails closed when sender.host names a revoked host (never falls through to other hosts).
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ botId: 'bot-scout', host: 'Studio Mac' }),
+      resolve(
+        { botId: 'bot-scout', host: 'Studio Mac' },
+        {
           statusByEnvironmentId: new Map([
             [
               'env-studio',
@@ -298,52 +221,33 @@ describe('resolveCrossHostSenderBot', () => {
             ],
             ['env-linux', makeStatus('env-linux', { machineName: 'Linux Box' })]
           ])
-        })
+        }
       )
     ).toBeNull()
   })
 
   it('resolves legacy (host, name) rows only on strict 1-to-1 uniqueness', () => {
     const studioBot = baseInput().bots[1]!
+    expect(resolve({ name: '  pixel ', host: 'studio mac' })).toEqual(studioBot)
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ name: '  pixel ', host: 'studio mac' })
-        })
-      )
-    ).toEqual(studioBot)
-
-    // Duplicate bot names on the matched host -> null
-    expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ name: 'Pixel', host: 'Studio Mac' }),
-          bots: [makeBot('bot-1', 'Pixel', STUDIO_HOST), makeBot('bot-2', 'pixel', STUDIO_HOST)]
-        })
+      resolve(
+        { name: 'Pixel', host: 'Studio Mac' },
+        { bots: [makeBot('bot-1', 'Pixel', STUDIO_HOST), makeBot('bot-2', 'pixel', STUDIO_HOST)] }
       )
     ).toBeNull()
-
-    // Duplicate host names -> null
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          sender: makeSender({ name: 'Pixel', host: 'Studio Mac' }),
+      resolve(
+        { name: 'Pixel', host: 'Studio Mac' },
+        {
           statusByEnvironmentId: new Map([
             ['env-studio', makeStatus('env-studio', { machineName: 'Studio Mac' })],
             ['env-linux', makeStatus('env-linux', { machineName: 'Studio Mac' })]
           ])
-        })
+        }
       )
     ).toBeNull()
-
-    // Receiving host is excluded even if its name matches
     expect(
-      resolveCrossHostSenderBot(
-        baseInput({
-          receivingHostId: STUDIO_HOST,
-          sender: makeSender({ name: 'Pixel', host: 'Studio Mac' })
-        })
-      )
+      resolve({ name: 'Pixel', host: 'Studio Mac' }, { receivingHostId: STUDIO_HOST })
     ).toBeNull()
   })
 })
