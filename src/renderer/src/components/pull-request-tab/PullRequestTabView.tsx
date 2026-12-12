@@ -63,7 +63,7 @@ export function PullRequestTabView({
           Boolean(model.activeWorktreeId)
         )}
         onRefresh={() => void model.handleRefresh()}
-        onOpenReview={model.handleOpenPR}
+        onOpenReview={(event) => model.handleOpenPR(event as React.MouseEvent<HTMLButtonElement>)}
         onUnlinkReview={model.handleUnlinkReview}
         onLinkAnotherReview={model.handleLinkAnotherReview}
       />

@@ -46,27 +46,29 @@ export function PullRequestTabTopBar({
   canUnlinkReview: boolean
   modifierHintDestination: ChecksPanelHostedReviewModifierDestination
   onRefresh: () => void
-  onOpenReview: (event: React.MouseEvent<HTMLButtonElement>) => void
+  onOpenReview: (event: React.MouseEvent<HTMLElement>) => void
   onUnlinkReview: () => void
   onLinkAnotherReview: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [copied, setCopied] = useState(false)
   const copiedTimerRef = useRef<number | null>(null)
+  const mountedRef = useRef(true)
   const isGitLab = review.provider === 'gitlab'
   const reviewLabel = isGitLab ? 'MR' : 'PR'
   const reviewNumberLabel = isGitLab ? `!${review.number}` : `#${review.number}`
   const hostLabel = isGitLab ? 'GitLab' : 'GitHub'
   const NumberIcon = isGitLab ? GitMerge : GitPullRequest
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current)
       }
-    },
-    []
-  )
+    }
+  }, [])
 
   const handleCopyLink = useCallback(() => {
     if (!review.url) {
@@ -74,6 +76,9 @@ export function PullRequestTabTopBar({
     }
     void window.api.ui.writeClipboardText(review.url).then(
       () => {
+        if (!mountedRef.current) {
+          return
+        }
         if (copiedTimerRef.current !== null) {
           window.clearTimeout(copiedTimerRef.current)
         }
@@ -125,11 +130,7 @@ export function PullRequestTabTopBar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-52">
-            <DropdownMenuItem
-              onSelect={(e) =>
-                onOpenReview({ nativeEvent: e } as unknown as React.MouseEvent<HTMLButtonElement>)
-              }
-            >
+            <DropdownMenuItem disabled={!review.url} onClick={onOpenReview}>
               <ExternalLink className="size-3.5" />
               {openTitle}
             </DropdownMenuItem>
@@ -195,6 +196,7 @@ export function PullRequestTabTopBar({
             variant="ghost"
             size="icon-xs"
             aria-label={openTitle}
+            disabled={!review.url}
             onClick={onOpenReview}
             className="shrink-0 text-muted-foreground hover:text-foreground"
           >
