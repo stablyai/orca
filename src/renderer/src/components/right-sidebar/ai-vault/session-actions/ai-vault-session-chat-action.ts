@@ -16,6 +16,8 @@ export type AiVaultSessionRowChatActions = AiVaultSessionSurfaceSwitchTargets & 
   canJumpToOriginalPane: boolean
   /** The row's own resume (▶) is greyed out; it is hidden instead while the chat is open. */
   resumeDisabled: boolean
+  /** Dragging launches a new CLI, so it keeps the original content/launch gate. */
+  dragDisabled: boolean
   /** Where ▶ resumes the session, or null when ▶ is greyed out or hidden. */
   resumeWorktreeId: string | null
 }
@@ -23,25 +25,31 @@ export type AiVaultSessionRowChatActions = AiVaultSessionSurfaceSwitchTargets & 
 export function resolveAiVaultSessionRowChatActions(args: {
   session: AiVaultSession
   originalPaneTarget: AiVaultOriginalPaneTarget | null
+  /** A pane that would wake or already runs this session, even when no launch target resolves. */
+  resumablePaneTarget?: AiVaultOriginalPaneTarget | null
   structuredSessionOpen: boolean
   resumeState: AiVaultSessionResumeState | null
   resumeInChat: AiVaultResumeInChatEligibility | null
   searchHit: AiVaultSearchHit | undefined
 }): AiVaultSessionRowChatActions {
   const searchResumeAllowed = args.searchHit ? canResumeAiVaultSearchHit(args.searchHit) : true
+  const paneOwnsSession = Boolean(args.resumablePaneTarget)
   const targets = resolveAiVaultSessionSurfaceSwitchTargets(
     args.session,
     args.resumeState,
     args.resumeInChat
   )
-  const resumeDisabled =
-    !searchResumeAllowed ||
-    aiVaultSessionRowResumeGating(args.session, args.resumeState).resumeDisabled
+  const resumeGating = aiVaultSessionRowResumeGating(args.session, args.resumeState)
+  const resumeLaunchDisabled = !searchResumeAllowed || resumeGating.resumeDisabled
+  const resumeDisabled = !searchResumeAllowed || (resumeGating.resumeDisabled && !paneOwnsSession)
   return {
     canJumpToOriginalPane: Boolean(args.originalPaneTarget) || args.structuredSessionOpen,
     resumeDisabled,
+    dragDisabled: resumeLaunchDisabled,
     resumeWorktreeId:
-      args.structuredSessionOpen || resumeDisabled ? null : (args.resumeState?.worktreeId ?? null),
+      args.structuredSessionOpen || resumeDisabled
+        ? null
+        : (args.resumeState?.worktreeId ?? args.resumablePaneTarget?.worktreeId ?? null),
     resumeInNewChatWorkspaceId: searchResumeAllowed ? targets.resumeInNewChatWorkspaceId : null,
     resumeInNewCliWorktreeId: searchResumeAllowed ? targets.resumeInNewCliWorktreeId : null
   }

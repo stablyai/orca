@@ -51,12 +51,15 @@ export function useAiVaultSessionLaunchActions({
   activeWorktree,
   activeWorktreeId,
   targetState,
-  agentCmdOverrides
+  agentCmdOverrides,
+  resumeOpenSession
 }: {
   activeWorktree: Worktree | null
   activeWorktreeId: string | null
   targetState: AiVaultSessionResumeTargetState
   agentCmdOverrides?: Partial<Record<AiVaultAgent, string | null>>
+  /** Switches to a terminal pane already running this session instead of launching a duplicate. */
+  resumeOpenSession?: (session: AiVaultSession) => boolean
 }) {
   // An open dialog whose request is null is still saving the conversation on its host.
   const [continuation, setContinuation] = useState<{
@@ -145,6 +148,9 @@ export function useAiVaultSessionLaunchActions({
         void activateAiVaultStructuredSession(session)
         return
       }
+      if (resumeOpenSession?.(session)) {
+        return
+      }
       launchInTerminal(
         session,
         targetWorktreeId,
@@ -155,7 +161,7 @@ export function useAiVaultSessionLaunchActions({
         (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
       )
     },
-    [buildResumeStartup, launchInTerminal]
+    [buildResumeStartup, launchInTerminal, resumeOpenSession]
   )
 
   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).
