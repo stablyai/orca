@@ -1,5 +1,6 @@
 import type { BrowserNetworkTunnelOpen } from '../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { MAX_ROUTES } from '../../../shared/remote-runtime/routes/route-preferences'
 import { PairedRuntimeBrowserNetworkTransport } from '../../browser/network/execution-routes/paired-runtime-browser-network-transport'
@@ -107,19 +108,62 @@ export class PairedPortForwardTunnel {
       throw new Error('This server was paired with another machine since its ports were forwarded.')
     }
     const select = connection.directRoute?.independentEndpoint
-    let endpoint = connection.endpoint
-    if (select) {
-      const controller = new AbortController()
-      this.selecting = controller
-      try {
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(ATTACH_TIMEOUT_MS)])
-        endpoint = await select(signal, this.failedEndpoints)
-      } finally {
-        if (this.selecting === controller) {
-          this.selecting = undefined
+    if (!select) {
+      return this.attach(connection, generation)
+    }
+    // A route can drop between its status probe and attach. Retry only before opening a stream.
+    const controller = new AbortController()
+    const { signal } = controller
+    this.selecting = controller
+    const timer = setTimeout(
+      () =>
+        controller.abort(
+          new RemoteRuntimeClientError('runtime_timeout', 'Port forward attach timed out.')
+        ),
+      ATTACH_TIMEOUT_MS
+    )
+    try {
+      const attempted = new Set<string>()
+      let failure: RemoteRuntimeClientError | undefined
+      for (;;) {
+        const endpoint = await select(signal, this.failedEndpoints)
+        signal.throwIfAborted()
+        if (failure && (attempted.has(endpoint) || attempted.size === MAX_ROUTES)) {
+          throw failure
+        }
+        attempted.add(endpoint)
+        try {
+          return await this.attach(
+            { ...connection, endpoint, directRoute: undefined },
+            generation,
+            signal
+          )
+        } catch (error) {
+          if (
+            signal.aborted ||
+            !(error instanceof RemoteRuntimeClientError) ||
+            (error.code !== 'remote_runtime_unavailable' &&
+              error.code !== 'runtime_timeout' &&
+              error.pairingStage !== 'host-identity')
+          ) {
+            throw error
+          }
+          failure = error
         }
       }
+    } finally {
+      clearTimeout(timer)
+      if (this.selecting === controller) {
+        this.selecting = undefined
+      }
     }
+  }
+
+  private async attach(
+    connection: PairedRuntimeConnection,
+    generation: number,
+    signal?: AbortSignal
+  ): Promise<BrowserNetworkTunnelClient> {
     if (this.disposed || this.generation !== generation) {
       throw new Error('Port forward tunnel was reset during startup')
     }
@@ -127,8 +171,10 @@ export class PairedPortForwardTunnel {
     if (!this.outboundMemory) {
       throw new Error('Port forward outbound memory admission failed')
     }
+    const { endpoint } = connection
     const transport = new PairedRuntimeBrowserNetworkTransport({
-      connection: select ? { ...connection, endpoint, directRoute: undefined } : connection,
+      connection,
+      subscription: { signal },
       attach: {
         method: 'network.portForward',
         params: {},
@@ -146,7 +192,7 @@ export class PairedPortForwardTunnel {
       onFailure: (failed) => {
         if (this.transport === failed) {
           this.transport = null
-          if (select) {
+          if (signal) {
             this.failedEndpoints.delete(endpoint)
             if (this.failedEndpoints.size >= MAX_ROUTES) {
               this.failedEndpoints.clear()
@@ -157,11 +203,22 @@ export class PairedPortForwardTunnel {
       }
     })
     this.transport = transport
-    const tunnel = await transport.start()
-    if (this.disposed || this.transport !== transport || this.generation !== generation) {
-      transport.close(new Error('Port forward tunnel superseded'))
-      throw new Error('Port forward tunnel closed during startup')
+    const cancel = (): void => {
+      if (this.transport === transport) {
+        this.transport = null
+        transport.close(signal?.reason)
+      }
     }
-    return tunnel
+    signal?.addEventListener('abort', cancel, { once: true })
+    try {
+      const tunnel = await transport.start()
+      if (this.disposed || this.transport !== transport || this.generation !== generation) {
+        transport.close(new Error('Port forward tunnel superseded'))
+        throw new Error('Port forward tunnel closed during startup')
+      }
+      return tunnel
+    } finally {
+      signal?.removeEventListener('abort', cancel)
+    }
   }
 }

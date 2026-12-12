@@ -118,12 +118,15 @@ export async function independentDesktopEndpoint(
   if (candidates.length === 1) {
     return candidates[0]!.url ?? paired
   }
-  if (activeId && !failed?.size) {
+  if (activeId && !failed) {
     return routes.endpoint()
   }
   if (failed?.size) {
     const attempts = [...failed]
     candidates.sort((a, b) => attempts.indexOf(a.url ?? paired) - attempts.indexOf(b.url ?? paired))
+  } else if (activeId) {
+    // A live control socket is not proof the same address still accepts new tunnels.
+    candidates.sort((a, b) => Number(b.id === activeId) - Number(a.id === activeId))
   }
   try {
     const choice = await firstVerifiedRoute({
