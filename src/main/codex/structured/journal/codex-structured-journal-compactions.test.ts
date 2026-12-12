@@ -50,7 +50,11 @@ describe('Codex compaction sizes', () => {
         kind: 'status',
         text: 'Context compacted',
         presentation: 'compaction',
-        compaction: { tokensBefore: 22875, tokensAfter: 26085 }
+        compaction: {
+          evidence: { provider: 'Codex', measurement: 'usage' },
+          tokensBefore: 22875,
+          tokensAfter: 26085
+        }
       }
     ])
   })
@@ -58,13 +62,21 @@ describe('Codex compaction sizes', () => {
   // A remote compaction spends nothing: its one report is the new size.
   it('reads a lone report that spends nothing as the size after', () => {
     expect(compactionBodies([[29411, 22875]])).toEqual([
-      expect.objectContaining({ compaction: { tokensBefore: 22875, tokensAfter: 29411 } })
+      expect.objectContaining({
+        compaction: {
+          evidence: { provider: 'Codex', measurement: 'usage' },
+          tokensBefore: 22875,
+          tokensAfter: 29411
+        }
+      })
     ])
   })
 
   it('leaves after unknown when Codex restates no size', () => {
     expect(compactionBodies([[23284, 46159]])).toEqual([
-      expect.objectContaining({ compaction: { tokensBefore: 22875 } })
+      expect.objectContaining({
+        compaction: { evidence: { provider: 'Codex', measurement: 'usage' }, tokensBefore: 22875 }
+      })
     ])
   })
 })
