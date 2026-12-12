@@ -21,7 +21,10 @@ import {
 } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { structuredAgentSessionShownSnapshot } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { useHostModelCatalogUpgrade } from '../catalog/use-host-model-catalog-upgrade'
-import { useNativeChatCliUpdate } from '../../../host-access/native-chat-cli-update'
+import {
+  sessionOptionsCliUpdateFromView,
+  useNativeChatCliUpdate
+} from '../../../host-access/native-chat-cli-update'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
 import { agentSessionWriteFailureText } from '../../../messages/notices/agent-session-write-notice-text'
 import {
@@ -172,54 +175,27 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const { demandModelCatalog } = hostCatalog
   // The updated CLI lists the models it was too old for.
   const cliUpdate = useNativeChatCliUpdate(target, agent, demandModelCatalog)
-  // Opening the model picker also refreshes CLI updates on the host (throttled in the store).
+  // Opening the model picker refreshes this agent's CLI update & 5-min model list on demand.
   const demandCatalogAndCliUpdates = useCallback(() => {
     demandModelCatalog()
     if (isAgentCliUpdateAgent(agent)) {
-      void useAppStore.getState().checkAgentCliUpdates(target)
+      void useAppStore
+        .getState()
+        .checkAgentCliUpdatesOnOpen(target, { agents: [agent], refreshModelList: true })
     }
   }, [agent, demandModelCatalog, target])
-  const cliUpdateModels = cliUpdate?.update?.models
-  const cliUpdateAgent = cliUpdateModels?.length ? cliUpdate?.update?.agent : undefined
-  const cliUpdateRunnable = cliUpdate?.update?.runnable === true
-  const cliUpdateRunPhase = cliUpdate?.run?.phase ?? 'idle'
-  // Waiting for an update slot reads as updating here.
-  const cliUpdatePhase = cliUpdateRunPhase === 'queued' ? 'running' : cliUpdateRunPhase
-  const startCliUpdate = cliUpdate?.start
-  const openCliUpdateFailure = cliUpdate?.openFailure
+  const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
       demandModelCatalog: demandCatalogAndCliUpdates,
-      ...(cliUpdateAgent && cliUpdateModels && startCliUpdate && openCliUpdateFailure
-        ? {
-            cliUpdate: {
-              agent: cliUpdateAgent,
-              models: cliUpdateModels,
-              runnable: cliUpdateRunnable,
-              phase: cliUpdatePhase,
-              start: () => void startCliUpdate(),
-              openFailure: () => openCliUpdateFailure()
-            }
-          }
-        : {}),
+      ...(surfaceCliUpdate ? { cliUpdate: surfaceCliUpdate } : {}),
       admits: writer.admits,
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [
-      setOption,
-      optionSnapshot,
-      demandCatalogAndCliUpdates,
-      writer,
-      cliUpdateAgent,
-      cliUpdateModels,
-      cliUpdateRunnable,
-      cliUpdatePhase,
-      startCliUpdate,
-      openCliUpdateFailure
-    ]
+    [setOption, optionSnapshot, demandCatalogAndCliUpdates, writer, surfaceCliUpdate]
   )
 
   const steerInterrupts =

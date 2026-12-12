@@ -34436,9 +34436,6 @@
     "tryAgain": "Try again",
     "update": "Update",
     "versions": "{{installed}} → {{latest}}",
-    "modelRequiresClaude": "Requires Claude Code CLI {{version}}",
-    "modelRequiresCodex": "Requires Codex CLI {{version}}",
-    "modelRequires": "Requires {{product}} {{version}}",
     "claudeProduct": "Claude Code",
     "codexProduct": "Codex CLI",
     "grokProduct": "Grok Build",
@@ -34500,7 +34497,13 @@
     "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
     "openInstructions": "Open update instructions",
     "open": "Open",
-    "updateInstructions": "Update instructions:"
+    "updateInstructions": "Update instructions:",
+    "codexShortProduct": "Codex",
+    "modelPromptSingle": "Update {{product}} to v{{version}}+ for <model>{{model}}</model>",
+    "modelPromptMultiple": "Update {{product}} to v{{version}}+ for <model>{{model}}</model> +{{more}}",
+    "modelPromptHomebrewLatest": "Needs {{product}} v{{version}}+ (Homebrew @latest)",
+    "modelPromptChannelLag": "Needs {{product}} v{{version}}+ (channel has v{{latest}})",
+    "failedOpenDetailsLabel": "Update failed for {{product}}: view error details"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",

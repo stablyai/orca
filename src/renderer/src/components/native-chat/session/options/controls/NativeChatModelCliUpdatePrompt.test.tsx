@@ -1,0 +1,154 @@
+// @vitest-environment happy-dom
+
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type {
+  SessionOptionsCliUpdate,
+  SessionOptionSelectChoice
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import { NativeChatModelCombobox } from './NativeChatModelCombobox'
+
+const { copyAgentCliUpdateCommand, openAppHttpLink } = vi.hoisted(() => ({
+  copyAgentCliUpdateCommand: vi.fn(),
+  openAppHttpLink: vi.fn()
+}))
+vi.mock('@/components/status-bar/updates/AgentCliUpdateList', () => ({ copyAgentCliUpdateCommand }))
+vi.mock('@/lib/browser/navigation/app-http-link-open', () => ({ openAppHttpLink }))
+
+const CODEX: SessionOptionSelectChoice[] = [{ value: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' }]
+const CLAUDE: SessionOptionSelectChoice[] = [{ value: 'claude-sonnet-5', label: 'Sonnet 5' }]
+const ASTRA = [{ id: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', minVersion: '0.173.0' }]
+const OPUS = [{ id: 'claude-opus-5-5', name: 'Opus 5.5', minVersion: '2.1.280' }]
+const noop = vi.fn()
+const mk = (patch: Partial<SessionOptionsCliUpdate>): SessionOptionsCliUpdate => ({
+  agent: 'codex',
+  models: [],
+  runnable: true,
+  manual: null,
+  phase: 'idle',
+  start: noop,
+  openFailure: noop,
+  ...patch
+})
+const combo = (choices: SessionOptionSelectChoice[], cliUpdate?: SessionOptionsCliUpdate) => (
+  <NativeChatModelCombobox
+    choices={choices}
+    currentValue={choices[0]?.value}
+    readOnly={false}
+    readOnlyReason={null}
+    busy={false}
+    onSelect={noop}
+    cliUpdate={cliUpdate}
+  />
+)
+const promptEl = (agent: string) => document.querySelector(`[data-cli-update-prompt="${agent}"]`)
+
+beforeEach(() => {
+  copyAgentCliUpdateCommand.mockReset().mockResolvedValue(true)
+  openAppHttpLink.mockReset()
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+describe('NativeChatModelCliUpdatePrompt', () => {
+  it('renders a single runnable prompt across idle, running, and failed phases', () => {
+    const start = vi.fn()
+    const openFailure = vi.fn()
+    const base = mk({
+      models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', minVersion: '0.169.1' }, ...ASTRA],
+      start,
+      openFailure
+    })
+    const { rerender } = render(combo(CODEX, base))
+    const el = promptEl('codex')
+    expect(el?.textContent).toContain('Update Codex to v0.173.0+ for GPT-6.2-Sol +1')
+    expect(el?.querySelector('.whitespace-nowrap')?.textContent).toBe('GPT-6.2-Sol')
+    expect(document.querySelector('[cmdk-item][data-value^="cli-update:"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    expect(start).toHaveBeenCalledTimes(1)
+
+    rerender(combo(CODEX, { ...base, phase: 'running' }))
+    expect(screen.getByRole('button', { name: 'Updating…' }).hasAttribute('disabled')).toBe(true)
+
+    rerender(combo(CODEX, { ...base, phase: 'failed' }))
+    const failed = screen.getByRole('button', {
+      name: 'Update failed for Codex: view error details'
+    })
+    expect(failed.getAttribute('data-variant')).toBe('ghost-destructive')
+    fireEvent.click(failed)
+    expect(openFailure).toHaveBeenCalledTimes(1)
+  })
+
+  it('handles manual Copy (1200ms Copied), manual Open, Homebrew @latest lag, and generic lag', async () => {
+    vi.useFakeTimers()
+    const cmd = 'npm i -g @openai/codex@latest'
+    const { rerender } = render(
+      combo(CODEX, mk({ models: ASTRA, runnable: false, manual: { command: cmd } }))
+    )
+    const copyBtn = screen.getByRole('button', { name: 'Copy' })
+    await act(async () => fireEvent.click(copyBtn))
+    expect(copyAgentCliUpdateCommand).toHaveBeenCalledWith(cmd, expect.any(Function), {
+      announce: false
+    })
+    expect(copyBtn.textContent).toBe('Copied')
+    act(() => vi.advanceTimersByTime(1200))
+    expect(copyBtn.textContent).toBe('Copy')
+
+    const url = 'https://example.com/dsh'
+    const dsh = mk({ agent: 'dsh', models: ASTRA, runnable: false, manual: { url } })
+    rerender(combo(CODEX, dsh))
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    expect(openAppHttpLink).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({ event: expect.anything() })
+    )
+
+    const switchCommand =
+      'brew uninstall --cask claude-code && brew install --cask claude-code@latest'
+    const claudeLag = mk({
+      agent: 'claude',
+      runnable: false,
+      channelLag: {
+        agent: 'claude',
+        installedVersion: '2.1.275',
+        channelLatestVersion: '2.1.275',
+        models: OPUS,
+        switchCommand
+      }
+    })
+    rerender(combo(CLAUDE, claudeLag))
+    expect(promptEl('claude')?.textContent).toContain(
+      'Needs Claude Code v2.1.280+ (Homebrew @latest)'
+    )
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy' })))
+    expect(copyAgentCliUpdateCommand).toHaveBeenCalledWith(switchCommand, expect.any(Function), {
+      announce: false
+    })
+
+    const codexLag = mk({
+      runnable: false,
+      channelLag: {
+        agent: 'codex',
+        installedVersion: '0.172.0',
+        channelLatestVersion: '0.172.0',
+        models: ASTRA
+      }
+    })
+    rerender(combo(CODEX, codexLag))
+    expect(promptEl('codex')?.textContent).toContain('Needs Codex v0.173.0+ (channel has v0.172.0)')
+    expect(promptEl('codex')?.querySelector('button')).toBeNull()
+  })
+
+  it('filters by search query and suppresses CommandEmpty only when a gated model matches', async () => {
+    render(combo(CODEX, mk({ models: ASTRA })))
+    const input = document.querySelector<HTMLInputElement>('[cmdk-input]')!
+    await act(async () => fireEvent.change(input, { target: { value: 'gpt-6.3' } }))
+    expect(promptEl('codex')).toBeTruthy()
+    expect(screen.queryByText('No models match your search.')).toBeNull()
+    await act(async () => fireEvent.change(input, { target: { value: 'totally-unknown-model' } }))
+    expect(promptEl('codex')).toBeNull()
+    expect(screen.getByText('No models match your search.')).toBeTruthy()
+  })
+})
