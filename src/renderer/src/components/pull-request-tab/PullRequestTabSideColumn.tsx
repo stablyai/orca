@@ -28,10 +28,6 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import { PRReviewersPanel } from '@/components/pull-request-page/reviewers/panel'
 import { PullRequestTabBranchPopover } from './PullRequestTabBranchPopover'
 import { PullRequestTabChecksPopover } from './PullRequestTabChecksPopover'
 import {
@@ -40,15 +36,6 @@ import {
   ReviewStateIcon
 } from './review-state-icon'
 
-export type PullRequestTabSideColumnGitHubDetail = {
-  workItem: GitHubWorkItem
-  repoPath: string | null
-  sourceContext?: TaskSourceContext | null
-  loading: boolean
-  onMutated: () => void
-  onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
-}
-
 const MENU_ITEM =
   'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent disabled:opacity-50'
 const ROW_BTN =
@@ -56,12 +43,10 @@ const ROW_BTN =
 
 export function PullRequestTabSideColumn({
   model,
-  coldChecks,
-  githubDetail
+  coldChecks
 }: {
   model: ChecksPanelActiveContentModel
   coldChecks: boolean
-  githubDetail?: PullRequestTabSideColumnGitHubDetail | null
 }): React.JSX.Element | null {
   return model.activeReview && model.repo ? (
     <PullRequestTabSideColumnContent
@@ -69,7 +54,6 @@ export function PullRequestTabSideColumn({
       activeReview={model.activeReview}
       repo={model.repo}
       coldChecks={coldChecks}
-      githubDetail={githubDetail}
     />
   ) : null
 }
@@ -78,14 +62,12 @@ function PullRequestTabSideColumnContent({
   model,
   activeReview,
   repo,
-  coldChecks,
-  githubDetail
+  coldChecks
 }: {
   model: ChecksPanelActiveContentModel
   activeReview: HostedReviewInfo
   repo: Repo
   coldChecks: boolean
-  githubDetail?: PullRequestTabSideColumnGitHubDetail | null
 }): React.JSX.Element {
   const t = useTranslate()
   const [statusOpen, setStatusOpen] = useState(false)
@@ -298,17 +280,6 @@ function PullRequestTabSideColumnContent({
         </div>
         <HostedReviewActionError message={reviewActions.actionError} />
       </div>
-
-      {githubDetail ? (
-        <PRReviewersPanel
-          item={githubDetail.workItem}
-          loading={githubDetail.loading}
-          repoPath={githubDetail.repoPath}
-          sourceContext={githubDetail.sourceContext}
-          onReviewersRequested={githubDetail.onReviewersRequested}
-          onMutated={githubDetail.onMutated}
-        />
-      ) : null}
 
       <div>
         <div className="mb-1.5 pl-0.5 text-xs text-muted-foreground">
