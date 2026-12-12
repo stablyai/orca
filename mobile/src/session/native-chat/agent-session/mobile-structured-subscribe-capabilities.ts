@@ -1,5 +1,6 @@
 import {
   AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SUBAGENT_ROWS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY
@@ -8,10 +9,12 @@ import {
   type AgentSessionTextAppendCapabilities,
   agentSessionTextAppendRequest
 } from '../../../../../src/shared/agent-session/view/live-read/agent-session-text-append'
-import type {
-  AgentSessionPromptSuggestion,
-  AgentSessionSubscribeEvent
+import {
+  AGENT_SESSION_HISTORY_MAX_LIMIT,
+  type AgentSessionPromptSuggestion,
+  type AgentSessionSubscribeEvent
 } from '../../../../../src/shared/agent-session/agent-session-wire'
+import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import { decodeHostStatusReply, readHostStatusReply } from '../../../query/host-status-query'
@@ -21,11 +24,14 @@ import {
 } from '../../../transport/connection/runtime-status-probe'
 import { hostStatusSchema } from '../../../transport/hosts/host-status-reply-schema'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { RPC_REQUEST_MIN_ACK_MS } from '../../../transport/rpc/rpc-request-budget'
 
 export type HostSubscribeCapabilities = {
   textAppend: AgentSessionTextAppendCapabilities | null
   promptSuggestions: boolean
   subscribeInstallsHost: boolean
+  /** History reads may ask for every agent's rows. */
+  subagentRows: boolean
 }
 
 function decodeSubscribeCapabilities(advertised: readonly string[]): HostSubscribeCapabilities {
@@ -37,7 +43,8 @@ function decodeSubscribeCapabilities(advertised: readonly string[]): HostSubscri
     promptSuggestions: advertised.includes(AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY),
     subscribeInstallsHost: advertised.includes(
       AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
-    )
+    ),
+    subagentRows: advertised.includes(AGENT_SESSION_SUBAGENT_ROWS_RUNTIME_CAPABILITY)
   }
 }
 
@@ -56,14 +63,15 @@ export function cachedHostSubscribeCapabilities(
 
 // Read alongside or before subscribe so the first open knows which capabilities the host accepts.
 export async function hostSubscribeCapabilities(
-  client: RpcClient
+  client: RpcClient,
+  timeoutMs = 15_000
 ): Promise<HostSubscribeCapabilities> {
   const cached = cachedHostSubscribeCapabilities(client)
   if (cached) {
     return cached
   }
   const reply = await readHostStatusReply(client, {
-    timeoutMs: 15_000,
+    timeoutMs,
     failWhenDisconnected: true
   }).catch(() => null)
   const landed = reply ? decodeHostStatusReply(reply) : null
@@ -71,6 +79,31 @@ export async function hostSubscribeCapabilities(
     recordRuntimeStatusProbe(client, landed.status)
   }
   return decodeSubscribeCapabilities(landed?.status?.capabilities ?? [])
+}
+
+/** An older page before `cursor`, with what is left of the tap's budget once discovery has spent its share; null when too
+ *  little is left. Every agent's rows where the host takes the ask, as the live read gets them, decided after discovery
+ *  rather than from a possibly empty cache, so a page never drops child rows the live read keeps. */
+export async function olderHistoryPage(
+  client: RpcClient,
+  sessionId: string,
+  cursor: AgentJournalCursor,
+  timeoutMs: number
+) {
+  const deadline = Date.now() + timeoutMs
+  const { subagentRows } = await hostSubscribeCapabilities(client, timeoutMs)
+  const left = deadline - Date.now()
+  if (left < RPC_REQUEST_MIN_ACK_MS) {
+    return null
+  }
+  const params = {
+    sessionId,
+    direction: 'before' as const,
+    cursor,
+    limit: AGENT_SESSION_HISTORY_MAX_LIMIT,
+    ...(subagentRows ? { subagentRows: 1 as const } : {})
+  }
+  return { params, timeoutMs: left }
 }
 
 export type PromptSuggestionNegotiation = {

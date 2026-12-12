@@ -140,3 +140,6 @@ export type Section = {
   }[]
   data: WorkspaceListItem[]
 }
+
+/** The row fields an open needs; a bot's home just made opens from these alone. */
+export type WorktreeOpenItem = Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>

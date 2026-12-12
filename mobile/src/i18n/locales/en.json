@@ -4304,6 +4304,7 @@
       "youAnswered": "You answered <tool>{{tool}}</tool>: <answer>{{answer}}</answer>"
     },
     "subagentGroup": {
+      "transcriptUnavailable": "Subagent transcript unavailable",
       "stateCompleted": "completed",
       "stateWorking": "working",
       "stateIdle": "idle",
@@ -4324,7 +4325,23 @@
       "started_other": "Kicked off {{count}} subagents",
       "ran_one": "Ran {{count}} subagent",
       "ran_other": "Ran {{count}} subagents",
-      "tokens": "{{value0}} tokens"
+      "tokens": "{{value0}} tokens",
+      "unnamed": "Subagent",
+      "mainAgent": "Main agent",
+      "openMenu": "Open subagent menu: {{name}}",
+      "openTranscript": "Open transcript",
+      "backToParent": "Back to {{name}}",
+      "noSteps": "No steps yet",
+      "loadEarlier": "Load earlier steps",
+      "prompt": "Prompt",
+      "needsYou": "Needs you",
+      "mainNeedsYou": "Main agent needs you",
+      "agentNeedsYou": "{{name}} needs you",
+      "show": "Show",
+      "showMain": "Show main agent",
+      "showNamed": "Show {{name}}",
+      "stop": "Stop",
+      "stopNamed": "Stop {{name}}"
     },
     "textAttachmentPreview": {
       "unreadableReply": "Unreadable attachment reply. Try again.",

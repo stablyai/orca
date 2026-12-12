@@ -199,6 +199,9 @@ export function HostWorkspaceList({
               agentActivityDisplayMode={agentActivityDisplayMode}
               onPress={openWorktreeSession}
               onAgentPress={openWorktreeSession}
+              onSubagentPress={(item, paneKey, transcriptAgentId) =>
+                openWorktreeSession(item, paneKey, transcriptAgentId)
+              }
               statusLive={statusLive && !view.hostContextHealthLabel}
               // A bot's home goes through the bot's own delete, not the workspace menu.
               onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}

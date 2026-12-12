@@ -38,7 +38,7 @@ import {
 } from './NativeChatSubagentSheetHeader'
 import { NativeChatSubagentViewBar } from './NativeChatSubagentViewBar'
 import { NativeChatSubagentPrompt } from './NativeChatSubagentPrompt'
-import { nativeChatSubagentHandoff } from './native-chat-subagent-handoff'
+import { nativeChatSubagentHandoff } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-handoff'
 import {
   projectionBesideStreamedText,
   noteStreamedTextRevisedList,

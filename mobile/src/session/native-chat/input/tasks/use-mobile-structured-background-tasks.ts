@@ -11,6 +11,10 @@ import { structuredSessionForegroundCommands } from '../../../../../../src/share
 import type { StructuredAgentSessionMutationResult } from '../../agent-session/mobile-structured-agent-session-rpc'
 import type { MobileStructuredAgentMutate } from '../../agent-session/use-mobile-structured-agent-mutation'
 import { mobileStructuredHostClockOffsetMs } from '../../agent-session/mobile-structured-host-clock-offset'
+import {
+  useMobileBackgroundTaskStops,
+  type MobileBackgroundTaskStopping
+} from './use-mobile-background-task-stops'
 
 export type MobileStructuredBackgroundTasks = {
   // Scope strip expansion and stopping state to the conversation.
@@ -19,6 +23,9 @@ export type MobileStructuredBackgroundTasks = {
   // Treat retained rows as unverifiable off-stream; convert host timestamps with this offset.
   rowContext: AgentChildRowContext
   stop: (taskId?: string) => Promise<StructuredAgentSessionMutationResult<AgentSessionCancelResult>>
+  // One stopping state for the strip and the subagent drawer's Stop.
+  stopping: MobileBackgroundTaskStopping
+  onStop: (taskId?: string) => void
 }
 
 export function useMobileStructuredBackgroundTasks(args: {
@@ -56,8 +63,9 @@ export function useMobileStructuredBackgroundTasks(args: {
       }),
     [mutate]
   )
+  const { stopping, onStop } = useMobileBackgroundTaskStops({ sessionKey, view, stop })
   return useMemo(
-    () => ({ sessionKey, view, rowContext, stop }),
-    [sessionKey, view, rowContext, stop]
+    () => ({ sessionKey, view, rowContext, stop, stopping, onStop }),
+    [sessionKey, view, rowContext, stop, stopping, onStop]
   )
 }

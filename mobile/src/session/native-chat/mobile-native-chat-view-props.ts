@@ -22,6 +22,7 @@ import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeCha
 import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
+import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 
 // unreachable: the host is out and nothing can wait for it, so the composer gives way to why.
 export type MobileNativeChatInputLockReason = 'disconnected' | 'unreachable' | 'waiting'
@@ -101,4 +102,9 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     promptKey?: string | null
     onOpenFile?: (relativePath: string) => void
     keyboardInset?: number
+    /** The sheet's subagent rows and names, from the structured session's journal. */
+    subagentScope?: Pick<
+      MobileNativeChatController,
+      'nativeChatSubagents' | 'nativeChatBackgroundTasks'
+    >
   }

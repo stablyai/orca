@@ -51,6 +51,8 @@ export function startStructuredAgentSessionLiveRead(args: {
     | AgentSessionTextAppendCapabilities
   /** Whether this reader shows prompt suggestions and the host takes the param; a rejection means no. */
   promptSuggestions?: Promise<boolean> | boolean
+  /** This reader draws each subagent's own transcript; hosts that predate the ask drop it. */
+  subagentRows?: boolean
   liveTextViewer?: Parameters<typeof createStructuredAgentSessionSubscribeAsks>[0]['liveTextViewer']
   readCurrentRequests: (
     request: AgentSessionCurrentRequestsRead

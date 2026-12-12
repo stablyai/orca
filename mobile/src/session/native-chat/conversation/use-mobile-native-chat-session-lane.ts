@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -8,11 +8,17 @@ import { useMobileWorkerDock } from '../input/tasks/use-mobile-worker-dock'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
 import type { StructuredAgentSessionHostSupport } from '../agent-session/mobile-structured-agent-session-host-support'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
-import { useMobileNativeChatSession } from './use-mobile-native-chat-session'
+import {
+  useMobileNativeChatSession,
+  type MobileNativeChatSession
+} from './use-mobile-native-chat-session'
 import { useMobileStructuredAgentSession } from '../agent-session/use-mobile-structured-agent-session'
 import { useMobileStructuredSessionCommands } from '../composer/commands/use-mobile-structured-session-commands'
 import type { MobileNativeChatResolution } from './mobile-native-chat-eligibility'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
+import { useMobileNativeChatSubagentScope } from '../use-mobile-native-chat-subagent-scope'
+import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
+import { sessionTabPaneKey } from '../../../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 
 // Run both hooks in fixed order and starve the inactive lane’s identity so flips preserve cached transcripts.
 export function useMobileNativeChatSessionLane({
@@ -30,9 +36,12 @@ export function useMobileNativeChatSessionLane({
   onSendError,
   onQueuedEditNotice,
   onActionResolved,
-  itemLink
+  itemLink,
+  activeSessionTab
 }: {
   itemLink?: MobileSessionItemLink
+  /** The tab this chat shows; names the pane a subagent sheet request is bound to. */
+  activeSessionTab?: Parameters<typeof sessionTabPaneKey>[0]
   client: RpcClient | null
   pairedHostClient: RpcClient | null
   hostId: string
@@ -60,6 +69,7 @@ export function useMobileNativeChatSessionLane({
     | 'nativeChatWorkerDock'
     | 'nativeChatPromptSuggestion'
     | 'nativeChatRewindUnavailable'
+    | 'nativeChatSubagents'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -121,6 +131,24 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? sessionId : null,
     presence: structured ? structuredSession.backgroundTasks.view.workerDock : undefined
   })
+  // The same identity the structured session reads its transcript under.
+  const transcriptKey = structuredChatTranscriptIdentity(
+    sourceIdentity ?? '',
+    structured ? agent : null,
+    structured ? sessionId : null
+  )
+  const subagents = useMobileNativeChatSubagentScope({
+    structured,
+    rows: structured ? structuredSession.subagentRows : undefined,
+    conversation: structured ? structuredSession.session.messages : bridgeSession.messages,
+    paneKey: sessionTabPaneKey(activeSessionTab) ?? null,
+    sessionKey: transcriptKey,
+    epoch: structuredSession.journal.epoch,
+    settled: useLiveReadSettled(transcriptKey, structuredSession.session),
+    link: itemLink?.subagent,
+    loadEarlier: structured ? loadEarlierNow(structuredSession.session) : undefined,
+    historyFailed: structured && structuredSession.session.olderPages === 'failed'
+  })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
   const pairedServerAsks = useMobilePairedServerAsks({
     client,
@@ -137,7 +165,48 @@ export function useMobileNativeChatSessionLane({
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
       nativeChatWorkerDock: workerDock,
       nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,
-      nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null
+      nativeChatRewindUnavailable: structured ? structuredSession.rewindUnavailable : null,
+      nativeChatSubagents: subagents
     }
   }
+}
+
+/** A ready read by this visit's own hold, with no older history left to load: only then can a
+ *  child missing from the rows be called unavailable. A retained state is `ready` on the first
+ *  render back, before its new read applies `loading`, so `ready` counts only after that. */
+function useLiveReadSettled(
+  sessionKey: string,
+  session: Pick<MobileNativeChatSession, 'status' | 'transcriptLoading' | 'hasMore'>
+): boolean {
+  const read = useRef<{ key: string; loaded: boolean }>({ key: sessionKey, loaded: false })
+  if (read.current.key !== sessionKey) {
+    read.current = { key: sessionKey, loaded: false }
+  }
+  if (session.status === 'loading') {
+    read.current.loaded = true
+  } else if (session.status === 'idle') {
+    // A disabled read starts over; a transient error keeps the mark, since its retry lands straight on ready.
+    read.current.loaded = false
+  }
+  return (
+    read.current.loaded &&
+    session.status === 'ready' &&
+    !session.transcriptLoading &&
+    !session.hasMore
+  )
+}
+
+/** The chat's older-page ask, while its read is ready and a page may be requested now. */
+function loadEarlierNow(
+  session: Pick<
+    MobileNativeChatSession,
+    'status' | 'transcriptLoading' | 'hasMore' | 'olderPages' | 'loadEarlier'
+  >
+): (() => void) | undefined {
+  return session.status === 'ready' &&
+    !session.transcriptLoading &&
+    session.hasMore &&
+    session.olderPages === 'idle'
+    ? session.loadEarlier
+    : undefined
 }

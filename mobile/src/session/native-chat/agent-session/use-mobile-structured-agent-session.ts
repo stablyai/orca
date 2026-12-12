@@ -120,7 +120,7 @@ export function useMobileStructuredAgentSession(
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
   const transcript = useMobileStructuredTranscript(agent, state, sends.optimistic, sessionKey)
-  const { clearing, transcriptItems, messages, receipts } = transcript
+  const { clearing, transcriptItems, messages, receipts, subagentRows } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
   const isWorking = mobileStructuredAgentSessionWorking(state)
   const queueSendsNext = structuredAgentSessionQueueSendsNext(state.nextQueuedMessageId, isWorking)
@@ -257,7 +257,7 @@ export function useMobileStructuredAgentSession(
 
   return {
     ...optionFields,
-    journal: { items: state.items, submissions: state.submissions },
+    journal: { items: state.items, submissions: state.submissions, epoch: state.epoch },
     contextUsage: useMobileStructuredContextUsage(state, contextUsageSupport),
     visualSource: useMobileNativeChatVisualSource(client, sessionId),
     ...useMobileStructuredAsyncQuestions(args, state.epoch),
@@ -286,8 +286,7 @@ export function useMobileStructuredAgentSession(
     ...rewindState,
     holdUnconfirmed: sends.holdUnconfirmed,
     cancel: () => void stopPress.track(() => requestCancel()),
-    cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) =>
-      requestCancel(prompt ?? linked.promptIdentity),
+    cancelPrompt: (prompt) => requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
     permission: projectStructuredPermission(approvalPrompt, args.appendComposerText && agent),
@@ -305,6 +304,7 @@ export function useMobileStructuredAgentSession(
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
     usageLimit,
     unresolvedFailureRows,
-    promptSuggestion: sessionState.promptSuggestion
+    promptSuggestion: sessionState.promptSuggestion,
+    subagentRows
   }
 }

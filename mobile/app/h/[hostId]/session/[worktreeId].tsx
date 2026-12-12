@@ -38,6 +38,7 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
     homeDraft?: string | string[]
     paneKey?: string | string[]
     botItem?: string | string[]
+    subagent?: string | string[]
     openIntent?: string | string[]
     paneIntent?: string | string[]
     standalone?: string | string[]
@@ -48,6 +49,7 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
   const router = useRouter()
   const paneKey = firstParam(params.paneKey) ?? ''
   const botItem = firstParam(params.botItem) ?? ''
+  const subagent = firstParam(params.subagent) ?? ''
   const homeDraft = firstParam(params.homeDraft) ?? ''
   const openIntent = firstParam(params.openIntent) ?? ''
   // Clear only the consumed request; a newer tap must survive.
@@ -57,6 +59,7 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
         paneKey,
         botItem,
         homeDraft,
+        subagent,
         openIntent
       }
       if (value === '' || value !== held[param]) {
@@ -64,7 +67,7 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
       }
       router.setParams({ [param]: '' })
     },
-    [botItem, homeDraft, openIntent, paneKey, router]
+    [botItem, homeDraft, openIntent, paneKey, router, subagent]
   )
 
   // Omit empty params: created=1 is one-shot, warning is host text, absent name derives a label, and empty paneKey marks a spent tap.
