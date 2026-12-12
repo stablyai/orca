@@ -158,7 +158,7 @@ describe('reveal ended by the user closing a folder', () => {
           virtualizer
         })
       },
-      { initialProps: { dirCache: { '/r': listed.root } } }
+      { initialProps: { dirCache: { '/r': listed.root } as Record<string, typeof listed.root> } }
     )
 
     act(() => {
