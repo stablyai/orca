@@ -137,26 +137,6 @@ export function useDocumentAppearance(): void {
     }
   }, [appTheme, ready, theme, dark, sidebarTint])
 
-  // Why gated: the image only shows through translucent terminals and chats, so otherwise it would
-  // cost decode and switch terminals to transparent rendering for nothing.
-  const paintsBackground = surfaceOpacity < 1 && !reduceEffects
-  useEffect(() => {
-    if (pluginThemesLoaded) {
-      applyThemeBackground(paintsBackground ? themeBackground : null, surfaceOpacity)
-    }
-  }, [pluginThemesLoaded, paintsBackground, surfaceOpacity, themeBackground])
-
-  const reduceMotion = usePrefersReducedMotion()
-  const video =
-    paintsBackground && !reduceMotion && themeBackground?.videoUrl ? themeBackground : null
-  // Why only while active: each frame costs a decode and a window composite, even unfocused.
-  const windowActive = useWindowActive(video !== null)
-  useEffect(() => {
-    if (pluginThemesLoaded) {
-      syncThemeBackgroundVideo(video, windowActive)
-    }
-  }, [pluginThemesLoaded, video, windowActive])
-
   // Why primitive paths: unrelated settings updates replace the settings object, and a new URL would
   // reload the image and flash the translucent surfaces.
   const backgroundSettings = useAppStore(
@@ -171,6 +151,32 @@ export function useDocumentAppearance(): void {
       }
     })
   )
+  const workspaceBackgroundActive = useWorkspaceBackgroundStore((s) => s.active)
+  // A shared user image owns the window backdrop; a theme video would paint over it.
+  const userWindowImageActive = backgroundSettings.mode === 'shared' && workspaceBackgroundActive
+
+  // Why gated: the image only shows through translucent terminals and chats, so otherwise it would
+  // cost decode and switch terminals to transparent rendering for nothing.
+  const paintsBackground = surfaceOpacity < 1 && !reduceEffects
+  useEffect(() => {
+    if (pluginThemesLoaded) {
+      applyThemeBackground(paintsBackground ? themeBackground : null, surfaceOpacity)
+    }
+  }, [pluginThemesLoaded, paintsBackground, surfaceOpacity, themeBackground])
+
+  const reduceMotion = usePrefersReducedMotion()
+  const video =
+    paintsBackground && !reduceMotion && !userWindowImageActive && themeBackground?.videoUrl
+      ? themeBackground
+      : null
+  // Why only while active: each frame costs a decode and a window composite, even unfocused.
+  const windowActive = useWindowActive(video !== null)
+  useEffect(() => {
+    if (pluginThemesLoaded) {
+      syncThemeBackgroundVideo(video, windowActive)
+    }
+  }, [pluginThemesLoaded, video, windowActive])
+
   useEffect(() => {
     const root = document.documentElement
     const readFile = window.api?.fs?.readFile
