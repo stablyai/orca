@@ -19,7 +19,7 @@ import type { AutomationRunCompletionObservation } from './run-completion-watche
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
 import { runtimeNoticeDeps } from './automation-run-owner-notice'
-import { unattendedRunBlockedError } from './automation-run-unattended-prompts'
+import { isUnattendedChatRun, unattendedRunBlockedError } from './automation-run-unattended-prompts'
 
 export type ObserveAutomationChatRunOptions = {
   automation?: Automation
@@ -79,16 +79,17 @@ export async function observeAutomationChatRun(
     let submissionId = messageId
     let providerItemId: string | null = null
     let turnItemId: string | null = null
+    const bots = runtime.bots?.list() ?? []
     const noticeWatcher = createAutomationChatRunNoticeWatcher({
       run,
       sessionId,
       automation,
-      bots: runtime.bots?.list() ?? [],
+      bots,
       host,
       deps: runtimeNoticeDeps(runtime),
       getTurnItemId: () => turnItemId,
       quietMs: options?.quietMs,
-      unattended: !sentByRun,
+      unattended: isUnattendedChatRun(sentByRun, automation, bots, sessionId),
       onBlocked: (blocked) =>
         finish({
           status: 'dispatch_failed',

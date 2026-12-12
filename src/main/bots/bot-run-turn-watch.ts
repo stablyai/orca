@@ -8,17 +8,20 @@ import type {
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '../../shared/structured-agent-session-send-turn'
-import {
-  readAgentJournalTurn,
-  readAgentJournalTurnOutcome
-} from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentSessionSubscribeEvent } from '../../shared/agent-session/agent-session-wire'
+import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { refusalIsTransientStartFailure } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { BackgroundRunPower } from './bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
+import { batchChangesTurnEvidence, batchWorkSignature } from './bot-run-turn-watch-events'
+import {
+  settleUnattendedTurn,
+  withRefusedPermissionsNote,
+  type UnattendedRunContext,
+  type UnattendedRunPromptHost
+} from '../automations/observation/automation-run-unattended-prompts'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -79,11 +82,12 @@ export type BotTurnWatch = {
 type BotTurnHost = Pick<
   StructuredAgentSessionHost,
   'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'currentWork'
-> & {
-  reads?: Partial<
-    Pick<StructuredAgentSessionHost['reads'], 'readBackgroundWork' | 'subscribeBackgroundWork'>
-  >
-}
+> &
+  Partial<Omit<UnattendedRunPromptHost, 'currentWork'>> & {
+    reads?: Partial<
+      Pick<StructuredAgentSessionHost['reads'], 'readBackgroundWork' | 'subscribeBackgroundWork'>
+    >
+  }
 
 /** Streaming changes the journal many times a second; the run re-reads it once it settles. */
 const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
@@ -96,7 +100,8 @@ async function readRunTurn(
   send: BotRunSend,
   signal: AbortSignal,
   waitForBackground: boolean,
-  capExpired: boolean
+  capExpired: boolean,
+  unattended?: UnattendedRunContext
 ): Promise<BotTurnEnd | 'waiting-background' | null> {
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
@@ -133,12 +138,16 @@ async function readRunTurn(
   }
   const shared = placed.kind === 'shared'
   const outcome = readAgentJournalTurnOutcome(sent.turn)
-  if (sent.turn.state === 'running') {
-    return null
-  }
-  // A turn that stops on a question for the user has not finished yet; a failure still ends it.
-  if (outcome === 'success' && (await observed.asking(sent.itemId)) !== null) {
-    return null
+  // A turn that is running or stopped on a prompt has not finished yet; unattended runs settle prompts now.
+  if (
+    sent.turn.state === 'running' ||
+    (outcome === 'success' && (await observed.asking(sent.itemId)) !== null)
+  ) {
+    const blocked =
+      unattended && !shared && !signal.aborted
+        ? await settleUnattendedTurn(host, send.sessionId, sent.itemId, unattended, signal)
+        : null
+    return blocked ? { outcome: 'failure', message: '', error: blocked } : null
   }
   if (shared && outcome === 'success') {
     return unavailable('shared')
@@ -146,64 +155,34 @@ async function readRunTurn(
   if (!outcome) {
     return unavailable('unread')
   }
+  const runId = shared ? undefined : unattended?.runId
   if (waitForBackground && !shared && outcome === 'success') {
-    return resolveRunBackgroundWork(
+    const resolved = resolveRunBackgroundWork(
       observed.journal,
       sent,
       host.reads?.readBackgroundWork?.(send.sessionId).blocking ?? false,
       capExpired
     )
+    return resolved === 'waiting-background' || 'unavailable' in resolved
+      ? resolved
+      : withRefusedPermissionsNote(observed.journal, sent.itemId, runId, resolved)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
-  return {
+  const baseError =
+    outcome === 'failure' ? structuredAgentSessionTurnFailureLine(items, sent.itemId) : undefined
+  const result = {
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
-    ...(outcome === 'failure'
-      ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
-      : {})
+    ...(baseError ? { error: baseError } : {})
   }
-}
-
-function batchWorkSignature(
-  fields: Pick<
-    Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-    'latestTurn' | 'actionablePromptIds' | 'working'
-  >
-): string | undefined {
-  if (
-    fields.latestTurn === undefined &&
-    fields.actionablePromptIds === undefined &&
-    fields.working === undefined
-  ) {
-    return undefined
+  const withNote = withRefusedPermissionsNote(observed.journal, sent.itemId, runId, result)
+  if (outcome !== 'success' && !baseError && withNote.error) {
+    return {
+      ...withNote,
+      error: `The bot's turn ended without finishing (${outcome}). ${withNote.error}`
+    }
   }
-  return JSON.stringify([
-    fields.latestTurn ?? null,
-    fields.actionablePromptIds ?? null,
-    fields.working ?? null
-  ])
-}
-
-/** Output-only batches with unchanged turn/prompt state cannot change a send's placement or end. */
-function batchChangesTurnEvidence(
-  event: Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-  workChanged: boolean
-): boolean {
-  if (!event.batch || event.queuedMessages !== undefined || workChanged) {
-    return true
-  }
-  const { items, submissions, removedItemIds } = event.batch
-  return (
-    Boolean(submissions?.length) ||
-    Boolean(removedItemIds?.length) ||
-    items.some(({ body }) =>
-      body.kind === 'message'
-        ? body.role === 'user'
-        : body.kind === 'approval' ||
-          body.kind === 'question' ||
-          readAgentJournalTurn(body) !== null
-    )
-  )
+  return withNote
 }
 
 /** Started before the prompt is sent, so a turn that ends before its session id is known still
@@ -215,10 +194,12 @@ export function watchBotTurnEnds(
     waitForBackgroundWork?: boolean
     power?: Pick<BackgroundRunPower, 'awakeNow'>
     backgroundWaitLimitMs?: number
+    unattended?: UnattendedRunContext
   }
 ): BotTurnWatch {
   const waitForBackground = options?.waitForBackgroundWork === true
   const bgLimitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
+  const unattended = options?.unattended
   const turnEnds = new Map<string, number>()
   const abort = new AbortController()
   let ended = false
@@ -313,7 +294,8 @@ export function watchBotTurnEnds(
             send,
             abort.signal,
             waitForBackground,
-            bgWait.expired()
+            bgWait.expired(),
+            unattended
           ).catch(() => unavailable('unread'))
           waitingBackground = end === 'waiting-background'
           if (end === 'waiting-background') {
