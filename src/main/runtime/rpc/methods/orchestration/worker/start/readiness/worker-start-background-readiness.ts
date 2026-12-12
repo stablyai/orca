@@ -24,6 +24,7 @@ import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/
 
 const READY_DEADLINE_MS = 10 * 60_000
 const QUIET_READ_MARGIN_MS = 500
+export const SETUP_FAILED_BEFORE_AGENT = 'Setup failed, so its agent never started.'
 
 /** How long after launch (after Setup) an agent may take to become ready before its start fails. */
 export function workerStartReadyDeadlineMs(): number {
@@ -138,7 +139,7 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
   // The clock ran out, or Setup failed and no agent will start: either way the start ends here.
   const expire = async () => {
     await (clock.setupFailed()
-      ? start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
+      ? start.fail(new Error(SETUP_FAILED_BEFORE_AGENT), 'setup_wait')
       : failNeverReady(start))
   }
   try {

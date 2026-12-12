@@ -39,6 +39,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
+      /** How long the start waits on a new worktree's Setup before the agent's timeoutMs starts. */
+      setupTimeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the
        *  start and kept on the Dispatch; opaque to orchestration. */

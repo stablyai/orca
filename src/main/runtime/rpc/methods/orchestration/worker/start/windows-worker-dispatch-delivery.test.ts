@@ -623,7 +623,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
             carriedPrompt: carried.carriedPrompt
           },
           timeoutMs: 10_000,
-          readinessDeadline: FIXED_TEST_TIME_MS + 10_000,
+          setupTimeoutMs: 180_000,
           launchedAt: FIXED_TEST_TIME_MS,
           receipt: {
             runId: run.id,

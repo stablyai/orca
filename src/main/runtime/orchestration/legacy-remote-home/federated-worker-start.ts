@@ -25,7 +25,10 @@ import {
   isReadyRemoteFederatedWorkerStartReceipt,
   parseRemoteFederatedWorkerStartReceipt
 } from './federated-attach-receipt'
-import { isWorkerStartTimeoutWithinTimerLimit } from '../../../../shared/orchestration/orchestration-timing-budgets'
+import {
+  isWorkerStartTimeoutWithinTimerLimit,
+  WORKER_START_TIMEOUT_TOO_LARGE_MESSAGE
+} from '../../../../shared/orchestration/orchestration-timing-budgets'
 import {
   federatedFailedReceipt,
   federatedFailedStartReason,
@@ -46,11 +49,8 @@ import {
 export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
   const { params, runtime, db, task, orchestrationMutation } = args
   const recordStart = prepareWorkerStartCard(runtime, args.callerSession)
-  if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      '--timeout-ms is too large for worker-start transport grace; the derived timeout must fit within the timer limit.'
-    )
+  if (!isWorkerStartTimeoutWithinTimerLimit(params)) {
+    throw new OrchestrationError('invalid_argument', WORKER_START_TIMEOUT_TOO_LARGE_MESSAGE)
   }
   if (!orchestrationMutation) {
     throw new OrchestrationError(
@@ -71,7 +71,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   validateFederatedWorkerStartPlacement(params, createsWorktree)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on as string)
   const pairingFence = { expectedEnvironmentPairingRevision: server.pairingRevision }
-  const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
+  const budgets = resolveFederatedWorkerStartBudgets(params)
   const status = (await runtime.callOrchestrationWorkerServer(
     server.environmentId,
     'status.get',
@@ -211,7 +211,8 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             agent: params.agent,
             model,
             effort,
-            timeoutMs: budgets.readinessTimeoutMs,
+            // These servers predate --setup-timeout-ms: one budget covers their Setup and agent.
+            timeoutMs: budgets.waitMs,
             devMode: params.devMode
           },
           budgets.attachDeadlineMs,

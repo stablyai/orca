@@ -55,7 +55,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         )
       }
       await assertWorkerStartTaskSpecWithinPromptBudget(params.taskSpec)
-      if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
+      if (!isWorkerStartTimeoutWithinTimerLimit({ timeoutMs: params.timeoutMs })) {
         throw new OrchestrationError(
           'invalid_argument',
           '--timeout-ms is too large for worker-start transport grace; the derived timeout must fit within the timer limit.'
