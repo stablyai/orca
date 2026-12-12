@@ -21,8 +21,7 @@ import { ScannedSessionCollection } from './session-root-dedup'
 import type { AntigravityWorkspaceResolver } from '../scanners/antigravity/session-scanner-antigravity-history'
 import { activeAntigravityScanTitle } from '../scanners/antigravity/antigravity-workspace-scan'
 import {
-  parseAgentSessionFileCached,
-  parseListedSessionFile,
+  parseAgentSessionFileCachedWithKey,
   type SessionParseStats
 } from '../parse-cache/session-scanner-parse-cache'
 import { recordSessionScanIssue, scanIssueTextFromError } from './session-scan-issues'
@@ -39,6 +38,12 @@ import { mergeCursorChatMeta } from '../parse-cache/session-scanner-sidecar-enri
 
 const SESSION_PARSE_CONCURRENCY = 8
 
+/** Listed row -> its parse cache key and the row as cached, before host or workspace enrichment. */
+export const parsedSessionCacheRows = new WeakMap<
+  AiVaultSession,
+  { key: string; cached: AiVaultSession }
+>()
+
 export async function parseSessionCandidates(args: {
   candidates: SessionFileChoice[]
   limit: number
@@ -51,6 +56,8 @@ export async function parseSessionCandidates(args: {
   selectCandidate?: (candidate: SessionFileCandidate) => Promise<boolean>
   admitSession?: (session: AiVaultSession) => boolean
   listed?: boolean
+  // Unlimited fill rows stay count-bounded in the hot cache; the database holds the rest.
+  keepUnlisted?: boolean
   sessions?: ScannedSessionCollection
   settled?: (choice: SessionFileChoice, parsed: boolean) => void
   onSessionFound?: (session: AiVaultSession) => void
@@ -113,7 +120,8 @@ export async function parseSessionCandidates(args: {
             executionHostId: args.executionHostId,
             parseStats: args.parseStats,
             antigravityWorkspaceResolver: args.antigravityWorkspaceResolver,
-            listed: args.listed ?? true,
+            listed: !args.keepUnlisted && (args.listed ?? true),
+            keepCacheRow: args.keepUnlisted,
             signal: args.signal
           })
           throwIfAiVaultScanCancelled(args.signal)
@@ -153,7 +161,7 @@ export async function parseSessionCandidates(args: {
         }
         const winner = accepted ?? provisional
         if (winner) {
-          if (args.listed === false) {
+          if (args.listed === false && !args.keepUnlisted) {
             const { agent, file } = winner.candidate
             noteSessionParseCacheListed(sessionParseCacheKey(agent, file.path))
           }
@@ -192,14 +200,23 @@ export async function parseSessionCandidate(
     antigravityWorkspaceResolver?: AntigravityWorkspaceResolver
     // Unlisted parses remain count-bounded in the hot cache.
     listed: boolean
+    // Remember the cache row behind the result, for rows reloaded from the cache later.
+    keepCacheRow?: boolean
     signal?: AbortSignal
   }
 ): Promise<SessionParseResult> {
   const { platform, executionHostId, parseStats, antigravityWorkspaceResolver, signal } = context
   try {
-    let session = context.listed
-      ? await parseListedSessionFile(candidate, platform, parseStats, signal)
-      : await parseAgentSessionFileCached(candidate, platform, parseStats, undefined, signal)
+    const { key, session: cached } = await parseAgentSessionFileCachedWithKey(
+      candidate,
+      platform,
+      parseStats,
+      undefined,
+      signal,
+      false,
+      context.listed
+    )
+    let session = cached
     if (session && candidate.antigravityHistoryPath && antigravityWorkspaceResolver) {
       session = await antigravityWorkspaceResolver.enrich(session, candidate.antigravityHistoryPath)
       const title = await activeAntigravityScanTitle()?.(
@@ -221,8 +238,12 @@ export async function parseSessionCandidate(
         )
       }
     }
+    const listed = session ? withSessionExecutionHost(session, executionHostId) : null
+    if (listed && cached && context.keepCacheRow) {
+      parsedSessionCacheRows.set(listed, { key, cached })
+    }
     return {
-      session: session ? withSessionExecutionHost(session, executionHostId) : null,
+      session: listed,
       issue: unreadableTranscriptIssue(candidate, session, executionHostId)
     }
   } catch (err) {

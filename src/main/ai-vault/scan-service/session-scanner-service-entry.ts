@@ -170,13 +170,17 @@ async function computeRequest(
     return { operation: 'firstPrompt', value: await readAiVaultFirstUserPrompt(request.request) }
   }
   const startedAt = performance.now()
-  const { result, work } = await runScanReportingProgress({
+  const { result, work, pages } = await runScanReportingProgress({
     options: request.options,
     signal,
     onProgress: (nextWork) => send({ type: 'progress', id: request.id, work: nextWork }),
     onPartialSessions: (sessions) => send({ type: 'partialSessions', id: request.id, sessions })
   })
-  return { operation: 'scan', value: { result, durationMs: performance.now() - startedAt, work } }
+  return {
+    operation: 'scan',
+    value: { result, durationMs: performance.now() - startedAt, work },
+    ...(pages ? { pages } : {})
+  }
 }
 
 async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
@@ -256,11 +260,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
     if (raw.sessionSearch) {
       sessionSearch.apply(raw.sessionSearch)
     }
-    send({
-      type: 'ready',
-      protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION,
-      pid: process.pid
-    })
+    send({ type: 'ready', protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION, pid: process.pid })
     return
   }
   if (!initialized || shuttingDown) {
