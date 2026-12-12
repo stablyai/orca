@@ -14,16 +14,17 @@ export function noteWorktreeSurfaceVisibility(
   }
   if (isWarmOrActive) {
     releasableHiddenSurfaces.delete(surface)
-    return
+    // An active worktree can still have a hidden tab with no resize on activation.
+    if (surface.hasAttribute('data-worktree-surface-hidden')) {
+      return
+    }
+  } else {
+    releasableHiddenSurfaces.add(surface)
   }
-  const wasReleasable = releasableHiddenSurfaces.has(surface)
-  releasableHiddenSurfaces.add(surface)
-  if (!wasReleasable) {
-    const listeners = releasableListeners.get(surface)
-    if (listeners) {
-      for (const listener of Array.from(listeners)) {
-        listener()
-      }
+  const listeners = releasableListeners.get(surface)
+  if (listeners) {
+    for (const listener of Array.from(listeners)) {
+      listener()
     }
   }
 }
