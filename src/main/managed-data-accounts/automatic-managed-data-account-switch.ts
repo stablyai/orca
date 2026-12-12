@@ -18,7 +18,8 @@ import { normalizeRuntimePathForComparison } from '../../shared/file-access/cros
 import { automaticSwitchCutIdentity } from '../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
-  AutomaticSwitchAdapter
+  AutomaticSwitchAdapter,
+  AutomaticSwitchTerminalAdapter
 } from '../providers/accounts/automatic-switch-adapter'
 import {
   restoreAutomaticSwitchStatePatch,
@@ -37,6 +38,7 @@ export type ManagedDataSwitchDeps = {
   >
   stateKey: (now: number, extra: string) => string
   now: () => number
+  terminal?: AutomaticSwitchTerminalAdapter
 }
 
 /** Resolves the saved profile a chat's launch ran on, from one read of the profile list;
@@ -107,6 +109,7 @@ export function createManagedDataSwitchAdapter(
     after: () => automaticAccountSwitchAfter(deps.settings(), provider),
     idle: () => true,
     stateKey: (now) => deps.stateKey(now, `:${profileRevision()}`),
+    ...(deps.terminal ? { terminal: deps.terminal } : {}),
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
       const settings = deps.settings()
       const now = deps.now()
@@ -133,7 +136,10 @@ export function createManagedDataSwitchAdapter(
       const stays: AutomaticAccountSwitchCut[] = []
       const profiles = new Map<AutomaticAccountSwitchCut, string>()
       for (const cut of pending) {
-        const profile = profileOf(cut.home)
+        // A terminal names the profile its launch recorded; its cut's home is the host's.
+        const profile = cut.subject
+          ? state.accounts.find((a) => a.id === cut.launchedAccountId)?.id
+          : profileOf(cut.home)
         if (profile && active) {
           profiles.set(cut, profile)
           ;(profile === active.id ? onActive : stays).push(cut)
@@ -186,7 +192,7 @@ export function createManagedDataSwitchAdapter(
       let next: ManagedDataAccountSummary | undefined
       let cooling = false
       for (const cut of onActive) {
-        const model = cut.record?.options?.model
+        const model = cut.record?.options?.model ?? cut.subject?.model
         if (!runsModel(provider, active, model)) {
           continue
         }

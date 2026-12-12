@@ -93,6 +93,21 @@ export function detectAntigravityTerminalUsageLimit(
     : null
 }
 
+// OpenCode's own typed limit names, as the row keeps them; billing refusals carry another code.
+const OPENCODE_LIMIT_ERRORS = new Set(['provider_rate_limit', 'provider_quota'])
+
+export function detectOpenCodeTerminalUsageLimit(
+  row: AgentStatusIpcPayload,
+  now: number
+): AutomaticSwitchTerminalLimit | null {
+  const failure = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure : undefined
+  if (!failure || !OPENCODE_LIMIT_ERRORS.has(failure.error)) {
+    return null
+  }
+  const resetsAt = usageLimitResetsAt(failure.resetsAt, now)
+  return resetsAt !== undefined ? { resetsAt } : {}
+}
+
 /** Pure limit classifier shared by terminal switch adapters and disabled/remote telemetry without constructing switch runtime. */
 export function detectTerminalUsageLimit(
   row: AgentStatusIpcPayload,
@@ -112,6 +127,10 @@ export function detectTerminalUsageLimit(
   if (row.agentType === 'antigravity') {
     const limit = detectAntigravityTerminalUsageLimit(row, now)
     return limit ? { provider: 'antigravity', limit } : null
+  }
+  if (row.agentType === 'opencode' || row.agentType === 'opencode2') {
+    const limit = detectOpenCodeTerminalUsageLimit(row, now)
+    return limit ? { provider: 'opencode', limit } : null
   }
   return null
 }

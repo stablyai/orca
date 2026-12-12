@@ -35,7 +35,7 @@ import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startu
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { getClaudeHookPluginDir } from '../../../claude/hooks/claude-hook-plugin'
-import { applyManagedDataAccountEnvironment } from '../../../managed-data-accounts/launch-environment'
+import { applyManagedDataPtyEnvironment } from '../../../managed-data-accounts/managed-data-pane-profiles'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
@@ -50,7 +50,7 @@ export function buildPtyHostEnv(
 
   const openCodeConfig = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath)
   const launchCommandHint = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
-  applyManagedDataAccountEnvironment(baseEnv, { ...opts, launchCommand: launchCommandHint })
+  applyManagedDataPtyEnvironment(id, baseEnv, { ...opts, launchCommand: launchCommandHint })
   applyClaudeAgentViewEnv(baseEnv, opts)
   const explicitPiAgentKind = isPiCompatibleAgentType(opts.launchAgent)
     ? opts.launchAgent

@@ -180,15 +180,22 @@ export function otherHostAccountsSkipReason(
 export function automaticAccountSwitchReasonText(
   reason: AutomaticAccountSwitchSkipReason,
   agent: string,
-  profiles?: { from: string; to: string }
+  profiles?: { from: string; to: string },
+  surface: 'chat' | 'worker' = 'chat'
 ): string {
   switch (reason) {
     case 'stays-on-profile':
-      return translate(
-        'accounts.automaticSwitchReason.staysOnProfile',
-        'This chat stays on {{from}}. New chats use {{to}}.',
-        { from: profiles?.from ?? agent, to: profiles?.to ?? agent }
-      )
+      return surface === 'worker'
+        ? translate(
+            'accounts.automaticSwitchReason.staysOnProfileWorker',
+            'This worker stays on {{from}}. New workers use {{to}}.',
+            { from: profiles?.from ?? agent, to: profiles?.to ?? agent }
+          )
+        : translate(
+            'accounts.automaticSwitchReason.staysOnProfile',
+            'This chat stays on {{from}}. New chats use {{to}}.',
+            { from: profiles?.from ?? agent, to: profiles?.to ?? agent }
+          )
     case 'no-other-account':
       return translate(
         'accounts.automaticSwitchReason.noOtherAccount',

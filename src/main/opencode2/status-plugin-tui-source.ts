@@ -89,7 +89,13 @@ async function setupOpenCode2Tui(ctx) {
       const errorName = !rootRunning && (session?.outcome === "failed"
         ? (sameTurn && ending[1]) || "UnknownError"
         : session?.outcome === "interrupted" && sameTurn ? ending[1] : "");
-      return { root_state: rootState, ...(errorName ? { root_turn_error_name: errorName } : {}) };
+      const [, , , resetsAt, status] = sameTurn ? ending : [];
+      return {
+        root_state: rootState,
+        ...(errorName ? { root_turn_error_name: errorName } : {}),
+        ...(errorName && Number.isFinite(resetsAt) ? { root_turn_error_resets_at: resetsAt } : {}),
+        ...(errorName && Number.isFinite(status) ? { root_turn_error_status: status } : {}),
+      };
     }
 
     function own(root, owned) {
@@ -228,7 +234,11 @@ async function setupOpenCode2Tui(ctx) {
           // Hot reload preserves terminal verdicts until this root starts another turn.
           setMemory((draft) => {
             draft.endings = (draft.endings || []).filter(([id]) => id !== root);
-            if (errorName) draft.endings = [...draft.endings, [root, errorName, event.created ?? data.get?.(root)?.time?.idle]].slice(-TUI_EARLY_ROOTS_MAX);
+            const failure = event.type === "session.execution.failed" ? properties.error : undefined;
+            const endedAt = event.created ?? data.get?.(root)?.time?.idle;
+            // Typed limits carry a relative wait; the turn's end dates it.
+            const resetsAt = Number.isFinite(failure?.retryAfterMs) ? (Number.isFinite(endedAt) ? endedAt : Date.now()) + failure.retryAfterMs : undefined;
+            if (errorName) draft.endings = [...draft.endings, [root, errorName, endedAt, resetsAt, failure?.status]].slice(-TUI_EARLY_ROOTS_MAX);
           });
         }
       }

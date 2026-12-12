@@ -35,6 +35,8 @@ export function getStatusPluginRuntimeStateSource(): string[] {
     'const pendingAttentionByKey = new Map();',
     'const rootSessionById = new Map();',
     'const rootSessionLookupById = new Map();',
+    '// The error a root turn ended on, sent with its Idle so Orca reads a typed limit.',
+    'const turnErrorBySessionID = new Map();',
     '',
     '// Full accumulated replies per delta cause quadratic traffic; cap and coalesce assistant previews.',
     'const MESSAGE_PART_THROTTLE_MS = 250;',

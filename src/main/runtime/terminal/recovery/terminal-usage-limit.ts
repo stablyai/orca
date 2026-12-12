@@ -294,8 +294,11 @@ export class TerminalUsageLimit {
         break
       }
       if (result && 'reasons' in result) {
-        const reason = result.reasons[0]?.reason
-        const reasonText = reason && automaticAccountSwitchReasonText(reason, adapter.label)
+        const skip = result.reasons[0]
+        // Only a terminal worker's stop report carries this text.
+        const reasonText =
+          skip &&
+          automaticAccountSwitchReasonText(skip.reason, adapter.label, skip.profiles, 'worker')
         return reasonText ? { outcome: 'unmoved', reasonText } : UNMOVED
       }
       await mover.whenIdle(adapter.provider)

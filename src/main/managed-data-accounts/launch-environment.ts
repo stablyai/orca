@@ -8,10 +8,11 @@ import {
   SYSTEM_DATA_ACCOUNT_RESUME_ID
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
 
+/** Returns the saved profile the launch runs on (null for the user's own store), or null when none applies. */
 export function applyManagedDataAccountEnvironment(
   environment: Record<string, string>,
   options: { launchAgent?: TuiAgent; launchCommand?: string; isWsl?: boolean }
-): void {
+): ManagedDataLaunchProfile | null {
   const requestedAccountId = environment[MANAGED_DATA_ACCOUNT_RESUME_ENV]
   delete environment[MANAGED_DATA_ACCOUNT_RESUME_ENV]
   const service = getManagedDataAccountService()
@@ -25,21 +26,25 @@ export function applyManagedDataAccountEnvironment(
     }
   }
   if (options.isWsl) {
-    return
+    return null
   }
   const agent = options.launchAgent ?? getAgentLaunchExecutableName(options.launchCommand)
   const provider =
     agent === 'opencode' || agent === 'opencode2' ? 'opencode' : agent === 'devin' ? 'devin' : null
   if (!provider) {
-    return
+    return null
   }
-  const selected = managedAccountLaunchEnvironment(service, provider, requestedAccountId)
+  const { env: selected, accountId } = resolveManagedAccountLaunch(
+    service,
+    provider,
+    requestedAccountId
+  )
   if (!selected.XDG_DATA_HOME) {
     if (provider === 'opencode' && requestedAccountId === SYSTEM_DATA_ACCOUNT_RESUME_ID) {
       // Later launch checks can't see the consumed request; a bare marker means the System store.
       environment.ORCA_DATA_ACCOUNT_PROVIDER = provider
     }
-    return
+    return { provider, accountId: null }
   }
   service.captureOriginalEnvironment(environment, selected)
   Object.assign(environment, selected)
@@ -51,23 +56,44 @@ export function applyManagedDataAccountEnvironment(
     environment.OPENCODE_AUTH_CONTENT = ''
     environment.OPENCODE_DB = 'opencode.db'
   }
+  return { provider, accountId }
+}
+
+export type ManagedDataLaunchProfile = {
+  provider: ManagedDataAccountProvider
+  accountId: string | null
 }
 
 /** A resumed session's owning store wins; a removed owner falls back to the active account. */
 export function managedAccountLaunchEnvironment(
-  service: Pick<ManagedDataAccountService, 'environmentForAccount' | 'launchEnvironment'>,
+  service: Pick<ManagedDataAccountService, 'environmentForAccount' | 'list'>,
   provider: ManagedDataAccountProvider,
   requestedAccountId: string | undefined
 ): Record<string, string> {
+  return resolveManagedAccountLaunch(service, provider, requestedAccountId).env
+}
+
+function resolveManagedAccountLaunch(
+  service: Pick<ManagedDataAccountService, 'environmentForAccount' | 'list'>,
+  provider: ManagedDataAccountProvider,
+  requestedAccountId: string | undefined
+): { env: Record<string, string>; accountId: string | null } {
   if (requestedAccountId === SYSTEM_DATA_ACCOUNT_RESUME_ID) {
-    return {}
+    return { env: {}, accountId: null }
   }
   if (requestedAccountId) {
     try {
-      return service.environmentForAccount(provider, requestedAccountId)
+      return {
+        env: service.environmentForAccount(provider, requestedAccountId),
+        accountId: requestedAccountId
+      }
     } catch {
       // Removed owner.
     }
   }
-  return service.launchEnvironment(provider)
+  const state = service.list(provider)
+  const accountId = state.activeAccountId
+  return accountId
+    ? { env: service.environmentForAccount(provider, accountId, state), accountId }
+    : { env: {}, accountId: null }
 }
