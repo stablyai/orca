@@ -33,6 +33,8 @@ export type BotSidebarRowProps = {
   /** Its chat, worker or run stopped on a usage limit while the row is quiet: the corner's tooltip. */
   stopTip?: UsageLimitStopBadgeTip | null
   isUnread: boolean
+  /** The unread dot by its time; off while a chat row listed under it shows that unread instead. */
+  unreadDot?: boolean
   isActive: boolean
   dimmed?: boolean
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
@@ -66,6 +68,18 @@ export const BOT_SIDEBAR_ROW_CLASS_NAME = cn(
   'flex items-center pt-1.25 pb-1.25 pl-1.25'
 )
 
+/** The Bots list's unread mark, a bot's, a group's or a chat's: Projects' blue, inline by the time.
+ *  Hidden from screen readers: each row's own name already says Unread. */
+export function BotSidebarUnreadDot({ className }: { className?: string }): React.JSX.Element {
+  return (
+    <span
+      data-bot-sidebar-unread=""
+      aria-hidden
+      className={cn('size-1.5 shrink-0 rounded-full bg-unread', className)}
+    />
+  )
+}
+
 /** A Bots row's picture, with a mark on its corner that takes no room of its own. */
 export function BotSidebarRowPicture({
   picture,
@@ -97,6 +111,7 @@ export function BotSidebarRow({
   status,
   stopTip = null,
   isUnread,
+  unreadDot = isUnread,
   isActive,
   expanded,
   dimmed = false,
@@ -205,8 +220,14 @@ export function BotSidebarRow({
                     />
                     {nameMark}
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                    {unreadDot ? <BotSidebarUnreadDot className="ml-auto" /> : null}
                     {age ? (
-                      <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
+                      <span
+                        className={cn(
+                          'shrink-0 text-3xs leading-none text-muted-foreground tabular-nums',
+                          !unreadDot && 'ml-auto'
+                        )}
+                      >
                         {age}
                       </span>
                     ) : null}
