@@ -2846,6 +2846,8 @@
   "host": {
     "edit": {
       "address": "주소",
+      "autoConnect": "자동 연결",
+      "autoConnectDescription": "Orca를 열 때 자동으로 연결합니다. 끄면 이 호스트를 열거나 연결을 탭할 때까지 연결 해제 상태로 유지됩니다.",
       "connectionPreview": "{{endpoint}}에 연결",
       "updateStepsServiceManager": "패키지 관리자 또는 서비스 관리자로 업데이트하세요.",
       "updateStepsSourceCheckout": "소스 체크아웃에서 업데이트하세요.",

@@ -279,6 +279,8 @@
       "goBack": "Go back",
       "name": "Name",
       "address": "Address",
+      "autoConnect": "Auto-connect",
+      "autoConnectDescription": "Connect automatically when you open Orca. When off, this computer stays disconnected until you open it or tap Connect.",
       "connectionPreview": "Connects to {{endpoint}}",
       "updateStepsServiceManager": "Update it with its package manager or service manager.",
       "updateStepsSourceCheckout": "Update it from its source checkout.",

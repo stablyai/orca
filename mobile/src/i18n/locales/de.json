@@ -2850,6 +2850,8 @@
   "host": {
     "edit": {
       "address": "Adresse",
+      "autoConnect": "Automatisch verbinden",
+      "autoConnectDescription": "Beim Öffnen von Orca automatisch verbinden. Wenn deaktiviert, bleibt dieser Host getrennt, bis du ihn öffnest oder auf Verbinden tippst.",
       "connectionPreview": "Verbindet mit {{endpoint}}",
       "updateStepsServiceManager": "Über den zugehörigen Paket- oder Dienstmanager aktualisieren.",
       "updateStepsSourceCheckout": "Aus dem zugehörigen Quellcode-Checkout aktualisieren.",

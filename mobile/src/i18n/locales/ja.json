@@ -2846,6 +2846,8 @@
   "host": {
     "edit": {
       "address": "アドレス",
+      "autoConnect": "自動接続",
+      "autoConnectDescription": "Orca を開いたときに自動で接続します。オフにすると、このホストは開くか「接続」をタップするまで未接続のままになります。",
       "connectionPreview": "{{endpoint}} に接続します",
       "updateStepsServiceManager": "パッケージマネージャーまたはサービスマネージャーで更新してください。",
       "updateStepsSourceCheckout": "ソースチェックアウトから更新してください。",

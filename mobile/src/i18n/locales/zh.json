@@ -2846,6 +2846,8 @@
   "host": {
     "edit": {
       "address": "地址",
+      "autoConnect": "自动连接",
+      "autoConnectDescription": "打开 Orca 时自动连接。关闭后，此主机将保持断开状态，直到你打开它或点按连接。",
       "connectionPreview": "连接到 {{endpoint}}",
       "updateStepsServiceManager": "请使用其包管理器或服务管理器进行更新",
       "updateStepsSourceCheckout": "请在其源码目录中更新",
