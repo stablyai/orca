@@ -10,6 +10,7 @@ import {
   agentCliUpdateCardWait,
   agentCliUpdateOfferKey,
   readAgentCliUpdateCardMemory,
+  subscribeAgentCliUpdateCardMemory,
   writeAgentCliUpdateCardMemory,
   type AgentCliUpdateCardMemory
 } from './agent-cli-update-card-offer'
@@ -62,6 +63,16 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
           : 'done'
   const offerRows = rows.filter((row) => row.update !== null)
   const visible = view !== 'offer' || (offerRows.length > 0 && wait === 0)
+
+  // Sync dismissal memory written in another window so acting there clears this card immediately.
+  useEffect(
+    () =>
+      subscribeAgentCliUpdateCardMemory((next) => {
+        setMemory(next)
+        setClock(Date.now())
+      }),
+    []
+  )
 
   // Wakes the card once its daily wait is over; reads the real clock in case `clock` went stale.
   useEffect(() => {
@@ -123,6 +134,10 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
   const startable = offerRows.filter(agentCliUpdateStartable)
   const hostLabels = new Map(groups.map((group) => [group.hostKey, group.label]))
   const startAll = (): void => {
+    const next = { closedAt: Date.now(), seen: offerKeys }
+    writeAgentCliUpdateCardMemory(next)
+    setMemory(next)
+    setClock(next.closedAt)
     setSession({
       shownKeys: offerKeys,
       targets: startable.flatMap((row) =>

@@ -12,6 +12,7 @@ export type AgentCliUpdateCardMemory = {
 }
 
 const NO_MEMORY: AgentCliUpdateCardMemory = { closedAt: 0, seen: [] }
+const listeners = new Set<(memory: AgentCliUpdateCardMemory) => void>()
 
 /** One CLI release on one host. */
 export function agentCliUpdateOfferKey(row: AgentCliUpdateRow): string | null {
@@ -45,6 +46,30 @@ export function writeAgentCliUpdateCardMemory(memory: AgentCliUpdateCardMemory):
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memory))
   } catch {
     // Unwritable storage only means the card may offer again next launch.
+  }
+  for (const listener of listeners) {
+    listener(memory)
+  }
+}
+
+/** Syncs dismissal memory across windows via the standard storage event and within this window. */
+export function subscribeAgentCliUpdateCardMemory(
+  onChange: (memory: AgentCliUpdateCardMemory) => void
+): () => void {
+  listeners.add(onChange)
+  const onStorage = (event: StorageEvent): void => {
+    if (event.storageArea !== null && event.storageArea !== window.localStorage) {
+      return
+    }
+    if (event.key !== null && event.key !== STORAGE_KEY) {
+      return
+    }
+    onChange(readAgentCliUpdateCardMemory())
+  }
+  window.addEventListener('storage', onStorage)
+  return () => {
+    listeners.delete(onChange)
+    window.removeEventListener('storage', onStorage)
   }
 }
 

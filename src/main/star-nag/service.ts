@@ -161,8 +161,8 @@ export class StarNagService {
     mode: StarNagPromptMode,
     surface: StarNagSurface = 'card'
   ): boolean {
-    const win = mainWindow() ?? BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
-    if (!win) {
+    const win = mainWindow()
+    if (!win || win.isDestroyed()) {
       this.promptVisible = false
       this.promptSession = null
       return false
@@ -227,9 +227,13 @@ export class StarNagService {
 
   private clearVisiblePromptForOnboarding(): void {
     // Onboarding completion outranks a threshold prompt potentially hidden behind the wizard.
+    this.agentValueMoment.clear()
+    this.clearPrompt()
+  }
+
+  private clearPrompt(): void {
     this.promptVisible = false
     this.promptSession = null
-    this.agentValueMoment.clear()
     this.broadcastHide()
   }
 
@@ -260,8 +264,7 @@ export class StarNagService {
       starNagBaselineAgents: this.stats.getTotalAgentsSpawned(),
       starNagDeferredUntil: Date.now() + STAR_NAG_COOLDOWN_MS
     })
-    this.promptVisible = false
-    this.promptSession = null
+    this.clearPrompt()
   }
 
   private disable(): void {
@@ -278,8 +281,7 @@ export class StarNagService {
     trackStarNagSessionOutcome(session, 'opened_repo', { mode: 'web' })
     // Browser handoff is not verified success; apply cooldown without marking completed.
     deferAfterStarNagWebHandoff(this.store, this.stats, STAR_NAG_COOLDOWN_MS)
-    this.promptVisible = false
-    this.promptSession = null
+    this.clearPrompt()
   }
 
   private async starOrcaFromNag(): Promise<boolean> {
@@ -311,11 +313,10 @@ export class StarNagService {
 
   private markCompleted(): void {
     this.store.updateUI({ starNagCompleted: true, starNagDeferredUntil: null })
-    this.promptVisible = false
-    this.promptSession = null
     this.pendingForceShow = false
     this.pendingOnboardingCompleted = false
     this.agentValueMoment.clear()
+    this.clearPrompt()
   }
 
   private isCooldownActive(deferredUntil: number | null | undefined): boolean {
