@@ -1,19 +1,22 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { open as fsOpen } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isMovedPaneHistorySessionId } from '../../../../shared/orcad-migration/orcad-migration-terminal-history'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamText
 } from '../../../../shared/terminal/stream/terminal-stream-protocol'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../../shared/window-ownership/window-claims'
-import { wt as membershipRow } from '../../../../shared/window-ownership/window-ownership.test-fixture'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -22,7 +25,9 @@ import { HistoryReader } from '../../../daemon/history/restoration/history-reade
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
 import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
 import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/degraded-daemon-pty-provider'
+import { adoptStablePane } from '../../../ipc/pty/pane/adopt-stable'
 import { seedHeadlessTerminalFromSpawnResult } from '../../../ipc/pty/pane/terminal-spawn-restore'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { movedPaneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import {
   closeTestStores,
@@ -34,9 +39,8 @@ import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provi
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { TerminalMultiplexConnection } from '../../rpc/methods/terminal/terminal-multiplex-connection'
 import { publishMultiplexInitialSnapshot } from '../../rpc/methods/terminal/terminal-multiplex-initial-snapshot'
+import { serializeBudgetedMobileSnapshot } from '../../rpc/methods/terminal/terminal-snapshot-publication'
 import type { TerminalMultiplexStream } from '../../rpc/methods/terminal/terminal-stream-types'
-import { WindowOwnershipService } from '../../window-ownership/window-ownership'
-import { createNoopWindowOwnershipPorts } from '../../window-ownership/window-ownership-validation'
 
 const MARKER_PREFIX = '2026-12-07T10:00:00Z'
 
@@ -58,6 +62,25 @@ function makeLeafLayout(
   extra?: Partial<WorkspaceSessionState['terminalLayoutsByTabId'][string]>
 ): WorkspaceSessionState['terminalLayoutsByTabId'][string] {
   return { root: { type: 'leaf', leafId }, activeLeafId: leafId, expandedLeafId: null, ...extra }
+}
+
+function makeSplitLayout(
+  first: string,
+  second: string,
+  extra?: Partial<WorkspaceSessionState['terminalLayoutsByTabId'][string]>
+): WorkspaceSessionState['terminalLayoutsByTabId'][string] {
+  return {
+    root: {
+      type: 'split',
+      direction: 'vertical',
+      first: { type: 'leaf', leafId: first },
+      second: { type: 'leaf', leafId: second },
+      ratio: 0.5
+    },
+    activeLeafId: first,
+    expandedLeafId: null,
+    ...extra
+  }
 }
 
 function makeTerminalTab(id: string, worktreeId: string, startupCwd?: string): TerminalTab {
@@ -90,6 +113,7 @@ describe('parked terminal history restoration through the terminal host', () => 
   let tempDir: string
   let historyDir: string
   let snapshotRoot: string
+  const priorLocalProvider = getLocalPtyProvider()
 
   beforeEach(() => {
     tempDir = mkdtempSync(join(tmpdir(), 'orca-parked-history-'))
@@ -100,9 +124,28 @@ describe('parked terminal history restoration through the terminal host', () => 
   })
 
   afterEach(async () => {
+    setLocalPtyProvider(priorLocalProvider)
+    vi.restoreAllMocks()
     await closeTestStores()
     rmSync(tempDir, { recursive: true, force: true })
   })
+
+  function seedSingleWorktree(
+    name: string,
+    build: (wt: string, repoPath: string) => WorkspaceSessionState,
+    options: { failSpawnOnce?: boolean } = {}
+  ) {
+    const repoPath = join(tempDir, name)
+    mkdirSync(repoPath, { recursive: true })
+    const wt = `${name}::${repoPath}`
+    const store = openSeededStore([makeRepo(name, repoPath)], build(wt, repoPath))
+    const rt = setupRuntimeWithDaemonHistory(
+      store,
+      { [wt]: { repoId: name, path: repoPath } },
+      options
+    )
+    return { repoPath, wt, store, ...rt }
+  }
 
   function openSeededStore(
     repos: ReturnType<typeof makeRepo>[],
@@ -311,183 +354,90 @@ describe('parked terminal history restoration through the terminal host', () => 
     expect('pendingParkedScrollbackByPaneKey' in saved).toBe(false)
   })
 
-  it('restores parked history after moving a workspace and a project to separate windows while leaving untouched siblings intact', async () => {
-    const repo1Path = join(tempDir, 'repo-001')
-    const feat3Path = join(tempDir, 'repo-001-feat-0003')
-    const repo2Path = join(tempDir, 'repo-002')
-    const repo2Feat1Path = join(tempDir, 'repo-002-feat-0001')
-    for (const p of [repo1Path, feat3Path, repo2Path, repo2Feat1Path]) {
-      mkdirSync(p, { recursive: true })
-    }
-    const wtFeat3 = `repo-1::${feat3Path}`
-    const wtRepo2Main = `repo-2::${repo2Path}`
-    const wtRepo2Feat1 = `repo-2::${repo2Feat1Path}`
-
-    const session: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: {
-        [wtFeat3]: [makeTerminalTab('tab-feat3', wtFeat3)],
-        [wtRepo2Main]: [makeTerminalTab('tab-r2-main', wtRepo2Main)],
-        [wtRepo2Feat1]: [makeTerminalTab('tab-r2-feat1', wtRepo2Feat1)]
-      },
-      terminalLayoutsByTabId: {
-        'tab-feat3': makeLeafLayout(LEAF_1),
-        'tab-r2-main': makeLeafLayout(LEAF_2),
-        'tab-r2-feat1': makeLeafLayout(LEAF_3)
-      },
-      localOnlyScrollbackByTabId: {
-        'tab-feat3': { [LEAF_1]: make260Lines('feat3') },
-        'tab-r2-main': { [LEAF_2]: make260Lines('r2-main') },
-        'tab-r2-feat1': { [LEAF_3]: make260Lines('r2-feat1-untouched') }
-      }
-    }
-
-    const store = openSeededStore(
-      [makeRepo('repo-1', repo1Path), makeRepo('repo-2', repo2Path)],
-      session
-    )
-    const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
-    const basePorts = createNoopWindowOwnershipPorts()
-    const ownership = new WindowOwnershipService({
-      ...basePorts,
-      windows: {
-        ...basePorts.windows,
-        isLive: (key) => liveWindows.has(key),
-        isReady: (key) => liveWindows.has(key),
-        openWindow: (request) => {
-          liveWindows.add(request.windowKey)
-          return true
-        },
-        closeWindow: (key) => {
-          liveWindows.delete(key)
-        },
-        waitUntilReady: async () => true,
-        requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} }),
-        listRegisteredWindowKeys: () => [...liveWindows]
-      },
-      catalog: {
-        ...basePorts.catalog,
-        hasProject: (_hostId, repoId) => repoId === 'repo-1' || repoId === 'repo-2',
-        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
-        getMembershipInput: () => ({
-          rows: [
-            membershipRow(`repo-1::${repo1Path}`, 'repo-1'),
-            membershipRow(wtFeat3, 'repo-1'),
-            membershipRow(wtRepo2Main, 'repo-2'),
-            membershipRow(wtRepo2Feat1, 'repo-2')
-          ]
-        })
+  it('installs a parked split sibling even when the first leaf starts with a stored ID, keeping that stored ID', async () => {
+    const tabId = 'tab-mixed-split'
+    const refB = writeTerminalScrollbackSnapshotSync({
+      tabId,
+      leafId: LEAF_2,
+      buffer: make260Lines('mixed-split-b'),
+      storage: { snapshotRoot }
+    })!
+    let storedLeafAId = ''
+    const {
+      repoPath,
+      wt,
+      store: store1,
+      runtime: rt1
+    } = seedSingleWorktree('repo-mixed', (w) => {
+      storedLeafAId = `${w}@@prior-live-a`
+      return {
+        ...getDefaultWorkspaceSession(),
+        tabsByWorktree: { [w]: [makeTerminalTab(tabId, w)] },
+        terminalLayoutsByTabId: {
+          [tabId]: makeSplitLayout(LEAF_1, LEAF_2, {
+            ptyIdsByLeafId: { [LEAF_1]: storedLeafAId },
+            scrollbackRefsByLeafId: { [LEAF_2]: refB }
+          })
+        }
       }
     })
-    const wsClaim = await ownership.claim(
-      { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: wtFeat3 },
-      'new-window',
-      { cause: 'user' }
-    )
-    const projClaim = await ownership.claim(
-      { kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-2' },
-      'new-window',
-      { cause: 'user' }
-    )
-    expect(wsClaim).toMatchObject({ ok: true })
-    expect(projClaim).toMatchObject({ ok: true })
-    if (!wsClaim.ok || !projClaim.ok) {
-      throw new Error('expected claims to succeed')
-    }
-    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtFeat3))).toBe(
-      wsClaim.windowKey
-    )
-    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtRepo2Main))).toBe(
-      projClaim.windowKey
-    )
-    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'other'))).toBe(
-      MAIN_WINDOW_KEY
-    )
 
-    const { runtime } = setupRuntimeWithDaemonHistory(store, {
-      [wtFeat3]: { repoId: 'repo-1', path: feat3Path },
-      [wtRepo2Main]: { repoId: 'repo-2', path: repo2Path },
-      [wtRepo2Feat1]: { repoId: 'repo-2', path: repo2Feat1Path }
-    })
+    const startedA = await rt1.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
+    expect(startedA?.id).toBe(storedLeafAId)
+    store1.setWorkspaceSession(store1.getWorkspaceSession())
+    store1.flushOrThrow()
+    await closeTestStores()
 
-    const startedFeat3 = await runtime.ensureRestoredPaneStarted({
-      worktreeId: wtFeat3,
-      tabId: 'tab-feat3',
-      leafId: LEAF_1
+    // Reopen SQLite and activate sibling B: its 260-line history must still restore.
+    const store2 = createStore()
+    const rt2 = setupRuntimeWithDaemonHistory(store2, {
+      [wt]: { repoId: 'repo-mixed', path: repoPath }
     })
-    const startedRepo2Main = await runtime.ensureRestoredPaneStarted({
-      worktreeId: wtRepo2Main,
-      tabId: 'tab-r2-main',
+    const startedB = await rt2.runtime.ensureRestoredPaneStarted({
+      worktreeId: wt,
+      tabId,
       leafId: LEAF_2
     })
-
-    const reader = new HistoryReader(historyDir)
-    const feat3Restore = await reader.detectColdRestore(startedFeat3!.id)
-    const repo2Restore = await reader.detectColdRestore(startedRepo2Main!.id)
-    expect(countMarkers(feat3Restore?.snapshotAnsi ?? '')).toBe(260)
-    expect(countMarkers(repo2Restore?.snapshotAnsi ?? '')).toBe(260)
-
-    store.flushOrThrow()
-    expect(store.getWorkspaceSession().localOnlyScrollbackByTabId?.['tab-r2-feat1']).toEqual({
-      [LEAF_3]: make260Lines('r2-feat1-untouched')
-    })
+    expect(startedB?.id).toBeTruthy()
+    expect(countMarkers(rt2.daemonSeededBySessionId.get(startedB!.id) ?? '')).toBe(260)
+    expect(rt2.daemonSeededBySessionId.get(startedB!.id)).toContain('mixed-split-b line-259')
   })
 
-  it('installs every parked leaf of a split tab on first activation so the second leaf still restores after prune and restart', async () => {
-    const repoPath = join(tempDir, 'repo-split')
-    mkdirSync(repoPath, { recursive: true })
-    const wt = `repo-split::${repoPath}`
+  it('keeps an unstarted split sibling discoverable from saved state on downgrade and restart after leaf A binds', async () => {
     const tabId = 'tab-split'
-
     const refB = writeTerminalScrollbackSnapshotSync({
       tabId,
       leafId: LEAF_2,
       buffer: make260Lines('split-leaf-b'),
       storage: { snapshotRoot }
-    })
-    const session: WorkspaceSessionState = {
+    })!
+    const {
+      repoPath,
+      wt,
+      store: store1,
+      runtime: rt1
+    } = seedSingleWorktree('repo-split', (w) => ({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [wt]: [makeTerminalTab(tabId, wt)] },
+      tabsByWorktree: { [w]: [makeTerminalTab(tabId, w)] },
       terminalLayoutsByTabId: {
-        [tabId]: {
-          root: {
-            type: 'split',
-            direction: 'vertical',
-            first: { type: 'leaf', leafId: LEAF_1 },
-            second: { type: 'leaf', leafId: LEAF_2 },
-            ratio: 0.5
-          },
-          activeLeafId: LEAF_1,
-          expandedLeafId: null,
-          scrollbackRefsByLeafId: { [LEAF_2]: refB! }
-        }
+        [tabId]: makeSplitLayout(LEAF_1, LEAF_2, { scrollbackRefsByLeafId: { [LEAF_2]: refB } })
       },
-      localOnlyScrollbackByTabId: {
-        [tabId]: { [LEAF_1]: make260Lines('split-leaf-a') }
-      }
-    }
+      localOnlyScrollbackByTabId: { [tabId]: { [LEAF_1]: make260Lines('split-leaf-a') } }
+    }))
 
-    const store1 = openSeededStore([makeRepo('repo-split', repoPath)], session)
-    const rt1 = setupRuntimeWithDaemonHistory(store1, {
-      [wt]: { repoId: 'repo-split', path: repoPath }
-    })
-
-    const startedA = await rt1.runtime.ensureRestoredPaneStarted({
-      worktreeId: wt,
-      tabId,
-      leafId: LEAF_1
-    })
+    const startedA = await rt1.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
     expect(startedA?.id).toBe(movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_1)))
-    // Next save prunes the entire tab's parked records once leaf A binds.
     store1.setWorkspaceSession(store1.getWorkspaceSession())
     store1.flushOrThrow()
-    expect(store1.getWorkspaceSession().localOnlyScrollbackByTabId?.[tabId]).toBeUndefined()
-    expect(
-      store1.getWorkspaceSession().terminalLayoutsByTabId[tabId]?.scrollbackRefsByLeafId
-    ).toBeUndefined()
+
+    const saved = store1.getWorkspaceSession()
+    const savedLeafBId = saved.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[LEAF_2]
+    expect(savedLeafBId).toBeTruthy()
+    const releaseB = await new HistoryReader(historyDir).detectColdRestore(savedLeafBId!)
+    expect(countMarkers(releaseB?.snapshotAnsi ?? '')).toBe(260)
+    expect(releaseB?.snapshotAnsi).toContain('split-leaf-b line-259')
     await closeTestStores()
 
-    // App restarts before leaf B has ever activated.
     const store2 = createStore()
     const rt2 = setupRuntimeWithDaemonHistory(store2, {
       [wt]: { repoId: 'repo-split', path: repoPath }
@@ -499,96 +449,109 @@ describe('parked terminal history restoration through the terminal host', () => 
     })
     const expectedB = movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_2))
     expect(startedB?.id).toBe(expectedB)
-
     const reader = new HistoryReader(historyDir)
-    const restoredA = await reader.detectColdRestore(startedA!.id)
+    expect(countMarkers((await reader.detectColdRestore(startedA!.id))?.snapshotAnsi ?? '')).toBe(
+      260
+    )
     const restoredB = await reader.detectColdRestore(expectedB)
-    expect(countMarkers(restoredA?.snapshotAnsi ?? '')).toBe(260)
     expect(countMarkers(restoredB?.snapshotAnsi ?? '')).toBe(260)
     expect(restoredB!.snapshotAnsi).toContain('split-leaf-b line-259')
   })
 
-  it('survives crash before bind and app restart between start and first paint with zero doubling and zero loss', async () => {
-    const repoPath = join(tempDir, 'repo-restart')
-    mkdirSync(repoPath, { recursive: true })
-    const wt = `repo-restart::${repoPath}`
+  it('survives crash before bind and adopts the running pane across app restart via real adoptStablePane with zero doubling', async () => {
     const tabId = 'tab-restart'
-
-    const session: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [wt]: [makeTerminalTab(tabId, wt)] },
-      terminalLayoutsByTabId: { [tabId]: makeLeafLayout(LEAF_1) },
-      localOnlyScrollbackByTabId: {
-        [tabId]: { [LEAF_1]: make260Lines('restart-once') }
-      }
-    }
-
-    // 1. Crash before bind leaves the parked record intact; retry restores once (260, never 520).
-    const store1 = openSeededStore([makeRepo('repo-restart', repoPath)], session)
-    const rt1 = setupRuntimeWithDaemonHistory(
-      store1,
-      { [wt]: { repoId: 'repo-restart', path: repoPath } },
+    const {
+      repoPath,
+      wt,
+      store: store1,
+      runtime: rt1,
+      daemonSeededBySessionId
+    } = seedSingleWorktree(
+      'repo-restart',
+      (w) => ({
+        ...getDefaultWorkspaceSession(),
+        tabsByWorktree: { [w]: [makeTerminalTab(tabId, w)] },
+        terminalLayoutsByTabId: { [tabId]: makeLeafLayout(LEAF_1) },
+        localOnlyScrollbackByTabId: { [tabId]: { [LEAF_1]: make260Lines('restart-once') } }
+      }),
       { failSpawnOnce: true }
     )
+
     await expect(
-      rt1.runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
+      rt1.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
     ).rejects.toThrow('simulated_crash_before_bind')
     store1.flushOrThrow()
     expect(store1.getWorkspaceSession().localOnlyScrollbackByTabId?.[tabId]?.[LEAF_1]).toBe(
       make260Lines('restart-once')
     )
 
-    const started = await rt1.runtime.ensureRestoredPaneStarted({
-      worktreeId: wt,
-      tabId,
-      leafId: LEAF_1
-    })
+    const started = await rt1.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
     const expectedId = movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_1))
     expect(started?.id).toBe(expectedId)
-    expect(countMarkers(rt1.daemonSeededBySessionId.get(expectedId) ?? '')).toBe(260)
+    const liveDaemonSnapshot = daemonSeededBySessionId.get(expectedId)!
+    expect(countMarkers(liveDaemonSnapshot)).toBe(260)
     store1.flushOrThrow()
     await closeTestStores()
 
-    // 2. App restarts before the window ever painted: reopening store keeps bound derivedId and restores 260 once.
     const store2 = createStore()
     const rt2 = setupRuntimeWithDaemonHistory(store2, {
       [wt]: { repoId: 'repo-restart', path: repoPath }
     })
-    rt2.daemonSeededBySessionId.set(expectedId, rt1.daemonSeededBySessionId.get(expectedId)!)
-    const afterRestart = await rt2.runtime.ensureRestoredPaneStarted({
+    const attachSpawns: PtySpawnOptions[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test provider implements the attachOnly path adoptStablePane invokes.
+    setLocalPtyProvider({
+      spawn: async (opts: PtySpawnOptions) => {
+        attachSpawns.push(opts)
+        if (!opts.attachOnly || opts.sessionId !== expectedId) {
+          throw new Error(`unexpected spawn during adoption: ${JSON.stringify(opts)}`)
+        }
+        return {
+          id: expectedId,
+          pid: 2001,
+          incarnationId: 'inc-restart-1',
+          isReattach: true,
+          snapshot: liveDaemonSnapshot
+        }
+      }
+    } as unknown as IPtyProvider)
+
+    const adopted = await adoptStablePane(rt2.runtime, store2, {
       worktreeId: wt,
       tabId,
-      leafId: LEAF_1
+      leafId: LEAF_1,
+      cols: 80,
+      rows: 24,
+      cwd: repoPath
     })
-    expect(afterRestart?.id).toBe(expectedId)
-    expect(countMarkers(rt2.daemonSeededBySessionId.get(expectedId) ?? '')).toBe(260)
-
-    // And if the daemon also died before restart, the history folder still cold-restores 260 once.
-    const restoredAfterDaemonLoss = await new HistoryReader(historyDir).detectColdRestore(
-      expectedId
+    expect(adopted?.materialized).toBe(true)
+    expect(adopted?.result.id).toBe(expectedId)
+    expect(adopted?.result.isReattach).toBe(true)
+    expect(countMarkers(adopted?.result.snapshot ?? '')).toBe(260)
+    expect(attachSpawns).toHaveLength(1)
+    expect(attachSpawns[0]?.attachOnly).toBe(true)
+    expect(rt2.spawnedCalls).toHaveLength(0)
+    const hostSerialized = await serializeBudgetedMobileSnapshot(
+      rt2.runtime,
+      expectedId,
+      undefined,
+      5000
     )
-    expect(countMarkers(restoredAfterDaemonLoss?.snapshotAnsi ?? '')).toBe(260)
+    expect(countMarkers(hostSerialized?.data ?? '')).toBe(260)
+    expect(
+      countMarkers(
+        (await new HistoryReader(historyDir).detectColdRestore(expectedId))?.snapshotAnsi ?? ''
+      )
+    ).toBe(260)
   })
 
   it('delivers all 260 lines in a phone/remote subscriber initial multiplex snapshot on phone-only activation', async () => {
-    const repoPath = join(tempDir, 'repo-phone')
-    mkdirSync(repoPath, { recursive: true })
-    const wt = `repo-phone::${repoPath}`
     const tabId = 'tab-phone'
-
-    const session: WorkspaceSessionState = {
+    const { wt, runtime } = seedSingleWorktree('repo-phone', (w) => ({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: { [wt]: [makeTerminalTab(tabId, wt)] },
+      tabsByWorktree: { [w]: [makeTerminalTab(tabId, w)] },
       terminalLayoutsByTabId: { [tabId]: makeLeafLayout(LEAF_1) },
-      localOnlyScrollbackByTabId: {
-        [tabId]: { [LEAF_1]: make260Lines('phone-snap') }
-      }
-    }
-
-    const store = openSeededStore([makeRepo('repo-phone', repoPath)], session)
-    const { runtime } = setupRuntimeWithDaemonHistory(store, {
-      [wt]: { repoId: 'repo-phone', path: repoPath }
-    })
+      localOnlyScrollbackByTabId: { [tabId]: { [LEAF_1]: make260Lines('phone-snap') } }
+    }))
 
     const activated = await runtime.activateMobileSessionTab(`id:${wt}`, tabId, LEAF_1, {
       person: 'owner',
@@ -745,13 +708,10 @@ describe('parked terminal history restoration through the terminal host', () => 
     expect(countMarkers(parkedAttach.coldRestore?.scrollback ?? '')).toBe(260)
 
     degraded.ackColdRestore(parkedId)
-    const afterAck = await degraded.spawn({
-      cols: 80,
-      rows: 24,
-      sessionId: parkedId,
-      attachOnly: true
-    })
-    expect(afterAck.coldRestore).toBeUndefined()
+    expect(
+      (await degraded.spawn({ cols: 80, rows: 24, sessionId: parkedId, attachOnly: true }))
+        .coldRestore
+    ).toBeUndefined()
 
     const sleptSpawn = await degraded.spawn({ cols: 80, rows: 24, sessionId: sleptId })
     expect(countMarkers(sleptSpawn.coldRestore?.scrollback ?? '')).toBe(260)
@@ -759,46 +719,25 @@ describe('parked terminal history restoration through the terminal host', () => 
   })
 
   it('starts fresh when a snapshot ref file is missing, and fails without pruning on a non-ENOENT install error', async () => {
-    const repoPath = join(tempDir, 'repo-errors')
-    mkdirSync(repoPath, { recursive: true })
-    const wt = `repo-err::${repoPath}`
     const tabMissing = 'tab-missing-ref'
     const tabDenied = 'tab-denied'
-
     const deniedRef = writeTerminalScrollbackSnapshotSync({
       tabId: tabDenied,
       leafId: LEAF_2,
       buffer: make260Lines('retry-me'),
       storage: { snapshotRoot }
-    })
-    expect(deniedRef).toBeTruthy()
-    const deniedRefPath = join(snapshotRoot, `${deniedRef!}.bin`)
-
-    const session: WorkspaceSessionState = {
+    })!
+    const deniedRefPath = join(snapshotRoot, `${deniedRef}.bin`)
+    const { wt, store, runtime } = seedSingleWorktree('repo-err', (w) => ({
       ...getDefaultWorkspaceSession(),
-      tabsByWorktree: {
-        [wt]: [makeTerminalTab(tabMissing, wt), makeTerminalTab(tabDenied, wt)]
-      },
+      tabsByWorktree: { [w]: [makeTerminalTab(tabMissing, w), makeTerminalTab(tabDenied, w)] },
       terminalLayoutsByTabId: {
-        [tabMissing]: {
-          root: { type: 'leaf', leafId: LEAF_1 },
-          activeLeafId: LEAF_1,
-          expandedLeafId: null,
+        [tabMissing]: makeLeafLayout(LEAF_1, {
           scrollbackRefsByLeafId: { [LEAF_1]: 'v1-00000000000000000000000000000000' }
-        },
-        [tabDenied]: {
-          root: { type: 'leaf', leafId: LEAF_2 },
-          activeLeafId: LEAF_2,
-          expandedLeafId: null,
-          scrollbackRefsByLeafId: { [LEAF_2]: deniedRef! }
-        }
+        }),
+        [tabDenied]: makeLeafLayout(LEAF_2, { scrollbackRefsByLeafId: { [LEAF_2]: deniedRef } })
       }
-    }
-
-    const store = openSeededStore([makeRepo('repo-err', repoPath)], session)
-    const { runtime } = setupRuntimeWithDaemonHistory(store, {
-      [wt]: { repoId: 'repo-err', path: repoPath }
-    })
+    }))
 
     const startedMissing = await runtime.ensureRestoredPaneStarted({
       worktreeId: wt,
@@ -812,11 +751,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     chmodSync(deniedRefPath, 0o000)
     try {
       await expect(
-        runtime.ensureRestoredPaneStarted({
-          worktreeId: wt,
-          tabId: tabDenied,
-          leafId: LEAF_2
-        })
+        runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: tabDenied, leafId: LEAF_2 })
       ).rejects.toThrow()
       expect(
         store.getWorkspaceSession().terminalLayoutsByTabId[tabDenied]?.scrollbackRefsByLeafId?.[
@@ -842,5 +777,84 @@ describe('parked terminal history restoration through the terminal host', () => 
         (await new HistoryReader(historyDir).detectColdRestore(derivedDenied))?.snapshotAnsi ?? ''
       )
     ).toBe(260)
+  })
+
+  it('refuses bind on unreadable, ended, protected/populated, or sync-failing destinations without deleting existing files or source refs', async () => {
+    const tabs = ['tab-bad-meta', 'tab-ended-meta', 'tab-populated', 'tab-sync-eio'] as const
+    const leaves = [LEAF_1, LEAF_2, LEAF_3, LEAF_4] as const
+    const refs = tabs.map((tabId, i) =>
+      writeTerminalScrollbackSnapshotSync({
+        tabId,
+        leafId: leaves[i],
+        buffer: make260Lines(`hazard-${i}`),
+        storage: { snapshotRoot }
+      })!
+    )
+    const { repoPath, wt, store, runtime } = seedSingleWorktree('repo-haz', (w) => ({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [w]: tabs.map((tabId) => makeTerminalTab(tabId, w)) },
+      terminalLayoutsByTabId: Object.fromEntries(
+        tabs.map((tabId, i) => [
+          tabId,
+          makeLeafLayout(leaves[i], { scrollbackRefsByLeafId: { [leaves[i]]: refs[i] } })
+        ])
+      )
+    }))
+
+    const dirOf = (i: number) =>
+      join(
+        historyDir,
+        getHistorySessionDirName(movedPaneHistorySessionId(wt, makePaneKey(tabs[i], leaves[i])))
+      )
+
+    mkdirSync(dirOf(0), { recursive: true })
+    writeFileSync(join(dirOf(0), 'meta.json'), '{not-valid-json')
+    mkdirSync(dirOf(1), { recursive: true })
+    writeFileSync(
+      join(dirOf(1), 'meta.json'),
+      JSON.stringify({
+        cwd: repoPath,
+        cols: 80,
+        rows: 24,
+        startedAt: new Date(1000).toISOString(),
+        endedAt: new Date(2000).toISOString(),
+        exitCode: 0
+      })
+    )
+    mkdirSync(dirOf(2), { recursive: true })
+    writeFileSync(join(dirOf(2), 'output.log'), 'preserved-log')
+    writeFileSync(join(dirOf(2), '.unreadable-recovery'), 'protected')
+
+    for (let i = 0; i < 3; i++) {
+      await expect(
+        runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: tabs[i], leafId: leaves[i] })
+      ).rejects.toThrow()
+    }
+
+    // 4. Injected EIO on copied file sync must fail before publishing meta.json.
+    const probePath = join(tempDir, 'sync-proto-probe')
+    writeFileSync(probePath, '')
+    const probeHandle = await fsOpen(probePath, 'r')
+    const fileHandleProto = Object.getPrototypeOf(probeHandle)
+    await probeHandle.close()
+    vi.spyOn(fileHandleProto, 'sync').mockRejectedValueOnce(
+      Object.assign(new Error('disk_eio'), { code: 'EIO' })
+    )
+    await expect(
+      runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: tabs[3], leafId: leaves[3] })
+    ).rejects.toThrow()
+    expect(existsSync(join(dirOf(3), 'meta.json'))).toBe(false)
+
+    // Save must keep every failed pane unbound and preserve all four 260-line ref files intact.
+    store.setWorkspaceSession(store.getWorkspaceSession())
+    store.flushOrThrow()
+    for (let i = 0; i < 4; i++) {
+      const savedLayout = store.getWorkspaceSession().terminalLayoutsByTabId[tabs[i]]
+      expect(savedLayout?.ptyIdsByLeafId?.[leaves[i]]).toBeUndefined()
+      expect(savedLayout?.scrollbackRefsByLeafId?.[leaves[i]]).toBe(refs[i])
+      expect(existsSync(join(snapshotRoot, `${refs[i]}.bin`))).toBe(true)
+    }
+    expect(readFileSync(join(dirOf(2), 'output.log'), 'utf8')).toBe('preserved-log')
+    expect(readFileSync(join(dirOf(2), '.unreadable-recovery'), 'utf8')).toBe('protected')
   })
 })

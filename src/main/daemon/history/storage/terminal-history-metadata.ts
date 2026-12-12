@@ -89,13 +89,14 @@ export async function readTerminalHistoryMetaFromDirAsync(
 /** A new session's meta, stamped with the resize model of the daemon hosting it. */
 export function newTerminalHistoryMeta(
   opts: Pick<SessionMeta, 'cwd' | 'cols' | 'rows'>,
-  resizeModel: string | null
+  resizeModel: string | null,
+  now = Date.now()
 ): SessionMeta {
   return {
     cwd: opts.cwd,
     cols: opts.cols,
     rows: opts.rows,
-    startedAt: new Date().toISOString(),
+    startedAt: new Date(now).toISOString(),
     endedAt: null,
     exitCode: null,
     ...(resizeModel ? { resizeModel } : {})

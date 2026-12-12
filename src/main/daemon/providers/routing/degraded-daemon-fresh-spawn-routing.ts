@@ -7,6 +7,7 @@ import {
 import { HistoryReader } from '../../history/restoration/history-reader'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { shutdownRoutedDegradedSession } from './daemon-routed-session-shutdown'
 
 export const DEGRADED_DAEMON_RECOVERY_RETRY_MS = 30_000
 
@@ -16,14 +17,25 @@ export class DegradedDaemonFreshSpawnRouter {
   private retryAfterMs = 0
   private readonly fallbackColdRestores = new ColdRestorePayloadCache()
 
+  private readonly current: IPtyProvider
+  private readonly fallback: IPtyProvider
+  private readonly probeCurrent: (() => Promise<boolean>) | null
+  private readonly historyPath?: string
+
   constructor(
-    private readonly current: IPtyProvider,
-    private readonly fallback: IPtyProvider,
-    private readonly sessionProviders: Map<string, IPtyProvider>,
-    private readonly probeCurrent: (() => Promise<boolean>) | null,
-    private readonly historyPath?: string
+    opts: {
+      current: IPtyProvider
+      fallback: IPtyProvider
+      probeCurrentDaemonSpawn?: () => Promise<boolean>
+      historyPath?: string
+    },
+    private readonly sessionProviders: Map<string, IPtyProvider>
   ) {
-    this.target = fallback
+    this.current = opts.current
+    this.fallback = opts.fallback
+    this.probeCurrent = opts.probeCurrentDaemonSpawn ?? null
+    this.historyPath = opts.historyPath
+    this.target = opts.fallback
   }
 
   get routesToFallback(): true | undefined {
@@ -121,6 +133,17 @@ export class DegradedDaemonFreshSpawnRouter {
     } catch {
       return result
     }
+  }
+
+  shutdown(
+    id: string,
+    opts: Parameters<IPtyProvider['shutdown']>[1],
+    provider: IPtyProvider
+  ): ReturnType<IPtyProvider['shutdown']> {
+    if (!opts.keepHistory) {
+      this.fallbackColdRestores.delete(id)
+    }
+    return shutdownRoutedDegradedSession(id, opts, provider, this.sessionProviders)
   }
 
   clearFallbackColdRestore = (id: string): boolean => this.fallbackColdRestores.delete(id)

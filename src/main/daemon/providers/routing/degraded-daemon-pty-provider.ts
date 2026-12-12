@@ -1,5 +1,4 @@
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { shutdownRoutedDegradedSession } from './daemon-routed-session-shutdown'
 import { terminateResolvedDaemonSession } from '../../server/daemon-fenced-termination'
 import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
@@ -49,13 +48,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     this.current = opts.current
     this.legacy = opts.legacy
     this.fallback = opts.fallback
-    this.freshSpawns = new DegradedDaemonFreshSpawnRouter(
-      opts.current,
-      opts.fallback,
-      this.sessionProviders,
-      opts.probeCurrentDaemonSpawn ?? null,
-      opts.historyPath
-    )
+    this.freshSpawns = new DegradedDaemonFreshSpawnRouter(opts, this.sessionProviders)
     this.ownerRecovery = new DegradedDaemonOwnerRecovery(
       this.allProviders(),
       this.allDaemonAdapters(),
@@ -150,31 +143,35 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     this.providerFor(id).setPtyBackgrounded?.(id, background)
   }
 
-  shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) => {
-    if (!opts.keepHistory) {
-      this.freshSpawns.clearFallbackColdRestore(id)
-    }
-    return shutdownRoutedDegradedSession(id, opts, this.providerFor(id), this.sessionProviders)
+  shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
+    this.freshSpawns.shutdown(id, opts, this.providerFor(id))
+
+  async sendSignal(id: string, signal: string): Promise<void> {
+    await this.providerFor(id).sendSignal(id, signal)
   }
 
-  sendSignal = (id: string, signal: string): Promise<void> =>
-    this.providerFor(id).sendSignal(id, signal)
+  async getCwd(id: string): Promise<string> {
+    return this.providerFor(id).getCwd(id)
+  }
 
-  getCwd = (id: string): Promise<string> => this.providerFor(id).getCwd(id)
+  async getInitialCwd(id: string): Promise<string> {
+    return this.providerFor(id).getInitialCwd(id)
+  }
 
-  getInitialCwd = (id: string): Promise<string> => this.providerFor(id).getInitialCwd(id)
+  async getAppliedSize(id: string): Promise<{ cols: number; rows: number } | null> {
+    return (await this.providerFor(id).getAppliedSize?.(id)) ?? null
+  }
 
-  getAppliedSize = async (id: string): Promise<{ cols: number; rows: number } | null> =>
-    (await this.providerFor(id).getAppliedSize?.(id)) ?? null
-
-  getBufferSnapshot = async (
+  async getBufferSnapshot(
     id: string,
     opts?: PtyProviderBufferSnapshotOptions
-  ): Promise<PtyProviderBufferSnapshot | null> =>
-    (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
+  ): Promise<PtyProviderBufferSnapshot | null> {
+    return (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
+  }
 
-  supportsVisibleProjectionSnapshot = (id: string): boolean =>
-    this.providerFor(id).supportsVisibleProjectionSnapshot?.(id) === true
+  supportsVisibleProjectionSnapshot(id: string): boolean {
+    return this.providerFor(id).supportsVisibleProjectionSnapshot?.(id) === true
+  }
 
   clearBuffer = (id: string): Promise<void> => this.providerFor(id).clearBuffer(id)
   resetInputModes = (id: string): Promise<void> => this.providerFor(id).resetInputModes(id)
@@ -343,11 +340,17 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     await Promise.all(this.allDaemonAdapters().map((adapter) => adapter.disconnectOnly()))
   }
 
-  getCurrentAdapter = (): DaemonPtyAdapter => this.current
+  getCurrentAdapter(): DaemonPtyAdapter {
+    return this.current
+  }
 
-  getLegacyAdapters = (): readonly DaemonPtyAdapter[] => this.legacy
+  getLegacyAdapters(): readonly DaemonPtyAdapter[] {
+    return this.legacy
+  }
 
-  getAllAdapters = (): readonly DaemonPtyAdapter[] => this.allDaemonAdapters()
+  getAllAdapters(): readonly DaemonPtyAdapter[] {
+    return this.allDaemonAdapters()
+  }
 
   private providerFor(sessionId: string): IPtyProvider {
     const routed = this.sessionProviders.get(sessionId)

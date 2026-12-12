@@ -16,7 +16,7 @@ import { PTY_SESSION_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecy
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
 import { isTerminalCheckpointFile } from '../../../daemon/history/restoration/terminal-history-checkpoint-reader'
-import type { SessionMeta } from '../../../daemon/history/storage/terminal-history-metadata'
+import { newTerminalHistoryMeta } from '../../../daemon/history/storage/terminal-history-metadata'
 import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 import {
   getOrcadMigrationReceivedBlobPath,
@@ -36,6 +36,10 @@ export function paneHistorySessionId(worktreeId: string, paneKey: string): strin
 }
 
 export const movedPaneHistorySessionId = paneHistorySessionId
+
+export function paneHistorySessionDir(historyRoot: string, sessionId: string): string {
+  return join(historyRoot, getHistorySessionDirName(sessionId))
+}
 
 /** Before the commit: the bytes must be a checkpoint for a terminal pane this manifest moves. */
 export function assertOrcadMigrationTerminalHistoryValid(
@@ -115,7 +119,7 @@ function writeSessionFolder(
   document: OrcadMigrationTerminalHistoryDocument & { cwd: string },
   now: number
 ): void {
-  const dir = join(historyRoot, getHistorySessionDirName(sessionId))
+  const dir = paneHistorySessionDir(historyRoot, sessionId)
   const metaPath = join(dir, 'meta.json')
   if (existsSync(metaPath)) {
     return
@@ -127,15 +131,12 @@ function writeSessionFolder(
     join(dir, 'checkpoint.json'),
     JSON.stringify({ ...document.checkpoint, cwd: document.cwd })
   )
-  const meta: SessionMeta = {
-    cwd: document.cwd,
-    cols: document.cols,
-    rows: document.rows,
-    startedAt: new Date(now).toISOString(),
-    // Why null: only an unended session cold-restores, and this one never ran on this host.
-    endedAt: null,
-    exitCode: null
-  }
+  // Why null endedAt: only an unended session cold-restores, and this one never ran on this host.
+  const meta = newTerminalHistoryMeta(
+    { cwd: document.cwd, cols: document.cols, rows: document.rows },
+    null,
+    now
+  )
   // Why last: meta.json is what makes the folder a session.
   writeAtomically(metaPath, JSON.stringify(meta))
   syncDirectoryDurablySync(dir)
