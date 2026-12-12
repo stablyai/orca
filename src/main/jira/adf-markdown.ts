@@ -1,7 +1,8 @@
+import { escapeTablePipes, formatMarkdownTable } from './adf-markdown-table'
 import { escapeMarkdownLinkDestination } from './adf-media-destination'
+import { isAdfInlineNode } from './adf-nodes'
 import { renderTaskList } from './adf-task-list'
 import { renderAdfInline } from './adf-text-marks'
-import { markdownTable } from 'markdown-table'
 
 type JiraAdfRecord = Record<string, unknown>
 
@@ -190,19 +191,6 @@ function renderCodeBlock(record: JiraAdfRecord): MarkdownBlock {
   return { kind: 'block', text: `${fence}${language}\n${text}\n${fence}` }
 }
 
-function escapeTablePipes(value: string): string {
-  const result: string[] = []
-  let slashes = 0
-  for (const char of value) {
-    if (char === '|' && slashes % 2 === 0) {
-      result.push('\\')
-    }
-    result.push(char)
-    slashes = char === '\\' ? slashes + 1 : 0
-  }
-  return result.join('')
-}
-
 function renderTable(record: JiraAdfRecord, options?: AdfToMarkdownOptions): string | null {
   const rows: string[][] = []
   for (const rawRow of asArray(record.content)) {
@@ -226,7 +214,7 @@ function renderTable(record: JiraAdfRecord, options?: AdfToMarkdownOptions): str
       rows.push(cells)
     }
   }
-  return rows.length ? markdownTable(rows, { alignDelimiters: false }) : ''
+  return rows.length ? formatMarkdownTable(rows) : ''
 }
 
 function renderBlockquote(record: JiraAdfRecord, options?: AdfToMarkdownOptions): MarkdownBlock {
@@ -315,6 +303,11 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
   }
   if (type === 'media' || type === 'mediaInline') {
     return { kind: 'block', text: renderMediaMarkdown(record, options) }
+  }
+  const children = asArray(record.content)
+  // Why: decisionItem, caption and other inline containers hold text runs with no paragraph.
+  if (children.length > 0 && children.every(isAdfInlineNode)) {
+    return { kind: 'block', text: renderInline(children, options) }
   }
 
   return {

@@ -17,6 +17,9 @@ import type {
   OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
 import type { CodexStateThreadInfo } from './foreign-sqlite-reader-protocol'
+import type { CodexStateDbBackfillRead } from './codex-state-db-backfill-result'
+import type { SiteCookieSourceRead } from './browser-site-cookie-source-result'
+import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
 
 function defaultWorkerFactory(): Worker {
   const workerPath = resolveForeignSqliteReaderEntryPath(currentWorkerEntryLayout(__dirname))
@@ -26,11 +29,16 @@ function defaultWorkerFactory(): Worker {
   return spawnWorkerThread(workerPath, { name: 'orca-foreign-sqlite-reader' })
 }
 
-const sharedClient = new ForeignSqliteReaderClient({ workerFactory: defaultWorkerFactory })
+const sharedClient = new ForeignSqliteReaderClient({
+  workerFactory: defaultWorkerFactory
+})
 
 const lastCursorProfileByPath = new Map<
   string,
-  { stamp: string; result: Extract<CursorDesktopProfileReadResult, { status: 'ok' }> }
+  {
+    stamp: string
+    result: Extract<CursorDesktopProfileReadResult, { status: 'ok' }>
+  }
 >()
 const lastEmptyOpenCodeBinderStampByPath = new Map<string, string>()
 // A write landing in the same coarse mtime tick as the stat (WAL reset rewriting in
@@ -130,11 +138,43 @@ export function readCodexStateThreadInfoFromWorker(
   return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
 }
 
+export function readCodexThreadGoalStatusFromWorker(
+  codexHomePath: string,
+  sqliteHomeEnv: string | null,
+  threadId: string
+): Promise<string | null> {
+  return sharedClient.readCodexThreadGoalStatus(codexHomePath, sqliteHomeEnv, threadId)
+}
+
+/** Never falls back to a main-thread read: a worker that does not answer resolves null. */
+export function readCodexStateDbBackfillFromWorker(
+  request: { codexHomePath: string; sqliteHomeEnv: string | null; countSessions: boolean },
+  generation: number
+): Promise<CodexStateDbBackfillRead | null> {
+  return sharedClient.readCodexStateDbBackfill(request, generation)
+}
+
+export function readCodexStateDbIndexedThreadsFromWorker(request: {
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadIds: readonly string[]
+}): Promise<CodexStateDbIndexedThreadsResult | null> {
+  return sharedClient.readCodexStateDbIndexedThreads(request)
+}
+
 export function readForeignBrowserHistory(
   dbPath: string,
   format: BrowserHistorySqliteFormat
 ): Promise<BrowserHistorySqliteReadResult> {
   return sharedClient.readBrowserHistory(dbPath, format)
+}
+
+/** Reads cookie hosts and times only, never values; Safari is never read. */
+export function readForeignBrowserSiteCookieSource(
+  site: string,
+  nowMs: number
+): Promise<SiteCookieSourceRead | null> {
+  return sharedClient.readBrowserSiteCookieSource(site, nowMs)
 }
 
 /** Return oldest-first rows after cursor; unreadable or unavailable readers answer []. */

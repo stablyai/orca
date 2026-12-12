@@ -88,6 +88,8 @@ async function directoryBytes(path: string): Promise<number> {
   return total
 }
 
+export const PLUGIN_GIT_DOWNLOAD_TOO_LARGE = 'plugin repository exceeds the download size limit'
+
 /** Git has no client-side fetch size limit, so poll the pack landing on disk and stop it.
  *  The cap is approximate: a fast link can overshoot by one poll interval of transfer. */
 async function runBoundedDownload(
@@ -119,19 +121,19 @@ async function runBoundedDownload(
     await runPluginGit(args, cwd, controller.signal)
   } catch (error) {
     if (exceeded) {
-      throw new Error('plugin repository exceeds the download size limit')
+      throw new Error(PLUGIN_GIT_DOWNLOAD_TOO_LARGE)
     }
     throw error
   } finally {
     clearInterval(timer)
   }
   if ((await directoryBytes(repository)) > maxBytes) {
-    throw new Error('plugin repository exceeds the download size limit')
+    throw new Error(PLUGIN_GIT_DOWNLOAD_TOO_LARGE)
   }
 }
 
 let blobFetchSupport: Promise<boolean> | undefined
-function gitSupportsBlobFetch(): Promise<boolean> {
+export function gitSupportsBlobFetch(): Promise<boolean> {
   blobFetchSupport ??= runPluginGit(['version'], tmpdir()).then(
     pluginGitSupportsBlobFetch,
     () => false
@@ -146,7 +148,8 @@ export async function pluginGitUrlResolvesToHttps(url: string): Promise<boolean>
 }
 
 export type PluginGitObjectFetcher = {
-  fetchObjects: (objects: readonly string[]) => Promise<void>
+  /** Resolves to how many of `objects` were already local, so none were fetched for them. */
+  fetchObjects: (objects: readonly string[]) => Promise<number>
   /** Fetches every blob of the commit up to `maxBytes` and returns which of `objects` are now present;
    *  one still missing is known to be larger. */
   fetchBlobsUpTo: (objects: readonly string[], maxBytes: number) => Promise<ReadonlySet<string>>
@@ -302,6 +305,7 @@ function createBlobFetcher(
           present.add(object)
         }
       }
+      return new Set(objects).size - missing.length
     },
     fetchBlobsUpTo: async (objects, maxBytes) => {
       const { present, missing } = await readMissing(objects)

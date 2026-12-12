@@ -11,7 +11,10 @@ import {
   type DaemonProcessHandle
 } from '../launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { discoverLegacyDaemonEndpoints } from '../providers/routing/daemon-legacy-adapters'
+import {
+  discoverLegacyDaemonEndpoints,
+  discoverRelayDaemonVersions
+} from '../providers/routing/daemon-legacy-adapters'
 import { createLegacyClientRetirementMonitor } from '../providers/routing/daemon-legacy-idle-retirement'
 import { DaemonClient } from '../transport/client/daemon-client'
 
@@ -24,6 +27,8 @@ let inFlightEnsure: Promise<DaemonClient | null> | null = null
 let inFlightRuntimeDir: string | null = null
 let inFlightAdopt: Promise<DaemonClient[]> | null = null
 let inFlightAdoptRuntimeDir: string | null = null
+let lastAdoptIncomplete = false
+export const isLazyRelayAdoptionIncomplete = (): boolean => lastAdoptIncomplete
 let shutdownEpoch = 0
 let lastShutdownKillDaemon = false
 
@@ -159,31 +164,26 @@ export async function adoptExistingLazyRelayClients(
   const adoptPromise = (async (): Promise<DaemonClient[]> => {
     const existing = connectedAdoptedClients(relayRuntimeDir)
     const connectedVersions = new Set(existing.map((client) => client.protocolVersion))
-    const versionsToConnect: number[] = []
-    if (
-      !connectedVersions.has(PROTOCOL_VERSION) &&
-      (await probeDaemonSocket(getDaemonSocketPath(relayRuntimeDir, PROTOCOL_VERSION)))
-    ) {
-      versionsToConnect.push(PROTOCOL_VERSION)
-    }
-    const legacyEndpoints = await discoverLegacyDaemonEndpoints(relayRuntimeDir, {
-      skipVersions: connectedVersions
-    })
-    for (const endpoint of legacyEndpoints) {
-      versionsToConnect.push(endpoint.protocolVersion)
-    }
+    const { versions, unreachable } = await discoverRelayDaemonVersions(
+      relayRuntimeDir,
+      connectedVersions,
+      PROTOCOL_VERSION,
+      probeDaemonSocket
+    )
     if (epoch !== shutdownEpoch) {
       return []
     }
-    if (versionsToConnect.length > 0) {
-      await Promise.all(
-        versionsToConnect.map((version) => connectRelayClient(relayRuntimeDir, version, epoch))
-      )
-    }
+    const results = await Promise.all(
+      versions.map((v) => connectRelayClient(relayRuntimeDir, v, epoch))
+    )
     if (epoch !== shutdownEpoch) {
       return []
     }
-    return connectedAdoptedClients(relayRuntimeDir)
+    const finalClients = connectedAdoptedClients(relayRuntimeDir)
+    const finalVersions = new Set(finalClients.map((c) => c.protocolVersion))
+    const dropped = [...connectedVersions].some((v) => !finalVersions.has(v))
+    lastAdoptIncomplete = unreachable || results.includes(null) || dropped
+    return finalClients
   })().finally(() => {
     if (inFlightAdopt === adoptPromise) {
       inFlightAdopt = null
@@ -271,14 +271,16 @@ export async function ensureLazyRelayClient(
   return ensurePromise
 }
 
-/** Disconnects all clients to lazy relay daemons without killing live relays on ordinary quit. */
+/** Disconnects all clients to lazy relay daemons without killing live relays on ordinary quit;
+ *  returns the current-protocol client it disconnected. */
 export async function shutdownLazyRelayClient(options?: {
   killDaemon?: boolean
   primaryRuntimeDir?: string | null
-}): Promise<void> {
+}): Promise<DaemonClient | null> {
   shutdownEpoch += 1
   lastShutdownKillDaemon = Boolean(options?.killDaemon)
   const clients = [...adoptedClients.entries()]
+  const currentClient = adoptedClients.get(PROTOCOL_VERSION) ?? null
   const handle = cachedHandle
   // Platforms that never launch a relay daemon have no cold one to find; skip their endpoint probes.
   const runtimeDir =
@@ -291,10 +293,9 @@ export async function shutdownLazyRelayClient(options?: {
   adoptedClients.clear()
   cachedHandle = null
   activeRuntimeDir = null
-  inFlightEnsure = null
-  inFlightRuntimeDir = null
-  inFlightAdopt = null
-  inFlightAdoptRuntimeDir = null
+  inFlightEnsure = inFlightRuntimeDir = null
+  inFlightAdopt = inFlightAdoptRuntimeDir = null
+  lastAdoptIncomplete = false
   for (const [, client] of clients) {
     client.disconnect()
   }
@@ -324,4 +325,5 @@ export async function shutdownLazyRelayClient(options?: {
     }
     await Promise.all(kills)
   }
+  return currentClient
 }

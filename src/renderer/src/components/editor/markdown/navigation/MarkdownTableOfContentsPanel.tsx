@@ -1,4 +1,5 @@
 import { MarkdownTocRow } from './MarkdownTableOfContentsRow'
+import '@/assets/markdown-toc.css'
 import { VirtualMarkdownTableOfContents } from './VirtualMarkdownTableOfContents'
 import React, { useEffect, useState } from 'react'
 import { ListTree, X } from 'lucide-react'
@@ -19,6 +20,7 @@ import {
   clampMarkdownTocPanelWidth,
   computeMaxMarkdownTocPanelWidth
 } from '../../../../../../shared/editor/markdown/markdown-toc-panel-width'
+import { appStoreActions } from '@/store/actions'
 
 type MarkdownTableOfContentsPanelProps = {
   virtualized?: boolean
@@ -41,7 +43,7 @@ export function MarkdownTableOfContentsPanel({
   const reserveDisclosureSlot = items.some((item) => item.children.length > 0)
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
   const markdownTocPanelWidth = useAppStore((s) => s.markdownTocPanelWidth)
-  const setMarkdownTocPanelWidth = useAppStore((s) => s.setMarkdownTocPanelWidth)
+  const setMarkdownTocPanelWidth = appStoreActions.setMarkdownTocPanelWidth
   const [layoutWidth, setLayoutWidth] = useState<number | null>(null)
   const maxPanelWidth = computeMaxMarkdownTocPanelWidth(layoutWidth ?? 0)
   const renderedPanelWidth = clampMarkdownTocPanelWidth(

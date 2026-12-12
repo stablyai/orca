@@ -156,7 +156,8 @@ export function decideWithdrawal(
       what: 'request-withdrawn',
       resolution: {
         kind: 'request-withdrawn',
-        request: providerTimelineRequest(input.context, event.request)
+        request: providerTimelineRequest(input.context, event.request),
+        ...(event.cause ? { cause: event.cause } : {})
       }
     },
     commit: (next) => next.items.delete(key)
@@ -182,7 +183,10 @@ export function decideFrame(
       {
         reservedBytes: estimateStructuredAgentSessionItemBytes(row.identity, frame.body),
         lifecycle: false,
-        options: { turnScope: providerTimelinePlacement(context, state, event.join) },
+        options: {
+          ...event.producer,
+          turnScope: providerTimelinePlacement(context, state, event.join)
+        },
         resolution: {
           kind: 'literal',
           identity: row.identity,

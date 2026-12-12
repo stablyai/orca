@@ -21,6 +21,7 @@ import type { CreateMainWindowOptions } from './main-window-contracts'
 import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import { sendResolvedWindowShortcutAction } from './main-window-shortcut-actions'
 import { isMacAppPasteInput } from '../editing/mac-app-paste-input'
+import { sendAppMenuPasteRequest } from '../editing/app-menu-paste-request'
 import { dictationShortcutMode } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import {
   textInputOwnsComposition,
@@ -147,7 +148,7 @@ export function installMainWindowShortcutRouting(args: {
     if (isMacAppPasteInput(input)) {
       // Chat/terminal panes are not native editable controls; route Cmd+V through Orca paste ownership.
       event.preventDefault()
-      mainWindow.webContents.send('ui:appMenuPaste')
+      sendAppMenuPasteRequest(mainWindow.webContents)
       return
     }
 

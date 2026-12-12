@@ -18,6 +18,10 @@ import {
   ZSH_ZDOTDIR_HANDBACK_BLOCK
 } from './shell-templates'
 import { ZSH_CWD_REPORT_BLOCK } from './shell-cwd-report'
+import {
+  ZSH_WSL_SHELL_EXIT_MARKER_BLOCK,
+  ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION
+} from './zsh-wsl-shell-exit-marker'
 
 export type ZshWrapperRestoreSpec = {
   /** Local-only PATH restore; inert outside WSL. */
@@ -149,7 +153,8 @@ ${joinBlocks([
   `  if [[ -n "\${_orca_histfile:-}" ]]; then
     HISTFILE="$_orca_histfile"
   fi`,
-  lineInitRegistration
+  lineInitRegistration,
+  ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION
 ])}
 ${
   spec.osc133CommandMarkers
@@ -170,6 +175,7 @@ export function buildZshStartupHook(spec: ZshStartupHookSpec): string {
     SHELL_STARTUP_IDENTITY_MARKER_BLOCK,
     spec.osc133CommandMarkers ? ZSH_OSC133_FUNCTION_BLOCK : null,
     ZSH_CWD_REPORT_BLOCK,
+    ZSH_WSL_SHELL_EXIT_MARKER_BLOCK,
     ZSH_DEFERRED_LINE_INIT_BLOCK,
     buildDeferredInit(spec),
     ZSH_USER_ZSHENV_SOURCE_BLOCK

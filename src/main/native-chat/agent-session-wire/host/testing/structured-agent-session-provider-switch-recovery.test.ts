@@ -8,6 +8,13 @@ import {
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { getAgentSessionOptionCatalog } from '../../../../../shared/agent-session/options/agent-session-option-catalog'
+import {
+  applyStructuredAgentSessionOptions,
+  createStructuredAgentSessionOptionState
+} from '../../../../../shared/agent-session/options/structured-agent-session-options'
+import { structuredAgentSessionOptionSnapshot } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -522,10 +529,11 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     )
   })
 
-  it('steps down full-access to ask across providers without explicit permissionMode, keeps compatible lower modes, and honors explicit permissionMode', async () => {
+  it('keeps the chat approval level across a provider switch, blocks widening, and honors compatible explicit permissionMode', async () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
+      readOptions: async () => ({ models: [], current: {} }),
       hostDeps: {
         isProviderSwitchReleased: () => release.on,
         resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : claudeHome)
@@ -541,7 +549,6 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     })
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
 
-    // Implicit cross-provider switch must step full-access down to ask.
     const sendTo = async (agent: 'claude' | 'codex', permissionMode?: string) => {
       const before = current.dispatch.mock.calls.length
       const res = current.send(`Switch to ${agent}`, undefined, {
@@ -557,21 +564,37 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     }
 
     await sendTo('codex')
-    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
+    const codexCatalog = getAgentSessionOptionCatalog('codex')!
+    const codexOptions = await current.host.readOptions(SESSION)
+    const codexSnapshot = structuredAgentSessionOptionSnapshot(
+      applyStructuredAgentSessionOptions(
+        createStructuredAgentSessionOptionState('codex', codexCatalog),
+        codexCatalog,
+        codexOptions
+      )
+    )
+    const permissionDescriptor = codexSnapshot.find(
+      (entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+    )
+    expect(permissionDescriptor?.kind.type).toBe('select')
+    expect(
+      permissionDescriptor?.kind.type === 'select' ? permissionDescriptor.kind.currentValue : null
+    ).toBe('full-access')
+
+    // Switching back with full-access stays full-access.
+    await sendTo('claude', 'full-access')
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
 
     // Target selection on a send cannot escalate permission breadth above the current mode.
-    await sendTo('claude', 'full-access')
-    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
-
-    // Explicit per-destination permissionMode is honored when it does not escalate current mode.
     await current.store.replaceSessionOptions({
       sessionId: SESSION,
       fence: currentFence(current),
-      permissionMode: 'full-access',
+      permissionMode: 'ask',
       now: 1_700_000_000_001
     })
     await sendTo('codex', 'full-access')
-    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
 
     // Compatible lower modes (auto, own) remain intact across providers.
     await current.store.replaceSessionOptions({
@@ -593,10 +616,11 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('own')
   })
 
-  it('steps down full-access to ask before a queued card runs on the switched agent', async () => {
+  it('keeps full-access when a queued card runs on the switched agent', async () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
+      readOptions: async () => ({ models: [], current: {} }),
       hostDeps: {
         isProviderSwitchReleased: () => release.on,
         resolveSwitchAccountHome: async () => codexHome
@@ -614,7 +638,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     const runningId = await current.workingSend()
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(1))
     const dispatchBefore = current.dispatch.mock.calls.length
-    const queued = current.send('Runs on Codex under ask', 'queue-if-active', {
+    const queued = current.send('Runs on Codex under full-access', 'queue-if-active', {
       fence: currentFence(current),
       targetSelection: { agent: 'codex' }
     })
@@ -623,9 +647,25 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     await current.settleAccepted(runningId, 'turn-full-access')
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
+    expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
+    const codexCatalog = getAgentSessionOptionCatalog('codex')!
+    const codexOptions = await current.host.readOptions(SESSION)
+    const codexSnapshot = structuredAgentSessionOptionSnapshot(
+      applyStructuredAgentSessionOptions(
+        createStructuredAgentSessionOptionState('codex', codexCatalog),
+        codexCatalog,
+        codexOptions
+      )
+    )
+    const permissionDescriptor = codexSnapshot.find(
+      (entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+    )
+    expect(permissionDescriptor?.kind.type).toBe('select')
+    expect(
+      permissionDescriptor?.kind.type === 'select' ? permissionDescriptor.kind.currentValue : null
+    ).toBe('full-access')
     expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
-      'Runs on Codex under ask'
+      'Runs on Codex under full-access'
     )
   })
 

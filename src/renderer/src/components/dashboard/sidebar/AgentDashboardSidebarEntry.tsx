@@ -11,6 +11,7 @@ import { useAgentBucketCounts } from '@/components/dashboard/bucket-counts/useAg
 import { resolveAgentDashboardMode } from '@/components/dashboard/settings/agent-dashboard-open-mode'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const DASHBOARD_BUCKET_DOT_CLASS: Record<'working' | 'done' | 'idle', string> = {
   working: 'bg-yellow-500',
@@ -71,7 +72,7 @@ export default function AgentDashboardSidebarEntry(): React.JSX.Element {
   const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
   const openAsPopout = useAppStore((s) => resolveAgentDashboardMode(s.settings) === 'popout')
   const drawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
-  const setAgentDashboardDrawerOpen = useAppStore((s) => s.setAgentDashboardDrawerOpen)
+  const setAgentDashboardDrawerOpen = appStoreActions.setAgentDashboardDrawerOpen
 
   return (
     <button

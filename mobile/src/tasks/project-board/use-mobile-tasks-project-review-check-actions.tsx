@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { ProjectMetadataActionsModel } from './use-mobile-tasks-project-metadata-actions'
 import { useCallback } from 'react'
@@ -51,7 +52,10 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
         )
         const result = githubReviewerRequest.interpret(reply)
         if (result.ok === false) {
-          throw new Error(result.error ?? 'Failed to request reviewers')
+          throw new Error(
+            result.error ??
+              translate('tasks.itemActions.requestReviewersFailed', 'Failed to request reviewers')
+          )
         }
         const nextReviewRequests = (() => {
           const byLogin = new Map<string, GitHubAssignableUser>()
@@ -85,7 +89,11 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
         }
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to request reviewers')
+        setProjectRowDetailError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.requestReviewersFailed', 'Failed to request reviewers')
+        )
       } finally {
         setProjectMutating(false)
       }
@@ -131,7 +139,11 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
           current?.provider === 'github' ? { ...current, checks } : current
         )
       } catch (err) {
-        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to refresh checks')
+        setProjectRowDetailError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks')
+        )
       } finally {
         setProjectMutating(false)
       }
@@ -167,12 +179,19 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
         )
         const result = githubPullRequestChecksRerun.interpret(reply)
         if (result.ok === false) {
-          throw new Error(result.error ?? 'Failed to rerun checks')
+          throw new Error(
+            result.error ??
+              translate('tasks.itemActions.rerunChecksFailed', 'Failed to rerun checks')
+          )
         }
         setProjectRowDetailRefreshSeq((current) => current + 1)
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to rerun checks')
+        setProjectRowDetailError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.rerunChecksFailed', 'Failed to rerun checks')
+        )
       } finally {
         setProjectMutating(false)
       }
@@ -187,7 +206,12 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
         return
       }
       if (projectRowDetail?.provider !== 'github' || !projectRowDetail.pullRequestId) {
-        setProjectRowDetailError('Unable to sync viewed state for this pull request.')
+        setProjectRowDetailError(
+          translate(
+            'tasks.itemActions.syncViewedStateUnavailable',
+            'Unable to sync viewed state for this pull request.'
+          )
+        )
         return
       }
       const viewed = file.viewerViewedState !== 'VIEWED'
@@ -206,7 +230,12 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
           { timeoutMs: 30_000 }
         )
         if (githubPullRequestFileViewedWrite.interpret(reply) !== true) {
-          throw new Error('Failed to sync viewed state with GitHub.')
+          throw new Error(
+            translate(
+              'tasks.itemActions.syncViewedStateFailed',
+              'Failed to sync viewed state with GitHub.'
+            )
+          )
         }
         setProjectRowDetail((current) =>
           current?.provider === 'github'
@@ -223,7 +252,12 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
       } catch (err) {
         triggerError()
         setProjectRowDetailError(
-          err instanceof Error ? err.message : 'Failed to update viewed state'
+          err instanceof Error
+            ? err.message
+            : translate(
+                'tasks.itemActions.updateViewedStateFailed',
+                'Failed to update viewed state'
+              )
         )
       } finally {
         setProjectMutating(false)

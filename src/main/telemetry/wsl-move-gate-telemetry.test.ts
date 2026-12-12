@@ -8,7 +8,6 @@ import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execu
 import { track } from './client'
 import { createWslMovedHostHealthObserver } from './wsl-move-host-health-telemetry'
 import { runTrackedWslMove } from './wsl-move-telemetry'
-import { runTrackedWslMoveUndo } from './wsl-move-undo-telemetry'
 
 vi.mock('./client', () => ({ track: vi.fn(() => true), isTelemetryEnabled: () => true }))
 
@@ -49,39 +48,18 @@ describe('wsl_move initiator', () => {
   })
 })
 
-describe('wsl_move_undo initiator and age', () => {
-  it("reports the undone move's initiator and a bucketed age, never its timestamp", async () => {
-    await runTrackedWslMoveUndo(
-      () => 0,
-      async (noteMove) => {
-        noteMove({ startedAt: ago(3 * DAY), initiator: 'auto' })
-        return { released: true, distro: 'Ubuntu', repoIds: ['r1'], folderWorkspaceIds: [] }
-      },
-      { wallNow: () => NOW }
-    )
-    await runTrackedWslMoveUndo(
-      () => 0,
-      async () => ({ released: false, reason: 'not-moved' }),
-      { wallNow: () => NOW, kind: 'restore' }
-    )
-    const expected = {
+describe('wsl_move_undo schema', () => {
+  // Retired, but older builds' rows must still validate.
+  it('still accepts an older build row', () => {
+    const row = {
       outcome: 'released',
       duration_bucket: 'lt_5s',
       initiator: 'auto',
       since_move_bucket: '1d_7d',
       undo_kind: 'use_here'
     }
-    const [found, none] = rows('wsl_move_undo')
-    expect(found).toEqual(expected)
-    expect(none).toMatchObject({
-      initiator: 'unknown',
-      since_move_bucket: 'none',
-      undo_kind: 'restore'
-    })
-    expect(wslMoveUndoSchema.safeParse(expected).success).toBe(true)
-    expect(wslMoveUndoSchema.safeParse({ ...expected, since_move_bucket: ago(DAY) }).success).toBe(
-      false
-    )
+    expect(wslMoveUndoSchema.safeParse(row).success).toBe(true)
+    expect(wslMoveUndoSchema.safeParse({ ...row, since_move_bucket: ago(DAY) }).success).toBe(false)
   })
 })
 

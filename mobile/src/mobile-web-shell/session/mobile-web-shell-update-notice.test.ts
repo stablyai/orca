@@ -129,7 +129,7 @@ describe('update notice behind a shown page', () => {
     expect(failed(page, new Error('boom')).session.updateNotice).toBe('update-failed')
   })
 
-  it('clears after the host confirms the shown build', () => {
+  it('clears the notice and the recorded failures after the host confirms the shown build', () => {
     const noticed = failed(shownPage(), new Error('boom')).session
     const confirmed = send(noticed, {
       type: 'manifest-read',
@@ -137,7 +137,7 @@ describe('update notice behind a shown page', () => {
       manifest: manifest(SHOWN)
     })
     expect(confirmed.session.updateNotice).toBeNull()
-    expect(confirmed.effects).toEqual([])
+    expect(confirmed.effects).toEqual([{ kind: 'forget-update-failures' }])
   })
 
   it('keeps the notice for a blocked, newer-build or stale reply', () => {

@@ -1,3 +1,4 @@
+import type { Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
@@ -43,8 +44,14 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
-  'worker-thread-child-process-entry'
+  'worker-thread-child-process-entry',
+  'cdp-screenshot-stitch-worker-entry'
 ] as const
+
+export const WATCHDOG_WORKER_ENTRY_NAMES = ['main-thread-hang-watchdog-entry'] as const
+// The dictation worker reaches only a few KB of speech helpers it shares with main; its own bucket
+// keeps it from loading the ~1 MB codex/profile-state/scanner closure behind packed-worker-zodfree.
+export const STT_WORKER_ENTRY_NAMES = ['stt-worker'] as const
 
 // Isolate session-scanner and session-search workers from mega CLI/daemon/worker startup bundles
 // so each V8 isolate loads only transcript/search code instead of ~4.5 MB of unrelated modules.
@@ -58,11 +65,13 @@ export const SESSION_SCANNER_WORKER_ENTRY_NAMES = [
 export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'agent-identity-worker-entry',
   'orchestration-reader-entry',
-  'main-thread-hang-watchdog-entry',
   'worktree-catalog-worker-entry',
   'profile-state-writer-worker-entry',
   'codex-project-trust-worker-entry',
   'codex-history-disk-usage-worker-entry',
+  'codex-rollout-history-references-worker-entry',
+  'computer-sidecar',
+  'github-cache-writer-worker-entry',
   'parcel-watcher-process-entry',
   'wsl-transcript-fs-process-entry',
   'stt-worker'
@@ -85,8 +94,10 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
       /\/src\/(?:main|shared)\/(?:native-chat|claude|claude-accounts|codex|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\//
   },
   {
+    // Keep cloud startup’s shared bots separate from the on-demand bot deep link.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
-    pattern: /\/src\/(?:main|shared)\/(?:bots|automations|orchestration|runtime\/orchestration)\//
+    pattern:
+      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration)\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
@@ -95,11 +106,20 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser`,
-    pattern: /\/src\/(?:main|shared)\/(?:browser|computer)\//
+    pattern:
+      /\/src\/(?:main|shared)\/(?:browser|computer)\/(?!extensions\/declarative-net-request\/)/
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser-dnr`,
+    pattern: /\/src\/main\/browser\/extensions\/declarative-net-request\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
     pattern: /\/src\/(?:main|shared)\/(?:plugins|skills)\//
+  },
+  {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}dictation-words`,
+    pattern: /\/src\/shared\/speech\/dictation\/dictation-english-words\.ts$/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
@@ -113,7 +133,12 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}workspace`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:ipc|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
+      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
+  },
+  {
+    // The Windows-only reporter statically imports the WSL move orchestrator from IPC.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`,
+    pattern: /\/src\/main\/(?:ipc\/wsl\/|telemetry\/wsl-usage-reporter\.ts$)/
   }
 ]
 
@@ -125,9 +150,13 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
   { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
+  { name: `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`, priority: 63.5 },
+  { name: `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`, priority: 63.25 },
   { name: `${UNPACKED_CHUNK_PREFIX}scanner-startup`, priority: 63 },
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
+  { name: `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`, priority: 61.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree`, priority: 61 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-zod-light`, priority: 60.8 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-light`, priority: 60.7 },
@@ -145,10 +174,17 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
   { name: 'packed-worker-light', priority: 32 },
+  { name: 'packed-worker-watchdog', priority: 31.5 },
+  { name: 'packed-worker-stt', priority: 31.2 },
   { name: 'packed-worker-zodfree', priority: 31 },
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
   { name: 'packed-workers', priority: 25 },
+  { name: 'packed-backend-bootstrap', priority: 24.6 },
+  { name: 'packed-backend-usage', priority: 24.4 },
+  { name: 'packed-backend-startup', priority: 24 },
+  { name: 'packed-backend', priority: 23 },
+  { name: 'packed-backend-runtime', priority: 22 },
   { name: 'main-startup', priority: 20 },
   ...MAIN_LAZY_DOMAIN_RULES.map((rule, index) => ({
     name: rule.chunk,
@@ -162,3 +198,45 @@ export const ZOD_ISOLATED_WORKER_ENTRY_NAMES = [
   'journal-sql-worker-entry',
   'journal-sql-reader-entry'
 ] as const
+
+export type ModuleInfoLookup = (id: string) => Rollup.ModuleInfo | null
+
+export function collectReachableModules(
+  startIds: Iterable<string>,
+  getModuleInfo: ModuleInfoLookup,
+  includeDynamic: boolean
+): Set<string> {
+  const visited = new Set<string>()
+  const stack = [...startIds]
+  while (stack.length > 0) {
+    const id = stack.pop()!
+    const info = visited.has(id) ? null : getModuleInfo(id)
+    if (!info) {
+      continue
+    }
+    visited.add(id)
+    const deps = includeDynamic
+      ? [...info.importedIds, ...info.dynamicallyImportedIds]
+      : info.importedIds
+    for (const dep of deps) {
+      if (!visited.has(dep)) {
+        stack.push(dep)
+      }
+    }
+  }
+  return visited
+}
+
+export function normalizeModulePath(id: string): string {
+  return id.replaceAll('\\', '/')
+}
+
+export function classifyMainLazyChunk(id: string): string {
+  const normalized = normalizeModulePath(id)
+  for (const rule of MAIN_LAZY_DOMAIN_RULES) {
+    if (rule.pattern.test(normalized)) {
+      return rule.chunk
+    }
+  }
+  return `${PACKED_LAZY_CHUNK_PREFIX}misc`
+}

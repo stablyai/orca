@@ -10,6 +10,7 @@ import type { BotCreateParams } from '../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../bot-avatar'
 import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../bot-types'
 import { tuiAgentDisplayName } from '../agent-launch/catalog/tui-agent-display-names'
+import { BotLaunchSchema, type BotLaunch } from './bot-launch'
 import {
   BOT_CONNECTOR_NAMES,
   type BotTemplate,
@@ -18,6 +19,7 @@ import {
 } from './bot-templates'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from './bot-made-for-workspaces'
 import { RuntimeHostDescriptorSchema } from '../remote-runtime/host-status/runtime-host-descriptor'
+import { escapeRegex } from '../text/regex-escaping'
 
 const line = (max: number) => z.string().trim().min(1).max(max)
 
@@ -72,6 +74,7 @@ export const BotProposalSchema = lazyZodSchema(() =>
     worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
     agent: z.enum(BOT_AGENTS).optional(),
+    launch: BotLaunchSchema.optional(),
     destination: BotOfferDestinationSchema.optional()
   })
 )
@@ -138,6 +141,7 @@ export function proposalCreateParams(
   return {
     name: proposal.name.trim(),
     agent,
+    ...(agent === proposal.agent && proposal.launch ? { launch: proposal.launch } : {}),
     ...(proposal.mascot && isBotMascotId(proposal.mascot)
       ? { avatar: mascotAvatar(proposal.mascot) }
       : {}),
@@ -202,6 +206,16 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
   ].join('\n\n')}\n`
 }
 
+const NL = '\\r?\\n'
+const PROPOSAL_SOUL = new RegExp(
+  `^# .+${NL}${NL}.+${NL}${NL}(?:## How I work${NL}${NL}(?:- (?:Watches|Does|Reports|Automations to set up once my owner agrees): .+${NL}|- Started from the .+ template\\.${NL})+${NL})?## Never${NL}${NL}${escapeRegex(READ_ONLY_START)}$`
+)
+
+/** SOUL.md still in the shape proposalSoul wrote: no section or line added, moved or dropped since. */
+export function isProposalSoul(soul: string): boolean {
+  return PROPOSAL_SOUL.test(soul.trim())
+}
+
 // ---- The card a bot shows with `orca bot create --offer` ----
 
 export const BOT_CREATE_OFFER_PRESENTATION = 'bot-create-offer'
@@ -223,13 +237,29 @@ export type BotCreateOffer = Omit<BotCreateOfferRecord, 'proposal'> & {
   proposal: Omit<BotProposal, 'destination'>
 }
 
+export function botCreateOfferLaunchText(launch: BotLaunch | undefined): string {
+  return [launch?.model, launch?.options?.effort].filter(Boolean).join(' · ')
+}
+
+export function botCreateOfferRunText({
+  agent,
+  launch
+}: Pick<BotProposal, 'agent' | 'launch'>): string {
+  return agent
+    ? [tuiAgentDisplayName(agent) ?? agent, botCreateOfferLaunchText(launch)]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+}
+
 /** The line a client that can't draw the card shows instead. */
 export function botCreateOfferText(offer: BotCreateOfferRecord, botName: string): string {
-  const { name, purpose, worktrees, agent, destination } = offer.proposal
+  const { name, purpose, worktrees, destination } = offer.proposal
   const takes = worktrees?.length
     ? ` It would take over ${worktrees.map((entry) => entry.name).join(', ')}.`
     : ''
-  const runs = agent ? ` It would run on ${tuiAgentDisplayName(agent) ?? agent}.` : ''
+  const setup = botCreateOfferRunText(offer.proposal)
+  const runs = setup ? ` It would run on ${setup}.` : ''
   const action = destination
     ? ` Proposed computer: ${destination.label}. Accepting this offer requires remote bot creation support.`
     : ' Create it from New bot in Orca.'

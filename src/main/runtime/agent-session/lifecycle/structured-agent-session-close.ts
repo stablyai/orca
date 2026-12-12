@@ -7,6 +7,9 @@ import {
   observeStructuredSession,
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { isHeldInChatTab } from './structured-agent-session-tab-guard'
+
+export { isHeldInChatTab }
 
 export type StructuredAgentSessionCloseOutcome = {
   stopped: boolean
@@ -43,6 +46,8 @@ export type StructuredAgentSessionCloseOptions = {
   afterClose?: () => void
   // Last word in the session lane before Stop.
   admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
+  /** Worker auto-release can close a held tab after its Keep open countdown. */
+  closesHeldTab?: true
   /** Callers that handle bot handover on their own boundary (delete, Home `/new`, member close) skip it here. */
   skipBotHandover?: boolean
   /** The chat stops existing (it is deleted): its tab closes in every person's list. */
@@ -83,7 +88,10 @@ export async function closeStructuredAgentSessionChild(
       'evict',
       admitClose
         ? (work) => {
-            admitted = admitClose(work)
+            admitted =
+              (options.closesHeldTab === true ||
+                !isHeldInChatTab(host.deps.store, sessionId, options.runtime)) &&
+              admitClose(work)
             return admitted
           }
         : undefined

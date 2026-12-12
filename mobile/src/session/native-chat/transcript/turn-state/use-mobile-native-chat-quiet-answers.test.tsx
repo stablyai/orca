@@ -1,10 +1,18 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { phoneBotSchema } from '../../../../bots/host-bots-operations'
+import type { RouteBot } from '../../../../bots/use-route-bot'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
+import { MobileSessionBotIdentity } from '../../MobileSessionBotIdentity'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
 import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-transcript-rows'
+
+vi.mock('react-native', () => ({
+  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
+}))
+vi.mock('../../slack-mirror/MobileSlackMirrorSheet', () => ({ MobileSlackMirrorSheet: () => null }))
 
 let clock = 0
 const say = (id: string, role: NativeChatMessage['role'], text: string): NativeChatMessage => ({
@@ -91,6 +99,53 @@ it("leaves out a bot's marker-only answer, so its turn's calls stay one live run
   expect([...result!.undrawnRows]).toEqual([2])
   expect(result!.runs).toEqual([['build', 'test']])
   expect(result!.trailingRunIndex).toBe(3)
+})
+
+it("leaves out a bot's marker-only answer in another chat of its workspace", () => {
+  const bot = phoneBotSchema.parse({
+    id: 'bot-1',
+    name: 'Scout',
+    folder: 'scout',
+    folderWorkspaceId: 'folder-1',
+    agent: 'claude',
+    paused: false,
+    avatar: null,
+    chatSessionId: 'home-chat',
+    notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    google: false
+  })
+  const routeBot: RouteBot = {
+    bot,
+    avatar: { kind: 'mascot', id: 'A1' },
+    activity: null,
+    listStatus: null,
+    needsYou: 0,
+    applyBot: () => {},
+    refresh: () => {},
+    reads: 0,
+    itemReads: 0,
+    hostKey: 'host-1'
+  }
+  // A topic chat: neither the bot's Home Chat nor a linked thread, so it carries no identity.
+  act(() => {
+    renderer = create(
+      <MobileSessionBotIdentity
+        controller={{
+          routeBot,
+          client: null,
+          connState: 'connected',
+          activeSessionTab: { type: 'agent-session', sessionId: 'topic-chat' }
+        }}
+      >
+        <Harness />
+      </MobileSessionBotIdentity>
+    )
+  })
+  expect([...result!.undrawnRows]).toEqual([2])
 })
 
 it('draws an agent row as written outside a bot chat', () => {

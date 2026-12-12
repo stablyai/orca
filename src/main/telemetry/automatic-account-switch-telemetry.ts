@@ -1,0 +1,279 @@
+// Closed-enum, non-throwing telemetry helpers for automatic account switching.
+// Never copy movedTo, movedFrom, label, email, account id, path, session id or error text into props.
+
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type {
+  AutomaticAccountSwitchAttemptProps,
+  AutomaticAccountSwitchContinuedResult,
+  AutomaticAccountSwitchFailureClass,
+  AutomaticAccountSwitchRecoverMsBucket,
+  AutomaticAccountSwitchRuntime,
+  AutomaticAccountSwitchSurface,
+  AutomaticAccountSwitchTelemetryProvider
+} from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type {
+  AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult
+} from '../providers/accounts/automatic-switch-adapter'
+import { track } from './client'
+
+const MAX_HOP = 5
+
+export function toAutomaticSwitchTelemetryProvider(
+  provider: string | undefined
+): AutomaticAccountSwitchTelemetryProvider | null {
+  if (!provider) {
+    return null
+  }
+  switch (provider) {
+    case 'claude':
+    case 'codex':
+    case 'antigravity':
+      return provider
+    default:
+      return null
+  }
+}
+
+export function clampAutomaticSwitchHop(hop: number | undefined): number {
+  if (hop === undefined || !Number.isFinite(hop) || hop <= 0) {
+    return 0
+  }
+  return Math.min(MAX_HOP, Math.trunc(hop))
+}
+
+export function bucketAutomaticSwitchRecoverMs(
+  recoverMs: number
+): AutomaticAccountSwitchRecoverMsBucket {
+  if (!Number.isFinite(recoverMs) || recoverMs < 10_000) {
+    return '<10s'
+  }
+  if (recoverMs < 60_000) {
+    return '10-60s'
+  }
+  if (recoverMs < 300_000) {
+    return '1-5m'
+  }
+  if (recoverMs < 1_800_000) {
+    return '5-30m'
+  }
+  return '>30m'
+}
+
+export function trackAutomaticAccountSwitchAttempt(
+  props: AutomaticAccountSwitchAttemptProps
+): void {
+  try {
+    track('automatic_account_switch_attempt', props)
+  } catch {
+    // Telemetry never breaks the switching path.
+  }
+}
+
+export function trackAutomaticAccountSwitchAttemptResult(args: {
+  provider: string
+  surface: AutomaticAccountSwitchSurface
+  result: AutomaticAccountSwitchResult | undefined
+  failed?: boolean
+  failureClass?: AutomaticAccountSwitchFailureClass
+  onwardFallback: boolean
+  runtime: AutomaticAccountSwitchRuntime
+}): void {
+  const provider = toAutomaticSwitchTelemetryProvider(args.provider)
+  if (!provider) {
+    return
+  }
+  if (args.failed) {
+    trackAutomaticAccountSwitchAttempt({
+      provider,
+      surface: args.surface,
+      outcome: 'failed',
+      failure_class: args.failureClass ?? 'threw',
+      onward: args.onwardFallback,
+      hop: 0,
+      runtime: args.runtime
+    })
+    return
+  }
+  const { result } = args
+  if (result && !('reasons' in result)) {
+    trackAutomaticAccountSwitchAttempt({
+      provider,
+      surface: args.surface,
+      outcome: 'moved',
+      onward: Boolean(result.onward || (result.hop !== undefined && result.hop > 0)),
+      hop: clampAutomaticSwitchHop(result.hop),
+      runtime: args.runtime
+    })
+    return
+  }
+  const firstSkip = result && 'reasons' in result ? result.reasons[0] : undefined
+  if (firstSkip) {
+    trackAutomaticAccountSwitchAttempt({
+      provider,
+      surface: args.surface,
+      outcome: 'skipped',
+      skip_reason: firstSkip.reason,
+      onward: Boolean(firstSkip.cut.onward || (firstSkip.hop !== undefined && firstSkip.hop > 0)),
+      hop: clampAutomaticSwitchHop(firstSkip.hop),
+      runtime: args.runtime
+    })
+    return
+  }
+  trackAutomaticAccountSwitchAttempt({
+    provider,
+    surface: args.surface,
+    outcome: 'superseded',
+    onward: args.onwardFallback,
+    hop: 0,
+    runtime: args.runtime
+  })
+}
+
+export function trackChatAccountSwitchAttempt(
+  provider: string,
+  hostId: string,
+  candidates: readonly AutomaticAccountSwitchCut[],
+  result: AutomaticAccountSwitchResult | undefined,
+  failed: boolean
+): void {
+  trackAutomaticAccountSwitchAttemptResult({
+    provider,
+    surface: 'chat',
+    result,
+    failed,
+    onwardFallback: candidates.some((c) => Boolean(c.onward)),
+    runtime: hostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote'
+  })
+}
+
+export async function runTrackedTerminalAccountSwitch(
+  provider: string,
+  run: () => Promise<AutomaticAccountSwitchResult | undefined>
+): Promise<AutomaticAccountSwitchResult | undefined> {
+  try {
+    const result = await run()
+    trackAutomaticAccountSwitchAttemptResult({
+      provider,
+      surface: 'terminal',
+      result,
+      onwardFallback: false,
+      runtime: 'local'
+    })
+    return result
+  } catch (error) {
+    trackAutomaticAccountSwitchAttemptResult({
+      provider,
+      surface: 'terminal',
+      result: undefined,
+      failed: true,
+      onwardFallback: false,
+      runtime: 'local'
+    })
+    throw error
+  }
+}
+
+export function trackAutomaticAccountSwitchContinued(args: {
+  provider: string | undefined
+  surface: AutomaticAccountSwitchSurface
+  hop: number | undefined
+  result: AutomaticAccountSwitchContinuedResult
+  recoverMs?: number
+}): void {
+  const provider = toAutomaticSwitchTelemetryProvider(args.provider)
+  if (!provider) {
+    return
+  }
+  try {
+    const needsRecover = args.result === 'turn_started' || args.result === 'turn_completed'
+    track('automatic_account_switch_continued', {
+      provider,
+      surface: args.surface,
+      hop: clampAutomaticSwitchHop(args.hop),
+      result: args.result,
+      ...(needsRecover
+        ? { recover_ms_bucket: bucketAutomaticSwitchRecoverMs(args.recoverMs ?? 0) }
+        : {})
+    })
+  } catch {
+    // Telemetry never breaks the switching path.
+  }
+}
+
+export function trackTerminalSwitchContinued(
+  provider: string,
+  result: AutomaticAccountSwitchResult | undefined,
+  outcome: { outcome: 'moved'; continued: boolean } | { outcome: 'unmoved' | 'superseded' },
+  recoverMs: number
+): void {
+  const movedResult = result && !('reasons' in result) ? result : undefined
+  if (!movedResult && outcome.outcome !== 'moved') {
+    return
+  }
+  const continued = outcome.outcome === 'moved' && outcome.continued
+  trackAutomaticAccountSwitchContinued({
+    provider,
+    surface: 'terminal',
+    hop: movedResult?.hop ?? 0,
+    result: continued ? 'turn_started' : 'not_continued',
+    ...(continued ? { recoverMs } : {})
+  })
+}
+
+type PendingContinuation = {
+  provider: string | undefined
+  hop: number
+  turnEndedAt: number
+}
+
+export function continuedReleaseResult(
+  keepCut: { signedOut?: unknown } | null | undefined
+): AutomaticAccountSwitchContinuedResult {
+  return keepCut?.signedOut ? 'signed_out_onward' : keepCut ? 'limit_again' : 'not_continued'
+}
+
+/** Tracks moved chat cuts until their continuation settles once; cleared with the verdict map. */
+export class AutomaticSwitchContinuationTracker {
+  private readonly pending = new Map<string, PendingContinuation>()
+
+  constructor(private readonly now: () => number) {}
+
+  noteMoved(
+    key: string,
+    cut: AutomaticAccountSwitchCut,
+    moved: Extract<AutomaticAccountSwitchResult, AutomaticAccountSwitchCut> | undefined
+  ): void {
+    if (!this.pending.has(key)) {
+      this.pending.set(key, {
+        provider: cut.record?.provider ?? moved?.record?.provider,
+        hop: moved?.hop ?? 0,
+        turnEndedAt: cut.cut.turnEndedAt
+      })
+    }
+  }
+
+  emit(key: string, result: AutomaticAccountSwitchContinuedResult): void {
+    const meta = this.pending.get(key)
+    if (!meta) {
+      return
+    }
+    this.pending.delete(key)
+    const includeRecover = result === 'turn_started' || result === 'turn_completed'
+    trackAutomaticAccountSwitchContinued({
+      provider: meta.provider,
+      surface: 'chat',
+      hop: meta.hop,
+      result,
+      ...(includeRecover ? { recoverMs: this.now() - meta.turnEndedAt } : {})
+    })
+  }
+
+  delete(key: string): void {
+    this.pending.delete(key)
+  }
+
+  clear(): void {
+    this.pending.clear()
+  }
+}

@@ -29,7 +29,7 @@ import {
   throwIfWorkspaceCleanupScanAborted,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
-import { getWorktreeSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPathsAsync } from '../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   resolveWorkspaceCleanupWorktreeGitRoute,
   type WorkspaceCleanupGitRoute
@@ -198,7 +198,7 @@ async function readLocalGitEvidence(
       missingCheckout: true
     }
   }
-  const sharedLinkPaths = getWorktreeSharedLinkPaths(repo)
+  const sharedLinkPaths = await getWorktreeSharedLinkPathsAsync(repo)
   let status: GitStatusResult
   try {
     status = await withWorkspaceCleanupTimeout(
@@ -243,8 +243,10 @@ async function readRefGitEvidence(
   coordinatorBranch: string | null | undefined
 ): Promise<WorkspaceCleanupRefGitEvidence> {
   const missingCheckout = local.missingCheckout === true
+  const effectiveWorktree =
+    local.branch !== undefined ? { ...worktree, branch: local.branch } : worktree
   const merge = await readWorkspaceCleanupMergeEvidence(
-    worktree,
+    effectiveWorktree,
     repo,
     prCache,
     repoRefs,

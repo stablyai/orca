@@ -7,6 +7,7 @@ import {
 } from '../../shared/concurrency/abort-signal-reason'
 import { logChildStderr } from '../mcp-servers/shared-process/child-stdio-mcp-transport'
 import { prepareMcpCommandLaunch } from '../mcp-servers/shared-process/shared-mcp-processes'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { MAX_SKILL_MD_BYTES, MCP_SKILLS_EXTENSION, record } from './mcp-skill-entries'
 import { isAnswerTo, parsedMessage, sseAnswer } from './mcp-skills-sse'
 
@@ -69,7 +70,9 @@ function settle(message: Record<string, unknown>, httpStatus: number | null = nu
   if (error) {
     throw new McpSkillsRequestError(
       typeof error.code === 'number' ? error.code : null,
-      typeof error.message === 'string' ? error.message.slice(0, 300) : 'request failed',
+      typeof error.message === 'string'
+        ? sliceAtCodeUnitLimit(error.message, 300)
+        : 'request failed',
       httpStatus
     )
   }
@@ -226,27 +229,33 @@ export function httpSkillsConnection(
   return {
     request: async (method, params, signal) => {
       const id = nextId++
+      // Headers matches names case-insensitively, so protocol values replace any-case config entries.
+      const headers = new Headers(server.headers)
+      headers.set('content-type', 'application/json')
+      // Keep configured Accept types, as the MCP SDK does, and always offer JSON and SSE.
+      const acceptTypes = (headers.get('accept') ?? '').split(',').map((type) => type.trim())
+      acceptTypes.push('application/json', 'text/event-stream')
+      headers.set('accept', [...new Set(acceptTypes.filter(Boolean))].join(', '))
+      headers.set('mcp-protocol-version', MCP_MODERN_PROTOCOL_VERSION)
+      headers.set('mcp-method', method)
+      if (NAMED_METHODS.has(method) && typeof params.uri === 'string') {
+        headers.set('mcp-name', mcpHeaderValue(params.uri))
+      }
       const response = await fetchImpl(server.url, {
         method: 'POST',
         redirect: 'error',
         signal,
-        headers: {
-          ...server.headers,
-          'content-type': 'application/json',
-          accept: 'application/json, text/event-stream',
-          'mcp-protocol-version': MCP_MODERN_PROTOCOL_VERSION,
-          'mcp-method': method,
-          ...(NAMED_METHODS.has(method) && typeof params.uri === 'string'
-            ? { 'mcp-name': mcpHeaderValue(params.uri) }
-            : {})
-        },
+        headers,
         body: requestBody(id, method, params)
       })
       if (response.status === 401 || response.status === 403) {
         await response.body?.cancel()
         throw new McpSkillsUnauthorizedError()
       }
-      const message = response.headers.get('content-type')?.includes('text/event-stream')
+      const message = response.headers
+        .get('content-type')
+        ?.toLowerCase()
+        .includes('text/event-stream')
         ? await sseAnswer(response, id, MAX_RESPONSE_BYTES)
         : parsedMessage(await boundedText(response))
       if (!message || !isAnswerTo(message, id)) {
