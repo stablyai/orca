@@ -8,6 +8,7 @@ import { ListTodo, MessageSquare } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { useAppStore } from '@/store'
 import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
 import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
@@ -26,7 +27,7 @@ import {
 } from '../messages/events/native-chat-inline-chip'
 import { NativeChatUserBubble } from '../messages/rows/NativeChatUserBubble'
 import { NativeChatUserMessageBody } from '../messages/rows/NativeChatUserMessageBody'
-import { useBotItemChipPreview } from './bot-item-chip-preview'
+import { useBotItemChipPreview } from './bot-item-live-read'
 import {
   botItemNoteLines,
   botItemNoteRunLine,
@@ -252,16 +253,14 @@ function QuietLine({
     if (!node || !line.detail) {
       return
     }
-    // A fresh observer reports the initial size after the transcript's synchronous commits.
-    const observer = new ResizeObserver(() => {
+    // A fresh observation reports the initial size after the transcript's synchronous commits.
+    return observeElementResize(node, () => {
       const next = node.scrollWidth > node.clientWidth + 1
       if (next !== measuredCut.current) {
         measuredCut.current = next
         setCut(next)
       }
     })
-    observer.observe(node)
-    return () => observer.disconnect()
   }, [line, allChips])
   // A one-item line opens its item anywhere on it; the chip stays the keyboard target.
   const opens = line.items.length === 1 ? line.items[0]!.uid : undefined
