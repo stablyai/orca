@@ -1,4 +1,6 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import type { AgentJournalSubmission } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionQueuedMessage } from '../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type {
   StructuredAgentSessionSendControl,
@@ -19,11 +21,17 @@ const picks = new Map<string, string>()
 // pick is spent.
 const pickedOver = new Map<string, string>()
 // Targets this phone's sends handed the host, oldest first, until the chat is seen running them.
-const sentTargets = new Map<string, string[]>()
+// Each keeps its messages' ids, marked once seen queued, so a deleted card's target expires.
+type SentTarget = { agent: string; ids: Map<string, boolean> }
+const sentTargets = new Map<string, SentTarget[]>()
 // The agent last seen running per chat, to tell a switch from a re-render.
 const lastRunning = new Map<string, string>()
-// Unconfirmed sends' targets by message id; `superseded` once the user picked again.
-const parked = new Map<string, { sessionId: string; agent: string; superseded: boolean }>()
+// Unconfirmed sends' targets by message id; `superseded` once the user picked again, `landed` once
+// the chat was seen running it before the journal confirmed the send.
+const parked = new Map<
+  string,
+  { sessionId: string; agent: string; superseded: boolean; landed: boolean }
+>()
 const listeners = new Map<string, Set<() => void>>()
 
 export function readMobileStructuredAgentSwitchPick(sessionId: string): string | undefined {
@@ -59,9 +67,51 @@ export function retireMobileStructuredAgentSwitchPick(sessionId: string, agent: 
 }
 
 /** The host took a send carrying `agent`: the pick is spent, and the switch it brings is our own. */
-export function spendMobileStructuredAgentSwitchPick(sessionId: string, agent: string): void {
-  sentTargets.set(sessionId, [...(sentTargets.get(sessionId) ?? []), agent])
+export function spendMobileStructuredAgentSwitchPick(
+  sessionId: string,
+  agent: string,
+  clientMessageId: string
+): void {
+  recordSentTarget(sessionId, agent, clientMessageId)
   retireMobileStructuredAgentSwitchPick(sessionId, agent)
+}
+
+function recordSentTarget(sessionId: string, agent: string, clientMessageId: string): void {
+  const sent = sentTargets.get(sessionId) ?? []
+  const last = sent.at(-1)
+  // Back-to-back sends to one agent land as one switch.
+  if (last?.agent === agent) {
+    last.ids.set(clientMessageId, last.ids.get(clientMessageId) ?? false)
+  } else {
+    sentTargets.set(sessionId, [...sent, { agent, ids: new Map([[clientMessageId, false]]) }])
+  }
+}
+
+/** The chat's queue and journal as last read: a sent target whose every card left the queue
+ *  without becoming a submission was deleted, so its agent arriving later is someone else's
+ *  switch. Unread state (null) proves nothing. */
+function pruneMobileStructuredAgentSwitchTargets(
+  sessionId: string,
+  queuedIds: ReadonlySet<string>,
+  submittedIds: ReadonlySet<string>
+): void {
+  const sent = sentTargets.get(sessionId)
+  if (!sent) {
+    return
+  }
+  for (const entry of sent) {
+    for (const [id, seen] of entry.ids) {
+      if (queuedIds.has(id)) {
+        entry.ids.set(id, true)
+      } else if (seen && !submittedIds.has(id)) {
+        entry.ids.delete(id)
+      }
+    }
+  }
+  const kept = sent.filter((entry) => entry.ids.size > 0)
+  if (kept.length !== sent.length) {
+    sentTargets.set(sessionId, kept)
+  }
 }
 
 /** The host reports the chat running `running`. Our own sent switch landing rebases a later pick
@@ -73,14 +123,19 @@ export function observeMobileStructuredAgentSwitchRunning(
   running: string
 ): void {
   const sent = sentTargets.get(sessionId) ?? []
-  const own = sent.indexOf(running)
+  const own = sent.findIndex((entry) => entry.agent === running)
   const changed = lastRunning.has(sessionId) && lastRunning.get(sessionId) !== running
   lastRunning.set(sessionId, running)
   const picked = picks.get(sessionId)
   const over = pickedOver.get(sessionId)
-  if (own !== -1) {
-    // Earlier targets were drained or dropped before this one ran.
-    sentTargets.set(sessionId, sent.slice(own + 1))
+  // An unconfirmed send's switch can land before the journal records the send.
+  const parkedOwn = changed && markParkedLanded(sessionId, running)
+  if (own !== -1 || parkedOwn) {
+    // A target of the agent already running (an undo) has not landed: it consumes nothing.
+    if (changed && own !== -1) {
+      // Earlier targets were drained or dropped before this one ran.
+      sentTargets.set(sessionId, sent.slice(own + 1))
+    }
     if (picked !== undefined && over !== running) {
       pickedOver.set(sessionId, running)
     }
@@ -95,13 +150,41 @@ export function observeMobileStructuredAgentSwitchRunning(
   }
 }
 
+/** Prunes the chat's sent targets as its queue and journal are read. */
+export function usePrunedMobileStructuredAgentSwitchTargets(
+  sessionId: string | null,
+  queuedMessages: readonly AgentSessionQueuedMessage[] | null,
+  submissions: readonly AgentJournalSubmission[]
+): void {
+  useEffect(() => {
+    if (sessionId !== null && queuedMessages !== null) {
+      pruneMobileStructuredAgentSwitchTargets(
+        sessionId,
+        new Set(queuedMessages.map((message) => message.messageId)),
+        new Set(submissions.map((submission) => submission.clientMessageId))
+      )
+    }
+  }, [queuedMessages, sessionId, submissions])
+}
+
+function markParkedLanded(sessionId: string, running: string): boolean {
+  let landed = false
+  for (const entry of parked.values()) {
+    if (entry.sessionId === sessionId && entry.agent === running) {
+      entry.landed = true
+      landed = true
+    }
+  }
+  return landed
+}
+
 /** An unconfirmed send's pick stays pending, so a resend or the next message still switches. */
 export function parkMobileStructuredAgentSwitchPick(
   sessionId: string,
   agent: string,
   clientMessageId: string
 ): void {
-  parked.set(clientMessageId, { sessionId, agent, superseded: false })
+  parked.set(clientMessageId, { sessionId, agent, superseded: false, landed: false })
 }
 
 /** The journal recorded an unconfirmed send (true) or its text went back to the composer (false). */
@@ -114,10 +197,13 @@ export function settleMobileStructuredAgentSwitchPick(
   if (!entry || !sent) {
     return
   }
-  if (entry.superseded) {
-    sentTargets.set(entry.sessionId, [...(sentTargets.get(entry.sessionId) ?? []), entry.agent])
+  if (entry.landed) {
+    // Already seen running: only a pick it still carries is spent.
+    retireMobileStructuredAgentSwitchPick(entry.sessionId, entry.agent)
+  } else if (entry.superseded) {
+    recordSentTarget(entry.sessionId, entry.agent, clientMessageId)
   } else {
-    spendMobileStructuredAgentSwitchPick(entry.sessionId, entry.agent)
+    spendMobileStructuredAgentSwitchPick(entry.sessionId, entry.agent, clientMessageId)
   }
 }
 

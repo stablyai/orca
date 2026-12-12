@@ -99,7 +99,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   // which would refuse every later message. Any other refusal hands the draft back with it, and an
   // unconfirmed send keeps it until the journal records the message.
   if (target && (outcome.outcome === 'accepted' || outcome.outcome === 'queued')) {
-    spendMobileStructuredAgentSwitchPick(input.sessionId, target)
+    spendMobileStructuredAgentSwitchPick(input.sessionId, target, input.clientMessageId)
   } else if (target && refusesPick(result)) {
     retireMobileStructuredAgentSwitchPick(input.sessionId, target)
   } else if (target && outcome.outcome === 'unknown') {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { settleMobileStructuredAgentSwitchPick } from '../../agent-session/mobile-structured-agent-switch-picks'
+import * as switchPicks from '../../agent-session/mobile-structured-agent-switch-picks'
 import type { AgentJournalCursor } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
@@ -183,7 +183,7 @@ export function useMobileStructuredSends(args: {
       void asked.then((onHost) => {
         asking.delete(clientMessageId)
         if (onHost) {
-          settleMobileStructuredAgentSwitchPick(clientMessageId, true)
+          switchPicks.settleMobileStructuredAgentSwitchPick(clientMessageId, true)
           for (const id of inFlightIds()) {
             settleMobileNativeChatInFlightSend(id)
           }
@@ -242,7 +242,7 @@ export function useMobileStructuredSends(args: {
       const clientMessageId = send.clientMessageId ?? send.id
       if (recorded([clientMessageId]).has(clientMessageId)) {
         settleMobileNativeChatInFlightSend(send.id)
-        settleMobileStructuredAgentSwitchPick(clientMessageId, true)
+        switchPicks.settleMobileStructuredAgentSwitchPick(clientMessageId, true)
         continue
       }
       holds.hold(clientMessageId, () =>
@@ -252,7 +252,7 @@ export function useMobileStructuredSends(args: {
           () => [send.id],
           () => {
             if (readMobileNativeChatInFlightSend(send.id)) {
-              settleMobileStructuredAgentSwitchPick(clientMessageId, false)
+              switchPicks.settleMobileStructuredAgentSwitchPick(clientMessageId, false)
               returnMobileNativeChatInFlightSend(send.id)
               onSendError(
                 send.command ? UNCONFIRMED_SEND_MESSAGE : UNCONFIRMED_SEND_RESTORED_MESSAGE
@@ -272,6 +272,7 @@ export function useMobileStructuredSends(args: {
     sessionId
   ])
 
+  switchPicks.usePrunedMobileStructuredAgentSwitchTargets(sessionId, queuedMessages, submissions)
   const sends = sendsBySession[sessionKey] ?? NO_SENDS
   useEffect(() => {
     const held = [...holds.keys(), ...asking]
@@ -289,7 +290,7 @@ export function useMobileStructuredSends(args: {
     }
     for (const id of settled) {
       holds.cancel(id)
-      settleMobileStructuredAgentSwitchPick(id, true)
+      switchPicks.settleMobileStructuredAgentSwitchPick(id, true)
     }
     for (const id of mobileNativeChatInFlightSendIds(settled)) {
       settleMobileNativeChatInFlightSend(id)
