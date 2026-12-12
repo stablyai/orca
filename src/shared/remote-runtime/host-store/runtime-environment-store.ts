@@ -1,5 +1,6 @@
 import type * as core from './runtime-environment-store-operations'
 import { pairedTeammateViewHost } from '../pairing/paired-teammate-views'
+import { parseRelayedWslHostEnvironmentId } from '../relay/relayed-wsl-host-id'
 import { submitEnvironmentStoreCommand } from './runtime-environment-store-worker-client'
 import { sharedHostEnvironment } from '../pairing/shared-host-keys'
 
@@ -93,6 +94,12 @@ export async function resolveEnvironment(
   const sharedHost = sharedHostEnvironment(args[1])
   if (sharedHost) {
     return sharedHost
+  }
+  // A WSL host relayed through a paired machine is dialed on that machine's connection; the id stays
+  // so the WSL target is carried to the relay call.
+  const relayed = parseRelayedWslHostEnvironmentId(args[1])
+  if (relayed) {
+    return { ...(await resolveEnvironment(args[0], relayed.pairedEnvironmentId)), id: args[1] }
   }
   // The owner's view of a teammate's workspace on a paired server: that server, by the view's id.
   const viewHost = pairedTeammateViewHost(args[1])

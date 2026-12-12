@@ -22,6 +22,7 @@ import { personWorkspaceKey } from '../../../../shared/workspace/identity/person
 import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { setSharedHosts } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { addWslHostEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { findRelayableEnvironment } from './relayable-runtime-environments'
 
 const hoisted = vi.hoisted(
@@ -141,6 +142,14 @@ describe('findRelayableEnvironment exact-ID security boundary', () => {
     bindPairedTeammateView(viewKey, saved.id)
     expect((await resolveEnvironment(userDataPath, viewOwnerId)).id).toBe(viewOwnerId)
     expect(await findRelayableEnvironment(userDataPath, viewOwnerId)).toBeUndefined()
+
+    // A relayed WSL id resolves through the paired machine, but is never a saved relayable server.
+    const relayedId = toRelayedWslHostEnvironmentId({
+      pairedEnvironmentId: saved.id,
+      hostEnvironmentId: 'wsl:ubuntu'
+    })
+    expect((await resolveEnvironment(userDataPath, relayedId)).id).toBe(relayedId)
+    expect(await findRelayableEnvironment(userDataPath, relayedId)).toBeUndefined()
 
     // Hidden WSL hosts are excluded; ready WSL hosts resolve with their reach.
     const wslPairing = encodePairingOffer({

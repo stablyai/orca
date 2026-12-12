@@ -5,6 +5,7 @@ import {
 import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { pairedTeammateViewHost } from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import { wslHostsGateOpen } from '../../../wsl/host-lifecycle/wsl-host-gate'
@@ -40,7 +41,11 @@ export async function findRelayableEnvironment(
   userDataPath: string,
   environmentId: string
 ): Promise<RelayableEnvironmentEntry | undefined> {
-  if (sharedHostKey(environmentId) || pairedTeammateViewHost(environmentId)) {
+  if (
+    sharedHostKey(environmentId) ||
+    pairedTeammateViewHost(environmentId) ||
+    parseRelayedWslHostEnvironmentId(environmentId)
+  ) {
     return undefined
   }
   let environment: KnownRuntimeEnvironment
