@@ -246,6 +246,7 @@ void uiStateExhaustive
 /** Settings are desktop-global. These are the ones holding a path, each decided (item 41). */
 export const SETTINGS_KEYS_NAMING_A_PATH = {
   workspaceDir: 'Desktop default for new workspaces; the host has its own.',
+  projectsDir: 'Desktop default for Create project; the host has its own.',
   floatingTerminalCwd: 'The floating terminal stays a desktop terminal; D4 rewrites a UNC cwd.',
   floatingTerminalTrustedCwds: 'Same as floatingTerminalCwd.',
   devPluginPaths: 'Desktop plugin paths.',

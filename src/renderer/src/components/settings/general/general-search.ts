@@ -33,6 +33,18 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
       ...translateSearchKeyword('auto.components.settings.agents.search.be59907510', 'override')
     ]
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.projectsDir, {
+    title: translate('settings.general.folder.projectsDir', 'Projects directory'),
+    description: translate(
+      'settings.general.folder.projectsDirDescription',
+      'Default location for Create project. Leave empty to use the workspace directory.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.general.search.keywords.location', 'location'),
+      ...translateSearchKeyword('auto.components.settings.general.search.7887a2c262', 'folder'),
+      ...translateSearchKeyword('auto.components.settings.general.search.fb4f338a3d', 'path')
+    ]
+  }),
   generalSetting(GENERAL_SETTING_ANCHORS.worktrees, {
     title: translate(
       'auto.components.settings.general.search.externalWorktrees',

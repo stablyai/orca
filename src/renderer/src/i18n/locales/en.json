@@ -1900,7 +1900,9 @@
       },
       "folder": {
         "oneFolder": "One folder",
-        "perProject": "Folder per project"
+        "perProject": "Folder per project",
+        "projectsDir": "Projects directory",
+        "projectsDirDescription": "Default location for Create project. Leave empty to use the workspace directory."
       },
       "search": {
         "keywords": {
