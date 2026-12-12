@@ -67,6 +67,7 @@ export type ActivityThreadGroup = {
   key: string
   label: string
   state?: AgentDotState
+  repo?: Repo
   threads: AgentPaneThread[]
 }
 

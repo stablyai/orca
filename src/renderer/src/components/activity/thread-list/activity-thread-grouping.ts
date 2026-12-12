@@ -1,4 +1,3 @@
-import type { AgentListStatus as AgentDotState } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { translate } from '@/i18n/i18n'
 import { getTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import type { Translate } from '@/i18n/use-translate'
@@ -25,7 +24,7 @@ export function getActivityThreadGroup(
   thread: AgentPaneThread,
   groupBy: ActivityGroupBy,
   t: Translate = translate
-): { key: string; label: string; state?: AgentDotState } {
+): Omit<ActivityThreadGroup, 'threads'> {
   if (groupBy === 'none') {
     return { key: 'all', label: '' }
   }
@@ -36,7 +35,7 @@ export function getActivityThreadGroup(
   }
   if (groupBy === 'project') {
     return thread.repo
-      ? { key: `project:${thread.repo.id}`, label: thread.repo.displayName }
+      ? { key: `project:${thread.repo.id}`, label: thread.repo.displayName, repo: thread.repo }
       : {
           key: 'project:unknown',
           label: t('auto.components.activity.ActivityPrototypePage.5651b216c6', 'Unknown project')
