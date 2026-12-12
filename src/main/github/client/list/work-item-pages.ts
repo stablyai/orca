@@ -19,6 +19,7 @@ import {
 } from './work-item-list-request'
 import { listIssueWorkItemPage } from './work-item-issue-page'
 import { listPullRequestWorkItemPage } from './work-item-pr-page'
+import { isIssueOnlyScopeQuery } from './work-item-search-query'
 export async function listRecentWorkItems(
   repoPath: string,
   issueOwnerRepo: OwnerRepo | null,
@@ -117,7 +118,7 @@ export async function listQueriedWorkItems(
     query.reviewRequested !== null ||
     query.reviewedBy !== null
   const issueScope = query.scope !== 'pr' && !hasPrOnlyFilter
-  const prScope = query.scope !== 'issue'
+  const prScope = query.scope !== 'issue' && !isIssueOnlyScopeQuery(query)
   let successfulRequestCount = 0
   let nonAvailabilityFailureCount = 0
   let availabilityError: unknown
