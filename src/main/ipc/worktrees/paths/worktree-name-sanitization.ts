@@ -36,6 +36,11 @@ export function finishWorktreeNameSegment(segment: string, gitPlatform: NodeJS.P
   )
 }
 
+/** Empty when nothing usable remains; the caller escapes Windows device names on the joined leaf. */
+export function sanitizeWorktreeFolderPrefix(input: string): string {
+  return sanitizeNameSegment(input)
+}
+
 /** WSL-backed repos keep device names: only Git for Windows rejects them, distro Git does not. */
 export function getWorktreeNameGitPlatform(
   repoPath: string,

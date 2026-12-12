@@ -1,5 +1,7 @@
 import { resolve, relative, isAbsolute, posix, sep, win32 } from 'node:path'
 import type { WorktreePathSettings } from './worktree-path-settings'
+import { resolveWorktreeFolderLeaf } from './worktree-folder-prefix'
+import { getWorktreeNameGitPlatform } from './worktree-name-sanitization'
 import type { OrcaWorkspaceLayout } from '../../../../shared/worktree/paths/orca-workspace-layout'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
@@ -45,7 +47,7 @@ export function computeWorktreePath(
     sanitizedName,
     repoPath,
     workspaceRoot ?? computeWorkspaceRoot(repoPath, settings),
-    settings.nestWorkspaces
+    settings
   )
 }
 
@@ -53,14 +55,19 @@ function computeWorktreePathFromWorkspaceRoot(
   sanitizedName: string,
   repoPath: string,
   workspaceRoot: string,
-  nestWorkspaces: boolean
+  settings: WorktreePathSettings
 ): string {
   const pathOps = getRuntimePathOps(repoPath, workspaceRoot)
-  if (nestWorkspaces) {
-    const repoName = pathOps.basename(repoPath).replace(/\.git$/, '')
-    return pathOps.join(workspaceRoot, repoName, sanitizedName)
-  }
-  return pathOps.join(workspaceRoot, sanitizedName)
+  const repoName = pathOps.basename(repoPath).replace(/\.git$/, '')
+  const leaf = resolveWorktreeFolderLeaf(
+    sanitizedName,
+    repoName,
+    settings,
+    getWorktreeNameGitPlatform(repoPath, { wslDistro: settings.wslMirrorDistro })
+  )
+  return settings.nestWorkspaces
+    ? pathOps.join(workspaceRoot, repoName, leaf)
+    : pathOps.join(workspaceRoot, leaf)
 }
 
 /** Resolve WSL home asynchronously so a stopped distro cannot block main. */
@@ -73,7 +80,7 @@ export async function computeWorktreePathAsync(
     sanitizedName,
     repoPath,
     await computeWorkspaceRootAsync(repoPath, settings),
-    settings.nestWorkspaces
+    settings
   )
 }
 
@@ -184,6 +191,8 @@ export function getWorktreePathSettings(
   return {
     nestWorkspaces: settings.nestWorkspaces,
     workspaceDir: getEffectiveWorktreeBasePath(repo, settings),
+    worktreeFolderPrefix: settings.worktreeFolderPrefix,
+    worktreeFolderPrefixCustom: settings.worktreeFolderPrefixCustom,
     // Resolve distro once at the store boundary so create, authorization and watch placement agree.
     ...(wslMirrorDistro ? { wslMirrorDistro } : {})
   }

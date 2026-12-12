@@ -4,6 +4,7 @@ import type { GeneralSubPage } from './general-sub-pages'
 export const GENERAL_SETTING_ANCHORS = {
   folder: 'general-workspace-folder',
   nesting: 'general-workspace-nesting',
+  folderPrefix: 'general-workspace-folder-prefix',
   worktrees: 'general-global-worktree-visibility',
   defaultWorktreeHost: 'general-default-worktree-host',
   openIn: 'general-open-in-apps',
@@ -47,6 +48,7 @@ export const GENERAL_SUB_PAGE_ENTRY_ANCHORS: readonly (readonly [GeneralSubPage,
 export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | null>> = {
   [GENERAL_SETTING_ANCHORS.folder]: 'folder',
   [GENERAL_SETTING_ANCHORS.nesting]: 'folder',
+  [GENERAL_SETTING_ANCHORS.folderPrefix]: 'folder',
   [GENERAL_SETTING_ANCHORS.worktrees]: 'worktrees',
   [GENERAL_SETTING_ANCHORS.defaultWorktreeHost]: null,
   [GENERAL_SETTING_ANCHORS.openIn]: 'open-in',

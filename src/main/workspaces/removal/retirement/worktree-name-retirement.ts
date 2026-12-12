@@ -19,6 +19,7 @@ import {
   getWorktreePathSettings,
   hasRepoWorktreeBasePath
 } from '../../../ipc/worktrees/paths/worktree-logic'
+import type { WorktreeFolderPrefixSettings } from '../../../ipc/worktrees/paths/worktree-folder-prefix'
 import { worktreePathComparisonKey } from '../../catalog/worktree-path-comparison-key'
 import {
   retirementHostIdentity,
@@ -60,9 +61,10 @@ export function hasRetiredNameRegistryStore<
     typeof store.mergeRetiredWorktreeNames === 'function'
   )
 }
-type RetirementPathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDir'> & {
-  wslMirrorDistro?: string
-}
+type RetirementPathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDir'> &
+  WorktreeFolderPrefixSettings & {
+    wslMirrorDistro?: string
+  }
 
 function withMirrorDistro(
   store: RetirementRuntimeStore,
@@ -128,6 +130,8 @@ async function getRetirementCollisionKey(
     repo.worktreeBasePath ?? '',
     settings.workspaceDir,
     settings.nestWorkspaces ? 'nested' : 'flat',
+    settings.worktreeFolderPrefix ?? '',
+    settings.worktreeFolderPrefixCustom ?? '',
     settings.wslMirrorDistro ?? ''
   ].join('\u0000')
   const cached = collisionKeyCache.get(cacheKey)
@@ -271,8 +275,12 @@ export async function ensureRetiredWorktreeNamesBackfilled(
     getWorktreePathSettings(repo, settings, settings.wslMirrorDistro)
   )
   const scanKey = `${getRepoExecutionHostId(repo)}:${worktreePathComparisonKey(probePath)}`
+  const workspaceRoot = parentPath(probePath)
+  // The probe leaf is `<folder prefix><probe name>`, so the prefix matches what creation prepends.
+  const probeLeaf = probePath.slice(workspaceRoot.length + 1)
+  const leafPrefix = probeLeaf.slice(0, probeLeaf.length - RETIREMENT_PROBE_NAME.length)
   const names = await runRetirementBackfillScan(store, scanKey, () =>
-    discoverRetiredWorktreeNames({ workspaceRoots: [parentPath(probePath)] })
+    discoverRetiredWorktreeNames({ workspaceRoots: [workspaceRoot], leafPrefix })
   )
   // Each repo must receive the names even when another repo already populated the namespace scan cache.
   store.mergeRetiredWorktreeNames(repo.id, names)
