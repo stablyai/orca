@@ -17,7 +17,7 @@ import { vibeUsageHash } from './live-usage-index'
 import type SyncDatabase from '../sqlite/sync-database'
 import type { VibeSessionRollup, MistralVibeUsageParsedEvent } from './types'
 
-const VIBE_ROLLUP_VERSION = 4
+const VIBE_ROLLUP_VERSION = 5
 
 export async function scanMistralVibeUsage(
   worktrees: UsageScanWorktreeRef[],
@@ -58,7 +58,7 @@ async function scanReadableHomes(
   corrupt: Set<string>,
   issues: Map<string, string>
 ) {
-  const { readings, pricing, readingHomes } = await readVibeSessionReadings(
+  const { readings, pricing, readingHomes, deniedHomes } = await readVibeSessionReadings(
     homes,
     onFilesScanned,
     userData,
@@ -86,6 +86,8 @@ async function scanReadableHomes(
       attribution,
       pricing,
       previous,
+      readingHomes,
+      deniedHomes,
       opened,
       corrupt,
       issues,
@@ -95,7 +97,9 @@ async function scanReadableHomes(
     preserveSourceCache = scanSources.preserveSourceCache
     for (const id of new Set([...readings.keys(), ...sources.keys(), ...retained.keys()])) {
       const entries = sources.get(id) ?? []
-      const saved = retained.get(id)
+      const fallback = retained.get(id)
+      const saved = fallback?.cached
+      const currentReading = readings.get(id)
       const recovery = new Map<string, MistralVibeUsageParsedEvent[]>()
       if (saved) {
         const readable = new Set(entries.map((entry) => entry.homeKey))
@@ -109,19 +113,23 @@ async function scanReadableHomes(
             }
           }
         }
-        if (!saved.ledgerHomes?.every((key) => readable.has(key) || recovery.has(key))) {
+        if (
+          !saved.ledgerHomes?.every((key) => readable.has(key) || recovery.has(key)) ||
+          (fallback.readingDenied && !saved.recoveryReading)
+        ) {
           processedFiles.push(saved)
           if (saved.timeZone !== timeZone) {
             unavailableDays.add(id)
             issues.set(
               `session ${id}`,
-              'daily breakdown unavailable until its ledger can be read in this timezone'
+              'daily breakdown unavailable until its usage source can be read in this timezone'
             )
           }
           continue
         }
       }
-      const reading = readings.get(id) ?? saved?.recoveryReading
+      const reading =
+        currentReading ?? (fallback?.readingDenied ? saved?.recoveryReading : undefined)
       const sourceKey = vibeUsageHash(
         JSON.stringify([
           VIBE_ROLLUP_VERSION,
@@ -156,7 +164,9 @@ async function scanReadableHomes(
           ...new Set([...entries.map((entry) => entry.homeKey), ...recovery.keys()])
         ].sort(),
         readingRoster: reading ? roster : undefined,
-        readingHomes: readingHomes.get(id) ?? saved?.readingHomes ?? [],
+        readingHomes:
+          readingHomes.get(id) ?? (fallback?.readingDenied ? saved?.readingHomes : undefined) ?? [],
+        recoveryReading: reading,
         timeZone
       }
       const cached = previous.get(id)
@@ -256,7 +266,7 @@ async function scanReadableHomes(
         fingerprint,
         ...rollup,
         ...ownership,
-        ...(ownership.ledgerHomes.length > 1 ? { recoverySources, recoveryReading: reading } : {})
+        ...(ownership.ledgerHomes.length > 1 ? { recoverySources } : {})
       }
       processedFiles.push({ ...row, integrity: rollupIntegrity(row) })
       onFilesScanned?.(1)

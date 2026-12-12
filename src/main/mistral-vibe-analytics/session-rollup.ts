@@ -32,7 +32,7 @@ const eventKeyOrder = new Intl.Collator('en', { numeric: true })
 
 function priorCounts(event: MistralVibeUsageParsedEvent) {
   if (event.previousCounts) {
-    return event.previousCounts
+    return { previousCounts: event.previousCounts, cachedPriorKnown: true }
   }
   // Older ledger rows stored the cumulative input and output only in the key.
   const prefix = `${event.sessionId}:${event.turnId}:`
@@ -42,9 +42,13 @@ function priorCounts(event: MistralVibeUsageParsedEvent) {
   const input = Number(totals?.[1])
   const output = Number(totals?.[2])
   return {
-    inputTokens: Number.isSafeInteger(input) ? Math.max(0, input - event.inputTokens) : 0,
-    outputTokens: Number.isSafeInteger(output) ? Math.max(0, output - event.outputTokens) : 0,
-    cachedInputTokens: 0
+    previousCounts: {
+      inputTokens: Number.isSafeInteger(input) ? Math.max(0, input - event.inputTokens) : 0,
+      outputTokens: Number.isSafeInteger(output) ? Math.max(0, output - event.outputTokens) : 0,
+      cachedInputTokens: 0
+    },
+    // Cached input is a subset of input. An observed delta covering all input starts at zero.
+    cachedPriorKnown: Number.isSafeInteger(input) && input === event.inputTokens
   }
 }
 
@@ -130,8 +134,7 @@ export function aggregateVibeSession(
   const dailyAggregates: MistralVibeUsageDailyAggregate[] = []
   const chronological = events.map((event) => ({
     ...event,
-    previousCounts: priorCounts(event),
-    cachedPriorKnown: event.previousCounts !== undefined
+    ...priorCounts(event)
   }))
   const observed = removeOverlaps(chronological)
   chronological.sort(

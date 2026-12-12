@@ -7,7 +7,10 @@ import {
   configuredVibeSessionSaveDir,
   readVibeHomeConfig
 } from '../mistral-vibe/vibe-session-paths'
-import { isVibeSourceFileError } from '../mistral-vibe/vibe-stored-session-error'
+import {
+  isVibeSourceAccessDenied,
+  isVibeSourceFileError
+} from '../mistral-vibe/vibe-stored-session-error'
 import { isUnreadableVibeStore } from '../mistral-vibe/vibe-stored-projection'
 import { readUsageSourceCache, writeUsageSourceCache } from '../usage/cache/usage-source-cache-file'
 import type { VibeSessionReading } from './session-reader'
@@ -118,7 +121,11 @@ function addReading(
   }
 }
 
-async function sessionDirectories(home: string, root: string): Promise<string[]> {
+async function sessionDirectories(
+  home: string,
+  root: string,
+  deniedHomes: Set<string>
+): Promise<string[]> {
   try {
     const inside = relative(resolve(home), resolve(root))
     if (
@@ -135,6 +142,9 @@ async function sessionDirectories(home: string, root: string): Promise<string[]>
       .map((entry) => join(root, entry.name))
   } catch (error) {
     if (isVibeSourceFileError(error)) {
+      if (isVibeSourceAccessDenied(error)) {
+        deniedHomes.add(home)
+      }
       return []
     }
     throw error
@@ -164,6 +174,7 @@ export async function readVibeSessionReadings(
   const next = new Map<string, Row>()
   const readings = new Map<string, VibeSessionReading>()
   const readingHomes = new Map<string, string[]>()
+  const deniedHomes = new Set<string>()
   const pricing = new Map<string, ReturnType<typeof vibeModelPricing>>()
   for (const home of [...new Set(homes)].sort()) {
     const config = await readVibeHomeConfig(home)
@@ -174,7 +185,7 @@ export async function readVibeSessionReadings(
     )
     for (const saveDir of saveDirs) {
       const root = join(saveDir, 'unified')
-      for (const path of await sessionDirectories(home, saveDir)) {
+      for (const path of await sessionDirectories(home, saveDir, deniedHomes)) {
         if (!sessionLoggerDirectory.test(basename(path))) {
           continue
         }
@@ -200,7 +211,7 @@ export async function readVibeSessionReadings(
         addReading(readings, row.reading, prices, readingHomes, home)
         onFilesScanned?.(1)
       }
-      const directories = await sessionDirectories(home, root)
+      const directories = await sessionDirectories(home, root, deniedHomes)
       const index = directories.length ? await vibeSessionCatalog(root) : null
       for (const path of directories) {
         try {
@@ -277,5 +288,5 @@ export async function readVibeSessionReadings(
       console.warn('[usage-scan] Could not persist native Vibe session cache', error)
     )
   }
-  return { readings, pricing, readingHomes }
+  return { readings, pricing, readingHomes, deniedHomes }
 }

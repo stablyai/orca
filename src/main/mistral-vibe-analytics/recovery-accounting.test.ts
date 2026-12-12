@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -178,19 +178,124 @@ it.each(['unknown', 'adjacent', 'zero'] as const)(
   }
 )
 
-it('reconciles an older observation without priors with a later overlapping native observation', async () => {
+it('reconciles a provably zero legacy cached prior with an independent overlapping observation', async () => {
   const { previousCounts: _prior, ...legacy } = event('one', 0, 3)
+  legacy.cachedInputTokens = 2
   await mkdir(vibeLiveUsageRoot(a), { recursive: true })
   await writeFile(
     join(vibeLiveUsageRoot(a), `${vibeUsageHash(legacy.eventKey)}.json`),
     JSON.stringify(legacy)
   )
-  await append(b, event('one', 0, 5))
+  await append(b, { ...event('one', 0, 4), cachedInputTokens: 2 })
   const cold = await scan()
-  expect(cold.sessions[0]).toMatchObject({ totalInputTokens: 5, totalTokens: 5, eventCount: 1 })
-  expect(cold.sessions[0].estimatedCostUsd).toBeCloseTo(0.00001, 12)
+  expect(cold.sessions[0]).toMatchObject({
+    totalInputTokens: 4,
+    totalCachedInputTokens: 2,
+    eventCount: 1
+  })
+  expect(cold.sessions[0].estimatedCostUsd).toBeCloseTo(0.000006, 12)
+  expect(cold.dailyAggregates[0]).toMatchObject({
+    totalTokens: 4,
+    cachedInputTokens: 2,
+    eventCount: 1
+  })
   expect(report(await scan(cold.processedFiles))).toEqual(report(cold))
 })
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'retains a denied native-only owner as healthy usage advances, until repair or account removal',
+  async () => {
+    const account = join(
+      root,
+      'managed-data-accounts',
+      'mistral-vibe',
+      '11111111-1111-4111-8111-111111111111'
+    )
+    const home = join(account, 'data')
+    const dir = join(home, 'logs', 'session', 'unified', 's')
+    const generation = '0000000000000001'
+    const gen = join(dir, 'generations', generation)
+    await mkdir(gen, { recursive: true })
+    await writeFile(
+      join(dir, 'CURRENT'),
+      JSON.stringify({
+        store_format: 'mistral.vibe.unified-session-store/v1',
+        session_id: 's',
+        generation
+      })
+    )
+    const setNative = (inputTokens: number) =>
+      writeFile(
+        join(gen, 'projection-state.json'),
+        JSON.stringify({
+          session_id: 's',
+          session_api: {
+            agent_config: { workdir: home, completion: { model: 'model' } },
+            turn_outcomes: { first: {} }
+          },
+          snapshot: {
+            session: {
+              id: 's',
+              createdAt: 1000,
+              updatedAt: 2000,
+              tokenUsage: { inputTokens, outputTokens: 0, cachedInputTokens: 2 }
+            }
+          }
+        })
+      )
+    await setNative(5)
+    const independent = (n: number) => ({
+      ...event('other', 0, n),
+      sessionId: 'healthy',
+      eventKey: `healthy:other:${n}:0`,
+      timestamp: '2026-01-03T00:30:00.000Z'
+    })
+    await append(b, independent(4))
+    const initial = await scan([], [home, b])
+    const previous = initial.processedFiles
+    const totals = (result: typeof initial) =>
+      Object.fromEntries(
+        result.sessions.map((row) => [row.sessionId, [row.totalTokens, row.totalCachedInputTokens]])
+      )
+    expect(totals(initial)).toEqual({ s: [5, 2], healthy: [4, 0] })
+    expect(previous.find((row) => row.id === 's')?.ledgerHomes).toEqual([])
+    try {
+      await chmod(account, 0)
+      await append(b, independent(7))
+      const denied = await scan(previous, [b, home])
+      expect(totals(denied)).toEqual({ s: [5, 2], healthy: [7, 0] })
+      expect(denied.scanWarning).toContain(home)
+      const older = previous.map(({ recoveryReading: _reading, ...row }) => ({
+        ...row,
+        integrity: rollupIntegrity(row)
+      }))
+      expect(totals(await scan(older, [b, home]))).toEqual(totals(denied))
+      const appended = event('second', 5, 8)
+      appended.previousCounts.cachedInputTokens = 2
+      await append(b, { ...appended, cachedInputTokens: 1 })
+      const shared = await scan(denied.processedFiles, [b, home])
+      expect(totals(shared)).toEqual({ s: [8, 3], healthy: [7, 0] })
+      expect(shared.sessions.find((row) => row.sessionId === 's')?.eventCount).toBe(1)
+      const replay = await scan(JSON.parse(JSON.stringify(shared.processedFiles)), [b, home])
+      expect(report(replay)).toEqual(report(shared))
+      expect(replay.scanWarning).toContain(home)
+      await chmod(account, 0o700)
+      const repaired = await scan(replay.processedFiles, [b, home])
+      expect(report(repaired)).toEqual(report(await scan([], [b, home])))
+      expect(report(repaired)).toEqual(report(shared))
+      expect(repaired.scanWarning).toBeNull()
+      await setNative(11)
+      expect(totals(await scan(repaired.processedFiles, [b, home])).s[0]).toBe(11)
+      await chmod(account, 0)
+      const removed = await scan(denied.processedFiles, [b])
+      expect(report(removed)).toEqual(report(await scan([], [b])))
+      expect(removed.scanWarning).toBeNull()
+      expect((await scan(previous, [])).sessions).toEqual([])
+    } finally {
+      await chmod(account, 0o700)
+    }
+  }
+)
 
 it('keeps verified native totals when an unrelated empty account is added during corruption', async () => {
   const dir = join(a, 'logs', 'session', 'unified', 's', 'generations', '0000000000000001')
