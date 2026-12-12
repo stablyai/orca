@@ -44,6 +44,20 @@ export type ComposerStateInput = {
 
 const NEVER_CANCEL_COMPOSER_SUBMIT = (): boolean => false
 
+const COMPOSER_TARGET_ACTIONS = {
+  setNewWorkspaceDraft: appStoreActions.setNewWorkspaceDraft,
+  clearNewWorkspaceDraft: appStoreActions.clearNewWorkspaceDraft,
+  updateRepo: appStoreActions.updateRepo,
+  createFolderWorkspace: appStoreActions.createFolderWorkspace,
+  closeModal: appStoreActions.closeModal,
+  openSettingsPage: appStoreActions.openSettingsPage,
+  openSettingsTarget: appStoreActions.openSettingsTarget,
+  setActiveRuntimeEnvironmentPreference: appStoreActions.setActiveRuntimeEnvironmentPreference,
+  prefetchWorktreeCreateBase: appStoreActions.prefetchWorktreeCreateBase,
+  prefetchWorkItems: appStoreActions.prefetchWorkItems,
+  fetchSparsePresets: appStoreActions.fetchSparsePresets
+}
+
 export function useComposerTargetStore(options: ComposerStateInput, decisions: ComposerDecisions) {
   const {
     initialRepoId,
@@ -68,7 +82,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialProjectGroupId
   } = options
 
-  const actions = appStoreActions
+  const actions = COMPOSER_TARGET_ACTIONS
 
   const {
     setNewWorkspaceDraft,

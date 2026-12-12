@@ -39,7 +39,7 @@ function readAppStoreState(): Record<string, unknown> {
     )
     if (state !== null && typeof state === 'object') {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime guard verifies the mock selector returned a non-null object.
-      return state as Record<string, unknown>
+      return state as unknown as Record<string, unknown>
     }
   }
   throw new TypeError('useAppStore state is unavailable')
@@ -62,6 +62,20 @@ function getOrCreateAction(key: string): (...args: unknown[]) => unknown {
   return fn
 }
 
+function isLiveActionKey(prop: string | symbol): prop is string {
+  if (typeof prop !== 'string' || IGNORED_PROPS.has(prop)) {
+    return false
+  }
+  try {
+    const state = readAppStoreState()
+    return (
+      Object.prototype.propertyIsEnumerable.call(state, prop) && typeof state[prop] === 'function'
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Zero-subscription stable action dispatchers for useAppStore; avoids registering React useSyncExternalStore listeners for constant store methods. */
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AppStoreActions constrains compile-time property access to function keys of AppState; Proxy returns a cached delegating wrapper per key.
 export const appStoreActions = new Proxy(Object.create(null) as AppStoreActions, {
@@ -72,13 +86,35 @@ export const appStoreActions = new Proxy(Object.create(null) as AppStoreActions,
     return getOrCreateAction(prop)
   },
   has(_target, prop) {
-    if (typeof prop !== 'string' || IGNORED_PROPS.has(prop)) {
-      return false
-    }
+    return isLiveActionKey(prop)
+  },
+  ownKeys() {
     try {
-      return typeof readAppStoreState()[prop] === 'function'
+      const state = readAppStoreState()
+      const keys: string[] = []
+      for (const key in state) {
+        if (
+          !IGNORED_PROPS.has(key) &&
+          Object.prototype.propertyIsEnumerable.call(state, key) &&
+          typeof state[key] === 'function'
+        ) {
+          keys.push(key)
+        }
+      }
+      return keys
     } catch {
-      return false
+      return []
+    }
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    if (!isLiveActionKey(prop)) {
+      return undefined
+    }
+    return {
+      value: getOrCreateAction(prop),
+      enumerable: true,
+      writable: false,
+      configurable: true
     }
   },
   set() {

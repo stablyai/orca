@@ -14,6 +14,21 @@ function identifierName(node) {
   return node?.type === 'Identifier' ? node.name : null
 }
 
+function unwrapExpression(node) {
+  let current = node
+  while (
+    current &&
+    (current.type === 'ParenthesizedExpression' ||
+      current.type === 'TSAsExpression' ||
+      current.type === 'TSSatisfiesExpression' ||
+      current.type === 'TSNonNullExpression' ||
+      current.type === 'ChainExpression')
+  ) {
+    current = current.expression
+  }
+  return current
+}
+
 function propertyName(node) {
   if (node?.type !== 'MemberExpression') {
     return null
@@ -50,10 +65,11 @@ function variableFor(node, sourceCode) {
 }
 
 function resolveSelector(argument, sourceCode) {
-  if (functionNode(argument)) {
-    return argument
+  const unwrapped = unwrapExpression(argument)
+  if (functionNode(unwrapped)) {
+    return unwrapped
   }
-  const definition = variableFor(argument, sourceCode)?.defs[0]
+  const definition = variableFor(unwrapped, sourceCode)?.defs[0]
   const declaration = definition?.node
   if (
     definition?.type === 'FunctionName' &&
@@ -65,58 +81,42 @@ function resolveSelector(argument, sourceCode) {
   return definition?.type === 'Variable' &&
     declaration.type === 'VariableDeclarator' &&
     isModuleScope(declaration.parent)
-    ? functionNode(declaration.init)
+    ? functionNode(unwrapExpression(declaration.init))
     : null
 }
 
-function returnedExpressions(selector) {
-  if (!functionNode(selector)) {
-    return []
+/** Only match demonstrably static single-return selectors so branching reactive selectors are never flagged. */
+function staticReturnedExpression(selector) {
+  if (!functionNode(selector) || selector.params.length !== 1) {
+    return null
   }
   if (selector.body.type !== 'BlockStatement') {
-    return [selector.body]
+    return unwrapExpression(selector.body)
   }
-  const expressions = []
-  const visit = (node) => {
-    if (!node || typeof node !== 'object') {
-      return
-    }
-    if (node !== selector.body && FUNCTION_NODES.has(node.type)) {
-      return
-    }
-    if (node.type === 'ReturnStatement') {
-      if (node.argument) {
-        expressions.push(node.argument)
-      }
-      return
-    }
-    for (const [key, child] of Object.entries(node)) {
-      if (key === 'parent') {
-        continue
-      }
-      if (Array.isArray(child)) {
-        child.forEach(visit)
-      } else {
-        visit(child)
-      }
-    }
+  if (
+    selector.body.statements.length === 1 &&
+    selector.body.statements[0].type === 'ReturnStatement' &&
+    selector.body.statements[0].argument
+  ) {
+    return unwrapExpression(selector.body.statements[0].argument)
   }
-  visit(selector.body)
-  return expressions
+  return null
 }
 
-function stateMemberActionKey(expression, selector, sourceCode) {
+function stateMemberActionKey(rawExpression, selector, sourceCode) {
+  const expression = unwrapExpression(rawExpression)
   const param = selector.params[0]
   if (!param) {
     return null
   }
   if (expression?.type === 'MemberExpression' && param.type === 'Identifier') {
     const prop = propertyName(expression)
+    const obj = unwrapExpression(expression.object)
     if (
       prop &&
       APP_STORE_ACTION_KEYS.has(prop) &&
-      expression.object?.type === 'Identifier' &&
-      variableFor(expression.object, sourceCode) === variableFor(param, sourceCode)
+      obj?.type === 'Identifier' &&
+      variableFor(obj, sourceCode) === variableFor(param, sourceCode)
     ) {
       return prop
     }
@@ -136,7 +136,8 @@ function stateMemberActionKey(expression, selector, sourceCode) {
   return null
 }
 
-function isActionOnlyExpression(expression, selector, sourceCode) {
+function isActionOnlyExpression(rawExpression, selector, sourceCode) {
+  const expression = unwrapExpression(rawExpression)
   if (!expression) {
     return false
   }
@@ -215,7 +216,7 @@ export function createNoActionSelectorRule(context) {
     },
     'Program:exit'() {
       for (const node of deferredCalls) {
-        let arg = node.arguments[0]
+        let arg = unwrapExpression(node.arguments[0])
         if (
           arg?.type === 'CallExpression' &&
           arg.callee.type === 'Identifier' &&
@@ -228,11 +229,8 @@ export function createNoActionSelectorRule(context) {
         if (!selector) {
           continue
         }
-        const returns = returnedExpressions(selector)
-        if (
-          returns.length > 0 &&
-          returns.every((expr) => isActionOnlyExpression(expr, selector, sourceCode))
-        ) {
+        const returned = staticReturnedExpression(selector)
+        if (returned && isActionOnlyExpression(returned, selector, sourceCode)) {
           context.report({ node, message: NO_ACTION_SELECTOR_MESSAGE })
         }
       }

@@ -83,7 +83,7 @@ const ACTION_KEY_LIST = [
   'getCachedLinearProjects getCachedLinearTeams getCachedWorkItems getDiffComments',
   'getEffectiveGitHubPRRefreshState getFolderWorkspacePathStatusCacheKey',
   'getFreshFolderWorkspacePathStatus getHostedReviewCreationEligibility getKnownWorktreeById',
-  'getTab getTerminalTabOwnerWorktreeId getWorkItemsAnySourcesForRepo',
+  'getTab getWorkItemsAnySourcesForRepo',
   'getWorkItemsSourcesAndError goBackWorktree goForwardWorktree hideFloatingWorkspaceForWindow',
   'hideWslMovedProject hydrateBrowserSession hydrateEditorSession hydratePersistedUI',
   'hydrateRuntimeEnvironmentStatuses hydrateTabsSession hydrateWorkspaceCleanupFromCache',
