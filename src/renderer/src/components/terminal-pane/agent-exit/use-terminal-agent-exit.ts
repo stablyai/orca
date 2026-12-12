@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { getLastPaneAgent } from '@/lib/agent-session/resume/pane-agent-restart'
 import { useNativeChatAgentPresence } from '../../native-chat/session/status/use-native-chat-agent-presence'
