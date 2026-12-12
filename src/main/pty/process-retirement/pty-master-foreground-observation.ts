@@ -146,7 +146,10 @@ export async function observePtyForeground(
     if (!alive()) {
       return unknown('session_changed')
     }
-    const group = await readPtyForegroundGroupLive(proc)
+    const master = await readPtyForegroundGroupLive(proc)
+    // gVisor refuses tcgetpgrp on a master from outside the terminal's session (Linux
+    // allows it), yet its process table still names the terminal and its foreground group.
+    const group = master === null && process.platform === 'linux' ? undefined : master
     if (group === null) {
       return unknown('master_unavailable')
     }
