@@ -3,14 +3,30 @@ import {
   wslDistroStoppedMessage,
   wslDistroUnverifiableMessage
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { runAsWslUserAct as runScopedWslUserAct } from '../discovery/wsl-user-act-scope'
-import { noteWslDistroWoken, noteWslDistrosRunning } from '../discovery/wsl-background-distro-gate'
+import {
+  isWslUserActFor,
+  runAsWslUserAct as runScopedWslUserAct
+} from '../discovery/wsl-user-act-scope'
+import {
+  noteWslDistroWoken,
+  noteWslDistrosRunning,
+  wasWslDistroMayHaveStoppedSince
+} from '../discovery/wsl-background-distro-gate'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import {
   recheckWslMappedDriveFromGate,
   refreshWslMappedDriveFromGate
 } from './wsl-mapped-drive-gate-checks'
 import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
+import {
+  assertWslBridgePathOnline,
+  WslBridgeOfflineError
+} from '../host-lifecycle/wsl-bridge-offline'
+
+export {
+  assertWslBridgePathOnline,
+  WslBridgeOfflineError
+} from '../host-lifecycle/wsl-bridge-offline'
 
 export {
   blockedWslDistroForPath,
@@ -87,6 +103,7 @@ export async function guardWslUncPathAccess<T>(
   access: () => Promise<T>,
   options: { wake?: boolean; wslDistro?: string | null } = {}
 ): Promise<T> {
+  assertWslBridgePathOnline(path)
   if (options.wake) {
     await refreshWslMappedDriveFromGate(path)
     const actStartedAt = performance.now()
@@ -116,12 +133,38 @@ export function noteWslDistroWokenForPath(
   }
 }
 
+/**
+ * For background work that passed the gate for `path` and then touches its share several times:
+ * the returned check throws once any of its distros may have stopped since. A read begun before a
+ * `wsl --terminate` must not keep touching the share: a 9P touch after the stop boots it again.
+ * A user act may start the distro, so a check made inside one for that distro never throws.
+ */
+export function wslStopTripwireForPath(path: string, wslDistro?: string | null): () => void {
+  const distros = wslDistrosForPath(path, wslDistro)
+  if (distros.length === 0) {
+    return () => {}
+  }
+  const since = performance.now()
+  return () => {
+    const stopped = distros.find(
+      (distro) => !isWslUserActFor(distro) && wasWslDistroMayHaveStoppedSince(distro, since)
+    )
+    if (stopped) {
+      // Background work refused: a retry would be background work too, so it starts nothing.
+      throw new WslDistroStoppedError(stopped, { retryStartsIt: false })
+    }
+  }
+}
+
 /** Throws when a background touch of `path` (or its Git) would boot a distro, or WSL can't say it won't. */
 export async function assertWslUncPathRunning(
   path: string,
   wslDistro?: string | null
 ): Promise<void> {
   const blocked = await blockedWslDistroForPath(path, wslDistro)
+  if (blocked?.state === 'offline') {
+    throw new WslBridgeOfflineError(blocked.distro)
+  }
   if (blocked?.state === 'stopped') {
     throw new WslDistroStoppedError(blocked.distro)
   }

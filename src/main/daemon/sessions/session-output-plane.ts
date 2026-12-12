@@ -266,7 +266,7 @@ export class SessionOutputPlane {
       this._outputSequence += rawLength
     }
     if (data.length > 0) {
-      this.emulatorSlot.write(data)
+      this.emulatorSlot.writeFireAndForget(data)
       data = this.deviceAttributesQueryFilter?.accept(data) ?? data
     }
     if (data.length > 0) {

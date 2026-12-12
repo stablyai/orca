@@ -145,7 +145,7 @@ export async function inspectLocalBaseBranch(
   return counts.status === 'ok' && counts.ahead > 0 && shallow === false
     ? {
         status: 'skipped_not_fast_forward',
-        localOnly: { commits: counts.ahead, localOid, remoteOid }
+        localOnly: { commits: counts.ahead, localOid, remoteOid, remoteTrackingRef }
       }
     : { status: 'skipped_not_fast_forward' }
 }

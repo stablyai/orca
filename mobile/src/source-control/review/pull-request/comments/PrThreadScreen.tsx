@@ -112,7 +112,7 @@ export function PrThreadScreen({
         ) : undefined
       }
       footer={
-        actions && thread.kind === 'thread' ? (
+        actions && actions.provider !== 'gitlab' && thread.kind === 'thread' ? (
           <View
             style={[
               styles.composerBar,

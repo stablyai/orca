@@ -6,14 +6,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import type { WslDriveRuntimeAskProject } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
-import { getProjectRuntimeSessionSummary } from '../settings/repository/runtime/repository-runtime-session-summary'
 import { getRuntimeSessionWarning } from '../settings/repository/runtime/runtime-session-warning'
 import { allocateEntryRequestId } from '../sidebar/project-admission/menu/launch-add-project-menu-action'
 import {
@@ -34,37 +28,14 @@ import {
 } from './wsl-drive-runtime-ask-actions'
 import { saveWindowsRuntime } from './wsl-drive-runtime-ask-writes'
 import { WslDriveRuntimeAskNotes } from './WslDriveRuntimeAskNotes'
+import { WslDriveHostFolderChoice } from './WslDriveHostFolderChoice'
+import { useSessionCount, useWslHostIdForDistro } from './wsl-drive-runtime-project-ask-hooks'
 
 type Step =
   | { kind: 'ask' }
   | { kind: 'checking' }
   | { kind: 'review'; preview: WslDriveProjectPreview }
   | { kind: 'converting'; preview: WslDriveProjectPreview }
-
-/** The distro's WSL host, whose clone flow is the WSL choice for a Windows-drive project. */
-function useWslHostIdForDistro(distro: string | null): ExecutionHostId | null {
-  return useAppStore((s) => {
-    const wanted = distro?.toLowerCase()
-    const host = wanted
-      ? s.runtimeEnvironments.find(
-          (environment) =>
-            isWslHostRuntimeEnvironment(environment) &&
-            environment.orcadDeployment.distro.toLowerCase() === wanted
-        )
-      : undefined
-    return host ? toRuntimeExecutionHostId(host.id) : null
-  })
-}
-
-/** Live terminals and active tasks across the project's repos, as the runtime setting counts them. */
-function useSessionCount(
-  repoIds: readonly string[],
-  field: 'liveTerminalCount' | 'activeTaskCount'
-): number {
-  return useAppStore((s) =>
-    repoIds.reduce((sum, id) => sum + getProjectRuntimeSessionSummary(s, id)[field], 0)
-  )
-}
 
 export function WslDriveRuntimeProjectAsk({
   ask,
@@ -253,6 +224,13 @@ export function WslDriveRuntimeProjectAsk({
                   <Button type="button" size="xs" variant="outline" onClick={clone}>
                     {t('wslDriveRuntimeAsk.project.clone', 'Clone into {{distro}}', { distro })}
                   </Button>
+                ) : null}
+                {/* Once added, the C:\ entry goes on to Run on Windows, so it never stays in WSL. */}
+                {hostId && !hasWslFolder ? (
+                  <WslDriveHostFolderChoice
+                    {...{ projectId, name, distro, hostId }}
+                    onAdded={() => void check()}
+                  />
                 ) : null}
                 <Button
                   type="button"

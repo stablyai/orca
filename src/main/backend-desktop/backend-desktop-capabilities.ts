@@ -24,7 +24,9 @@ import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD
 } from '../../shared/backend/backend-runtime-contract'
+import { DESKTOP_JIRA_HTTP_FETCH_METHOD } from '../../shared/backend/desktop-http-contract'
 import { createDesktopSecretsHost, type DesktopSecretsHost } from '../host/desktop-secrets-host'
+import { relayDesktopHttpFetch } from '../host/desktop-http-relay'
 import type {
   BackendConnectionPurpose,
   BackendDocumentRole,
@@ -69,8 +71,8 @@ export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
   onRuntimeControl?: (method: string, params: unknown) => Promise<unknown>
-): (method: string, params: unknown) => Promise<unknown> {
-  return async (method, params) => {
+): (method: string, params: unknown, signal: AbortSignal) => Promise<unknown> {
+  return async (method, params, signal) => {
     if (
       (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
         method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
@@ -95,6 +97,9 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.telemetry.captureDaily') {
       return captureAgentTokenUsageDaily(agentTokenUsageDailySchema.parse(params))
+    }
+    if (method === DESKTOP_JIRA_HTTP_FETCH_METHOD) {
+      return relayDesktopHttpFetch(params, signal)
     }
     if (method === DESKTOP_SECRETS_STATUS_METHOD) {
       return secretsHost.status()

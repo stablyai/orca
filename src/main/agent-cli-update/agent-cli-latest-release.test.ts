@@ -119,3 +119,74 @@ describe('unified Grok/Cursor CLI release lookup', () => {
     expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBeNull()
   })
 })
+
+describe('release lookup failure backoff', () => {
+  const codexSource = { kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' } as const
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-11T00:00:00Z'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('retries after a minute on transient failure, caches successes hourly, and keeps the last release on refresh failure', async () => {
+    fetch
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.169.1' })))
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.170.0' })))
+
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease(codexSource)).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(Date.now() + 59_000)
+    expect(await latestAgentCliRelease(codexSource)).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(Date.now() + 1_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.169.1')
+    expect(fetch).toHaveBeenCalledTimes(2)
+
+    // A successful lookup stays cached for the full hour.
+    vi.setSystemTime(Date.now() + 59 * 60_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.169.1')
+    expect(fetch).toHaveBeenCalledTimes(2)
+
+    // A failed refresh keeps the previous release and retries after 1 minute instead of another hour.
+    vi.setSystemTime(Date.now() + 60_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.169.1')
+    expect(fetch).toHaveBeenCalledTimes(3)
+
+    vi.setSystemTime(Date.now() + 60_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.170.0')
+    expect(fetch).toHaveBeenCalledTimes(4)
+  })
+
+  it('backs off exponentially across repeated failures and caps at one hour', async () => {
+    fetch.mockResolvedValue(new Response('rate limited', { status: 429 }))
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    const expectedBackoffMinutes = [1, 2, 4, 8, 16, 32, 60, 60]
+    let calls = 0
+
+    expect(await latestAgentCliRelease(codexSource)).toBeNull()
+    calls += 1
+    expect(fetch).toHaveBeenCalledTimes(calls)
+
+    for (const minutes of expectedBackoffMinutes) {
+      vi.setSystemTime(Date.now() + minutes * 60_000 - 1_000)
+      expect(await latestAgentCliRelease(codexSource)).toBeNull()
+      expect(fetch).toHaveBeenCalledTimes(calls)
+
+      vi.setSystemTime(Date.now() + 1_000)
+      expect(await latestAgentCliRelease(codexSource)).toBeNull()
+      calls += 1
+      expect(fetch).toHaveBeenCalledTimes(calls)
+    }
+  })
+})

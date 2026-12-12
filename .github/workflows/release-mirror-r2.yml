@@ -43,6 +43,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/release/publication/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Mirror release assets
         env:

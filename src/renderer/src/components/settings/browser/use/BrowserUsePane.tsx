@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { BROWSER_USE_ENABLED_STORAGE_KEY } from '@/lib/browser/browser-use-setup-state'
 import {
@@ -25,8 +26,13 @@ import { BrowserUseComputerUseNotice } from './BrowserUseComputerUseNotice'
 import { BrowserUseEnableSwitch } from './BrowserUseEnableSwitch'
 import { BrowserUseSkillStep } from './BrowserUseSkillStep'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { BrowserUseCookieImportStep } from './BrowserUseCookieImportStep'
+import {
+  ensureBrowserUseImportProfile,
+  selectBrowserUseImportTarget
+} from './browser-use-import-target'
 import { useTranslate } from '@/i18n/use-translate'
 
 type BrowserUseSetupProps = {
@@ -72,7 +78,11 @@ function BrowserUseSetupContent({
     parsedHostId?.kind === 'ssh'
       ? ({ kind: 'ssh', sshTargetId: parsedHostId.targetId, hostLabel } as const)
       : parsedHostId?.kind === 'runtime'
-        ? ({ kind: 'remote-runtime', hostLabel } as const)
+        ? ({
+            kind: 'remote-runtime',
+            hostLabel,
+            environmentId: parsedHostId.environmentId
+          } as const)
         : ({ kind: 'local' } as const)
 
   const skillRuntime = useActiveProjectSkillRuntime(hostId)
@@ -94,8 +104,23 @@ function BrowserUseSetupContent({
     void fetchBrowserSessionProfiles()
   }, [browserUseEnabled, fetchBrowserSessionProfiles])
 
-  const defaultProfile = browserSessionProfiles.find((p) => p.id === 'default')
-  const cookiesImported = !!defaultProfile?.source
+  // Why: the import lands where the current workspace's new tabs (and agents' tabs) open.
+  const target = useAppStore(useShallow((s) => selectBrowserUseImportTarget(s, hostId)))
+  const targetProfile = target.profileId
+    ? browserSessionProfiles.find((p) => p.id === target.profileId)
+    : undefined
+  const cookiesImported = !!targetProfile?.source
+  const targetProfileLabel = translateBrowserSessionProfileLabel(target.label, target.profileId)
+  // Why the owner, not the id: a managed profile gaining its id mid-import is the same target.
+  const importStepKey = `${hostId}|${
+    target.managedOwnerKind
+      ? `${target.managedOwnerKind}:${target.managedOwnerId}`
+      : `profile:${target.profileId}`
+  }`
+  const prepareImport = useCallback(
+    () => ensureBrowserUseImportProfile(useAppStore.getState, useAppStore.subscribe, hostId),
+    [hostId]
+  )
 
   const {
     installed: skillDetected,
@@ -109,8 +134,9 @@ function BrowserUseSetupContent({
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
 
-  const isImportingDefault =
-    browserSessionImportState?.profileId === 'default' &&
+  const isImporting =
+    target.profileId !== null &&
+    browserSessionImportState?.profileId === target.profileId &&
     browserSessionImportState.status === 'importing'
 
   const showSkillStep = matchesSettingsSearch(searchQuery, [getBrowserUsePaneSearchEntries()[0]])
@@ -121,8 +147,8 @@ function BrowserUseSetupContent({
   const completedCount = steps.filter(Boolean).length
   const skillDisabled = Boolean(skillRuntime.installDisabledReason)
 
-  const sourceLabel = defaultProfile?.source
-    ? `${BROWSER_FAMILY_LABELS[defaultProfile.source.browserFamily] ?? defaultProfile.source.browserFamily}${defaultProfile.source.profileName ? ` (${defaultProfile.source.profileName})` : ''}`
+  const sourceLabel = targetProfile?.source
+    ? `${BROWSER_FAMILY_LABELS[targetProfile.source.browserFamily] ?? targetProfile.source.browserFamily}${targetProfile.source.profileName ? ` (${targetProfile.source.profileName})` : ''}`
     : null
 
   if (!browserUseEnabled) {
@@ -218,8 +244,13 @@ function BrowserUseSetupContent({
 
       {showCookieImportStep ? (
         <BrowserUseCookieImportStep
+          // Why keyed: a new host or target drops a pending import, so the dialog only opens where the text says.
+          key={importStepKey}
           cookiesImported={cookiesImported}
-          isImportingDefault={isImportingDefault}
+          profileLabel={targetProfileLabel}
+          reason={target.reason}
+          prepareImport={prepareImport}
+          isImporting={isImporting}
           sourceLabel={sourceLabel}
           destinationRoute={importDestinationRoute}
           onConfigureMoreBrowsers={onConfigureMoreBrowsers}

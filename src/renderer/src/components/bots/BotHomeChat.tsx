@@ -5,6 +5,8 @@ import { useWorkspaceAgent } from './bot-workspace'
 import { botErrorMessage } from './bot-presentation'
 import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
 import { useAppStore } from '@/store'
+import { useAgentHomeDetection } from '@/lib/agent-session/launch/inventory/useAgentHomeDetection'
+import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { isBotHomeTab, isHostedBotChatTab } from '../../../../shared/bots/bot-home-tab'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -44,6 +46,12 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   const local = bot !== null && bot.hostId === LOCAL_EXECUTION_HOST_ID
   // A shared agent's Home is this window's own tab, kept in its saved session and its host's mirror.
   const sharedEnvironmentId = useSharedBotEnvironmentId(hostId)
+  // Why: the Home's + menu then lists its agents on first open; a shared agent's menu never reads them.
+  const detectionTarget = useAgentDetectionTargetForWorktree(workspaceId)
+  useAgentHomeDetection(
+    workspaceId,
+    bot && sharedEnvironmentId === null ? detectionTarget : undefined
+  )
   const mirrored = useHostSessionMirrorHydrated(sharedEnvironmentId, workspaceId)
   // A paired server's agent asks its host every time, which shows Home there without focus.
   const tracked = local || sharedEnvironmentId !== null

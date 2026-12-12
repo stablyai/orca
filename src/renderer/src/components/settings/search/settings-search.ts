@@ -17,6 +17,9 @@ const SETTINGS_SEARCH_ALL_WORDS_MAX_TOKENS = 8
 // Shorter Latin tokens must equal a word so "on us" cannot hit "optional"/"status".
 const SETTINGS_SEARCH_PREFIX_MIN_LENGTH = 3
 
+const EMPTY_STRINGS: readonly string[] = []
+const NON_ASCII_RE = /[\u0080-\u{10ffff}]/u
+const COMBINING_DIACRITIC_RE = /[\u0300-\u036f]+/g
 const SETTINGS_SEARCH_WORD_RE = /[\p{L}\p{M}\p{N}]+/gu
 // Han/Kana/Hangul have no word spaces; scx keeps the shared Kana long-vowel mark (ー) in its word.
 const UNSEGMENTED_SCRIPTS =
@@ -57,10 +60,18 @@ type SettingsSearchQueryState = {
   allWordsTokens: readonly SettingsSearchQueryToken[] | null
 }
 
-const settingsSearchEntryWords = new WeakMap<
-  SettingsSearchEntry,
-  { fields: readonly string[]; words: ReadonlySet<string> }
->()
+type CachedSettingsSearchEntry = {
+  rawTitle: string
+  rawDescription: string | undefined
+  rawKeywords: readonly string[]
+  title: string | undefined
+  description: string | undefined
+  keywords: readonly string[]
+  fields: readonly string[]
+  words: ReadonlySet<string> | undefined
+}
+
+const settingsSearchEntryCache = new WeakMap<SettingsSearchEntry, CachedSettingsSearchEntry>()
 
 const PANE_TITLE_SCORE: SettingsSearchScoreTier = {
   exact: 900,
@@ -93,9 +104,14 @@ export function isSettingsSearchQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-// Turkish İ lowercases to i + U+0307; drop the dot so plain-i queries still match.
+// Strip combining diacritics and fold Turkish ı -> i so plain-ASCII queries match accented copy.
 export function foldSettingsSearchText(value: string): string {
-  return value.toLowerCase().replaceAll('\u0307', '')
+  if (!NON_ASCII_RE.test(value)) {
+    return value.toLowerCase()
+  }
+  const folded = value.normalize('NFD').replace(COMBINING_DIACRITIC_RE, '').toLowerCase()
+  const normalized = folded.replaceAll('ı', 'i')
+  return NON_ASCII_RE.test(normalized) ? normalized.normalize('NFC') : normalized
 }
 
 export function normalizeSettingsSearchQuery(query: string): string {
@@ -151,37 +167,48 @@ function scoreFoldedSettingsSearchText(
   return SETTINGS_SEARCH_NO_MATCH_SCORE
 }
 
-function getSettingsSearchEntryWords(
-  entry: SettingsSearchEntry,
-  foldedFields: readonly string[]
-): ReadonlySet<string> {
-  const cached = settingsSearchEntryWords.get(entry)
+function getCachedSettingsSearchEntry(entry: SettingsSearchEntry): CachedSettingsSearchEntry {
+  const rawKeywords = entry.keywords ?? EMPTY_STRINGS
+  const cached = settingsSearchEntryCache.get(entry)
   if (
     cached &&
-    cached.fields.length === foldedFields.length &&
-    foldedFields.every((field, index) => field === cached.fields[index])
+    cached.rawTitle === entry.title &&
+    cached.rawDescription === entry.description &&
+    cached.rawKeywords.length === rawKeywords.length &&
+    cached.rawKeywords.every((value, index) => value === rawKeywords[index])
   ) {
-    return cached.words
+    return cached
   }
-  const words = new Set(foldedFields.flatMap(splitSettingsSearchWords))
-  settingsSearchEntryWords.set(entry, { fields: foldedFields, words })
-  return words
+  const title = entry.title ? foldSettingsSearchText(entry.title) : undefined
+  const description = entry.description ? foldSettingsSearchText(entry.description) : undefined
+  const keywords = rawKeywords.length > 0 ? rawKeywords.map(foldSettingsSearchText) : EMPTY_STRINGS
+  const next: CachedSettingsSearchEntry = {
+    rawTitle: entry.title,
+    rawDescription: entry.description,
+    rawKeywords: rawKeywords.length > 0 ? [...rawKeywords] : EMPTY_STRINGS,
+    title,
+    description,
+    keywords,
+    fields: [title, description, ...keywords].filter((field): field is string => Boolean(field)),
+    words: undefined
+  }
+  settingsSearchEntryCache.set(entry, next)
+  return next
 }
 
 function matchesAllSettingsSearchWords(
   tokens: readonly SettingsSearchQueryToken[],
-  foldedFields: readonly string[],
-  entry: SettingsSearchEntry
+  cached: CachedSettingsSearchEntry
 ): boolean {
-  let fieldWords: ReadonlySet<string> | undefined
   for (const token of tokens) {
     if (token.unsegmented) {
-      if (!foldedFields.some((field) => field.includes(token.text))) {
+      if (!cached.fields.some((field) => field.includes(token.text))) {
         return false
       }
       continue
     }
-    fieldWords ??= getSettingsSearchEntryWords(entry, foldedFields)
+    cached.words ??= new Set(cached.fields.flatMap(splitSettingsSearchWords))
+    const fieldWords = cached.words
     if (token.text.length < SETTINGS_SEARCH_PREFIX_MIN_LENGTH) {
       if (!fieldWords.has(token.text)) {
         return false
@@ -207,14 +234,12 @@ function scoreSettingsSearchEntry(
   entry: SettingsSearchEntry,
   titleTier: SettingsSearchScoreTier
 ): number {
-  const title = entry.title ? foldSettingsSearchText(entry.title) : undefined
-  const description = entry.description ? foldSettingsSearchText(entry.description) : undefined
-  const keywords = (entry.keywords ?? []).map(foldSettingsSearchText)
+  const cached = getCachedSettingsSearchEntry(entry)
   let wholeQueryScore = Math.max(
-    scoreFoldedSettingsSearchText(query.normalized, title, titleTier),
-    scoreFoldedSettingsSearchText(query.normalized, description, DESCRIPTION_SCORE)
+    scoreFoldedSettingsSearchText(query.normalized, cached.title, titleTier),
+    scoreFoldedSettingsSearchText(query.normalized, cached.description, DESCRIPTION_SCORE)
   )
-  for (const keyword of keywords) {
+  for (const keyword of cached.keywords) {
     wholeQueryScore = Math.max(
       wholeQueryScore,
       scoreFoldedSettingsSearchText(query.normalized, keyword, KEYWORD_SCORE)
@@ -223,8 +248,7 @@ function scoreSettingsSearchEntry(
   if (wholeQueryScore > SETTINGS_SEARCH_NO_MATCH_SCORE || !query.allWordsTokens) {
     return wholeQueryScore
   }
-  const fields = [title, description, ...keywords].filter((field): field is string => !!field)
-  return matchesAllSettingsSearchWords(query.allWordsTokens, fields, entry)
+  return matchesAllSettingsSearchWords(query.allWordsTokens, cached)
     ? SETTINGS_SEARCH_ALL_WORDS_SCORE
     : SETTINGS_SEARCH_NO_MATCH_SCORE
 }

@@ -23,13 +23,17 @@ describe('Windows package architecture', () => {
     expect(getWindowsUpdateChannelPublishOptions({})).toEqual({})
   })
 
-  it('keeps arm64 binaries decodable by the NSIS installer extractor', () => {
+  it('keeps arm64 binaries decodable by the NSIS installer extractor on x64 and arm64 builds', () => {
     const arm64Env = { ORCA_WINDOWS_ARM64_BUILD: '1' }
     applyWindowsInstallerArchiveFilter(arm64Env)
     expect(arm64Env.ELECTRON_BUILDER_7Z_FILTER).toBe('BCJ2')
 
     const x64Env = {}
     applyWindowsInstallerArchiveFilter(x64Env)
-    expect(x64Env.ELECTRON_BUILDER_7Z_FILTER).toBeUndefined()
+    expect(x64Env.ELECTRON_BUILDER_7Z_FILTER).toBe('BCJ2')
+
+    const customEnv = { ELECTRON_BUILDER_7Z_FILTER: 'BCJ' }
+    applyWindowsInstallerArchiveFilter(customEnv)
+    expect(customEnv.ELECTRON_BUILDER_7Z_FILTER).toBe('BCJ')
   })
 })

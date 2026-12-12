@@ -21,6 +21,16 @@ minimumReleaseAgeExclude:
   - '@xterm/addon-unicode11@0.10.0-beta.334'
   - '@xterm/addon-web-links@0.13.0-beta.334'
   - '@xterm/addon-webgl@0.20.0-beta.333'
+  # tsrs 7.1.0-rc.3 adds TypeScript 7.1.1-rc and 26% faster checking on Orca's config/tsconfig.node.json (tsrs#1328).
+  - 'tsrs@7.1.0-rc.3'
+  - '@tsrs/darwin-arm64@7.1.0-rc.3'
+  - '@tsrs/darwin-x64@7.1.0-rc.3'
+  - '@tsrs/linux-arm64-gnu@7.1.0-rc.3'
+  - '@tsrs/linux-arm64-musl@7.1.0-rc.3'
+  - '@tsrs/linux-x64-gnu@7.1.0-rc.3'
+  - '@tsrs/linux-x64-musl@7.1.0-rc.3'
+  - '@tsrs/win32-arm64@7.1.0-rc.3'
+  - '@tsrs/win32-x64@7.1.0-rc.3'
 shamefullyHoist: true
 
 # Enables pnpm's global virtual store outside CI; under config/ because the repo root only admits
@@ -128,6 +138,7 @@ overrides:
 patchedDependencies:
   '@radix-ui/react-collapsible@1.1.20': config/patches/@radix-ui__react-collapsible@1.1.20.patch
   '@xterm/addon-image@0.10.0-beta.335': config/patches/@xterm__addon-image@0.10.0-beta.335.patch
+  app-builder-lib@26.15.3: config/patches/app-builder-lib@26.15.3.patch
   node-pty@1.1.0: config/patches/node-pty@1.1.0.patch
   '@xterm/addon-ligatures@0.11.0-beta.334': config/patches/@xterm__addon-ligatures@0.11.0-beta.334.patch
   '@xterm/addon-webgl@0.20.0-beta.333': config/patches/@xterm__addon-webgl@0.20.0-beta.333.patch

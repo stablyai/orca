@@ -33,8 +33,9 @@ const popoverToneVariants = cva('', {
         'overflow-visible rounded-lg bg-foreground p-2.5 text-xs text-background shadow-floating',
       menu: cn('overflow-hidden backdrop-blur-2xl', MENU_SURFACE_CLASS),
       // Opaque floating panel with solid lift and no inner padding, for rich content with sticky headers and scroll fades.
+      // Why --foreground: the fill follows a theme's --popover, so text-foreground labels inside must follow its pair.
       panel:
-        'overflow-hidden rounded-[10px] border border-[rgba(0,0,0,0.22)] bg-[#ffffff] p-0 text-popover-foreground shadow-[0_22px_52px_rgba(0,0,0,0.16),0_5px_14px_rgba(0,0,0,0.08)] dark:border-[rgba(255,255,255,0.22)] dark:bg-[rgb(31,31,35)] dark:shadow-[0_22px_52px_rgba(0,0,0,0.62),0_5px_14px_rgba(0,0,0,0.38)]'
+        'overflow-hidden rounded-[10px] border border-panel-border bg-panel-surface p-0 text-popover-foreground [--foreground:var(--popover-foreground)] shadow-[0_22px_52px_rgba(0,0,0,0.16),0_5px_14px_rgba(0,0,0,0.08)] dark:shadow-[0_22px_52px_rgba(0,0,0,0.62),0_5px_14px_rgba(0,0,0,0.38)]'
     }
   }
 })

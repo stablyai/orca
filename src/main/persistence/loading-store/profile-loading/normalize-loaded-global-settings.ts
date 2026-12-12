@@ -6,6 +6,10 @@ import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control
 import { normalizeGiteaApiBaseUrlSetting } from '../../../../shared/source-control/gitea-settings'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { normalizeTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import {
+  parsePredictiveEchoMode,
+  parsePredictiveEchoStyle
+} from '../../../../shared/terminal/predictive-echo/settings'
 import { normalizeOpenInApplications } from '../../../../shared/editor/launch/open-in-applications'
 
 import { normalizeTerminalShortcutPolicy } from '../../../../shared/keybindings/effective'
@@ -145,6 +149,12 @@ export function normalizeLoadedGlobalSettings(
         ? false
         : defaults.settings.terminalRightClickToPaste,
     terminalRightClickToPasteDefaultedForPlatform: true,
+    terminalRemotePredictiveEcho: parsePredictiveEchoMode(
+      parsed.settings?.terminalRemotePredictiveEcho
+    ),
+    terminalRemotePredictiveEchoStyle: parsePredictiveEchoStyle(
+      parsed.settings?.terminalRemotePredictiveEchoStyle
+    ),
     ...migratedTerminalTuiScrollSensitivity.settings,
     experimentalActivity: migratedExperimentalActivity,
     experimentalActivityDefaultedOffForAllUsers: true,
