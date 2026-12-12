@@ -249,13 +249,18 @@ async function removeCacheTree(targetPath, platform) {
 
 function sameDirectoryIdentity(left, right) {
   return (
-    left.isDirectory() && !left.isSymbolicLink() && left.dev === right.dev && left.ino === right.ino
+    left.isDirectory() &&
+    !left.isSymbolicLink() &&
+    left.dev === right.dev &&
+    left.ino === right.ino &&
+    left.mtimeNs === right.mtimeNs
   )
 }
 
 export async function pruneUnusedSharedElectronDists({
   commonDirectory,
   worktrees,
+  refreshWorktrees,
   apply = false,
   minAgeDays = DEFAULT_CACHE_MIN_AGE_DAYS,
   stagingGraceMs = DEFAULT_STAGING_GRACE_MS,
@@ -302,6 +307,10 @@ export async function pruneUnusedSharedElectronDists({
       const kind = stagingMatch[4]
       const pid = Number(stagingMatch[5])
       if (isAlive(pid) || Number(info.mtimeMs) > stagingCutoffMs) {
+        retained += 1
+        continue
+      }
+      if (platform === 'win32' && (await hasMultipleHardlinks(entryPath))) {
         retained += 1
         continue
       }
@@ -357,6 +366,10 @@ export async function pruneUnusedSharedElectronDists({
       retained += 1
       continue
     }
+    if (platform === 'win32' && (await hasMultipleHardlinks(entryPath))) {
+      retained += 1
+      continue
+    }
 
     const size = measure(entryPath)
     if (!apply) {
@@ -374,7 +387,16 @@ export async function pruneUnusedSharedElectronDists({
         retained += 1
         continue
       }
-      const freshReferences = await collectReferencedElectronEntries(worktrees)
+      let currentWorktrees = worktrees
+      if (refreshWorktrees) {
+        try {
+          currentWorktrees = await refreshWorktrees()
+        } catch {
+          retained += 1
+          continue
+        }
+      }
+      const freshReferences = await collectReferencedElectronEntries(currentWorktrees)
       if (
         !freshReferences.complete ||
         freshReferences.entryNames.has(entry.name) ||
@@ -541,6 +563,9 @@ export async function reclaimElectronDists({
   const pruned = await pruneUnusedSharedElectronDists({
     commonDirectory,
     worktrees,
+    refreshWorktrees: repository
+      ? undefined
+      : async () => (await localRepositoryWorktrees(repoRoot)).worktrees,
     apply,
     minAgeDays,
     stagingGraceMs,

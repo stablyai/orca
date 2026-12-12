@@ -156,10 +156,21 @@ it('protects symlinked parents, symlinked worktree references, multiply-linked W
   const { root, mainRepo, sibling, cacheRoot } = await createRepoFixture()
   const oldEntry = await seedCacheEntry(cacheRoot, '43.1.0-darwin-arm64', 40)
 
-  // Reject invalid minAgeDays before touching anything.
+  // Reject invalid minAgeDays before touching an eligible worktree even with apply: true.
+  await mkdir(join(sibling, 'node_modules', 'electron', 'dist'), { recursive: true })
+  await writeFile(
+    join(sibling, 'node_modules', 'electron', 'package.json'),
+    JSON.stringify({ name: 'electron', version: '45.6.1' })
+  )
   await expect(
-    reclaimElectronDists({ repoRoot: mainRepo, minAgeDays: Number.NaN, report: () => {} })
+    reclaimElectronDists({
+      repoRoot: mainRepo,
+      apply: true,
+      minAgeDays: Number.NaN,
+      report: () => {}
+    })
   ).rejects.toThrow('--min-age-days')
+  await rm(join(sibling, 'node_modules'), { recursive: true, force: true })
 
   // Reject missing excludeWorktree rather than silently skipping exclusion.
   await expect(
@@ -170,9 +181,17 @@ it('protects symlinked parents, symlinked worktree references, multiply-linked W
     })
   ).rejects.toThrow()
 
-  // Preserve Windows multiply-linked read-only hardlinks without chmodding or removing.
+  // Preserve Windows multiply-linked read-only hardlinks in both preview and apply.
   const survivingHardlink = join(root, 'surviving-hardlink.bin')
   await link(join(oldEntry, 'nested', 'payload.bin'), survivingHardlink)
+  const winPreview = await reclaimElectronDists({
+    repoRoot: mainRepo,
+    apply: false,
+    platform: 'win32',
+    report: () => {},
+    warn: () => {}
+  })
+  expect(winPreview.pruned.removed).toBe(0)
   const winResult = await reclaimElectronDists({
     repoRoot: mainRepo,
     apply: true,
@@ -184,7 +203,7 @@ it('protects symlinked parents, symlinked worktree references, multiply-linked W
   expect((await lstat(oldEntry)).isDirectory()).toBe(true)
   await rm(survivingHardlink)
 
-  // Restore a concurrently published replacement if identity changed before quarantine rename.
+  // Restore a concurrently published replacement (staged separately for a distinct inode) before quarantine rename.
   let replaced = false
   const raceResult = await reclaimElectronDists({
     repoRoot: mainRepo,
@@ -192,9 +211,11 @@ it('protects symlinked parents, symlinked worktree references, multiply-linked W
     renameEntry: async (from, to) => {
       if (!replaced && from === oldEntry) {
         replaced = true
+        const stagedReplacement = join(cacheRoot, 'staged-replacement')
+        await mkdir(stagedReplacement, { recursive: true })
+        await writeFile(join(stagedReplacement, 'fresh.txt'), 'fresh publish')
         await rm(oldEntry, { recursive: true, force: true })
-        await mkdir(oldEntry, { recursive: true })
-        await writeFile(join(oldEntry, 'fresh.txt'), 'fresh publish')
+        await rename(stagedReplacement, oldEntry)
       }
       await rename(from, to)
     },
@@ -204,13 +225,14 @@ it('protects symlinked parents, symlinked worktree references, multiply-linked W
   expect(raceResult.pruned.removed).toBe(0)
   expect(await readFile(join(oldEntry, 'fresh.txt'), 'utf8')).toBe('fresh publish')
 
-  // Symlinked worktree root still protects its Electron version.
+  // Symlinked worktree root still protects its old (40-day) Electron version.
+  const aliasOldEntry = await seedCacheEntry(cacheRoot, '43.2.0-darwin-arm64', 40)
   const aliasedSibling = join(root, 'sibling-alias')
   await symlink(sibling, aliasedSibling, process.platform === 'win32' ? 'junction' : 'dir')
   await mkdir(join(sibling, 'node_modules', 'electron'), { recursive: true })
   await writeFile(
     join(sibling, 'node_modules', 'electron', 'package.json'),
-    JSON.stringify({ name: 'electron', version: '43.1.0' })
+    JSON.stringify({ name: 'electron', version: '43.2.0' })
   )
   const aliasResult = await reclaimElectronDists({
     repoRoot: mainRepo,
@@ -220,6 +242,7 @@ it('protects symlinked parents, symlinked worktree references, multiply-linked W
     warn: () => {}
   })
   expect(aliasResult.pruned.removed).toBe(0)
+  expect((await lstat(aliasOldEntry)).isDirectory()).toBe(true)
 
   // Symlinked electron cache parent refuses to follow into external directory.
   const externalCache = join(root, 'external-cache')
