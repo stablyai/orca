@@ -81,7 +81,8 @@ export function noticeLineText(
       'permissionCheckUnavailable',
       'compactionFailed',
       'compactionUnconfirmed',
-      'sessionRestoredWithHistory'
+      'sessionRestoredWithHistory',
+      'sessionReplacedForMcpServers'
     ].includes(failure.kind)
       ? (['row', 'rejection'] as const).find(
           (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)
