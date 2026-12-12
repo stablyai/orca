@@ -262,7 +262,7 @@ export class AcpChildSessions {
   private recordReply(agentId: string, item: string, text: string): void {
     const reply = this.replies.get(agentId)
     const prior = reply?.item === item ? reply.text : ''
-    // The record keeps a bounded preview; one spare unit lets the read keep a pair split at the cap whole.
+    // One unit past the cap lets the read see a pair split at the cap and drop it whole.
     this.replies.set(agentId, {
       item,
       text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH + 1 - prior.length),
