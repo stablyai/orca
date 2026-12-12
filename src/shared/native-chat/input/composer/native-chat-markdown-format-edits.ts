@@ -142,6 +142,11 @@ function unwrapSpan(text: string, from: number, to: number, mark: string): Markd
   if (open === -1 || close < open + size) {
     return null
   }
+  for (let at = open + size; at < close; at++) {
+    if (markAt(text, at, mark)) {
+      return null
+    }
+  }
   const changes = [
     { from: open, to: open + size, text: '' },
     { from: close, to: close + size, text: '' }

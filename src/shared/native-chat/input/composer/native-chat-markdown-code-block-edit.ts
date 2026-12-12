@@ -1,9 +1,8 @@
 import {
-  closesFence,
+  fencedLines,
   lineAt,
   mapOffset,
-  openingFence,
-  type Fence,
+  type FencedBlock,
   type Line
 } from './native-chat-markdown-lines'
 import type { MarkdownTextEdit } from './native-chat-markdown-line-edits'
@@ -60,24 +59,23 @@ function containingBlock(
 ): { opening: Line; closing: Line | null } | null {
   const first = lines[0]
   const last = lines.at(-1)!
-  let open: { fence: Fence; start: number } | null = null
-  for (let line = lineAt(text, 0); line.start < first.start; line = lineAt(text, line.end + 1)) {
-    if (!open) {
-      const fence = openingFence(line.text)
-      open = fence && { fence, start: line.start }
-    } else if (closesFence(line.text, open.fence)) {
-      open = null
+  let block: FencedBlock | null = null
+  for (const entry of fencedLines(text)) {
+    if (entry.line.start < first.start) {
+      continue
+    }
+    if (entry.line.start === first.start) {
+      if (!entry.block || entry.block.open.start === first.start) {
+        return null
+      }
+      block = entry.block
+    }
+    if (entry.block !== block || entry.closes) {
+      if (entry.line.start <= last.start) {
+        return null
+      }
+      return { opening: block!.open, closing: entry.closes ? entry.line : null }
     }
   }
-  if (!open || lines.some((line) => closesFence(line.text, open.fence))) {
-    return null
-  }
-  const opening = lineAt(text, open.start)
-  for (let line = last; line.end < text.length;) {
-    line = lineAt(text, line.end + 1)
-    if (closesFence(line.text, open.fence)) {
-      return { opening, closing: line }
-    }
-  }
-  return { opening, closing: null }
+  return block && { opening: block.open, closing: null }
 }

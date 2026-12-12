@@ -31,6 +31,9 @@ describe('composer Markdown format edits', () => {
     expect(format('**«b»**', 'italic')).toBe('**_«b»_**')
     expect(format(format('a|b', 'italic'), 'italic')).toBe('a|b')
     expect(format('**«one\ntwo»**', 'bold')).toBe('«one\ntwo»')
+    expect(format('**«one**\nplain\n**two»**', 'bold')).toBe(
+      '****«one****\n**plain**\n****two»****'
+    )
   })
 
   it('wraps each line past its spaces, since a run cannot start with one or cross lines', () => {
@@ -74,6 +77,7 @@ describe('composer Markdown format edits', () => {
     expect(format('«a\n```\nb»', 'codeBlock')).toBe('````\n«a\n```\nb»\n````')
     expect(format('```\na\n«b»\nc\n```', 'codeBlock')).toBe('a\n«b»\nc')
     expect(format('```\na\n«b»', 'codeBlock')).toBe('```\na\n«b»')
+    expect(format('- ```\n  x\n\noutside|', 'codeBlock')).toBe('- ```\n  x\n\n```\noutside|\n```')
     expect(format('```\na\n```\n«b»\n```\nc\n```', 'codeBlock')).toBe(
       '```\na\n```\n```\n«b»\n```\n```\nc\n```'
     )
