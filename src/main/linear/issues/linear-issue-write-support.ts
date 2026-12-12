@@ -1,4 +1,5 @@
 import { createLinearClient, type LinearClient } from '../requests/linear-sdk'
+import { LinearResponseUnreadableError } from '../requests/linear-graphql-errors'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
@@ -90,6 +91,9 @@ export function classifyLinearWriteFailure(error: unknown): LinearWriteFailure {
     return new LinearWriteFailure('duplicate_id', linearWriteMessage(error), error)
   }
   const message = linearWriteMessage(error)
+  if (error instanceof LinearResponseUnreadableError) {
+    return new LinearWriteFailure('unconfirmed', message, error)
+  }
   const lower = message.toLowerCase()
   const code = errorCauseCode(error)
   const netError = chromiumNetError(error)

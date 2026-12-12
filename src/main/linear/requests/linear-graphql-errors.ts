@@ -36,6 +36,14 @@ export class AuthenticationLinearError extends LinearError {
   }
 }
 
+// A 2xx response arrived but its body could not be read: the request may have landed.
+export class LinearResponseUnreadableError extends LinearError {
+  constructor(message: string, details: LinearErrorDetails = {}) {
+    super(message, details)
+    this.name = 'LinearResponseUnreadableError'
+  }
+}
+
 export function parseLinearError(error: unknown): Error {
   if (error instanceof LinearError) {
     return error

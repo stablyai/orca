@@ -47,3 +47,34 @@ it('reports a write that Chromium reset as unconfirmed without resending it', as
   expect(classifyLinearWriteFailure(error).kind).toBe('unconfirmed')
   expect(linearTransportErrorCodes(error)).toEqual(['net::ERR_CONNECTION_RESET'])
 })
+
+it('reports a write whose 2xx response body cannot be read as unconfirmed', async () => {
+  let attempts = 0
+  setMainHttpClient({
+    fetch: async () => {
+      attempts += 1
+      return new Response('{"data":', { status: 200 })
+    },
+    proxySession: () => null
+  })
+
+  const error = await client()
+    .createComment({ issueId: 'issue-1', body: 'hi' })
+    .catch((caught: unknown) => caught)
+
+  expect(attempts).toBe(1)
+  expect(classifyLinearWriteFailure(error).kind).toBe('unconfirmed')
+})
+
+it('keeps a write failed when a non-2xx response body cannot be read', async () => {
+  setMainHttpClient({
+    fetch: async () => new Response('<html>', { status: 500 }),
+    proxySession: () => null
+  })
+
+  const error = await client()
+    .createComment({ issueId: 'issue-1', body: 'hi' })
+    .catch((caught: unknown) => caught)
+
+  expect(classifyLinearWriteFailure(error).kind).toBe('failed')
+})
