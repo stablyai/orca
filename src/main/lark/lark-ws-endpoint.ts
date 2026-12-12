@@ -12,6 +12,9 @@ const ENDPOINT_HEADERS = {
   locale: 'zh',
   'User-Agent': 'orca-lark-ws/1.0'
 }
+const WS_ENDPOINT_RETRYABLE_CODE = 1000040343
+// Live `/callback/ws/endpoint` rejects bad AppID/AppSecret with 1000040345 rather than REST codes.
+const WS_ENDPOINT_INVALID_CREDENTIALS_CODE = 1000040345
 
 export type LarkWsEndpointResult =
   | { ok: true; url: string; serviceId: number; rawConfig: unknown }
@@ -36,7 +39,7 @@ export async function pullLarkWsEndpoint(opts: {
     }
     const body = asLarkRecord(await res.json())
     const code = asLarkNumber(body?.code)
-    if (code === undefined || code === 1000040343) {
+    if (code === undefined || code === WS_ENDPOINT_RETRYABLE_CODE) {
       return { ok: false, retryable: true }
     }
     // Check code before reading data so fatal error bodies without `data` surface as failed (SDK destructures data first).
@@ -46,7 +49,7 @@ export async function pullLarkWsEndpoint(opts: {
         ok: false,
         retryable: false,
         code,
-        authRejected: isLarkAuthErrorCode(code),
+        authRejected: code === WS_ENDPOINT_INVALID_CREDENTIALS_CODE || isLarkAuthErrorCode(code),
         error: `pullConnectConfig failed: code=${code}, msg=${msg}`
       }
     }

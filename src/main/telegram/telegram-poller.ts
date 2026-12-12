@@ -179,10 +179,12 @@ export class TelegramPollerManager {
             signal: entry.controller.signal
           })
           attempt = 0
+          if (consecutiveFailures > 0 || entry.state !== 'connected') {
+            entry.lastError = undefined
+          }
           consecutiveFailures = 0
           hasConnected = true
           if (entry.state !== 'connected') {
-            entry.lastError = undefined
             this.transition(entry, 'connected', 'poll_ok')
           }
           let retry = false

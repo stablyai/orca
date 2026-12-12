@@ -488,4 +488,71 @@ describe('TelegramPollerManager', () => {
       await poller.stopAll()
     }
   })
+
+  it('clears lastError on the next good poll after a single failure while staying connected', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const baseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c_bot'
+    })
+    const stateStore = new TelegramStateStore(makeStatePath())
+    const poller = makePoller({
+      stateStore,
+      pollTimeoutSec: 1,
+      baseBackoffMs: 10,
+      allowWhenSwitchOff: true,
+      onUpdate: async () => undefined
+    })
+
+    poller.startBot({
+      telegramBotId: '100001001',
+      botId: 'bot-scout',
+      botToken: FAKE_TOKEN,
+      botUsername: 'scout_a8f29c_bot',
+      apiBaseUrl: baseUrl
+    })
+    const initId = fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 60,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC,
+        text: 'connected'
+      }
+    })
+    await vi.waitFor(() => expect(stateStore.getOffset('100001001')).toBe(initId + 1), {
+      timeout: 3_000
+    })
+
+    fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
+      status: 503,
+      errorCode: 503,
+      description: 'Service Unavailable'
+    })
+    await vi.waitFor(
+      () => expect(poller.getDiagnostics('100001001').lastError).toBe('Service Unavailable'),
+      { timeout: 3_000 }
+    )
+    expect(poller.getState('100001001')).toBe('connected')
+
+    const recoveredId = fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 61,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC + 1,
+        text: 'after-single-503'
+      }
+    })
+    await vi.waitFor(() => expect(stateStore.getOffset('100001001')).toBe(recoveredId + 1), {
+      timeout: 3_000
+    })
+    expect(poller.getState('100001001')).toBe('connected')
+    expect(poller.getDiagnostics('100001001').lastError).toBeUndefined()
+    await poller.stopAll()
+  })
 })

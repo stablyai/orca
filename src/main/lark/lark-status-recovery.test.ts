@@ -161,7 +161,7 @@ describe('Lark connector status recovery through real FakeLarkServer and RPC wir
     return res.value?.apps.find((a) => a.appId === appId)
   }
 
-  it('classifies WS auth errors (10003) vs non-auth failures (code 1), refuses App ID/region changes on update, and reconnects on secret rotation', async () => {
+  it('classifies WS auth errors (1000040345) vs non-auth failures (code 1), refuses App ID/region changes on update, and reconnects on secret rotation', async () => {
     await host.start()
     await server.waitForClient(APP_OLD)
     await vi.waitFor(async () => expect((await readApp(APP_OLD))?.wsState).toBe('connected'))
@@ -172,12 +172,12 @@ describe('Lark connector status recovery through real FakeLarkServer and RPC wir
     await vi.waitFor(async () => expect((await readApp(APP_OLD))?.wsState).toBe('failed'))
     expect((await readApp(APP_OLD))?.wsFailureReason).toBe('other')
 
-    // Explicit reconnect then auth rejection (code 10003 invalid app_id) records wsFailureReason: 'auth_error'.
+    // Explicit reconnect then auth rejection (code 1000040345) records wsFailureReason: 'auth_error'.
     await host.connectApp((await store.getApp(APP_OLD))!)
     await server.waitForClient(APP_OLD)
     await vi.waitFor(async () => expect((await readApp(APP_OLD))?.wsState).toBe('connected'))
 
-    server.endpointOverrides.push({ code: 10003, msg: 'invalid app_id' })
+    server.endpointOverrides.push({ code: 1000040345, msg: 'app_id or app_secret is invalid' })
     server.forceDisconnect(APP_OLD)
     await vi.waitFor(async () => expect((await readApp(APP_OLD))?.wsState).toBe('failed'))
     expect((await readApp(APP_OLD))?.wsFailureReason).toBe('auth_error')
@@ -267,8 +267,8 @@ describe('Lark connector status recovery through real FakeLarkServer and RPC wir
     buildHost(40)
     // Call 1 fails -> failed; call 2 (auto-retry) fails -> stays failed; call 3 (auto-retry) connects.
     server.endpointOverrides.push(
-      { code: 10003, msg: 'invalid app_id' },
-      { code: 10003, msg: 'invalid app_id' }
+      { code: 1000040345, msg: 'app_id or app_secret is invalid' },
+      { code: 1000040345, msg: 'app_id or app_secret is invalid' }
     )
     await host.start()
     await vi.waitFor(() => expect(server.endpointCalls.length).toBeGreaterThanOrEqual(3), {
