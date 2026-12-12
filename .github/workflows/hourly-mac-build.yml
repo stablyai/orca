@@ -120,6 +120,12 @@ jobs:
           ref: ${{ needs.preflight.outputs.head_sha }}
           # Version helpers only read HEAD; published versions come from git tags.
           fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            /package.json
+            /config/scripts/release/versioning/
+            /config/scripts/hourly-build-version.mjs
+          sparse-checkout-cone-mode: false
           # Read this repo without persisted credentials; write orca-hourly via env App token (zizmor: artipacked).
           persist-credentials: false
 
@@ -208,7 +214,6 @@ jobs:
   build-hourly-mac-arch:
     needs:
       - preflight
-      - orcad-template
       - release-javascript
       - prepare-hourly-mac-release
     if: needs.preflight.outputs.should_build == 'true'
@@ -232,6 +237,12 @@ jobs:
           ref: ${{ needs.preflight.outputs.head_sha }}
           # Version helpers only read HEAD; published versions come from git tags.
           fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            /package.json
+            /config/scripts/release/versioning/
+            /config/scripts/hourly-build-version.mjs
+          sparse-checkout-cone-mode: false
           # Read this repo without persisted credentials; write orca-hourly via env App token (zizmor: artipacked).
           persist-credentials: false
 
@@ -338,16 +349,39 @@ jobs:
           # Unset dev identity so official-only stable/rc telemetry stays silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
 
+      # Run Bun AOT build before waiting on orcad-template so checkout, install, app build, and Bun AOT overlap template qualification.
+      - name: Build Bun AOT runtime asset (macOS arm64)
+        if: matrix.arch == 'arm64'
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
+      # Overlap checkout/install/build with orcad-template; gate here before packaging.
+      - name: Wait for orcad template
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const deadline = Date.now() + 30 * 60_000
+            const badConclusions = ['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure']
+            while (Date.now() < deadline) {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
+              })
+              const lanes = jobs.filter(job => job.name.startsWith('orcad-template / '))
+              const failed = lanes.find(job => job.status === 'completed' && badConclusions.includes(job.conclusion))
+              if (failed) throw new Error(`Template qualification failed: ${failed.name} (${failed.conclusion})`)
+              const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+                ...context.repo, run_id: context.runId, per_page: 100
+              })
+              if (artifacts.some(artifact => artifact.name === 'orcad-template' && !artifact.expired)) return
+              await new Promise(resolve => setTimeout(resolve, 15_000))
+            }
+            throw new Error('Timed out waiting for orcad-template artifact.')
+
       # After the app build so nothing that cleans out/ can drop it; electron-builder ships it.
       - name: Download the orcad deployment template
         uses: actions/download-artifact@v8
         with:
           name: orcad-template
           path: out/orcad-template
-
-      - name: Build Bun AOT runtime asset (macOS arm64)
-        if: matrix.arch == 'arm64'
-        uses: ./.github/actions/build-bun-aot-runtime-asset
 
       - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@v4
