@@ -163,6 +163,7 @@ it('updates checkpointed (>12KB) owner projections with deferred maxima and keep
   const ownerProjection = first.processedFiles.find((file) => file.path === owner)
   expect(ownerProjection?.parseResumeState).not.toBeNull()
   expect(first.sessions[0].totalOutputTokens).toBe(3080 + 70)
+  expect(first.sessions[0].locationBreakdown[0].estimatedCostUsd).toBeCloseTo(0.047466, 8)
 
   // Persisted checkpointed owner must pass projectionIntegrity check and preserve promoted count on warm reuse.
   await writeClaudeUsageSourceCache(ref, first.processedFiles)
@@ -178,6 +179,7 @@ it('updates checkpointed (>12KB) owner projections with deferred maxima and keep
     cached.verifiedSources
   )
   expect(second.sessions[0].totalOutputTokens).toBe(3080 + 70)
+  expect(second.sessions[0].locationBreakdown[0].estimatedCostUsd).toBeCloseTo(0.047466, 8)
   expect(second.processedFiles.find((file) => file.path === owner)).toBe(
     cached.sources.find((file) => file.path === owner)
   )

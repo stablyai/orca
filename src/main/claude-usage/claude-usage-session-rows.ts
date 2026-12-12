@@ -47,6 +47,13 @@ export function buildRecentSessions(
       )
       return {
         sessionId: session.sessionId,
+        estimatedCostUsd: scopedLocations.reduce<number | null>(
+          (sum, location) => {
+            const cost = location.estimatedCostUsd ?? null
+            return sum === null || cost === null ? null : sum + cost
+          },
+          scopedLocations.length > 0 ? 0 : null
+        ),
         lastActiveAt: session.lastTimestamp,
         durationMinutes,
         projectLabel: getSessionProjectLabel(scopedLocations),

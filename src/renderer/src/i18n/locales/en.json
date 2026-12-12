@@ -1,4 +1,11 @@
 {
+  "usageSessions": {
+    "uncachedInput": "Uncached input",
+    "cacheHitRate": "Cache hit rate",
+    "cacheWrite": "{{formatted}} written",
+    "antigravityQuotaScope": "Token and cache counts come from recorded model steps. Antigravity subscriptions do not provide per-session prices.",
+    "modelSteps": "Model steps"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
@@ -7757,9 +7764,7 @@
           "c9f7cd30e9": "Daily usage"
         },
         "ClaudeUsagePane": {
-          "21ea00bfa8": "Cache",
           "a8b7487ff7": "Output",
-          "faf3444859": "Input",
           "0f03975d59": "Turns",
           "1afc25eb06": "Model",
           "c17bed0416": "Project",
@@ -7809,9 +7814,7 @@
           "609aa96e8b": "Daily usage"
         },
         "CodexUsagePane": {
-          "e0b988599d": "Total",
           "bbd20344b8": "Output",
-          "3acc582214": "Input",
           "bd0822ca47": "Events",
           "c2478bcc3c": "Model",
           "1a65900aea": "Project",
@@ -7850,9 +7853,7 @@
           "costExcludesUnpricedModels": "• excludes unpriced models"
         },
         "OpenCodeUsagePane": {
-          "349f7c3f5c": "Total",
           "dfc4513657": "Output",
-          "0f2f266c9d": "Input",
           "d416f5cf92": "Events",
           "08c78441b7": "Model",
           "a4738de041": "Project",

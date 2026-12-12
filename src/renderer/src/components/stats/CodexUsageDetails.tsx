@@ -70,14 +70,17 @@ export function CodexUsageDetails({
           t('auto.components.stats.CodexUsagePane.1a65900aea', 'Project'),
           t('auto.components.stats.CodexUsagePane.c2478bcc3c', 'Model'),
           t('auto.components.stats.CodexUsagePane.bd0822ca47', 'Events'),
-          t('auto.components.stats.CodexUsagePane.3acc582214', 'Input'),
+          t('usageSessions.uncachedInput', 'Uncached input'),
           t('auto.components.stats.CodexUsagePane.bbd20344b8', 'Output'),
-          t('auto.components.stats.CodexUsagePane.e0b988599d', 'Total')
+          t('auto.components.stats.share.card.utils.cc28cb965e', 'Cache read')
         ]}
         unknownModel={t('auto.components.stats.CodexUsagePane.bf6cf2d4dd', 'Unknown')}
         rows={recentSessions}
         getActivity={(row) => row.events}
-        getTrailingTokens={(row) => row.totalTokens}
+        getCacheUsage={(row) => ({
+          readTokens: row.cachedInputTokens,
+          totalInputTokens: row.inputTokens
+        })}
         getModelSuffix={(row) => (row.hasInferredPricing ? ' *' : '')}
       />
     </>

@@ -4,6 +4,7 @@ import { useAppStore } from '../../store'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
+import { AntigravityUsagePane } from './AntigravityUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
@@ -67,7 +68,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok' | 'antigravity'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -101,6 +102,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     }
   },
   {
+    id: 'antigravity',
+    get label() {
+      return translate('auto.lib.agent.catalog.691dd11789', 'Antigravity')
+    }
+  },
+  {
     id: 'grok',
     get label() {
       return translate('auto.components.stats.StatsPane.grokUsageTab', 'Grok')
@@ -124,7 +131,7 @@ export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): Re
       {(usageSupport, view) => (
         <StatsPaneContent
           key={usageHostKey(host.target)}
-          hostName={host.name}
+          host={host}
           usageSupport={usageSupport}
           view={view}
         />
@@ -134,15 +141,16 @@ export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): Re
 }
 
 function StatsPaneContent({
-  hostName,
+  host,
   usageSupport,
   view
 }: {
-  hostName: string | null
+  host: StatsHost
   usageSupport: StatsHostUsageSupport
   /** The store's view of this host; a new one (contact returned) reads it again. */
   view: number
 }): React.JSX.Element {
+  const hostName = host.name
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const summary = useAppStore((s) => s.statsSummary)
@@ -240,7 +248,7 @@ function StatsPaneContent({
                   </span>
                   <Check
                     className={`ml-auto size-3.5 ${
-                      activeUsageTab === option.id ? 'opacity-100' : 'opacity-0'
+                      activeUsageOption.id === option.id ? 'opacity-100' : 'opacity-0'
                     }`}
                     aria-hidden
                   />
@@ -252,20 +260,22 @@ function StatsPaneContent({
 
         {/* Mount only the active panel to avoid hidden layout/focus churn jittering the scroll-tracked settings page. */}
         <div key={view}>
-          {usageSupport === 'checking' ? (
+          {activeUsageOption.id === 'antigravity' ? (
+            <AntigravityUsagePane target={host.target} hostName={hostName} />
+          ) : usageSupport === 'checking' ? (
             // Panes would start reads before the host says whether it can answer them.
             <ClaudeUsageLoadingState title={activeUsageOption.label} />
           ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
-          ) : activeUsageTab === 'overview' ? (
+          ) : activeUsageOption.id === 'overview' ? (
             <UsageOverviewPane />
-          ) : activeUsageTab === 'claude' ? (
+          ) : activeUsageOption.id === 'claude' ? (
             <ClaudeUsagePane />
-          ) : activeUsageTab === 'codex' ? (
+          ) : activeUsageOption.id === 'codex' ? (
             <CodexUsagePane />
-          ) : activeUsageTab === 'opencode' ? (
+          ) : activeUsageOption.id === 'opencode' ? (
             <OpenCodeUsagePane />
-          ) : activeUsageTab === 'muse' ? (
+          ) : activeUsageOption.id === 'muse' ? (
             <MuseUsagePane />
           ) : (
             <GrokUsagePane />

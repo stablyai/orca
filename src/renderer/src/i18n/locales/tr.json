@@ -1,4 +1,11 @@
 {
+  "usageSessions": {
+    "uncachedInput": "Önbelleksiz girdi",
+    "cacheHitRate": "Önbellek isabet oranı",
+    "cacheWrite": "{{formatted}} yazıldı",
+    "antigravityQuotaScope": "Belirteç ve önbellek sayıları kaydedilen model adımlarından alınır. Antigravity aboneliklerinde oturum başına fiyat bulunmaz.",
+    "modelSteps": "Model adımları"
+  },
   "agentLaunch": {
     "connectSsh": "Bu çalışma alanının SSH ana bilgisayarına bağlanıp tekrar deneyin.",
     "sshUnavailable": "Bu SSH ana bilgisayarında aracıyı terminalde başlatma seçeneği kullanılamıyor. Çalışma alanında bir terminal açıp aracıyı orada başlatın.",
@@ -7731,9 +7738,7 @@
           "c9f7cd30e9": "Günlük kullanım"
         },
         "ClaudeUsagePane": {
-          "21ea00bfa8": "Önbellek",
           "a8b7487ff7": "Çıktı",
-          "faf3444859": "Girdi",
           "0f03975d59": "Tur",
           "1afc25eb06": "Model",
           "c17bed0416": "Proje",
@@ -7783,9 +7788,7 @@
           "609aa96e8b": "Günlük kullanım"
         },
         "CodexUsagePane": {
-          "e0b988599d": "Toplam",
           "bbd20344b8": "Çıktı",
-          "3acc582214": "Girdi",
           "bd0822ca47": "Olay",
           "c2478bcc3c": "Model",
           "1a65900aea": "Proje",
@@ -7824,9 +7827,7 @@
           "costExcludesUnpricedModels": "• fiyatı bulunmayan modeller hariçtir"
         },
         "OpenCodeUsagePane": {
-          "349f7c3f5c": "Toplam",
           "dfc4513657": "Çıktı",
-          "0f2f266c9d": "Girdi",
           "d416f5cf92": "Olay",
           "08c78441b7": "Model",
           "a4738de041": "Proje",

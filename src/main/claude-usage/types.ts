@@ -8,6 +8,7 @@ export type ClaudeUsageProcessedFile = {
 }
 
 export type ClaudeUsageLocationBreakdown = {
+  estimatedCostUsd?: number | null
   locationKey: string
   projectLabel: string
   repoId: string | null

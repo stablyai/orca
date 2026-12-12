@@ -4,6 +4,7 @@ import type {
   CodexUsageSessionRow
 } from '../../shared/agent-usage/analytics/codex-usage-types'
 import type { CodexUsagePersistedState } from './types'
+import { estimateCostUsd } from './codex-usage-cost-estimate'
 import { getFilteredSessions, getScopedSessionPrimaryModel } from './codex-usage-scope-filters'
 
 export function buildRecentSessions(
@@ -48,7 +49,19 @@ export function buildRecentSessions(
             60_000
         )
       )
+      const models =
+        scope === 'all'
+          ? session.modelBreakdown
+          : session.locationModelBreakdown.filter((entry) => entry.worktreeId !== null)
+      const estimatedCostUsd = models.reduce<number | null>(
+        (sum, model) => {
+          const cost = estimateCostUsd(model.modelKey, model)
+          return sum === null || cost === null ? null : sum + cost
+        },
+        models.length > 0 ? 0 : null
+      )
       return {
+        estimatedCostUsd,
         sessionId: session.sessionId,
         lastActiveAt: session.lastTimestamp,
         durationMinutes,

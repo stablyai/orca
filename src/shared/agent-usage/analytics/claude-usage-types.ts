@@ -52,6 +52,7 @@ export type ClaudeUsageBreakdownRow = {
 
 export type ClaudeUsageSessionRow = {
   sessionId: string
+  estimatedCostUsd?: number | null
   lastActiveAt: string
   durationMinutes: number
   projectLabel: string
