@@ -134,7 +134,9 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
             '',
             {
               updates: [CODEX_UPDATE],
-              runs: { codex: { phase: 'failed', output: 'update failed', finishedAt: Date.now() } }
+              runs: {
+                codex: { phase: 'failed', output: 'update failed', finishedAt: 1_760_000_000_000 }
+              }
             }
           ]
         ])
