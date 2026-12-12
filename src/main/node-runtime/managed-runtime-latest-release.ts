@@ -10,31 +10,56 @@ export type HourlyLookup<T> = {
   latest: () => T | undefined
   /** Look up again when the last answer is over an hour old, joining one in flight; `signal` ends only this wait. */
   refresh: (signal?: AbortSignal) => Promise<void>
+  /** Marks the cached answer stale so the next refresh looks up again, keeping the last value until it answers. */
+  invalidate: () => void
 }
 
 /** A failed lookup keeps the last known value and is retried on the next refresh. */
 export function hourlyLookup<T>(
   fetchLatest: (signal?: AbortSignal) => Promise<T>
 ): HourlyLookup<T> {
-  let latest: { value: T; at: number } | null = null
+  let latest: { value: T; at: number; invalidated?: boolean } | null = null
   let lookup: Promise<void> | null = null
-  return {
+  let generation = 0
+  let lookupGeneration = 0
+  const api: HourlyLookup<T> = {
     latest: () => latest?.value,
+    invalidate: () => {
+      generation += 1
+      if (latest) {
+        latest.invalidated = true
+      }
+    },
     refresh: async (signal) => {
-      if (latest && Date.now() - latest.at < REFRESH_MS) {
+      const targetGeneration = generation
+      if (latest && !latest.invalidated && Date.now() - latest.at < REFRESH_MS) {
         return
       }
-      lookup ??= lookUp()
+      if (!lookup) {
+        signal?.throwIfAborted()
+        lookupGeneration = generation
+        lookup = lookUp()
+      }
+      const joinedGeneration = lookupGeneration
       await waitForPromiseWithSignal(lookup, signal)
+      if (joinedGeneration < targetGeneration) {
+        return api.refresh(signal)
+      }
     }
   }
+  return api
 
   function lookUp(): Promise<void> {
     const deadline = AbortSignal.timeout(LOOKUP_DEADLINE_MS)
+    const startedGeneration = generation
     return fetchLatest(deadline)
       .then(
         (value) => {
-          latest = { value, at: Date.now() }
+          latest = {
+            value,
+            at: Date.now(),
+            ...(startedGeneration !== generation ? { invalidated: true } : {})
+          }
         },
         (error: unknown) => {
           // Install surfaces show this text, so say what stalled instead of a bare timeout.
@@ -54,7 +79,11 @@ export function hourlyLookup<T>(
 /** Follow a published latest release, looked up at most hourly; a failed lookup keeps the last known release. */
 export function followLatestRelease(
   fetchLatest: (signal?: AbortSignal) => Promise<ManagedRuntimePin | null>
-): Required<Pick<ManagedRuntime, 'pin' | 'refreshPin'>> {
+): Required<Pick<ManagedRuntime, 'pin' | 'refreshPin' | 'invalidatePin'>> {
   const release = hourlyLookup(fetchLatest)
-  return { pin: () => release.latest() ?? null, refreshPin: release.refresh }
+  return {
+    pin: () => release.latest() ?? null,
+    refreshPin: release.refresh,
+    invalidatePin: release.invalidate
+  }
 }

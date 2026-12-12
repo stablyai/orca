@@ -1,3 +1,4 @@
+import { createServer } from 'node:http'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +8,8 @@ import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { defaultLarkCredentialStorePath, LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
+import { completeLarkOwnerPairing } from './lark-identity-lookup'
+import { saveAndConnectLarkApp } from './lark-setup-service'
 
 const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -237,6 +240,144 @@ describe('LarkCredentialStore', () => {
       expect(existsSync(join(isolatedDir, 'lark-state.json'))).toBe(true)
     } finally {
       service.stop()
+    }
+  })
+
+  it('rejects a stale owner pairing when the app was deleted and replaced with the same appId during probe', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-stale-pair-'))
+    dirs.push(dir)
+    const service = new LarkHostService({
+      userDataPath: dir,
+      getBots: () => [],
+      seam: () => null,
+      host: () => ({}),
+      isEnabled: () => false
+    })
+    try {
+      const original = await service.credentialStore.saveApp({
+        appId: 'cli_shared_app_0001',
+        appSecret: 'sec_original',
+        region: 'lark',
+        botId: 'bot-original'
+      })
+      const sendMessage = vi.fn().mockResolvedValue({ messageId: 'om_confirm' })
+      const onOwnerPaired = vi.fn().mockResolvedValue(undefined)
+      let releaseProbe!: () => void
+      const probeGate = new Promise<void>((resolve) => {
+        releaseProbe = resolve
+      })
+
+      const pairingPromise = completeLarkOwnerPairing(
+        {
+          getRestClient: () =>
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal LarkRestClient stub for pairing race test.
+            ({
+              probeAccess: async () => {
+                await probeGate
+                return { status: 'connected', groupMsgStatus: 'active', botName: 'Scout' }
+              },
+              sendMessage
+            }) as unknown as ReturnType<LarkHostService['getRestClient']>,
+          updateAppMetadata: (appId, patch, expected) =>
+            service.updateAppMetadata(appId, patch, expected)
+        },
+        original,
+        'ou_stale_owner',
+        'oc_chat_stale',
+        onOwnerPaired
+      )
+
+      // Delete and replace the same appId for another agent while probeAccess is in flight.
+      await service.disconnectApp('cli_shared_app_0001', { deleteCredentials: true })
+      const replacement = await service.credentialStore.saveApp({
+        appId: 'cli_shared_app_0001',
+        appSecret: 'sec_replacement',
+        region: 'lark',
+        botId: 'bot-replacement'
+      })
+      releaseProbe()
+      await pairingPromise
+
+      const stored = await service.credentialStore.getApp('cli_shared_app_0001')
+      expect(stored?.botId).toBe('bot-replacement')
+      expect(stored?.installationId).toBe(replacement.installationId)
+      expect(stored?.ownerOpenId).toBeUndefined()
+      expect(onOwnerPaired).not.toHaveBeenCalled()
+      expect(sendMessage).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('preserves stored tenantName and matching ownerName on manual reconnect', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-reconnect-names-'))
+    dirs.push(dir)
+    const server = createServer((req, res) => {
+      res.setHeader('Content-Type', 'application/json')
+      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
+        res.end(JSON.stringify({ code: 0, tenant_access_token: 't-tok', expire: 7200 }))
+        return
+      }
+      if (req.url === '/open-apis/bot/v3/info') {
+        res.end(
+          JSON.stringify({
+            code: 0,
+            bot: { open_id: 'ou_bot_1', app_name: 'Scout', activate_status: 2 }
+          })
+        )
+        return
+      }
+      res.end(JSON.stringify({ code: 0, data: {} }))
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const addr = server.address()
+    const port = typeof addr === 'object' && addr ? addr.port : 0
+    const service = new LarkHostService({
+      userDataPath: dir,
+      domainOverride: `http://127.0.0.1:${port}`,
+      getBots: () => [],
+      seam: () => null,
+      host: () => ({}),
+      isEnabled: () => false
+    })
+    try {
+      await service.credentialStore.saveApp({
+        appId: 'cli_reconnect_0001',
+        appSecret: 'sec_old',
+        region: 'lark',
+        botId: 'bot-scout',
+        ownerOpenId: 'ou_owner_ada',
+        ownerName: 'Ada Lovelace',
+        tenantName: 'Northstar Labs'
+      })
+      const updateBotRecord = vi.fn().mockResolvedValue(undefined)
+      const res = await saveAndConnectLarkApp(service, updateBotRecord, {
+        botId: 'bot-scout',
+        appId: 'cli_reconnect_0001',
+        appSecret: 'sec_rotated',
+        region: 'lark'
+      })
+      expect(res.status).toBe('connected')
+      const stored = await service.credentialStore.getApp('cli_reconnect_0001')
+      expect(stored?.tenantName).toBe('Northstar Labs')
+      expect(stored?.ownerOpenId).toBe('ou_owner_ada')
+      expect(stored?.ownerName).toBe('Ada Lovelace')
+
+      // Changing ownerOpenId on reconnect drops the stale ownerName while keeping tenantName.
+      await saveAndConnectLarkApp(service, updateBotRecord, {
+        botId: 'bot-scout',
+        appId: 'cli_reconnect_0001',
+        appSecret: 'sec_rotated_2',
+        region: 'lark',
+        ownerOpenId: 'ou_owner_other'
+      })
+      const storedChangedOwner = await service.credentialStore.getApp('cli_reconnect_0001')
+      expect(storedChangedOwner?.tenantName).toBe('Northstar Labs')
+      expect(storedChangedOwner?.ownerOpenId).toBe('ou_owner_other')
+      expect(storedChangedOwner?.ownerName).toBeUndefined()
+    } finally {
+      service.stop()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
     }
   })
 })
