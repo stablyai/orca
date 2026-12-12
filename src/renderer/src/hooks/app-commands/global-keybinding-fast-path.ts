@@ -6,6 +6,7 @@ import {
   getEffectiveKeybindingsForDefinition
 } from '../../../../shared/keybindings/effective'
 import { parseKeybinding } from '../../../../shared/keybindings/parser'
+import { isOpenInKeybindingActionId } from '../../../../shared/keybindings/open-in-keybindings'
 import type { KeybindingActionId, KeybindingOverrides } from '../../../../shared/keybindings/types'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../../../../shared/plugins/contributions/plugin-command-actions'
 import type { ShortcutDispatchInput } from '../../lib/app-commands/app-command-handlers'
@@ -62,6 +63,12 @@ function collectBareOrShiftOnlyBindings(
       if (isBareOrShiftOnlyBinding(binding)) {
         result.push(binding)
       }
+    }
+  }
+  // Open in rows have no defaults, so their overrides are their only bindings.
+  for (const [actionId, bindings] of Object.entries(overrides ?? {})) {
+    if (isOpenInKeybindingActionId(actionId)) {
+      result.push(...(bindings ?? []).filter(isBareOrShiftOnlyBinding))
     }
   }
   return result

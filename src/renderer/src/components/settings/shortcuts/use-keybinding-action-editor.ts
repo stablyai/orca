@@ -35,6 +35,7 @@ import {
 } from './keybinding-override-edits'
 import { appendBinding, replaceBindingAt } from './shortcut-binding-list-mutations'
 import { appStoreActions } from '@/store/actions'
+import { NO_OPEN_IN_APPLICATIONS } from '@/lib/files/os-open/open-in-application-selection'
 
 const isMac = navigator.userAgent.includes('Mac')
 const SHORTCUT_EDITOR_PLATFORM: NodeJS.Platform = isMac
@@ -59,6 +60,9 @@ export function useKeybindingActionEditor() {
   const setKeybindingOverride = appStoreActions.setKeybindingOverride
   const resetKeybindingOverride = appStoreActions.resetKeybindingOverride
   const pluginCommands = useEditableRunnablePluginCommands()
+  const openInApplications = useAppStore(
+    (state) => state.settings?.openInApplications ?? NO_OPEN_IN_APPLICATIONS
+  )
   const mountedRef = useMountedRef()
   const [errors, setErrors] = useState<KeybindingActionErrors>({})
   const macCapturedDigitChords = useMacCapturedDigitChords({ enabled: isMac })
@@ -73,6 +77,7 @@ export function useKeybindingActionEditor() {
         {
           disabledTuiAgents,
           pluginCommands,
+          openInApplications,
           keybindings,
           platform,
           macCapturedDigitChords,
@@ -89,6 +94,7 @@ export function useKeybindingActionEditor() {
       keybindings,
       macCapturedDigitChords,
       missionControlConflictMessage,
+      openInApplications,
       platform,
       pluginCommands,
       t

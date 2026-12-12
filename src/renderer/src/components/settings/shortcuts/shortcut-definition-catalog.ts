@@ -14,6 +14,8 @@ import {
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { buildPluginCommandKeybindingDefinitions } from '@/lib/plugins/commands/plugin-command-keybindings'
+import { buildOpenInKeybindingEntries } from '@/lib/files/os-open/open-in-keybindings'
+import type { OpenInApplication } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { isPluginCommandUnavailableBoardAlias } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { translate } from '@/i18n/i18n'
@@ -33,6 +35,7 @@ export function buildShortcutDefinitionCatalog(
   options: {
     disabledTuiAgents: readonly TuiAgent[]
     pluginCommands: readonly ActivePluginCommand[]
+    openInApplications?: readonly OpenInApplication[]
     keybindings: KeybindingOverrides
     platform: NodeJS.Platform
     macCapturedDigitChords?: readonly MacCapturedDigitChord[]
@@ -60,7 +63,14 @@ export function buildShortcutDefinitionCatalog(
     ...(options.workspaceBoardAvailable === false ? (['workspace.openBoard'] as const) : [])
   ]
   // Rows, conflicts and the live map agree: an inactive action is neither listed nor checked.
-  const groups = groupDefinitions(options.disabledTuiAgents, pluginDefinitions, inactiveActionIds)
+  const openInDefinitions = buildOpenInKeybindingEntries(options.openInApplications ?? []).map(
+    (entry) => entry.definition
+  )
+  const groups = groupDefinitions(
+    options.disabledTuiAgents,
+    [...pluginDefinitions, ...openInDefinitions],
+    inactiveActionIds
+  )
   const definitions = groups.flatMap((group) => group.items)
   const definitionsByAction = new Map(definitions.map((definition) => [definition.id, definition]))
   const ignoredConflictActionIds = [
