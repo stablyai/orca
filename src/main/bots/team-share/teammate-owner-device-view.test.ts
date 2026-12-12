@@ -4,7 +4,6 @@
 // and store; no one's screen or selected tab moves.
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -16,6 +15,7 @@ import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { structuredAgentSessionCreateParams } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
+import { root } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { ownersSide } from './teammate-browser-pages.test-support'
 import { startTerminalsOnTheHost } from './teammate-terminals.test-support'
 import { O, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
@@ -43,7 +43,8 @@ function ownersLaptopViews(r: Rig, viewed: string = TEAMMATE.accountId) {
   const devices = r.runtime.botShareDevices
   const server = new OrcaRuntimeRpcServer({
     runtime: r.runtime,
-    userDataPath: mkdtempSync(join(tmpdir(), 'teammate-owner-device-view-'))
+    // Under the rig's root so its per-test cleanup removes it.
+    userDataPath: mkdtempSync(join(root, 'teammate-owner-device-view-'))
   })
   server['loadPairingIdentity']()
   r.runtime.botShareDevices = devices

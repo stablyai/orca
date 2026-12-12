@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import type * as LegacyHistoryMigration from './legacy-host/legacy-history-migration'
 
 export const testState: {
   userDataDir: string
@@ -161,6 +162,14 @@ export function createCodexAuthJson(
   })}\n`
 }
 
+// The service starts the legacy history import without awaiting it; teardown waits for it so the
+// import cannot recreate the temp homes after they are removed.
+const pendingHistoryImports: Promise<void>[] = []
+
+export async function settleHistoryImports(): Promise<void> {
+  await Promise.all(pendingHistoryImports.splice(0))
+}
+
 export function setupRuntimeHomeTest(): void {
   vi.resetModules()
   vi.clearAllMocks()
@@ -174,6 +183,17 @@ export function setupRuntimeHomeTest(): void {
       throw new Error('no registry in runtime-home tests')
     }
   }))
+  vi.doMock('./legacy-host/legacy-history-migration', async (importOriginal) => {
+    const actual = await importOriginal<typeof LegacyHistoryMigration>()
+    return {
+      ...actual,
+      settleLegacyHistoryImport: (...args: Parameters<typeof actual.settleLegacyHistoryImport>) => {
+        const settled = actual.settleLegacyHistoryImport(...args)
+        pendingHistoryImports.push(settled)
+        return settled
+      }
+    }
+  })
   vi.stubEnv('USERPROFILE', testState.fakeHomeDir)
   vi.stubEnv('SystemRoot', join(testState.fakeHomeDir, 'Windows'))
   vi.stubEnv('ProgramFiles', join(testState.fakeHomeDir, 'Program Files'))
@@ -190,7 +210,8 @@ export function setupRuntimeHomeTest(): void {
   })
 }
 
-export function teardownRuntimeHomeTest(): void {
+export async function teardownRuntimeHomeTest(): Promise<void> {
+  await settleHistoryImports()
   vi.unstubAllEnvs()
   rmSync(testState.userDataDir, { recursive: true, force: true })
   rmSync(testState.fakeHomeDir, { recursive: true, force: true })
