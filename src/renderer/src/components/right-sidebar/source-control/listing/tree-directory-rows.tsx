@@ -55,13 +55,13 @@ function SourceControlTreeDirectoryHeader({
 }
 
 /** Require visible-descendant actionPaths; hide bulk actions when that scope is empty. */
-export function SourceControlTreeDirectoryRow({
+export const SourceControlTreeDirectoryRow = React.memo(function SourceControlTreeDirectoryRow({
   node,
   actionPaths,
   hideBulkActions,
   isExecutingBulk,
   isCollapsed,
-  onToggle,
+  onToggleDirectory,
   onRequestDiscardPaths,
   onStagePaths,
   onUnstagePaths
@@ -71,7 +71,7 @@ export function SourceControlTreeDirectoryRow({
   hideBulkActions: boolean
   isExecutingBulk: boolean
   isCollapsed: boolean
-  onToggle: () => void
+  onToggleDirectory: (key: string) => void
   onRequestDiscardPaths: (area: DiscardAllArea, paths: readonly string[]) => void
   onStagePaths: (paths: readonly string[]) => Promise<void>
   onUnstagePaths: (paths: readonly string[]) => Promise<void>
@@ -83,7 +83,11 @@ export function SourceControlTreeDirectoryRow({
   const canDiscard = !hideBulkActions && actionPaths.discardPaths.length > 0
 
   return (
-    <SourceControlTreeDirectoryHeader node={node} isCollapsed={isCollapsed} onToggle={onToggle}>
+    <SourceControlTreeDirectoryHeader
+      node={node}
+      isCollapsed={isCollapsed}
+      onToggle={() => onToggleDirectory(node.key)}
+    >
       {(canDiscard || canStage || canUnstage) && (
         <div className={SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS}>
           {canDiscard && (
@@ -130,7 +134,7 @@ export function SourceControlTreeDirectoryRow({
       )}
     </SourceControlTreeDirectoryHeader>
   )
-}
+})
 
 /** Branch-compare directory row: read-only, so it deliberately exposes no stage/discard actions. */
 export function SourceControlBranchTreeDirectoryRow({
