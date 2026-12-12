@@ -7,11 +7,7 @@ export function formatSessionCost(costUsd: number): string {
 }
 
 export function formatSessionWallClock(startedAtMs: number, nowMs = Date.now()): string {
-  const totalSec = Math.max(0, Math.floor((nowMs - startedAtMs) / 1000))
-  if (totalSec < 60) {
-    return `${totalSec}s`
-  }
-  const totalMin = Math.floor(totalSec / 60)
+  const totalMin = Math.max(0, Math.floor((nowMs - startedAtMs) / 60_000))
   if (totalMin < 60) {
     return `${totalMin}m`
   }
