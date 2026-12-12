@@ -54,6 +54,20 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
+it('asks before using the one workspace another bot is in, unless setup named it', async () => {
+  publishBots([localBot, { ...localBot, id: 'other', slack: { appId: 'A1', teamId: 'T1' } }])
+  const notCreated = { state: 'not_created' } as const
+
+  expect(
+    await initialSlackSetupStep(localBot, notCreated, undefined, undefined, undefined)
+  ).toEqual({ kind: 'pick', teamIds: ['T1'] })
+  expect(await initialSlackSetupStep(localBot, notCreated, 'T1', undefined, undefined)).toEqual({
+    kind: 'prepare',
+    teamId: 'T1',
+    update: false
+  })
+})
+
 it('offers all desktop workspaces using an account read sent after Slack setup starts', async () => {
   publishBots([
     { ...localBot, slack: { appId: 'A1', teamId: 'T1' } },
