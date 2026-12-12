@@ -5,6 +5,7 @@ import type {
   ProjectHostSetupUpdateArgs
 } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
 import {
   removeRepoFromHostWorkspaceSessions,
@@ -37,7 +38,23 @@ import { isRecordedWslMovedRepo } from '../../moving-wsl-projects/desktop-state/
 import { isWslMoveProjectSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { applyNewWindowsDriveProjectDefault } from '../../../wsl/filesystem/wsl-drive-project-new-default'
+import {
+  applyNewWindowsDriveProjectDefault,
+  withoutWslRuntimeRetiredNotices
+} from '../../../wsl/filesystem/wsl-drive-project-new-default'
+import { trackNewDriveProjectPin } from '../../../wsl/filesystem/wsl-drive-project-pending-pin'
+
+function saveSettingsChange(
+  context: RepoLifecycleOperationsContext,
+  updates: Partial<GlobalSettings>,
+  domains: string[]
+): void {
+  Object.assign(context.runtime.state.settings, updates)
+  scheduleSave(context.scheduling, domains)
+  for (const listener of context.runtime.settingsChangeListeners) {
+    listener(updates, context.runtime.state.settings)
+  }
+}
 
 // A paused WSL move keeps its local rows for a downgrade.
 function removeLocalRepoSession(
@@ -64,6 +81,7 @@ type RepoLifecycleOperationsRuntime = Pick<
   | 'repoUpdateOperations'
   | 'state'
   | 'orcadTerminalRestoreHints'
+  | 'settingsChangeListeners'
 >
 
 const repoLifecycleOperationsContext = Symbol('RepoLifecycleOperations')
@@ -83,9 +101,23 @@ export class RepoLifecycleOperations {
     bumpLocalWorktreeScanGeneration(repo.id)
     getRepoOrderOperations(this).addRepo(repo)
     const context = this[repoLifecycleOperationsContext]
-    if (applyNewWindowsDriveProjectDefault(context.runtime.state, repo)) {
-      scheduleSave(context.scheduling, ['projects'])
+    // Every add path lands here (clone, create, CLI, mobile); the desktop shows the notice once.
+    const notice = applyNewWindowsDriveProjectDefault(
+      () => context.runtime.state,
+      repo,
+      (update, repoIds) => {
+        // A runtime write re-routes the project's worktrees, as every other runtime write does.
+        for (const repoId of repoIds) {
+          bumpLocalWorktreeScanGeneration(repoId)
+        }
+        saveSettingsChange(context, update, ['projects', 'settings'])
+      }
+    )
+    if (notice.now) {
+      saveSettingsChange(context, notice.now, ['projects', 'settings'])
     }
+    // Root preparation, which every add path runs next, waits for the lookup (5 s at most).
+    trackNewDriveProjectPin(repo.id, notice.settled)
   }
 
   reorderRepos(orderedIds: string[]): boolean {
@@ -98,6 +130,7 @@ export class RepoLifecycleOperations {
 
   removeProjectForHost(target: RepoHostTarget): void {
     const id = target.id
+    const context = this[repoLifecycleOperationsContext]
     const hostId = getRepoExecutionHostId(target)
     const repoRemoved = this[repoLifecycleOperationsContext].runtime.state.repos.some(
       (repo) => repo.id === id && getRepoExecutionHostId(repo) === hostId
@@ -112,6 +145,10 @@ export class RepoLifecycleOperations {
       (r) => r.id === id
     )
     if (!idStillPresent) {
+      const notice = withoutWslRuntimeRetiredNotices(context.runtime.state.settings, [id])
+      if (notice) {
+        saveSettingsChange(context, notice, ['settings'])
+      }
       retireLocalWorktreeScanGeneration(id)
       releaseWslStoppedWorktreeRescan(id)
       dropRepoRestoreHints(this, id)
