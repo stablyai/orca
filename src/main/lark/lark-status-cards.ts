@@ -2,8 +2,7 @@
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { deliverLarkMessage, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { buildStatusCard } from './lark-cards'
-import { parseLarkConversationExternalId } from './lark-message-text'
-import { larkReplyAccount } from './lark-reply-drainer'
+import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 

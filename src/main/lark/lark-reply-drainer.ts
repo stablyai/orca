@@ -3,15 +3,15 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { deliverLarkAnswer, type LarkDeliveryTarget } from './lark-bridge-delivery'
-import { parseLarkConversationExternalId } from './lark-message-text'
+import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
+
+export { larkReplyAccount } from './lark-message-text'
 
 const OUTBOX_PAGE_SIZE = 50
 const OUTBOX_RETRY_BASE_MS = 1_000
 const OUTBOX_RETRY_MAX_MS = 30_000
-
-export const larkReplyAccount = (appId: string): string => `lark:${appId}`
 
 type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 

@@ -41,8 +41,6 @@ export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
   }
 }
 
-export { recallAnsweredTurnCards, releaseTurnSlot } from './lark-status-cards'
-
 const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
