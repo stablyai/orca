@@ -20,26 +20,24 @@ export function readZeroRtTimeLimit(
   platform: NodeJS.Platform = process.platform,
   limitsPath = '/proc/self/limits'
 ): ZeroRtTimeLimit | null {
-  return parseZeroRtTimeLimit(readProcLimits(platform, limitsPath))
+  const bounds = parseRtTimeLimit(readProcLimits(platform, limitsPath))
+  return bounds && (bounds.soft === '0' || bounds.hard === '0') ? bounds : null
 }
 
-function parseZeroRtTimeLimit(limits: string | null): ZeroRtTimeLimit | null {
+function parseRtTimeLimit(limits: string | null): ZeroRtTimeLimit | null {
   const [, soft, hard] = (limits && /^Max realtime timeout\s+(\S+)\s+(\S+)/m.exec(limits)) || []
-  return soft === '0' || hard === '0' ? { soft, hard } : null
+  return soft && hard ? { soft, hard } : null
 }
 
-/** Async version for startup so checking /proc/self/limits neither blocks the main thread nor loads main-lazy-misc. */
-export async function readZeroRtTimeLimitAsync(
-  platform: NodeJS.Platform = process.platform,
+export async function shouldLoadRealtimeSchedulingGuard(
   limitsPath = '/proc/self/limits'
-): Promise<ZeroRtTimeLimit | null> {
-  if (platform !== 'linux') {
-    return null
-  }
+): Promise<boolean> {
   try {
-    return parseZeroRtTimeLimit(await readFile(limitsPath, 'utf8'))
+    const bounds = parseRtTimeLimit(await readFile(limitsPath, 'utf8'))
+    return !bounds || bounds.soft === '0' || bounds.hard === '0'
   } catch {
-    return null
+    // Preserve the guard's own check if the startup read fails.
+    return true
   }
 }
 
