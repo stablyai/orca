@@ -107,3 +107,13 @@ export function nativeChatRpcAppendBatches(
   }
   return batches
 }
+
+/** Streamed rows as frame batches under the budget, or one frame when the stream is unbounded. */
+export function nativeChatRpcStreamBatches(
+  messages: NativeChatMessage[],
+  budgetBytes: number | undefined
+): NativeChatMessage[][] {
+  return messages.length > 0 && budgetBytes !== undefined
+    ? nativeChatRpcAppendBatches(messages, budgetBytes)
+    : [messages]
+}

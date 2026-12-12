@@ -56,7 +56,11 @@ export function createWebNativeChatApi(): NativeChatApi {
             subscriptionId: args.subscriptionId,
             transcriptPath: args.transcriptPath,
             limit: args.limit,
-            capabilities: { transcriptPending: 1, transcriptSourceOrder: 1 }
+            capabilities: {
+              transcriptPending: 1,
+              transcriptSourceOrder: 1,
+              transcriptInPlaceUpdates: 1
+            }
           },
           {
             onResponse: (response) => {
@@ -86,6 +90,11 @@ export function createWebNativeChatApi(): NativeChatApi {
               const lifecycle = parseRuntimeNativeChatTurnLifecycle(result?.lifecycle)
               // No transcript behind this window yet — forwarded so the view can stop spinning, but it is not the settled initial read.
               const pending = result?.pending === true
+              if (result?.type === 'updated' && Array.isArray(result.messages)) {
+                // Rewrites of rows the client already shows must not reset its scroll anchor.
+                onFrame({ type: 'updated', messages: result.messages })
+                return
+              }
               if (
                 (result?.type === 'appended' ||
                   result?.type === 'snapshot' ||

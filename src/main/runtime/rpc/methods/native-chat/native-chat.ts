@@ -21,6 +21,7 @@ import { sanitizeNativeChatRpcBlock } from './native-chat-rpc-block-sanitize'
 import {
   boundNativeChatRpcPageByBytes,
   nativeChatRpcAppendBatches,
+  nativeChatRpcStreamBatches,
   openCodeHistoryBudget
 } from './native-chat-rpc-page-bounds'
 import { resumeIndex } from './native-chat-resume-index'
@@ -226,15 +227,26 @@ export const NATIVE_CHAT_METHODS = [
             ...(lifecycle ? { lifecycle } : {})
           })
         },
+        // Clients that cannot merge in-place rewrites keep receiving replacements.
+        ...(params.capabilities?.transcriptInPlaceUpdates === 1
+          ? {
+              onUpdate: (messages: NativeChatMessage[]) => {
+                if (closed) {
+                  return
+                }
+                const sanitized = sanitizeForClient(messages, clientKind)
+                for (const batch of nativeChatRpcStreamBatches(sanitized, appendBudget)) {
+                  emit({ type: 'updated', messages: batch })
+                }
+              }
+            }
+          : {}),
         onAppend: (messages, lifecycle) => {
           if (closed) {
             return
           }
           const sanitized = sanitizeForClient(messages, clientKind)
-          const batches =
-            sanitized.length > 0 && appendBudget !== undefined
-              ? nativeChatRpcAppendBatches(sanitized, appendBudget)
-              : [sanitized]
+          const batches = nativeChatRpcStreamBatches(sanitized, appendBudget)
           for (const batch of batches) {
             emit({
               type: 'appended',
