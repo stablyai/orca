@@ -19,6 +19,7 @@ import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -128,7 +129,7 @@ export function buildIssueRequest(
       `--depth must be at most ${LINEAR_CHILDREN_MAX_DEPTH}`
     )
   }
-  const workspaceId = getOptionalStringFlag(flags, 'workspace')
+  const workspaceId = getPresentNonBlankStringFlag(flags, 'workspace')
   if (workspaceId === 'all') {
     throw new RuntimeClientError(
       'linear_invalid_workspace',

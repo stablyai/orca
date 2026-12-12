@@ -5,7 +5,7 @@ import type {
 } from '../../shared/linear/project-types'
 import { isLinearUuid } from '../../shared/linear/uuid'
 import type { LinearConnectionStatus } from '../../shared/linear/workspace-types'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getPresentNonBlankStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -94,7 +94,7 @@ export async function resolveViewTarget(
     )
   }
 
-  const explicitWorkspace = getOptionalStringFlag(flags, 'workspace')
+  const explicitWorkspace = getPresentNonBlankStringFlag(flags, 'workspace')
   if (explicitWorkspace === 'all') {
     throw new RuntimeClientError(
       'linear_invalid_workspace',

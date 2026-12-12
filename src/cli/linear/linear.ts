@@ -28,6 +28,7 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -97,7 +98,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     const response = await client.call<LinearSearchResult>('linear.agentSearchIssues', {
       query: getRequiredStringFlag(flags, 'query'),
       limit,
-      workspaceId: getOptionalStringFlag(flags, 'workspace')
+      workspaceId: getPresentNonBlankStringFlag(flags, 'workspace')
     })
     if (!json) {
       printLinearSearchWarnings(response.result)
@@ -106,7 +107,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
   },
   'linear team list': async ({ flags, client, json }) => {
     const response = await client.call<LinearTeamListResult>('linear.agentTeamList', {
-      workspaceId: getOptionalStringFlag(flags, 'workspace')
+      workspaceId: getPresentNonBlankStringFlag(flags, 'workspace')
     })
     if (!json) {
       printLinearListWarnings(response.result)
@@ -116,21 +117,21 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
   'linear team members': async ({ flags, client, json }) => {
     const response = await client.call<LinearTeamMembersResult>('linear.agentTeamMembers', {
       teamInput: getRequiredStringFlag(flags, 'team'),
-      workspaceId: getOptionalStringFlag(flags, 'workspace')
+      workspaceId: getPresentNonBlankStringFlag(flags, 'workspace')
     })
     printResult(response, json, formatLinearTeamMembers)
   },
   'linear team states': async ({ flags, client, json }) => {
     const response = await client.call<LinearTeamStatesResult>('linear.agentTeamStates', {
       teamInput: getRequiredStringFlag(flags, 'team'),
-      workspaceId: getOptionalStringFlag(flags, 'workspace')
+      workspaceId: getPresentNonBlankStringFlag(flags, 'workspace')
     })
     printResult(response, json, formatLinearTeamStates)
   },
   'linear team labels': async ({ flags, client, json }) => {
     const response = await client.call<LinearTeamLabelsResult>('linear.agentTeamLabels', {
       teamInput: getRequiredStringFlag(flags, 'team'),
-      workspaceId: getOptionalStringFlag(flags, 'workspace')
+      workspaceId: getPresentNonBlankStringFlag(flags, 'workspace')
     })
     printResult(response, json, formatLinearTeamLabels)
   },
@@ -138,7 +139,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     const request: LinearProjectListRequest = {
       query: getOptionalStringFlag(flags, 'query'),
       limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
-      workspaceId: getOptionalStringFlag(flags, 'workspace')
+      workspaceId: getPresentNonBlankStringFlag(flags, 'workspace')
     }
     const response = await client.call<LinearProjectListResult>('linear.agentProjectList', request)
     if (!json) {
@@ -151,9 +152,9 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     const filter = getLinearListFilter(flags)
     const request: LinearIssueListRequest = {
       filter,
-      teamInput: getOptionalStringFlag(flags, 'team'),
+      teamInput: getPresentNonBlankStringFlag(flags, 'team'),
       limit,
-      workspaceId: getOptionalStringFlag(flags, 'workspace')
+      workspaceId: getPresentNonBlankStringFlag(flags, 'workspace')
     }
     const response = await client.call<LinearIssueListResult>('linear.agentIssueList', request)
     if (!json) {

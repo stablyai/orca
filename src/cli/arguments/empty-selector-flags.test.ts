@@ -5,7 +5,8 @@ import { RuntimeClient } from '../runtime/client'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 
 // An empty selector used to read as "flag omitted": --parent created a root item, linear --workspace
-// wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
+// wrote in whichever workspace held the issue and read the default workspace, linear list --team read
+// every team, --worktree started the worker in the caller's workspace,
 // --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
@@ -57,6 +58,25 @@ describe('empty selector flags', () => {
       ]
     ],
     ['linear comment delete', 'workspace', ['linear', 'comment', 'delete'], [['id', 'c1']]],
+    ['linear search', 'workspace', ['linear', 'search'], [['query', 'auth']]],
+    ['linear search', 'workspace', ['linear', 'search'], [['query', 'auth']], '   '],
+    ['linear issue', 'workspace', ['linear', 'issue'], [['id', 'ENG-1']]],
+    ['linear team list', 'workspace', ['linear', 'team', 'list'], []],
+    ['linear team members', 'workspace', ['linear', 'team', 'members'], [['team', 'ENG']]],
+    ['linear team states', 'workspace', ['linear', 'team', 'states'], [['team', 'ENG']]],
+    ['linear team labels', 'workspace', ['linear', 'team', 'labels'], [['team', 'ENG']]],
+    ['linear project list', 'workspace', ['linear', 'project', 'list'], []],
+    ['linear list', 'workspace', ['linear', 'list'], []],
+    ['linear list', 'team', ['linear', 'list'], []],
+    ['linear list-issues', 'workspace', ['linear', 'list-issues'], []],
+    ['linear list-issues', 'team', ['linear', 'list-issues'], []],
+    ['linear view list', 'workspace', ['linear', 'view', 'list'], []],
+    [
+      'linear view show',
+      'workspace',
+      ['linear', 'view', 'show'],
+      [['id', '3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b']]
+    ],
     ['orchestration task-create', 'parent', ['orchestration', 'task-create'], [['spec', 'x']]],
     [
       'orchestration task-create',

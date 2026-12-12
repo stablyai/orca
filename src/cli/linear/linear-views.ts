@@ -7,7 +7,11 @@ import type {
   LinearProjectSummary
 } from '../../shared/linear/project-types'
 import type { LinearCollectionResult } from '../../shared/linear/workspace-types'
-import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
+import {
+  getOptionalPositiveIntegerFlag,
+  getOptionalStringFlag,
+  getPresentNonBlankStringFlag
+} from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -41,7 +45,7 @@ export const LINEAR_VIEW_HANDLERS: Record<string, CommandHandler> = {
       requestedLimit ?? LINEAR_VIEW_BACKEND_CAP,
       LINEAR_VIEW_BACKEND_CAP
     )
-    const explicitWorkspace = getOptionalStringFlag(flags, 'workspace')
+    const explicitWorkspace = getPresentNonBlankStringFlag(flags, 'workspace')
     const status = await requireConnectedLinearStatus(client)
     const resolvedWorkspaceId = resolveViewListWorkspace(status, explicitWorkspace)
 

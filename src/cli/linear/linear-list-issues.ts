@@ -6,7 +6,8 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag
+  getOptionalStringFlag,
+  getPresentNonBlankStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { formatLinearMcpIssueList, printLinearMcpIssueListWarnings } from './linear-format'
@@ -18,7 +19,7 @@ export const runLinearListIssues: CommandHandler = async ({ flags, client, json 
     throw new RuntimeClientError('invalid_argument', '--priority must be between 0 and 4')
   }
   const request: LinearMcpIssueListRequest = {
-    team: getOptionalStringFlag(flags, 'team'),
+    team: getPresentNonBlankStringFlag(flags, 'team'),
     cycle: getOptionalStringFlag(flags, 'cycle'),
     label: getOptionalStringFlag(flags, 'label'),
     limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
@@ -35,7 +36,7 @@ export const runLinearListIssues: CommandHandler = async ({ flags, client, json 
     createdAt: getOptionalStringFlag(flags, 'created-at'),
     updatedAt: getOptionalStringFlag(flags, 'updated-at'),
     includeArchived: flags.get('include-archived') === true,
-    workspaceId: getOptionalStringFlag(flags, 'workspace')
+    workspaceId: getPresentNonBlankStringFlag(flags, 'workspace')
   }
   const response = await client.call<LinearMcpIssueListResult>('linear.mcpListIssues', request)
   if (!json) {
