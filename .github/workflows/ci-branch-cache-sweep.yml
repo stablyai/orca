@@ -73,6 +73,8 @@ jobs:
                 .replace(/-v\d+\.\d+\.\d+/g, '-v')
                 .replace(/-rustc\d+\.\d+\.\d+-\d+\.\d+\.\d+/g, '-rustc')
             const shortGracePrefixes = ['orcad-qualified-template-v2-', 'signpath-signed-pe-v1-']
+            // Hosted Linux/Windows/macOS workflows stopped saving/restoring pnpm stores (direct installs beat restoration); sweep retired stores.
+            const retiredMainPrefixes = ['node-cache-Linux-', 'node-cache-Windows-', 'node-cache-macOS-']
             const shortIdleMs = 1 * 60 * 60 * 1000
             const families = new Map()
             for (const cache of caches) {
@@ -85,9 +87,11 @@ jobs:
             let supersededBytes = 0
             for (const entries of families.values()) {
               entries.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-              for (const cache of entries.slice(1)) {
+              const isRetired = entries.length > 0 && retiredMainPrefixes.some((p) => entries[0].key.startsWith(p))
+              const candidates = isRetired ? entries : entries.slice(1)
+              for (const cache of candidates) {
                 const idle = now - Date.parse(cache.last_accessed_at)
-                const grace = shortGracePrefixes.some((p) => cache.key.startsWith(p)) ? shortIdleMs : idleMs
+                const grace = isRetired || shortGracePrefixes.some((p) => cache.key.startsWith(p)) ? shortIdleMs : idleMs
                 if (!(idle > grace)) continue
                 core.info(`${dryRun ? 'Would delete' : 'Deleting'} superseded ${cache.key} ` +
                   `(${cache.size_in_bytes} B, idle ${Math.round(idle / 3600000)} h)`)
