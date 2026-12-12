@@ -82,18 +82,21 @@ export function SidebarProjectsListSlot({
 export function SidebarBotsSplit({
   projectsCollapsed = false,
   projectsFirst = false,
+  fillHeight = false,
   children
 }: {
   /** Folded Projects leaves Bots the whole height, with no seam to drag. */
   projectsCollapsed?: boolean
   projectsFirst?: boolean
+  /** A side-by-side top band gives Bots its own full-height column, with no height split. */
+  fillHeight?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const savedHeight = useAppStore((s) => s.sidebarBotsHeight)
   const setSidebarBotsHeight = appStoreActions.setSidebarBotsHeight
   const collapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
-  const fillsSidebar = projectsCollapsed && !collapsed
+  const fillsSidebar = fillHeight || (projectsCollapsed && !collapsed)
   const resizeDirection = projectsFirst ? -1 : 1
   // Set from drag start until the drag ends: only then do applied sizes move the search hold.
   const dragRef = useRef<ResizeStart | null>(null)
@@ -181,7 +184,7 @@ export function SidebarBotsSplit({
       )}
     >
       {children}
-      {collapsed || projectsCollapsed ? null : (
+      {collapsed || projectsCollapsed || fillHeight ? null : (
         <div
           role="separator"
           tabIndex={0}

@@ -20,6 +20,7 @@ import { TerminalWorkbenchContainer } from '../components/terminal/workbench/Ter
 import type { VirtualizedScrollAnchor } from '../lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { TitlebarLeftControls } from './chrome/TitlebarLeftControls'
 import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
+import { useTopDockedSidebarHeight } from './chrome/use-top-docked-sidebar-height'
 import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
@@ -70,10 +71,12 @@ type WorktreeSidebarScrollRefs = {
 
 function WorktreeSidebar({
   layout,
-  scrollRefs
+  scrollRefs,
+  placement = 'left'
 }: {
   layout: AppChromeLayout
   scrollRefs: WorktreeSidebarScrollRefs
+  placement?: 'left' | 'top'
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -97,6 +100,7 @@ function WorktreeSidebar({
       <Sidebar
         worktreeScrollOffsetRef={scrollRefs.scrollOffsetRef}
         worktreeScrollAnchorRef={scrollRefs.scrollAnchorRef}
+        placement={placement}
       />
     </RecoverableRenderErrorBoundary>
   )
@@ -191,6 +195,7 @@ export function AppWorkspaceShell(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { layout, floatingWorkspace } = props
+  const sidebarOnTop = layout.leftSidebarPlacement === 'top'
   const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
   const pageColumnRef = useRef<HTMLDivElement | null>(null)
   useRailPageFocusRecovery(pageColumnRef)
@@ -217,6 +222,8 @@ export function AppWorkspaceShell(props: {
   const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
   // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
   const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
+  const topDockActive = sidebarOnTop && layout.showSidebar && layout.sidebarOpen
+  const topDock = useTopDockedSidebarHeight(topDockActive)
 
   return (
     // Avoid active-worktree reset keys that remount whole surfaces during wake.
@@ -261,18 +268,44 @@ export function AppWorkspaceShell(props: {
               {titlebarMainStrip}
             </div>
           ) : null}
-          <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+          <div
+            ref={topDock.containerRef}
+            style={topDock.style}
+            className={
+              topDockActive
+                ? 'relative flex flex-col flex-1 min-h-0 overflow-hidden'
+                : 'flex flex-row flex-1 min-h-0 overflow-hidden'
+            }
+          >
             <AppShellLeftColumn
+              placement={topDockActive ? 'top' : 'left'}
               layout={layout}
               titlebarLeftControls={titlebarLeftControls}
               rail={
                 <AppRail
                   listVisible={layout.showSidebar && layout.sidebarOpen}
                   style={layout.leftSidebarStyle}
+                  orientation={topDockActive ? 'horizontal' : 'vertical'}
                 />
               }
-              list={<WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />}
+              list={
+                <WorktreeSidebar
+                  layout={layout}
+                  scrollRefs={sidebarScrollRefs}
+                  placement={topDockActive ? 'top' : 'left'}
+                />
+              }
             />
+            {topDockActive ? (
+              <div
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Resize top sidebar"
+                className="absolute inset-x-0 z-20 h-2 -mt-1 cursor-row-resize"
+                style={{ top: 'var(--top-sidebar-height)' }}
+                onMouseDown={topDock.onResizeStart}
+              />
+            ) : null}
             <div
               className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
               data-workspace-shell-content=""

@@ -4,6 +4,13 @@ export const DEFAULT_LEFT_SIDEBAR_TINT_COLOR = '#18181b'
 export const DEFAULT_LEFT_SIDEBAR_TINT_OPACITY = 0.08
 export const MAX_LEFT_SIDEBAR_TINT_OPACITY = 0.35
 
+export const DEFAULT_LEFT_SIDEBAR_SETTINGS = {
+  leftSidebarPlacement: 'left' as const,
+  leftSidebarAppearanceMode: 'default' as const,
+  leftSidebarTintColor: DEFAULT_LEFT_SIDEBAR_TINT_COLOR,
+  leftSidebarTintOpacity: DEFAULT_LEFT_SIDEBAR_TINT_OPACITY
+}
+
 export function normalizeLeftSidebarTintColor(value: unknown): string {
   if (typeof value !== 'string') {
     return DEFAULT_LEFT_SIDEBAR_TINT_COLOR

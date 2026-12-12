@@ -27,15 +27,37 @@ export function AppShellLeftColumn({
   layout,
   titlebarLeftControls,
   rail,
-  list
+  list,
+  placement = 'left'
 }: {
   layout: LeftColumnLayout
   titlebarLeftControls: React.ReactNode
   rail: React.ReactNode
   list: React.ReactNode
+  placement?: 'left' | 'top'
 }): React.JSX.Element {
   const railOn = layout.appRailVisible
   const { shouldMount, isFloating } = layout.leftTitlebarChromeLayout
+  if (placement === 'top') {
+    return (
+      <div
+        key="left-column"
+        data-app-left-column=""
+        data-sidebar-tinted={layout.sidebarOpen && layout.leftSidebarStyle ? '' : undefined}
+        className="relative flex h-(--top-sidebar-height) w-full shrink-0 flex-col"
+      >
+        {shouldMount || railOn ? (
+          <div className="flex w-full min-h-0 shrink-0 flex-row items-center border-b border-worktree-sidebar-border">
+            {shouldMount ? <div className="shrink-0">{titlebarLeftControls}</div> : null}
+            {railOn ? <div className="flex min-w-0 flex-1 flex-row">{rail}</div> : null}
+          </div>
+        ) : null}
+        <div className="flex min-h-0 w-full flex-1 flex-col" data-left-column-list="">
+          {list}
+        </div>
+      </div>
+    )
+  }
   const listInColumn = layout.showSidebar && (railOn || shouldMount)
   const listDirect = layout.showSidebar && !railOn && !shouldMount
   // The header follows the chrome layout, not the list's slot: with the rail on the list is always in the column.

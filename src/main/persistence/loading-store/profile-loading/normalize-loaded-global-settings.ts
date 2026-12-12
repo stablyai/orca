@@ -115,6 +115,8 @@ export function normalizeLoadedGlobalSettings(
       defaults.settings
     ),
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
+    // Unknown or absent placements keep the historical left dock so existing profiles do not move.
+    leftSidebarPlacement: parsed.settings?.leftSidebarPlacement === 'top' ? 'top' : 'left',
     defaultWorktreeHostId: normalizeDefaultWorktreeHostId(parsed.settings?.defaultWorktreeHostId),
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(

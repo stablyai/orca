@@ -4,6 +4,9 @@ import { AppRailEdgeLip } from './AppRailEdgeLip'
 import { useAppRailAutoHide } from './use-app-rail-auto-hide'
 import { AppRailHideHandle } from './AppRailHideHandle'
 
+/** Rail layout: a left column (auto-hide capable) or a horizontal strip above the workspace list. */
+export type AppRailOrientation = 'vertical' | 'horizontal'
+
 /**
  * The rail's landmark, docked as a column or, with auto-hide on, floating over the content like the macOS Dock: it
  * waits off the left edge and slides back out on edge hover or keyboard focus.
@@ -14,6 +17,7 @@ export function AppRailFrame({
   divider,
   label,
   style,
+  orientation = 'vertical',
   children
 }: {
   autoHide: boolean
@@ -21,10 +25,31 @@ export function AppRailFrame({
   divider: boolean
   label: string
   style?: React.CSSProperties
+  orientation?: AppRailOrientation
   children: React.ReactNode
 }): React.JSX.Element {
   const navRef = useRef<HTMLElement | null>(null)
-  const { peeking, lipHandlers, navHandlers } = useAppRailAutoHide(autoHide, navRef)
+  // Auto-hide is a left-edge gesture; a horizontal band always shows its icons.
+  const floating = autoHide && orientation === 'vertical'
+  const { peeking, lipHandlers, navHandlers } = useAppRailAutoHide(floating, navRef)
+  if (orientation === 'horizontal') {
+    return (
+      <div className="relative flex w-full min-h-0 shrink-0 flex-row">
+        <nav
+          ref={navRef}
+          aria-label={label}
+          className={cn(
+            'relative flex w-full min-h-0 flex-row items-center bg-worktree-sidebar',
+            divider && 'border-b border-worktree-sidebar-border'
+          )}
+          style={style}
+          {...navHandlers}
+        >
+          {children}
+        </nav>
+      </div>
+    )
+  }
   return (
     <div
       data-app-rail-auto-hide={autoHide ? (peeking ? 'peeking' : 'hidden') : undefined}

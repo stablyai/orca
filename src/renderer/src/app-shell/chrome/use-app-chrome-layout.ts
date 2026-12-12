@@ -37,12 +37,14 @@ export function useAppChromeLayout() {
   const {
     showTitlebarAppNameSetting,
     leftSidebarAppearanceMode,
+    leftSidebarPlacement,
     leftSidebarTintColor,
     leftSidebarTintOpacity
   } = useAppStore(
     useShallow((s) => ({
       showTitlebarAppNameSetting: s.settings?.showTitlebarAppName,
       leftSidebarAppearanceMode: s.settings?.leftSidebarAppearanceMode,
+      leftSidebarPlacement: s.settings?.leftSidebarPlacement,
       leftSidebarTintColor: s.settings?.leftSidebarTintColor,
       leftSidebarTintOpacity: s.settings?.leftSidebarTintOpacity
     }))
@@ -170,6 +172,7 @@ export function useAppChromeLayout() {
       hasActiveWorktree,
       isFullScreen,
       leftSidebarStyle,
+      leftSidebarPlacement: leftSidebarPlacement === 'top' ? 'top' : 'left',
       leftTitlebarChromeLayout,
       rightSidebarExplorerView,
       rightSidebarOpen,
@@ -204,6 +207,7 @@ export function useAppChromeLayout() {
       hasActiveWorktree,
       isFullScreen,
       leftSidebarStyle,
+      leftSidebarPlacement,
       leftTitlebarChromeLayout,
       listHiddenByRailPage,
       rightSidebarExplorerView,

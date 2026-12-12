@@ -16,6 +16,7 @@ import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearan
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
+  getLeftSidebarPlacementEntry,
   getShowPinnedWorktreesInGroupsEntry
 } from './appearance-sidebar-search'
 import { getStatusBarToggles } from './appearance-status-bar-search'
@@ -25,6 +26,7 @@ import {
 } from './appearance-usage-percentage-search'
 
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
+import { LeftSidebarPlacementSetting } from './LeftSidebarPlacementSetting'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { StatusBarUsageFormatSetting } from './StatusBarUsageFormatSetting'
 import { AppearanceStatusBarToggles } from './AppearanceStatusBarToggles'
@@ -72,6 +74,7 @@ export function AppearanceWindowSidebarSection({
   const statusBarUsageFormat = useAppStore((state) => state.statusBarUsageFormat)
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
+  const leftSidebarPlacementEntry = getLeftSidebarPlacementEntry()
   const sidebarEntries = getSidebarEntries()
   const layoutEntries = getLayoutEntries()
   const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry(t)
@@ -129,6 +132,15 @@ export function AppearanceWindowSidebarSection({
           {tilingModeRestartPending ? <TilingModeRestartBanner /> : null}
         </SearchableSetting>
       )}
+      <SearchableSetting
+        title={leftSidebarPlacementEntry.title}
+        description={leftSidebarPlacementEntry.description}
+        keywords={leftSidebarPlacementEntry.keywords}
+        className="space-y-2"
+        forceVisible={forceVisiblePrimary}
+      >
+        <LeftSidebarPlacementSetting settings={settings} updateSettings={updateSettings} />
+      </SearchableSetting>
       <SearchableSetting
         title={leftSidebarAppearanceEntry.title}
         description={leftSidebarAppearanceEntry.description}
