@@ -14,6 +14,8 @@ import {
   botSidebarLineNotes,
   groupBotWorkspacesByChat,
   chatLinesLimit,
+  EMPTY_LINE_LIVE,
+  type BotLineLive,
   type BotSidebarLineNote
 } from './bot-sidebar-chat-groups'
 
@@ -50,8 +52,8 @@ export type BotSidebarChatView<T> = {
 
 export type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
-  /** The open workspace when no listed chat has it, so the sidebar still shows where you are. A worker
-   *  lists only under a listed chat; the rest stay in the Chats tab. */
+  /** The open workspace when no listed chat has it, or when it moved under a folded Home Chat, so the
+   *  sidebar still shows where you are. A worker lists only under a listed chat; the rest stay in the Chats tab. */
   stray: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
@@ -75,10 +77,24 @@ export function buildBotSidebarTree<T extends { id: string }>(
     foldOf: (chatId: string) => BotChatFold | undefined
     /** "Show more" steps taken per chat id. */
     stepsOf: (chatId: string) => number
+    /** The viewer's own live lines; one whose chat is not listed moves under Home Chat. */
+    lineLive?: BotLineLive
   } & ({ activeLineId: string | null } | { activeLine: T | undefined })
 ): BotSidebarTree<T> {
-  const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
-  const liveIds = botLiveWorkspaceIds(input.chats)
+  const lineLive = input.lineLive ?? EMPTY_LINE_LIVE
+  const groups = groupBotWorkspacesByChat(
+    input.chats,
+    input.workspaces,
+    input.workspaceChats,
+    lineLive
+  )
+  const liveIds = botLiveWorkspaceIds(input.chats, lineLive)
+  // Lines under Home Chat whose own chat is not listed: the viewer's live work from a chat with no tab here.
+  const listedChats = new Set(groups.map((group) => group.chat.chatId))
+  const moved = (line: T): boolean => {
+    const chatId = input.workspaceChats[line.id]
+    return chatId !== undefined && !listedChats.has(chatId)
+  }
   const isActiveLine =
     'activeLine' in input
       ? (line: T) => line === input.activeLine
@@ -93,7 +109,11 @@ export function buildBotSidebarTree<T extends { id: string }>(
       chat,
       foldable,
       open,
-      trailing: chatTrailing(chat, foldable && !open),
+      trailing: chatTrailing(
+        chat,
+        foldable && !open,
+        movedCounts(workspaces.filter(moved), lineLive)
+      ),
       lines: page.visible,
       paging:
         page.hiddenCount === 0
@@ -103,11 +123,26 @@ export function buildBotSidebarTree<T extends { id: string }>(
     }
   })
   const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
+  const homeOpen = chats.some((view) => view.chat.origin === 'home' && view.open)
+  const notes = botSidebarLineNotes(input.chats)
+  for (const line of input.workspaces) {
+    if (listed.has(line.id) && moved(line) && !notes.has(line.id)) {
+      notes.set(line.id, 'from-closed-chat')
+    }
+  }
   return {
     chats,
-    stray: input.workspaces.filter((line) => isActiveLine(line) && !listed.has(line.id)),
-    notes: botSidebarLineNotes(input.chats)
+    stray: input.workspaces.filter(
+      (line) => isActiveLine(line) && (!listed.has(line.id) || (moved(line) && !homeOpen))
+    ),
+    notes
   }
+}
+
+/** A chat's moved lines as its folded line counts them: waiting on the owner, else running. */
+function movedCounts(lines: readonly { id: string }[], lineLive: BotLineLive): ChatFoldCounts {
+  const waiting = lines.filter((line) => lineLive.get(line.id) === 0).length
+  return { waiting, running: lines.length - waiting }
 }
 
 /** The lines a chat's next step adds: the open line kept past the cap already shows, and a step that
@@ -124,12 +159,17 @@ function nextStepCount<T>(
   return (next >= lines.length - 1 ? lines.length : next) - shown
 }
 
-/** Folded: what runs or waits, else when it last moved. A replying chat's spinner says enough. */
-function chatTrailing(chat: BotChatTreeChat, folded: boolean): BotSidebarChatTrailing | null {
+/** Folded: what runs or waits (its moved lines' too), else when it last moved. A replying chat's spinner says enough. */
+function chatTrailing(
+  chat: BotChatTreeChat,
+  folded: boolean,
+  moved: ChatFoldCounts
+): BotSidebarChatTrailing | null {
   const time = chat.lastActiveAt > 0 ? ({ kind: 'time', at: chat.lastActiveAt } as const) : null
   if (folded) {
-    const counts = chatFoldCounts(chat)
-    return counts ? { kind: 'summary', counts } : time
+    const own = chatFoldCounts(chat) ?? { waiting: 0, running: 0 }
+    const counts = { waiting: own.waiting + moved.waiting, running: own.running + moved.running }
+    return counts.waiting > 0 || counts.running > 0 ? { kind: 'summary', counts } : time
   }
   return chat.live === 'replying' ? null : time
 }

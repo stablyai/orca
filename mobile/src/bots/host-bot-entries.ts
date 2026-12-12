@@ -5,6 +5,7 @@ import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entri
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import {
   botFoldLiveStatus,
+  botLineLive,
   countLiveBotWorkspaces
 } from '../../../src/shared/bots/bot-sidebar-workspaces'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
@@ -163,7 +164,10 @@ export function drawHostBotEntries(
             botId: bot.id,
             folds: inputs.chatFolds,
             steps: inputs.chatSteps,
-            dimmed: bot.paused
+            dimmed: bot.paused,
+            lineLive: botLineLive(
+              statusWorkers.map((worker) => [worker.worktreeId, getWorktreeDotStatus(worker)])
+            )
           })
     // As the desktop's search: a bot whose name doesn't match may match by what it's for, which its row then shows.
     const nameMatches = !query || matchBotSearchText(bot.name, inputs.search) !== null
