@@ -2,12 +2,16 @@
 // spawns wsl.exe through the loopback bridge, which could boot the distro with no one asking.
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { RemoteRuntimeTransportSubscriptionCallbacks } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import { ORCAD_IDLE_STOP_CLOSE_CODE } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import {
+  ORCAD_IDLE_STOP_CLOSE_CODE,
+  ORCAD_STOPPING_CLOSE_CODE,
+  ORCAD_STOPPING_CLOSE_REASON
+} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 
 const mocks = vi.hoisted(() => ({
   idleStopped: false,
   subscribe: vi.fn(),
-  callbacks: new Array<{ onClose?: (closeCode?: number) => void }>()
+  callbacks: new Array<{ onClose?: (closeCode?: number, closeReason?: string) => void }>()
 }))
 vi.mock('../../../wsl/host-lifecycle/wsl-host-idle-stop', () => ({
   isWslHostIdleStopped: () => mocks.idleStopped
@@ -61,15 +65,21 @@ beforeEach(() => {
   )
 })
 
-it('never dials a reconnect to a WSL host its Orca stopped idle, and ends the lease', async () => {
-  mocks.idleStopped = true
-  const { lease, onFailure } = connection(true)
-  await expect(lease.start()).rejects.toMatchObject({ code: 'runtime_idle_stopped' })
-  expect(mocks.subscribe).not.toHaveBeenCalled()
-  expect(isRecoverableBrowserHostLeaseError(onFailure.mock.calls[0]![1])).toBe(false)
-})
+it.each([true, false])(
+  'never dials a WSL host its Orca stopped idle (reconnect: %s), and ends the lease',
+  async (reconnect) => {
+    mocks.idleStopped = true
+    const { lease, onFailure } = connection(reconnect)
+    await expect(lease.start()).rejects.toMatchObject({ code: 'runtime_idle_stopped' })
+    expect(mocks.subscribe).not.toHaveBeenCalled()
+    expect(isRecoverableBrowserHostLeaseError(onFailure.mock.calls[0]![1])).toBe(false)
+  }
+)
 
-it('ends the lease, rather than reconnecting, when its own socket closes for an idle stop', async () => {
+it.each([
+  [ORCAD_IDLE_STOP_CLOSE_CODE, 'orcad stopped idle'],
+  [ORCAD_STOPPING_CLOSE_CODE, ORCAD_STOPPING_CLOSE_REASON]
+])('ends the lease, rather than reconnecting, on an idle-stop close (%s)', async (code, reason) => {
   const { lease, onFailure } = connection(false)
   void lease.start().catch(() => undefined)
   await vi.waitFor(() => expect(mocks.callbacks).toHaveLength(1))
@@ -77,7 +87,15 @@ it('ends the lease, rather than reconnecting, when its own socket closes for an 
   expect(mocks.subscribe.mock.calls[0]![6].clientCapabilities).toContain(
     'client.idle-passive-control.v1'
   )
-  mocks.callbacks[0]!.onClose?.(ORCAD_IDLE_STOP_CLOSE_CODE)
+  mocks.callbacks[0]!.onClose?.(code, reason)
   expect(onFailure).toHaveBeenCalledTimes(1)
   expect(isRecoverableBrowserHostLeaseError(onFailure.mock.calls[0]![1])).toBe(false)
+})
+
+it('still reconnects after any other close, such as a dropped link', async () => {
+  const { lease, onFailure } = connection(false)
+  void lease.start().catch(() => undefined)
+  await vi.waitFor(() => expect(mocks.callbacks).toHaveLength(1))
+  mocks.callbacks[0]!.onClose?.(ORCAD_STOPPING_CLOSE_CODE, 'service restart')
+  expect(isRecoverableBrowserHostLeaseError(onFailure.mock.calls[0]![1])).toBe(true)
 })

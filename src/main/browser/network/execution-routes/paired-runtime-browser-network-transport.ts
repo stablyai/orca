@@ -9,6 +9,7 @@ import type {
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { BrowserNetworkTunnelClient } from '../tunnels/browser-network-tunnel-client'
+import { browserHostIdleStopRefusal } from '../../client-hosts/leases/browser-host-lease-idle-stop'
 import type { BrowserNetworkTunnelOutboundMemoryLease } from '../tunnels/browser-network-tunnel-outbound-memory-budget'
 import {
   BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
@@ -89,6 +90,11 @@ export class PairedRuntimeBrowserNetworkTransport {
   }
 
   private async startTransport(): Promise<BrowserNetworkTunnelClient> {
+    // Never dialled while its WSL host is held down idle, first open or reconnect (E9).
+    const heldDown = browserHostIdleStopRefusal(this.options.environmentId)
+    if (heldDown) {
+      throw heldDown
+    }
     let resolveReady = (): void => {}
     let rejectReady = (_error: Error): void => {}
     const ready = new Promise<void>((resolve, reject) => {

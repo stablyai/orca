@@ -15,11 +15,11 @@ import type {
 } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { createBrowserClientHostAttachRequest } from '../lifecycle/browser-client-host-attach-request'
-import { ORCAD_IDLE_STOP_CLOSE_CODE } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { isOrcadIdleStopClose } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import {
   browserHostLeaseIdleCapabilities,
-  browserHostLeaseIdleStoppedError,
-  browserHostLeaseReconnectRefused
+  browserHostIdleStopRefusal,
+  browserHostLeaseIdleStoppedError
 } from './browser-host-lease-idle-stop'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
 import type { PairedRuntimeBrowserHostLeaseOptions } from './paired-runtime-browser-host-lease-options'
@@ -67,8 +67,9 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     void ready.catch(() => undefined)
     const request = createBrowserClientHostAttachRequest(this.options.lease)
     const environmentId = this.options.lease.environmentId ?? ''
-    if (this.options.reconnect && browserHostLeaseReconnectRefused(environmentId)) {
-      this.fail(browserHostLeaseIdleStoppedError())
+    const heldDown = browserHostIdleStopRefusal(environmentId)
+    if (heldDown) {
+      this.fail(heldDown)
       return await ready
     }
     try {
@@ -148,10 +149,10 @@ export class PairedRuntimeBrowserHostLeaseConnection {
     const callbacks: RemoteRuntimeTransportSubscriptionCallbacks = {
       onResponse: (response) => this.handleResponse(response, request),
       onError: (error) => this.fail(error),
-      onClose: (closeCode) =>
+      onClose: (closeCode, closeReason) =>
         this.fail(
           // Stopped idle: not a dropped link to reconnect, or the reconnect could boot the distro.
-          closeCode === ORCAD_IDLE_STOP_CLOSE_CODE
+          isOrcadIdleStopClose(closeCode, closeReason)
             ? browserHostLeaseIdleStoppedError()
             : new RemoteRuntimeClientError(
                 'remote_runtime_unavailable',
