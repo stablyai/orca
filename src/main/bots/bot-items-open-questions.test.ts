@@ -97,6 +97,7 @@ it('offers no reply target for a Needs you comment that asks nothing after the q
   const asked = ask([HOSTS, GO])
   // The held answers post together.
   comment(`${HOSTS} → Yes\n${GO} → No`, asked)
+  expect(() => comment('Yes', asked)).toThrow('no longer has an open question')
   expect(store.get(uid)?.status).toBe('working')
   store.set(
     uid,
