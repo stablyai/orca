@@ -35,6 +35,8 @@ export type MobileDesktopRelayHostListing = {
   stoppedOnDesktop?: true
   /** This desktop's own WSL host, not connected here (yet unconfirmed stopped). */
   unavailableOnDesktop?: true
+  /** This desktop's own WSL host, stopped idle by Orca: only a person's call wakes it. */
+  idleOnDesktop?: true
 }
 
 /** Bound calls and reject stale pairing/runtime identity via expected. */

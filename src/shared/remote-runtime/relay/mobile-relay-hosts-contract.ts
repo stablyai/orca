@@ -33,6 +33,9 @@ export type MobileRelayHost = {
     distro: string
     /** Its Orca predates relayed desktop/web clients: they can't open it until it updates. */
     clientsNeedUpdate?: true
+    /** Orca stopped it idle: a person's own call wakes it, so clients follow it automatically
+     *  (streams, bot reads) only once it is awake again. */
+    idle?: true
   }
 }
 
