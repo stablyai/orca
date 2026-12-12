@@ -150,7 +150,7 @@ function parseReleaseEntry(
   if (
     requiredAsset
       ? !assetNames.includes(requiredAsset)
-      : !hasInstallableArtifactForPlatform(platform, assetNames, arch)
+      : !hasInstallableArtifactForPlatform(platform, assetNames, arch, channel)
   ) {
     return null
   }

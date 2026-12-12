@@ -23,6 +23,7 @@ import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsagePopoverHeader, type UsageHostView } from './UsagePopoverHeader'
 import { UsagePopoverFooter } from './UsagePopoverFooter'
+import type { UsageMachineView } from './use-usage-host-options'
 import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
@@ -206,12 +207,14 @@ export function UsageRosterPanel({
   onManageAccounts,
   onUsageDetails,
   actionsAvailable = true,
+  machine,
   renderRow,
   hostView,
   onHostViewChange
 }: {
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
+  machine?: UsageMachineView
   statusBarUsageMode: StatusBarUsageMode
   onStatusBarUsageModeChange: (mode: StatusBarUsageMode) => void
   isRefreshing: boolean
@@ -266,6 +269,7 @@ export function UsageRosterPanel({
       <UsagePopoverHeader
         hostView={hostView}
         onHostViewChange={onHostViewChange}
+        machine={machine}
         statusBarUsageMode={statusBarUsageMode}
         onStatusBarUsageModeChange={onStatusBarUsageModeChange}
         isRefreshing={isRefreshing}

@@ -13,6 +13,12 @@ export function openFileIndex(files: readonly OpenFile[]): ReadonlyMap<string, O
   }
   return index
 }
+export function firstOpenFileById(files: readonly OpenFile[], id: string): OpenFile | undefined {
+  const index = openFileIndex(files)
+  // Keep first-match semantics if multiple records temporarily share an ID.
+  return index.size === files.length ? index.get(id) : files.find((file) => file.id === id)
+}
+
 /** Placement belongs to tabs; an unreferenced content record is never another visible tab. */
 export function workspaceEditorFiles(
   files: readonly OpenFile[],

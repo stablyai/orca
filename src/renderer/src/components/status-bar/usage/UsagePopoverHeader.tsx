@@ -8,7 +8,9 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { UsageDisplayToggle } from './usage-meter'
+import { UsageOptionsMenu } from './UsageOptionsMenu'
+import { UsageMachineIcon } from './UsageMachineIcon'
+import type { UsageMachineView } from './use-usage-host-options'
 
 /** Which hosts the usage popover lists: every paired host, or the one the focused workspace runs on. */
 export type UsageHostView = 'all' | 'focused'
@@ -17,6 +19,7 @@ export type UsageHostView = 'all' | 'focused'
 export function UsagePopoverHeader({
   hostView,
   onHostViewChange,
+  machine,
   statusBarUsageMode,
   onStatusBarUsageModeChange,
   isRefreshing,
@@ -26,6 +29,8 @@ export function UsagePopoverHeader({
   /** Absent when there are no paired hosts to choose between. */
   hostView?: UsageHostView
   onHostViewChange?: (view: UsageHostView) => void
+  /** The machine a single-host view shows; absent where every host is listed. */
+  machine?: UsageMachineView
   statusBarUsageMode: StatusBarUsageMode
   onStatusBarUsageModeChange: (mode: StatusBarUsageMode) => void
   isRefreshing: boolean
@@ -40,6 +45,7 @@ export function UsagePopoverHeader({
           <span className="text-[13px] font-semibold text-foreground">
             {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
           </span>
+          {machine ? <UsageMachineIcon machine={machine} /> : null}
           <span className="truncate text-[11px]">
             · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
           </span>
@@ -55,7 +61,7 @@ export function UsagePopoverHeader({
             <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
           </DropdownMenuItem>
         </div>
-        <UsageDisplayToggle asMenuItem />
+        <UsageOptionsMenu machine={machine} />
       </div>
       <div className="flex gap-2 px-3.5 pb-2.5">
         {hostView && onHostViewChange ? (

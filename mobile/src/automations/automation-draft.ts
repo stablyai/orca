@@ -223,7 +223,7 @@ export function automationDraftPatch(
       Object.assign(patch, { [key]: fields[key] })
     }
   }
-  return patch
+  return patch.timezone === undefined ? patch : { ...patch, timezoneExplicit: true }
 }
 
 type AutomationTarget = Pick<
@@ -283,7 +283,9 @@ export function automationCreateParams(
     rrule: draft.rrule,
     dtstart: Date.now(),
     enabled: true,
-    timezone: draft.timezone
+    ...(draft.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone
+      ? { timezoneExplicit: true }
+      : {})
   }
 }
 
