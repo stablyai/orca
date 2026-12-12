@@ -18,6 +18,8 @@ import type {
 } from '../../mobile-web-shell/native-capabilities/media-handle-registry'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES as MEDIA_STAGED_MAX_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
 import { MobileImageBase64Accumulator } from '../../files/attachments/mobile-image-base64-accumulator'
+import { refuseCamera } from './native-recent-photos'
+import type { PickedAsset, PickerResult } from './native-picker-result'
 
 // Stage native media behind handles because raw/base64 image sizes exceed reply caps; inject device calls to test provider/cancel/size failures.
 
@@ -32,22 +34,12 @@ export type NativeMediaFile = {
   open: () => NativeMediaFileHandle
 }
 
-type PickedAsset = {
-  readonly uri: string
-  readonly mimeType?: string | null
-  readonly width?: number
-  readonly height?: number
-  readonly name?: string | null
-  readonly fileName?: string | null
-}
-
-type PickerResult = { readonly canceled: boolean; readonly assets?: readonly PickedAsset[] | null }
-
 export type NativeMediaDeps = {
   readonly registry: MediaHandleRegistry
   // Bound selection by remaining registry room when the picker supports a limit.
   readonly launchLibrary: (options: { multiple: boolean; limit: number }) => Promise<PickerResult>
   readonly launchFiles: (options: { multiple: boolean; limit: number }) => Promise<PickerResult>
+  readonly launchCamera?: () => Promise<PickerResult>
   readonly readClipboardImage: () => Promise<{
     readonly data: string
     readonly size?: { readonly width: number; readonly height: number }
@@ -234,9 +226,11 @@ export function createNativeMediaVerbServer(
 
     // Expo’s OS library picker needs no permission preflight; an extra denial could block a pick the OS would allow.
     const assets = readAssets(
-      await (source === 'library'
-        ? deps.launchLibrary({ multiple, limit: room })
-        : deps.launchFiles({ multiple, limit: room }))
+      await (source === 'camera'
+        ? (deps.launchCamera ?? refuseCamera)()
+        : source === 'library'
+          ? deps.launchLibrary({ multiple, limit: room })
+          : deps.launchFiles({ multiple, limit: room }))
     )
     if (!isCurrent()) {
       discardOwnedAssets(assets)

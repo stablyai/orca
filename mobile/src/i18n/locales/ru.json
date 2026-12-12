@@ -444,7 +444,6 @@
     },
     "composer": {
       "addToMessage": "Добавить к сообщению",
-      "attachImage": "Прикрепить изображение",
       "askAnything": "Спросите о чём угодно",
       "cancelEditing": "Отменить редактирование",
       "saveEditedMessage": "Сохранить изменённое сообщение",
@@ -454,6 +453,7 @@
       "sendSteerQueued": "Направить следующее",
       "sendQueueHint": "Выполнится после текущего хода",
       "sendSteerHint": "Попадёт в то, что агент делает сейчас",
+      "attachImage": "Прикрепить изображение",
       "promptSuggestionHint": "Смахните вправо, чтобы принять подсказку",
       "acceptPromptSuggestion": "Принять подсказку"
     },
@@ -996,7 +996,8 @@
       "imageCountLimit": "В одном сообщении можно прикрепить до {{max}} изображений. Удалите другие изображения или разделите снимок экрана.",
       "disconnected": "Не удалось прикрепить (нет соединения)",
       "imageTooLarge": "Изображение слишком большое для прикрепления",
-      "permissionDenied": "Нет доступа к фото"
+      "permissionDenied": "Нет доступа к фото",
+      "cameraPermissionDenied": "Нет доступа к камере"
     },
     "textAttachmentPreview": {
       "unreadableReply": "Не удалось прочитать ответ для вложения. Повторите попытку.",
@@ -4194,10 +4195,11 @@
       "commands": "Команды",
       "plan": "Сначала план",
       "goal": "Задать цель",
-      "files": "Файлы",
-      "photos": "Фото",
       "skills": "Навыки",
-      "workspaceFile": "Файл рабочего пространства"
+      "workspaceFile": "Файл рабочего пространства",
+      "takePhoto": "Сделать фото",
+      "files": "Файлы",
+      "photos": "Фото"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Продолжить в терминале"
@@ -4480,7 +4482,8 @@
       "attachFailed": "Не удалось прикрепить изображение",
       "disconnected": "Не удалось прикрепить (нет подключения)",
       "imageTooLarge": "Изображение слишком большое для прикрепления",
-      "permissionDenied": "Нет доступа к фото"
+      "permissionDenied": "Нет доступа к фото",
+      "cameraPermissionDenied": "Нет доступа к камере"
     },
     "useMarkdownActions": {
       "copyFailed": "Не удалось скопировать",
@@ -4703,6 +4706,12 @@
       "unsupported": "Чат агента {{agent}} нельзя открыть заново, пока Orca не будет обновлена.",
       "unreachable": "Чат агента {{agent}} пока недоступен. Повторите через минуту.",
       "paneUnavailable": "Панели агента больше нет."
+    },
+    "nativeChatAddContext": {
+      "attachSelected": "Прикрепить ({{count}})",
+      "choosePhotos": "Выбрать фото",
+      "recentPhoto": "Недавнее фото",
+      "recentPhotos": "Недавние фото"
     },
     "nativeChatView": {
       "linkedMessageMissing": "Не удалось найти это сообщение.",

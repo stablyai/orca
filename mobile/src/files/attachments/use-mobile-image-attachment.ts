@@ -5,6 +5,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
+  CameraPermissionError,
   ImageLibraryPermissionError,
   MobileFileTooLargeError,
   type MobileImageSource
@@ -159,12 +160,23 @@ export function useMobileImageAttachment({
         const reason =
           connState !== 'connected'
             ? translate('session.useImageAttachment.disconnected', 'Attach failed (disconnected)')
-            : rootError instanceof ImageLibraryPermissionError
-              ? translate('session.useImageAttachment.permissionDenied', 'Photo permission denied')
-              : rootError instanceof MobileFileTooLargeError ||
-                  getErrorMessage(rootError) === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
-                ? translate('session.useImageAttachment.imageTooLarge', 'Image too large to attach')
-                : translate('session.useImageAttachment.attachFailed', 'Attach failed')
+            : rootError instanceof CameraPermissionError
+              ? translate(
+                  'session.useImageAttachment.cameraPermissionDenied',
+                  'Camera permission denied'
+                )
+              : rootError instanceof ImageLibraryPermissionError
+                ? translate(
+                    'session.useImageAttachment.permissionDenied',
+                    'Photo permission denied'
+                  )
+                : rootError instanceof MobileFileTooLargeError ||
+                    getErrorMessage(rootError) === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+                  ? translate(
+                      'session.useImageAttachment.imageTooLarge',
+                      'Image too large to attach'
+                    )
+                  : translate('session.useImageAttachment.attachFailed', 'Attach failed')
         showToast(
           attachedCount > 0 ? `${formatAttachedCountSummary(attachedCount)} · ${reason}` : reason,
           attachedCount > 0 ? 2500 : 1500

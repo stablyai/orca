@@ -255,6 +255,9 @@ importers:
       expo-haptics:
         specifier: ^58.0.7
         version: 58.0.7(expo@58.0.22)
+      expo-image-manipulator:
+        specifier: ~58.0.16
+        version: 58.0.16(@types/react@19.2.18)(expo@58.0.22)(react-native@0.88.1(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.2.18)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-image-picker:
         specifier: ^58.0.10
         version: 58.0.10(expo@58.0.22)
@@ -267,6 +270,9 @@ importers:
       expo-localization:
         specifier: ~58.0.5
         version: 58.0.5(@types/react@19.2.18)(expo@58.0.22)(react@19.3.0)
+      expo-media-library:
+        specifier: ~58.0.14
+        version: 58.0.15(expo@58.0.22)(react-native@0.88.1(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.2.18)(react@19.3.0)(supports-color@8.1.1))
       expo-modules-core:
         specifier: ~58.0.29
         version: 58.0.29(1cfb6f7ce283a4348639c356e88e4864)
@@ -4607,6 +4613,23 @@ packages:
       '@types/expo':
         optional: true
 
+  expo-image-manipulator@58.0.16:
+    resolution: {integrity: sha512-KY4Y4GjyaPuvRrZWQ2qDDPC0+q4xOpz9rydrK8/jexU+zwCMHsQGalOPjFwZrC0QhvGxfvvG9H/Qwv6Yh9vlOg==}
+    peerDependencies:
+      '@types/expo': '*'
+      '@types/react': '*'
+      '@types/react-native': '*'
+      expo: '*'
+      react: '*'
+      react-native: '*'
+    peerDependenciesMeta:
+      '@types/expo':
+        optional: true
+      '@types/react':
+        optional: true
+      '@types/react-native':
+        optional: true
+
   expo-image-picker@58.0.10:
     resolution: {integrity: sha512-yqQC9UYMWSUxk6U0jaS1vE1w+b9Ru0FJmQ3KjUf9Q9oVg5xBxmg8+Ts+usazMAuPoskNIXJ++VZ+uK6br9yUGQ==}
     peerDependencies:
@@ -4669,6 +4692,19 @@ packages:
       expo: '*'
     peerDependenciesMeta:
       '@types/expo':
+        optional: true
+
+  expo-media-library@58.0.15:
+    resolution: {integrity: sha512-1EA1HFG+NhM0cAkZTuPXpgf1m4kBAJ7h36n2XvOAqKiC9k4Y9l9zUcNUPhAcDteWiHQQDALmUgfJKfYBoxZplw==}
+    peerDependencies:
+      '@types/expo': '*'
+      '@types/react-native': '*'
+      expo: '*'
+      react-native: '*'
+    peerDependenciesMeta:
+      '@types/expo':
+        optional: true
+      '@types/react-native':
         optional: true
 
   expo-module-scripts@56.0.3:
@@ -11957,6 +11993,15 @@ snapshots:
     dependencies:
       expo: 58.0.22(b5949561225fda07e78eedb16ed7a2dc)
 
+  expo-image-manipulator@58.0.16(@types/react@19.2.18)(expo@58.0.22)(react-native@0.88.1(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.2.18)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
+    dependencies:
+      expo: 58.0.22(b5949561225fda07e78eedb16ed7a2dc)
+      expo-image-loader: 58.0.3(expo@58.0.22)
+      react: 19.3.0
+      react-native: 0.88.1(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.2.18)(react@19.3.0)(supports-color@8.1.1)
+    optionalDependencies:
+      '@types/react': 19.2.18
+
   expo-image-picker@58.0.10(expo@58.0.22):
     dependencies:
       expo: 58.0.22(b5949561225fda07e78eedb16ed7a2dc)
@@ -11999,6 +12044,11 @@ snapshots:
     dependencies:
       expo: 58.0.22(b5949561225fda07e78eedb16ed7a2dc)
       expo-json-utils: 58.0.1
+
+  expo-media-library@58.0.15(expo@58.0.22)(react-native@0.88.1(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.2.18)(react@19.3.0)(supports-color@8.1.1)):
+    dependencies:
+      expo: 58.0.22(b5949561225fda07e78eedb16ed7a2dc)
+      react-native: 0.88.1(patch_hash=421ceb99c80d69a601533b52fddf89690883eec999872e23e6d55ee25da30665)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.2.18)(react@19.3.0)(supports-color@8.1.1)
 
   expo-module-scripts@56.0.3(4c75e14adc56d78061624c4da2de7e6a):
     dependencies:

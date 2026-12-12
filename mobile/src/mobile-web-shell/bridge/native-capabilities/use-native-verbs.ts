@@ -10,7 +10,8 @@ import {
   type BridgeMediaChunk,
   type BridgeMediaItem,
   type BridgeMediaSkipped,
-  type BridgeMediaSource
+  type BridgeMediaSource,
+  BRIDGE_MEDIA_CAMERA_GRANT
 } from './bridge-media-verbs'
 import {
   audioReadResultSchema,
@@ -32,6 +33,7 @@ import {
   type BridgePdfOpenParams
 } from './bridge-native-verbs'
 import { imageResultSchema, type BridgeImageRunParams } from './bridge-image-verbs'
+import { BRIDGE_RECENT_PHOTOS_VERB, recentPhotosResultSchema } from './bridge-recent-photos-verb'
 import {
   BRIDGE_SPEECH_VERB,
   speechCancelResultSchema,
@@ -89,6 +91,11 @@ export type NativeVerbs = {
   canAnnounce: boolean
   // True when the shell spoke it.
   announce: (message: string) => Promise<boolean>
+  // Older shells lack it; Add to message then offers no Recent photos row.
+  canPickRecentPhotos: boolean
+  // Older shells refuse the camera source.
+  canTakePhoto: boolean
+  pickRecentPhotos: () => Promise<{ items: BridgeMediaItem[] }>
 }
 
 // Expose stable reason codes, including local ungranted and frame refusals. Unknown newer-shell codes floor to unreported so caller switches remain exhaustive.
@@ -244,7 +251,10 @@ export function useNativeVerbs(): NativeVerbs {
       },
       canAnnounce: has('native.a11y.announce'),
       announce: async (message) =>
-        (await call('native.a11y.announce', { message }, a11yAnnounceResultSchema)).announced
+        (await call('native.a11y.announce', { message }, a11yAnnounceResultSchema)).announced,
+      canPickRecentPhotos: has(BRIDGE_RECENT_PHOTOS_VERB),
+      canTakePhoto: has(BRIDGE_MEDIA_CAMERA_GRANT),
+      pickRecentPhotos: () => call(BRIDGE_RECENT_PHOTOS_VERB, {}, recentPhotosResultSchema)
     }
   }, [client])
 }

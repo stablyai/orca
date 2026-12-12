@@ -2,7 +2,7 @@ import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboa
 
 // Keep contracts/errors free of Expo imports so a page-side instanceof cannot pull native picker code into the bundle.
 
-export type MobileImageSource = 'library' | 'files'
+export type MobileImageSource = 'camera' | 'library' | 'files'
 
 export type PickedMobileImage = {
   // Raw base64 (no data: prefix); fed straight into the existing upload pipeline.
@@ -57,6 +57,13 @@ export class MobileFileTooLargeError extends Error {
   }
 }
 
+export class CameraPermissionError extends Error {
+  constructor() {
+    super('Camera permission denied')
+    this.name = 'CameraPermissionError'
+  }
+}
+
 /** The shell already holds as many picked files as a page may; some must finish first. */
 export class MobilePickedFilesBusyError extends Error {
   constructor() {
@@ -72,11 +79,39 @@ export class ImageLibraryPermissionError extends Error {
   }
 }
 
+// Recent photos chosen in the Recent photos sheet, already resolved to images.
+export type MobileRecentPhotoPick = {
+  readonly recentPhotos: AsyncIterable<PickedMobileImage>
+  // Frees whatever the reader never reached, including everything when the upload stops before reading.
+  readonly release: () => void
+}
+
+// What the composer's Add to message sheet asks to attach.
+export type MobileComposerImagePick = 'library' | 'camera' | MobileRecentPhotoPick
+
+export type RecentPhotoAccess = 'all' | 'limited' | 'denied'
+
+export type RecentPhotos = { readonly access: RecentPhotoAccess; readonly ids: readonly string[] }
+
+// In-process only: thumbnails are image URIs the app draws itself; pick yields JPEG copies, even for HEIC originals.
+export type RecentPhotoLibrary = {
+  list: (limit: number) => Promise<RecentPhotos>
+  thumbnailUri: (id: string) => string
+  manage: () => Promise<void>
+  pick: (ids: readonly string[]) => AsyncIterable<PickedMobileImage>
+}
+
 // A hook supplies the page’s bridge context. Cancellation returns null/empty; refusal rejects so callers can show failure.
 export type MediaPicker = {
   pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>
   pickImages: (source: MobileImageSource) => AsyncIterable<PickedMobileImage>
   pickFiles: () => AsyncIterable<PickedMobileFile>
+  // The app's own screens read recent photos in-process; null on the served page, which never sees the library.
+  recentPhotos: RecentPhotoLibrary | null
+  // The served page asks the shell to show recent photos, so only photos tapped there leave the shell; null elsewhere.
+  pickRecentPhotos: (() => Promise<MobileRecentPhotoPick | null>) | null
+  // False on a served page whose shell predates the camera source.
+  canTakePhoto: boolean
   /** Absent where the shell can't keep picked files for chunked reads (native screens, older shells). */
   pickStagedFiles?: () => Promise<readonly StagedMobileFile[]>
 }
