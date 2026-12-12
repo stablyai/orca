@@ -20,6 +20,7 @@ import {
   wslMoveCutoverVersionFor,
   wslMoveJournalKey,
   type WslMoveCutover,
+  type WslMoveFocusBeforePause,
   type WslMoveInitiator
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
@@ -239,6 +240,8 @@ export function journalWslMove(args: {
   /** Carried disabled; the host turns them back on after commit. */
   automationsToReenable?: readonly string[]
   initiator?: WslMoveInitiator
+  /** The local focus before the pause; kept only when it named a workspace. */
+  focusBeforePause?: WslMoveFocusBeforePause
   now?: () => Date
 }): WslMoveCutover {
   const { plan, manifest } = args
@@ -274,6 +277,9 @@ export function journalWslMove(args: {
       ? { automationsToReenable: [...args.automationsToReenable] }
       : {}),
     ...(args.initiator ? { initiator: args.initiator } : {}),
+    ...(args.focusBeforePause?.activeWorktreeId || args.focusBeforePause?.activeWorkspaceKey
+      ? { focusBeforePause: args.focusBeforePause }
+      : {}),
     manifest: { ...manifest, source }
   }
   // The journal re-checks under its own read: one in-flight move, extending the current head.

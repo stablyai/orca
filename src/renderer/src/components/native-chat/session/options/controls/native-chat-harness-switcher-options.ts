@@ -207,7 +207,12 @@ export function buildHarnessSwitcherChatEntries(
     if (entry.agent !== activeAgent) {
       return entry
     }
-    const merged = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
+    const merged = mergeLiveActiveCatalog(
+      // The running agent is in a chat, whatever the host's roster says of its chat.
+      entry.surfaces.includes('chat') ? entry : { ...entry, surfaces: ['chat', ...entry.surfaces] },
+      liveModel,
+      liveOptions
+    )
     return liveEffort
       ? {
           ...merged,

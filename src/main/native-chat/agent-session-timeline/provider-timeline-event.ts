@@ -9,6 +9,7 @@ import type {
   AgentJournalApprovalSubject,
   AgentJournalItemBody,
   AgentJournalProducerLinkage,
+  AgentJournalPromptCancelCause,
   AgentJournalQuestionItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -34,6 +35,12 @@ export type ProviderTimelineJoin = {
   /** Related provider items supply saved placement at the write position. */
   scopeItems?: readonly string[]
 }
+
+/** A withdrawal with no cause records `aborted`: Orca cannot tell why the agent dropped it. */
+export type ProviderTimelineWithdrawalCause = Extract<
+  AgentJournalPromptCancelCause,
+  'turnEnded' | 'agentEnded'
+>
 
 /** Named items share full-snapshot rows; anonymous streams create a message each time they start. */
 export type ProviderTimelineTextItem = { id: string } | { stream: string }
@@ -104,8 +111,8 @@ export type ProviderTimelineEvent =
       outlivesTurn?: true
     } & Produced &
       Joined)
-  /** Withdraw only unanswered requests. */
-  | { type: 'request.withdrawn'; request: string }
+  /** Withdraw only unanswered requests. `cause` names a Stop or exit the provider knows ended them. */
+  | { type: 'request.withdrawn'; request: string; cause?: ProviderTimelineWithdrawalCause }
   /** Replace an answered approval's subject, keeping the answer; unanswered requests stay as they are. */
   | { type: 'request.subject'; request: string; subject: AgentJournalApprovalSubject }
   /** Use the named turn, otherwise open turn, otherwise last turn. */

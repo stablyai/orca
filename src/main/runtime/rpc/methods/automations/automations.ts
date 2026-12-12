@@ -5,10 +5,15 @@ import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
+  attachAutomationRunsWaiting,
+  attachAutomationRunWaiting
+} from '../../../../automations/observation/automation-run-waiting'
+import {
   AutomationCreate,
   AutomationId,
   AutomationList,
   AutomationRunCancel,
+  AutomationRunNow,
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
@@ -16,7 +21,11 @@ import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
-import { targetInCallerChat, withCallerHome } from './runs-in-caller-chat'
+import {
+  assertBotGroupRoomAutomationCaller,
+  targetInCallerChat,
+  withCallerHome
+} from './runs-in-caller-chat'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { onceClaimed } from '../../../../../shared/automation-once'
 
@@ -122,6 +131,7 @@ export const AUTOMATION_METHODS = [
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
       const bot = inChat && withCallerHome(context.runtime, caller, inChat)
+      assertBotGroupRoomAutomationCaller(bot, caller, context)
       const { plugin } = context
       const input = { ...params, bot }
       const automation = plugin
@@ -144,12 +154,17 @@ export const AUTOMATION_METHODS = [
     params: AutomationUpdate,
     handler: async (params, context) => {
       refuseFromLookAround(params.callerSessionId, context)
-      const automation = await context.runtime.updateAutomation(params.id, params.updates, {
-        expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
-        destination: params.destination,
-        expectedWorkspaceMode: params.expectedWorkspaceMode
-      })
       const caller = chatOfCaller(params.callerSessionId, context)
+      assertBotGroupRoomAutomationCaller(params.updates.bot, caller, context)
+      const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
+      const current = context.runtime.showAutomation(params.id, expectedOwner)
+      assertBotGroupRoomAutomationCaller(current.bot, caller, context)
+      const automation = await context.runtime.updateAutomation(params.id, params.updates, {
+        expectedOwner,
+        destination: params.destination,
+        expectedWorkspaceMode: params.expectedWorkspaceMode,
+        unchangedSince: current
+      })
       recordAutomationSavedCard(caller, 'updated', automation)
       return { automation: automationForClient(automation, context) }
     }
@@ -170,13 +185,17 @@ export const AUTOMATION_METHODS = [
     name: 'automation.runNow',
     permission: 'workspace',
     share: 'not-shared',
-    params: AutomationId,
-    handler: async (params, context) => ({
-      run: await context.runtime.runAutomationNow(
-        params.id,
-        mutationOwner(params.id, params.expectedOwner, context)
-      )
-    })
+    params: AutomationRunNow,
+    handler: async (params, context) => {
+      const caller = chatOfCaller(params.callerSessionId, context)
+      return {
+        run: await context.runtime.runAutomationNow(
+          params.id,
+          mutationOwner(params.id, params.expectedOwner, context),
+          caller ? { sessionId: caller } : undefined
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'automation.cancelRun',
@@ -196,35 +215,52 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AutomationRuns,
-    handler: (params, { runtime, requestId }) => {
+    handler: async (params, { runtime, requestId }) => {
+      const waitingDeps = { terminals: runtime }
       if (params.runId !== undefined) {
         if (!params.automationId) {
           throw new Error('A run id requires an automation id.')
         }
         return {
-          run: runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner)
+          run: await attachAutomationRunWaiting(
+            runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner),
+            waitingDeps
+          )
         }
       }
       if (params.preview) {
-        return previewAutomationRunsPage(
-          runtime.listAutomationRunsPage(
-            params.automationId,
-            params.expectedOwner,
-            params.limit,
-            params.cursor
-          ),
-          remoteRpcContentBudget(requestId ?? '')
-        )
-      }
-      if (params.limit !== undefined || params.cursor !== undefined) {
-        return runtime.listAutomationRunsPage(
+        const page = runtime.listAutomationRunsPage(
           params.automationId,
           params.expectedOwner,
           params.limit,
           params.cursor
         )
+        return previewAutomationRunsPage(
+          {
+            ...page,
+            runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
+          },
+          remoteRpcContentBudget(requestId ?? '')
+        )
       }
-      return { runs: runtime.listAutomationRuns(params.automationId, params.expectedOwner) }
+      if (params.limit !== undefined || params.cursor !== undefined) {
+        const page = runtime.listAutomationRunsPage(
+          params.automationId,
+          params.expectedOwner,
+          params.limit,
+          params.cursor
+        )
+        return {
+          ...page,
+          runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
+        }
+      }
+      return {
+        runs: await attachAutomationRunsWaiting(
+          runtime.listAutomationRuns(params.automationId, params.expectedOwner),
+          waitingDeps
+        )
+      }
     }
   })
 ]

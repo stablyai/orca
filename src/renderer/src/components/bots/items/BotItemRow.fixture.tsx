@@ -27,7 +27,7 @@ function inProgress(number: number, title: string, live: boolean, age: number): 
   })
 }
 
-function Row({ item }: { item: BotItem }): React.JSX.Element {
+function Row({ item, at = now }: { item: BotItem; at?: number }): React.JSX.Element {
   return (
     <BotItemRow
       item={item}
@@ -36,7 +36,7 @@ function Row({ item }: { item: BotItem }): React.JSX.Element {
       unseen={false}
       selected={false}
       selecting={false}
-      now={now}
+      now={at}
       onSelect={() => {}}
       onAction={() => {}}
     />
@@ -121,5 +121,82 @@ export const actionsNarrow = defineFixture({
   ),
   interact: (frame) => {
     frame.querySelector<HTMLElement>('[data-bot-item-open]')?.focus({ focusVisible: true })
+  }
+})
+
+export const waitingHoverCard = defineFixture({
+  width: 640,
+  render: () => {
+    const at = new Date(2026, 11, 8, 4).getTime()
+    const wakeAt = at + 24 * min
+    return (
+      <div className="flex justify-end bg-background p-4">
+        <div
+          role="list"
+          data-right-sidebar-panel=""
+          className="@container w-[340px] rounded-md border bg-sidebar p-1"
+        >
+          <Row
+            at={at}
+            item={makeTestBotItem(748, {
+              title: 'Fix flaky checkout test',
+              status: 'waiting',
+              lastActivityAt: at - 15 * min,
+              wait: { text: 'Checks rerunning on PR #48061.', at: at - 15 * min },
+              links: [
+                {
+                  kind: 'automation',
+                  ref: 'wait-ci',
+                  name: 'PR acme/app#48061',
+                  active: true,
+                  on: [{ source: 'github', event: 'ci_finished', subject: 'acme/app#48061' }],
+                  wakesAt: wakeAt
+                }
+              ]
+            })}
+          />
+          <Row
+            at={at}
+            item={makeTestBotItem(736, {
+              title: 'Re-check usage limit',
+              status: 'waiting',
+              lastActivityAt: at - 22 * min,
+              wait: { text: 'Usage resets at 4:20 AM.', at: at - 22 * min },
+              links: [
+                {
+                  kind: 'automation',
+                  ref: 'wait-rem',
+                  name: 'Usage check',
+                  active: true,
+                  wakesAt: wakeAt
+                }
+              ]
+            })}
+          />
+          <Row
+            at={at}
+            item={makeTestBotItem(733, {
+              title: 'Get final icon set',
+              status: 'waiting',
+              lastActivityAt: at - 60 * min,
+              wait: { text: 'Asked Priya by email.', at: at - 60 * min },
+              links: []
+            })}
+          />
+        </div>
+      </div>
+    )
+  },
+  interact: async (frame) => {
+    const trigger = frame.querySelector<HTMLElement>('[data-bot-item="748"] [data-bot-item-open]')
+    if (trigger) {
+      trigger.dispatchEvent(
+        new PointerEvent('pointerover', { pointerType: 'mouse', bubbles: true })
+      )
+      trigger.dispatchEvent(
+        new PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: false })
+      )
+    }
+    await new Promise((resolve) => setTimeout(resolve, 550))
   }
 })

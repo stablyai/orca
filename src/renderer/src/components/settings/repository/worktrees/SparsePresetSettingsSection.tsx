@@ -14,6 +14,7 @@ import type { SparsePresetDraft } from '../../../sparse/SparseCheckoutPresetDraf
 import { SparsePresetSettingsRow } from './sparse-preset-settings-row'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { appStoreActions } from '@/store/actions'
 
 type SparsePresetSettingsSectionProps = {
   repoId: string
@@ -27,9 +28,9 @@ export function SparsePresetSettingsSection({
   const presets = useAppStore((s) => s.sparsePresetsByRepo[repoId])
   const loadStatus = useAppStore((s) => s.sparsePresetsLoadStatusByRepo[repoId] ?? 'idle')
   const loadError = useAppStore((s) => s.sparsePresetsErrorByRepo[repoId])
-  const fetchSparsePresets = useAppStore((s) => s.fetchSparsePresets)
-  const saveSparsePreset = useAppStore((s) => s.saveSparsePreset)
-  const removeSparsePreset = useAppStore((s) => s.removeSparsePreset)
+  const fetchSparsePresets = appStoreActions.fetchSparsePresets
+  const saveSparsePreset = appStoreActions.saveSparsePreset
+  const removeSparsePreset = appStoreActions.removeSparsePreset
 
   const [draft, setDraft] = useState<SparsePresetDraft | null>(null)
   const [submitting, setSubmitting] = useState(false)

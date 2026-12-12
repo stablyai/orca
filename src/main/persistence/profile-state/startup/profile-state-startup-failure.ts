@@ -30,6 +30,7 @@ export type ProfileStateStartupFailureClass =
   | 'writer-unavailable'
   | 'newer-schema'
   | 'publication-unavailable'
+  | 'wal-shm-unsupported'
 
 export function profileStateStartupFailureClass(
   error: unknown
@@ -43,6 +44,9 @@ export function profileStateStartupFailureClass(
   if (isRecord(error) && typeof error.code === 'string') {
     if (error.code === 'profile-state-publication-unavailable') {
       return 'publication-unavailable'
+    }
+    if (error.code === 'wal-shm-unsupported') {
+      return 'wal-shm-unsupported'
     }
     if (error.code === 'newer-schema') {
       return 'newer-schema'
@@ -180,6 +184,13 @@ export function formatProfileStateStartupFailure(
     if (typeof error.message === 'string') {
       return error.message
     }
+  }
+  if (
+    failureClass === 'wal-shm-unsupported' &&
+    isRecord(error) &&
+    typeof error.message === 'string'
+  ) {
+    return error.message
   }
   if (failureClass === 'newer-schema') {
     return translate(

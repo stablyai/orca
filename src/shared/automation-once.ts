@@ -22,6 +22,17 @@ export function onceDueAt(automation: Pick<Automation, 'once' | 'createdAt'>): n
   return automation.once.by ?? automation.createdAt + WAIT_EXPIRY_MS
 }
 
+/** When the host runs a wait: a bot's at its deadline or expiry; any other's only at its deadline,
+ *  since it ends unrun at expiry. */
+export function waitRunsAt(
+  automation: Partial<Pick<Automation, 'once' | 'createdAt'>> & { bot?: unknown }
+): number | undefined {
+  const { once, createdAt } = automation
+  return once && automation.bot && createdAt !== undefined
+    ? (onceDueAt({ once, createdAt }) ?? undefined)
+    : once?.by
+}
+
 /** Bounded exponential backoff for retrying one-time waits whose agent transiently failed to start. */
 export const ONCE_START_RETRY_DELAYS_MS: readonly number[] = [
   2 * 60_000,

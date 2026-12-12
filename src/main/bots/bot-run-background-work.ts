@@ -9,15 +9,48 @@ import {
 } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { isLiveChildWork } from '../../shared/agent-status/child-work/agent-status-child-work-liveness'
-import type { AgentChildWorkView } from '../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { LiveBackgroundWorkListener } from '../../shared/agent-status/child-work/agent-background-work'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import { awakeNow } from '../power/awake-clock'
+import { awakeClock, type BackgroundRunPower } from './bot-background-run'
 
-/** Resolve a settled Turn 1 against live non-monitor children and unsteered wake turns rooted at Turn 1. */
+/** Awake-time wait cap and blocking -> clear subscription for a bot run's background work. */
+export function createBackgroundWait(
+  subscribe: ((fn: LiveBackgroundWorkListener, id?: string) => () => void) | undefined,
+  sessionId: string,
+  opts: {
+    enabled: boolean
+    limitMs: number
+    power?: Pick<BackgroundRunPower, 'awakeNow'>
+    onClear: () => void
+    onExpire: () => void
+  }
+) {
+  let cap: { expired: () => boolean; stop: () => void } | undefined
+  const off =
+    opts.enabled && subscribe
+      ? subscribe((_, { blocking }) => !blocking && opts.onClear(), sessionId)
+      : () => {}
+  return {
+    expired: () => cap?.expired() ?? false,
+    arm: () => {
+      if (cap) {
+        return
+      }
+      const clock = awakeClock(opts.power ?? { awakeNow })
+      const done = Promise.withResolvers<void>()
+      cap = { expired: () => clock.awakeFor() >= opts.limitMs, stop: () => done.resolve() }
+      void clock.limit(done.promise, opts.limitMs).then((r) => r === 'timed_out' && opts.onExpire())
+    },
+    stop: () => (cap?.stop(), off())
+  }
+}
+
+/** Resolve a settled Turn 1 against live background work and unsteered wake turns rooted at Turn 1. */
 export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   sent: { itemId: string; turn: AgentJournalTurnLifecycle },
-  liveChildren: readonly AgentChildWorkView[] | undefined,
+  backgroundBlocking: boolean,
   capExpired: boolean
 ) {
   const { items } = journal
@@ -41,14 +74,20 @@ export function resolveRunBackgroundWork(
     const r = structuredAgentSessionTurnReply(items, id)
     return (o === 'success' ? r.botProse : undefined) || r.prose || ''
   }
-  const prose = () =>
-    chain
-      .toReversed()
-      .map((e) => (e.turn.state === 'running' ? '' : replyOf(e.itemId, 'success')))
-      .find((t) => t.trim()) ?? ''
-  const active =
-    chain.some((e) => e.turn.state === 'running') ||
-    (liveChildren?.some((c) => c.kind !== 'monitor' && isLiveChildWork(c)) ?? false)
+  const prose = () => {
+    for (let i = chain.length - 1; i >= 0; i -= 1) {
+      const entry = chain[i]
+      if (!entry || entry.turn.state === 'running') {
+        continue
+      }
+      const text = replyOf(entry.itemId, 'success')
+      if (text.trim()) {
+        return text
+      }
+    }
+    return ''
+  }
+  const active = chain.some((e) => e.turn.state === 'running') || backgroundBlocking
   if (active && !capExpired) {
     return 'waiting-background' as const
   }

@@ -7,7 +7,7 @@ import {
   resolveGitCommand
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
-import { untranslatedGitOutputEnv } from './git-environment/git-process-env'
+import { baseGitProcessEnv } from './git-environment/git-process-env'
 import { acquireGitAdmission, releaseGitAdmissionAfter } from './admission/git-subprocess-admission'
 import {
   GitCommandTimeoutError,
@@ -16,6 +16,7 @@ import {
 import { readCapturedGitBuffer } from './process-capture/captured-git-output'
 import { runUnlessGitCwdKnownMissing } from './host-routing/missing-git-spawn-cwd'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
+import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
 
 async function gitExecFileAsyncBufferInSpan(
@@ -58,6 +59,8 @@ async function gitExecFileAsyncBufferInSpan(
     const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
     let termination: Promise<void> | null = null
     try {
+      // Before `termination` exists: a refused exec starts no child, so the grant frees now.
+      throwIfWslStopTripped()
       let reportTerminated: () => void = () => {}
       termination = new Promise<void>((resolve) => {
         reportTerminated = resolve
@@ -70,7 +73,7 @@ async function gitExecFileAsyncBufferInSpan(
         stdin: options.stdin,
         maxBuffer: options.maxBuffer,
         timeout: timeoutMs,
-        env: untranslatedGitOutputEnv(options.env),
+        env: baseGitProcessEnv(options.env),
         admissionTier: options.admissionTier,
         onChildTerminated: reportTerminated,
         // A buffered read holds only admission, so a lost worker ends it.

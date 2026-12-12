@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
 import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
+import { getWindowsPackageManagerBinDirectories } from './windows-append-only-seed-dirs'
 import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
@@ -147,9 +148,7 @@ function getBaseVersionManagerDirectories(
     directories.push(join(homePath, 'AppData', 'Local', 'agy', 'bin'))
     // Qwen Code's standalone Windows installer places its qwen.cmd shim here.
     directories.push(join(homePath, 'AppData', 'Local', 'qwen-code', 'bin'))
-    directories.push(join(homePath, 'AppData', 'Roaming', 'npm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'pnpm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'Yarn', 'bin'))
+    directories.push(...getWindowsPackageManagerBinDirectories(homePath))
   } else {
     directories.push(join(homePath, '.local', 'bin'))
     // pnpm global bins vary by platform, unlike npm’s ~/.local/bin.

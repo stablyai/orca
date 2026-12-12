@@ -179,8 +179,6 @@ export function revealDecorations(
   const touches = (item: Range): boolean => caret.from <= item.to && caret.to >= item.from
   const fromLine = index.line(caret.from)
   const toLine = index.line(caret.to)
-  const onLine = (number: number | null): boolean =>
-    number !== null && number >= fromLine && number <= toLine
   const reveal = (from: number, to: number): void => {
     if (to > from) {
       decorations.push(
@@ -199,7 +197,7 @@ export function revealDecorations(
     }
   }
   for (const line of syntax.lines) {
-    if (onLine(line.line)) {
+    if (line.line >= fromLine && line.line <= toLine) {
       revealLine(line.line)
       if (line.marker) {
         reveal(line.marker.from, line.marker.to)
@@ -209,13 +207,6 @@ export function revealDecorations(
   for (const item of [...syntax.bullets, ...syntax.tasks]) {
     if (touches({ from: item.from, to: item.to + 1 })) {
       reveal(item.from, item.to)
-    }
-  }
-  for (const block of syntax.code) {
-    for (const number of [block.open, block.close]) {
-      if (onLine(number)) {
-        revealLine(number)
-      }
     }
   }
   return decorations

@@ -17,15 +17,19 @@ import { prCommentTarget, prCommentWrite, type PrCommentWrite } from './pr-comme
 import type { PrQueryScope } from '../mobile-pr-queries'
 import { workspaceDraftRowKey } from '../../../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitlab-types'
+import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 import type { PrThreadActions } from './PrThreadRow'
 
 export type PrCommentActionsInput = {
+  provider?: PrSidebarProvider
   hostId: string
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
   prNumber: number
   prRepo?: GitHubPrRepoSlug | null
+  gitlabProject?: GitLabProjectRef | null
   /** The shown PR's reads; a write patches its cached comments and re-reads only them. */
   queries: PrQueryScope | null
 }
@@ -47,7 +51,17 @@ const ROOT_KEY = 'root'
 
 export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const t = useMobileTranslation()
-  const { hostId, client, connState, worktreeId, prNumber, prRepo, queries } = input
+  const {
+    provider = 'github',
+    hostId,
+    client,
+    connState,
+    worktreeId,
+    prNumber,
+    prRepo,
+    gitlabProject = null,
+    queries
+  } = input
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [error, setError] = useState<string | { kind: 'actionFailed' } | null>(null)
   // Guard against overlapping fires of the same key (double-tap before the write settles).
@@ -62,14 +76,21 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       if (prNumber <= 0) {
         return null
       }
-      const repo = prRepo ? `${prRepo.host ?? ''}/${prRepo.owner}/${prRepo.repo}` : ''
+      const repo =
+        provider === 'gitlab'
+          ? gitlabProject
+            ? `gitlab:${gitlabProject.host}/${gitlabProject.path}`
+            : 'gitlab'
+          : prRepo
+            ? `${prRepo.host ?? ''}/${prRepo.owner}/${prRepo.repo}`
+            : ''
       return workspaceDraftRowKey(
         'prComment',
         { hostId, executionHost, worktreeId },
         `${repo}#${prNumber}#${replyTo ?? 'new'}`
       )
     },
-    [executionHost, hostId, prNumber, prRepo, worktreeId]
+    [executionHost, gitlabProject, hostId, prNumber, prRepo, provider, worktreeId]
   )
 
   const setBusy = useCallback((key: string, busy: boolean) => {
@@ -94,7 +115,15 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       setError(null)
       triggerSelection()
       try {
-        await mutate({ worktreeId, prRepo: prRepo ?? null, target, write: change })
+        await mutate({
+          provider,
+          worktreeId,
+          prNumber,
+          prRepo: prRepo ?? null,
+          gitlabProject,
+          target,
+          write: change
+        })
         return true
       } catch (err) {
         // Contain refusals as false with feedback; callers rely on the boolean contract.
@@ -106,7 +135,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
         setBusy(key, false)
       }
     },
-    [mutate, prRepo, ready, setBusy, target, worktreeId]
+    [gitlabProject, mutate, prNumber, prRepo, provider, ready, setBusy, target, worktreeId]
   )
 
   const reply = useCallback(
@@ -194,12 +223,14 @@ export type MobilePrCommentActions = ReturnType<typeof useMobilePrCommentActions
 /** The row and thread callbacks, stable so a row re-renders only when its own thread changes. */
 export function usePrThreadActions(
   actions: MobilePrCommentActions | undefined,
-  prRepo: GitHubPrRepoSlug | null | undefined
+  prRepo: GitHubPrRepoSlug | null | undefined,
+  provider: PrSidebarProvider = 'github'
 ): PrThreadActions | undefined {
   return useMemo<PrThreadActions | undefined>(
     () =>
       actions
         ? {
+            provider,
             reply: actions.reply,
             toggleResolve: actions.toggleResolve,
             editComment: actions.editComment,
@@ -212,6 +243,6 @@ export function usePrThreadActions(
             prRepo: prRepo ?? null
           }
         : undefined,
-    [actions, prRepo]
+    [actions, prRepo, provider]
   )
 }
