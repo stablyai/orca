@@ -61,6 +61,7 @@ import { BROWSER_CLIENT_HOST_METHODS } from './browser/browser-client-host'
 import { DESKTOP_BROWSER_BRIDGE_RPC_METHODS } from './browser/desktop-browser-bridge'
 import { BROWSER_CLIENT_FILE_CHANNEL_METHODS } from './browser/browser-client-file-channel'
 import { BROWSER_NETWORK_TUNNEL_METHODS } from './browser/browser-network-tunnel'
+import { MOBILE_BROWSER_TUNNEL_METHODS } from './browser/mobile-browser-network-tunnel'
 import { STATS_METHODS } from './host-management/stats'
 import { USAGE_ANALYTICS_METHODS } from './host-management/usage-analytics'
 import { ACCOUNT_METHODS } from './accounts/accounts'
@@ -176,6 +177,7 @@ const SERVICE_RPC_METHODS = [
   ...DESKTOP_BROWSER_BRIDGE_RPC_METHODS,
   ...BROWSER_CLIENT_FILE_CHANNEL_METHODS,
   ...BROWSER_NETWORK_TUNNEL_METHODS,
+  ...MOBILE_BROWSER_TUNNEL_METHODS,
   ...STATS_METHODS,
   ...USAGE_ANALYTICS_METHODS,
   ...ACCOUNT_METHODS,
