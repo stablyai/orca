@@ -117,6 +117,8 @@ Existing pairings keep their original address. While connected, Orca learns and 
 - **Use only this address** persists across restarts and prevents fallback. Choose **Resume automatic selection** to try the list in order again.
 - Removing a discovered address hides it from future refreshes on this client. **Restore hidden addresses** allows the server to report it again. Keep at least one address.
 
+When your computer wakes or the network returns, automatic selection can check higher-priority addresses again. To avoid switching back and forth, Orca waits for two successful checks of the same address and at least 30 seconds on the current connection. Use **Connect now** to switch sooner.
+
 Orca checks each address against the paired server’s identity. Changing addresses cannot restore revoked access. The standalone CLI, SSH tunnels, managed servers, and shared hosts keep their existing connection settings.
 
 ## Use the remote server

@@ -33,6 +33,7 @@ import {
 import type { HostProfile } from '@orca/test-mobile/host-catalog/host-profile'
 import { MobileDirectDial } from '@orca/test-mobile/transport/connection/mobile-direct-dial'
 
+// Server startup, several encrypted socket handshakes and shutdown can exceed 5s on a busy worker.
 it('authenticates the next direct address without Relay, then returns to priority on a drop', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-route-phone-'))
   const previousEnvironment = hasAppEnvironment() ? getAppEnvironment() : null

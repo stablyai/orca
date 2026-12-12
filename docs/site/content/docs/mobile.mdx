@@ -137,7 +137,9 @@ On the hosts list, tap the host card's **⋯** button (or long-press the card) a
 - **Connection addresses** — for a direct pairing, manage the addresses this phone can use to reach the same computer. Drag the handles to set priority or tap a row to move, test, edit, or remove it. You can add an IP, hostname, `host:port`, or `ws://` or `wss://` address. A bare hostname or IP keeps the paired port.
 - **Address** — if you see a single field, saving a new address reconnects this phone using its existing pairing.
 
-For example, put your home LAN first and Tailscale second. The phone tries saved direct addresses in order and can fall back to Orca Relay when configured. **Connect now** switches for this connection. **Use only this address** disables all fallback, including Relay, until you choose **Resume automatic selection**.
+For example, put your home LAN first and Tailscale second. The phone tries saved direct addresses in order and can fall back to Orca Relay when configured. Reordering leaves the current connection running. **Connect now** switches for this connection. **Use only this address** disables all fallback, including Relay, until you choose **Resume automatic selection**.
+
+If you're using a backup direct address in automatic mode, Orca can check higher-priority addresses when you reopen the app or change networks. It switches back after two successful checks of the same address and at least 30 seconds on the current connection.
 
 You can keep your existing pairing. While connected, the phone saves other addresses reported by the computer. Use **Refresh addresses** to check again. If the computer is offline or its version of Orca lacks discovery, use **Add address**. Without Relay, the phone needs at least one reachable address already saved to learn any others.
 
