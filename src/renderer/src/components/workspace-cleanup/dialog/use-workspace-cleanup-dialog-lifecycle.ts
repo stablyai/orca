@@ -12,6 +12,7 @@ import {
 } from '../removal/run/workspace-cleanup-run-store'
 import { WORKSPACE_CLEANUP_RUN_VIEW_MODAL_DATA } from '../removal/run/workspace-cleanup-run-view'
 import { useWorkspaceCleanupScanLifecycle } from '../scanning/use-workspace-cleanup-scan-lifecycle'
+import { appStoreActions } from '@/store/actions'
 
 const WORKSPACE_CLEANUP_CLOSE_LINGER_MS = 300
 
@@ -51,7 +52,7 @@ function removeSetMembers(current: Set<string>, removedIdentities: readonly stri
 /** Keeps scan/removal and review selection ownership mounted while the closed dialog drops its projection tree. */
 export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLifecycle {
   const activeModal = useAppStore((s) => s.activeModal)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const loading = useAppStore((s) => s.workspaceCleanupLoading)
   const scan = useAppStore((s) => s.workspaceCleanupScan)
   const open = activeModal === 'workspace-cleanup'

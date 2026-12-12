@@ -8,4 +8,37 @@ describe('deriveToolInputPreview', () => {
     }
     expect(deriveToolInputPreview('Bash', { command: 'ls' })).toBe('ls')
   })
+
+  it('previews AskUserQuestion by its questions[].question text', () => {
+    expect(
+      deriveToolInputPreview('AskUserQuestion', {
+        questions: [
+          {
+            question: 'Which database should we use?',
+            header: 'Database',
+            options: [{ label: 'Postgres', description: 'Relational' }],
+            multiSelect: false
+          }
+        ]
+      })
+    ).toBe('Which database should we use?')
+    expect(
+      deriveToolInputPreview('ask_user_question', {
+        questions: [
+          { id: 'env', question: 'Target env?', options: [] },
+          { id: 'migrate', question: 'Run migrations?', options: [] }
+        ]
+      })
+    ).toBe('Target env?, Run migrations?')
+  })
+
+  it('falls back to later keys when questions has no question text', () => {
+    expect(
+      deriveToolInputPreview('AskUserQuestion', {
+        questions: [{ question: '   ' }, { header: 'No question' }],
+        question: 'Fallback question?'
+      })
+    ).toBe('Fallback question?')
+    expect(deriveToolInputPreview('AskUserQuestion', { questions: [] })).toBeUndefined()
+  })
 })

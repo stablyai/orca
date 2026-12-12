@@ -26,6 +26,7 @@ import {
   resolveWorktreeBatchDeleteTargets
 } from './worktree-delete-request'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
+import { appStoreActions } from '@/store/actions'
 
 type ForgetSshWorkspaceModalData = {
   worktreeId: string
@@ -45,7 +46,7 @@ function isForgetModalData(data: unknown): data is ForgetSshWorkspaceModalData {
 export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
   const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const closeModal = appStoreActions.closeModal
   const hostLabel = useAppStore((s) => {
     const resolution = isForgetModalData(s.modalData) ? s.modalData.resolution : null
     const targetId = resolution && resolution.kind !== 'not-ssh' ? resolution.targetId : undefined

@@ -41,6 +41,7 @@ import { usePickedHostLinearConnection } from './task-tracker-host-adapters'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type VerificationResult = { state: 'ok' | 'error'; error?: string }
 type LinearCardConnection = IntegrationCardConnection<
@@ -75,9 +76,9 @@ function useDefaultHostLinearConnection(
   const linearStatus = useAppStore((s) => s.linearStatus)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
   const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
-  const disconnectLinearWorkspace = useAppStore((s) => s.disconnectLinearWorkspace)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
-  const testLinearConnection = useAppStore((s) => s.testLinearConnection)
+  const disconnectLinearWorkspace = appStoreActions.disconnectLinearWorkspace
+  const checkLinearConnection = appStoreActions.checkLinearConnection
+  const testLinearConnection = appStoreActions.testLinearConnection
   const settings = useAppStore((s) => s.settings)
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
@@ -366,7 +367,10 @@ function LinearIntegrationCardView({
         key={hostKey}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        connectLabel="Add Linear access"
+        connectLabel={t(
+          'auto.components.settings.task.tracker.integration.cards.1a12e33fe5',
+          'Add Linear access'
+        )}
         host={connection.dialogHost}
         onConnected={() => setTestResultByWorkspace({})}
         overlayClassName="z-[110]"
