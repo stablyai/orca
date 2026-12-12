@@ -3,6 +3,10 @@ import { delimiter, isAbsolute, posix, win32 } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
+  isCustomAcpAgentId,
+  type CustomAcpAgentId
+} from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import {
   expandHomeArgs,
   isSpawnableCommand,
   pathEnvRelativeTo,
@@ -166,7 +170,7 @@ function finalizeOverride(
 }
 
 function finalizeStockCommand(
-  agent: TuiAgent,
+  agent: TuiAgent | CustomAcpAgentId,
   command: string,
   resolved: string | null
 ): StructuredAgentCommand {
@@ -186,12 +190,13 @@ function finalizeStockCommand(
 
 /** Read live settings on every lookup; invalid explicit commands must refuse instead of launching stock CLI. */
 export function resolveStructuredAgentCommand(
-  agent: TuiAgent,
+  agent: TuiAgent | CustomAcpAgentId,
   settings: CommandSettings,
   options: CommandOptions = {},
   stock: { command?: string; resolve?: typeof resolveCliCommand } = {}
 ): StructuredAgentCommand {
-  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+  // A custom agent has no Command setting: its own command is the whole definition.
+  if (isCustomAcpAgentId(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
     // WSL PATH may contain drive-mounted Windows shims after native entries.
     const command = stock.command ?? agent
     const resolved = resolveGuestNativeProgram(command, options, stock.resolve)
@@ -202,12 +207,13 @@ export function resolveStructuredAgentCommand(
 
 /** Async counterpart to resolveStructuredAgentCommand, keeping PATH stats off the main thread. */
 export async function resolveStructuredAgentCommandAsync(
-  agent: TuiAgent,
+  agent: TuiAgent | CustomAcpAgentId,
   settings: CommandSettings,
   options: CommandOptions = {},
   stock: { command?: string } = {}
 ): Promise<StructuredAgentCommand> {
-  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+  // A custom agent has no Command setting: its own command is the whole definition.
+  if (isCustomAcpAgentId(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
     const resolved = await resolveGuestNativeProgramAsync(command, options)
     return finalizeStockCommand(agent, command, resolved)

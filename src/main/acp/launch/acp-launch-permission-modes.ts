@@ -7,7 +7,7 @@ import type {
   AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
-import type { AcpLaunchSpec } from './acp-launch-contract'
+import { isBuiltinAcpAgent, type AcpLaunchSpec } from './acp-launch-contract'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpSelectChoices } from '../options/acp-select-choices'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -106,7 +106,7 @@ export function resolveAcpPermissionModeSpec(
   ) {
     return spec
   }
-  if (allowUserOverrides && permissionMode === 'auto') {
+  if (allowUserOverrides && permissionMode === 'auto' && isBuiltinAcpAgent(spec.agent)) {
     throw AgentCliInstallationError.tooOld(spec.agent, {
       version: launchedVersion,
       minimumVersion
@@ -138,7 +138,7 @@ export function reconcileAcpHandshakePermissionMode(input: {
     if (hasReachedAppVersion(knownVersion, minimumVersion)) {
       return input.spec
     }
-    if (!input.kept && input.wanted === 'auto') {
+    if (!input.kept && input.wanted === 'auto' && isBuiltinAcpAgent(input.spec.agent)) {
       throw AgentCliInstallationError.tooOld(input.spec.agent, {
         version: knownVersion,
         minimumVersion

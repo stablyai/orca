@@ -4,6 +4,10 @@ import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAccountBinding } from './acp-account-binding'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import {
+  isCustomAcpAgentId,
+  type CustomAcpAgentId
+} from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
@@ -115,8 +119,15 @@ export type AcpLaunchAccount = {
  *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
 export type AcpKeptLaunch = 'running' | 'only'
 
+/** A built-in agent, or one the host's settings define. */
+export type AcpAgentId = TuiAgent | CustomAcpAgentId
+
+export function isBuiltinAcpAgent(agent: AcpAgentId): agent is TuiAgent {
+  return !isCustomAcpAgentId(agent)
+}
+
 export type AcpLaunchSpec = {
-  agent: TuiAgent
+  agent: AcpAgentId
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true

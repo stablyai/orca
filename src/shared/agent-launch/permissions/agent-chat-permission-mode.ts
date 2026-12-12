@@ -44,6 +44,7 @@ export function isAgentChatPermissionMode(value: unknown): value is AgentChatPer
 }
 
 import { agentChatPermissionModes, savedChatPermissionMode } from './agent-chat-permission-support'
+import { customAcpNewChatPermission, isCustomAcpAgentId } from '../custom-acp/custom-acp-agent'
 
 export function newChatPermissionMode(
   agent: string,
@@ -54,7 +55,7 @@ export function newChatPermissionMode(
 }
 
 export type NewChatPermissionSettings = AgentPermissionSettings &
-  Partial<Pick<GlobalSettings, 'nativeChatPermissionMode'>>
+  Partial<Pick<GlobalSettings, 'nativeChatPermissionMode' | 'customAcpAgents'>>
 
 /** The four-mode value shipped clients understand; delegation has no legacy representation. */
 export function publishedLegacyChatPermissionMode(
@@ -77,6 +78,10 @@ export function resolveNewChatPermissionForSettings(
   agent: string,
   settings: NewChatPermissionSettings | null | undefined
 ): ResolvedNewChatPermission | null {
+  // A custom agent has no terminal settings to follow; its own setting names the default.
+  if (isCustomAcpAgentId(agent)) {
+    return { choice: customAcpNewChatPermission(settings, agent), fellBackFrom: null }
+  }
   const support = agentChatPermissionModes(agent)
   if (!support) {
     return null

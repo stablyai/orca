@@ -43,10 +43,19 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   kiro: 'Kiro'
 }
 
+let configuredAgentLabel: (agentType: string) => string | null = () => null
+
+/** Names agents a process learns at runtime (custom ACP agents from settings); one per process. */
+export function setConfiguredAgentLabelSource(source: (agentType: string) => string | null): void {
+  configuredAgentLabel = source
+}
+
 export function formatAgentTypeLabel(agentType: AgentType | null | undefined): string {
   if (!agentType || agentType === 'unknown') {
     return 'Agent'
   }
   // Own-property check avoids Object.prototype hits like __proto__ or constructor.
-  return Object.hasOwn(WELL_KNOWN_LABELS, agentType) ? WELL_KNOWN_LABELS[agentType]! : agentType
+  return Object.hasOwn(WELL_KNOWN_LABELS, agentType)
+    ? WELL_KNOWN_LABELS[agentType]!
+    : (configuredAgentLabel(agentType) ?? agentType)
 }

@@ -141,7 +141,7 @@ async function readAcpLaunchInvocation(
   accountHome: AgentSessionAccountHome,
   deps: AcpLaunchInvocationDeps
 ): Promise<AcpLaunchInvocation> {
-  const baseSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
+  const baseSpec = { ...acpLaunchSpecForAccount(agentSpec, accountHome) } // settings edit custom specs live
   assertStructuredAgentResolutionCurrent(deps.operation)
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)

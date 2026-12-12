@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { ChatAgentId } from '../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
 import {
   isAgentSessionCreateAdmissionRefusal,
   isDefinitiveAgentSessionCreateRefusal
@@ -76,7 +76,7 @@ export type HostCreateSupport =
 export async function askHostCreateSupport(
   target: RuntimeClientTarget,
   worktree: string,
-  agent: TuiAgent,
+  agent: ChatAgentId,
   resumeFrom?: StructuredLaunchResumeAdmission,
   options?: { signal?: AbortSignal }
 ): Promise<HostCreateSupport> {
@@ -153,7 +153,7 @@ export const LOCAL_ADMISSION_WAIT_MS = 3_000
 export async function admitStructuredLaunchOnHost(
   target: RuntimeClientTarget,
   worktree: string,
-  agent: TuiAgent,
+  agent: ChatAgentId,
   resumeFrom?: StructuredLaunchResumeAdmission,
   options?: { signal?: AbortSignal; localWaitMs?: number }
 ): Promise<StructuredLaunchAdmission> {

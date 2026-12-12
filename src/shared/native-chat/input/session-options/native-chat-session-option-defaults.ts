@@ -1,3 +1,7 @@
+import {
+  isCustomAcpAgentId,
+  normalizeCustomAcpAgents
+} from '../../../agent-launch/custom-acp/custom-acp-agent'
 import { resolveAgentChoiceLayers } from '../../../agent-launch/choices/agent-choice-layers'
 import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
@@ -132,6 +136,7 @@ export function structuredLaunchSeedOptions(
         GlobalSettings,
         'nativeChatSessionOptions' | 'nativeChatPermissionMode' | 'agentLaunchChoices'
       > &
+        Partial<Pick<GlobalSettings, 'customAcpAgents'>> &
         NewChatPermissionSettings)
     | null
     | undefined,
@@ -144,9 +149,16 @@ export function structuredLaunchSeedOptions(
         defaults: settings?.agentLaunchChoices?.[agent]
       })
     : undefined
+  // A custom agent's default model plays the part of a built-in agent's Settings default.
+  const customModel = isCustomAcpAgentId(agent)
+    ? normalizeCustomAcpAgents(settings?.customAcpAgents).find(({ id }) => id === agent)
+        ?.defaultModel
+    : undefined
   const selection = choices
     ? parseStructuredLaunchSeedOptions({ ...choices.options, model: choices.model })
-    : undefined
+    : customModel
+      ? parseStructuredLaunchSeedOptions({ model: customModel })
+      : undefined
   const permissionMode = newChatPermissionModeForSettings(agent, settings)
   return permissionMode
     ? { ...selection, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode }
