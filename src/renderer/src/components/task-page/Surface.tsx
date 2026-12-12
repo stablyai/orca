@@ -3,6 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
 import { TaskPageFrame } from './Frame'
+import { ItsaplanConnectDialog } from '@/components/itsaplan-connect-dialog'
 
 type TaskDialogProps = { model: TaskPageComposerActionsModel }
 
@@ -60,6 +61,14 @@ const LazyJiraConnectDialog = lazyWithRetry(
       default: m.TaskPageJiraConnectDialog
     })),
   { reloadKey: 'task-page-jira-connect-dialog' }
+)
+
+const LazyItsaplanIssueDialog = lazyWithRetry(
+  () =>
+    import('./itsaplan/creation/IssueDialog').then((m) => ({
+      default: m.TaskPageItsaplanIssueDialog
+    })),
+  { reloadKey: 'task-page-itsaplan-issue-dialog' }
 )
 
 /** Mounts a lazy dialog on first open and keeps it mounted so Radix exit animations complete. */
@@ -130,6 +139,17 @@ export function TaskPageSurface({
         open={model.jiraConnectOpen}
         Dialog={LazyJiraConnectDialog}
         model={model}
+      />
+
+      <DeferredTaskDialog
+        open={model.newItsaplanIssueOpen}
+        Dialog={LazyItsaplanIssueDialog}
+        model={model}
+      />
+
+      <ItsaplanConnectDialog
+        open={model.itsaplanConnectOpen}
+        onOpenChange={model.setItsaplanConnectOpen}
       />
     </div>
   )

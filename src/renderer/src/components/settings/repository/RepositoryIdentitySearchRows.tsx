@@ -11,7 +11,7 @@ import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { getRepositoryIconSectionId } from './repository-settings-targets'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
-import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
+import { RepositoryTaskTrackerProjectSections } from './RepositoryTaskTrackerProjectSections'
 import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
 import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRuntimeSection'
@@ -95,8 +95,8 @@ export function RepositoryIdentitySearchRows(
         <RepositoryIconPicker repo={repo} updateRepo={updateSelectedRepo} />
       </SearchableSetting>
 
-      <RepositoryJiraProjectSection
-        key={`${selectedHostId}:${repo.id}`}
+      <RepositoryTaskTrackerProjectSections
+        hostId={selectedHostId}
         repo={repo}
         updateRepo={updateSelectedRepo}
         forceVisible={forceVisible}

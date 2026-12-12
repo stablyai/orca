@@ -31,6 +31,8 @@ import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/c
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '../../../../../shared/i18n/portuguese-ui-language-migration'
 import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
+import { normalizeVisibleTaskProviders } from '../../../../../shared/work-items/task-providers'
+import { migrateVisibleTaskProviders } from '../../../../../shared/work-items/task-provider-visibility-migration'
 
 /** A browser-saved settings blob with each load-time migration applied. */
 export function migrateStoredWebSettings(
@@ -41,6 +43,7 @@ export function migrateStoredWebSettings(
     ...current,
     ...carryChatUiChoices(stored),
     ...migrateBrowserSavedAgentPermission(stored),
+    ...migrateBrowserSavedItsaplanVisibility(stored),
     ...normalizeAutoRenameBranchFromWorkDefaultOn(stored),
     ...normalizeTerminalCursorStyleDefault(stored),
     ...normalizeOsc52ClipboardDefaultOn(stored),
@@ -126,6 +129,19 @@ function carryChatUiChoices(stored: Partial<GlobalSettings> & RetiredWebSettings
 }
 
 /** Move legacy browser-saved permission flags so stored defaults cannot duplicate them; missing keys used the shipped default. */
+// Why: the defaults' stamp would otherwise hide It's a Plan for a browser-saved list that predates it.
+function migrateBrowserSavedItsaplanVisibility(
+  stored: Partial<GlobalSettings>
+): Pick<Partial<GlobalSettings>, 'visibleTaskProviders'> {
+  if (!Array.isArray(stored.visibleTaskProviders)) {
+    return {}
+  }
+  const providers = normalizeVisibleTaskProviders(stored.visibleTaskProviders)
+  return {
+    visibleTaskProviders: migrateVisibleTaskProviders(providers, stored, ['itsaplan']).providers
+  }
+}
+
 function migrateBrowserSavedAgentPermission(stored: Partial<GlobalSettings>) {
   if (hasTypedAgentPermission(stored) || (!stored.agentDefaultArgs && !stored.agentDefaultEnv)) {
     return {}
