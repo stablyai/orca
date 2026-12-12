@@ -232,39 +232,6 @@ export function collectSymbolCaptures(
   return { definitionNodes, importNodes }
 }
 
-const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
-
-/** Locates an `export default` declaration site in JS/TS source text for default-import jumps. */
-export async function findDefaultExportInText(
-  grammarId: TreeSitterGrammarId,
-  sourceText: string
-): Promise<SymbolDefinitionSite[]> {
-  if (!DEFAULT_EXPORT_LINE_PATTERN.test(sourceText)) {
-    return []
-  }
-  return withParsedTree(
-    grammarId,
-    sourceText,
-    (tree) => {
-      for (const child of tree.rootNode.namedChildren) {
-        if (!child || child.type !== 'export_statement') {
-          continue
-        }
-        if (!child.children.some((part) => part?.type === 'default')) {
-          continue
-        }
-        const targetNode =
-          child.childForFieldName('declaration')?.childForFieldName('name') ??
-          child.childForFieldName('value') ??
-          child
-        return [nodeToSite(targetNode)]
-      }
-      return []
-    },
-    []
-  )
-}
-
 export function nodeToSite(node: Node): SymbolDefinitionSite {
   return {
     line: node.startPosition.row + 1,
