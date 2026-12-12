@@ -1,4 +1,5 @@
-import { net } from 'electron'
+import { net, session } from 'electron'
+import { attachElectronProxyLogin } from '../network/electron-proxy-login-answer'
 import { ModelManager } from '../speech/model-manager'
 import { SttService } from '../speech/stt-service'
 import { createSttGpuPolicy } from '../speech/stt-gpu-failure-marker'
@@ -18,6 +19,7 @@ export const openElectronSpeechDownloadRequest: OpenSpeechDownloadRequest = (url
       request.setHeader(name, value)
     },
     listen: ({ error, response, redirect }) => {
+      const detachLogin = attachElectronProxyLogin(request, session.defaultSession)
       const onResponse = (incoming: Electron.IncomingMessage): void =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron's IncomingMessage is a Readable stream at runtime; its typings omit the stream half.
         response(incoming as unknown as DownloadIncomingMessage)
@@ -25,6 +27,7 @@ export const openElectronSpeechDownloadRequest: OpenSpeechDownloadRequest = (url
       request.on('response', onResponse)
       request.on('redirect', redirect)
       return () => {
+        detachLogin()
         request.off('error', error)
         request.off('response', onResponse)
         request.off('redirect', redirect)
