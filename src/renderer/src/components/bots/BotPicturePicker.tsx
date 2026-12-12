@@ -127,6 +127,7 @@ export function BotPicturePicker({
   const rootRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const generateRef = useRef<HTMLButtonElement>(null)
+  const carouselRef = useRef<HTMLDivElement>(null)
   const showingCustom = value.kind === 'custom' && custom !== null
   const mascotIndex = pictureMascotIndex(value, custom)
   // The description field shows in the swatches' place. Reopened while a run goes on, or after it
@@ -134,6 +135,8 @@ export function BotPicturePicker({
   const [generating, setGenerating] = useState(
     () => sharedFace?.run.kind === 'running' || sharedFace?.run.kind === 'error'
   )
+  // A run's progress stays on the current face with the field closed, until a picture is taken in.
+  const [showRun, setShowRun] = useState(generating)
   const ownIntake = useBotAvatarIntakeState({
     // A new picture replaces the custom one in place, or lands beside the mascot shown.
     onPicture: (png) => {
@@ -170,8 +173,8 @@ export function BotPicturePicker({
   const ownFace = useGenerateFace(
     (made) => {
       const ownTurn = generateTurn.current?.() ?? true
-      // Applied only while the field is open and no picture was taken since it was asked for.
-      if (generating && ownTurn) {
+      // Applied unless a picture was taken since it was asked for.
+      if (ownTurn) {
         onUpload(made.png, -1)
       }
     },
@@ -182,7 +185,7 @@ export function BotPicturePicker({
   )
   const face = sharedFace ?? ownFace
   // A run in progress shows on the current face.
-  const running = generating && face.run.kind === 'running'
+  const running = showRun && face.run.kind === 'running'
   const faces: BotPictureFace[] = order.map((key) =>
     running && key === currentKey
       ? {
@@ -201,12 +204,14 @@ export function BotPicturePicker({
   if (intake.taken !== seenTaken) {
     setSeenTaken(intake.taken)
     setGenerating(false)
+    setShowRun(false)
   }
   const { line } = intake
   const dropping = line.kind === 'drop'
   const outfitsId = useId()
   const [outfitsOpen, setOutfitsOpen] = useState(false)
-  const dressable = Boolean(onOutfitChange) && !generating && pictureTakesLook(value, custom)
+  const dressable =
+    Boolean(onOutfitChange) && !generating && !running && pictureTakesLook(value, custom)
   const select = (key: PictureFaceKey | undefined): void => {
     // Choosing a picture is the newest action, so one still being read is dropped.
     if (key !== undefined || line.kind === 'error') {
@@ -258,6 +263,7 @@ export function BotPicturePicker({
           onClick={() => {
             setGenerating(!generating)
             if (!generating) {
+              setShowRun(true)
               face.focusField()
             }
           }}
@@ -277,11 +283,12 @@ export function BotPicturePicker({
         className="relative before:pointer-events-none before:absolute before:-inset-x-2.5 before:-top-2.5 before:-bottom-1.5 before:hidden before:rounded-[14px] before:border-[1.5px] before:border-dashed before:border-foreground/35 data-dropping:before:block"
       >
         <BotPictureCarousel
+          ref={carouselRef}
           faces={faces}
           index={Math.max(0, order.indexOf(currentKey))}
           dropping={dropping}
           description={
-            generating
+            generating || running
               ? t('bots.avatar.generate.face', 'Generate a picture')
               : showingCustom
                 ? custom.description
@@ -301,8 +308,9 @@ export function BotPicturePicker({
           }
           onIndexChange={(index) => select(order[index])}
         />
-        {/* The description field takes the swatches' place; the rows cross-fade. */}
-        <BotPictureRowFold open={!generating}>
+        {/* The description field takes the swatches' place; the rows cross-fade. They stay folded
+            under a run's progress, as a color picked there would drop its picture. */}
+        <BotPictureRowFold open={!generating && !running}>
           {onColorChange || onOutfitChange ? (
             <BotPictureRowFold open={pictureTakesLook(value, custom)}>
               <BotPictureLook
@@ -327,7 +335,9 @@ export function BotPicturePicker({
               face={face}
               onClose={() => {
                 setGenerating(false)
-                generateRef.current?.focus()
+                // The line may show a status in the Generate button's place.
+                const back = generateRef.current ?? carouselRef.current
+                back?.focus()
               }}
               onOpenSignIn={onOpenSignIn}
             />
