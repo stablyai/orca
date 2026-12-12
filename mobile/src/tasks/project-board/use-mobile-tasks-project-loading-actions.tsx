@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
 import {
@@ -141,7 +142,11 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
         )
       } catch (err) {
         setGithubProjectTable(null)
-        setGithubProjectError(err instanceof Error ? err.message : 'Failed to load project view')
+        setGithubProjectError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.projectBoard.loadProjectViewFailed', 'Failed to load project view')
+        )
       } finally {
         setGithubProjectLoading(false)
       }
@@ -201,7 +206,12 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
             ? views.find((view) => view.number === options.viewNumber)
             : undefined
         if (explicitView && explicitView.layout !== 'TABLE_LAYOUT') {
-          throw new Error("Orca doesn't support this GitHub Project layout yet.")
+          throw new Error(
+            translate(
+              'tasks.githubProjectPickers.unsupportedLayout',
+              "Orca doesn't support this GitHub Project layout yet."
+            )
+          )
         }
         // A remembered Board or Roadmap view (desktop renders those) cannot open here.
         const rememberedViewId =
@@ -216,14 +226,20 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
           return
         }
         if (!views.some((view) => view.layout === 'TABLE_LAYOUT')) {
-          throw new Error('This project has no supported views.')
+          throw new Error(
+            translate('tasks.projectBoard.noSupportedViews', 'This project has no supported views.')
+          )
         }
         // Ask for a view, matching desktop: never silently choose the first table.
         setPendingGitHubProjectViewSelection({ project, views })
         setShowGitHubProjectViewPicker(true)
       } catch (err) {
         if (selection === projectSelectionRef.current) {
-          setGithubProjectError(err instanceof Error ? err.message : 'Failed to select project')
+          setGithubProjectError(
+            err instanceof Error
+              ? err.message
+              : translate('tasks.projectBoard.selectProjectFailed', 'Failed to select project')
+          )
         }
       } finally {
         if (selection === projectSelectionRef.current) {
@@ -247,7 +263,12 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
     const input = githubProjectPasteInput.trim()
     const parsed = parseProjectInput(input)
     if (!parsed) {
-      setGithubProjectPasteError('Expected a project URL or owner/number.')
+      setGithubProjectPasteError(
+        translate(
+          'tasks.projectBoard.expectedProjectUrlOrOwnerNumber',
+          'Expected a project URL or owner/number.'
+        )
+      )
       return
     }
     setGithubProjectPasteBusy(true)
@@ -276,7 +297,11 @@ export function useMobileTasksProjectLoadingActions(model: TaskPaginationActions
       )
     } catch (err) {
       triggerError()
-      setGithubProjectPasteError(err instanceof Error ? err.message : 'Failed to add project.')
+      setGithubProjectPasteError(
+        err instanceof Error
+          ? err.message
+          : translate('tasks.projectBoard.addProjectFailed', 'Failed to add project.')
+      )
     } finally {
       setGithubProjectPasteBusy(false)
     }

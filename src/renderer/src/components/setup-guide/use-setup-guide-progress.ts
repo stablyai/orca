@@ -35,6 +35,7 @@ import {
   subscribeSetupScriptProbeCache
 } from './setup-script-probe-cache'
 import { localPreflightContextKey } from '../../runtime/hosts/preflight/local-preflight-context-key'
+import { appStoreActions } from '@/store/actions'
 
 const SETUP_SCRIPT_PROBE_SETTLE_TIMEOUT_MS = 15_000
 
@@ -51,16 +52,16 @@ export function useSetupGuideProgress(
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
   const preflightStatusError = useAppStore((s) => s.preflightStatusError)
   const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const activeSkillRuntime = useOnboardingSkillRuntime()
   const linearStatus = useAppStore((s) => s.linearStatus)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
   const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
+  const checkLinearConnection = appStoreActions.checkLinearConnection
   const jiraStatus = useAppStore((s) => s.jiraStatus)
   const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
+  const checkJiraConnection = appStoreActions.checkJiraConnection
   const repos = useAppStore((s) => s.repos)
   const activeRepoId = useAppStore((s) => s.activeRepoId)
   const expectedPreflightContextKey = useAppStore((s) =>

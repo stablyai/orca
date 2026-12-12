@@ -1,5 +1,5 @@
 /**
- * Minimal Feishu/Lark WebSocket Long Connection client over `ws` + `fetchWithNodeEnvProxy`.
+ * Minimal Feishu/Lark WebSocket Long Connection client over `ws` + Orca's proxy-aware network stack.
  * Replaces `@larksuiteoapi/node-sdk` WSClient + EventDispatcher for Orca's Lark connector.
  *
  * Protocol reference (@larksuiteoapi/node-sdk@1.77.0 lib/index.js):
@@ -13,8 +13,8 @@
  *   (Note: SDK 1.77.0 line 102990 computes biz_rt as startTime - endTime; we report elapsed endTime - startTime.)
  */
 import WebSocket, { type RawData } from 'ws'
-import { createEnvProxiedWebSocket } from '../../shared/network/websocket/env-proxy-websocket-agent'
-import { fetchWithNodeEnvProxy } from '../network/node-env-proxy-fetch'
+import { mainSessionFetch } from '../network/main-session-fetch'
+import { createRoutedWebSocketAgentSelector } from '../network/websocket-proxy-route'
 import { asLarkNumber, asLarkRecord, asLarkString } from './lark-http-transport'
 import {
   applyLarkWsConfig,
@@ -44,7 +44,7 @@ const ENDPOINT_HEADERS = {
   locale: 'zh',
   'User-Agent': 'orca-lark-ws/1.0'
 }
-// Keep an 'error' sink without removeAllListeners so createEnvProxiedWebSocket's close handler still destroys its agent.
+// Attach an 'error' sink before terminate() so closing a connecting socket never throws uncaught.
 function terminateSafe(ws: WebSocket): void {
   ws.on('error', noopErrorSink)
   try {
@@ -56,6 +56,7 @@ export class LarkWsClient {
   private readonly cfg = defaultLarkWsConfig()
   private readonly fragments: LarkFragmentMap = new Map()
   private readonly timers: Partial<Record<TimerKey, ReturnType<typeof setTimeout>>> = {}
+  private readonly wsAgentFor = createRoutedWebSocketAgentSelector()
   private handlers: LarkWsEventHandlers = {}
   private serviceId = 0
   private socket: WebSocket | null = null
@@ -130,7 +131,7 @@ export class LarkWsClient {
 
   private async pullEndpoint() {
     try {
-      const res = await fetchWithNodeEnvProxy(
+      const res = await mainSessionFetch(
         `${this.opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`,
         {
           method: 'POST',
@@ -178,7 +179,7 @@ export class LarkWsClient {
     return new Promise<boolean>((resolve) => {
       let ws: WebSocket
       try {
-        ws = createEnvProxiedWebSocket(url)
+        ws = new WebSocket(url, { agent: this.wsAgentFor(url) })
       } catch {
         resolve(false)
         return

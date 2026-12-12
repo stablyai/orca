@@ -156,24 +156,31 @@ export async function resolveRestoredRemoteClientFiles(
   if ((!restoredDraft?.size && !restoredHeld?.size) || !stat) {
     return []
   }
-  const [{ userNamedFileAccess }, { useAppStore }, { selectWorktreesByRepo }] = await Promise.all([
-    import('@/lib/files/access/local-file-access'),
-    import('@/store/index'),
-    import('@/store/workspaces/catalog/workspace-record-fields')
-  ])
-  const root = worktreeId
-    ? Object.values(selectWorktreesByRepo(useAppStore.getState()))
-        .flat()
-        .find((w) => w.id === worktreeId)?.path
-    : undefined
-  const dir = root ? norm(root) : ''
-  const candidates = pickImages(
+  let candidates = pickImages(
     input.attachments,
-    (p) =>
-      Boolean(restoredDraft?.has(p) || restoredHeld?.has(p)) &&
-      !alreadyStaged.has(p) &&
-      !(dir && `${norm(p)}/`.startsWith(`${dir}/`))
+    (p) => Boolean(restoredDraft?.has(p) || restoredHeld?.has(p)) && !alreadyStaged.has(p)
   )
+  if (!candidates.length) {
+    return []
+  }
+  const { userNamedFileAccess } = await import('@/lib/files/access/local-file-access')
+  let dir = ''
+  if (worktreeId) {
+    const [{ useAppStore }, { selectWorktreesByRepo }] = await Promise.all([
+      import('@/store/index'),
+      import('@/store/workspaces/catalog/workspace-record-fields')
+    ])
+    const root = Object.values(selectWorktreesByRepo(useAppStore.getState()))
+      .flat()
+      .find((w) => w.id === worktreeId)?.path
+    dir = root ? norm(root) : ''
+    if (dir) {
+      candidates = candidates.filter((p) => !`${norm(p)}/`.startsWith(`${dir}/`))
+      if (!candidates.length) {
+        return []
+      }
+    }
+  }
   return (
     await Promise.all(
       candidates.map((filePath) =>

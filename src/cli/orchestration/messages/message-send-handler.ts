@@ -8,13 +8,14 @@ import { withResolvedNextCommands } from '../recovery/orchestration-mutation-rec
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   INTERRUPT_UNAVAILABLE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
@@ -57,12 +58,16 @@ function rejectLifecycleGroupRecipient(type: string | undefined, to: string): vo
 export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
   'orchestration send': async (ctx) => {
     const { flags, client, cwd, json } = ctx
-    // An empty --type/--to/--chat/--on/--on-client must fail, not fall back to the host default: status, the caller's own Run, the Home Chat, this Orca.
+    // An empty --type/--to/--chat/--item/--run/--thread-id/--on/--on-client must fail, not fall back to the host default: status, the caller's own Run, the Home Chat, this Orca.
     const type = getPresentStringFlag(flags, 'type')
     const toFlag = getPresentStringFlag(flags, 'to')
     const chat = getPresentStringFlag(flags, 'chat')
+    const item = getPresentStringFlag(flags, 'item')
+    const run = getPresentStringFlag(flags, 'run')
+    const threadId = getPresentStringFlag(flags, 'thread-id')
     const on = getPresentStringFlag(flags, 'on')
     const onClient = getPresentStringFlag(flags, 'on-client')
+    const files = attachedFiles(flags, cwd)
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
     // Older runtimes read '' as no body and complete the Task without its report.
     if (type === 'worker_done' && body?.trim() === '') {
@@ -117,23 +122,23 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       from,
       to,
       chat,
-      item: getOptionalStringFlag(flags, 'item'),
+      item,
       ...(forQuestion !== undefined ? { forQuestion } : {}),
-      ...attachedFiles(flags, cwd),
-      run: getOptionalStringFlag(flags, 'run'),
+      ...files,
+      run,
       on,
       onClient,
       subject: getRequiredStringFlag(flags, 'subject'),
       body,
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
-      threadId: getOptionalStringFlag(flags, 'thread-id'),
+      threadId,
       payload: getOptionalStructuredMessagePayload(flags),
       // Pane keys survive remints; sessions instead authenticate by injected id, never inherited pane keys.
       senderPaneKey:
         from === undefined || readInjectedAgentSessionId()
           ? undefined
-          : process.env.ORCA_PANE_KEY || undefined,
+          : readCallerPaneKey(process.env),
       waitForLifecycleSettlement: type === 'worker_done' ? true : undefined,
       ...(interrupt ? { interrupt: true } : {}),
       ...(delivery ? { delivery } : {}),
@@ -309,6 +314,8 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
 
 /** `--file`, each by its full path from the caller's folder. */
 function attachedFiles(flags: Map<string, string | boolean>, cwd: string): { files?: string[] } {
-  const files = getRepeatedStringFlag(flags, 'file').map((path) => resolveCallerFilePath(path, cwd))
+  const files = getPresentNonBlankRepeatedStringFlag(flags, 'file').map((path) =>
+    resolveCallerFilePath(path, cwd)
+  )
   return files.length > 0 ? { files } : {}
 }

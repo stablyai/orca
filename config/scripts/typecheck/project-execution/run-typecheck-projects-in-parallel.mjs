@@ -86,7 +86,7 @@ export function parseTypecheckOptions(args) {
     checkers: null,
     projects: TYPECHECK_PROJECTS
   }
-  const selected = []
+  const selected = new Set()
   for (const argument of args) {
     if (/^--compiler=(auto|tsrs|bun|native)$/.test(argument)) {
       options.compiler = argument.slice('--compiler='.length)
@@ -104,7 +104,7 @@ export function parseTypecheckOptions(args) {
       if (!project) {
         throw new Error(`Unknown typecheck project: ${config}`)
       }
-      selected.push(project)
+      selected.add(project)
     } else {
       throw new Error(`Unknown typecheck option: ${argument}`)
     }
@@ -117,8 +117,8 @@ export function parseTypecheckOptions(args) {
   if (options.checkers !== null && (!Number.isInteger(options.checkers) || options.checkers < 1)) {
     throw new Error('Checkers must be a positive integer')
   }
-  if (selected.length > 0) {
-    options.projects = selected
+  if (selected.size > 0) {
+    options.projects = [...selected]
   }
   return options
 }
@@ -244,6 +244,12 @@ function checkProject(
   })
 }
 
+// A container can expose host RAM while enforcing a smaller limit on the compilers.
+function typecheckMemoryBytes() {
+  const limit = process.constrainedMemory()
+  return limit > 0 ? Math.min(totalmem(), limit) : totalmem()
+}
+
 export async function runTypecheckProjects({
   compiler = 'native',
   bunExecutable = 'bun',
@@ -253,7 +259,7 @@ export async function runTypecheckProjects({
   root = repoRoot,
   projects = TYPECHECK_PROJECTS,
   spawnCompiler = spawnProcess,
-  memoryBytes = totalmem(),
+  memoryBytes = typecheckMemoryBytes(),
   parallelism = availableParallelism()
 } = {}) {
   const batches = typecheckBatches(projects, { compiler, bunConcurrency, memoryBytes, parallelism })

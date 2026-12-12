@@ -15,7 +15,7 @@ import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-sta
 /** Structured-clone requests may carry unknown kinds despite the static type. */
 export function handleForeignSqliteReaderRequest(
   request: ForeignSqliteReaderRequest
-): ForeignSqliteReaderResponse {
+): ForeignSqliteReaderResponse | Promise<ForeignSqliteReaderResponse> {
   // Destructuring here preserves request narrowing through kind and exhaustiveness at never.
   const { id, kind } = request
   try {
@@ -68,6 +68,20 @@ export function handleForeignSqliteReaderRequest(
             request.threadIds
           )
         }
+      case 'browserSiteCookieSource':
+        // Lazy: keeps cookie-source detection and public-suffix data out of the worker's static closure.
+        return import('./readers/browser-site-cookie-source')
+          .then(({ readBrowserSiteCookieSource }) =>
+            readBrowserSiteCookieSource(request.site, request.nowMs)
+          )
+          .then(
+            (source): ForeignSqliteReaderResponse => ({ id, ok: true, value: { source } }),
+            (err: unknown): ForeignSqliteReaderResponse => ({
+              id,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err)
+            })
+          )
       case 'browserHistory':
         return {
           id,
