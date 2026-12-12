@@ -5,9 +5,10 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import { buildPromptCard, buildStatusCard, prepareAnswerDelivery } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage } from './lark-router'
+import type { LarkStateStore } from './lark-state-store'
 
 export type LarkDeliveryTarget = {
   appId: string
@@ -41,54 +42,29 @@ export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
   }
 }
 
-export async function releaseTurnSlot(
-  turns: Map<string, ActiveLarkTurnUi[]>,
-  client: LarkRestClient,
+export function resolveLarkDeliveryTarget(
+  stateStore: LarkStateStore,
+  appId: string,
   externalId: string,
-  turn: ActiveLarkTurnUi,
-  mergeIntoRunning: boolean
-): Promise<void> {
-  const queue = turns.get(externalId)
-  const idx = queue ? queue.indexOf(turn) : -1
-  if (queue && idx !== -1) {
-    queue.splice(idx, 1)
+  botName: string
+): LarkDeliveryTarget | null {
+  const parsed = parseLarkConversationExternalId(externalId)
+  if (!parsed || parsed.appId !== appId) {
+    return null
   }
-  const running = mergeIntoRunning ? queue?.at(-1) : undefined
-  if (running) {
-    running.deliveryIds.push(...turn.deliveryIds)
-    if (turn.statusMessageId) {
-      running.statusMessageId = turn.statusMessageId
-      running.lastPatchedAt = turn.lastPatchedAt
-    }
-    return
-  }
-  if (queue && queue.length === 0) {
-    turns.delete(externalId)
-  }
-  if (turn.statusMessageId) {
-    await client.deleteMessage(turn.statusMessageId).catch(() => undefined)
-    turn.statusMessageId = undefined
-  }
+  const thread = stateStore.findThread(appId, { threadId: parsed.containerId })
+  return thread
+    ? {
+        appId,
+        botName,
+        chatId: thread.chatId,
+        replyToMessageId: thread.rootMessageId,
+        isGroup: true
+      }
+    : { appId, botName, chatId: parsed.containerId, isGroup: false }
 }
 
-/** Recalls only the answered turn's card: once that turn has ended, the queue head is the
- * next turn, whose card and Stop button must stay until its own answer arrives. */
-export async function recallAnsweredTurnCards(
-  turns: Map<string, ActiveLarkTurnUi[]>,
-  client: LarkRestClient,
-  externalId: string,
-  deliveryIds: readonly string[]
-): Promise<void> {
-  const answered = new Set(deliveryIds)
-  // Copy the queue and clear each card before awaiting: a turn-ended can shift it meanwhile.
-  for (const turn of Array.from(turns.get(externalId) ?? [])) {
-    const cardId = turn.statusMessageId
-    if (cardId && turn.deliveryIds.some((id) => answered.has(id))) {
-      turn.statusMessageId = undefined
-      await client.deleteMessage(cardId).catch(() => undefined)
-    }
-  }
-}
+export { closeLarkStatusCard, recallAnsweredTurnCards, releaseTurnSlot } from './lark-status-cards'
 
 const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 
@@ -200,7 +176,7 @@ export async function openLarkGroupThread(
 
 export async function postLarkPromptCard(
   client: LarkRestClient,
-  turn: ActiveLarkTurnUi,
+  turn: LarkDeliveryTarget,
   externalId: string,
   prompt: ConnectorPrompt,
   replyInThreadDisabled: Set<string>
