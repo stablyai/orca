@@ -287,7 +287,8 @@
       },
       "tilingWindowMode": {
         "title": "タイル型ウィンドウマネージャーモード",
-        "description": "最小化ボタンと最大化ボタンを非表示にし、ワークスペースのタブを上端に移動します。ウィンドウの移動とサイズ変更はウィンドウマネージャーで行います。"
+        "description": "最小化ボタンと最大化ボタンを非表示にし、ワークスペースのタブを上端に移動します。ウィンドウの移動とサイズ変更はウィンドウマネージャーで行います。",
+        "restartDescription": "ウィンドウ枠の変更を適用するには、Orca を再起動してください。"
       },
       "uiZoom": {
         "zoomOut": "ズームアウト",
@@ -952,6 +953,14 @@
         "tooLarge": "リポジトリアイコンの画像は 256 KB 以下にしてください。"
       }
     },
+    "editor": {
+      "remoteJsonSchemas": "JSON スキーマをダウンロード",
+      "remoteJsonSchemasDescription": "JSON の検証と補完のために、Web からスキーマと既知のファイル名マッピングを取得します。オフラインで使用する場合はオフにしてください。ワークスペースのスキーマは引き続き機能します。",
+      "remoteJsonSchemasKeywordSchema": "スキーマ",
+      "remoteJsonSchemasKeywordValidation": "検証",
+      "remoteJsonSchemasKeywordOffline": "オフライン",
+      "remoteJsonSchemasKeywordPrivacy": "プライバシー"
+    },
     "windowMaterial": {
       "description": "半透明のターミナルの背後に表示されるものです。再起動が必要です。",
       "off": "不透明",
@@ -988,6 +997,13 @@
       "keywordNewline": "改行",
       "keywordEndOfFile": "ファイルの末尾",
       "62aa3336d9": "末尾に改行を挿入"
+    },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim モード",
+      "title": "エディターのキーバインド",
+      "description": "編集可能なファイルや差分で Vim の移動操作とコマンドを使います。",
+      "default": "デフォルト"
     },
     "editorEndOfLine": {
       "title": "改行コード",
@@ -4843,7 +4859,8 @@
               "def355ff38": "マージ可能",
               "e42c5bae67": "GitHub によると、この PR はマージ可能で、チェックも成功しています",
               "cbf0113af6": "GitHub によると、この PR はマージ可能です",
-              "autoMergeOn": "自動マージ有効"
+              "autoMergeOn": "自動マージ有効",
+              "viewerMergeDenied": "お使いの GitHub アカウントはこのリポジトリにマージできません"
             }
           }
         },
@@ -6499,7 +6516,8 @@
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
             "apiKeyEstimate": "API キー · 推定",
-            "apiSpendToday": "本日 {{value}}"
+            "apiSpendToday": "本日 {{value}}",
+            "showingMachine": "{{machine}} の使用量を表示中"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}}を更新中",
@@ -6694,6 +6712,13 @@
             "logsHaveNoPrices": "コスト不明：{{provider}} のログに価格情報がありません",
             "partlyPriced": "API の定価に基づく推定値です。価格情報のないモデルが含まれるため、実際のコストはこれより高くなります。",
             "listPrices": "API の定価に基づく推定値"
+          },
+          "UsageOptionsMenu": {
+            "title": "使用量オプション",
+            "machine": "マシン",
+            "currentWorkspace": "現在のワークスペース",
+            "unreachable": "接続できません",
+            "show": "表示"
           }
         }
       },
@@ -12195,7 +12220,7 @@
             "defaultBranch": "デフォルトブランチ",
             "repositoryDefault": "リポジトリ既定",
             "branchUpstream": "ブランチ upstream",
-            "diffBase": "デフベース",
+            "diffBase": "差分ベース",
             "jiraIssueKeyCasingDescription": "Orca が新規の Jira 連携ワークスペースに提案するワークスペース名とブランチ名で、Jira Issue キーを大文字と小文字のどちらで表記するかを指定します。たとえば proj-123-fix-login ではなく PROJ-123-fix-login のようになります。既存のワークスペースと入力した名前は変更されません。",
             "jira": "Jira",
             "issueKey": "Issue キー",
@@ -22161,7 +22186,7 @@
       },
       "tool": {
         "result": "結果",
-        "exitCode": "{{value0}} を出る",
+        "exitCode": "終了コード {{value0}}",
         "milliseconds": "{{value0}}ms",
         "failedCount": "{{value0}} 件失敗",
         "failedCallsLabel": "失敗したツール呼び出し: {{value0}}",
@@ -22632,10 +22657,11 @@
           "stoppedCount_one": "{{count}} 個停止",
           "unverifiableCount_one": "状態不明 {{count}} 個"
         },
+        "summaryWithAlert": "{{verdict}}・{{alert}}",
         "tokens": "{{value0}} トークン",
         "unnamed": "サブ Agent",
-        "started_other": "{{count}} 個のサブ Agent を起動しました",
-        "ran_other": "{{count}} 個のサブ Agent を実行しました",
+        "started_other": "サブ Agent {{count}} 個を起動",
+        "ran_other": "サブ Agent {{count}} 個を実行",
         "mainAgent": "メイン Agent",
         "path": "サブ Agent の階層",
         "backTo": "{{value0}} に戻る",
@@ -23355,9 +23381,9 @@
         "workflow": "ワークフロー",
         "monitor": "モニター",
         "task": "タスク",
-        "workerCount_other": "{{count}} 件のワーカー",
+        "workerCount_other": "ワーカー {{count}} 件",
         "failedCount": "失敗 {{count}} 件",
-        "needsYouCount": "対応待ち {{count}} 件",
+        "needsYouCount": "要対応 {{count}} 件",
         "newQuestions_other": "ワーカーからの新規質問 {{count}} 件が回答待ちです",
         "waitingOnYouName": "{{name}} · 対応待ち",
         "moreQuestions": "ほかに対応待ち {{count}} 件",
@@ -23367,14 +23393,14 @@
         "show": "表示",
         "runningCount": "実行中 {{count}} 件",
         "stopAll": "すべて停止",
-        "clearFailed": "失敗したものをクリア",
+        "clearFailed": "失敗分をクリア",
         "unlistedDetail": "一部のバックグラウンド処理はここに表示されません",
         "unlisted": "バックグラウンド処理を実行中",
         "unread": "ワーカーを読み込めませんでした",
-        "unreadDetail": "読み込みが終わると、ここにワーカーが表示されます",
+        "unreadDetail": "読み込み後にここに表示されます",
         "chipLabel": "{{label}}、最新: {{title}}",
-        "backgroundCommandCount_other": "{{count}} 件のバックグラウンドコマンド",
-        "commandCount_other": "{{count}} 件のコマンド",
+        "backgroundCommandCount_other": "バックグラウンドコマンド {{count}} 件",
+        "commandCount_other": "コマンド {{count}} 件",
         "mixedRegion": "ワーカーとバックグラウンドコマンド",
         "commandsRegion": "バックグラウンドコマンド",
         "stopSubagentsAndCommands": "サブ Agent とコマンドを停止",
@@ -23384,7 +23410,7 @@
         "mixedCountSpoken": "{{workers}}、{{commands}}",
         "elsewhereRow_other": "{{chat}}、ワーカー {{count}} 件が実行中、チャットを開く",
         "elsewhereRowStatic_other": "{{chat}}、ワーカー {{count}} 件が実行中",
-        "elsewhereSpoken_other": "他のチャットで {{count}} 件のワーカーが実行中",
+        "elsewhereSpoken_other": "他のチャットでワーカー {{count}} 件が実行中",
         "otherChats": "他のチャット",
         "untitledChat": "無題のチャット",
         "copyCommand": "コマンドをコピー",
@@ -23394,7 +23420,7 @@
         "workersAndSubagentsRegion": "ワーカーとサブ Agent",
         "workerCount_one": "{{count}} 個のワーカー",
         "subagentCount_one": "{{count}} 個のサブ Agent",
-        "subagentCount_other": "{{count}} 個のサブ Agent",
+        "subagentCount_other": "サブ Agent {{count}} 個",
         "newQuestions_one": "ワーカーからの新しい質問が {{count}} 件あります",
         "backgroundCommandCount_one": "{{count}} 件のバックグラウンドコマンド",
         "commandCount_one": "{{count}} 件のコマンド",
@@ -25537,6 +25563,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "開く",
+        "copyId": "ID をコピー"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}} を Orca から削除しますか?",
         "ghostHostLine": "{{host}} は保存済みのホストではなくなりました。ファイルはそのホストに残ります。",
@@ -26631,6 +26661,8 @@
         "timedOut": "エクスポートがタイムアウトしました"
       }
     },
+    "jsonSchemaProblems": "JSON の問題",
+    "jsonSchemaProblemsTruncated": "全 {{total}} 件中最初の {{shown}} 件を表示",
     "gitBlame": {
       "uncommitted": "未コミットの変更",
       "openCommitFailed": "コミットの差分を読み込めませんでした",
@@ -32928,7 +32960,12 @@
         "emptyBots": "{{names}} の項目はありません",
         "emptyTitle": "このグループの項目はまだありません",
         "filterNamed": "項目を絞り込み、{{filter}} で絞り込み済み",
-        "filterBot": "ボット"
+        "filterBot": "ボット",
+        "filterShow": "表示する項目の範囲",
+        "filterEverywhere": "すべての場所",
+        "allClearInGroup": "{{group}} に対応が必要な項目はありません",
+        "showEverywhere": "すべての場所を表示",
+        "sourceBotSettings": "ボット設定"
       },
       "panel": {
         "membersMore": "メンバー: {{names}} ほか {{count}} 件",
@@ -34050,7 +34087,8 @@
         "tokenRejected": "トークン拒否",
         "privacyOn": "グループプライバシーがオン",
         "finishSetup": "設定を完了",
-        "waitingForPairCode": "ペアリングコードを待機中"
+        "waitingForPairCode": "ペアリングコードを待機中",
+        "diagnosticsCopyFailed": "診断情報をクリップボードにコピーできませんでした"
       },
       "whoCanAsk": {
         "loadFailed": "Telegram からユーザーを読み込めませんでした。もう一度お試しください。",
@@ -34757,6 +34795,10 @@
     "runtime": {
       "pairServerFirst": "まずこの Web クライアントを Orca サーバーとペアリングしてください。"
     }
+  },
+  "pullRequestTab": {
+    "openAction": "PR を開く",
+    "title": "PR"
   },
   "relayedWsl": {
     "errors": {

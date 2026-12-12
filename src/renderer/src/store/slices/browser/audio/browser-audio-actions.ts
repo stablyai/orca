@@ -5,6 +5,10 @@ import { setRemoteBrowserPageAudioMuted } from '../hosts/browser-remote-audio-mu
 
 const remoteMuteGenerationByTabId = new Map<string, symbol>()
 
+export function forgetPendingBrowserMute(tabId: string): void {
+  remoteMuteGenerationByTabId.delete(tabId)
+}
+
 export function createBrowserAudioActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet

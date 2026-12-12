@@ -32,6 +32,7 @@ import { restoreDiffViewStateWhileLayoutSettles } from './diff-view-state-restor
 import { useDiffEditorRegistration } from '../review/diff-navigation-context'
 import { preserveDiffViewStateAcrossModelSwaps } from './diff-model-swap-view-state'
 import { MONACO_CARD_INSET_CLASS } from '../../monaco/monaco-surface-insets'
+import { VimStatusBar } from '../../monaco/VimStatusBar'
 import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language'
 import { applyModelLanguage } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
@@ -44,6 +45,8 @@ import {
 } from './diff-model-line-ending'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
+import { diffModifiedFileText } from './diff-model-file-text'
+import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
 
 export default function DiffViewer({
   modelKey,
@@ -97,15 +100,15 @@ export default function DiffViewer({
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap
   }, [diffWordWrap])
-  const [modifiedEditor, setModifiedEditor] = useState<editor.ICodeEditor | null>(null)
+  const [modifiedEditor, setModifiedEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
   const editableFileId = editable ? modelOwnerKey : undefined
   const newModelLineEnding = useOpenFileNewModelLineEnding(editableFileId)
   useDiffModelLineEnding(editable ? modifiedEditor : null, newModelLineEnding, language)
   useDiffModelDiskLineEnding(modifiedEditor, editableFileId, modifiedContent)
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
-    applyModelLanguage([models?.original, models?.modified], language)
-  }, [modifiedEditor, language])
+    applyModelLanguage([models?.original, models?.modified], language, filePath)
+  }, [modifiedEditor, language, filePath])
   useEffect(() => {
     const diffEditor = diffEditorRef.current
     if (!diffEditor || !modifiedEditor || !worktreeId) {
@@ -314,14 +317,14 @@ export default function DiffViewer({
         const cleanupSaveShortcut = installEditorSaveShortcut(
           modifiedEditor.getContainerDomNode(),
           () => {
-            onSaveRef.current?.(modifiedEditor.getValue())
+            onSaveRef.current?.(diffModifiedFileText(modifiedEditor, propsRef))
           }
         )
         const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(originalEditor)
         const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modifiedEditor)
 
         const modelContentSub = onDiffModelEdit(modifiedEditor, () => {
-          onContentChangeRef.current?.(modifiedEditor.getValue())
+          onContentChangeRef.current?.(diffModifiedFileText(modifiedEditor, propsRef))
         })
         modifiedEditor.onDidDispose(() => {
           // Shortcut bridges and model subscriptions belong to this diff instance.
@@ -400,8 +403,8 @@ export default function DiffViewer({
             height="100%"
             className={wholeFileDiffTintClass(originalContent, modifiedContent)}
             language={language}
-            original={originalContent}
-            modified={modifiedContent}
+            original={withoutByteOrderMark(originalContent)}
+            modified={withoutByteOrderMark(modifiedContent)}
             theme={monacoTheme}
             loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
             onMount={handleMount}
@@ -414,6 +417,13 @@ export default function DiffViewer({
           />
         )}
       </div>
+      {editable && !renderLimit.limited && modifiedEditor && onSave && (
+        <VimStatusBar
+          editor={modifiedEditor}
+          onSave={onSave}
+          getFileText={() => diffModifiedFileText(modifiedEditor, propsRef)}
+        />
+      )}
       {toastNode}
     </div>
   )

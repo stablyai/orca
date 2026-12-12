@@ -54,8 +54,9 @@ import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-au
 import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
 import { useAppStore } from './store'
 
-// Only the macOS desktop app has a Dock badge.
-const showsDockBadge = isMac && !isWebClientLocation()
+// Local browser pages and the Space window have no event source on paired web clients.
+const desktop = !isWebClientLocation()
+const showsDockBadge = isMac && desktop
 
 function AppGlobalKeybindings({
   layout,
@@ -152,21 +153,21 @@ function App(): React.JSX.Element {
         ) : (
           <>
             <ConfirmationDialogProvider>
-              <BrowserPagePrompts />
+              {desktop && <BrowserPagePrompts />}
               <AddToChatPointMenuHost />
               <LinkRoutingPreferenceDialogProvider>
                 <AppBackgroundServices />
                 {showsDockBadge && (
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
-                <SpaceWindowStatePublisher />
+                {desktop && <SpaceWindowStatePublisher />}
                 <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
                 <AppRootSurfaces
                   floatingWorkspace={floatingWorkspace}
                   onboardingGate={onboardingGate}
                 />
-                <BrowserWebAuthnAccountDialog />
-                <BrowserExtensionInstallDialog />
+                {desktop && <BrowserWebAuthnAccountDialog />}
+                {desktop && <BrowserExtensionInstallDialog />}
               </LinkRoutingPreferenceDialogProvider>
             </ConfirmationDialogProvider>
             <PlainSshTerminalPanels />

@@ -8,6 +8,7 @@ import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../shared/editor/markd
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { MarkdownPreview, RichMarkdownEditor } from '../editor-lazy-views'
 import {
+  byteOrderMarkRichEditing,
   extractFrontMatter,
   frontMatterRichEditing,
   markdownFrontMatterInner
@@ -116,7 +117,10 @@ export function EditorMarkdownFileSurface({
   }
   if (renderMode === 'rich-editor') {
     const frontMatter = extractFrontMatter(currentContent)
-    const richEditing = frontMatter ? frontMatterRichEditing(frontMatter) : null
+    // Front matter keeps the BOM in its raw block; otherwise the BOM is split off the same way.
+    const richEditing = frontMatter
+      ? frontMatterRichEditing(frontMatter)
+      : byteOrderMarkRichEditing(currentContent)
     const editorContent = richEditing ? richEditing.body : currentContent
     const onContentChange = richEditing
       ? (body: string): void => handleContentChange(richEditing.join(body))

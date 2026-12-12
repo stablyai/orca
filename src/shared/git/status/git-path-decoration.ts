@@ -83,6 +83,7 @@ export function shouldPropagateStatus(status: GitFileStatus): boolean {
 
 // Code units below U+0300 never change under NFC, so ASCII and Latin-1 paths skip normalize().
 const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
+const NON_ASCII = /[\u0080-\uffff]/
 
 function composedVariant(relativePath: string): string | null {
   if (!MAY_CHANGE_UNDER_NFC.test(relativePath)) {
@@ -107,6 +108,27 @@ export function getPathDecoration<T>(
   }
   const composed = composedVariant(relativePath)
   return composed === null ? null : (byPath.get(composed) ?? null)
+}
+
+const UNICODE_TWIN_FORMS: readonly ('NFC' | 'NFD')[] = ['NFC', 'NFD']
+
+/** The spelling `isListed` accepts for `relativePath`: as given, else its NFC/NFD twin. */
+export function listedPathSpelling(
+  relativePath: string,
+  isListed: (path: string) => boolean,
+  foldsUnicodeSpellings: () => boolean
+): string {
+  if (!NON_ASCII.test(relativePath) || isListed(relativePath)) {
+    return relativePath
+  }
+  for (const form of UNICODE_TWIN_FORMS) {
+    const twin = relativePath.normalize(form)
+    if (twin !== relativePath && isListed(twin)) {
+      // Only macOS hosts read both spellings as one file, so ask only once a twin exists.
+      return foldsUnicodeSpellings() ? twin : relativePath
+    }
+  }
+  return relativePath
 }
 
 function hasPathOrComposed(paths: ReadonlySet<string>, relativePath: string): boolean {

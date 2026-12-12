@@ -1,8 +1,10 @@
+import { posixShellWords } from './native-chat-tool-preview-prefix'
+
 // Outside double quotes: single-quoted text, a comment or an escape, which are skipped; a double
-// quote or parenthesis; a heredoc operator (`<<EOF`, `<<'EOF'`, `<<"EOF"`, `<<-EOF`, never a `<<<`
-// here-string); or a line end.
+// quote or parenthesis; a heredoc operator and its delimiter word (`<<EOF`, `<<'PR-BODY'`,
+// `<<"EOF"`, `<<\EOF`, `<<-EOF`, never a `<<<` here-string or an arithmetic `1 << $n`); or a line end.
 const CODE_TOKEN =
-  /'[^']*'|(?<=^|[\s;&|(])#[^\n]*|\\[\s\S]|["()]|(?<!<)<<(-?)[ \t]*(['"]?)(\w+)\2|\n/gmu
+  /'[^']*'|(?<=^|[\s;&|(])#[^\n]*|\\[\s\S]|["()]|(?<!<)<<(-?)[ \t]*((?=[\w'"\\])(?:'[^'\n]*'|"(?:\\.|[^"\\\n])*"|\\.|[^\s;&|<>()`'"\\])+)|\n/gmu
 // Inside double quotes: an escape, the closing quote, or a command substitution (not `$((`
 // arithmetic), whose commands can open heredocs, as in `--body "$(cat <<'EOF'`.
 const DOUBLE_QUOTED_TOKEN = /\\[\s\S]|"|\$\((?!\()/gu
@@ -56,8 +58,11 @@ export function withoutHeredocBodyLines(script: string): string {
       quoted = token.startsWith('\\')
       continue
     }
-    if (match[3] !== undefined) {
-      pending.push({ delimiter: match[3], tabs: match[1] === '-' })
+    if (match[2] !== undefined) {
+      pending.push({
+        delimiter: posixShellWords(match[2])?.[0] ?? match[2],
+        tabs: match[1] === '-'
+      })
     } else if (token === '"') {
       quoted = true
     } else if (token === '(') {

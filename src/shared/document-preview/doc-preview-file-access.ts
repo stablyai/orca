@@ -32,6 +32,8 @@ export type DocPreviewFileAccessRequest = DocPreviewFileTarget & {
 export type DocPreviewFileChunkRequest = DocPreviewFileTarget & {
   /** Only a reader that streams media by range asks for it; whole-file pagers keep the size caps. */
   media?: boolean
+  /** Older clients buffer every chunk, so only a streaming client can lift the entry document cap. */
+  streamHtml?: boolean
 }
 
 /** One range of a preview file, with the opened file's version so a reader can refuse a rewrite mid-read. */
@@ -78,6 +80,11 @@ function sameFileIdentity(opened: Stats, current: Stats): boolean {
 
 export function docPreviewBinaryMimeType(filePath: string): string | undefined {
   return DOC_PREVIEW_BINARY_MIME_TYPES[extname(filePath).toLowerCase()]
+}
+
+export function isDocPreviewHtmlPath(filePath: string): boolean {
+  const extension = extname(filePath).toLowerCase()
+  return extension === '.html' || extension === '.htm'
 }
 
 export async function openAuthorizedDocPreviewTarget(
@@ -162,7 +169,7 @@ export async function readAuthorizedDocPreviewFile(
   }
 }
 
-/** A range of a file too large for one reply, under a whole read's authorization and size caps (media readers skip the caps). */
+/** Every range is authorized independently, including streamed files. */
 export async function readAuthorizedDocPreviewFileChunk(
   request: DocPreviewFileChunkRequest,
   offset: number,
@@ -170,13 +177,17 @@ export async function readAuthorizedDocPreviewFileChunk(
 ): Promise<DocPreviewFileChunk> {
   const { handle, canonicalTarget, stats } = await openAuthorizedDocPreviewTarget(request)
   try {
-    // Why: media streams by range, so no size cap applies; whole reads and pagers still refuse it.
     const mediaMimeType = request.media
       ? MEDIA_FILE_MIME_TYPES[extname(canonicalTarget).toLowerCase()]
       : undefined
     const mimeType = mediaMimeType ?? docPreviewBinaryMimeType(canonicalTarget)
+    const streamHtml =
+      request.streamHtml &&
+      request.targetPath === request.entryPath &&
+      isDocPreviewHtmlPath(canonicalTarget)
     if (
       !mediaMimeType &&
+      !streamHtml &&
       stats.size > (mimeType ? DOC_PREVIEW_MAX_BINARY_BYTES : DOC_PREVIEW_MAX_TEXT_BYTES)
     ) {
       throw new Error('file_too_large')

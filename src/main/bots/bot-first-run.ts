@@ -17,11 +17,14 @@ export function botFirstRun(
     rules: (botId, sessionId) =>
       inFirstRun(botById(botId), sessionId) ? BOT_FIRST_RUN_RULES : null,
     // Ended by the same turns that are sent the rules, less those whose opener isn't the owner.
-    turnEnded: (botId, sessionId, journal, turnId) => {
+    turnReplied: (botId, sessionId, turnId, readItems) => {
       const bot = botById(botId)
-      if (inFirstRun(bot, sessionId) && ownerOpened(journal, turnId, bot)) {
-        void endFirstRun(botId).catch(() => {})
+      if (!inFirstRun(bot, sessionId)) {
+        return null
       }
+      return readItems(null)
+        .then((journal) => (ownerOpened(journal, turnId, bot) ? endFirstRun(botId) : undefined))
+        .catch(() => {})
     }
   }
 }

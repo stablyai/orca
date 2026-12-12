@@ -143,7 +143,7 @@ export function SourceControlBranchSection({
                     isOpenFile={activeOpenRowKeys.has(node.key)}
                     onRevealInExplorer={revealInExplorer}
                     connectionId={activeConnectionId}
-                    onOpen={(event) => openEntry(node.entry, event)}
+                    onOpen={openEntry}
                     commentCount={diffCommentCountByPath.get(node.entry.path) ?? 0}
                     workingFileAbsent={workingTreeAbsentPaths.has(node.entry.path)}
                     showPathHint={false}
@@ -165,7 +165,7 @@ export function SourceControlBranchSection({
                   worktreePath={worktreePath}
                   onRevealInExplorer={revealInExplorer}
                   connectionId={activeConnectionId}
-                  onOpen={(event) => openEntry(entry, event)}
+                  onOpen={openEntry}
                   commentCount={diffCommentCountByPath.get(entry.path) ?? 0}
                   workingFileAbsent={workingTreeAbsentPaths.has(entry.path)}
                 />

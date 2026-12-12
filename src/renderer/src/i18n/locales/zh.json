@@ -259,7 +259,8 @@
       },
       "tilingWindowMode": {
         "title": "平铺式窗口管理器模式",
-        "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小"
+        "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小",
+        "restartDescription": "重启 Orca 以应用窗口边框更改。"
       },
       "reduceVisualEffects": {
         "description": "关闭对话框和菜单背后的模糊效果，并在重启后关闭窗口半透明效果，适用于远程桌面和没有 GPU 的计算机",
@@ -807,6 +808,14 @@
         "tooLarge": "仓库图标图片不得超过 256 KB"
       }
     },
+    "editor": {
+      "remoteJsonSchemas": "下载 JSON Schema",
+      "remoteJsonSchemasDescription": "从网络获取 Schema 和已知文件名映射，用于 JSON 校验和补全。离线使用时可关闭，工作区中的 Schema 仍可正常使用。",
+      "remoteJsonSchemasKeywordSchema": "架构",
+      "remoteJsonSchemasKeywordValidation": "校验",
+      "remoteJsonSchemasKeywordOffline": "离线",
+      "remoteJsonSchemasKeywordPrivacy": "隐私"
+    },
     "editorFormatOnSave": {
       "description": "在手动保存和自动保存前格式化文本。在设置 > 项目中配置格式化程序命令。默认关闭",
       "keywords": "格式化程序 保存时格式化 prettier biome gofmt",
@@ -817,6 +826,13 @@
       "keywordNewline": "换行",
       "keywordEndOfFile": "文件末尾",
       "62aa3336d9": "插入末尾换行符"
+    },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim 模式",
+      "title": "编辑器快捷键",
+      "description": "在可编辑的文件和差异视图中使用 Vim 移动键和命令。",
+      "default": "默认"
     },
     "editorEndOfLine": {
       "title": "换行符",
@@ -4843,7 +4859,8 @@
               "def355ff38": "可以合并",
               "e42c5bae67": "GitHub 显示此 PR 可以合并且检查已通过",
               "cbf0113af6": "GitHub 显示此 PR 可以合并",
-              "autoMergeOn": "自动合并已开启"
+              "autoMergeOn": "自动合并已开启",
+              "viewerMergeDenied": "您的 GitHub 账户无法合并到此仓库"
             }
           }
         },
@@ -6499,7 +6516,8 @@
             "refreshing": "正在刷新…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API 密钥 · 估算",
-            "apiSpendToday": "今日 {{value}}"
+            "apiSpendToday": "今日 {{value}}",
+            "showingMachine": "正在显示 {{machine}} 的使用量"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "正在更新 {{value0}}/{{value1}}",
@@ -6694,6 +6712,13 @@
             "logsHaveNoPrices": "费用未知：{{provider}} 日志中无定价信息",
             "partlyPriced": "按 API 公开定价估算。部分模型没有定价，因此实际费用会更高。",
             "listPrices": "按 API 公开定价估算"
+          },
+          "UsageOptionsMenu": {
+            "title": "使用量选项",
+            "machine": "计算机",
+            "currentWorkspace": "当前工作区",
+            "unreachable": "无法连接",
+            "show": "显示"
           }
         }
       },
@@ -9590,7 +9615,7 @@
           "1df7d71313": "二进制",
           "407d28bde6": "命令行",
           "54038660e0": "命令",
-          "25350d670f": "风俗"
+          "25350d670f": "自定义"
         },
         "ComputerUsePane": {
           "1735461723": "使智能体能够检查和操作本地桌面应用程序",
@@ -9894,7 +9919,7 @@
           "sourceControlGroupOrderDescription": "选择在源代码管理中优先显示“已暂存更改”还是“更改”",
           "changesFirst": "更改优先",
           "stagedFirst": "已暂存优先",
-          "compareAgainstUpstreamDescription": "选择源代码管理比较已提交更改时的默认基准，没有上游时回退到仓库默认分支，仍可在各工作树的 Git 面板中单独更改",
+          "compareAgainstUpstreamDescription": "选择源代码管理在比较已提交变更时默认使用的基准。分支上游会自动跟随当前分支，没有上游时回退到仓库默认分支。你仍可在各工作树的 Git 面板中单独更改该工作树的对比基准。Pull Request 和变基目标不会改变。",
           "compareBaseRepositoryDefault": "仓库默认",
           "compareBaseBranchUpstream": "分支上游",
           "refreshLocalBaseDescription": "创建工作区时，Orca 会刷新远程基准分支，并安全地快进对应的本地分支，例如 <mainBranch>main</mainBranch> 或 <masterBranch>master</masterBranch>，这样可以避免 <diffCommand>git diff main...HEAD</diffCommand> 等命令与过时的历史记录进行比较，如果该分支有未提交的更改或仅在本地的提交，Orca 会跳过更新",
@@ -10082,7 +10107,7 @@
         "NotificationsPane": {
           "2772d2f257": "当触发工作树已经可见时跳过通知",
           "2a42dd8d6f": "通知音量",
-          "4aa5085cd7": "风俗：",
+          "4aa5085cd7": "自定义：",
           "c258cb96dc": "选择通知声音",
           "2a2033c388": "选择发送桌面通知时 Orca 播放的警报",
           "b6fc369244": "后台终端发出响铃字符",
@@ -10737,7 +10762,7 @@
           "eb7e8f3b39": "模型",
           "d74fdc776c": "命令",
           "673369fe0c": "命令行",
-          "db9bd75d10": "论点",
+          "db9bd75d10": "参数",
           "926d58e87f": "智能体"
         },
         "SparsePresetSettingsSection": {
@@ -11781,7 +11806,7 @@
                 "f4731b22bf": "命令",
                 "57c851a68c": "CLI",
                 "61117e57f3": "参数",
-                "0f29331fed": "论点",
+                "0f29331fed": "参数",
                 "18b6d38835": "每个源代码管理 AI 按钮使用的智能体、CLI 参数和提示词模板",
                 "3c4e5e5938": "操作方案",
                 "ee14a9e9f7": "已启用",
@@ -12119,7 +12144,7 @@
             "ead733645f": "glab",
             "4808f065b3": "GitLab",
             "2b4a72885d": "当前 GitLab CLI REST 速率限制标头(如果可用)",
-            "65b69d9f80": "Graqh QL",
+            "65b69d9f80": "graphql",
             "1139f61512": "当前 GitHub CLI REST、搜索和 GraphQL 速率限制",
             "035134fcd9": "工作树",
             "0c75583ca9": "安全地",
@@ -12134,7 +12159,7 @@
             "28192e3a63": "master",
             "e3e9adde59": "main",
             "0e993bf00f": "创建工作区时快进匹配的本地基准分支(如 main)，有未提交或仅本地提交时跳过",
-            "769ddd7f81": "风俗",
+            "769ddd7f81": "自定义",
             "1d2fae1fa2": "git 用户名",
             "f83c8937c4": "分支命名",
             "5ecd91c5ef": "创建工作树时添加到分支名称的前缀",
@@ -12145,7 +12170,7 @@
             "untrackedFirst": "未跟踪优先",
             "sourceControl": "源代码管理",
             "gitChanges": "git 更改",
-            "compareAgainstUpstreamDescription": "选择源代码管理在比较已提交变更时默认使用的基准，分支上游会自动跟随当前分支",
+            "compareAgainstUpstreamDescription": "选择源代码管理在比较已提交变更时默认使用的基准。分支上游会自动跟随当前分支，没有上游时回退到仓库默认分支。你仍可在各工作树的 Git 面板中单独更改该工作树的对比基准。Pull Request 和变基目标不会改变。",
             "compareBase": "对比基准",
             "currentBranch": "当前分支",
             "upstream": "upstream",
@@ -22523,6 +22548,7 @@
           "stoppedCount_one": "{{count}} 个已停止",
           "unverifiableCount_one": "{{count}} 个状态不可用"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} 个 token",
         "unnamed": "子智能体",
         "started_other": "已启动 {{count}} 个子智能体",
@@ -25548,6 +25574,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "打开",
+        "copyId": "复制 ID"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "要从 Orca 中移除 {{name}}？",
         "ghostHostLine": "{{host}} 已不再是已保存的主机。文件会保留在该主机上",
@@ -26626,6 +26656,8 @@
         "timedOut": "导出超时"
       }
     },
+    "jsonSchemaProblems": "JSON 问题",
+    "jsonSchemaProblemsTruncated": "显示前 {{shown}} 项，共 {{total}} 项",
     "gitBlame": {
       "uncommitted": "未提交的更改",
       "openCommitFailed": "无法加载提交差异",
@@ -32455,7 +32487,12 @@
         "emptyBots": "没有来自 {{names}} 的事项",
         "emptyTitle": "此群组还没有事项",
         "filterNamed": "筛选事项，当前筛选：{{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "显示来自以下位置的项目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暂无事项需要你",
+        "showEverywhere": "显示所有位置",
+        "sourceBotSettings": "Bot 设置"
       },
       "panel": {
         "membersMore": "成员：{{names}} 及另外 {{count}} 个",
@@ -33921,7 +33958,8 @@
         "tokenRejected": "令牌被拒绝",
         "privacyOn": "群组隐私模式已开启",
         "finishSetup": "完成设置",
-        "waitingForPairCode": "正在等待配对码"
+        "waitingForPairCode": "正在等待配对码",
+        "diagnosticsCopyFailed": "无法将诊断信息复制到剪贴板"
       },
       "whoCanAsk": {
         "loadFailed": "无法从 Telegram 加载用户列表。请重试。",
@@ -34757,6 +34795,10 @@
     "runtime": {
       "pairServerFirst": "请先将此网页客户端与 Orca 服务器配对。"
     }
+  },
+  "pullRequestTab": {
+    "openAction": "打开拉取请求",
+    "title": "拉取请求"
   },
   "relayedWsl": {
     "errors": {

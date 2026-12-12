@@ -231,7 +231,7 @@
       "offline": "離線",
       "fontAndSize": "字型與大小",
       "keyRow": "按鍵列",
-      "leaveAppFooter": "「保持手機尺寸」可避免 CLI 工具重新繪製畫面。",
+      "leaveAppFooter": "計時結束後恢復桌面尺寸。",
       "noComputers": "尚未配對任何電腦。",
       "pinchFooter": "在終端機中用雙指縮放即可變更大小。",
       "reorderKeys": "調整按鍵順序",
@@ -247,7 +247,7 @@
       "predictiveEchoStyleDim": "淡化",
       "predictiveEchoStyleNone": "無",
       "typingHeading": "輸入",
-      "predictiveEchoFooter": "預測性本機回顯會在慢速連線上立即顯示輸入的字元。密碼與隱藏游標畫面會維持隱藏。",
+      "predictiveEchoFooter": "在主機回應前顯示輸入內容。",
       "predictiveEcho": "預測性本機回顯",
       "predictiveEchoStyle": "預測文字樣式"
     },
@@ -2088,6 +2088,23 @@
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} 則更新",
+        "memoryUpdated": "記憶已更新",
+        "toolAdded": "已新增工具",
+        "importDone": "匯入完成",
+        "ran": "已執行",
+        "automationCreated": "已建立自動化",
+        "automationUpdated": "已更新自動化",
+        "waitOver": "等待結束"
+      },
+      "botRequest": {
+        "asked": "已詢問",
+        "handedTo": "已交給"
+      },
+      "clientAsk": {
+        "pairedComputer": "已配對的電腦"
+      },
       "turnDiff": {
         "changed_one": "{{count}} 個已變更的檔案",
         "changed_other": "{{count}} 個已變更的檔案",
@@ -2429,6 +2446,7 @@
     "setup": {
       "alreadyActive": "電腦或另一支手機正在使用聽寫功能。請更新電腦上的 Orca，以便在多台裝置上同時聽寫。",
       "cloudModelNeedsKey": "需要 OpenAI 金鑰",
+      "openAiCompatibleLabel": "OpenAI 相容",
       "inUseNeedsUpdate": "另一台裝置已在使用聽寫功能。若要在兩台裝置上都能聽寫，{{update}}。",
       "deleteFailed": "無法刪除模型",
       "desktopUpdateRequired": "請更新已配對電腦上的 Orca 桌面版，以使用行動版語音設定。",
@@ -4675,7 +4693,6 @@
       "voice": "語音"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "長按單一工作階段，即可從選單切換。",
       "openInChat": "在聊天中開啟代理程式工作階段"
     },
     "menuScreen": {
@@ -4684,7 +4701,7 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中用雙指縮放即可調整，設定會儲存在這裡。",
+      "footer": "在聊天中用雙指縮放文字。",
       "size": "文字大小",
       "sizeDefault": "預設",
       "sizePoints": "{{size}} pt",
@@ -4699,10 +4716,7 @@
       "spacingCompact": "緊密",
       "spacingDefault": "預設",
       "spacingRelaxed": "寬鬆",
-      "reset": "重設文字設定",
-      "previewQuestion": "為什麼恢復測試不穩定？",
-      "previewTools": "讀取了 3 個檔案 · 執行了 pnpm test",
-      "previewAnswer": "串流還在將緩衝資料寫出時，測試就開始等待 `setTimeout(0)`，因此只有資料先寫完，測試才會通過。"
+      "reset": "重設文字設定"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "無法載入通知傳送設定。請重新開啟此畫面再試一次。",
@@ -7015,7 +7029,12 @@
         "workingCount_other": "{{count}} 個執行中",
         "filterBot": "機器人",
         "needsYouCount": "{{count}} 個需要你",
-        "workingCount": "{{count}} 個執行中"
+        "workingCount": "{{count}} 個執行中",
+        "filterShow": "顯示來自以下位置的項目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暫無需要你的項目",
+        "showEverywhere": "顯示所有位置",
+        "sourceBotSettings": "機器人設定"
       },
       "closeThread": "關閉討論串",
       "closedThreads": "已關閉的討論串",

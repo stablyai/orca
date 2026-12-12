@@ -259,7 +259,8 @@
       },
       "tilingWindowMode": {
         "title": "타일링 창 관리자 모드",
-        "description": "최소화·최대화 버튼을 숨기고 워크스페이스 탭을 맨 위쪽 가장자리로 옮깁니다. 창 이동과 크기 조절은 창 관리자로 하세요."
+        "description": "최소화·최대화 버튼을 숨기고 워크스페이스 탭을 맨 위쪽 가장자리로 옮깁니다. 창 이동과 크기 조절은 창 관리자로 하세요.",
+        "restartDescription": "창 테두리 변경을 적용하려면 Orca를 다시 시작하세요."
       },
       "reduceVisualEffects": {
         "description": "대화상자와 메뉴 뒤의 흐림 효과를 끄고, 다시 시작한 뒤 창 반투명 효과도 끕니다. 원격 데스크톱이나 GPU가 없는 컴퓨터에서 도움이 됩니다.",
@@ -807,6 +808,14 @@
         "tooLarge": "저장소 아이콘 이미지는 256 KB 이하여야 합니다."
       }
     },
+    "editor": {
+      "remoteJsonSchemas": "JSON 스키마 다운로드",
+      "remoteJsonSchemasDescription": "JSON 검증과 자동 완성에 쓸 스키마와 알려진 파일 이름 매핑을 웹에서 가져옵니다. 오프라인으로 사용하려면 끄세요. 워크스페이스에 있는 스키마는 계속 작동합니다.",
+      "remoteJsonSchemasKeywordSchema": "스키마",
+      "remoteJsonSchemasKeywordValidation": "검증",
+      "remoteJsonSchemasKeywordOffline": "오프라인",
+      "remoteJsonSchemasKeywordPrivacy": "개인정보"
+    },
     "editorFormatOnSave": {
       "description": "수동 저장 및 자동 저장 전에 텍스트를 포맷합니다. 설정 > 프로젝트에서 포맷터 명령을 설정하세요. 기본적으로 꺼져 있습니다.",
       "keywords": "포맷터 저장 시 포맷 prettier biome gofmt",
@@ -817,6 +826,13 @@
       "keywordNewline": "줄바꿈",
       "keywordEndOfFile": "파일 끝",
       "62aa3336d9": "마지막 줄바꿈 삽입"
+    },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim 모드",
+      "title": "편집기 키 바인딩",
+      "description": "편집 가능한 파일과 diff에서 Vim 이동 키와 명령을 사용합니다.",
+      "default": "기본값"
     },
     "editorEndOfLine": {
       "title": "줄 끝",
@@ -1455,7 +1471,13 @@
         "title": "명령줄",
         "otherTerminals": "다른 터미널의 {{command}}",
         "skillTitle": "에이전트용 Orca 스킬",
-        "description": "Orca 자체 터미널에는 이미 있습니다."
+        "description": "Orca 자체 터미널에는 이미 있습니다.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows 사용자 PATH 레지스트리는 Windows에서만 사용할 수 있습니다.",
+          "readKeyFailed": "Orca가 Windows 사용자 PATH 레지스트리 키를 읽지 못했습니다.",
+          "unsupportedFormat": "Windows 사용자 PATH 레지스트리 값이 지원되지 않는 형식입니다.",
+          "readValueFailed": "Orca가 Windows 사용자 PATH 레지스트리 값을 읽지 못했습니다."
+        }
       },
       "previewTabs": {
         "title": "미리보기 탭",
@@ -2129,7 +2151,8 @@
       "upgradeUnavailable": "이 그룹에는 업그레이드할 로컬 저장소가 없습니다.",
       "upgradeBannerTitle": "멀티 저장소 프로젝트로 업그레이드",
       "upgradeBannerDescription": "이 폴더 그룹을 연동된 워크트리와 통합 소스 제어를 갖춘 단일 멀티 저장소 프로젝트로 변환합니다. 사용자 지정 훅과 워크스페이스는 유지됩니다.",
-      "upgradeButton": "멀티 저장소 프로젝트로 업그레이드"
+      "upgradeButton": "멀티 저장소 프로젝트로 업그레이드",
+      "upgradedToMultiRepoSessionRekeyWarning": "\"{{name}}\"을(를) 멀티 저장소 프로젝트로 업그레이드했지만 기존 채팅은 아직 다시 연결하지 못했습니다. 연결을 마치려면 Orca를 다시 시작하세요."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -3124,7 +3147,9 @@
         "chatOpenHideDetails": "세부 정보 숨기기"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "프로비저닝된 루트 레시피는 스파스 체크아웃을 지원하지 않습니다."
+        "sparseCheckoutUnsupported": "프로비저닝된 루트 레시피는 스파스 체크아웃을 지원하지 않습니다.",
+        "hostLocalProjectUnsupported": "임시 VM을 사용하려면 프로젝트에 GitHub 같은 네트워크 Git 원격이 있어야 합니다. 이 저장소에 Git 원격을 추가하고, Orca가 다시 확인한 뒤 시도하세요. 확인에는 몇 분 걸릴 수 있습니다.",
+        "remoteIdentityPending": "Orca가 이 저장소의 Git 원격을 아직 확인하고 있습니다. 잠시 후 다시 시도하세요."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "이 워크트리는 사이드바 필터에 의해 숨겨져 있습니다. 워크스페이스가 열렸지만 Spaces에 표시되지 않습니다."
@@ -4385,7 +4410,7 @@
         "9bc8aea407": "설명 추가...",
         "d9151fd4e9": "이슈 제목",
         "4f3cb99f41": "팀 전환",
-        "c11105dac5": "새로운 이슈",
+        "c11105dac5": "새 이슈",
         "1b59a07674": "만드는 중...",
         "cf72580c04": "설명을 작성하거나, 프로젝트 개요를 작성하거나, 아이디어를 수집하세요.",
         "2ea1c701b6": "목표일",
@@ -4843,7 +4868,8 @@
               "def355ff38": "병합 가능",
               "e42c5bae67": "GitHub에서는 이 PR을 병합할 수 있으며 체크를 통과했다고 합니다",
               "cbf0113af6": "GitHub에서는 이 PR을 병합할 수 있다고 합니다",
-              "autoMergeOn": "자동 병합 켜짐"
+              "autoMergeOn": "자동 병합 켜짐",
+              "viewerMergeDenied": "GitHub 계정으로 이 저장소에 병합할 수 없습니다"
             }
           }
         },
@@ -6499,7 +6525,8 @@
             "refreshing": "새로고침 중…",
             "apiSpendTokens": "{{tokens}} 토큰",
             "apiKeyEstimate": "API 키 · 추정치",
-            "apiSpendToday": "오늘 {{value}}"
+            "apiSpendToday": "오늘 {{value}}",
+            "showingMachine": "{{machine}}의 사용량 표시 중"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}} 업데이트 중",
@@ -6694,6 +6721,13 @@
             "logsHaveNoPrices": "비용 알 수 없음: {{provider}} 로그에 가격 정보 없음",
             "partlyPriced": "API 기준 가격 기준 추정치입니다. 일부 모델에는 가격 정보가 없어 실제 비용은 더 높을 수 있습니다.",
             "listPrices": "API 기준 가격 기준 추정치"
+          },
+          "UsageOptionsMenu": {
+            "title": "사용량 옵션",
+            "machine": "컴퓨터",
+            "currentWorkspace": "현재 워크스페이스",
+            "unreachable": "연결할 수 없음",
+            "show": "표시"
           }
         }
       },
@@ -6953,7 +6987,7 @@
               "4ff104da47": "토큰 구성",
               "0015facc1f": "캐시",
               "7f270458af": "출력",
-              "9365b14a4e": "새로운 입력",
+              "9365b14a4e": "새 입력",
               "3de9bf87fc": "아직 모델이 없습니다.",
               "recentCombinedActivity": "최근 Claude, Codex, OpenCode, Muse의 통합 토큰 활동입니다.",
               "sessionCount_one": "세션 {{formatted}}개",
@@ -7009,7 +7043,7 @@
       },
       "sparse": {
         "SparseCheckoutPresetSelect": {
-          "c4ac80151d": "새로운 사전 설정",
+          "c4ac80151d": "새 사전 설정",
           "16223dde6a": "사전 설정 로드",
           "a683a4bc8e": "사전 설정 로드를 다시 시도하세요."
         }
@@ -7277,7 +7311,7 @@
           "b3b1d4b911": "SHA-256",
           "2dca0b720b": "새 스킬 버전 게시",
           "bundleReady": "스킬 번들 링크 준비됨",
-          "publishBundleVersion": "새로운 스킬 번들 버전 게시",
+          "publishBundleVersion": "새 스킬 번들 버전 게시",
           "shareBundle": "스킬 번들 공유",
           "publishingLink": "링크 게시 중…",
           "verifyingPackage": "패키지 확인 중…"
@@ -10145,7 +10179,7 @@
           "810ef39b56": "Cursor",
           "3ebe650f74": "앱 이름",
           "3743ed080c": "명령 설정",
-          "f79084947b": "새로운 앱",
+          "f79084947b": "새 앱",
           "d686e15816": "앱에서 열기"
         },
         "OrchestrationPane": {
@@ -10756,7 +10790,7 @@
           "92c08ccae3": "스파스 사전 설정을 로드할 수 없습니다.",
           "2ef2b2674b": "{{value0}} 삭제",
           "124ff6ea6c": "스파스 체크아웃 사전 설정",
-          "683e781027": "새로운 사전 설정"
+          "683e781027": "새 사전 설정"
         },
         "SshDestructiveActionDialog": {
           "895b216267": "취소",
@@ -15891,12 +15925,12 @@
             "eae7a1da5f": "메모를 지우지 못했습니다.",
             "df5040e3c3": "언스테이징",
             "8cde1a2fb0": "스테이징",
-            "d54dd48b0b": "변경사항 취소",
+            "d54dd48b0b": "변경 사항 버리기",
             "989f3d5e34": "파일 복원",
             "11463f7a98": "추적되지 않은 파일 삭제",
             "ab31221779": "폴더 언스테이징",
             "bfe9011a0e": "폴더 스테이징",
-            "6d7f2a47e5": "폴더의 변경 사항 취소",
+            "6d7f2a47e5": "폴더 변경 사항 버리기",
             "9b367363b6": "폴더의 추적되지 않은 파일 삭제",
             "540ca8f78c": "병합 중단",
             "425f138269": "리베이스 중단",
@@ -15919,7 +15953,7 @@
             "d4ef4bafc5": "변경 사항",
             "9339382454": "모두 언스테이징",
             "24d2598eff": "모두 스테이징",
-            "ce41708855": "모두 폐기",
+            "ce41708855": "모두 버리기",
             "3baf6c77b4": "모든 메모를 클립보드에 복사",
             "72f2bea3f4": "메모 확장",
             "d13edef890": "메모 축소",
@@ -15997,7 +16031,7 @@
             "createPrIntentGenerateDetailsFailed": "검토 세부 정보를 생성할 수 없습니다. PR 생성을 다시 시도하세요.",
             "entryStageFailed": "'{{value0}}'을(를) 스테이징하지 못했습니다.",
             "entryUnstageFailed": "'{{value0}}'을(를) 스테이징 해제하지 못했습니다.",
-            "entryDiscardFailed": "'{{value0}}'을(를) 삭제하지 못했습니다.",
+            "entryDiscardFailed": "'{{value0}}'의 변경 사항을 버리지 못했습니다.",
             "entryDeleteFailed": "'{{value0}}'을(를) 삭제하지 못했습니다.",
             "entryFailedInWorkspace": "{{value1}}의 {{value0}}",
             "diffCommentNotesCopyFailed": "메모를 복사하지 못했습니다.",
@@ -16480,10 +16514,10 @@
                   "launch": {
                     "4f4e0418a0": "에이전트 프롬프트를 구성할 수 없습니다.",
                     "push": {
-                      "empty": "푸시 실패 프롬프트가 비어 있습니다. 소스 컨트롤 AI 설정을 업데이트하세요."
+                      "empty": "푸시 실패 프롬프트가 비어 있습니다. 소스 제어 AI 설정을 업데이트하세요."
                     },
                     "commit": {
-                      "empty": "커밋 실패 프롬프트가 비어 있습니다. 소스 컨트롤 AI 설정을 업데이트하세요."
+                      "empty": "커밋 실패 프롬프트가 비어 있습니다. 소스 제어 AI 설정을 업데이트하세요."
                     },
                     "d481ab22f9": "저장된 AI 에이전트를 사용할 수 없습니다. 사용자 지정 시작에서 다른 에이전트를 선택하세요.",
                     "9bbd9077a2": "활성화된 AI 에이전트가 없습니다. 설정에서 에이전트를 구성하세요.",
@@ -16494,10 +16528,10 @@
               },
               "discard": {
                 "confirmation": {
-                  "2ae5a785b3": "스테이징되지 않은 변경 사항을 모두 삭제하시겠습니까?",
+                  "2ae5a785b3": "스테이징되지 않은 변경 사항을 모두 버리시겠습니까?",
                   "ddf36f291c": "그러면 모든 스테이징된 변경 사항이 언스테이징되고 되돌려집니다. 스테이징된 새 파일이 삭제됩니다. 이 작업은 취소할 수 없습니다.",
-                  "5ddd8cac7f": "스테이징된 변경 사항을 모두 삭제하시겠습니까?",
-                  "d4df3a61df": "'{{value0}}' 변경사항을 취소하시겠습니까?",
+                  "5ddd8cac7f": "스테이징된 변경 사항을 모두 버리시겠습니까?",
+                  "d4df3a61df": "'{{value0}}'의 변경 사항을 버리시겠습니까?",
                   "5c0bdbc4cb": "'{{value0}}'을(를) 복원하시겠습니까?",
                   "d97bf697c9": "이 파일이 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다."
                 },
@@ -16505,7 +16539,7 @@
                   "3bc61dc989": "취소",
                   "15efa778e3": "버리기",
                   "0d2d88cba5": "이 작업은 취소할 수 없습니다.",
-                  "1551c14668": "변경사항을 삭제하시겠습니까?",
+                  "1551c14668": "변경 사항을 버리시겠습니까?",
                   "fileCount_one": "파일 {{count}}개",
                   "fileCount_other": "파일 {{count}}개"
                 }
@@ -18667,7 +18701,7 @@
           "decodeFailed": "PDF 내용을 디코딩하지 못했습니다"
         },
         "ReviewNotesSendMenuContent": {
-          "a49800405b": "새로운 에이전트",
+          "a49800405b": "새 에이전트",
           "03378aea75": "메모 보내기",
           "bb9c69a0c9": "메모를 보냈습니다.",
           "50f7e753ea": "메모를 보내는 중..."
@@ -19876,7 +19910,7 @@
         "AutomationEditorDialog": {
           "fb1896a5e7": "취소",
           "57b722cbba": "에이전트",
-          "6ff66f9012": "새로운 실행",
+          "6ff66f9012": "새 실행",
           "a2e688226d": "워크트리",
           "6f9610e667": "워크트리는 선택한 워크스페이스에서 실행됩니다. 새로 실행하면 매번 선택한 브랜치에서 새 워크스페이스가 생성됩니다.",
           "2c3fd9bfa1": "워크스페이스 모드 도움말",
@@ -19991,7 +20025,7 @@
           "b457436d6a": "일시 중지",
           "8500baacb4": "외부 소스",
           "36f71740a7": "선택된 워크스페이스",
-          "cd8397cc32": "실행될 때마다 새로운 워크스페이스",
+          "cd8397cc32": "실행될 때마다 새 워크스페이스",
           "paused": "일시 중지됨",
           "missingWorkspace": "워크스페이스 없음",
           "usageUnavailable": "사용량을 사용할 수 없음",
@@ -22632,6 +22666,7 @@
           "unverifiableCount": "{{value0}} 상태를 확인할 수 없음",
           "workingCount": "{{value0}} 작업 중"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} 토큰",
         "unnamed": "하위 에이전트",
         "started_one": "서브에이전트 {{count}}개 시작함",
@@ -24668,6 +24703,7 @@
           "where": "모델 실행 위치",
           "local": "이 컴퓨터",
           "sendsToCompatible": "오디오를 설정한 서비스로 보냅니다.",
+          "openAiCompatibleLabel": "OpenAI 호환",
           "downloadingProgress": "다운로드 중, {{done}} / {{total}} MB({{percent}}%)",
           "needsUpdate": "더 빠른 엔진을 위해 한 번 다운로드해야 합니다.",
           "recommended": "추천",
@@ -25537,6 +25573,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "열기",
+        "copyId": "ID 복사"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}}을(를) Orca에서 제거할까요?",
         "ghostHostLine": "{{host}}은(는) 더 이상 저장된 호스트가 아닙니다. 파일은 그대로 남습니다.",
@@ -26631,6 +26671,8 @@
         "timedOut": "내보내기 시간이 초과되었습니다"
       }
     },
+    "jsonSchemaProblems": "JSON 문제",
+    "jsonSchemaProblemsTruncated": "{{total}}개 중 처음 {{shown}}개 표시",
     "gitBlame": {
       "uncommitted": "커밋되지 않은 변경 사항",
       "openCommitFailed": "커밋 차이점을 불러오지 못했습니다.",
@@ -26929,7 +26971,7 @@
       "delete": "삭제",
       "restore": "복원",
       "discard": "버리기",
-      "discardAll": "모두 폐기",
+      "discardAll": "모두 버리기",
       "deleteUntrackedFilesDescription_one": "추적되지 않는 파일 {{count}}개가 영구 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
       "unstagedFilesIncludingUntrackedDescription_one": "스테이징 안 된 변경을 되돌리고, 파일 {{count}}개 중 추적되지 않는 파일을 영구 삭제합니다. 이 작업은 되돌릴 수 없습니다."
     },
@@ -29765,6 +29807,7 @@
       "botFolderMissing": "봇의 폴더를 더 이상 사용할 수 없습니다.",
       "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다.",
       "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Orca가 이 실행을 건너뛰었습니다.",
+      "sessionBusy": "세션 사용 중",
       "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
       "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
       "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
@@ -32878,7 +32921,12 @@
         "emptyBots": "{{names}}의 항목 없음",
         "emptyTitle": "이 그룹의 항목이 아직 없음",
         "filterNamed": "항목 필터, {{filter}}(으)로 필터링됨",
-        "filterBot": "봇"
+        "filterBot": "봇",
+        "filterShow": "항목 표시 범위",
+        "filterEverywhere": "모든 곳",
+        "allClearInGroup": "{{group}}에 확인할 항목이 없습니다",
+        "showEverywhere": "모든 곳 표시",
+        "sourceBotSettings": "봇 설정"
       },
       "panel": {
         "membersMore": "멤버: {{names}} 외 {{count}}개",
@@ -34000,7 +34048,8 @@
         "tokenRejected": "토큰 거부됨",
         "privacyOn": "그룹 개인정보 보호 켜짐",
         "finishSetup": "설정 완료",
-        "waitingForPairCode": "페어링 코드 대기 중"
+        "waitingForPairCode": "페어링 코드 대기 중",
+        "diagnosticsCopyFailed": "진단 정보를 클립보드에 복사하지 못했습니다"
       },
       "whoCanAsk": {
         "loadFailed": "Telegram에서 사람을 불러오지 못했습니다. 다시 시도하세요.",
@@ -34228,6 +34277,14 @@
       "read": "사용량을 불러올 수 없습니다. 다시 새로고침하세요.",
       "retry": "새로고침"
     }
+  },
+  "installedBundleReplaced": {
+    "detailWithVersions": "버전 {{installedVersion}}이(가) 설치되었지만 이 창은 아직 {{runningVersion}} 버전으로 실행 중입니다. Orca를 다시 시작할 때까지 일부 패널과 파일이 열리지 않을 수 있습니다.",
+    "detail": "설치된 파일이 이 창에서 실행 중인 빌드와 더 이상 일치하지 않습니다. Orca를 다시 시작할 때까지 일부 패널과 파일이 열리지 않을 수 있습니다.",
+    "restart": "Orca 다시 시작",
+    "later": "나중에",
+    "title": "설치된 Orca가 업데이트됨",
+    "message": "Orca가 실행되는 동안 이 컴퓨터에 설치된 Orca가 업데이트되었습니다."
   },
   "crashReport": {
     "freeze": {
@@ -34757,6 +34814,10 @@
     "runtime": {
       "pairServerFirst": "먼저 이 웹 클라이언트를 Orca 서버와 페어링하세요."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "PR 열기",
+    "title": "PR"
   },
   "relayedWsl": {
     "errors": {
