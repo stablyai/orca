@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
+import { notifyAiVaultChatMoved } from '../scanning/ai-vault-chat-moved'
 import { moveOrcaChatToWorkspace } from '@/lib/agent-session/chat-move/orca-chat-move'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
@@ -88,7 +89,11 @@ export function AiVaultSessionMoveDialog({
       },
       option.workspaceId,
       option.label
-    )
+    ).then((moved) => {
+      if (moved) {
+        notifyAiVaultChatMoved()
+      }
+    })
   }
   return (
     <CommandDialog
