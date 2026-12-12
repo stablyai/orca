@@ -148,13 +148,14 @@ describe('Lark Card JSON 2.0 builder', () => {
     expect(String(bodyEl?.content)).toContain('prod-eu-central')
   })
 
-  it('bounds oversized resolved prompt card titles within LARK_CARD_MAX_BYTES', () => {
+  it('bounds oversized resolved prompt card titles and quote-heavy actor names within LARK_CARD_MAX_BYTES', () => {
     const resolved = buildResolvedPromptCard({
       title: `Question ${'H'.repeat(40_000)}`,
-      resolutionText: 'Answered by the owner: **Yes**',
+      resolutionText: `Answered by ${'"'.repeat(20_000)}: **Yes**`,
       footerText: 'F'.repeat(1_000)
     })
     expect(serializedCardByteLength(resolved)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
     expect(resolved.header?.title.content).toMatch(/…$/)
+    expect(String(resolved.body.elements[0]?.content)).toMatch(/…$/)
   })
 })

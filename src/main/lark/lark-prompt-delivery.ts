@@ -92,5 +92,11 @@ export async function patchResolvedLarkPromptCard(
     title: prompt.title,
     resolutionText: `Answered by ${escapeLarkMarkdownInline(actorName)}: **${escapeLarkMarkdownInline(optionLabel)}**`
   })
-  await client?.patchCardMessage(prompt.openMessageId, resolved).catch(() => undefined)
+  await client?.patchCardMessage(prompt.openMessageId, resolved).catch((error: unknown) => {
+    console.warn('[lark-bridge] failed to patch resolved prompt card', {
+      appId: prompt.appId,
+      promptId: prompt.promptId,
+      error
+    })
+  })
 }

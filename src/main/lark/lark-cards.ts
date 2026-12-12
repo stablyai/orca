@@ -65,7 +65,24 @@ export function buildStatusCard(input: {
 const LARK_CARD_TITLE_MAX_BYTES = 256
 const LARK_CARD_FOOTER_MAX_BYTES = 256
 const LARK_CARD_OPTION_MAX_BYTES = 128
-const LARK_CARD_RESOLUTION_MAX_BYTES = LARK_CARD_MAX_BYTES - 2048
+
+function fitCardBodyToLimit(
+  text: string,
+  make: (bodyText: string) => LarkCard2,
+  emptyFallback: string = ''
+): LarkCard2 {
+  let card = make(text)
+  if (serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES) {
+    return card
+  }
+  let budget = Math.max(256, LARK_CARD_MAX_BYTES - 2048)
+  card = make(truncateUtf8(text, budget))
+  while (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES && budget > 128) {
+    budget = Math.floor(budget * 0.75)
+    card = make(truncateUtf8(text, budget))
+  }
+  return serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES ? card : make(emptyFallback)
+}
 
 function escapeLegendText(text: string): string {
   return text.replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))
@@ -130,17 +147,7 @@ export function buildPromptCard(input: {
       template: input.kind === 'approval' ? 'orange' : 'blue'
     })
   }
-  let card = make(fullBody)
-  if (serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES) {
-    return card
-  }
-  let budget = Math.max(256, LARK_CARD_MAX_BYTES - 2048)
-  card = make(truncateUtf8(fullBody, budget))
-  while (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES && budget > 128) {
-    budget = Math.floor(budget * 0.75)
-    card = make(truncateUtf8(fullBody, budget))
-  }
-  return serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES ? card : make('')
+  return fitCardBodyToLimit(fullBody, make)
 }
 
 export function buildResolvedPromptCard(input: {
@@ -149,18 +156,21 @@ export function buildResolvedPromptCard(input: {
   footerText?: string
 }): LarkCard2 {
   const title = truncateUtf8(input.title, LARK_CARD_TITLE_MAX_BYTES)
-  const resolutionText = truncateUtf8(input.resolutionText, LARK_CARD_RESOLUTION_MAX_BYTES)
   const footerText = input.footerText
     ? truncateUtf8(input.footerText, LARK_CARD_FOOTER_MAX_BYTES)
     : undefined
-  const elements: Record<string, unknown>[] = [
-    { tag: 'markdown', content: resolutionText },
-    ...(footerText ? [footerElement(footerText)] : [])
-  ]
-  return makeCard(elements, {
-    title: { tag: 'plain_text', content: title },
-    template: 'grey'
-  })
+  const make = (resolutionText: string): LarkCard2 =>
+    makeCard(
+      [
+        { tag: 'markdown', content: resolutionText },
+        ...(footerText ? [footerElement(footerText)] : [])
+      ],
+      {
+        title: { tag: 'plain_text', content: title },
+        template: 'grey'
+      }
+    )
+  return fitCardBodyToLimit(input.resolutionText, make, 'Answered.')
 }
 
 export function buildAnswerCard(input: { markdown: string; footerText?: string }): LarkCard2 {
