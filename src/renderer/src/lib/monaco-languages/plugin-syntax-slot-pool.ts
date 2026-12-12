@@ -12,7 +12,7 @@ type Slot<Engine> = {
   lastUsed: number
 }
 
-export type PluginSyntaxLease = { languageId: string; release: () => void }
+export type PluginSyntaxLease<Engine> = { engine: Engine; languageId: string; release: () => void }
 
 export class PluginSyntaxSlotPool<
   Engine extends { dispose: () => void; releaseModels: () => void }
@@ -29,15 +29,16 @@ export class PluginSyntaxSlotPool<
   ) {}
 
   /** Null when every slot is in use; the caller shows plain text. */
-  acquire(key: string): PluginSyntaxLease | null {
+  acquire(key: string): PluginSyntaxLease<Engine> | null {
     const slot = this.slots.find((candidate) => candidate.key === key) ?? this.claim(key)
-    if (!slot) {
+    if (!slot?.engine) {
       return null
     }
     slot.refs += 1
     slot.lastUsed = ++this.clock
     let released = false
     return {
+      engine: slot.engine,
       languageId: slot.languageId,
       release: () => {
         if (released) {

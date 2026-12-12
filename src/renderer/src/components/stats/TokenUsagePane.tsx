@@ -13,6 +13,7 @@ import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPa
 import { formatTokens, formatUpdatedAt } from './usage-formatters'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 // Why: generic labels reuse the OpenCode pane's keys so both panes share one translation.
 const RANGE_OPTIONS: TokenUsageRange[] = ['7d', '30d', '90d', 'all']
@@ -59,12 +60,12 @@ export function TokenUsagePane({
   const recentSessions = useAppStore((state) => state[`${prefix}UsageRecentSessions`])
   const scope = useAppStore((state) => state[`${prefix}UsageScope`])
   const range = useAppStore((state) => state[`${prefix}UsageRange`])
-  const observeUsage = useAppStore((state) => state[`observe${provider}Usage`])
-  const setUsageEnabled = useAppStore((state) => state[`set${provider}UsageEnabled`])
-  const refreshUsage = useAppStore((state) => state[`refresh${provider}Usage`])
-  const setUsageScope = useAppStore((state) => state[`set${provider}UsageScope`])
-  const setUsageRange = useAppStore((state) => state[`set${provider}UsageRange`])
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const observeUsage = appStoreActions[`observe${provider}Usage`]
+  const setUsageEnabled = appStoreActions[`set${provider}UsageEnabled`]
+  const refreshUsage = appStoreActions[`refresh${provider}Usage`]
+  const setUsageScope = appStoreActions[`set${provider}UsageScope`]
+  const setUsageRange = appStoreActions[`set${provider}UsageRange`]
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeUsage)
 

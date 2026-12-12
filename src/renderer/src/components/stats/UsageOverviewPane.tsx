@@ -13,6 +13,7 @@ import { buildUsageOverview, formatUsageCost, formatUsageTokens } from './usage-
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const RECENT_DAY_COUNT = 42
 
@@ -44,7 +45,7 @@ export function UsageOverviewPane({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const supportUnknown = useAppStore((state) => state.statsHostUsageSupport === 'unknown')
-  const renewStatsHostView = useAppStore((state) => state.renewStatsHostView)
+  const renewStatsHostView = appStoreActions.renewStatsHostView
   const claudeFailure = useAppStore((state) => state.claudeUsageFailure)
   const claudeScanState = useAppStore((state) => state.claudeUsageScanState)
   const claudeSummary = useAppStore((state) => state.claudeUsageSummary)
@@ -65,22 +66,22 @@ export function UsageOverviewPane({
   const antigravitySummary = useAppStore((state) => state.antigravityUsageSummary)
   const museDaily = useAppStore((state) => state.museUsageDaily)
   const antigravityDaily = useAppStore((state) => state.antigravityUsageDaily)
-  const observeClaudeUsage = useAppStore((state) => state.observeClaudeUsage)
-  const observeCodexUsage = useAppStore((state) => state.observeCodexUsage)
-  const observeOpenCodeUsage = useAppStore((state) => state.observeOpenCodeUsage)
-  const observeMuseUsage = useAppStore((state) => state.observeMuseUsage)
-  const observeAntigravityUsage = useAppStore((state) => state.observeAntigravityUsage)
-  const refreshClaudeUsage = useAppStore((state) => state.refreshClaudeUsage)
-  const refreshCodexUsage = useAppStore((state) => state.refreshCodexUsage)
-  const refreshOpenCodeUsage = useAppStore((state) => state.refreshOpenCodeUsage)
-  const refreshMuseUsage = useAppStore((state) => state.refreshMuseUsage)
-  const refreshAntigravityUsage = useAppStore((state) => state.refreshAntigravityUsage)
-  const enableClaudeUsage = useAppStore((state) => state.enableClaudeUsage)
-  const enableCodexUsage = useAppStore((state) => state.enableCodexUsage)
-  const enableOpenCodeUsage = useAppStore((state) => state.enableOpenCodeUsage)
-  const enableMuseUsage = useAppStore((state) => state.enableMuseUsage)
-  const enableAntigravityUsage = useAppStore((state) => state.enableAntigravityUsage)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const observeClaudeUsage = appStoreActions.observeClaudeUsage
+  const observeCodexUsage = appStoreActions.observeCodexUsage
+  const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
+  const observeMuseUsage = appStoreActions.observeMuseUsage
+  const observeAntigravityUsage = appStoreActions.observeAntigravityUsage
+  const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
+  const refreshCodexUsage = appStoreActions.refreshCodexUsage
+  const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
+  const refreshMuseUsage = appStoreActions.refreshMuseUsage
+  const refreshAntigravityUsage = appStoreActions.refreshAntigravityUsage
+  const enableClaudeUsage = appStoreActions.enableClaudeUsage
+  const enableCodexUsage = appStoreActions.enableCodexUsage
+  const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
+  const enableMuseUsage = appStoreActions.enableMuseUsage
+  const enableAntigravityUsage = appStoreActions.enableAntigravityUsage
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
   useUsageObservation(observeCodexUsage)

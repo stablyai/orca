@@ -9,7 +9,6 @@ import type {
 } from '../../shared/connector-bot-lark-contract'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkHostService } from './lark-host-service'
-import { asLarkRecord, asLarkString } from './lark-http-transport'
 import {
   beginLarkRegistration,
   pollLarkRegistration,
@@ -134,26 +133,6 @@ export function cancelLarkQrSession(sessionId: string): void {
   qrSessions.delete(sessionId)
 }
 
-async function fetchTenantName(client: LarkRestClient): Promise<string | undefined> {
-  try {
-    const res = await client.authedGet('/open-apis/tenant/v2/tenant/query')
-    return asLarkString(asLarkRecord(asLarkRecord(res.data)?.tenant)?.name)
-  } catch {
-    return undefined
-  }
-}
-
-async function fetchUserName(client: LarkRestClient, openId: string): Promise<string | undefined> {
-  try {
-    const res = await client.authedGet(
-      `/open-apis/contact/v3/users/${encodeURIComponent(openId)}?user_id_type=open_id`
-    )
-    return asLarkString(asLarkRecord(asLarkRecord(res.data)?.user)?.name)
-  } catch {
-    return undefined
-  }
-}
-
 export function toLarkAppStatus(
   state: Awaited<ReturnType<LarkHostService['listAppStates']>>[number]
 ): ConnectorLarkAppStatus {
@@ -201,25 +180,26 @@ export async function saveAndConnectLarkApp(
   const client = new LarkRestClient({
     appId: input.appId,
     appSecret: input.appSecret,
-    region: input.region
+    region: input.region,
+    ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
   })
   const probe = await client.probeAccess()
   if (probe.status === 'auth_error') {
     return { status: 'auth_error', error: 'invalid_credentials' }
   }
-  const existingOwner = (await host.credentialStore.getApp(input.appId))?.ownerOpenId
+  const existing = await host.credentialStore.getApp(input.appId)
+  const sameInstallation = existing?.botId === input.botId && existing.region === input.region
+  const existingOwner = sameInstallation ? existing.ownerOpenId : undefined
   const ownerOpenId =
     input.ownerOpenId ??
     existingOwner ??
     (await client.getApplicationCreator(input.appId))?.creatorId
-  const [tenantName, ownerName] = await Promise.all([
-    input.tenantName ? Promise.resolve(input.tenantName) : fetchTenantName(client),
-    input.ownerName
-      ? Promise.resolve(input.ownerName)
-      : ownerOpenId
-        ? fetchUserName(client, ownerOpenId)
-        : Promise.resolve(undefined)
-  ])
+  const tenantName = input.tenantName ?? (sameInstallation ? existing.tenantName : undefined)
+  const ownerName =
+    input.ownerName ??
+    (sameInstallation && ownerOpenId && existing.ownerOpenId === ownerOpenId
+      ? existing.ownerName
+      : undefined)
   const saved = await host.credentialStore.saveApp({
     appId: input.appId,
     appSecret: input.appSecret,

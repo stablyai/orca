@@ -55,6 +55,7 @@ import { skillDeleteActionLabel } from './deletion/skill-delete-copy'
 import { shareSelectionActionLabel } from './presentation/skill-display-labels'
 import { SkillDeleteResultBand } from './deletion/SkillDeleteResultBand'
 import { useSkillDeleteFlow } from './deletion/use-skill-delete-flow'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_SKILLS: DiscoveredSkill[] = []
 const NO_FILTERS: SkillsFilterState = {
@@ -71,11 +72,11 @@ type SkillScanState = {
 
 export default function SkillsPage(): React.JSX.Element {
   const t = useTranslate()
-  const closeSkillsPage = useAppStore((s) => s.closeSkillsPage)
+  const closeSkillsPage = appStoreActions.closeSkillsPage
   const pendingSkillShareId = useAppStore((s) => s.pendingSkillShareId)
-  const clearPendingSkillShare = useAppStore((s) => s.clearPendingSkillShare)
+  const clearPendingSkillShare = appStoreActions.clearPendingSkillShare
   const pendingSkillsSharedView = useAppStore((s) => s.pendingSkillsSharedView)
-  const clearPendingSkillsSharedView = useAppStore((s) => s.clearPendingSkillsSharedView)
+  const clearPendingSkillsSharedView = appStoreActions.clearPendingSkillsSharedView
   const runtimeTarget = useActiveSkillDiscoveryRuntimeTarget()
   const hostLabel = useSkillDiscoveryHostLabel(runtimeTarget)
   const [scanState, setScanState] = useState<SkillScanState | null>(null)

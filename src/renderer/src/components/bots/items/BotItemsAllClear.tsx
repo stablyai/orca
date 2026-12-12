@@ -3,7 +3,11 @@
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 
-export function BotItemsAllClear(): React.JSX.Element {
+export function BotItemsAllClear({
+  groupName
+}: {
+  groupName?: string
+} = {}): React.JSX.Element {
   const t = useTranslate()
   return (
     // px-2 is the rows' icon edge; it wraps rather than truncate. -mb-1.5 brings the panel's 14px gap
@@ -12,11 +16,18 @@ export function BotItemsAllClear(): React.JSX.Element {
       role="status"
       className="-mb-1.5 min-w-0 break-words px-2 py-1 text-[13px] leading-5 text-muted-foreground"
     >
-      {t('bots.items.empty.allClear', 'Nothing needs you')}
+      {groupName
+        ? t('bots.groups.items.allClearInGroup', 'Nothing needs you in {{group}}', {
+            group: groupName
+          })
+        : t('bots.items.empty.allClear', 'Nothing needs you')}
     </p>
   )
 }
 
-export function renderBotGroupItemsAllClear(members: readonly Bot[]): React.JSX.Element | null {
-  return members.every((bot) => bot.paused) ? null : <BotItemsAllClear />
+export function renderBotGroupItemsAllClear(
+  members: readonly Bot[],
+  groupName?: string
+): React.JSX.Element | null {
+  return members.every((bot) => bot.paused) ? null : <BotItemsAllClear groupName={groupName} />
 }
