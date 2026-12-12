@@ -1,7 +1,6 @@
 // Scanner-owned SQLite rows back the hot cache; failures fall back to transcript parsing (#9210).
 import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type SyncDatabase from '../../sqlite/sync-database'
@@ -163,33 +162,12 @@ async function dropRowsForMissingTranscripts(db: SessionParseCacheDatabase): Pro
   let dropped = db.sql(deleteOrphanResumePoints, false)
   dropped = db.deleteSeenBefore(Date.now() - WSL_EXPIRE_AFTER_MS, WSL_PATH_GLOB) || dropped
   const stale = db.pathsSeenBefore(Date.now() - RECHECK_AFTER_MS, RECHECK_BATCH_ROWS, WSL_PATH_GLOB)
-  if (stale.length > 0) {
-    const missingFlags = await mapWithConcurrency(stale, 8, (path) =>
-      transcriptMissing(sessionParseCacheTranscriptPath(path))
-    )
-    const toDelete: string[] = []
-    const toMarkSeen: string[] = []
-    for (let i = 0; i < stale.length; i += 1) {
-      if (missingFlags[i]) {
-        toDelete.push(stale[i])
-      } else {
-        toMarkSeen.push(stale[i])
-      }
-    }
-    // Batch into chunked transactions instead of 1,000+ individual autocommit WAL fsyncs.
-    for (let i = 0; i < toDelete.length; i += WRITE_CHUNK_ROWS) {
-      db.delete(toDelete.slice(i, i + WRITE_CHUNK_ROWS))
+  for (const path of stale) {
+    if (await transcriptMissing(sessionParseCacheTranscriptPath(path))) {
+      db.delete(path)
       dropped = true
-      if (i + WRITE_CHUNK_ROWS < toDelete.length) {
-        await new Promise<void>((resolve) => setImmediate(resolve))
-      }
-    }
-    const seenAt = Date.now()
-    for (let i = 0; i < toMarkSeen.length; i += WRITE_CHUNK_ROWS) {
-      db.markSeen(toMarkSeen.slice(i, i + WRITE_CHUNK_ROWS), seenAt)
-      if (i + WRITE_CHUNK_ROWS < toMarkSeen.length) {
-        await new Promise<void>((resolve) => setImmediate(resolve))
-      }
+    } else {
+      db.markSeen(path, Date.now())
     }
   }
   if (dropped) {
