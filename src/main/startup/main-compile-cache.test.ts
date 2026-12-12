@@ -4,10 +4,12 @@ import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -63,6 +65,8 @@ function runShimBanner(options: {
   version?: string
   env?: Record<string, string | undefined>
   enableCompileCache: (opts: unknown) => unknown
+  activeCacheDir?: string
+  fileSystem?: Partial<typeof NodeFs>
 }): void {
   const prevGenerate = process.env[MAIN_COMPILE_CACHE_GENERATE_ENV]
   const prevNodeCache = process.env.NODE_COMPILE_CACHE
@@ -97,7 +101,14 @@ function runShimBanner(options: {
       return { homedir: () => options.homeDir }
     }
     if (id === 'node:module') {
-      return { enableCompileCache: options.enableCompileCache }
+      return {
+        constants: { compileCacheStatus: { ENABLED: 1 } },
+        enableCompileCache: options.enableCompileCache,
+        getCompileCacheDir: () => options.activeCacheDir
+      }
+    }
+    if (id === 'node:fs' && options.fileSystem) {
+      return { ...require(id), ...options.fileSystem }
     }
     return require(id)
   }
@@ -123,6 +134,7 @@ function runShimBanner(options: {
 
 afterEach(() => {
   vi.useRealTimers()
+  Reflect.deleteProperty(globalThis, Symbol.for('orca.mainCompileCacheBuild'))
   while (readOnlyPaths.length > 0) {
     try {
       chmodSync(readOnlyPaths.pop()!, 0o755)
@@ -136,6 +148,67 @@ afterEach(() => {
 })
 
 describe('main-cjs-entry-shim compile cache banner', () => {
+  it('ignores the generation flag in an installed macOS bundle', () => {
+    const { root, mainDir, cacheDir } = makeTempAppTree()
+    const homeDir = join(root, 'home')
+    const env = { [MAIN_COMPILE_CACHE_GENERATE_ENV]: '1' }
+    const calls: unknown[] = []
+    const launch = () =>
+      runShimBanner({
+        mainDir,
+        isPackaged: true,
+        platform: 'darwin',
+        homeDir,
+        env,
+        enableCompileCache: (options) => calls.push(options)
+      })
+
+    launch()
+    expect(calls.pop()).toEqual({
+      directory: join(resolveMacMainCompileCacheRoot(homeDir), '1.4.288'),
+      portable: true
+    })
+    expect(
+      runMainCompileCacheGenerationPreflight(mainDir, { env, isPackaged: true, platform: 'darwin' })
+    ).toBe(false)
+
+    mkdirSync(cacheDir)
+    writeFileSync(join(cacheDir, '.generating'), '')
+    launch()
+    expect(calls.pop()).toEqual({ directory: cacheDir, portable: true })
+  })
+
+  it.skipIf(process.platform === 'win32')('seeds an empty macOS cache without listing it', () => {
+    const { root, mainDir, cacheDir } = makeTempAppTree()
+    const tag = 'v24.23.0-arm64-540de6a9'
+    const activeCacheDir = join(root, 'active', tag)
+    const shippedEntry = join(cacheDir, tag, 'deadbeef')
+    mkdirSync(activeCacheDir, { recursive: true })
+    mkdirSync(join(cacheDir, tag), { recursive: true })
+    writeFileSync(shippedEntry, 'cache data')
+    writeFileSync(
+      join(cacheDir, 'manifest.json'),
+      JSON.stringify({
+        tag,
+        entries: [{ module: 'app.asar/out/main/main-runtime.js', file: 'deadbeef' }]
+      })
+    )
+    runShimBanner({
+      mainDir,
+      isPackaged: true,
+      platform: 'darwin',
+      homeDir: join(root, 'home'),
+      activeCacheDir,
+      enableCompileCache: () => ({ status: 1 }),
+      fileSystem: {
+        readdirSync: () => {
+          throw new Error('Full directory enumeration is unavailable')
+        }
+      }
+    })
+    expect(readlinkSync(join(activeCacheDir, '575cbe25'))).toBe(shippedEntry)
+  })
+
   it('stays inert when unpackaged, when cache dir is missing, or when only foreign/invalid tags exist', () => {
     const { mainDir, cacheDir } = makeTempAppTree()
     const calls: unknown[] = []
@@ -220,11 +293,12 @@ describe('main-cjs-entry-shim compile cache banner', () => {
       version: '1.4.288',
       enableCompileCache
     })
-    expect(calls).toEqual([{ directory: join(resolveMacMainCompileCacheRoot(homeDir), '1.4.288') }])
+    expect(calls).toEqual([
+      { directory: join(resolveMacMainCompileCacheRoot(homeDir), '1.4.288'), portable: true }
+    ])
 
     calls.length = 0
     for (const bad of [
-      { env: { [MAIN_COMPILE_CACHE_GENERATE_ENV]: '1' }, version: '1.4.288' },
       { env: { NODE_COMPILE_CACHE: '/tmp/custom' }, version: '1.4.288' },
       { env: {}, version: '../escape' },
       { env: {}, version: '..' },
@@ -358,7 +432,7 @@ describe('generateMainCompileCache', () => {
         getCompileCacheDir: () => activeDir,
         flushCompileCache: () => {
           events.push('flush')
-          writeFileSync(join(activeDir, '1234abcd'), 'cache data')
+          writeFileSync(join(activeDir, '575cbe25'), 'cache data')
         }
       },
       prepareLazyLoad: () => events.push('v8-flags'),
@@ -437,6 +511,7 @@ describe('runMainCompileCacheGenerationPreflight', () => {
     const active = runMainCompileCacheGenerationPreflight(mainDir, {
       env: { [MAIN_COMPILE_CACHE_GENERATE_ENV]: '1' },
       isPackaged: true,
+      platform: 'linux',
       whenReady,
       exit: (code) => exits.push(code),
       hideDock: () => {},
@@ -461,6 +536,7 @@ describe('runMainCompileCacheGenerationPreflight', () => {
     runMainCompileCacheGenerationPreflight(mainDir, {
       env: { [MAIN_COMPILE_CACHE_GENERATE_ENV]: '1' },
       isPackaged: true,
+      platform: 'linux',
       whenReady: () => Promise.resolve(),
       exit: (code) => okExits.push(code),
       hideDock: () => {},
@@ -472,6 +548,7 @@ describe('runMainCompileCacheGenerationPreflight', () => {
     runMainCompileCacheGenerationPreflight(mainDir, {
       env: { [MAIN_COMPILE_CACHE_GENERATE_ENV]: '1' },
       isPackaged: true,
+      platform: 'linux',
       whenReady: () => Promise.resolve(),
       exit: (code) => failExits.push(code),
       hideDock: () => {},

@@ -73,8 +73,7 @@ import { wslMovedProjectForAutomation } from '@/store/repos/wsl-moved-projects'
 export type AutomationListLocalRowProps = {
   row: AutomationListRow
   capturedOwners?: ReadonlyMap<string, AutomationCapturedOwner>
-  selectedRowKey: string | null | undefined
-  isSelectedLocal: boolean
+  isSelected: boolean
   lastRunByAutomationId: ReadonlyMap<string, AutomationRun>
   relativeNow: number
   repoMap: ReadonlyMap<string, Repo>
@@ -101,11 +100,10 @@ export type AutomationListLocalRowProps = {
 
 const EMPTY_HOST_LABELS: ReadonlyMap<string, string> = new Map()
 
-export function AutomationListLocalRow({
+export const AutomationListLocalRow = React.memo(function AutomationListLocalRow({
   capturedOwners,
   row,
-  selectedRowKey,
-  isSelectedLocal,
+  isSelected,
   lastRunByAutomationId,
   relativeNow,
   repoMap,
@@ -165,7 +163,6 @@ export function AutomationListLocalRow({
   const nextRunTitle = nextRun.scheduledAt
     ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
     : undefined
-  const isSelected = isSelectedLocal && selectedRowKey === row.key
   const movedToDistro = useAppStore(
     (state) => wslMovedProjectForAutomation(state.wslMovedProjects, automation)?.distro ?? null
   )
@@ -394,4 +391,4 @@ export function AutomationListLocalRow({
       <ContextMenuContent className="w-48">{actionItems}</ContextMenuContent>
     </ContextMenu>
   )
-}
+})
