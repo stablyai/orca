@@ -5,7 +5,6 @@ import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entri
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import {
   botFoldLiveStatus,
-  botLineLive,
   countLiveBotWorkspaces
 } from '../../../src/shared/bots/bot-sidebar-workspaces'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
@@ -28,6 +27,7 @@ import {
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
 import { readersRows } from './mobile-bot-row-line'
 import { hostBotChatItems } from './host-bot-chat-items'
+import { botLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'

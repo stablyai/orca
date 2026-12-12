@@ -1,6 +1,5 @@
 import { visibleWithOverflow } from '../list-overflow'
 import type { WorktreeStatus } from '../worktree/row-display/worktree-status-rollup'
-import { EMPTY_LINE_LIVE, type BotLineLive } from './bot-sidebar-chat-groups'
 
 /** Lines a bot shows before "Show N more". */
 export const BOT_ACTIVE_WORKSPACE_LINE_LIMIT = 8
@@ -41,26 +40,6 @@ export function countLiveBotWorkspaces(statuses: Iterable<WorktreeStatus>): BotW
     }
   }
   return counts
-}
-
-const LINE_LIVE_RANK: Partial<Record<WorktreeStatus, 0 | 1>> = {
-  permission: 0,
-  working: 1,
-  monitoring: 1
-}
-
-/** The lines live as the fold counts them (failed aside): 0 while one needs you, 1 while one works. */
-export function botLineLive(
-  statuses: Iterable<readonly [id: string, status: WorktreeStatus]>
-): BotLineLive {
-  const live = new Map<string, 0 | 1>()
-  for (const [id, status] of statuses) {
-    const rank = LINE_LIVE_RANK[status]
-    if (rank !== undefined) {
-      live.set(id, rank)
-    }
-  }
-  return live.size > 0 ? live : EMPTY_LINE_LIVE
 }
 
 /** A folded bot's glyph: its most urgent live workspace's status, or none. */

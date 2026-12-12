@@ -1,3 +1,4 @@
+import type { WorktreeStatus } from '../worktree/row-display/worktree-status-rollup'
 import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
@@ -26,6 +27,26 @@ export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotCha
 export type BotLineLive = ReadonlyMap<string, 0 | 1>
 
 export const EMPTY_LINE_LIVE: BotLineLive = new Map()
+
+const LINE_LIVE_RANK: Partial<Record<WorktreeStatus, 0 | 1>> = {
+  permission: 0,
+  working: 1,
+  monitoring: 1
+}
+
+/** The lines live as the fold counts them (failed aside): 0 while one needs you, 1 while one works. */
+export function botLineLive(
+  statuses: Iterable<readonly [id: string, status: WorktreeStatus]>
+): BotLineLive {
+  const live = new Map<string, 0 | 1>()
+  for (const [id, status] of statuses) {
+    const rank = LINE_LIVE_RANK[status]
+    if (rank !== undefined) {
+      live.set(id, rank)
+    }
+  }
+  return live.size > 0 ? live : EMPTY_LINE_LIVE
+}
 
 /** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
  *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat is not listed is

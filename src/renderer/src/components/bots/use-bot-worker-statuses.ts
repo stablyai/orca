@@ -20,11 +20,12 @@ import {
 import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { botWorkerWorkspaceStatus } from '../../../../shared/bots/bot-sidebar-workspaces'
 import {
   botLineLive,
-  botWorkerWorkspaceStatus
-} from '../../../../shared/bots/bot-sidebar-workspaces'
-import { EMPTY_LINE_LIVE, type BotLineLive } from '../../../../shared/bots/bot-sidebar-chat-groups'
+  EMPTY_LINE_LIVE,
+  type BotLineLive
+} from '../../../../shared/bots/bot-sidebar-chat-groups'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { lineageStoreKeyOfRow } from '../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import type { Worktree } from '../../../../shared/worktree/types'
