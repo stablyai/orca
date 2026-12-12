@@ -33,9 +33,7 @@ import {
 } from '../../../git/worktrees/worktree-operation-options'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
-  hasLiveGitPointer,
   isOrphanPathMissing,
-  matchesCheckoutIdentity,
   MAX_PREPARATION_MARKER_BYTES,
   verifyOrphanCandidateSafeToDelete,
   verifyParentAndMarkerUnchanged,
@@ -43,9 +41,24 @@ import {
 } from './worktree-create-preparation-orphan-verification'
 import type { PreparationOwnerProbe } from './worktree-create-preparation-stale-cleanup'
 
+const RECLAIMING_SUFFIX_PATTERN =
+  /^\.reclaiming-([1-9]\d*)-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
 function combineSignal(signal: AbortSignal | undefined, timeoutMs: number): AbortSignal {
   const timeout = AbortSignal.timeout(timeoutMs)
   return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+
+function parseReclaimingPid(entryName: string, preparationId: string): number | null {
+  if (!entryName.startsWith(preparationId)) {
+    return null
+  }
+  const match = RECLAIMING_SUFFIX_PATTERN.exec(entryName.slice(preparationId.length))
+  if (!match) {
+    return null
+  }
+  const pid = Number(match[1])
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : null
 }
 
 async function resolveCanonicalRepoCommonDir(
@@ -83,6 +96,19 @@ async function unlinkVerifiedMarker(params: {
   await waitForPromiseWithSignal(unlink(params.candidate.markerPath), params.signal).catch(() => {})
 }
 
+async function hasAnyReclaimingSibling(
+  prepRootFsPath: string,
+  preparationId: string,
+  signal: AbortSignal
+): Promise<boolean> {
+  try {
+    const currentEntries = await waitForPromiseWithSignal(readdir(prepRootFsPath), signal)
+    return currentEntries.some((name) => parseReclaimingPid(name, preparationId) !== null)
+  } catch {
+    return true
+  }
+}
+
 /** Reclaims orphaned dead-PID `.orca-preparing/<pid>-<uuid>` checkouts backed by a durable Orca ownership marker. */
 export async function reclaimOrphanedPreparationDirectories(
   repoPath: string,
@@ -116,20 +142,14 @@ export async function reclaimOrphanedPreparationDirectories(
     return
   }
   const prepRootFsPath = toHostFilesystemPath(hostPrepRoot)
-  let prepRootStat
-  try {
-    prepRootStat = await waitForPromiseWithSignal(lstatBigInt(prepRootFsPath), signal)
-  } catch {
+  const prepRootStat = await waitForPromiseWithSignal(lstatBigInt(prepRootFsPath), signal).catch(
+    () => null
+  )
+  if (!prepRootStat || !prepRootStat.isDirectory() || prepRootStat.isSymbolicLink()) {
     return
   }
-  if (!prepRootStat.isDirectory() || prepRootStat.isSymbolicLink()) {
-    return
-  }
-
-  let entries: string[]
-  try {
-    entries = await waitForPromiseWithSignal(readdir(prepRootFsPath), signal)
-  } catch {
+  const entries = await waitForPromiseWithSignal(readdir(prepRootFsPath), signal).catch(() => null)
+  if (!entries) {
     return
   }
 
@@ -153,30 +173,24 @@ export async function reclaimOrphanedPreparationDirectories(
     return
   }
 
-  const candidates: VerifiedOrphanCandidate[] = []
   for (const { entryName, parsed } of rawMarkerEntries) {
     signal.throwIfAborted()
     const markerPath = toHostFilesystemPath(join(hostPrepRoot, entryName))
-    let markerStat
-    try {
-      markerStat = await waitForPromiseWithSignal(lstatBigInt(markerPath), signal)
-    } catch {
-      continue
-    }
+    const markerStat = await waitForPromiseWithSignal(lstatBigInt(markerPath), signal).catch(
+      () => null
+    )
     if (
+      !markerStat ||
       !markerStat.isFile() ||
       markerStat.isSymbolicLink() ||
       markerStat.size > MAX_PREPARATION_MARKER_BYTES
     ) {
       continue
     }
-    let rawMarker: string
-    try {
-      rawMarker = await waitForPromiseWithSignal(readUtf8File(markerPath), signal)
-    } catch {
-      continue
-    }
-    const marker = parsePreparationOwnershipMarker(rawMarker)
+    const rawMarker = await waitForPromiseWithSignal(readUtf8File(markerPath), signal).catch(
+      () => null
+    )
+    const marker = rawMarker ? parsePreparationOwnershipMarker(rawMarker) : null
     if (
       !marker ||
       marker.preparationId !== parsed.preparationId ||
@@ -204,89 +218,91 @@ export async function reclaimOrphanedPreparationDirectories(
       entryWorktreePath,
       hostEntryPath
     }
-    if (await isOrphanPathMissing(hostEntryPath, signal)) {
-      await unlinkVerifiedMarker({
+
+    const verifyQuarantinedTree = (
+      quarantineWorktreePath: string,
+      quarantineHostPath: string
+    ): Promise<boolean> =>
+      verifyOrphanCandidateSafeToDelete({
+        repoPath,
+        prepRootFsPath,
+        prepRootStat,
+        candidate,
+        treeWorktreePath: quarantineWorktreePath,
+        treeHostPath: quarantineHostPath,
+        registeredTargetPaths: [candidate.hostEntryPath, quarantineHostPath],
+        freshListing: true,
+        machine,
+        canonicalCommonDir,
+        options,
+        metadataOptions,
+        signal
+      })
+
+    // Recover any interrupted `.reclaiming-<deadPid>-<uuid>` siblings first; skip if a live reclaimer holds one.
+    const reclaimingSiblings = entries
+      .map((name) => ({ name, pid: parseReclaimingPid(name, parsed.preparationId) }))
+      .filter((item): item is { name: string; pid: number } => item.pid !== null)
+    if (reclaimingSiblings.some((item) => probe.isProcessAlive(item.pid))) {
+      continue
+    }
+    for (const staleQuarantine of reclaimingSiblings) {
+      const staleWorktreePath = pathApi.join(preparationRoot, staleQuarantine.name)
+      const staleHostPath = resolveWorktreeHostPath(staleWorktreePath, metadataOptions)
+      if (!staleHostPath || (await blockedWslDistroForPath(staleHostPath, options.wslDistro))) {
+        continue
+      }
+      const verifyStale = () => verifyQuarantinedTree(staleWorktreePath, staleHostPath)
+      if (!(await verifyStale())) {
+        continue
+      }
+      await removeHostTree(staleHostPath, { signal, beforeAttempt: verifyStale }).catch(() => {})
+    }
+
+    if (!(await isOrphanPathMissing(hostEntryPath, signal))) {
+      const safe = await verifyOrphanCandidateSafeToDelete({
+        repoPath,
         prepRootFsPath,
         prepRootStat,
         candidate,
         machine,
         canonicalCommonDir,
+        options,
+        metadataOptions,
         signal
       })
-      continue
-    }
-    candidates.push(candidate)
-  }
-
-  for (const candidate of candidates) {
-    signal.throwIfAborted()
-    const safe = await verifyOrphanCandidateSafeToDelete({
-      repoPath,
-      prepRootFsPath,
-      prepRootStat,
-      candidate,
-      machine,
-      canonicalCommonDir,
-      options,
-      metadataOptions,
-      signal
-    })
-    if (!safe) {
-      continue
-    }
-    // Atomically quarantine before recursive disposal and verify the moved tree still matches identity.
-    const quarantineHostPath = `${candidate.hostEntryPath}.reclaiming-${process.pid}-${randomUUID()}`
-    const entryFsPath = toHostFilesystemPath(candidate.hostEntryPath)
-    const quarantineFsPath = toHostFilesystemPath(quarantineHostPath)
-    try {
-      await waitForPromiseWithSignal(rename(entryFsPath, quarantineFsPath), signal)
-    } catch {
-      continue
-    }
-    const verifyQuarantined = async (): Promise<boolean> => {
-      try {
-        if (
-          !(await verifyParentAndMarkerUnchanged({
-            prepRootFsPath,
-            prepRootStat,
-            candidate,
-            machine,
-            canonicalCommonDir,
-            signal
-          }))
-        ) {
-          return false
-        }
-        const quarantinedStat = await waitForPromiseWithSignal(
-          lstatBigInt(quarantineFsPath),
-          signal
-        )
-        if (!matchesCheckoutIdentity(quarantinedStat, candidate.expectedIdentity)) {
-          return false
-        }
-        return !(await hasLiveGitPointer(
-          candidate.entryWorktreePath,
-          quarantineHostPath,
-          canonicalCommonDir,
-          options,
-          metadataOptions,
-          signal
-        ))
-      } catch {
-        return false
+      if (!safe) {
+        continue
       }
+      const quarantineName = `${parsed.preparationId}.reclaiming-${process.pid}-${randomUUID()}`
+      const quarantineWorktreePath = pathApi.join(preparationRoot, quarantineName)
+      const quarantineHostPath = resolveWorktreeHostPath(quarantineWorktreePath, metadataOptions)
+      if (!quarantineHostPath) {
+        continue
+      }
+      const entryFsPath = toHostFilesystemPath(candidate.hostEntryPath)
+      const quarantineFsPath = toHostFilesystemPath(quarantineHostPath)
+      try {
+        await rename(entryFsPath, quarantineFsPath)
+      } catch {
+        continue
+      }
+      const verifyQuarantined = () =>
+        verifyQuarantinedTree(quarantineWorktreePath, quarantineHostPath)
+      if (!(await verifyQuarantined())) {
+        await rename(quarantineFsPath, entryFsPath).catch(() => {})
+        continue
+      }
+      await removeHostTree(quarantineHostPath, {
+        signal,
+        beforeAttempt: verifyQuarantined
+      }).catch(() => {})
     }
-    if (!(await verifyQuarantined())) {
-      await waitForPromiseWithSignal(rename(quarantineFsPath, entryFsPath), signal).catch(() => {})
-      continue
-    }
-    await removeHostTree(quarantineHostPath, {
-      signal,
-      beforeAttempt: verifyQuarantined
-    }).catch(() => {})
+
+    // Retain the ownership marker until both the original path and all `.reclaiming-*` siblings are gone.
     if (
-      (await isOrphanPathMissing(quarantineHostPath, signal)) &&
-      (await isOrphanPathMissing(candidate.hostEntryPath, signal))
+      (await isOrphanPathMissing(candidate.hostEntryPath, signal)) &&
+      !(await hasAnyReclaimingSibling(prepRootFsPath, parsed.preparationId, signal))
     ) {
       await unlinkVerifiedMarker({
         prepRootFsPath,

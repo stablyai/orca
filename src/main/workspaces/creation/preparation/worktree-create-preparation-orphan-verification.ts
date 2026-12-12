@@ -13,6 +13,7 @@ import {
   areWorktreePathsEqual,
   isWorktreePathDescendant
 } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { listWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import {
   canonicalPreparationHostKey,
@@ -129,35 +130,44 @@ export async function hasLiveGitPointer(
 
 export async function hasRegisteredMatchOrDescendant(
   repoPath: string,
-  hostEntryPath: string,
+  targetPaths: readonly string[],
   options: AddWorktreeOptions,
   metadataOptions: GitMetadataPathOptions,
-  signal: AbortSignal
+  signal: AbortSignal,
+  freshListing = false
 ): Promise<boolean> {
-  const listed = await listWorktreeGraphSharedStrict(repoPath, {
-    ...options,
-    signal,
-    includeCreatePreparations: true
-  })
-  const entryKey = await canonicalPreparationHostKey(hostEntryPath, signal)
+  const listed = freshListing
+    ? await listWorktreesStrict(repoPath, { ...options, signal })
+    : await listWorktreeGraphSharedStrict(repoPath, {
+        ...options,
+        signal,
+        includeCreatePreparations: true
+      })
+  const targetKeys = await Promise.all(
+    targetPaths.map((targetPath) => canonicalPreparationHostKey(targetPath, signal))
+  )
   for (const row of listed) {
     signal.throwIfAborted()
     const rowHost = resolveWorktreeHostPath(row.path, metadataOptions)
     if (!rowHost) {
       return true
     }
-    if (
-      areWorktreePathsEqual(rowHost, hostEntryPath) ||
-      isWorktreePathDescendant(rowHost, hostEntryPath)
-    ) {
-      return true
+    for (const targetPath of targetPaths) {
+      if (
+        areWorktreePathsEqual(rowHost, targetPath) ||
+        isWorktreePathDescendant(rowHost, targetPath)
+      ) {
+        return true
+      }
     }
     if (await blockedWslDistroForPath(rowHost, options.wslDistro)) {
       return true
     }
     const rowKey = await canonicalPreparationHostKey(rowHost, signal)
-    if (areWorktreePathsEqual(rowKey, entryKey) || isWorktreePathDescendant(rowKey, entryKey)) {
-      return true
+    for (const targetKey of targetKeys) {
+      if (areWorktreePathsEqual(rowKey, targetKey) || isWorktreePathDescendant(rowKey, targetKey)) {
+        return true
+      }
     }
   }
   return false
@@ -217,6 +227,10 @@ export async function verifyOrphanCandidateSafeToDelete(params: {
   prepRootFsPath: string
   prepRootStat: { dev: bigint; ino: bigint }
   candidate: VerifiedOrphanCandidate
+  treeWorktreePath?: string
+  treeHostPath?: string
+  registeredTargetPaths?: readonly string[]
+  freshListing?: boolean
   machine: string
   canonicalCommonDir: string
   options: AddWorktreeOptions
@@ -228,6 +242,10 @@ export async function verifyOrphanCandidateSafeToDelete(params: {
     prepRootFsPath,
     prepRootStat,
     candidate,
+    treeWorktreePath = candidate.entryWorktreePath,
+    treeHostPath = candidate.hostEntryPath,
+    registeredTargetPaths = [candidate.hostEntryPath],
+    freshListing = false,
     machine,
     canonicalCommonDir,
     options,
@@ -238,10 +256,11 @@ export async function verifyOrphanCandidateSafeToDelete(params: {
     if (
       await hasRegisteredMatchOrDescendant(
         repoPath,
-        candidate.hostEntryPath,
+        registeredTargetPaths,
         options,
         metadataOptions,
-        signal
+        signal,
+        freshListing
       )
     ) {
       return false
@@ -259,15 +278,15 @@ export async function verifyOrphanCandidateSafeToDelete(params: {
       return false
     }
     const currentEntryStat = await waitForPromiseWithSignal(
-      lstatBigInt(toHostFilesystemPath(candidate.hostEntryPath)),
+      lstatBigInt(toHostFilesystemPath(treeHostPath)),
       signal
     )
     if (!matchesCheckoutIdentity(currentEntryStat, candidate.expectedIdentity)) {
       return false
     }
     return !(await hasLiveGitPointer(
-      candidate.entryWorktreePath,
-      candidate.hostEntryPath,
+      treeWorktreePath,
+      treeHostPath,
       canonicalCommonDir,
       options,
       metadataOptions,

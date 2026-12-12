@@ -1,5 +1,15 @@
 import { execFileSync } from 'node:child_process'
-import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -297,17 +307,61 @@ describe('prepared checkout identity guard when .git is missing', () => {
     }).trim()
     await rm(secondAdmin, { recursive: true, force: true })
 
-    // Preexisting unrelated file at marker path must survive discard of a preparation with that id.
+    // Preexisting unrelated file at marker path must survive discard even when lockReason includes machine identity.
     const collidingId = `${process.pid}-cccccccc-cccc-4ccc-8ccc-cccccccccccc`
     const collidingPrep = join(prepRoot, collidingId)
     const collidingMarker = join(prepRoot, `${collidingId}.orca-prep.json`)
     await writeFile(collidingMarker, 'unrelated user file\n')
-    const collidingReason = createWorktreePreparationLockReason('session-collision')
+    const collidingReason = createWorktreePreparationLockReason('session-collision', machine)
     await addLockedWorktreePreparation(repo, collidingPrep, 'HEAD', collidingReason, {})
     await expect(
       performDiscardPreparedWorktree(repo, collidingPrep, {}, collidingReason)
     ).resolves.toBe('removed')
     expect(await readFile(collidingMarker, 'utf8')).toBe('unrelated user file\n')
+
+    // Interrupted dead-PID quarantine (`.reclaiming-<deadPid>-<uuid>`) must be recovered along with its marker.
+    const interruptedId = `${deadPid}-dddddddd-dddd-4ddd-8ddd-dddddddddddd`
+    const interruptedOrig = join(prepRoot, interruptedId)
+    await prepareWorktreeCreateCheckout(
+      repo,
+      interruptedOrig,
+      'HEAD',
+      deadReason('interrupted'),
+      {}
+    )
+    const interruptedAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: interruptedOrig,
+      encoding: 'utf8'
+    }).trim()
+    await rm(interruptedAdmin, { recursive: true, force: true })
+    const interruptedQuarantine = join(
+      prepRoot,
+      `${interruptedId}.reclaiming-${deadPid}-eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee`
+    )
+    const interruptedMarker = join(prepRoot, `${interruptedId}.orca-prep.json`)
+    await rename(interruptedOrig, interruptedQuarantine)
+
+    // Live-PID quarantine must retain BOTH the quarantine tree and its ownership marker.
+    const liveQuarantineId = `${deadPid}-ffffffff-ffff-4fff-8fff-ffffffffffff`
+    const liveQuarantineOrig = join(prepRoot, liveQuarantineId)
+    await prepareWorktreeCreateCheckout(
+      repo,
+      liveQuarantineOrig,
+      'HEAD',
+      deadReason('live-quarantine'),
+      {}
+    )
+    const liveQuarantineAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: liveQuarantineOrig,
+      encoding: 'utf8'
+    }).trim()
+    await rm(liveQuarantineAdmin, { recursive: true, force: true })
+    const liveQuarantineDir = join(
+      prepRoot,
+      `${liveQuarantineId}.reclaiming-${process.pid}-12121212-1212-4121-8121-121212121212`
+    )
+    const liveQuarantineMarker = join(prepRoot, `${liveQuarantineId}.orca-prep.json`)
+    await rename(liveQuarantineOrig, liveQuarantineDir)
 
     await Promise.all([
       startStalePreparationCleanup(repo, repo, {}),
@@ -319,6 +373,10 @@ describe('prepared checkout identity guard when .git is missing', () => {
     await expect(lstat(orphaned)).rejects.toMatchObject({ code: 'ENOENT' })
     await expect(lstat(orphanMarker)).rejects.toMatchObject({ code: 'ENOENT' })
     await expect(lstat(secondOrphan)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(lstat(interruptedQuarantine)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(lstat(interruptedMarker)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect((await lstat(liveQuarantineDir)).isDirectory()).toBe(true)
+    expect((await lstat(liveQuarantineMarker)).isFile()).toBe(true)
     expect(await readFile(join(unowned, 'user-edits.txt'), 'utf8')).toBe('unowned user work\n')
     expect((await lstat(otherHostOrphan)).isDirectory()).toBe(true)
     expect((await lstat(repaired)).isDirectory()).toBe(true)

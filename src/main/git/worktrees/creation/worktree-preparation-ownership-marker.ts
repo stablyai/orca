@@ -21,6 +21,7 @@ import {
 } from '../../../filesystem/asar-transparent-fs'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
+import { WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS } from '../worktree-operation-options'
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
 
 const MAX_OWNERSHIP_MARKER_BYTES = 4096n
@@ -126,7 +127,14 @@ export async function writePreparationOwnershipMarker(
     return
   }
   const commonDir = dirname(dirname(dirname(lockPath)))
-  const canonicalCommon = await canonicalPreparationHostKey(commonDir)
+  const timeout = AbortSignal.timeout(WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS)
+  const readSignal = operation?.signal ? AbortSignal.any([operation.signal, timeout]) : timeout
+  let canonicalCommon: string
+  try {
+    canonicalCommon = await canonicalPreparationHostKey(commonDir, readSignal)
+  } catch {
+    return
+  }
   const payload: PreparationOwnershipMarker = {
     version: 1,
     preparationId: target.preparationId,
