@@ -6062,6 +6062,9 @@
       "teams": "Teams",
       "site": "Site",
       "backToFilter": "Back to Filter",
+      "gitlabInbox": "Inbox source",
+      "gitlabInboxDefault": "Default checkout",
+      "gitlabInboxScope": "All todos for the selected account",
       "which": "Which",
       "show": "Show",
       "whichAfterSearch": "Which (clear the search to change)"

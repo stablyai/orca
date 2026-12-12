@@ -19,11 +19,14 @@ import { jiraFilterOptions } from '../task-list/mobile-task-view-options'
 import { cycleMobileTasksGitHubProjectSort } from '../project-board/mobile-tasks-github-project-pickers'
 import {
   selectMobileTasksGitHubPreset,
+  selectMobileTasksGitLabInboxSource,
   selectMobileTasksGitLabView,
   selectMobileTasksJiraFilter,
   selectMobileTasksLinearFilter
 } from './mobile-tasks-filter-selection'
 import type { MobileTasksFilterPageKey } from './mobile-tasks-filter-pages'
+import { selectGitLabTodoSourceRepo } from '../repositories/hosted-repo-selection'
+import { getTaskRepoDetail } from '../repositories/mobile-tasks-repository-presentation'
 
 function optionLabel<T extends string>(options: readonly PickerOption<T>[], value: string): string {
   return options.find((option) => option.value === value)?.label ?? ''
@@ -203,6 +206,27 @@ export function GitHubProjectSections({
   )
 }
 
+export function GitLabInboxSourceChoices({ model }: { model: ConnectionPresentationModel }) {
+  const t = useMobileTranslation()
+  const { hostedRepos, repoHostLabels, selectedGitLabTodoRepoId } = model
+  return (
+    <ChoiceSection
+      title={t('tasks.filterSheet.gitlabInboxScope', 'All todos for the selected account')}
+      options={[
+        { value: '', label: t('tasks.filterSheet.gitlabInboxDefault', 'Default checkout') },
+        ...hostedRepos.map((repo) => ({
+          value: repo.id,
+          label: repo.displayName,
+          subtitle: getTaskRepoDetail(repo, repoHostLabels)
+        }))
+      ]}
+      selected={selectedGitLabTodoRepoId ?? ''}
+      withSubtitles
+      onSelect={(key) => selectMobileTasksGitLabInboxSource(model, key || null)}
+    />
+  )
+}
+
 export function GitLabSections({
   model,
   pager
@@ -211,6 +235,7 @@ export function GitLabSections({
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
   const t = useMobileTranslation()
+  const todoSource = selectGitLabTodoSourceRepo(model.hostedRepos, model.selectedGitLabTodoRepoId)
   return (
     <>
       <ChoiceSection
@@ -230,11 +255,17 @@ export function GitLabSections({
       <DrillGroup
         pager={pager}
         rows={[
-          {
-            page: 'repos',
-            title: t('tasks.filterSheet.repositories', 'Repositories'),
-            value: model.repoPickerLabel
-          },
+          model.gitlabView === 'project'
+            ? {
+                page: 'repos',
+                title: t('tasks.filterSheet.repositories', 'Repositories'),
+                value: model.repoPickerLabel
+              }
+            : {
+                page: 'gitlabInbox',
+                title: t('tasks.filterSheet.gitlabInbox', 'Inbox source'),
+                value: todoSource?.displayName
+              },
           { page: 'sort', title: t('tasks.filterSheet.sort', 'Sort'), value: model.sortLabel }
         ]}
       />
