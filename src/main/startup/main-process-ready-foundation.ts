@@ -18,6 +18,7 @@ import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initiali
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
+import { mayHaveWslDriveUncConversions } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
 import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { createProfileStateStoreForStartup } from '../persistence/profile-state/startup/profile-state-startup-authority'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
@@ -43,10 +44,6 @@ import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-com
 import { mainProcessState as state } from './main-process-state'
 import { createStoreNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { followNativeSettingChanges } from './native-setting-subscriptions'
-import {
-  shouldSuppressDevEducation,
-  suppressDevEducationForStore
-} from './profile-startup/dev-education-suppression'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
@@ -149,13 +146,13 @@ export async function initializeReadyFoundation(): Promise<void> {
   await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
   initializeBrowserClientHostId(profile.profileDirectory)
-  // Before the profile store and the fence: a conversion that rewrites the profile here leaves
-  // nothing to fence.
-  if (process.platform === 'win32' && wslHostsGateOpen()) {
+  // Recover journaled conversions before the profile opens, on every platform.
+  const userDataPath = getAppEnvironment().getPath('userData')
+  if (wslHostsGateOpen() && mayHaveWslDriveUncConversions(userDataPath, profile.profile.id)) {
     const { runPendingWslDriveUncConversions } =
       await import('../wsl/filesystem/wsl-drive-unc-conversion-startup')
     await runPendingWslDriveUncConversions({
-      userDataPath: getAppEnvironment().getPath('userData'),
+      userDataPath,
       profileUserDataPath: getProfileUserDataPath(),
       profileId: profile.profile.id
     })
@@ -163,10 +160,8 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
   // a rival host's, and no handler or runtime may give a moving project a new terminal.
   // Saved drive answers first: the fence and the move prune read them and never a drive.
-  const classifyProjectDrives = await loadWslMappedDriveStartup(
-    getAppEnvironment().getPath('userData')
-  )
-  await loadWslMoveFenceAndMovedChats(getAppEnvironment().getPath('userData'))
+  const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath)
+  await loadWslMoveFenceAndMovedChats(userDataPath)
   const profileState = await createProfileStateStoreForStartup({
     userDataPath: getProfileUserDataPath(),
     dataFile: profile.dataFile,
@@ -198,13 +193,12 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
-  state.wslMoveStartupRewriteReady =
-    process.platform === 'win32' && wslHostsServing()
-      ? import('../persistence/moving-wsl-projects/startup/wsl-move-main-startup').then(
-          ({ startWslMoveStartupInMain }) =>
-            startWslMoveStartupInMain(getAppEnvironment().getPath('userData'), store)
-        )
-      : Promise.resolve()
+  state.wslMoveStartupRewriteReady = wslHostsServing()
+    ? import('../persistence/moving-wsl-projects/startup/wsl-move-main-startup').then(
+        ({ startWslMoveStartupInMain }) =>
+          startWslMoveStartupInMain(getAppEnvironment().getPath('userData'), store)
+      )
+    : Promise.resolve()
   // Publish proxy readiness before guarding default-session requests; network awaits it, while window creation can proceed.
   state.initialProxyApplicationReady = applyElectronProxySettings(
     nativeSettings.getSettings()
@@ -241,9 +235,14 @@ export async function initializeReadyFoundation(): Promise<void> {
   neutralizeLegacyTerminalShimDir(app.getPath('userData'))
   const applyWindowsShellPath = (settings: ReturnType<typeof store.getSettings>): void => {
     const hydration = state.windowsShellPathHydration
-    if (hydration) {
-      const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
-      void (app.isPackaged ? hydration.hydrate(shell, ps) : hydration.configure(shell, ps))
+    if (!hydration) {
+      return
+    }
+    const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
+    if (app.isPackaged) {
+      void hydration.hydrate(shell, ps)
+    } else {
+      hydration.configure(shell, ps)
     }
   }
   if (process.platform === 'win32') {
@@ -292,8 +291,12 @@ export async function initializeReadyFoundation(): Promise<void> {
     }
   })
   applyAppIcon(nativeSettings.getSettings().appIcon)
-  if (!app.isPackaged && shouldSuppressDevEducation({ isDev: true })) {
-    suppressDevEducationForStore(store)
+  if (!app.isPackaged) {
+    const { shouldSuppressDevEducation, suppressDevEducationForStore } =
+      await import('./profile-startup/dev-education-suppression')
+    if (shouldSuppressDevEducation({ isDev: true })) {
+      suppressDevEducationForStore(store)
+    }
   }
   // Install the proxy resolver before partitions materialize.
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
