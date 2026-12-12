@@ -34,6 +34,7 @@ export type WorkerShowResult = {
   } | null
   worker: {
     dispatchId?: string
+    startOptions?: { launch?: { effective?: { serviceTier?: string } | null } }
     state: string
     stage: string
     agentTerminalHandle: string | null

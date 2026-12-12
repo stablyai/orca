@@ -9,6 +9,7 @@ export type LegacyWorkerReadResult = {
 
 export type WorkerStartReceipt = {
   mode?: { detail: string }
+  launch?: { effective?: { serviceTier?: string | null } }
   run?: { id: string; objective: string; created: boolean }
   taskId: string
   dispatchId: string
@@ -33,6 +34,9 @@ export function formatLinkedItem(item: LinkedItem): string {
 
 export function formatWorkerStart(value: WorkerStartReceipt): string {
   const lines = [`Worker ${value.dispatchId} [${value.state}] for ${value.taskId}`]
+  if (value.launch?.effective?.serviceTier) {
+    lines.push(`Service tier: ${value.launch.effective.serviceTier}`)
+  }
   if (value.linkedItem) {
     lines.push(formatLinkedItem(value.linkedItem))
   }

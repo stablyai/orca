@@ -184,7 +184,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         launch = dropped.requestedLaunch
         warning = joinWorkerStartWarnings(dropped.warning, childWarning)
       },
-      send: ({ model, effort }) =>
+      send: (preferences) =>
         runtime.callOrchestrationWorkerServer(
           server.environmentId,
           'orchestration.federationAttachStart',
@@ -209,8 +209,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             setupSource: createsWorktree ? creationSetupSource : undefined,
             terminal: params.terminal,
             agent: params.agent,
-            model,
-            effort,
+            ...preferences,
             timeoutMs: budgets.readinessTimeoutMs,
             devMode: params.devMode
           },

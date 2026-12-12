@@ -276,11 +276,11 @@ Lists the agent CLIs Orca detects on the host that can start: agents turned off 
 
 ```bash
 orca agent launch --agent codex --json
-orca agent launch --agent codex --model <model-id> --effort high --prompt "Write the design doc" --json
+orca agent launch --agent codex --model <model-id> --effort high --service-tier priority --prompt "Write the design doc" --json
 orca agent launch --agent claude --worktree path:/projects/myapp --focus --json
 ```
 
-`agent launch` starts an agent the same way a new agent tab does: as a structured chat when your [Chat UI](/docs/agents/native-chat) setting is on and the agent and host support it, otherwise as a terminal. The result says which surface opened (`outcome.kind`) and why. `--worktree` defaults to the worktree or folder workspace containing the current directory; for a brand-new checkout use `orca worktree create --agent`. `--model` and `--effort` (which requires `--model`) apply to either surface, and the tab opens without stealing focus unless you pass `--focus`. If the launch reply is lost, re-issue the same command from the same directory on the same host with `--retry-launch <operationId>` rather than starting a second agent.
+`agent launch` starts an agent the same way a new agent tab does: as a structured chat when your [Chat UI](/docs/agents/native-chat) setting is on and the agent and host support it, otherwise as a terminal. The result says which surface opened (`outcome.kind`) and why. `--worktree` defaults to the worktree or folder workspace containing the current directory; for a brand-new checkout use `orca worktree create --agent`. `--model` and `--effort` (which requires `--model`) apply to either surface, and the tab opens without stealing focus unless you pass `--focus`. With Codex and an explicit model, `--service-tier` selects a listed tier such as `priority` or `ultrafast`, or `default` for Standard. If the launch reply is lost, re-issue the same command from the same directory on the same host with `--retry-launch <operationId>` rather than starting a second agent.
 
 ## Agents by ID
 
