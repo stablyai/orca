@@ -85,7 +85,7 @@ export async function handleOpenCodeSqliteRequest(
       return {
         id: request.id,
         ok: true,
-        value: readConversationDatabase(request.dbPath, request.fallback)
+        value: readConversationDatabase(request.dbPath)
       }
     }
     if (request.kind === 'antigravity-summary-workspaces') {

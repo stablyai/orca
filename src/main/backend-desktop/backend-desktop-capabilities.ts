@@ -92,13 +92,13 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.antigravityWslSources') {
       if (process.platform !== 'win32') {
-        return { homes: [], readers: [] }
+        return { confirmed: true, homes: [], readers: [] }
       }
-      const { listRunningWslHomeDirsUnlessStopped } =
+      const { readRunningWslHomeDirsUnlessStopped } =
         await import('../wsl/discovery/wsl-home-unless-stopped')
-      const homes = await listRunningWslHomeDirsUnlessStopped()
+      const { homes, confirmed } = await readRunningWslHomeDirsUnlessStopped()
       if (!homes.length) {
-        return { homes, readers: [] }
+        return { confirmed, homes, readers: [] }
       }
       const { prepareOpenCodeWslReaders } =
         await import('../ai-vault/scanners/opencode/reader-transport/opencode-wsl-runtime-preparation')
@@ -107,7 +107,7 @@ export function createBackendDesktopCapabilities(
         homes.map((home) => join(home, '.gemini')),
         { waitForReady: params === true, reportPending: true, signal }
       )
-      return { homes, readers }
+      return { confirmed, homes, readers }
     }
     if (method === 'usage.openCodeAccountDataDirs') {
       return managedOpenCodeAccountDataDirs()

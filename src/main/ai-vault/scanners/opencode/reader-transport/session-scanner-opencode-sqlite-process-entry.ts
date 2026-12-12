@@ -60,15 +60,6 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       value.sessionIds.every((id) => typeof id === 'string')
     )
   }
-  if (value.kind === 'antigravity-usage') {
-    return (
-      'dbPath' in value &&
-      typeof value.dbPath === 'string' &&
-      'fallback' in value &&
-      typeof value.fallback === 'string' &&
-      Number.isFinite(Date.parse(value.fallback))
-    )
-  }
   if (value.kind === 'antigravity-summary-workspaces') {
     return (
       'dbPath' in value &&
@@ -78,7 +69,7 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       value.conversationIds.every((id) => typeof id === 'string')
     )
   }
-  if (value.kind === 'antigravity-summary-workspaces-close') {
+  if (value.kind === 'antigravity-summary-workspaces-close' || value.kind === 'antigravity-usage') {
     return 'dbPath' in value && typeof value.dbPath === 'string'
   }
   if (value.kind === 'antigravity-summary-titles') {

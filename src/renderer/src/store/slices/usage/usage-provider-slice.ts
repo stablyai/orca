@@ -35,6 +35,7 @@ export function createUsageProviderSlice<
         operation = null
         pending = null
       }
+      updateFailure(view, { read: false })
       update(view, {
         scanState: { ...scanState, isScanning: scanState.enabled },
         summary: null,
@@ -119,7 +120,6 @@ export function createUsageProviderSlice<
               if (state) {
                 if (!state.enabled) {
                   clearUsage(view, state)
-                  updateFailure(view, { read: false })
                   break
                 }
                 update(view, {
@@ -138,9 +138,9 @@ export function createUsageProviderSlice<
                   }
                   current.phase = 'projecting'
                   let completed = await project(false)
-                  // Join the WSL scan without advancing the baseline past its completion.
-                  while (
-                    config.name === 'Antigravity' &&
+                  // A refresh can return a preview while the same scan finishes on the host.
+                  if (
+                    refreshed?.isScanning &&
                     completed?.enabled &&
                     completed.isScanning &&
                     pending !== 2 &&

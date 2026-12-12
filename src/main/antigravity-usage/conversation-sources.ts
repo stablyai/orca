@@ -1,17 +1,15 @@
+import { createHash } from 'node:crypto'
 import { isMissingTranscriptPathError } from '../ai-vault/discovery/session-path-absence'
 import {
   wslGatedLstat,
   wslGatedReaddir
 } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import {
   openCodeWslPath,
   openCodeWslClient
 } from '../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import {
   ANTIGRAVITY_CHUNK_KINDS,
-  ANTIGRAVITY_FULL_TRANSCRIPT_FILE,
-  ANTIGRAVITY_TRANSCRIPT_FILE,
   compareAntigravityChunkFileNames,
   isAntigravityChunkFileName
 } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
@@ -33,14 +31,7 @@ async function entries(path: string, unavailable: Set<string>) {
     return await wslGatedReaddir(path, 'scan')
   } catch (error) {
     if (!isMissingTranscriptPathError(error)) {
-      if (
-        !(
-          error instanceof WslTranscriptFsError ||
-          (error instanceof Error &&
-            'code' in error &&
-            (error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EIO'))
-        )
-      ) {
+      if (!(error instanceof Error && 'code' in error)) {
         throw error
       }
       unavailable.add(path)
@@ -102,12 +93,14 @@ export type Source = {
   path: string
   database: boolean
   cwd: string | null
-  series?: string
+  chunks?: string[]
 }
+
 async function transcriptSources(
   root: string,
   id: string,
-  unavailable: Set<string>
+  unavailable: Set<string>,
+  fallbackKind?: string
 ): Promise<Source[]> {
   const conversation = join(root, 'brain', id)
   const system = join(conversation, '.system_generated')
@@ -127,35 +120,55 @@ async function transcriptSources(
     return sources
   }
   const contents = await entries(logs, unavailable)
-  for (const name of [ANTIGRAVITY_FULL_TRANSCRIPT_FILE, ANTIGRAVITY_TRANSCRIPT_FILE]) {
-    if (contents.some((item) => item.name === name && item.isFile())) {
+  const chunks = join(logs, 'chunks')
+  let chunkKinds: Set<string> | undefined
+  for (const kind of fallbackKind ? [fallbackKind] : ANTIGRAVITY_CHUNK_KINDS) {
+    const name = `${kind}.jsonl`
+    if (!fallbackKind && contents.some((item) => item.name === name && item.isFile())) {
       sources.push({ id, root, path: join(logs, name), database: false, cwd: null })
+      continue
     }
-  }
-  if (contents.some((item) => item.name === 'chunks' && item.isDirectory())) {
-    const chunks = join(logs, 'chunks')
-    const dirs = await entries(chunks, unavailable)
-    for (const kind of ANTIGRAVITY_CHUNK_KINDS) {
-      if (!dirs.some((item) => item.name === kind && item.isDirectory())) {
-        continue
-      }
-      const series = join(chunks, kind)
-      const files = (await entries(series, unavailable))
-        .filter((item) => item.isFile() && isAntigravityChunkFileName(item.name))
-        .sort((a, b) => compareAntigravityChunkFileNames(b.name, a.name))
-      for (const file of files) {
-        sources.push({
-          id,
-          root,
-          path: join(series, file.name),
-          series,
-          database: false,
-          cwd: null
-        })
-      }
+    if (!contents.some((item) => item.name === 'chunks' && item.isDirectory())) {
+      continue
+    }
+    chunkKinds ??= new Set(
+      (await entries(chunks, unavailable))
+        .filter((item) => item.isDirectory())
+        .map((item) => item.name)
+    )
+    if (!chunkKinds.has(kind)) {
+      continue
+    }
+    const path = join(chunks, kind)
+    const files = (await entries(path, unavailable))
+      .filter((item) => item.isFile() && isAntigravityChunkFileName(item.name))
+      .map((item) => item.name)
+      .sort(compareAntigravityChunkFileNames)
+    if (files.length) {
+      sources.push({ id, root, path, chunks: files, database: false, cwd: null })
     }
   }
   return sources
+}
+
+export async function fallbackChunks(source: Source): Promise<Source | null> {
+  if (source.database || source.chunks) {
+    return null
+  }
+  const brain = join(source.root, 'brain')
+  const logs = join(brain, source.id, '.system_generated', 'logs')
+  const kind = ANTIGRAVITY_CHUNK_KINDS.find((name) => source.path === join(logs, `${name}.jsonl`))
+  if (!kind) {
+    return null
+  }
+  for (const path of [source.root, brain]) {
+    const stat = await wslGatedLstat(path, 'scan').catch(() => null)
+    if (!stat?.isDirectory()) {
+      return null
+    }
+  }
+  const [series] = await transcriptSources(source.root, source.id, new Set(), kind)
+  return series ? { ...series, cwd: source.cwd } : null
 }
 
 export async function discoverSources(
@@ -237,6 +250,24 @@ export async function discoverSources(
 
 export async function fingerprint(source: Source) {
   const main = await wslGatedLstat(source.path, 'scan')
+  if (source.chunks) {
+    if (!main.isDirectory()) {
+      return null
+    }
+    let mtimeMs = 0
+    let size = 0
+    const hash = createHash('sha256')
+    for (const name of source.chunks) {
+      const file = await wslGatedLstat(join(source.path, name), 'scan')
+      if (!file.isFile()) {
+        return null
+      }
+      hash.update(JSON.stringify([name, file.ino, file.ctimeMs, file.mtimeMs, file.size]))
+      mtimeMs = Math.max(mtimeMs, file.mtimeMs)
+      size += file.size
+    }
+    return { mtimeMs, size, walSize: 0, walMtimeMs: 0, chunkFingerprint: hash.digest('hex') }
+  }
   if (!main.isFile()) {
     return null
   }
@@ -255,6 +286,7 @@ export async function fingerprint(source: Source) {
     mtimeMs: main.mtimeMs,
     size: main.size,
     walSize: wal?.size ?? 0,
-    walMtimeMs: wal?.size ? wal.mtimeMs : 0
+    walMtimeMs: wal?.size ? wal.mtimeMs : 0,
+    chunkFingerprint: null
   }
 }

@@ -157,19 +157,20 @@ it('keeps the SQLite-only retry when a readable transcript survives a database r
   const stamp = new Date(first.sources.find((source) => source.path === updated)!.mtimeMs + 2000)
   utimesSync(updated, stamp, stamp)
   const changed = await scan([root], first.sources)
-  expect(sum(changed)).toEqual([8500])
-  expect(sum(await scan([root], changed.sources))).toEqual([8500])
+  expect(sum(changed)).toEqual([8425])
+  expect(sum(await scan([root], changed.sources))).toEqual([8425])
   const offline = await scan([], changed.sources)
-  expect(sum(offline)).toEqual([8500])
+  expect(sum(offline)).toEqual([8425])
   writeFileSync(path, original)
   const restored = await scan([root], offline.sources)
-  expect(sum(restored)).toEqual([8500])
-  expect(sum(await scan([root], restored.sources))).toEqual([8500])
+  expect(sum(restored)).toEqual([8425])
+  expect(sum(await scan([root], restored.sources))).toEqual([8425])
+  expect(sum(await scan([root]))).toEqual([8425])
   rmSync(path)
   expect(sum(await scan([root], first.sources))).toEqual([4500])
 })
 
-it('keeps an independent anonymous reading when the database for the same step becomes unreadable', async () => {
+it('uses the same database step across conflicting anonymous logs and temporary read failures', async () => {
   const root = fixture()
   const path = join(root, 'conversations', 'session.db')
   mkdirSync(dirname(path))
@@ -182,9 +183,9 @@ it('keeps an independent anonymous reading when the database for the same step b
   }
   log(root, 'transcript.jsonl', [[1, 7]])
   const first = await scan([root])
-  expect(first.sessions[0]?.totalTokens).toBe(27)
+  expect(first.sessions[0]?.totalTokens).toBe(20)
   writeFileSync(path, 'unreadable fixture')
-  expect((await scan([root], first.sources)).sessions[0]?.totalTokens).toBe(27)
+  expect((await scan([root], first.sources)).sessions[0]?.totalTokens).toBe(20)
 })
 
 it('keeps a partially offline session and counts independent responses sharing a step', async () => {
@@ -205,12 +206,9 @@ it('keeps a partially offline session and counts independent responses sharing a
   expect(partial.sessions.map((session) => session.totalTokens)).toEqual([47])
 })
 
-it.each([
-  ['transcript_full.jsonl', 'transcript.jsonl'],
-  ['transcript_full.jsonl', 'chunks/transcript/0.jsonl'],
-  ['chunks/transcript_full/1.jsonl', 'transcript.jsonl'],
-  ['chunks/transcript_full/1.jsonl', 'chunks/transcript/0.jsonl']
-])('merges overlapping usage from %s and %s', async (fullName, compactName) => {
+it('keeps separately identified responses across compact and full logs', async () => {
+  const fullName = 'transcript_full.jsonl'
+  const compactName = 'chunks/transcript/0.jsonl'
   const root = fixture()
   const full = log(root, fullName, [])
   const common = {
@@ -286,4 +284,167 @@ it('skips directory links below a selected conversation root', async () => {
   log(outside, 'transcript.jsonl', [[1, 20]])
   symlinkSync(join(outside, 'brain'), join(root, 'brain'), 'junction')
   expect((await scan([root])).sessions).toEqual([])
+})
+
+it('stitches a metered error split inside a UTF-8 code point in numeric chunk order', async () => {
+  const root = fixture()
+  const first = log(root, 'chunks/transcript/2.jsonl', [])
+  const last = log(root, 'chunks/transcript/10.jsonl', [])
+  const row = Buffer.from(
+    JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      source: 'MODEL',
+      status: 'ERROR',
+      model: '模型',
+      step_index: 5,
+      input_tokens: 33,
+      output_tokens: 2
+    })
+  )
+  const offset = row.indexOf('模') + 1
+  writeFileSync(first, row.subarray(0, offset))
+  writeFileSync(last, row.subarray(offset))
+  const result = await scan([root])
+  expect(result.sessions).toMatchObject([{ primaryModel: '模型', totalTokens: 35 }])
+})
+
+it('joins an anonymous generation to its metered step across effort-specific model names', async () => {
+  const root = fixture()
+  const path = join(root, 'conversations', 'session.db')
+  mkdirSync(dirname(path))
+  const db = new Database(path)
+  try {
+    db.exec(`
+      CREATE TABLE steps(idx INTEGER, metadata BLOB);
+      CREATE TABLE gen_metadata(idx INTEGER, data BLOB);
+      INSERT INTO steps VALUES (5, X'4a021028');
+      INSERT INTO gen_metadata VALUES (1, X'0a13220210288a0104120210289a010567656d6d6112020405');
+    `)
+  } finally {
+    db.close()
+  }
+  const full = log(root, 'transcript_full.jsonl', [])
+  writeFileSync(
+    full,
+    JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      source: 'MODEL',
+      step_index: 5,
+      input_tokens: 40,
+      model: 'gemma-high',
+      created_at: '2024-01-01T12:00:00Z'
+    })
+  )
+  const result = await scan([root])
+  expect(result.sessions).toMatchObject([
+    {
+      totalTokens: 40,
+      eventCount: 1,
+      primaryModel: 'gemma',
+      firstTimestamp: '2024-01-01T12:00:00.000Z'
+    }
+  ])
+})
+
+it('credits the original response before the fork and reclaims it after parent removal', async () => {
+  const root = fixture()
+  const dir = join(root, 'conversations')
+  mkdirSync(dir)
+  for (const id of ['a', 'z']) {
+    const db = new Database(join(dir, `${id}.db`))
+    try {
+      db.exec(
+        "CREATE TABLE steps(idx INTEGER, metadata BLOB); INSERT INTO steps VALUES (1, X'4a0510285a0161')"
+      )
+      if (id === 'a') {
+        db.exec(
+          "CREATE TABLE parent_references(data BLOB); INSERT INTO parent_references VALUES (X'32017a')"
+        )
+      }
+    } finally {
+      db.close()
+    }
+  }
+  const result = await scan([root])
+  expect(result.sessions).toMatchObject([{ sessionId: 'z', totalTokens: 40 }])
+  expect((await scan([], result.sources.toReversed())).sessions).toMatchObject([
+    { sessionId: 'z', totalTokens: 40 }
+  ])
+  rmSync(join(dir, 'z.db'))
+  expect((await scan([root], result.sources)).sessions).toMatchObject([
+    { sessionId: 'a', totalTokens: 40 }
+  ])
+})
+
+it('preserves the exact retry breakdown when a fork also reports the aggregate response', async () => {
+  const root = fixture()
+  const dir = join(root, 'conversations')
+  mkdirSync(dir)
+  for (const id of ['a', 'b']) {
+    const db = new Database(join(dir, `${id}.db`))
+    try {
+      db.exec(
+        "CREATE TABLE steps(idx INTEGER, metadata BLOB); INSERT INTO steps VALUES (1, X'4a0510645a0162')"
+      )
+      if (id === 'b') {
+        // The generation reuses response b for the total of a=60 and b=40.
+        db.exec(`
+          CREATE TABLE gen_metadata(idx INTEGER, data BLOB);
+          INSERT INTO gen_metadata VALUES (1, X'0a1b220510645a01628a01071205103c5a01618a0107120510285a0162120101');
+        `)
+      }
+    } finally {
+      db.close()
+    }
+  }
+  const result = await scan([root])
+  expect(result.sessions).toMatchObject([{ totalTokens: 100, eventCount: 2 }])
+  expect((await scan([], result.sources.toReversed())).sessions).toEqual(result.sessions)
+})
+
+it('does not add an anonymous log revision on top of an exact retry split', async () => {
+  const root = fixture()
+  const path = join(root, 'conversations', 'session.db')
+  mkdirSync(dirname(path))
+  const db = new Database(path)
+  try {
+    // Response b occurs on its own before the generation reports a=60 plus b=40.
+    db.exec(`
+      CREATE TABLE steps(idx INTEGER, metadata BLOB);
+      INSERT INTO steps VALUES (1, X'4a0510645a0162');
+      CREATE TABLE gen_metadata(idx INTEGER, data BLOB);
+      INSERT INTO gen_metadata VALUES (0, X'0a07220510285a0162');
+      INSERT INTO gen_metadata VALUES (1, X'0a1b220510645a01628a01071205103c5a01618a0107120510285a0162120101');
+    `)
+  } finally {
+    db.close()
+  }
+  log(root, 'transcript.jsonl', [[1, 120]])
+  const result = await scan([root])
+  expect(result.sessions).toMatchObject([{ totalTokens: 100, eventCount: 2 }])
+  expect((await scan([], result.sources)).sessions).toEqual(result.sessions)
+})
+
+it('keeps one total when a copied generation lacks reasoning on one retry', async () => {
+  const root = fixture()
+  const dir = join(root, 'conversations')
+  mkdirSync(dir)
+  // Both copies report b=10 (4 thinking) split into a=6 and b=4.
+  for (const [id, data] of [
+    ['a', '0a212207180a48045a01628a01091207180648035a01618a01091207180448015a0162'],
+    ['b', '0a1f2207180a48045a01628a01091207180648035a01618a0107120518045a0162']
+  ] as const) {
+    const db = new Database(join(dir, `${id}.db`))
+    try {
+      db.exec('CREATE TABLE gen_metadata(idx INTEGER, data BLOB)')
+      db.prepare('INSERT INTO gen_metadata VALUES (1, ?)').run(Buffer.from(data, 'hex'))
+    } finally {
+      db.close()
+    }
+  }
+  const result = await scan([root])
+  expect(result.dailyAggregates).toMatchObject([{ outputTokens: 10, reasoningOutputTokens: 4 }])
+  expect((await scan([], result.sources.toReversed())).dailyAggregates).toEqual(
+    result.dailyAggregates
+  )
 })

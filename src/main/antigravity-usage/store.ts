@@ -51,7 +51,7 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
       normalizeState: normalizeAntigravityUsageState,
       sourceKey: 'processedFiles',
       dataPresenceKey: 'hasAnyAntigravityData',
-      scan: async (worktrees, sourceCache) => {
+      scan: async (worktrees, sourceCache, signal) => {
         const scan = (wsl: AntigravityWslSources) =>
           scanTokenUsageViaWorker({
             operation: 'scan',
@@ -61,26 +61,35 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
             userData: host.userDataPath,
             wsl
           })
-        const wsl = (await host.antigravityWslSources?.()) ?? { homes: [], readers: [] }
+        if (!host.antigravityWslSources) {
+          return scan({ confirmed: true, homes: [], readers: [] })
+        }
+        const wsl = await host.antigravityWslSources(false, signal)
+        signal.throwIfAborted()
         const pending = wsl.readers.filter((reader) => reader.pending)
-        if (!pending.length || !host.antigravityWslSources) {
+        if (wsl.confirmed && !pending.length) {
           return scan(wsl)
         }
         const waiting = new Set(pending.map((reader) => reader.distro.toLowerCase()))
         const available = await scan({
+          confirmed: wsl.confirmed,
           homes: wsl.homes.filter(
             (home) => !waiting.has(parseWslUncPath(home)?.distro.toLowerCase() ?? '')
           ),
           readers: wsl.readers.filter((reader) => !reader.pending)
         })
+        signal.throwIfAborted()
         this.state.sessions = available.sessions
         this.state.dailyAggregates = available.dailyAggregates
         for (const publish of this.partialSnapshotListeners) {
           publish()
         }
-        const ready = await host.antigravityWslSources(true)
-        host.signal.throwIfAborted()
-        if (!this.state.scanState.enabled) {
+        const ready = await host.antigravityWslSources(true, signal)
+        signal.throwIfAborted()
+        if (!ready.confirmed) {
+          throw new Error('Could not confirm running WSL distributions. Refresh to retry.')
+        }
+        if (!ready.homes.length) {
           return available
         }
         const fallback = new Map(
@@ -89,7 +98,7 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
             .map((reader) => [reader.distro.toLowerCase(), reader])
         )
         return scan({
-          homes: ready.homes,
+          ...ready,
           readers: ready.readers.map((reader) =>
             reader.executable ? reader : (fallback.get(reader.distro.toLowerCase()) ?? reader)
           )
@@ -104,7 +113,7 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
     this.partialSnapshotListeners.add(partial.resolve)
     try {
       // The first refresh can publish local totals while the same scan continues in WSL.
-      await Promise.race([super.refresh(force || this.getScanState().isScanning), partial.promise])
+      await Promise.race([super.refresh(force), partial.promise])
       return this.getScanState()
     } finally {
       this.partialSnapshotListeners.delete(partial.resolve)

@@ -218,8 +218,8 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           const dirs = await call('usage.openCodeAccountDataDirs')
           return Array.isArray(dirs) ? dirs.filter((dir) => typeof dir === 'string') : []
         },
-        antigravityWslSources: async (waitForReady = false) => {
-          const sources = await call('usage.antigravityWslSources', waitForReady)
+        antigravityWslSources: async (waitForReady, signal) => {
+          const sources = await control!.call('usage.antigravityWslSources', waitForReady, signal)
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The desktop owns discovery and returns its typed WSL reader configuration over private IPC.
           return sources as AntigravityWslSources
         },

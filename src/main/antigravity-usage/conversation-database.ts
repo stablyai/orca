@@ -1,9 +1,18 @@
 import { openOpenCodeDatabaseReadonly } from '../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
 import { tableExists, columnExists } from '../opencode-usage/schema-helpers'
 import { isSqliteAvailable } from '../sqlite/sync-database'
-import { decodeCalls, type MeasuredCall } from './measured-calls'
+import { decodeMetadata } from './database-metadata'
+import type { ConversationReadings, MeasuredCall } from './measured-calls'
+import { fields, textAt } from './usage-protobuf'
 
-export function readConversationDatabase(path: string, fallback: string): MeasuredCall[] {
+function binary(value: unknown): Uint8Array {
+  if (!(value instanceof Uint8Array)) {
+    throw new Error('Expected binary Antigravity metadata')
+  }
+  return value
+}
+
+export function readConversationDatabase(path: string): ConversationReadings {
   if (!isSqliteAvailable()) {
     throw new Error('SQLite is unavailable in this runtime')
   }
@@ -11,35 +20,51 @@ export function readConversationDatabase(path: string, fallback: string): Measur
   try {
     db.exec('BEGIN DEFERRED')
     const calls: MeasuredCall[] = []
-    for (const [table, column] of [
-      ['steps', 'metadata'],
-      ['gen_metadata', 'data']
+    let supported = false
+    for (const [table, column, kind] of [
+      ['steps', 'metadata', 'step'],
+      ['gen_metadata', 'data', 'generation']
     ] as const) {
-      if (!tableExists(db, table) || !columnExists(db, table, column)) {
+      if (!tableExists(db, table)) {
         continue
       }
-      const generation = table === 'gen_metadata'
-      const index = table === 'steps' && columnExists(db, table, 'idx') ? 'idx' : 'NULL'
+      supported = true
+      const indexed = columnExists(db, table, 'idx')
       const rows = db.prepare(
-        `SELECT ${column} AS blob, ${index} AS stepIndex FROM ${table} WHERE ${column} IS NOT NULL ORDER BY rowid`
+        `SELECT ${column} AS blob, ${indexed ? 'idx' : 'NULL'} AS idx
+         FROM ${table} WHERE ${column} IS NOT NULL ORDER BY ${indexed ? 'idx' : 'rowid'}`
       )
       for (const row of rows.iterate()) {
-        if (!(row.blob instanceof Uint8Array)) {
-          throw new Error('Expected binary Antigravity metadata')
-        }
-        const stepIndex =
-          typeof row.stepIndex === 'number' &&
-          Number.isSafeInteger(row.stepIndex) &&
-          row.stepIndex >= 0
-            ? row.stepIndex
+        const index =
+          typeof row.idx === 'number' && Number.isSafeInteger(row.idx) && row.idx >= 0
+            ? row.idx
             : undefined
-        for (const call of decodeCalls(row.blob, generation, fallback, stepIndex)) {
+        const call = decodeMetadata(binary(row.blob), kind, index)
+        if (call) {
           calls.push(call)
         }
       }
     }
+    if (!supported) {
+      throw new Error('Unrecognized Antigravity conversation schema')
+    }
+    const ancestors = new Set<string>()
+    if (
+      calls.length &&
+      tableExists(db, 'parent_references') &&
+      columnExists(db, 'parent_references', 'data')
+    ) {
+      for (const row of db
+        .prepare('SELECT data FROM parent_references WHERE data IS NOT NULL')
+        .iterate()) {
+        const cascadeId = textAt(fields(binary(row.data)), 6)
+        if (cascadeId) {
+          ancestors.add(cascadeId)
+        }
+      }
+    }
     db.exec('COMMIT')
-    return calls
+    return { calls, ancestorIds: [...ancestors] }
   } finally {
     db.close()
   }
