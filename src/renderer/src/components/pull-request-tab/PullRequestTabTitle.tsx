@@ -33,6 +33,7 @@ export function PullRequestTabTitle({
       <div className="my-2 flex items-center gap-1.5">
         <ImeInput
           ref={titleInputRef}
+          aria-label={t('pullRequestTab.titleInput', 'Pull request title')}
           className="flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-lg font-semibold text-foreground outline-none focus:ring-1 focus:ring-ring"
           value={titleDraft}
           onChange={(e) => onTitleDraftChange(e.target.value)}
