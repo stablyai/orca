@@ -5,6 +5,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
+import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
   AGENT_WAIT_DEFAULT_MS,
   AGENT_WAIT_MAX_MS,
@@ -18,7 +19,7 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
   'agent send': async ({ flags, client, json }) => {
     const retryRequest = readRetryRequestFlag(flags)
     const params = {
-      id: getRequiredStringFlag(flags, 'id'),
+      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
       text: getRequiredStringFlag(flags, 'text'),
       ...(flags.get('now') === true ? { now: true } : {})
     }

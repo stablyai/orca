@@ -127,7 +127,8 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
   if (stop.requestError) {
     const { text, detail, kind } = stop.requestError
     const stalled = stop.requestError.usageLimit?.stalledSince !== undefined
-    const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+    // A settled Dispatch no longer holds the chat: the next step is a retry, whatever ran it.
+    const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) && !stop.settled
     return [
       stalled
         ? `Worker ${stop.from} is still stopped on its usage limit, on task ${context.task}.`
@@ -192,7 +193,7 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     ...(leftover ? [`Left behind: ${leftover}.`] : []),
     ...(stop.reason === 'finished'
       ? [
-          'If it is idle on purpose, leave it: its later idle turns are not reported until you write to it.'
+          "Tell whoever asked where the work stands. If it is waiting on CI or a review, make a wait that wakes you. Orca won't report this worker going idle again."
         ]
       : []),
     ...(output

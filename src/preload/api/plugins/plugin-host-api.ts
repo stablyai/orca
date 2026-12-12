@@ -29,6 +29,8 @@ import type { PluginConsentRequest } from '../../../shared/plugins/approval/plug
 import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
 import type {
+  PluginLinkClick,
+  PluginOpenHttpLinkRequest,
   PluginViewReply,
   PluginViewRequest
 } from '../../../shared/plugins/view/plugin-view-protocol'
@@ -191,6 +193,7 @@ export type PluginsApi = {
     sessionToken: string
     action: string
     params?: unknown
+    click?: PluginLinkClick
   }) => Promise<PluginHostCallOutcome>
   /** A components panel's persisted atoms (desktop only); see plugin-panel-state.ts. */
   panelState?: (args: PluginPanelStateRequest) => Promise<PluginPanelStateResult>
@@ -263,6 +266,8 @@ export type PluginsApi = {
   /** `orca plugin open` / `shot`: main asks this window to show a plugin view. Desktop only. */
   onViewRequest?: (callback: (request: PluginViewRequest) => void) => () => void
   answerViewRequest?: (reply: PluginViewReply) => void
+  /** A consented http(s) URL from a plugin Link or Markdown link click, for the link setting to route. */
+  onOpenHttpLink?: (callback: (request: PluginOpenHttpLinkRequest) => void) => () => void
   /** What automatic updates last did. Older hosts reject the call; treat that as nothing. */
   getAutoUpdateState: () => Promise<PluginAutoUpdateState>
   /** Held updates not yet told to the user, each returned once per version; never approves. */

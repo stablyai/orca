@@ -1,4 +1,5 @@
 import { webContents } from 'electron'
+import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import type {
   BrowserViewportOverride,
   BrowserViewportScrollState
@@ -11,11 +12,52 @@ type ViewportPresetState = {
   applied: BrowserViewportOverride | null
 }
 
+export type HeldAgentViewport = {
+  override: BrowserViewportOverride
+  /** The guest's session when it was set; another session (SSH route, profile) is another page. */
+  session: Electron.Session
+  /** `set device` keeps agent-browser's device user agent instead of Orca's. */
+  keepUserAgent: boolean
+}
+
 export abstract class BrowserManagerViewportScrollState {
   protected readonly rendererWebContentsIdByTabId = new Map<string, number>()
   // Panning follows requested metrics; identity follows applied metrics, both fenced to one guest.
   protected readonly viewportPresetByTabId = new Map<string, ViewportPresetState>()
   protected readonly viewportScrollStateByTabId = new Map<string, BrowserViewportScrollState>()
+  // Main alone owns an agent's size, which outlives loads and guest swaps; renderers mirror it.
+  protected readonly agentViewportByTabId = new Map<string, HeldAgentViewport>()
+  // The pane's own last request, which an agent's reset restores.
+  protected readonly paneViewportByTabId = new Map<string, BrowserViewportOverride | null>()
+  protected readonly transientAgentViewportTabIds = new Set<string>() // Unheld; cleared on load.
+
+  /** Holds (or with null drops) an agent's size and tells the page's renderer, its mirror. */
+  protected setHeldAgentViewport(browserTabId: string, held: HeldAgentViewport | null): void {
+    if (held) {
+      this.agentViewportByTabId.set(browserTabId, held)
+    } else if (!this.agentViewportByTabId.delete(browserTabId)) {
+      return
+    }
+    this.sendHeldAgentViewport(browserTabId, held?.override ?? null)
+  }
+
+  /** Also resent on a held page's loads, so a reloaded renderer's empty mirror catches up. */
+  protected sendHeldAgentViewport(
+    browserTabId: string,
+    override: BrowserViewportOverride | null
+  ): void {
+    try {
+      this.resolveRendererForBrowserTab(browserTabId)?.send(BROWSER_AGENT_VIEWPORT_CHANNEL, {
+        browserPageId: browserTabId,
+        override
+      })
+    } catch {
+      // Disposed frames throw; the next load's reapply sends it again.
+    }
+  }
+
+  /** Offscreen guests have no pane to reapply on load; a swapped-in one gets the held size here. */
+  protected onOffscreenGuestRegistered(_browserTabId: string, _guestWebContentsId: number): void {}
 
   protected isViewportPresetActive(browserTabId: string, guestWebContentsId: number): boolean {
     const state = this.viewportPresetByTabId.get(browserTabId)

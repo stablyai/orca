@@ -18,8 +18,12 @@ const CLAUDE_AGENT_PROMPT_RENDER_QUIET_MS = 1500
 /** How long a composer must keep showing the whole paste before Enter, outlasting paste-burst windows. */
 const AGENT_PROMPT_RENDER_DRAFT_SETTLE_MS = 300
 
-// Claude shows its cursor before composer rendering settles.
+// A native-cursor composer shows its cursor as it finishes a frame; quiet settle counts from it.
 const CLAUDE_AGENT_PROMPT_RENDER_MARKER = '\x1b[?25h'
+
+// Claude wraps its draft 4 columns inside the terminal: the `❯ ` prompt and a 2-column right
+// margin (2.1.316 captures at 40 and 100 columns; 2.1.341 at 111).
+const CLAUDE_COMPOSER_WRAP_INSET_COLUMNS = 4
 
 type AgentPromptRenderWaitEnd = NonNullable<RuntimeTerminalPromptSubmit['renderWait']>
 
@@ -44,7 +48,8 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     dispose: () => void
   } | null {
     const pty = this.ptysById.get(ptyId)
-    if (!['claude', 'codex'].includes(pty?.launchAgent ?? pty?.foregroundAgent ?? '')) {
+    const agent = pty?.launchAgent ?? pty?.foregroundAgent ?? ''
+    if (!['claude', 'codex'].includes(agent)) {
       return null
     }
     let armed = false
@@ -114,8 +119,16 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     let draftRead: Promise<void> | null = null
     let draftMatchedAt: number | null = null
     let draftSettleTimer: NodeJS.Timeout | null = null
+    // Why: a chunk landing mid-read can finish the paste's frame; read again once this read ends.
+    let draftReread = false
+    // Why no cursor-show: Claude's simulated caret (classic renderer) hides the native cursor, so
+    // cursor-show may never come (#62583).
     const checkComposerDraft = (): void => {
-      if (!composerProof || prompt === undefined || !observedMarker || !ingested || draftRead) {
+      if (!composerProof || prompt === undefined || !ingested) {
+        return
+      }
+      if (draftRead) {
+        draftReread = true
         return
       }
       // The read waits for the screen model to catch up; typed text then excludes a dim suggestion.
@@ -125,7 +138,10 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
             return
           }
           const typed = screen ? this.readCaughtUpComposerTypedText(ptyId) : null
-          if (!isCompleteAgentPromptDraft(typed, prompt)) {
+          const cols = this.getTerminalSize(ptyId)?.cols
+          const wrapColumns =
+            agent === 'claude' && cols ? cols - CLAUDE_COMPOSER_WRAP_INSET_COLUMNS : undefined
+          if (!isCompleteAgentPromptDraft(typed, prompt, wrapColumns)) {
             draftMatchedAt = null
             return
           }
@@ -143,6 +159,10 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
         .catch(() => undefined)
         .finally(() => {
           draftRead = null
+          if (draftReread) {
+            draftReread = false
+            checkComposerDraft()
+          }
         })
     }
     const armIngestTimer = (): void => {
@@ -155,8 +175,8 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
           ingested = true
           if (observedMarker) {
             armQuietTimer()
-            checkComposerDraft()
           }
+          checkComposerDraft()
         },
         Math.max(0, ingestDeadlineAt - Date.now())
       )
@@ -168,13 +188,14 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       if (!observedMarker) {
         const combined = markerCarry + data
         markerCarry = combined.slice(-(CLAUDE_AGENT_PROMPT_RENDER_MARKER.length - 1))
-        if (!combined.includes(CLAUDE_AGENT_PROMPT_RENDER_MARKER)) {
-          return
+        observedMarker = combined.includes(CLAUDE_AGENT_PROMPT_RENDER_MARKER)
+        if (observedMarker) {
+          armHardTimer()
         }
-        observedMarker = true
-        armHardTimer()
       }
-      armQuietTimer()
+      if (observedMarker) {
+        armQuietTimer()
+      }
       checkComposerDraft()
     })
     return {

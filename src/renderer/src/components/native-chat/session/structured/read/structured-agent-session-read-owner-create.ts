@@ -1,6 +1,7 @@
 import { createReadOwnerTransport } from './structured-agent-session-read-owner-transport'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { withDocumentSavesOnly } from './document-viewer-visibility'
+import { markDocumentHeldDrawn, withDocumentSavesOnly } from './document-viewer-visibility'
+import { STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
 import { createStructuredAgentSessionPRLinkObserver } from './structured-agent-session-pr-link-observer'
 import { createReadOwnerCommandCredit } from './structured-agent-session-read-owner-command-credit'
 
@@ -17,6 +18,8 @@ import {
   adoptStructuredReadOwner,
   forgetStructuredReadOwner
 } from './structured-agent-session-read-owner-registry'
+
+const CATCHUP_STAGE_CAP_MS = 1000
 
 export function createReadOwner(
   key: string,
@@ -42,16 +45,70 @@ export function createReadOwner(
   })
   const {
     getSnapshot,
+    getWorkingSnapshot,
     setSnapshot,
-    apply,
+    apply: applyToStore,
+    beginStaging: beginStoreStaging,
+    isStaging,
+    release: releaseStore,
     markStale,
     setProviderSession,
     invalidateOlderPages,
     trimUnusedHistory
   } = store
+  let stageTimer: ReturnType<typeof setTimeout> | null = null
+  let stageCurrentSeen = false
+  let stageDeadline = 0
+  const clearStageTimer = (): void => {
+    if (stageTimer !== null) {
+      clearTimeout(stageTimer)
+      stageTimer = null
+    }
+  }
+  const releaseStaging = (markHeldDrawn = true): void => {
+    clearStageTimer()
+    if (markHeldDrawn && isStaging()) {
+      // Flush coalesced live-tail frames into this staged commit; keep stageCurrentSeen set so apply() cannot re-arm stageTimer.
+      stageCurrentSeen = true
+      transport.flushPending()
+      clearStageTimer()
+    }
+    stageCurrentSeen = false
+    stageDeadline = 0
+    releaseStore(markHeldDrawn ? () => markDocumentHeldDrawn(sessionId) : undefined)
+  }
+  const beginStaging = (): void => {
+    clearStageTimer()
+    stageCurrentSeen = false
+    stageDeadline = Date.now() + CATCHUP_STAGE_CAP_MS
+    beginStoreStaging()
+    stageTimer = setTimeout(() => {
+      stageTimer = null
+      releaseStaging(true)
+    }, CATCHUP_STAGE_CAP_MS)
+  }
+  const apply: typeof applyToStore = (action) => {
+    applyToStore(action)
+    if (isStaging() && !stageCurrentSeen && getWorkingSnapshot().current) {
+      stageCurrentSeen = true
+      clearStageTimer()
+      const remaining = Math.min(
+        STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS,
+        Math.max(0, stageDeadline - Date.now())
+      )
+      if (remaining === 0) {
+        releaseStaging(true)
+      } else {
+        stageTimer = setTimeout(() => {
+          stageTimer = null
+          releaseStaging(true)
+        }, remaining)
+      }
+    }
+  }
   const activity = createStructuredAgentSessionReadActivity(
     () => !disposed,
-    () => getSnapshot().state,
+    () => getWorkingSnapshot().state,
     () => deleteIfUnused()
   )
   const observePRLinks = target
@@ -63,14 +120,14 @@ export function createReadOwner(
     if (disposed) {
       return
     }
-    const current = getSnapshot()
+    const current = getWorkingSnapshot()
     if (current.initialHistoryAutoLoad) {
       setSnapshot({ ...current, initialHistoryAutoLoad: false })
     }
     trimUnusedHistory()
   }
   const transport = createReadOwnerTransport(target, sessionId, {
-    getSnapshot,
+    getSnapshot: getWorkingSnapshot,
     getReplyText: () => replyText,
     apply,
     setProviderSession,
@@ -104,7 +161,7 @@ export function createReadOwner(
     !activity.retained()
   const deleteIfUnused = (): void => {
     if (isUnused()) {
-      const keepWarm = !disposed && shownAsTranscript && getSnapshot().state.epoch !== null
+      const keepWarm = !disposed && shownAsTranscript && getWorkingSnapshot().state.epoch !== null
       if (keepWarm) {
         // Kept without a reader: only the initial window, so each kept chat stays small.
         trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
@@ -139,14 +196,16 @@ export function createReadOwner(
     // Work in flight takes the owner out of the kept set, so eviction never forgets a live send or admission.
     trackSend: (id) => {
       adoptStructuredReadOwner(key, owner)
+      releaseStaging(true)
       return activity.trackSend(id)
     },
     admit: (intent, valid, effect) => {
       adoptStructuredReadOwner(key, owner)
+      releaseStaging(true)
       return activity.admit(intent, valid, effect)
     },
     publishCreated: (page) => {
-      if (getSnapshot().state.epoch === null) {
+      if (getWorkingSnapshot().state.epoch === null) {
         apply({ type: 'history-page', page })
       }
     },
@@ -161,6 +220,9 @@ export function createReadOwner(
       const before = replyTextShown()
       activations.set(token, effects)
       if (activations.size === 1) {
+        if (getWorkingSnapshot().state.epoch !== null) {
+          beginStaging()
+        }
         transport.start(effects)
       }
       noteReaders(before)
@@ -170,6 +232,7 @@ export function createReadOwner(
         noteReaders(wasShown)
         if (activations.size === 0) {
           transport.stop()
+          releaseStaging(false)
           deleteIfUnused()
         }
       }
@@ -180,6 +243,10 @@ export function createReadOwner(
         return
       }
       transport.stop()
+      releaseStaging(false)
+      if (getWorkingSnapshot().state.epoch !== null) {
+        beginStaging()
+      }
       transport.start(effects)
     },
     dispose: () => {
@@ -190,6 +257,7 @@ export function createReadOwner(
       listeners.clear()
       commandListeners.clear()
       transport.stop()
+      releaseStaging(false)
     },
     getSnapshot,
     trimHistory,
@@ -203,7 +271,7 @@ export function createReadOwner(
         if (isUnused()) {
           // The view went before its last history reader: trim this kept chat to its first page now.
           trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
-        } else if (!getSnapshot().initialHistoryAutoLoad) {
+        } else if (!getWorkingSnapshot().initialHistoryAutoLoad) {
           trimUnusedHistory()
         }
       }
@@ -213,13 +281,13 @@ export function createReadOwner(
     loadOlder: createStructuredAgentSessionOlderPageLoader({
       target,
       sessionId,
-      getSnapshot,
+      getSnapshot: getWorkingSnapshot,
       setSnapshot,
       apply,
       captureHistoryReadGuard: () => {
         const stopped = transport.captureHistoryReadGuard()
-        const generation = getSnapshot().olderHistoryGeneration
-        return () => stopped() || generation !== getSnapshot().olderHistoryGeneration
+        const generation = getWorkingSnapshot().olderHistoryGeneration
+        return () => stopped() || generation !== getWorkingSnapshot().olderHistoryGeneration
       }
     }),
     subscribe: (listener) => subscribeTo(listeners, listener)

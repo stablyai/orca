@@ -16,9 +16,6 @@ import { useTabGroupCreationCommands } from './useTabGroupCreationCommands'
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_BROWSER_TABS: readonly BrowserWorkspace[] = []
 const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
-const EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID: NonNullable<
-  ReturnType<typeof useAppStore.getState>['terminalLayoutsByTabId']
-> = {}
 
 export function useTabGroupWorkspaceModel({
   groupId,
@@ -27,10 +24,12 @@ export function useTabGroupWorkspaceModel({
   groupId: string
   worktreeId: string
 }) {
-  const { selectGroupTabs, selectEditorItems } = useMemo(
-    () => createTabGroupItemSelectors(worktreeId, groupId),
-    [worktreeId, groupId]
-  )
+  const {
+    selectGroupTabs,
+    selectEditorItems,
+    selectExpandedPaneByTabId,
+    selectTerminalLayoutsByTabId
+  } = useMemo(() => createTabGroupItemSelectors(worktreeId, groupId), [worktreeId, groupId])
   const worktreeState = useAppStore(
     useShallow((state) => ({
       // Why: reuse stable EMPTY_* fallbacks; fresh `?? []` arrays break Zustand v5 snapshot identity and cause an infinite render loop.
@@ -38,8 +37,8 @@ export function useTabGroupWorkspaceModel({
       groupTabs: selectGroupTabs(state),
       terminalTabs: state.tabsByWorktree[worktreeId] ?? EMPTY_TERMINAL_TABS,
       browserTabs: state.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
-      expandedPaneByTabId: state.expandedPaneByTabId,
-      terminalLayoutsByTabId: state.terminalLayoutsByTabId ?? EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID,
+      expandedPaneByTabId: selectExpandedPaneByTabId(state),
+      terminalLayoutsByTabId: selectTerminalLayoutsByTabId(state),
       generatedTabTitlesEnabled: state.settings?.tabAutoGenerateTitle === true,
       mobileEmulatorEnabled: state.settings?.mobileEmulatorEnabled !== false
     }))

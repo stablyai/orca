@@ -8,26 +8,28 @@ export async function reconcileDaemonRouterSessions(
 ): Promise<{ alive: string[]; killed: string[] }> {
   const alive: string[] = []
   const killed: string[] = []
-  const aliveProviders = new Map<string, Set<DaemonPtyAdapter>>()
+  // Only a unique live owner may receive a route. Null marks an ambiguous or dead session.
+  const owners = new Map<string, DaemonPtyAdapter | null>()
   for (const adapter of adapters) {
     const result = await adapter.reconcileOnStartup(validWorktreeIds)
     // Avoid the argument limit when reconciling large restored-session inventories.
     for (const id of result.alive) {
       alive.push(id)
+      const previous = owners.get(id)
+      owners.set(id, previous === undefined || previous === adapter ? adapter : null)
     }
     for (const id of result.killed) {
       killed.push(id)
     }
-    for (const id of result.alive) {
-      const providers = aliveProviders.get(id) ?? new Set<DaemonPtyAdapter>()
-      providers.add(adapter)
-      aliveProviders.set(id, providers)
+  }
+  for (const id of killed) {
+    if (!owners.has(id)) {
+      owners.set(id, null)
     }
   }
-  for (const id of new Set([...alive, ...killed])) {
-    const providers = aliveProviders.get(id)
-    if (providers?.size === 1) {
-      ownerResolver.recordRoute(id, providers.values().next().value!)
+  for (const [id, owner] of owners) {
+    if (owner) {
+      ownerResolver.recordRoute(id, owner)
     } else {
       ownerResolver.forgetRoute(id)
     }

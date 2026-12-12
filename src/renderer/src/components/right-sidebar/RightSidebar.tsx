@@ -30,13 +30,13 @@ import {
   RIGHT_SIDEBAR_SIDE_ACTIVITY_BAR_WIDTH as ACTIVITY_BAR_SIDE_WIDTH
 } from './layout/right-sidebar-width'
 import { useTranslate } from '@/i18n/use-translate'
+import { RightSidebarResizeHandle, useWidthReadout } from './layout/right-sidebar-resize-handle'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { RightSidebarPanelContent } from './right-sidebar-panel-content'
 import { useCancelVaultSearchFocusOnPress } from './ai-vault/use-cancel-vault-search-focus-on-press'
 import { RetainedPluginPanels } from './plugin-panels/RetainedPluginPanels'
 import { shownPluginPanelTab } from './plugin-panels/plugin-panel-retention'
 import { useMeasuredWidth } from './layout/right-sidebar-measured-width'
-import { PanelDragHandleBand } from '../pane-resize/PaneSplitResizeHandle'
 import { RightSidebarGutterResizeProvider } from './layout/right-sidebar-gutter-resize'
 import { useRightSidebarSeamBand } from './layout/right-sidebar-seam-band'
 import {
@@ -57,7 +57,6 @@ import {
 import { useRightSidebarActivityItems } from './activity-bar/use-right-sidebar-activity-items'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
 import { useWindowWidth } from './layout/use-window-width'
-import { useBotPanelMemory } from '../bots/use-bot-panel-memory'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
@@ -66,7 +65,6 @@ function RightSidebarInner(): React.JSX.Element {
   const contextPlugin = useActivityBarContextPlugin()
   const [sideContextMenuOpen, setSideContextMenuOpen] = useState(false)
   useUiLanguageRevision()
-  useBotPanelMemory()
   const hasDesktopWindowChrome = shouldRenderDesktopWindowChrome({
     platform: getRendererAppPlatform(),
     isWebClient: isPairedWebClientWindow()
@@ -171,6 +169,8 @@ function RightSidebarInner(): React.JSX.Element {
     windowWidth,
     activityBarSideWidth
   )
+  const resizeHandleRef = useRef<HTMLDivElement | null>(null)
+  const announceDraftWidth = useWidthReadout(resizeHandleRef)
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
     isOpen: rightSidebarOpen,
     width: renderedRightSidebarWidth,
@@ -178,10 +178,10 @@ function RightSidebarInner(): React.JSX.Element {
     maxWidth,
     deltaSign: -1,
     renderedExtraWidth: activityBarSideWidth,
-    setWidth: setRightSidebarWidth
+    setWidth: setRightSidebarWidth,
+    onDraftWidthChange: announceDraftWidth
   })
   const topActivityStripRef = useMeasuredWidth(setTopActivityStripWidth)
-  const resizeHandleRef = useRef<HTMLDivElement | null>(null)
   // The grab continues 4 px past the handle into the panel; the workspace's scrollbars sit right at the seam.
   const seamBand = useRightSidebarSeamBand({
     enabled: rightSidebarOpen,
@@ -337,7 +337,11 @@ function RightSidebarInner(): React.JSX.Element {
           rightSidebarOpen ? 'overflow-visible' : 'overflow-hidden'
         )}
       >
-        <div className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden" {...seamBand}>
+        <div
+          data-right-sidebar-panel-column=""
+          className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden"
+          {...seamBand}
+        >
           {activityBarPosition === 'top' ? (
             <RightSidebarTopActivityBar {...topActivityBarProps} />
           ) : (
@@ -362,16 +366,14 @@ function RightSidebarInner(): React.JSX.Element {
         </div>
 
         {rightSidebarOpen ? (
-          <div
-            ref={resizeHandleRef}
-            className={cn(
-              'panel-drag-handle is-vertical is-edge-left absolute top-0 left-0 z-20 h-full w-1 cursor-col-resize',
-              isResizing && 'is-dragging'
-            )}
-            onMouseDown={onResizeStart}
-          >
-            <PanelDragHandleBand />
-          </div>
+          <RightSidebarResizeHandle
+            handleRef={resizeHandleRef}
+            isResizing={isResizing}
+            width={renderedRightSidebarWidth}
+            maxWidth={maxWidth}
+            onResizeStart={onResizeStart}
+            onWidthChange={setRightSidebarWidth}
+          />
         ) : null}
 
         {activityBarPosition === 'side' && (
@@ -420,5 +422,4 @@ function RightSidebarInner(): React.JSX.Element {
   )
 }
 
-const RightSidebar = React.memo(RightSidebarInner)
-export default RightSidebar
+export default React.memo(RightSidebarInner)

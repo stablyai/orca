@@ -71,12 +71,14 @@ export function noticeLineText(
     failure &&
     [
       'savedConversationMissing',
+      'autoPermissionUnavailable',
       'claudeBackgroundSessionOwned',
       'pluginInputRequired',
       'modelUnavailable',
       'providerUnavailable',
       'providerSafetyStopped',
       'providerResponseFailed',
+      'permissionCheckUnavailable',
       'compactionFailed',
       'compactionUnconfirmed',
       'sessionRestoredWithHistory'

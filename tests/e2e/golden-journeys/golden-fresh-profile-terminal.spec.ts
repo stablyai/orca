@@ -88,7 +88,7 @@ async function assertHydrationGuard(page: Page): Promise<void> {
   expect(await page.evaluate(() => window.api.onboarding.get())).toEqual(before)
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(
-    page.locator('[data-onboarding-modal]').getByRole('button', { name: /^Chat\b/ })
+    page.locator('[data-onboarding-modal]').getByRole('radio', { name: /^Chat\b/ })
   ).toBeVisible()
 }
 
@@ -147,8 +147,8 @@ async function assertBoundaryRetryGuard(page: Page): Promise<void> {
   await expect(settingsError).toBeVisible()
   await page.getByRole('button', { name: 'Retry', exact: true }).click()
   await expect(
-    page.locator('[data-onboarding-modal]').getByRole('button', { name: /^Chat\b/ })
-  ).toHaveAttribute('aria-pressed', 'true')
+    page.locator('[data-onboarding-modal]').getByRole('radio', { name: /^Chat\b/ })
+  ).toHaveAttribute('aria-checked', 'true')
 }
 
 async function assertPreferenceWriteFailure(page: Page): Promise<void> {
@@ -169,8 +169,8 @@ async function assertPreferenceWriteFailure(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Set up later' }).click()
   await expect(page.getByText('Could not save progress', { exact: true })).toBeVisible()
   await expect(
-    page.locator('[data-onboarding-modal]').getByRole('button', { name: /^Chat\b/ })
-  ).toHaveAttribute('aria-pressed', 'true')
+    page.locator('[data-onboarding-modal]').getByRole('radio', { name: /^Chat\b/ })
+  ).toHaveAttribute('aria-checked', 'true')
   expect(await page.evaluate(() => window.api.onboarding.get())).toEqual(onboarding)
 }
 
@@ -244,20 +244,27 @@ for (const arm of ['control', 'treatment'] as const) {
         async () => (await window.api.settings.get()).telemetry
       )
       expect(telemetry?.onboardingAgentSurfaceCohort).toBe(arm)
-      const chat = modal.getByRole(arm === 'treatment' ? 'button' : 'radio', { name: /^Chat\b/ })
-      await expect(chat).toHaveAttribute(
-        arm === 'treatment' ? 'aria-pressed' : 'aria-checked',
-        'true'
-      )
+      const chat = modal.getByRole('radio', { name: /^Chat\b/ })
+      await expect(chat).toHaveAttribute('aria-checked', 'true')
       const surfaceBefore = await orcaPage.evaluate(
         async () => (await window.api.settings.get()).agentDefaultSurface
       )
       if (arm === 'treatment') {
         await assertHydrationGuard(orcaPage)
         await assertBoundaryRetryGuard(orcaPage)
+        // One radio group: arrows move and select, and Tab leaves the group.
+        const terminal = modal.getByRole('radio', { name: /^Terminal\b/ })
         await chat.focus()
-        await orcaPage.keyboard.press('Tab')
-        await expect(modal.getByRole('button', { name: /^Terminal\b/ })).toBeFocused()
+        // Held until checked, like a real keypress: Radix moves roving focus a tick later and selects
+        // only while the arrow is still down.
+        await orcaPage.keyboard.down('ArrowRight')
+        await expect(terminal).toBeFocused()
+        await expect(terminal).toHaveAttribute('aria-checked', 'true')
+        await orcaPage.keyboard.up('ArrowRight')
+        await orcaPage.keyboard.down('ArrowLeft')
+        await expect(chat).toBeFocused()
+        await expect(chat).toHaveAttribute('aria-checked', 'true')
+        await orcaPage.keyboard.up('ArrowLeft')
         await orcaPage.keyboard.press('Tab')
         await expect(modal.getByRole('button', { name: 'Set up later' })).toBeFocused()
         await orcaPage.keyboard.press('Tab')
@@ -267,7 +274,14 @@ for (const arm of ['control', 'treatment'] as const) {
         expect(
           await orcaPage.evaluate(async () => (await window.api.settings.get()).agentDefaultSurface)
         ).toBe(surfaceBefore)
-        await modal.getByRole('button', { name: 'Back' }).click()
+        // Back through the step bar: the focused bar stays mounted across the treatment page's bare stepper.
+        const surfaceStep = modal.getByRole('button', {
+          name: /^Go to onboarding step \d+: Chat or Terminal$/
+        })
+        await surfaceStep.focus()
+        await orcaPage.keyboard.press('Enter')
+        await expect(title).toBeVisible()
+        await expect(surfaceStep).toBeFocused()
       }
       await chooseOnboardingAgentSurface(orcaPage)
       expect(

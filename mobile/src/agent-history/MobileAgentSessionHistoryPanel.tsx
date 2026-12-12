@@ -79,7 +79,9 @@ function MobileAgentSessionHistoryPanelContent({
   )
   const { worktrees, worktreesLoaded, projectSetups } = useAgentHistoryWorkspaceContext(
     client,
-    connState
+    connState,
+    hostId,
+    worktreeId
   )
   const [query, setQuery] = useState('')
   const [agents, setAgents] = useState<readonly AiVault.AiVaultAgent[]>(AiVault.AI_VAULT_AGENTS)

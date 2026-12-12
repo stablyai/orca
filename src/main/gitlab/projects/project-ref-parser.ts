@@ -5,6 +5,13 @@ import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/publi
 
 export type ProjectRef = GitLabProjectRef
 
+/** Moves an instance's relative URL root out of a web path; refs without the mount are unchanged. */
+export function stripGitLabSubfolder(ref: ProjectRef, subfolder: string): ProjectRef {
+  const prefix = `${subfolder}/`
+  const path = ref.path.startsWith(prefix) ? ref.path.slice(prefix.length) : ''
+  return path ? { ...ref, path, subfolder } : ref
+}
+
 /** Authenticated custom hosts extend the built-in GitLab host inventory at runtime. */
 export const DEFAULT_GITLAB_HOSTS = ['gitlab.com'] as const
 

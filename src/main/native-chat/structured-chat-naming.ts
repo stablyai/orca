@@ -16,6 +16,7 @@ import {
 } from '../../shared/source-control/ai/generation/conversation-name-generation'
 import { hasStructuredChatPromptText } from '../../shared/agent-session/requests/structured-agent-session-first-prompt'
 import { readAgentSessionContinuationSourceTitle } from '../../shared/agent-session/conversation-context/agent-session-continuation'
+import { ownRetainedString } from '../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   formatAgentGenerationFailureOutputForDisplay,
@@ -27,6 +28,7 @@ import type {
 } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
 import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'
+import { createStructuredChatProviderNamer } from './conversation-naming/structured-chat-provider-name'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 const NAMING_ERROR_LIMIT = 1024
@@ -101,7 +103,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     failureOutputs.delete(sessionId)
   )
   const fail = (record: AgentSessionRecord, forName: string, failure: NamingRunFailure) => {
-    const message = sliceAtCodeUnitLimit(failure.error, NAMING_ERROR_LIMIT)
+    const message = ownRetainedString(sliceAtCodeUnitLimit(failure.error, NAMING_ERROR_LIMIT))
     const failedAt = Math.max(now(), (failures.get(record.sessionId)?.failure.failedAt ?? 0) + 1)
     failures.set(record.sessionId, {
       context: contextId(record),
@@ -200,11 +202,10 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       }
       return null
     }
-    const firstPrompt = clampConversationNameFirstPrompt(
-      await (automatic
-        ? deps.readFirstPrompt(record.sessionId, hostStartedAt)
-        : deps.readJournalFirstPrompt(record.sessionId))
-    )
+    let firstPrompt = await (automatic
+      ? deps.readFirstPrompt(record.sessionId, hostStartedAt)
+      : deps.readJournalFirstPrompt(record.sessionId))
+    firstPrompt = ownRetainedString(clampConversationNameFirstPrompt(firstPrompt))
     if (!hasStructuredChatPromptText(firstPrompt) || !applicable(request)) {
       return null
     }
@@ -274,7 +275,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (!store?.getRecord(sessionId)) {
         return null
       }
-      const { record, applied } = await store.setUserConversationName(
+      const { record, applied, changed } = await store.setUserConversationName(
         sessionId,
         name,
         write,
@@ -290,8 +291,9 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (applied && write === 'release' && deps.getSettings().nativeChatAutoName !== false) {
         work.run(record, false)
       }
-      return { name: record.conversationName ?? null, applied }
-    }
+      return { name: record.conversationName ?? null, applied, changed }
+    },
+    setProviderName: createStructuredChatProviderNamer(deps, forget, refresh)
   }
   return Object.assign(observe, naming)
 }

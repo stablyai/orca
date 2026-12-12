@@ -89,7 +89,9 @@ export function renderMobileTasksLinearList(
                   {issue.title}
                 </Text>
                 <Text style={styles.subtitle} numberOfLines={2}>
-                  {linearIssueSecondaryParts(issue, effectiveLinearDisplayProperties).join(' · ')}
+                  {linearIssueSecondaryParts(t, issue, effectiveLinearDisplayProperties).join(
+                    ' · '
+                  )}
                 </Text>
                 {effectiveLinearDisplayProperties.has('state') ? (
                   <Pressable
@@ -175,7 +177,7 @@ export function renderMobileTasksLinearList(
             last={edge(linearListEntries[index + 1])}
             meta={[
               effectiveLinearDisplayProperties.has('state') ? issue.state.name : '',
-              ...linearIssueSecondaryParts(issue, effectiveLinearDisplayProperties)
+              ...linearIssueSecondaryParts(t, issue, effectiveLinearDisplayProperties)
             ]
               .filter(Boolean)
               .join(' · ')}

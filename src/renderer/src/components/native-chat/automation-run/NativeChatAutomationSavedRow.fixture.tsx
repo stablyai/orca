@@ -4,7 +4,8 @@ import {
   type AutomationEventTrigger
 } from '../../../../../shared/automation-event-triggers'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { makeAutomation, makeRun } from '../../automations/automations-page-fixtures'
+import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { makeAutomation, makeBot, makeRun } from '../../automations/automations-page-fixtures'
 import { NativeChatAutomationSavedRow } from './NativeChatAutomationSavedRow'
 import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
 import {
@@ -55,6 +56,16 @@ const digest: Saved = {
   }
 }
 
+const inBotChat: Saved = {
+  ...digest,
+  automation: { ...digest.automation, id: 'auto-in-chat', name: 'Chat digest' }
+}
+
+const inNamedChat: Saved = {
+  ...digest,
+  automation: { ...digest.automation, id: 'auto-in-named', name: 'Release follow-up' }
+}
+
 const minutesAgo = (minutes: number): number => Date.now() - minutes * 60_000
 
 /** The host's answers: the triage automation with two runs, the digest with none, a deleted one missing. */
@@ -76,6 +87,27 @@ function stubHost(): void {
       agentId: 'claude',
       ...DAILY,
       bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' }
+    }),
+    'auto-in-chat': makeAutomation({
+      id: 'auto-in-chat',
+      name: 'Chat digest',
+      prompt: 'Summarize what changed overnight in #eng and open PRs.',
+      agentId: 'claude',
+      ...DAILY,
+      bot: { botId: 'bot-1', runsIn: 'chat', resultsTo: 'chat' }
+    }),
+    'auto-in-named': makeAutomation({
+      id: 'auto-in-named',
+      name: 'Release follow-up',
+      prompt: 'Check the release checklist and post what is still open.',
+      agentId: 'claude',
+      ...DAILY,
+      bot: {
+        botId: 'bot-1',
+        runsIn: 'chat',
+        chat: { sessionId: 'chat-fixture-release', title: 'Release triage' },
+        resultsTo: 'chat'
+      }
     })
   }
   const runs = {
@@ -93,7 +125,9 @@ function stubHost(): void {
         createdAt: minutesAgo(60)
       })
     ],
-    'auto-digest': []
+    'auto-digest': [],
+    'auto-in-chat': [],
+    'auto-in-named': []
   }
   const runtime: unknown = window.api.runtime
   Reflect.set(window.api, 'runtime', {
@@ -146,8 +180,9 @@ function Chat({ cards }: { cards: Saved[] }): React.JSX.Element {
 }
 
 async function clickToggle(name: string): Promise<void> {
+  // The toggle draws no text; its title carries the row's words.
   const toggle = [...document.querySelectorAll('button[aria-expanded]')].find((button) =>
-    button.textContent?.includes(name)
+    button.getAttribute('title')?.includes(name)
   )
   if (toggle instanceof HTMLElement) {
     toggle.click()
@@ -197,4 +232,25 @@ export const deleted = defineFixture({
     />
   ),
   interact: () => clickToggle('Old triage')
+})
+
+function stubBotHost(): void {
+  stubBots([makeBot({ id: 'bot-1' })])
+  stubHost()
+}
+
+// A run that continues the bot's Chat.
+export const inBotChatOpen = defineFixture({
+  width: 640,
+  setup: stubBotHost,
+  render: () => <Chat cards={[inBotChat]} />,
+  interact: () => clickToggle('Chat digest')
+})
+
+// A run that continues a chat named with --runs-in chat:<id>.
+export const inNamedChatOpen = defineFixture({
+  width: 640,
+  setup: stubBotHost,
+  render: () => <Chat cards={[inNamedChat]} />,
+  interact: () => clickToggle('Release follow-up')
 })

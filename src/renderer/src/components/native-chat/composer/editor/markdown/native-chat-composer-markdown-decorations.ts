@@ -11,8 +11,6 @@ const MARK_CLASS = {
   strike: 'nc-md-strike',
   code: 'nc-md-code'
 } as const
-// Both themes ride on the token, as the transcript's code blocks color theirs.
-const TOKEN_CLASS = 'text-(color:--syntax-light) dark:text-(color:--syntax-dark)'
 // Fence languages people type short; the picker lists full names.
 const LANGUAGE_ALIASES = new Map(
   Object.entries({
@@ -60,9 +58,14 @@ export function chunkDecorations(
     }
   }
   for (const mark of syntax.marks.filter(within)) {
+    const isCode = mark.mark === 'code'
     inline(mark.from + mark.open, mark.to - mark.close, { class: MARK_CLASS[mark.mark] })
-    inline(mark.from, mark.from + mark.open, { class: 'nc-md-hidden' })
-    inline(mark.to - mark.close, mark.to, { class: 'nc-md-hidden' })
+    inline(mark.from, mark.from + mark.open, {
+      class: isCode ? 'nc-md-code nc-md-code-open' : 'nc-md-hidden'
+    })
+    inline(mark.to - mark.close, mark.to, {
+      class: isCode ? 'nc-md-code nc-md-code-close' : 'nc-md-hidden'
+    })
   }
   for (const { line: number, style, marker } of syntax.lines) {
     if (number < firstLine || number > lastLine) {
@@ -133,11 +136,10 @@ function codeDecorations(
   for (const syntaxLine of highlights.progress(ordinal, language, code)?.lines ?? []) {
     let at = block.body.from + syntaxLine.start
     for (const token of syntaxLine.tokens) {
-      if ((token.light || token.dark) && token.content.trim()) {
+      if (token.color && token.content.trim()) {
         decorations.push(
           Decoration.inline(index.position(at), index.position(at + token.content.length), {
-            class: TOKEN_CLASS,
-            style: `--syntax-light:${token.light ?? 'inherit'};--syntax-dark:${token.dark ?? 'inherit'}`
+            style: `color:${token.color}`
           })
         )
       }

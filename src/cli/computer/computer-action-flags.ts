@@ -8,8 +8,8 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalNumberFlag,
   getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonNegativeIntegerFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { getFlagOrStdinPayload } from '../arguments/flag-or-stdin-payload'
@@ -26,8 +26,8 @@ export function getComputerWindowTargetFlags(flags: Map<string, string | boolean
   windowId?: number
   windowIndex?: number
 } {
-  const windowId = getOptionalNonNegativeIntegerFlag(flags, 'window-id')
-  const windowIndex = getOptionalNonNegativeIntegerFlag(flags, 'window-index')
+  const windowId = getPresentNonNegativeIntegerFlag(flags, 'window-id')
+  const windowIndex = getPresentNonNegativeIntegerFlag(flags, 'window-index')
   validateExclusiveWindowTarget(windowId, windowIndex)
   return {
     ...(windowId !== undefined ? { windowId } : {}),
@@ -93,7 +93,7 @@ export function getComputerClickActionFlags(flags: Map<string, string | boolean>
     x: getOptionalNumberFlag(flags, 'x'),
     y: getOptionalNumberFlag(flags, 'y'),
     clickCount: getOptionalPositiveIntegerFlag(flags, 'click-count'),
-    mouseButton: getOptionalStringFlag(flags, 'mouse-button'),
+    mouseButton: getOptionalStringFlagAllowingEmpty(flags, 'mouse-button'),
     modifiers
   }
   validateElementOrCoordinates('Click', result.elementIndex, result.x, result.y)
@@ -166,7 +166,7 @@ export async function getComputerTypeTextActionFlags(
   flags: Map<string, string | boolean>
 ): Promise<{ elementIndex?: number; text: string }> {
   return {
-    elementIndex: getOptionalNonNegativeIntegerFlag(flags, 'element-index'),
+    elementIndex: getPresentNonNegativeIntegerFlag(flags, 'element-index'),
     ...(await getComputerTextActionFlags(flags))
   }
 }

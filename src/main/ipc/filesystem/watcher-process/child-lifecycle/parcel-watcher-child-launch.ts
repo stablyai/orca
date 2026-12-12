@@ -11,7 +11,9 @@ import {
   registerWatcherChildPhysicalExit,
   wasWatcherChildSignalled
 } from './parcel-watcher-child-termination'
+import { isBunAotExecutable } from '../../../../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../../../../shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '../../../../../shared/runtime/orcad-internal-child'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
 import {
@@ -42,13 +44,22 @@ export type LaunchedWatcherChild = {
 export const WATCHER_CANARY_STALL_RESTART_EXIT_CODE = 2
 
 function forkNodeWatcherChild(entryPath: string, canaryDir: string | null): ChildProcess {
+  const env = nodeModeEnv({
+    ...process.env,
+    ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
+  })
+  if (isBunAotExecutable()) {
+    return spawn(process.execPath, buildOrcaInternalChildArgs('run-script', [entryPath]), {
+      cwd: dirname(process.execPath),
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+      env,
+      ...(process.platform === 'win32' ? { windowsHide: true } : {})
+    })
+  }
   return fork(entryPath, [], {
     cwd: dirname(process.execPath),
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    env: nodeModeEnv({
-      ...process.env,
-      ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
-    }),
+    env,
     ...(process.platform === 'win32' ? { windowsHide: true } : {})
   })
 }

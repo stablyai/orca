@@ -3,6 +3,7 @@ import { RotateCcw } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { ScrollSpeedSlider } from './TerminalScrollSpeedSlider'
+import { TerminalPredictiveEchoSetting } from './TerminalPredictiveEchoSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
@@ -347,6 +348,8 @@ export function TerminalInteractionSection({
           }
         />
       </SearchableSetting>
+
+      <TerminalPredictiveEchoSetting settings={settings} updateSettings={updateSettings} />
     </SettingsGroup>
   )
 }

@@ -26,8 +26,10 @@ describe('parseJiraIssueUrl', () => {
     ).toBe(1)
   })
 
-  it('keeps a Server/DC /jira context path', () => {
-    const issueUrl = 'https://jira.example.com/jira/browse/ENG-1'
+  it.each([
+    'https://jira.example.com/jira/browse/ENG-1',
+    'https://jira.example.com/jira/issues/?selectedIssue=ENG-1'
+  ])('keeps a Server/DC /jira context path: %s', (issueUrl) => {
     expect(matchingSiteCount(issueUrl, 'https://jira.example.com/jira')).toBe(1)
     expect(matchingSiteCount(issueUrl, 'https://jira.example.com')).toBe(0)
   })
@@ -47,6 +49,110 @@ describe('parseJiraIssueUrl', () => {
     ).toBe(1)
     expect(
       matchingSiteCount('https://acme.jira.com/jira/browse/ENG-42/', 'https://acme.jira.com')
+    ).toBe(1)
+  })
+
+  const cloud = 'https://acme.atlassian.net'
+  it.each([
+    [`${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-42`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/software/projects/ENG/boards/1?selectedIssue=eng-42`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/software/c/projects/ENG/issues/ENG-42`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/software/c/projects/ENG/issues/ENG-42//`, 'ENG-42', cloud, ''],
+    [`${cloud}/browse/ENG-42//`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/your-work?selectedIssue=ENG-42`, 'ENG-42', cloud, ''],
+    [
+      'https://jira.example.com/jira/secure/RapidBoard.jspa?rapidView=3&selectedIssue=ENG-7',
+      'ENG-7',
+      'https://jira.example.com',
+      '/jira'
+    ],
+    [
+      'https://jira.example.com/secure/RapidBoard.jspa?rapidView=3&selectedIssue=ENG-7',
+      'ENG-7',
+      'https://jira.example.com',
+      ''
+    ],
+    [
+      'https://jira.example.com/jira/projects/ENG/issues/ENG-7',
+      'ENG-7',
+      'https://jira.example.com',
+      '/jira'
+    ],
+    [`${cloud}/browse/ENG-42?selectedIssue=ENG-1`, 'ENG-42', cloud, ''],
+    [`${cloud}/issues/ENG-42?filter=10000`, 'ENG-42', cloud, ''],
+    [`${cloud}/issues/?filter=10000&selectedIssue=ENG-42`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/issues/ENG-42/`, 'ENG-42', cloud, ''],
+    [`${cloud}/issues/ENG-42?selectedIssue=ENG-1`, 'ENG-42', cloud, ''],
+    ['https://jira.example.com/jira/issues/ENG-7', 'ENG-7', 'https://jira.example.com', '/jira'],
+    [
+      'https://jira.example.com/jira/issues?jql=x&selectedIssue=ENG-7',
+      'ENG-7',
+      'https://jira.example.com',
+      '/jira'
+    ],
+    [
+      'https://jira.example.com/issues/secure/RapidBoard.jspa?selectedIssue=ENG-7',
+      'ENG-7',
+      'https://jira.example.com',
+      '/issues'
+    ],
+    [
+      'https://jira.example.com/issues/issues/ENG-7',
+      'ENG-7',
+      'https://jira.example.com',
+      '/issues'
+    ],
+    [`${cloud}/jira/issues/10000?selectedIssue=ENG-42`, 'ENG-42', cloud, ''],
+    [`${cloud}/jira/servicedesk/projects/SD/queues/custom/1/SD-123`, 'SD-123', cloud, ''],
+    [
+      'https://jira.example.com/projects/SD/queues/custom/12/SD-123',
+      'SD-123',
+      'https://jira.example.com',
+      ''
+    ],
+    [
+      'https://jira.example.com/jira/projects/SD/queues/custom/12/sd-123/',
+      'SD-123',
+      'https://jira.example.com',
+      '/jira'
+    ]
+  ])('reads the issue from the board or issue view link %s', (url, issueKey, origin, sitePath) => {
+    expect(parseJiraIssueUrl(url)).toEqual({ issueKey, origin, sitePath })
+  })
+
+  it.each([
+    `${cloud}/jira/software/c/projects/ENG/boards/1`,
+    `${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=`,
+    `${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=garbage`,
+    `${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-`,
+    `${cloud}/jira/software/c/projects/ENG/issues/garbage`,
+    `${cloud}/jira/software/c/projects/ENG/issues`,
+    `${cloud}/jira/software/c/projects/ENG/issues/ENG-42/extra`,
+    `${cloud}/issues/?filter=10000`,
+    `${cloud}/jira/servicedesk/projects/SD/queues/custom/1`,
+    `${cloud}/jira/servicedesk/projects/SD/queues/custom/1/SD-123/extra`,
+    `${cloud}/jira/servicedesk/projects/SD/queues/custom/SD-123`,
+    `${cloud}/issues/garbage?selectedIssue=ENG-42`,
+    `${cloud}/issues/ENG-42/extra`,
+    'https://example.com/issues/week-12',
+    'https://example.com/blog/issues/release-2',
+    'https://github.com/acme/app/issues/123',
+    'https://github.com/acme/app/tree/main/docs/issues/ENG-42',
+    'https://gitlab.example.com/g/p/-/tree/main/issues/ENG-42',
+    'https://gitlab.example.com/g/p/-/issues?selectedIssue=ENG-1',
+    'https://github.com/acme/app/pull/1?selectedIssue=ENG-42',
+    'https://example.com/docs?selectedIssue=ENG-42',
+    'ftp://acme.atlassian.net/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-42'
+  ])('ignores %s', (url) => {
+    expect(parseJiraIssueUrl(url)).toBeNull()
+  })
+
+  it('matches a board link to the connected Cloud site', () => {
+    expect(
+      matchingSiteCount(
+        'https://acme.atlassian.net/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-42',
+        'https://acme.atlassian.net'
+      )
     ).toBe(1)
   })
 })

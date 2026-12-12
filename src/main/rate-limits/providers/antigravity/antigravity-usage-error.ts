@@ -48,6 +48,7 @@ const SIGNED_OUT_PHRASES = [
 
 const AGY_MESSAGE_MAX_LENGTH = 160
 // Start at a boundary to avoid quadratic retries inside long, unbroken diagnostics.
+const URL_USERINFO_PATTERN = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)[^/@?#\s]+@/gi
 const EMAIL_PATTERN = /(^|[\s@])[^\s@]+@[^\s@]+\.[^\s@]+/g
 const TOKEN_LIKE_PATTERN = /[\w-]{32,}/g
 
@@ -142,6 +143,7 @@ export function formatAgyErrorForDisplay(text: string): string | null {
   const line = redactString(stripTerminalControl(text))
     .replace(/\s+/g, ' ')
     .trim()
+    .replace(URL_USERINFO_PATTERN, '$1[redacted]@')
     .replace(EMAIL_PATTERN, '$1[email]')
     .replace(TOKEN_LIKE_PATTERN, '[redacted]')
   if (!line) {
@@ -177,16 +179,28 @@ export function buildMissingAntigravityReadingResult(
       timestamp
     )
   }
-  const agyError = formatAgyErrorForDisplay(readAntigravityErrorEnvelope(result.stdout) ?? '')
-  if (agyError) {
+  const envelopeError = formatAgyErrorForDisplay(readAntigravityErrorEnvelope(result.stdout) ?? '')
+  if (envelopeError) {
     return antigravityUsageFailed(
-      `Antigravity usage is not available. agy reported: ${agyError}`,
+      `Antigravity usage is not available. agy reported: ${envelopeError}`,
       'parse',
       timestamp
     )
   }
-  // runProcess returns nonzero exit as data; classify signed-out first and add exit detail only when payload is missing.
+  // runProcess returns nonzero exit as data; classify signed-out first and preserve sanitized stderr tail + exit code.
   const exitDetail = result.code === 0 || result.code === null ? '' : ` (exit ${result.code})`
+  const lastStderrLine =
+    result.code !== 0 && result.code !== null
+      ? result.stderr.split(/\r?\n/).findLast((entry) => entry.trim().length > 0)
+      : undefined
+  const stderrDetail = lastStderrLine ? formatAgyErrorForDisplay(lastStderrLine) : null
+  if (stderrDetail) {
+    return antigravityUsageFailed(
+      `Antigravity usage is not available. agy reported${exitDetail}: ${stderrDetail}`,
+      'parse',
+      timestamp
+    )
+  }
   return antigravityUsageFailed(
     `Antigravity usage is not available. The Antigravity CLI did not report a quota${exitDetail}.`,
     'parse',

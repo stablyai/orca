@@ -13,7 +13,10 @@ import { relativePathInsideRoot } from '../../../../../../shared/file-access/cro
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
-import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
+import {
+  absolutePathToFileUri,
+  resolveMarkdownLinkTarget
+} from '../../markdown/link-routing/markdown-internal-links'
 import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
 import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
@@ -211,7 +214,7 @@ export async function handleMarkdownPreviewLinkClick({
       return
     }
     void openMarkdownFileLinkWithSystemDefault(
-      target.toString(),
+      classified.kind === 'file' ? classified.uri : absolutePathToFileUri(absolutePath),
       markdownPreviewLinkEditorOpener(href, filePath, context)
     )
     return

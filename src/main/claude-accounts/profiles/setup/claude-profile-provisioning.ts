@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import {
-  resolveClaudeGlobalConfigFile,
-  updateClaudeGlobalConfig
-} from '../../../claude/configuration/claude-folder-trust-file'
+import { updateClaudeGlobalConfig } from '../../../claude/configuration/claude-folder-trust-file'
+import { resolveClaudeGlobalConfigFileAsync } from '../../../claude/configuration/claude-folder-trust-file-async'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
 import { CLAUDE_PROFILE_HISTORY_DIRS, mergeClaudeProfileDirectory } from './claude-profile-history'
 import { readClaudeProfileObject, resolveClaudeDefaultHome } from '../claude-profile-paths'
@@ -99,6 +97,31 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
+// Saved copies (`settings.json.bak.1`, `x.old`, `x.tmp`, `x~`, `settings copy.json`) can hold old
+// keys. Only unambiguous backup forms: settings may read any other file from the account folder.
+const DATA_EXT = '(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)'
+const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)\d*([-_ ~][^.]*)?(\.[\d\-_:tz]+)*$|\.tmp$|~$/
+// Claude's own interrupted atomic writes: `<file>.tmp.<8hex>` or `<file>.tmp.<pid>.<12hex>`.
+const CLAUDE_WRITE_TEMP = /\.tmp\.(?:[0-9a-f]{8}|\d+\.[0-9a-f]{12})$/
+const JSON_BACKUP = /\.json\.(bak|backup|orig|old)\d*(\.[^.]+)*$/
+const BACKUP_TAG_BEFORE_EXT = new RegExp(`\\.(bak|backup|orig|old)\\d*\\.${DATA_EXT}$`)
+const DATA_COPY = new RegExp(` (- )?copy( \\d+| \\(\\d+\\))?\\.${DATA_EXT}$`)
+
+/** Lowercase names: on a case-insensitive disk `Settings.JSON` is the account's settings.json. */
+function isUnsharedFile(lower: string): boolean {
+  if (lower === 'settings.local.json') {
+    return false
+  }
+  return (
+    UNSHARED_ENTRIES.has(lower) ||
+    SAVED_COPY_SUFFIX.test(lower) ||
+    JSON_BACKUP.test(lower) ||
+    DATA_COPY.test(lower) ||
+    CLAUDE_WRITE_TEMP.test(lower) ||
+    BACKUP_TAG_BEFORE_EXT.test(lower)
+  )
+}
+
 function isSharedEntry(name: string): boolean {
   // Match Claude seeding exclusions for hidden state, daemon files, and per-folder memory.
   return (
@@ -188,7 +211,8 @@ export async function provisionClaudeProfile(args: {
           ? mergeClaudeProfileDirectory(args.profileHome, defaultHome, name, platform, report)
           : outcome
       }
-      if (!entry?.isFile()) {
+      // Directories, even linked ones, stay shared whatever their name.
+      if (!entry?.isFile() || isUnsharedFile(name.toLowerCase())) {
         return 'absent'
       }
       return name === 'CLAUDE.md' && imported
@@ -204,15 +228,14 @@ export async function provisionClaudeProfile(args: {
       join(dirname(args.profileHome), 'settings-sync.json')
     )
   )
-  const statePath = (configDir: string | undefined): string =>
-    resolveClaudeGlobalConfigFile({
+  const statePath = (configDir: string | undefined): Promise<string> =>
+    resolveClaudeGlobalConfigFileAsync({
       env: { CLAUDE_CONFIG_DIR: configDir },
       homeDir: args.userHome,
-      style: platform === 'win32' ? 'win32' : 'posix',
-      exists: existsSync
+      style: platform === 'win32' ? 'win32' : 'posix'
     })
-  await runClaudeProfileSurface(report, '.claude.json', () =>
-    copyState(statePath(args.userConfigDir), statePath(args.profileHome))
+  await runClaudeProfileSurface(report, '.claude.json', async () =>
+    copyState(await statePath(args.userConfigDir), await statePath(args.profileHome))
   )
   return report
 }

@@ -1,3 +1,4 @@
+import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import {
@@ -46,7 +47,16 @@ export function acpLaunchAppBound(
 export function acpKeptLaunchStale(
   launch: Pick<
     AcpStructuredLaunch,
-    'appBoundGrants' | 'toolFree' | 'toolsKey' | 'resume' | 'spec' | 'antigravityChatAuth'
+    | 'appBoundGrants'
+    | 'toolFree'
+    | 'toolsKey'
+    | 'resume'
+    | 'spec'
+    | 'antigravityChatAuth'
+    | 'mcpServers'
+    | 'orcaMcpServerNames'
+    | 'botScopedMcp'
+    | 'hostMcpConfigAbsent'
   >,
   reattached: boolean,
   note: string | undefined
@@ -56,8 +66,7 @@ export function acpKeptLaunchStale(
     (reattached &&
       (acpKeptToolsDiffer(note, launch.toolsKey) ||
         Boolean(
-          launch.resume &&
-          launch.spec.conversationBackend?.movedBeforeResume?.(launch.resume.cursor, launch)
+          acpBeforeResumeReplacementReason(launch.spec.conversationBackend, launch, launch.resume)
         )))
   )
 }
@@ -85,6 +94,10 @@ export async function launchRelayedAcpAgent(
     | 'toolsKey'
     | 'spec'
     | 'antigravityChatAuth'
+    | 'mcpServers'
+    | 'orcaMcpServerNames'
+    | 'botScopedMcp'
+    | 'hostMcpConfigAbsent'
     | 'kept'
   >,
   processLaunch: ProviderProcessLaunch
