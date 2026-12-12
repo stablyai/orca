@@ -1,6 +1,6 @@
 // One wake socket: it only says "poll now". Keepalives go out every interval; the cloud answers them.
 import WebSocket, { type RawData } from 'ws'
-import { createEnvProxiedWebSocket } from '../../shared/network/websocket/env-proxy-websocket-agent'
+import { createRoutedWebSocketAgentSelector } from '../network/websocket-proxy-route'
 import {
   CONNECTOR_WAKE_CLOSE_CODE,
   CONNECTOR_SHARES_CHANGED_FRAME,
@@ -48,8 +48,11 @@ export type ConnectorWakeSocketFactory = (
   headers: Record<string, string>
 ) => ConnectorWakeSocketLike
 
+const wakeSocketAgentFor = createRoutedWebSocketAgentSelector()
+
 export const createConnectorWakeSocket: ConnectorWakeSocketFactory = (url, headers) =>
-  createEnvProxiedWebSocket(url, {
+  new WebSocket(url, {
+    agent: wakeSocketAgentFor(url),
     headers,
     perMessageDeflate: false,
     handshakeTimeout: HANDSHAKE_TIMEOUT_MS,

@@ -126,12 +126,16 @@ describe('createCachedWebSocketRouteResolver', () => {
 })
 
 describe('createRoutedWebSocketAgentSelector', () => {
-  it('picks secure vs plain RoutedWebSocketAgent by URL protocol and resets failed proxies on readiness change', () => {
+  it('picks secure vs plain RoutedWebSocketAgent by URL protocol (case-insensitively) and resets failed proxies on readiness change', () => {
     const selectAgent = createRoutedWebSocketAgentSelector(async () => null)
     const secure = selectAgent('wss://open.larksuite.com/ws')
+    const secureUpper = selectAgent('WSS://wake.example/v1/connector/wake')
     const plain = selectAgent('ws://127.0.0.1:8080/ws')
+    const plainUpper = selectAgent('WS://127.0.0.1:8080/ws')
     expect(secure.protocol).toBe('https:')
+    expect(secureUpper).toBe(secure)
     expect(plain.protocol).toBe('http:')
+    expect(plainUpper).toBe(plain)
 
     const forgetSecure = vi.spyOn(secure, 'forgetFailedProxies')
     const forgetPlain = vi.spyOn(plain, 'forgetFailedProxies')
