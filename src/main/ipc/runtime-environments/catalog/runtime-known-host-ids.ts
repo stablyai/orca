@@ -13,11 +13,13 @@ import { readSavedRuntimeEnvironmentIds } from './runtime-environment-saved-ids'
 export async function readKnownRuntimeHostIds(
   userDataPath: string
 ): Promise<ReadonlySet<string> | null> {
-  const [saved, shared] = await Promise.all([
-    readSavedRuntimeEnvironmentIds(userDataPath, { requireStoreFile: false }),
-    keptSharedHostEnvironmentIds()
-  ])
-  return saved && shared ? new Set([...saved, ...shared]) : null
+  // Read saved ids after the kept shares are ready, so a re-add completed during that wait is seen.
+  const shared = await keptSharedHostEnvironmentIds()
+  if (!shared) {
+    return null
+  }
+  const saved = await readSavedRuntimeEnvironmentIds(userDataPath, { requireStoreFile: false })
+  return saved ? new Set([...saved, ...shared]) : null
 }
 
 /** Whether a host held under `environmentId` is still kept. A teammate view holds connections

@@ -33,7 +33,6 @@ import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-hand
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
-import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import {
   clientHostRouteIdentities,
   hasLoadedPairedRuntimeBrowserClientHosts
@@ -187,9 +186,6 @@ export async function registerRuntimeEnvironmentHandlers(
   // Settings' Remove invalidates its own server; a CLI or script removal only rewrites the
   // registry, and the server's sockets would otherwise redial until restart (#20995).
   const reconciler = createRemovedRuntimeEnvironmentReconciler({
-    // The kept shares load first, so the saved list is the read's last step: a same-id re-add
-    // written while they load is then in it, not in a gap between the read and the retirement.
-    load: async () => void (await keptSharedHostEnvironmentIds()),
     readKnown: () => readKnownRuntimeHostIds(getUserDataPath()),
     listHeldIds: listHeldEnvironmentIds,
     retire: invalidateRuntimeEnvironmentTransport
