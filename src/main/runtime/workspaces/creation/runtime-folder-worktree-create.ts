@@ -1,5 +1,3 @@
-import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
@@ -25,9 +23,11 @@ import type {
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import type { RuntimeLocalWorktreeTerminalPorts } from '../startup/runtime-local-worktree-terminal-startup'
 import {
+  appendStartupWarning,
   startStartupAgentTerminal,
   startupAgentTerminalOptions,
-  startupEffectApproval
+  startupEffectApproval,
+  terminalStartFailureText
 } from '../startup/runtime-startup-agent-terminal'
 import {
   isPreparedFolderSetup,
@@ -204,6 +204,8 @@ export async function createRuntimeFolderWorktree(args: {
   let warning: string | undefined = setupResult?.warning
   let didSpawnStartup = false
   let startupTerminal: CreateWorktreeResult['startupTerminal']
+  // Set once its caller ended or was refused before the agent started: nothing more starts for it.
+  let startupRefused = false
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.
   if (args.startup && (deps.terminals.canSpawn || ORCA_LAYOUT_OWNER_IS_MAIN)) {
     const approval = startupEffectApproval(request)
@@ -212,8 +214,9 @@ export async function createRuntimeFolderWorktree(args: {
       if (launchRuntime instanceof Error && !ORCA_LAYOUT_OWNER_IS_MAIN) {
         throw launchRuntime
       }
-      const terminal = await startStartupAgentTerminal({
+      const started = await startStartupAgentTerminal({
         worktreeId: worktree.id,
+        worktreePath: worktree.path,
         approval,
         ports: deps.terminals,
         options: {
@@ -229,27 +232,28 @@ export async function createRuntimeFolderWorktree(args: {
         ...(args.draftPaste ? { draftPaste: args.draftPaste } : {}),
         ...(args.startupFollowup ? { startupFollowup: args.startupFollowup } : {})
       })
-      didSpawnStartup = true
-      startupTerminal = {
-        spawned: true,
-        handle: terminal.handle,
-        ...(terminal.tabId ? { tabId: terminal.tabId } : {}),
-        ...(terminal.paneKey ? { paneKey: terminal.paneKey } : {}),
-        ...(terminal.ptyId ? { ptyId: terminal.ptyId } : {}),
-        surface: 'background'
+      // The workspace is registered, so it stays the create's answer and a retry replays it: nothing
+      // starts the agent again, here or from a window, for a caller that ended or was refused.
+      startupRefused = started.refused
+      if (!started.refused) {
+        didSpawnStartup = true
+        startupTerminal = {
+          spawned: true,
+          handle: started.terminal.handle,
+          ...(started.terminal.tabId ? { tabId: started.terminal.tabId } : {}),
+          ...(started.terminal.paneKey ? { paneKey: started.terminal.paneKey } : {}),
+          ...(started.terminal.ptyId ? { ptyId: started.terminal.ptyId } : {}),
+          surface: 'background'
+        }
       }
+      warning = appendStartupWarning(warning, started.warning)
     } catch (error) {
-      // A refusal is the caller's answer, not a startup failure to warn about.
-      approval.assertAllowed()
-      const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
-      )
-      warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
+      warning = `Failed to create the startup terminal for ${worktree.path}: ${terminalStartFailureText(error)}`
       console.warn(`[worktree-create] ${warning}`)
     }
   }
   if (
+    !startupRefused &&
     (!shouldActivate ||
       (!args.startup && request.terminalImageViewerSupported !== undefined) ||
       deps.terminals.provisionInBackground?.() === true) &&
@@ -264,10 +268,7 @@ export async function createRuntimeFolderWorktree(args: {
     try {
       await deps.terminals.createTerminal(`id:${worktree.id}`, { surfaceOwner: false })
     } catch (error) {
-      const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
-      )
+      const message = terminalStartFailureText(error)
       const initialWarning = `Failed to create the initial terminal for ${worktree.path}: ${message}`
       warning = warning
         ? `${warning} Also failed to create the initial terminal for ${worktree.path}: ${message}`
@@ -275,7 +276,8 @@ export async function createRuntimeFolderWorktree(args: {
       console.warn(`[worktree-create] ${warning}`)
     }
   }
-  if (shouldActivate) {
+  // A refused agent is not handed to the window to start either.
+  if (!startupRefused && shouldActivate) {
     deps.activate(
       repo.id,
       worktree.id,

@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
@@ -18,6 +16,8 @@ import type {
   WorktreeStartupFollowup
 } from './runtime-worktree-agent-startup'
 import {
+  appendStartupFailure,
+  appendStartupWarning,
   startStartupAgentTerminal,
   startupAgentTerminalOptions,
   startupEffectApproval,
@@ -113,8 +113,9 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
       if (launchRuntime instanceof Error && !ORCA_LAYOUT_OWNER_IS_MAIN) {
         throw launchRuntime
       }
-      const terminal = await startStartupAgentTerminal({
+      const started = await startStartupAgentTerminal({
         worktreeId: worktree.id,
+        worktreePath: worktree.path,
         approval,
         ports,
         options: {
@@ -132,15 +133,30 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         ...(args.draftPaste ? { draftPaste: args.draftPaste } : {}),
         ...(args.startupFollowup ? { startupFollowup: args.startupFollowup } : {})
       })
+      if (started.refused) {
+        // Its caller ended or was refused before the agent started. The workspace is still the create's
+        // answer, so a retry replays it; nothing starts the agent again, here or from a window.
+        return {
+          // The setup the agent was to follow or share a terminal with did not run either.
+          ...(args.setup ? { returnedSetup: args.setup } : {}),
+          warning: appendStartupWarning(warning, started.warning),
+          didSpawnSetup: false,
+          didSpawnStartup: false,
+          setupTerminalHandle: null,
+          startupTerminalHandle: null,
+          startupTerminalTabId: null,
+          startupTerminalPaneKey: null,
+          startupTerminalPtyId: null
+        }
+      }
       didSpawnStartup = true
-      startupTerminalHandle = terminal.handle
-      startupTerminalTabId = terminal.tabId ?? null
-      startupTerminalPaneKey = terminal.paneKey ?? null
-      startupTerminalPtyId = terminal.ptyId ?? null
+      startupTerminalHandle = started.terminal.handle
+      startupTerminalTabId = started.terminal.tabId ?? null
+      startupTerminalPaneKey = started.terminal.paneKey ?? null
+      startupTerminalPtyId = started.terminal.ptyId ?? null
+      warning = appendStartupWarning(warning, started.warning)
     } catch (error) {
-      // A refusal is the caller's answer, not a startup failure to warn about.
-      approval.assertAllowed()
-      warning = appendFailure(warning, worktree.path, 'startup', error)
+      warning = appendStartupFailure(warning, worktree.path, 'startup', error)
     }
   }
 
@@ -221,7 +237,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     try {
       await ports.createTerminal(`id:${worktree.id}`, { surfaceOwner: false })
     } catch (error) {
-      warning = appendFailure(warning, worktree.path, 'initial', error)
+      warning = appendStartupFailure(warning, worktree.path, 'initial', error)
     }
   }
   const returnedSetup = didSpawnSetup
@@ -285,21 +301,4 @@ function setupPlatform(
   fallback: 'windows' | 'posix'
 ): 'windows' | 'posix' {
   return getSetupRunnerCommandPlatformForPath(setup?.runnerScriptPath ?? '', fallback)
-}
-
-function appendFailure(
-  warning: string | undefined,
-  path: string,
-  kind: 'startup' | 'initial',
-  error: unknown
-): string {
-  const message = readableWslDistroHoldText(
-    formatTerminalStartFailure(error) ?? (error instanceof Error ? error.message : String(error))
-  )
-  const failure = `failed to create the ${kind} terminal for ${path}: ${message}`
-  const combined = warning
-    ? `${warning} Also ${failure}`
-    : `${failure[0].toUpperCase()}${failure.slice(1)}`
-  console.warn(`[worktree-create] ${combined}`)
-  return combined
 }

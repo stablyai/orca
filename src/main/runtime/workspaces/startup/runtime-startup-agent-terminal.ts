@@ -1,4 +1,6 @@
+import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -41,7 +43,15 @@ export function startupEffectApproval(
     request.signal?.throwIfAborted()
   }
   return {
-    assertAllowed,
+    /** Asked without throwing: true once its caller ended or was refused, so nothing more starts for it. */
+    refused: (): boolean => {
+      try {
+        assertAllowed()
+      } catch {
+        return true
+      }
+      return false
+    },
     /** The startup terminal's preparation awaits, so its caller is approved again right before the PTY spawns. */
     spawnOptions: {
       ...(request.signal ? { signal: request.signal } : {}),
@@ -83,30 +93,105 @@ export function startupAgentTerminalOptions(args: {
   }
 }
 
+/** How starting a created workspace's agent ended. The workspace exists by then, so a caller that ended
+ *  or was refused is for the create to report, never an error to throw. A terminal that failed to start
+ *  still throws: the create decides what to do with that, as before. */
+export type StartupAgentStart =
+  | {
+      refused: false
+      terminal: RuntimeTerminalCreate
+      /** Set when a draft or prompt the agent was owed was withheld: its caller could no longer ask for it. */
+      warning?: string
+    }
+  | { refused: true; warning: string }
+
 /** Start the workspace's agent, then hand it the draft or prompt its create owes it. Approval is asked
  *  again right before the PTY spawns and, once the agent is up, before anything is pasted into it. */
 export async function startStartupAgentTerminal(args: {
   worktreeId: string
+  /** The workspace's path, as the create's warnings name it. */
+  worktreePath: string
   approval: ReturnType<typeof startupEffectApproval>
   ports: StartupAgentTerminalPorts
   options: TerminalCreateOptions
   onStartupTerminalCreated?: (terminal: RuntimeTerminalCreate) => void
   draftPaste?: WorktreeStartupDraftPaste
   startupFollowup?: WorktreeStartupFollowup
-}): Promise<RuntimeTerminalCreate> {
-  const { worktreeId, approval, ports, options } = args
-  const terminal = await ports.createTerminal(`id:${worktreeId}`, {
-    ...options,
-    ...approval.spawnOptions
-  })
+}): Promise<StartupAgentStart> {
+  const { worktreeId, worktreePath, approval, ports, options } = args
+  let terminal: RuntimeTerminalCreate
+  try {
+    terminal = await ports.createTerminal(`id:${worktreeId}`, {
+      ...options,
+      ...approval.spawnOptions
+    })
+  } catch (error) {
+    // Nothing started for a caller that ended or was refused while the terminal was prepared.
+    if (approval.refused()) {
+      return { refused: true, warning: startupAgentNotStartedWarning(worktreePath) }
+    }
+    throw error
+  }
   args.onStartupTerminalCreated?.(terminal)
   // The agent is up; its prompt is still the caller's to have approved.
-  approval.assertAllowed()
-  if (args.draftPaste) {
-    ports.pasteDraft(terminal.handle, args.draftPaste, undefined, approval.promptGuard)
+  const promptWithheld = Boolean(args.draftPaste || args.startupFollowup) && approval.refused()
+  if (!promptWithheld) {
+    if (args.draftPaste) {
+      ports.pasteDraft(terminal.handle, args.draftPaste, undefined, approval.promptGuard)
+    }
+    if (args.startupFollowup) {
+      ports.sendFollowup(terminal.handle, args.startupFollowup, terminal, approval.promptGuard)
+    }
   }
-  if (args.startupFollowup) {
-    ports.sendFollowup(terminal.handle, args.startupFollowup, terminal, approval.promptGuard)
+  return {
+    refused: false,
+    terminal,
+    ...(promptWithheld ? { warning: startupPromptNotSentWarning(worktreePath) } : {})
   }
-  return terminal
+}
+
+/** A terminal that failed to start, as its workspace's create words the failure. */
+export function terminalStartFailureText(error: unknown): string {
+  return readableWslDistroHoldText(
+    formatTerminalStartFailure(error) ?? (error instanceof Error ? error.message : String(error))
+  )
+}
+
+/** What a created workspace reports once its caller's request ended or was refused. The workspace
+ *  itself stays the create's answer, so a retry with the same mutation replays it, not another create. */
+export function startupAgentNotStartedWarning(path: string): string {
+  return `The startup agent was not started for ${path}: the request that asked for it ended or was refused.`
+}
+
+function startupPromptNotSentWarning(path: string): string {
+  return `The startup prompt was not sent for ${path}: the request that asked for it ended or was refused.`
+}
+
+/** Something a create reports about its terminals joins what it already warns about; it does not fail
+ *  the create. Nothing to add leaves the warning as it was. */
+export function appendStartupWarning(
+  warning: string | undefined,
+  added?: string
+): string | undefined {
+  if (!added) {
+    return warning
+  }
+  const combined = warning ? `${warning} ${added}` : added
+  console.warn(`[worktree-create] ${combined}`)
+  return combined
+}
+
+/** A terminal that failed to start, joining what the create already warns about. */
+export function appendStartupFailure(
+  warning: string | undefined,
+  path: string,
+  kind: 'startup' | 'initial',
+  error: unknown
+): string {
+  const failure = `failed to create the ${kind} terminal for ${path}: ${terminalStartFailureText(error)}`
+  const combined = warning
+    ? `${warning} Also ${failure}`
+    : `${failure[0].toUpperCase()}${failure.slice(1)}`
+  console.warn(`[worktree-create] ${combined}`)
+  return combined
 }

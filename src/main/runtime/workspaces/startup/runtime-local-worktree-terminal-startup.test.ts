@@ -1,6 +1,10 @@
-import { expect, it, vi } from 'vitest'
+// The workspace exists by the time its agent starts, so a caller refused from then on gets the workspace
+// as the create's answer and nothing more: no prompt, no setup, no window asked to start the agent again.
+// A retry with the same mutation then replays that answer instead of creating another workspace.
+import { afterEach, expect, it, vi } from 'vitest'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { Worktree } from '../../../../shared/worktree/types'
+import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 import {
   startRuntimeLocalWorktreeTerminals,
   type RuntimeLocalWorktreeTerminalPorts
@@ -11,6 +15,15 @@ const worktree = { id: 'wt-1', path: '/repo/wt-1' } as Worktree
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: startup reads back only the handle it is given.
 const terminal = { handle: 'term-1' } as RuntimeTerminalCreate
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an unspawned setup is reported back as it was given.
+const setup = { runnerScriptPath: '/repo/setup.sh' } as Parameters<
+  typeof startRuntimeLocalWorktreeTerminals
+>[0]['setup']
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 function terminalPorts(
   createTerminal: RuntimeLocalWorktreeTerminalPorts['createTerminal']
@@ -25,15 +38,17 @@ function terminalPorts(
   }
 }
 
-/** A plugin's create that owes its new workspace an agent, a draft and a prompt. */
-function pluginCreate(
+/** A create that owes its new workspace an agent, a draft, a prompt and a setup. */
+function agentCreate(
   ports: RuntimeLocalWorktreeTerminalPorts,
-  beforeEffect: () => void
+  request: Pick<RuntimeManagedWorktreeCreateArgs, 'beforeEffect' | 'signal'> = {}
 ): Promise<unknown> {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
   return startRuntimeLocalWorktreeTerminals({
-    request: { beforeEffect },
+    request: { activate: true, ...request },
     repo: { id: 'repo-1' },
     worktree,
+    setup,
     startup: { command: 'claude' },
     draftPaste: { agent: 'claude', content: 'Summarize the change.' },
     startupFollowup: { agent: 'claude', prompt: 'Run the tests.' },
@@ -45,7 +60,22 @@ const revoked = (): never => {
   throw new Error('plugin_approval_revoked')
 }
 
-it('starts no agent once its caller is refused while the startup terminal is prepared', async () => {
+/** Nothing more happened for it: no agent, no setup, no activation a window could retry the agent from. */
+function expectNothingStarted(ports: RuntimeLocalWorktreeTerminalPorts, result: unknown): void {
+  expect(result).toMatchObject({
+    returnedSetup: setup,
+    didSpawnSetup: false,
+    didSpawnStartup: false,
+    setupTerminalHandle: null,
+    startupTerminalHandle: null
+  })
+  expect(ports.pasteDraft).not.toHaveBeenCalled()
+  expect(ports.sendFollowup).not.toHaveBeenCalled()
+  expect(ports.provision).not.toHaveBeenCalled()
+  expect(ports.activate).not.toHaveBeenCalled()
+}
+
+it('answers with the workspace and starts no agent once its caller is refused while the startup terminal is prepared', async () => {
   let approved = true
   const ports = terminalPorts(async (_selector, options) => {
     await Promise.resolve()
@@ -55,23 +85,32 @@ it('starts no agent once its caller is refused while the startup terminal is pre
     return terminal
   })
 
-  await expect(
-    pluginCreate(ports, () => {
+  // The workspace exists: it stays the create's answer, so a retry replays it instead of creating another.
+  const result = await agentCreate(ports, {
+    beforeEffect: () => {
       if (!approved) {
         revoked()
       }
-    })
-  ).rejects.toThrow('plugin_approval_revoked')
-  expect(ports.pasteDraft).not.toHaveBeenCalled()
-  expect(ports.sendFollowup).not.toHaveBeenCalled()
-  expect(ports.provision).not.toHaveBeenCalled()
-  expect(ports.activate).not.toHaveBeenCalled()
+    }
+  })
+
+  expectNothingStarted(ports, result)
+  expect(result).toMatchObject({
+    warning: expect.stringContaining('startup agent was not started')
+  })
 })
 
-it('delivers no prompt once its caller is refused after the agent started', async () => {
+it('delivers no prompt and says so once its caller is refused after the agent started', async () => {
   const ports = terminalPorts(async () => terminal)
 
-  await expect(pluginCreate(ports, revoked)).rejects.toThrow('plugin_approval_revoked')
+  const result = await agentCreate(ports, { beforeEffect: revoked })
+
+  // The agent is up and reported; only the prompt owed to it was withheld.
+  expect(result).toMatchObject({
+    didSpawnStartup: true,
+    startupTerminalHandle: 'term-1',
+    warning: expect.stringContaining('startup prompt was not sent')
+  })
   expect(ports.pasteDraft).not.toHaveBeenCalled()
   expect(ports.sendFollowup).not.toHaveBeenCalled()
 })
@@ -84,15 +123,22 @@ it('starts no agent once its request ends while the startup terminal is prepared
     throw new Error('client_disconnected')
   })
 
-  await expect(
-    startRuntimeLocalWorktreeTerminals({
-      request: { signal: request.signal },
-      repo: { id: 'repo-1' },
-      worktree,
-      startup: { command: 'claude' },
-      ports
-    })
-  ).rejects.toThrow('request_aborted')
-  expect(ports.pasteDraft).not.toHaveBeenCalled()
-  expect(ports.sendFollowup).not.toHaveBeenCalled()
+  expectNothingStarted(ports, await agentCreate(ports, { signal: request.signal }))
+})
+
+it('hands an agent that failed to start to the window, but not one its caller was refused', async () => {
+  const failed = terminalPorts(async () => {
+    throw new Error('spawn failed')
+  })
+
+  await agentCreate(failed)
+
+  // An agent that failed to start is started again where the user sees it.
+  expect(failed.activate).toHaveBeenCalledWith(
+    'repo-1',
+    'wt-1',
+    { command: 'claude' },
+    setup,
+    undefined
+  )
 })
