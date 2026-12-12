@@ -1,8 +1,8 @@
-// A comment's files as file links, styled as chat's: their names in one wrapping line. A click goes
+// A comment's files as one-line chips: icon and name, the name cut before its extension. A click goes
 // through the item view's link handler (popover, ⌘ / ⇧⌘ clicks); chat's preview is only a fallback.
 import { useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import {
   chatTextAttachmentName,
   isChatAttachmentStorePath
@@ -23,7 +23,7 @@ export function BotItemCommentFiles({
     return null
   }
   return (
-    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
+    <div className="mt-1.5 flex flex-wrap gap-1.5 text-[13px]">
       {paths.map((path) => {
         const name = chatTextAttachmentName(
           path,
@@ -33,20 +33,24 @@ export function BotItemCommentFiles({
           openAttachment && isChatAttachmentStorePath(path) && openAttachment.canOpen(path)
             ? () => openAttachment.open(path)
             : null
-        const href = createNativeChatFileHref(path, 'literal')
+        const ext = /\.[^./]+$/.exec(name)?.[0] ?? ''
         return (
-          <a
+          <button
             key={path}
-            href={href}
+            type="button"
             title={name}
-            className="min-w-0 max-w-full truncate text-primary underline underline-offset-2 hover:text-primary/80"
-            onClick={(event) => {
-              event.preventDefault()
+            aria-label={name}
+            className="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md border border-border/60 bg-muted/40 px-2 text-left outline-none cursor-pointer transition-colors hover:border-border hover:bg-[color-mix(in_srgb,var(--muted),var(--foreground)_7%)] active:bg-[color-mix(in_srgb,var(--muted),var(--foreground)_12%)] dark:hover:bg-accent dark:active:bg-muted-foreground/20 focus-visible:ring-2 focus-visible:ring-ring/50"
+            onClick={(event) =>
               handleChatAttachmentClick(event, { path, onLinkClick, openPreview })
-            }}
+            }
           >
-            {name}
-          </a>
+            <FileTypeIcon filePath={path} className="size-3.5 shrink-0" />
+            <span className="flex min-w-0">
+              <span className="truncate">{name.slice(0, name.length - ext.length)}</span>
+              <span className="shrink-0">{ext}</span>
+            </span>
+          </button>
         )
       })}
     </div>
