@@ -20,6 +20,7 @@ import {
   admitsAgentSessionBatch,
   isNoopAgentSessionBatch,
   liveContextUsageAfterBatch,
+  promptSuggestionAfterBatch,
   liveContextUsageAfterSnapshot
 } from './structured-agent-session-batch-admission'
 import type {
@@ -219,7 +220,7 @@ export function reduceStructuredAgentSession(
       ...requests,
       status: 'ready',
       commands: event.commands,
-      promptSuggestion: state.promptSuggestion,
+      promptSuggestion: action.opensSubscription ? null : state.promptSuggestion,
       ...(liveContextUsage !== undefined ? { liveContextUsage } : {}),
       ...queuePublicationRetainingMail(state.queuedMessages, event, event.page, state),
       ...hostClockField(event.hostNow, receivedAt, state.hostClock)
@@ -237,8 +238,7 @@ export function reduceStructuredAgentSession(
         ? undefined
         : state.backgroundTasks
   const activity = event.activity !== undefined ? event.activity : state.activity
-  const promptSuggestion =
-    event.promptSuggestion !== undefined ? event.promptSuggestion : state.promptSuggestion
+  const promptSuggestion = promptSuggestionAfterBatch(event, state.promptSuggestion, opens)
   const liveContextUsage = liveContextUsageAfterBatch(event, state.liveContextUsage, opens)
   const liveItems = liveItemsWithinWindow(state, event.batch.items)
   // Fold every roster revision even outside the window; trimmed rows retain their sequence.
