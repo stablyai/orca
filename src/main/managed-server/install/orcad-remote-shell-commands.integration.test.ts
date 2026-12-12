@@ -1,5 +1,6 @@
 // Execute generated commands in /bin/sh to catch quoting and shell-semantic errors.
 import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -30,6 +31,9 @@ import {
 import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
 import { ORCAD_MACHINE_BOOT_COMMAND } from '../lifecycle/orcad-managed-crash-loop'
+import { remoteOrcadBuildHashCommand } from './orcad-remote-build-hash'
+import { ORCAD_LAUNCHER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_BUILD_HASH_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-build-identity'
 import {
   orcadLaunchExitedDuringWait,
   orcadReadinessWaitCommand
@@ -48,7 +52,10 @@ import {
   restoreOrcadStateSnapshotCommand
 } from '../host-state/orcad-state-snapshot'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { ORCAD_WINDOWS_HOST_SCRIPT } from '../host-state/orcad-windows-host-script'
+import {
+  ORCAD_BUILD_HASH_MARKER,
+  ORCAD_WINDOWS_HOST_SCRIPT
+} from '../host-state/orcad-windows-host-script'
 
 const host = getRemoteHostPlatform('linux-x64')
 let root = ''
@@ -482,6 +489,16 @@ describeOnPosix('commands on a distro without awk or ps (#65477)', () => {
     expect(
       both(listRemoteInstallBaseDirsCommand(host, join(root, 'none'), ORCAD_INSTALL_MODEL))
     ).toBe('')
+  })
+
+  it('reads the build hash from the slot marker or by hashing the entry', () => {
+    const hashOf = (): string => both(remoteOrcadBuildHashCommand(host, versionDir)).trim()
+    writeFileSync(join(versionDir, ORCAD_LAUNCHER_FILENAME), 'launcher bytes')
+    const launcherHash = createHash('sha256').update('launcher bytes').digest('hex').slice(0, 16)
+    expect(hashOf()).toBe(`${ORCAD_BUILD_HASH_MARKER} ${launcherHash}`)
+    writeFileSync(join(versionDir, 'orcad'), 'standalone bytes')
+    writeFileSync(join(versionDir, ORCAD_BUILD_HASH_FILENAME), '0123456789abcdef\n')
+    expect(hashOf()).toBe(`${ORCAD_BUILD_HASH_MARKER} 0123456789abcdef`)
   })
 
   // comm sits in parens and may hold spaces, parens and ") " itself; fields count from the last one.
