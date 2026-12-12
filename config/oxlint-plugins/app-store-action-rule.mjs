@@ -1,4 +1,5 @@
 import { APP_STORE_ACTION_KEYS } from './app-store-action-keys.mjs'
+import { isStoreKeyHooksSource, STORE_KEY_HOOK_SPECS } from './app-store-key-hooks-rules.mjs'
 import { isLocalShallowSource } from './app-store-shallow-rule.mjs'
 
 const FUNCTION_NODES = new Set([
@@ -186,7 +187,7 @@ function isActionOnlyExpression(rawExpression, selector, sourceCode) {
   return false
 }
 
-const USE_APP_STORE_TEXT = /\buseAppStore\b/
+const USE_APP_STORE_TEXT = /\buseAppStore(?:Keys?[23]?(?:When)?)?\b/
 
 export function createNoActionSelectorRule(context) {
   if (!USE_APP_STORE_TEXT.test(context.sourceCode.text)) {
@@ -199,6 +200,7 @@ export function createNoActionSelectorRule(context) {
   const sourceCode = context.sourceCode
   const appStoreVars = new Set()
   const shallowVars = new Set()
+  const keyHookSpecsByVar = new Map()
   const trackedNames = new Set()
   const deferredCalls = []
 
@@ -214,7 +216,13 @@ export function createNoActionSelectorRule(context) {
         const isShallow =
           imported === 'useShallow' &&
           (source === 'zustand/react/shallow' || isLocalShallowSource(source))
-        if (!isAppStore && !isShallow) {
+        const keyHookSpec =
+          imported &&
+          Object.hasOwn(STORE_KEY_HOOK_SPECS, imported) &&
+          isStoreKeyHooksSource(source, context.filename)
+            ? STORE_KEY_HOOK_SPECS[imported]
+            : null
+        if (!isAppStore && !isShallow && !keyHookSpec) {
           continue
         }
         const variable = variableFor(specifier.local, sourceCode)
@@ -224,8 +232,10 @@ export function createNoActionSelectorRule(context) {
         trackedNames.add(specifier.local.name)
         if (isAppStore) {
           appStoreVars.add(variable)
-        } else {
+        } else if (isShallow) {
           shallowVars.add(variable)
+        } else {
+          keyHookSpecsByVar.set(variable, keyHookSpec)
         }
       }
     },
@@ -238,11 +248,26 @@ export function createNoActionSelectorRule(context) {
       }
     },
     'Program:exit'() {
-      if (appStoreVars.size === 0) {
+      if (appStoreVars.size === 0 && keyHookSpecsByVar.size === 0) {
         return
       }
       for (const { node, callee } of deferredCalls) {
-        if (!trackedNames.has(callee.name) || !appStoreVars.has(variableFor(callee, sourceCode))) {
+        if (!trackedNames.has(callee.name)) {
+          continue
+        }
+        const calleeVar = variableFor(callee, sourceCode)
+        const keyHookSpec = keyHookSpecsByVar.get(calleeVar)
+        if (keyHookSpec) {
+          for (const keyIndex of keyHookSpec.keyIndices) {
+            const keyArg = node.arguments[keyIndex]
+            const key = staticStringValue(keyArg)
+            if (key && APP_STORE_ACTION_KEYS.has(key)) {
+              context.report({ node: keyArg, message: NO_ACTION_SELECTOR_MESSAGE })
+            }
+          }
+          continue
+        }
+        if (!appStoreVars.has(calleeVar)) {
           continue
         }
         let arg = unwrapExpression(node.arguments[0])

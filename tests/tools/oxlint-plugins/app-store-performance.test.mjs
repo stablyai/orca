@@ -1,0 +1,213 @@
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+
+const ROOT = process.cwd()
+const OXLINT_BIN = path.join(ROOT, 'node_modules/oxlint/bin/oxlint')
+const PLUGIN_SPECIFIER = path.join(ROOT, 'config/oxlint-plugins/app-store-performance.mjs')
+
+const tempRoot = mkdtempSync(path.join(tmpdir(), 'orca-app-store-lint-'))
+const configPath = path.join(tempRoot, 'oxlint.json')
+writeFileSync(
+  configPath,
+  JSON.stringify({
+    plugins: [],
+    categories: {
+      correctness: 'off',
+      suspicious: 'off',
+      pedantic: 'off',
+      perf: 'off',
+      style: 'off',
+      restriction: 'off',
+      nursery: 'off'
+    },
+    jsPlugins: [{ name: 'app-store-performance', specifier: PLUGIN_SPECIFIER }],
+    rules: {
+      'app-store-performance/no-fresh-selector-result': 'error',
+      'app-store-performance/no-nested-fresh-under-shallow': 'error',
+      'app-store-performance/no-whole-hot-map-selector': 'error',
+      'app-store-performance/no-action-selector': 'error',
+      'app-store-performance/no-full-state-spread-in-set': 'error',
+      'app-store-performance/prefer-key-scoped-selector': 'error'
+    }
+  })
+)
+
+function lintSnippet(relPath, code) {
+  const fullPath = path.join(tempRoot, relPath)
+  mkdirSync(path.dirname(fullPath), { recursive: true })
+  writeFileSync(fullPath, code)
+  let stdout = ''
+  try {
+    stdout = execFileSync(
+      process.execPath,
+      [OXLINT_BIN, '--config', configPath, '--format', 'json', fullPath],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+    )
+  } catch (err) {
+    stdout = String(err.stdout ?? '')
+  }
+  const parsed = JSON.parse(stdout)
+  return (parsed.diagnostics ?? []).map((d) => ({
+    code: d.code,
+    message: d.message
+  }))
+}
+
+describe('app-store-performance oxlint rules', () => {
+  afterAll(() => {
+    rmSync(tempRoot, { recursive: true, force: true })
+  })
+
+  it('catches action keys, fresh allocations, nested shallow allocations, and whole hot maps on useAppStoreKey* hooks', () => {
+    const diagnostics = lintSnippet(
+      'src/renderer/src/components/bad-key-hooks.tsx',
+      `
+import { shallow, useShallow } from '@/store/shallow'
+import {
+  useAppStoreKey,
+  useAppStoreKeyWhen,
+  useAppStoreKeys2,
+  useAppStoreKeys2When,
+  useAppStoreKeys3When
+} from '@/store/use-app-store-keys'
+
+export function Bad({ enabled }: { enabled: boolean }) {
+  const a = useAppStoreKey('openModal')
+  const b = useAppStoreKeyWhen(enabled, 'setActiveWorktree', (fn) => fn, null)
+  const c = useAppStoreKeys2('settings', 'closeModal', (s, fn) => [s, fn], shallow)
+  const d = useAppStoreKeys3When(enabled, 'settings', 'activeModal', 'openModal', (s) => s, null)
+  const e = useAppStoreKey('repos', (repos) => repos.map((r) => r.id))
+  const f = useAppStoreKeys2('settings', 'activeModal', (s, m) => ({ s, m }))
+  const g = useAppStoreKeys2When(
+    enabled,
+    'settings',
+    'activeModal',
+    (s, m) => ({ nested: [s, m] }),
+    null,
+    shallow
+  )
+  const h = useAppStoreKey('tabsByWorktree')
+  const i = useAppStoreKey('tabsByWorktree', (map) => map)
+  const j = useAppStoreKeys2('tabsByWorktree', 'settings', (map) => map)
+  const k = useAppStoreKey('repos', useShallow((repos) => ({ ids: repos.map((r) => r.id) })))
+  return [a, b, c, d, e, f, g, h, i, j, k]
+}
+`
+    )
+    const codes = diagnostics.map((d) => d.code)
+    expect(codes.filter((c) => c === 'app-store-performance(no-action-selector)')).toHaveLength(4)
+    expect(
+      codes.filter((c) => c === 'app-store-performance(no-fresh-selector-result)')
+    ).toHaveLength(2)
+    expect(
+      codes.filter((c) => c === 'app-store-performance(no-nested-fresh-under-shallow)')
+    ).toHaveLength(2)
+    expect(
+      codes.filter((c) => c === 'app-store-performance(no-whole-hot-map-selector)')
+    ).toHaveLength(3)
+  })
+
+  it('allows valid useAppStoreKey* usage with shallow equality, derived hot-map reads, and custom comparators', () => {
+    const diagnostics = lintSnippet(
+      'src/renderer/src/components/good-key-hooks.tsx',
+      `
+import { shallow, useShallow } from '@/store/shallow'
+import { useAppStoreKey, useAppStoreKeys2, useAppStoreKeys3When } from '@/store/use-app-store-keys'
+
+const customEq = (a: unknown, b: unknown) => a === b
+
+export function Good({ id, enabled }: { id: string; enabled: boolean }) {
+  const a = useAppStoreKey('settings')
+  const b = useAppStoreKey('tabsByWorktree', (map) => map[id]?.length ?? 0)
+  const c = useAppStoreKey('repos', useShallow((repos) => repos.map((r) => r.id)))
+  const d = useAppStoreKeys2('settings', 'activeModal', (s, m) => ({ s, m }), shallow)
+  const e = useAppStoreKeys3When(enabled, 'settings', 'activeModal', 'sortEpoch', (s, m, n) => ({ s, m, n }), null, customEq)
+  return [a, b, c, d, e]
+}
+`
+    )
+    expect(diagnostics).toEqual([])
+  })
+
+  it('catches full-state spreads in useAppStore.setState and slice set(), while allowing replace=true and React useState', () => {
+    const storeBad = lintSnippet(
+      'src/renderer/src/store/slices/bad-spread.ts',
+      `
+import { useAppStore } from '@/store'
+
+export function createSlice(set: any, get: any) {
+  return {
+    a: () => set((s: any) => ({ ...s, sortEpoch: 1 })),
+    b: () => set({ ...get(), sortEpoch: 2 }),
+    c: () => useAppStore.setState((s) => ({ ...s, sortEpoch: 3 })),
+    d: () => useAppStore.setState({ ...useAppStore.getState(), sortEpoch: 4 })
+  }
+}
+`
+    )
+    expect(storeBad.map((d) => d.code)).toEqual([
+      'app-store-performance(no-full-state-spread-in-set)',
+      'app-store-performance(no-full-state-spread-in-set)',
+      'app-store-performance(no-full-state-spread-in-set)',
+      'app-store-performance(no-full-state-spread-in-set)'
+    ])
+
+    const storeGood = lintSnippet(
+      'src/renderer/src/store/slices/good-spread.ts',
+      `
+import { useState } from 'react'
+import { useAppStore } from '@/store'
+
+export function createSlice(set: any, get: any) {
+  return {
+    a: () => set((s: any) => ({ sortEpoch: s.sortEpoch + 1 })),
+    b: () => set({ sortEpoch: get().sortEpoch + 1 }),
+    c: () => useAppStore.setState((s) => ({ ...s, sortEpoch: 1 }), true)
+  }
+}
+
+export function useLocal() {
+  const [, setState] = useState({ a: 1 })
+  return () => setState((prev) => ({ ...prev, a: 2 }))
+}
+`
+    )
+    expect(storeGood).toEqual([])
+  })
+
+  it('flags trivial 1-to-3-key useAppStore selectors via prefer-key-scoped-selector without flagging helper/layout/multi-key selectors', () => {
+    const diagnostics = lintSnippet(
+      'src/renderer/src/components/sidebar/workspace-card/sample-card.tsx',
+      `
+import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
+
+function selectMany(state: any) {
+  return state.a + state.b + state.c + state.d
+}
+
+export function Card({ id }: { id: string }) {
+  const flagged1 = useAppStore((s) => s.settings)
+  const flagged2 = useAppStore((s) => s.notificationsMutedByWorktree?.[id] === true)
+  const flagged3 = useAppStore(useShallow((s) => ({ a: s.settings, b: s.activeModal })))
+  const flagged4 = useAppStore(({ settings, activeModal }) => Boolean(settings && activeModal))
+
+  const okHelper = useAppStore(selectMany)
+  const okEscaped = useAppStore((s) => selectMany(s))
+  const okFourKeys = useAppStore((s) => s.a + s.b + s.c + s.d)
+  const okLayoutField = useAppStore((s) => s.tabsByWorktree[id]?.length ?? 0)
+  return [flagged1, flagged2, flagged3, flagged4, okHelper, okEscaped, okFourKeys, okLayoutField]
+}
+`
+    )
+    expect(diagnostics.map((d) => d.code)).toEqual([
+      'app-store-performance(prefer-key-scoped-selector)',
+      'app-store-performance(prefer-key-scoped-selector)',
+      'app-store-performance(prefer-key-scoped-selector)',
+      'app-store-performance(prefer-key-scoped-selector)'
+    ])
+  })
+})

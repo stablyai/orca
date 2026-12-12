@@ -1,0 +1,319 @@
+import { unwrapExpression } from './app-store-key-hooks-rules.mjs'
+
+const FUNCTION_NODES = new Set([
+  'ArrowFunctionExpression',
+  'FunctionDeclaration',
+  'FunctionExpression'
+])
+
+const FULL_STATE_SPREAD_MESSAGE =
+  'Do not spread the entire Zustand store state (`...state` / `...get()` / `...useAppStore.getState()`) in a merge `set`/`setState` call; return only the changed keys so createChunkedStore stays O(1).'
+
+function identifierName(node) {
+  return node?.type === 'Identifier' ? node.name : null
+}
+
+function variableFor(node, sourceCode) {
+  const name = identifierName(node)
+  for (let scope = name && sourceCode.getScope(node); scope; scope = scope.upper) {
+    const variable = scope.set.get(name)
+    if (variable) {
+      return variable
+    }
+  }
+  return null
+}
+
+function isLiteralTrue(rawNode) {
+  const node = unwrapExpression(rawNode)
+  return node?.type === 'Literal' && node.value === true
+}
+
+function collectReturnedExpressions(fn) {
+  if (!fn || !FUNCTION_NODES.has(fn.type)) {
+    return []
+  }
+  if (fn.body.type !== 'BlockStatement') {
+    return [fn.body]
+  }
+  const results = []
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') {
+      return
+    }
+    if (node !== fn.body && FUNCTION_NODES.has(node.type)) {
+      return
+    }
+    if (node.type === 'ReturnStatement') {
+      if (node.argument) {
+        results.push(node.argument)
+      }
+      return
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (key === 'parent') {
+        continue
+      }
+      if (Array.isArray(child)) {
+        child.forEach(visit)
+      } else {
+        visit(child)
+      }
+    }
+  }
+  visit(fn.body)
+  return results
+}
+
+function resolveLocalConstInit(id, boundaryNode, sourceCode) {
+  const variable = variableFor(id, sourceCode)
+  if (!variable || variable.defs.length !== 1) {
+    return null
+  }
+  const def = variable.defs[0]
+  if (def.type !== 'Variable' || def.node.parent?.kind !== 'const' || !def.node.init) {
+    return null
+  }
+  if (boundaryNode) {
+    let inside = false
+    for (let parent = def.node.parent; parent; parent = parent.parent) {
+      if (parent === boundaryNode) {
+        inside = true
+        break
+      }
+    }
+    if (!inside) {
+      return null
+    }
+  }
+  return def.node.init
+}
+
+function collectObjectExpressions(rawExpr, boundaryNode, sourceCode, seen = new Set()) {
+  const expr = unwrapExpression(rawExpr)
+  if (!expr) {
+    return []
+  }
+  if (expr.type === 'ObjectExpression') {
+    return [expr]
+  }
+  if (expr.type === 'ConditionalExpression') {
+    return [
+      ...collectObjectExpressions(expr.consequent, boundaryNode, sourceCode, seen),
+      ...collectObjectExpressions(expr.alternate, boundaryNode, sourceCode, seen)
+    ]
+  }
+  if (expr.type === 'LogicalExpression') {
+    return [
+      ...collectObjectExpressions(expr.left, boundaryNode, sourceCode, seen),
+      ...collectObjectExpressions(expr.right, boundaryNode, sourceCode, seen)
+    ]
+  }
+  if (expr.type === 'Identifier' && !seen.has(expr)) {
+    seen.add(expr)
+    const init = resolveLocalConstInit(expr, boundaryNode, sourceCode)
+    return init ? collectObjectExpressions(init, boundaryNode, sourceCode, seen) : []
+  }
+  return []
+}
+
+function isCallToVar(rawExpr, targetVar, sourceCode) {
+  const expr = unwrapExpression(rawExpr)
+  if (!expr || expr.type !== 'CallExpression' || expr.optional || expr.arguments.length !== 0) {
+    return false
+  }
+  const callee = unwrapExpression(expr.callee)
+  return callee?.type === 'Identifier' && variableFor(callee, sourceCode) === targetVar
+}
+
+function isAppStoreGetStateCall(rawExpr, appStoreVars, sourceCode) {
+  const expr = unwrapExpression(rawExpr)
+  if (!expr || expr.type !== 'CallExpression' || expr.optional || expr.arguments.length !== 0) {
+    return false
+  }
+  const callee = unwrapExpression(expr.callee)
+  if (!callee || callee.type !== 'MemberExpression' || callee.optional || callee.computed) {
+    return false
+  }
+  const obj = unwrapExpression(callee.object)
+  return (
+    obj?.type === 'Identifier' &&
+    appStoreVars.has(variableFor(obj, sourceCode)) &&
+    identifierName(callee.property) === 'getState'
+  )
+}
+
+function matchesFullState(rawExpr, matchers, boundaryNode, sourceCode, seen = new Set()) {
+  const expr = unwrapExpression(rawExpr)
+  if (!expr) {
+    return false
+  }
+  if (matchers.stateParamVar && expr.type === 'Identifier') {
+    if (variableFor(expr, sourceCode) === matchers.stateParamVar) {
+      return true
+    }
+  }
+  if (matchers.getParamVar && isCallToVar(expr, matchers.getParamVar, sourceCode)) {
+    return true
+  }
+  if (
+    matchers.appStoreVars.size > 0 &&
+    isAppStoreGetStateCall(expr, matchers.appStoreVars, sourceCode)
+  ) {
+    return true
+  }
+  if (expr.type === 'Identifier' && !seen.has(expr)) {
+    seen.add(expr)
+    const init = resolveLocalConstInit(expr, boundaryNode, sourceCode)
+    return init ? matchesFullState(init, matchers, boundaryNode, sourceCode, seen) : false
+  }
+  return false
+}
+
+function findFullStateSpread(objects, matchers, boundaryNode, sourceCode) {
+  for (const obj of objects) {
+    for (const prop of obj.properties) {
+      if (
+        prop.type === 'SpreadElement' &&
+        matchesFullState(prop.argument, matchers, boundaryNode, sourceCode)
+      ) {
+        return prop
+      }
+    }
+  }
+  return null
+}
+
+function findEnclosingSliceSetter(callee, sourceCode) {
+  const setVar = variableFor(callee, sourceCode)
+  if (!setVar || setVar.defs.length !== 1 || setVar.defs[0].type !== 'Parameter') {
+    return null
+  }
+  const fn = setVar.defs[0].node
+  if (!FUNCTION_NODES.has(fn.type) || fn.params[0] !== setVar.defs[0].name) {
+    return null
+  }
+  const getParam = fn.params[1]
+  const getParamVar = getParam?.type === 'Identifier' ? variableFor(getParam, sourceCode) : null
+  return { fn, getParamVar }
+}
+
+/**
+ * Prevents spreading the entire Zustand store snapshot in merge `set`/`setState` calls,
+ * which forces full 1,400+ key enumeration and defeats createChunkedStore's O(1) CoW path.
+ */
+export function createNoFullStateSpreadInSetRule(context) {
+  const text = context.sourceCode.text
+  if (!text.includes('...')) {
+    return {}
+  }
+  const normalized = context.filename.replaceAll('\\', '/')
+  if (
+    !normalized.includes('/src/renderer/src/') ||
+    /\.(?:test|spec)\.[^/]+$/.test(normalized) ||
+    normalized.endsWith('/src/renderer/src/store/create-chunked-store.ts') ||
+    normalized.endsWith('/src/renderer/src/store/status-transaction/status-transaction-boundary.ts')
+  ) {
+    return {}
+  }
+  const isStoreFile = normalized.includes('/src/renderer/src/store/')
+  if (!isStoreFile && !text.includes('useAppStore')) {
+    return {}
+  }
+  const sourceCode = context.sourceCode
+  const appStoreVars = new Set()
+  const trackedAppStoreNames = new Set()
+  const candidateCalls = []
+
+  return {
+    ImportDeclaration(node) {
+      for (const specifier of node.specifiers) {
+        if (
+          specifier.type === 'ImportSpecifier' &&
+          identifierName(specifier.imported) === 'useAppStore'
+        ) {
+          const variable = variableFor(specifier.local, sourceCode)
+          if (variable) {
+            appStoreVars.add(variable)
+            trackedAppStoreNames.add(specifier.local.name)
+          }
+        }
+      }
+    },
+    CallExpression(node) {
+      if (node.optional || node.arguments.length === 0 || isLiteralTrue(node.arguments[1])) {
+        return
+      }
+      const callee = unwrapExpression(node.callee)
+      if (
+        callee?.type === 'MemberExpression' &&
+        !callee.optional &&
+        !callee.computed &&
+        identifierName(callee.property) === 'setState'
+      ) {
+        const obj = unwrapExpression(callee.object)
+        if (obj?.type === 'Identifier' && trackedAppStoreNames.has(obj.name)) {
+          candidateCalls.push({ kind: 'appStoreSetState', node, obj })
+        }
+        return
+      }
+      if (
+        isStoreFile &&
+        callee?.type === 'Identifier' &&
+        (callee.name === 'set' || callee.name === 'setState')
+      ) {
+        candidateCalls.push({ kind: 'sliceSet', node, callee })
+      }
+    },
+    'Program:exit'() {
+      for (const entry of candidateCalls) {
+        let getParamVar = null
+        let outerBoundary = null
+        if (entry.kind === 'appStoreSetState') {
+          if (!appStoreVars.has(variableFor(entry.obj, sourceCode))) {
+            continue
+          }
+        } else {
+          const slice = findEnclosingSliceSetter(entry.callee, sourceCode)
+          if (!slice) {
+            continue
+          }
+          getParamVar = slice.getParamVar
+          outerBoundary = slice.fn
+        }
+
+        const firstArg = unwrapExpression(entry.node.arguments[0])
+        if (!firstArg) {
+          continue
+        }
+        if (FUNCTION_NODES.has(firstArg.type)) {
+          const param = firstArg.params[0]
+          const stateParamVar = param?.type === 'Identifier' ? variableFor(param, sourceCode) : null
+          const objects = collectReturnedExpressions(firstArg).flatMap((expr) =>
+            collectObjectExpressions(expr, firstArg, sourceCode)
+          )
+          const spread = findFullStateSpread(
+            objects,
+            { stateParamVar, getParamVar, appStoreVars },
+            firstArg,
+            sourceCode
+          )
+          if (spread) {
+            context.report({ node: spread, message: FULL_STATE_SPREAD_MESSAGE })
+          }
+        } else {
+          const objects = collectObjectExpressions(firstArg, outerBoundary, sourceCode)
+          const spread = findFullStateSpread(
+            objects,
+            { stateParamVar: null, getParamVar, appStoreVars },
+            outerBoundary,
+            sourceCode
+          )
+          if (spread) {
+            context.report({ node: spread, message: FULL_STATE_SPREAD_MESSAGE })
+          }
+        }
+      }
+    }
+  }
+}

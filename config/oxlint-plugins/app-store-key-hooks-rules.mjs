@@ -1,0 +1,367 @@
+import { APP_STORE_ACTION_KEYS } from './app-store-action-keys.mjs'
+import { isLocalShallowSource } from './app-store-shallow-rule.mjs'
+
+export const STORE_KEY_HOOK_SPECS = {
+  useAppStoreKey: {
+    keyIndices: [0],
+    selectorIndex: 1,
+    equalityIndex: null,
+    optionalSelector: true
+  },
+  useAppStoreKeyWhen: {
+    keyIndices: [1],
+    selectorIndex: 2,
+    equalityIndex: null,
+    optionalSelector: false
+  },
+  useAppStoreKeys2: {
+    keyIndices: [0, 1],
+    selectorIndex: 2,
+    equalityIndex: 3,
+    optionalSelector: false
+  },
+  useAppStoreKeys2When: {
+    keyIndices: [1, 2],
+    selectorIndex: 3,
+    equalityIndex: 5,
+    optionalSelector: false
+  },
+  useAppStoreKeys3: {
+    keyIndices: [0, 1, 2],
+    selectorIndex: 3,
+    equalityIndex: 4,
+    optionalSelector: false
+  },
+  useAppStoreKeys3When: {
+    keyIndices: [1, 2, 3],
+    selectorIndex: 4,
+    equalityIndex: 6,
+    optionalSelector: false
+  }
+}
+
+export const STORE_KEY_HOOK_TEXT = /\buseAppStoreKeys?[23]?(?:When)?\b/
+
+// Skip fields tracked by check-layout-writer-ratchets.mjs so prefer-key-scoped-selector never
+// pushes callers to introduce a string literal that triggers the renderer layout-writer ratchet.
+const RENDERER_LAYOUT_FIELDS = new Set([
+  'tabsByWorktree',
+  'terminalLayoutsByTabId',
+  'tabBarOrderByWorktree',
+  'unifiedTabsByWorktree',
+  'groupsByWorktree',
+  'layoutByWorktree',
+  'openFiles',
+  'browserTabsByWorktree',
+  'activeGroupIdByWorktree',
+  'activeTabIdByWorktree',
+  'activeTabId',
+  'activeFileIdByWorktree',
+  'activeFileId',
+  'activeBrowserTabIdByWorktree',
+  'activeBrowserTabId',
+  'activeTabTypeByWorktree',
+  'activeTabType',
+  'ptyIdsByTabId'
+])
+
+const FUNCTION_NODES = new Set([
+  'ArrowFunctionExpression',
+  'FunctionDeclaration',
+  'FunctionExpression'
+])
+
+function normalizePosix(rawPath) {
+  const parts = rawPath.split('/')
+  const out = []
+  for (const part of parts) {
+    if (!part || part === '.') {
+      continue
+    }
+    if (part === '..') {
+      out.pop()
+    } else {
+      out.push(part)
+    }
+  }
+  return out.join('/')
+}
+
+export function isStoreKeyHooksSource(source, filename) {
+  if (typeof source !== 'string') {
+    return false
+  }
+  const clean = source.replace(/\.(?:[cm]?[jt]sx?)$/, '')
+  if (clean === '@/store/use-app-store-keys' || clean === '@renderer/store/use-app-store-keys') {
+    return true
+  }
+  if ((clean.startsWith('./') || clean.startsWith('../')) && typeof filename === 'string') {
+    const norm = filename.replaceAll('\\', '/')
+    const marker = '/src/renderer/src/'
+    const idx = norm.lastIndexOf(marker)
+    if (idx !== -1) {
+      const relDir = norm.slice(idx + marker.length).replace(/\/[^/]*$/, '')
+      return normalizePosix(relDir ? `${relDir}/${clean}` : clean) === 'store/use-app-store-keys'
+    }
+  }
+  return false
+}
+
+export function unwrapExpression(node) {
+  let current = node
+  while (
+    current &&
+    (current.type === 'ParenthesizedExpression' ||
+      current.type === 'TSAsExpression' ||
+      current.type === 'TSTypeAssertion' ||
+      current.type === 'TSSatisfiesExpression' ||
+      current.type === 'TSNonNullExpression' ||
+      current.type === 'ChainExpression')
+  ) {
+    current = current.expression
+  }
+  return current
+}
+
+export function staticStringValue(rawNode) {
+  const node = unwrapExpression(rawNode)
+  if (node?.type === 'Literal' && typeof node.value === 'string') {
+    return node.value
+  }
+  if (
+    node?.type === 'TemplateLiteral' &&
+    node.expressions.length === 0 &&
+    node.quasis.length === 1
+  ) {
+    return node.quasis[0]?.value?.cooked ?? null
+  }
+  return null
+}
+
+function identifierName(node) {
+  return node?.type === 'Identifier' ? node.name : null
+}
+
+function variableFor(node, sourceCode) {
+  const name = identifierName(node)
+  for (let scope = name && sourceCode.getScope(node); scope; scope = scope.upper) {
+    const variable = scope.set.get(name)
+    if (variable) {
+      return variable
+    }
+  }
+  return null
+}
+
+export function isObjectIsExpression(rawNode, sourceCode) {
+  const node = unwrapExpression(rawNode)
+  if (!node) {
+    return true
+  }
+  if (node.type === 'Identifier' && node.name === 'undefined') {
+    return variableFor(node, sourceCode) === null
+  }
+  if (node.type !== 'MemberExpression' || node.optional) {
+    return false
+  }
+  const obj = unwrapExpression(node.object)
+  const prop = node.computed ? staticStringValue(node.property) : identifierName(node.property)
+  return (
+    obj?.type === 'Identifier' &&
+    obj.name === 'Object' &&
+    variableFor(obj, sourceCode) === null &&
+    prop === 'is'
+  )
+}
+
+function staticPropertyKey(member) {
+  if (!member.computed) {
+    return identifierName(member.property)
+  }
+  return staticStringValue(member.property)
+}
+
+function isMutatedMember(member) {
+  let current = member
+  while (current.parent?.type === 'ChainExpression') {
+    current = current.parent
+  }
+  const parent = current.parent
+  if (!parent) {
+    return false
+  }
+  if (parent.type === 'AssignmentExpression' && parent.left === current) {
+    return true
+  }
+  if (parent.type === 'UpdateExpression' && parent.argument === current) {
+    return true
+  }
+  return (
+    parent.type === 'UnaryExpression' && parent.operator === 'delete' && parent.argument === current
+  )
+}
+
+/** Collect 1..3 static top-level AppState keys if `selector` only reads static properties of its state param. */
+function collectSimpleTopLevelKeys(selector, sourceCode) {
+  if (!selector || !FUNCTION_NODES.has(selector.type) || selector.params.length !== 1) {
+    return null
+  }
+  const param = selector.params[0]
+  if (param.type === 'ObjectPattern') {
+    const keys = new Set()
+    for (const prop of param.properties) {
+      if (prop.type !== 'Property') {
+        return null
+      }
+      const key = prop.computed
+        ? staticStringValue(prop.key)
+        : (identifierName(prop.key) ?? staticStringValue(prop.key))
+      if (!key) {
+        return null
+      }
+      keys.add(key)
+    }
+    return keys.size >= 1 && keys.size <= 3 ? keys : null
+  }
+  if (param.type !== 'Identifier') {
+    return null
+  }
+  const paramVar = variableFor(param, sourceCode)
+  if (!paramVar || paramVar.references.length === 0) {
+    return null
+  }
+  const keys = new Set()
+  for (const ref of paramVar.references) {
+    const id = ref.identifier
+    if (id === param || ref.isWrite()) {
+      return null
+    }
+    let current = id
+    while (
+      current.parent &&
+      (current.parent.type === 'ParenthesizedExpression' ||
+        current.parent.type === 'TSNonNullExpression' ||
+        current.parent.type === 'TSAsExpression' ||
+        current.parent.type === 'TSSatisfiesExpression')
+    ) {
+      current = current.parent
+    }
+    const parent = current.parent
+    if (!parent || parent.type !== 'MemberExpression' || parent.object !== current) {
+      return null
+    }
+    if (isMutatedMember(parent)) {
+      return null
+    }
+    const key = staticPropertyKey(parent)
+    if (!key) {
+      return null
+    }
+    keys.add(key)
+  }
+  return keys.size >= 1 && keys.size <= 3 ? keys : null
+}
+
+const USE_APP_STORE_TEXT = /\buseAppStore\b/
+
+/**
+ * Flags trivial 1-to-3-key inline `useAppStore(...)` selectors so high-fanout components
+ * subscribe through `useAppStoreKey[When]` / `useAppStoreKeys2[When]` / `useAppStoreKeys3[When]`
+ * instead of registering wildcard store listeners.
+ */
+export function createPreferKeyScopedSelectorRule(context) {
+  if (!USE_APP_STORE_TEXT.test(context.sourceCode.text)) {
+    return {}
+  }
+  const normalized = context.filename.replaceAll('\\', '/')
+  if (!normalized.includes('/src/renderer/src/') || /\.(?:test|spec)\.[^/]+$/.test(normalized)) {
+    return {}
+  }
+  const sourceCode = context.sourceCode
+  const appStoreVars = new Set()
+  const shallowVars = new Set()
+  const trackedNames = new Set()
+  const calls = []
+
+  return {
+    ImportDeclaration(node) {
+      const source = node.source?.value
+      for (const specifier of node.specifiers) {
+        if (specifier.type !== 'ImportSpecifier') {
+          continue
+        }
+        const imported = identifierName(specifier.imported)
+        const isAppStore = imported === 'useAppStore'
+        const isShallow =
+          imported === 'useShallow' &&
+          (source === 'zustand/react/shallow' || isLocalShallowSource(source))
+        if (!isAppStore && !isShallow) {
+          continue
+        }
+        const variable = variableFor(specifier.local, sourceCode)
+        if (!variable) {
+          continue
+        }
+        trackedNames.add(specifier.local.name)
+        if (isAppStore) {
+          appStoreVars.add(variable)
+        } else {
+          shallowVars.add(variable)
+        }
+      }
+    },
+    CallExpression(node) {
+      if (node.optional !== true && node.arguments.length >= 1) {
+        const callee = unwrapExpression(node.callee)
+        if (callee?.type === 'Identifier') {
+          calls.push({ node, callee })
+        }
+      }
+    },
+    'Program:exit'() {
+      if (appStoreVars.size === 0) {
+        return
+      }
+      for (const { node, callee } of calls) {
+        if (!trackedNames.has(callee.name) || !appStoreVars.has(variableFor(callee, sourceCode))) {
+          continue
+        }
+        let arg = unwrapExpression(node.arguments[0])
+        if (arg?.type === 'CallExpression' && arg.arguments.length >= 1) {
+          const argCallee = unwrapExpression(arg.callee)
+          if (
+            argCallee?.type === 'Identifier' &&
+            trackedNames.has(argCallee.name) &&
+            shallowVars.has(variableFor(argCallee, sourceCode))
+          ) {
+            arg = unwrapExpression(arg.arguments[0])
+          }
+        }
+        if (!arg || !FUNCTION_NODES.has(arg.type)) {
+          continue
+        }
+        const keys = collectSimpleTopLevelKeys(arg, sourceCode)
+        if (!keys) {
+          continue
+        }
+        const keyList = [...keys]
+        if (keyList.every((key) => APP_STORE_ACTION_KEYS.has(key))) {
+          continue
+        }
+        if (keyList.some((key) => RENDERER_LAYOUT_FIELDS.has(key))) {
+          continue
+        }
+        const hookName =
+          keyList.length === 1
+            ? 'useAppStoreKey'
+            : keyList.length === 2
+              ? 'useAppStoreKeys2'
+              : 'useAppStoreKeys3'
+        context.report({
+          node,
+          message: `This selector only reads ${keyList.map((k) => `'${k}'`).join(', ')}. Use \`${hookName}\` (or \`${hookName}When\`) from '@/store/use-app-store-keys' to avoid registering a wildcard useAppStore listener.`
+        })
+      }
+    }
+  }
+}
