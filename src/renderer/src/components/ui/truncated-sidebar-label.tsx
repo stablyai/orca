@@ -72,11 +72,6 @@ export function TruncatedSidebarLabel({
 
       nodeRef.current = node
       if (!node || !tooltipEnabled) {
-        if (!tooltipEnabled) {
-          setTruncated((current) => (current ? false : current))
-        } else {
-          measureTruncated(null)
-        }
         return
       }
 
@@ -94,12 +89,8 @@ export function TruncatedSidebarLabel({
 
   // Text can change scrollWidth without firing ResizeObserver; remeasure without remounting the observer.
   useLayoutEffect(() => {
-    if (!tooltipEnabled) {
-      setTruncated((current) => (current ? false : current))
-      return
-    }
     measureTruncated(nodeRef.current)
-  }, [measureTruncated, text, tooltipEnabled])
+  }, [measureTruncated, text])
 
   const label = (
     <span ref={handleRef} className={cn(VARIANT_CLASS_NAMES[variant], className)}>
