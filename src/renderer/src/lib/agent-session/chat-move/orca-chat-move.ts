@@ -1,4 +1,4 @@
-// Move chat, from Session History's row menu: the host that owns the chat files it under another project.
+// Move chat, from Session History's row menu or an open chat's tab: the host that owns the chat files it under another project.
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -17,6 +17,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import {
+  AGENT_SESSION_MOVE_OPEN_RUNTIME_CAPABILITY,
   AGENT_SESSION_MOVE_RUNTIME_CAPABILITY,
   orcaChatMoveRefusalText,
   type OrcaChatMoveResult
@@ -46,8 +47,11 @@ export async function moveOrcaChatToWorkspace(
   workspaceId: string,
   workspaceLabel: string,
   /** Offered on the success toast as "Open Chat". */
-  openChat?: () => void
+  openChat?: () => void,
+  /** `closeOpen`: the chat is open; the host stops it, if idle, and moves it. */
+  options: { closeOpen?: boolean } = {}
 ): Promise<boolean> {
+  const { closeOpen = false } = options
   const failed = (): false => {
     toast.error(translate('chats.move.failed', "Couldn't move the chat"))
     return false
@@ -68,7 +72,7 @@ export async function moveOrcaChatToWorkspace(
     environmentId &&
     !(await runtimeEnvironmentSupportsCapability(
       environmentId,
-      AGENT_SESSION_MOVE_RUNTIME_CAPABILITY
+      closeOpen ? AGENT_SESSION_MOVE_OPEN_RUNTIME_CAPABILITY : AGENT_SESSION_MOVE_RUNTIME_CAPABILITY
     ).catch(() => true))
   ) {
     toast.error(
@@ -82,7 +86,11 @@ export async function moveOrcaChatToWorkspace(
     const result = await callStructuredAgentSession<OrcaChatMoveResult>(
       callTarget,
       'agentSession.move',
-      { sessionId: target.sessionId, worktree: `id:${workspaceId}` },
+      {
+        sessionId: target.sessionId,
+        worktree: `id:${workspaceId}`,
+        ...(closeOpen ? { closeOpen } : {})
+      },
       pairingRevision !== undefined ? { expectedEnvironmentPairingRevision: pairingRevision } : {}
     )
     if (result.outcome === 'refused') {
@@ -96,6 +104,12 @@ export async function moveOrcaChatToWorkspace(
         })
       )
       return false
+    }
+    if (closeOpen) {
+      toast.success(
+        translate('chats.move.openDone', 'Moved to {{project}}', { project: workspaceLabel })
+      )
+      return true
     }
     toast.success(
       translate('chats.move.done', 'Moved the chat to {{project}}', { project: workspaceLabel }),
