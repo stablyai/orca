@@ -6,19 +6,20 @@ const TASK = 'first paragraph of the task\n\nsecond paragraph of the task'
 /** OMP 19.5's default editor at 100 columns: `╰─ ` leads its first row, three blanks the rest. */
 const editor = (text: string): string =>
   `\x1b[H\x1b[2J\x1b[20;1H╰─ ${text.replaceAll('\n', '\r\n   ')}`
-/** How OMP reports a turn's start and end. */
-const TURN_STARTED = '\x1b]7501;state=working:app=omp\x1b\\'
-const TURN_DONE = '\x1b]7501;state=done:app=omp\x1b\\'
+/** A program's status report; OMP sends its first one after its submit handler is installed. */
+const report = (state: string, app = 'omp'): string => `\x1b]7501;state=${state}:app=${app}\x1b\\`
+/** A program leaving the terminal: it drops its report, then the shell titles the terminal again. */
+const LEFT = '\x1b]7501;state=clear\x1b\\\x1b]0;C:\\WINDOWS\\system32\\cmd.exe\x07'
 const HOLDING_TASK = editor(TASK)
-const TOOK_TASK = editor('') + TURN_STARTED
+const TOOK_TASK = editor('') + report('working')
 
 type OmpPaneOptions = {
   /** The screen OMP paints once a paste lands, whether or not Enter came with it. */
   afterPaste: string
   /** OMP's reaction to each later Enter, by its 1-based count: the screen it paints, if any. */
   onEnter?: (bareEnters: number) => string | undefined
-  /** Where OMP is when the send starts: in a turn, or idle after one. A fresh OMP has run none. */
-  turn?: 'running' | 'finished'
+  /** What the terminal received before the send. A starting OMP has reported nothing. */
+  before?: string
 }
 
 async function startOmpPane(options: OmpPaneOptions) {
@@ -62,8 +63,8 @@ async function startOmpPane(options: OmpPaneOptions) {
   const [handle] = internals.handles.keys()
   feed(editor(''))
   await internals.headlessTerminals.get('pty-omp')!.writeChain
-  if (options.turn) {
-    feed(options.turn === 'running' ? TURN_STARTED : TURN_STARTED + TURN_DONE)
+  if (options.before) {
+    feed(options.before)
     await internals.headlessTerminals.get('pty-omp')!.writeChain
   }
   return {
@@ -98,18 +99,37 @@ describe('OMP gated submit retry', () => {
     }
   })
 
-  // OMP leaves Enter unanswered only while it starts, so the retry is for an OMP that has run no turn.
-  it.each(['running', 'finished'] as const)(
-    'leaves an OMP whose turn is %s alone, even with the task in its editor',
-    async (turn) => {
+  // OMP leaves Enter unanswered only while it starts, so the retry is for an OMP that has reported nothing.
+  it.each([
+    ['idle before its first turn', report('idle')],
+    ['in a turn', report('working')],
+    ['past a turn', report('working') + report('done')]
+  ])('leaves an OMP that is %s alone, even with the task in its editor', async (_name, before) => {
+    const pane = await startOmpPane({
+      afterPaste: HOLDING_TASK,
+      onEnter: () => TOOK_TASK,
+      before
+    })
+    try {
+      expect((await pane.send()).accepted).toBe(true)
+      expect(pane.bareEnters()).toBe(0)
+    } finally {
+      await pane.exit()
+    }
+  })
+
+  // The terminal keeps its turn count when a program leaves, so the count says nothing about the OMP starting now.
+  it.each(['omp', 'claude'])(
+    'presses Enter again for an OMP starting in a terminal where %s ran a turn and left',
+    async (app) => {
       const pane = await startOmpPane({
         afterPaste: HOLDING_TASK,
-        onEnter: () => TOOK_TASK,
-        turn
+        onEnter: (bareEnters) => (bareEnters === 1 ? TOOK_TASK : undefined),
+        before: report('working', app) + report('done', app) + LEFT
       })
       try {
         expect((await pane.send()).accepted).toBe(true)
-        expect(pane.bareEnters()).toBe(0)
+        expect(pane.bareEnters()).toBe(1)
       } finally {
         await pane.exit()
       }
