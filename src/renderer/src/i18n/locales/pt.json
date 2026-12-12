@@ -24954,6 +24954,7 @@
         "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",
         "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco."
       },
+      "copyQuote": "Copiar citação",
       "wrapLines": "Quebrar linhas",
       "disableLineWrap": "Desativar quebra de linha",
       "htmlPreview": "Pré-visualização de HTML",
