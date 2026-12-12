@@ -26,6 +26,7 @@ import {
   openAiVaultScanSource
 } from '../scan-lifecycle/ai-vault-scan-progress'
 import { isMissingTranscriptPathError } from './session-path-absence'
+import type { SessionRootChildLinks } from './session-root-child-links'
 import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
   directoryMtime,
@@ -63,6 +64,7 @@ export async function discoverFiles(args: {
   // Unlimited scans stream files past `limit` here instead of keeping them.
   overflow?: UnlimitedOverflowSink
   statCache?: SessionDiscoveryStatCache
+  rootChildLinks?: SessionRootChildLinks
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
   const selectFiles = args.selectFiles
@@ -218,6 +220,7 @@ export async function discoverFiles(args: {
           extensions: new Set(args.extensions),
           filePredicate: args.filePredicate,
           directoryPredicate: args.directoryPredicate,
+          rootChildLinks: args.rootChildLinks,
           signal: args.signal,
           readDirectory
         },
@@ -306,7 +309,13 @@ export async function forEachSessionFile(
   for (const entry of entries) {
     options.signal?.throwIfAborted()
     const fullPath = join(dirPath, entry.name)
-    if (entry.isDirectory()) {
+    if (
+      entry.isDirectory() ||
+      (depth === 0 &&
+        entry.isSymbolicLink() &&
+        options.rootChildLinks !== undefined &&
+        (await options.rootChildLinks.follows(fullPath)))
+    ) {
       if (options.directoryPredicate?.(entry.name, depth) ?? true) {
         await forEachSessionFile(fullPath, agent, issues, options, onFile, depth + 1)
       }
