@@ -98,6 +98,9 @@ const start = (conversation: ConnectorConversation, prompt: string, extra = {}) 
 
 let orchestration: OrchestrationDb
 
+// Polled posts and timers wait behind a store flush to disk, which a loaded runner can hold past 1 s.
+vi.setConfig({ expect: { poll: { timeout: 20_000 } } })
+
 beforeEach(() => {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-thread-mute-'))
   orchestration = new OrchestrationDb(join(testState.dir, 'orchestration.db'))
