@@ -6,7 +6,12 @@ import type { VibeRequest } from './vibe-wire-values'
 const sessionId = 'fixture'
 const runtime = (name: string, bypass?: unknown) => ({
   config: { activeModel: { alias: 'fixture' } },
-  approvalPolicies: [{ name: 'ask' }, { name: 'accept-edits' }, { name: 'auto-approve' }],
+  approvalPolicies: [
+    { name: 'ask' },
+    { name: 'accept-edits' },
+    { name: 'smart-approve' },
+    { name: 'auto-approve' }
+  ],
   activeApprovalPolicy: { name },
   bypassToolPermissions: bypass
 })
@@ -73,13 +78,31 @@ it('only reports and admits the selected policy when native approvals agree with
   expect(current()).toBe('accept-edits')
   await expect(work('turn/start')).resolves.toBe(2)
 
+  for (const unsafe of [
+    runtime('smart-approve', true),
+    runtime('smart-approve'),
+    runtime('auto-approve', true),
+    { ...runtime('smart-approve', false), approvalPolicies: [{ name: 'ask' }] }
+  ]) {
+    observed = unsafe
+    await expect(choose('smart-approve')).rejects.toThrow('tool permissions')
+    await expect(work('turn/start')).rejects.toThrow('tool permissions')
+    expect(current()).toBe('')
+  }
+  observed = runtime('smart-approve', false)
+  await choose('smart-approve')
+  expect(current()).toBe('smart-approve')
+  await expect(work('turn/start')).resolves.toBe(3)
+  observed = runtime('smart-approve', true)
+  await expect(work('turn/start')).rejects.toThrow('tool permissions')
+
   observed = runtime('auto-approve', false)
   await expect(choose('auto-approve')).rejects.toThrow('tool permissions')
   observed = runtime('auto-approve', true)
   await expect(work('turn/start')).rejects.toThrow('tool permissions')
   await choose('auto-approve')
   expect(current()).toBe('auto-approve')
-  await expect(work('turn/start')).resolves.toBe(3)
+  await expect(work('turn/start')).resolves.toBe(4)
 })
 
 it('a restrictive pick invalidates an in-flight turn check and a pending write cannot admit work', async () => {

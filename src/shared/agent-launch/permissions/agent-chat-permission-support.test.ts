@@ -24,7 +24,6 @@ const FALLBACKS: Partial<
   goose: { 'accept-edits': 'ask' },
   droid: { 'accept-edits': 'ask' },
   hermes: { auto: 'ask' },
-  'mistral-vibe': { auto: 'ask' },
   grok: { 'accept-edits': 'ask', auto: 'ask' },
   opencode: { 'accept-edits': 'ask', auto: 'ask' },
   opencode2: { 'accept-edits': 'ask', auto: 'ask' },

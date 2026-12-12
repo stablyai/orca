@@ -33,7 +33,8 @@ export const MISTRAL_VIBE_LAUNCH_SPEC: AcpLaunchSpec = {
   minimumVersions: ['3.2.1'],
   versionCommand: (command) => command.replace(/vibe-app-server(\.(?:exe|cmd))?$/i, 'vibe$1'),
   permissionModeConfig: {
-    values: VIBE_PERMISSION_POLICIES
+    values: VIBE_PERMISSION_POLICIES,
+    checkAutoOffered: true
   },
   modelDiscovery: {
     kind: 'initialize',

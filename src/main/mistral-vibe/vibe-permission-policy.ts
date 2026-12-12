@@ -3,6 +3,7 @@ import { vibeObject, type VibeRequest } from './vibe-wire-values'
 export const VIBE_PERMISSION_POLICIES = {
   ask: 'ask',
   'accept-edits': 'accept-edits',
+  auto: 'smart-approve',
   'full-access': 'auto-approve'
 } as const
 
