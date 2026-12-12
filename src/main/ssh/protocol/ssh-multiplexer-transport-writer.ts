@@ -192,21 +192,31 @@ export class SshMultiplexerTransportWriter {
       const accepted = this.transport.write(entry.data, onWriteSettled)
       this.writing = false
       writeReturned = true
+      const drainObserved = this.drainObservedDuringWrite
+      this.drainObservedDuringWrite = false
+      if (drainObserved) {
+        this.releaseDrainWaiters()
+      }
       if (accepted === false) {
         if (!this.transport.onDrain) {
           throw new Error('Multiplexer transport returned write(false) without drain support')
         }
-        this.setSaturated(!this.drainObservedDuringWrite)
-        if (this.transport.supportsWriteSettlement !== true && this.saturated) {
+        if (!drainObserved) {
+          this.setSaturated(true)
+        }
+        if (this.transport.supportsWriteSettlement !== true && !drainObserved) {
           this.settleOnDrain.add(entry)
         } else if (this.transport.supportsWriteSettlement !== true) {
-          this.handleWriteSettlement(entry, ACCEPTED)
+          this.release(entry, ACCEPTED)
         }
       } else if (this.transport.supportsWriteSettlement !== true) {
-        this.handleWriteSettlement(entry, ACCEPTED)
+        this.release(entry, ACCEPTED)
       }
       if (callbackResult) {
         this.handleWriteSettlement(entry, callbackResult)
+      }
+      if (!this.closed && !this.saturated) {
+        this.pump()
       }
     } catch (error) {
       this.writing = false
@@ -241,12 +251,20 @@ export class SshMultiplexerTransportWriter {
     if (!this.saturated) {
       return
     }
+    this.releaseDrainWaiters()
+    this.pump()
+  }
+
+  private releaseDrainWaiters(): void {
+    if (!this.saturated) {
+      return
+    }
     this.setSaturated(false)
-    for (const entry of Array.from(this.settleOnDrain)) {
+    const waiting = Array.from(this.settleOnDrain)
+    this.settleOnDrain.clear()
+    for (const entry of waiting) {
       this.release(entry, ACCEPTED)
     }
-    this.settleOnDrain.clear()
-    this.pump()
   }
 
   private retain(entry: WriterEntry): void {
