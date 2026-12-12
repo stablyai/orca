@@ -15072,7 +15072,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "Escaneando repositórios. Clique para parar.",
-          "a32bef9516": "Parar escaneamento",
           "2f8298f3c3": "Parar escaneamento",
           "8db50afe1a": "Importar repositórios da pasta",
           "aa0247680d": "Importar separadamente",
@@ -15749,10 +15748,7 @@
         "AddRepoStartSteps": {
           "87596c1446": "Outras formas de adicionar",
           "acf895cb42": "Adicione um projeto para começar a usar o Orca.",
-          "d13757911c": "Adicionar um projeto",
-          "d301db1c9a": "Escaneando repositórios. Clique para parar.",
-          "69ea7f8dc4": "Parar escaneamento",
-          "9906cae183": "Parar escaneamento"
+          "d13757911c": "Adicionar um projeto"
         },
         "RemoveFolderDialog": {
           "4dc5b5065b": "Remover",
