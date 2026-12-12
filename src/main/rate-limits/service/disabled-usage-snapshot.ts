@@ -30,3 +30,11 @@ export function providerDisabledUsageSnapshot(
   }
   return snapshot
 }
+
+// A discard or an enabled provider clears the slot. A target change while usage is off keeps the disabled snapshot.
+export function antigravityStopReading(
+  discard: boolean,
+  enabled: boolean
+): ProviderRateLimits | null {
+  return discard || enabled ? null : providerDisabledUsageSnapshot('antigravity')
+}
