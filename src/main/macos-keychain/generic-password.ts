@@ -23,7 +23,8 @@ export function isKeychainNotFoundError(error: unknown): boolean {
 
 export function execSecurityCommand(
   args: string[],
-  connect?: (child: ReturnType<typeof execFile>) => void
+  connect?: (child: ReturnType<typeof execFile>) => void,
+  timeoutMs = KEYCHAIN_COMMAND_TIMEOUT_MS
 ): Promise<SecurityCommandResult> {
   return new Promise((resolve, reject) => {
     let settled = false
@@ -35,12 +36,12 @@ export function execSecurityCommand(
       settled = true
       child?.kill()
       reject(
-        Object.assign(new Error(`security timed out after ${KEYCHAIN_COMMAND_TIMEOUT_MS}ms`), {
+        Object.assign(new Error(`security timed out after ${timeoutMs}ms`), {
           code: 'ETIMEDOUT',
           stderr: ''
         })
       )
-    }, KEYCHAIN_COMMAND_TIMEOUT_MS)
+    }, timeoutMs)
 
     const settle = (callback: () => void): void => {
       if (settled) {
@@ -53,25 +54,20 @@ export function execSecurityCommand(
 
     // execFile timeout signals the child; the outer timer also settles a callback that never returns.
     try {
-      child = execFile(
-        'security',
-        args,
-        { timeout: KEYCHAIN_COMMAND_TIMEOUT_MS },
-        (error, stdout, stderr) => {
-          if (error) {
-            settle(() =>
-              reject(
-                Object.assign(error, {
-                  stdout: String(stdout),
-                  stderr: String(stderr)
-                })
-              )
+      child = execFile('security', args, { timeout: timeoutMs }, (error, stdout, stderr) => {
+        if (error) {
+          settle(() =>
+            reject(
+              Object.assign(error, {
+                stdout: String(stdout),
+                stderr: String(stderr)
+              })
             )
-            return
-          }
-          settle(() => resolve({ stdout: String(stdout), stderr: String(stderr) }))
+          )
+          return
         }
-      )
+        settle(() => resolve({ stdout: String(stdout), stderr: String(stderr) }))
+      })
       connect?.(child)
     } catch (error) {
       child?.kill()

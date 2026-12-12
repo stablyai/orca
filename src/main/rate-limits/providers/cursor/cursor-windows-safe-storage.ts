@@ -22,6 +22,7 @@ import { createLatestBlobDpapiUnprotect } from '../../../windows-dpapi/current-u
 const SAFE_STORAGE_PREFIX = 'cursor-safe-storage:v1:'
 const IDE_KEY_ERROR = 'Unable to read the Cursor IDE encryption key'
 const CURSOR_KEYCHAIN_SERVICE = 'Cursor Safe Storage'
+const CURSOR_KEYCHAIN_PROMPT_TIMEOUT_MS = 30_000
 const PBKDF2_SALT = 'saltysalt'
 const PBKDF2_KEY_LENGTH = 16
 const pbkdf2Async = promisify(pbkdf2)
@@ -87,15 +88,16 @@ function getLinuxV10PeanutsKey(): Promise<EncryptionKeyResult> {
   return linuxPeanutsKeyPromise
 }
 
-async function readMacCursorSafeStorageKey(): Promise<EncryptionKeyResult | null> {
+async function readMacCursorSafeStorageKey(
+  explicitRefresh: boolean
+): Promise<EncryptionKeyResult | null> {
   try {
     // Omit `-a` so both "Cursor" and "Cursor Key" Keychain account spellings match.
-    const { stdout } = await execSecurityCommand([
-      'find-generic-password',
-      '-s',
-      CURSOR_KEYCHAIN_SERVICE,
-      '-w'
-    ])
+    const { stdout } = await execSecurityCommand(
+      ['find-generic-password', '-s', CURSOR_KEYCHAIN_SERVICE, '-w'],
+      undefined,
+      explicitRefresh ? CURSOR_KEYCHAIN_PROMPT_TIMEOUT_MS : undefined
+    )
     const password = stdout.trim()
     if (!password) {
       return null
@@ -153,7 +155,9 @@ function readCachedSafeStorageKey(
     return cachedNonWindowsKey.promise
   }
   const fetchKey =
-    platform === 'darwin' ? readMacCursorSafeStorageKey() : readLinuxCursorSafeStorageV11Key()
+    platform === 'darwin'
+      ? readMacCursorSafeStorageKey(retryError)
+      : readLinuxCursorSafeStorageV11Key()
   const entry: CachedKeyLookup = {
     platform,
     settled: false,
