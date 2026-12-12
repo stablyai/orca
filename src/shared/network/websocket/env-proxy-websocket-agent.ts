@@ -146,7 +146,8 @@ export class HttpConnectProxyAgent extends Agent {
         targetPort,
         options,
         timeoutMs: options.timeout,
-        proxyLookup: this.proxyLookup
+        proxyLookup: this.proxyLookup,
+        signal: options.proxyConnectSignal
       },
       (err, stream) => {
         done = true
