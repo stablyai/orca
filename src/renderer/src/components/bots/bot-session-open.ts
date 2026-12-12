@@ -147,10 +147,11 @@ export function startAndOpenBotChat(
   bot: BotHome,
   start: () => Promise<string>,
   onError: (error: unknown) => void
-): void {
+): Promise<void> {
   const intent = clickBotOpen()
-  void start()
+  return start()
     .then((sessionId) => openBotChatTab(bot, sessionId, intent))
+    .then(() => undefined)
     .catch(onError)
     .finally(intent.stop)
 }

@@ -1,8 +1,10 @@
-import React, { useEffect, useId } from 'react'
-import { ChevronDown, Server } from 'lucide-react'
+import React, { useEffect, useId, useState } from 'react'
+import { ChevronDown, Loader2, Plus, Server } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
+import { openBotWorkspace, startBotSession, updateBot } from '@/lib/bot-catalog'
 import {
   endSharedBotPendingOpen,
   rememberSharedBotOpen,
@@ -15,7 +17,6 @@ import {
   isPersonWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import { useAppStore } from '@/store'
-import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
@@ -43,6 +44,7 @@ import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
+import { startAndOpenBotChat } from './bot-session-open'
 
 type BotRowFold = {
   folded: boolean
@@ -86,6 +88,8 @@ export function BotRow({
   const opening = pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
   const shared = useSharedBotHostOf(bot.hostId) !== null
+  const [startingChat, setStartingChat] = useState(false)
+  const [showStartingChat, setShowStartingChat] = useState(false)
   const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
@@ -129,6 +133,46 @@ export function BotRow({
           }
         }}
         age={age}
+        nameAction={
+          offline || shared ? null : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost-inset"
+                  size="icon-xs"
+                  aria-label={t(
+                    'components.native-chat.slashCommandDescriptions.newChat',
+                    'Start a new chat'
+                  )}
+                  disabled={startingChat}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    if (startingChat) {
+                      return
+                    }
+                    setStartingChat(true)
+                    const timer = window.setTimeout(() => setShowStartingChat(true), 200)
+                    void startAndOpenBotChat(
+                      bot,
+                      () => startBotSession(bot, { agent: bot.agent }),
+                      (error) => toast.error(botErrorMessage(error))
+                    ).finally(() => {
+                      window.clearTimeout(timer)
+                      setStartingChat(false)
+                      setShowStartingChat(false)
+                    })
+                  }}
+                >
+                  {showStartingChat ? <Loader2 className="animate-spin" /> : <Plus />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {t('components.native-chat.slashCommandDescriptions.newChat', 'Start a new chat')}
+              </TooltipContent>
+            </Tooltip>
+          )
+        }
         line={
           // Time by the name, Up next count under it; both end where the fold strip starts.
           line || description || fold || upNextNew > 0 || hostPill || offline ? (
