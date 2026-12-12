@@ -60,7 +60,7 @@ export function SessionInlineDetails({
   session,
   worktreeInfo,
   vaultScope,
-  resumeActions,
+  resumeActions: { worktree, newTab },
   onResumeInWorktree,
   onResumeInNewTab,
   subagentResume,
@@ -92,15 +92,15 @@ export function SessionInlineDetails({
   // Zero-turn sessions cannot resume meaningful content; show not-saved status instead.
   const referenceSession = isAntigravityReferenceSession(session)
   const hasResumableContent = isAiVaultSessionResumableContent(session)
-  const showResumeInWorktree = hasResumableContent && Boolean(resumeActions.worktree.worktreeId)
-  // Native resume ignores the target and opens the chat in its owning workspace.
+  const showResumeInWorktree = hasResumableContent && Boolean(worktree.worktreeId)
+  // A cwd match can point at a different workspace when the native owner is unavailable.
   const showResumeInNewTab =
     hasResumableContent &&
-    (!resumeActions.worktree.worktreeId ||
-      (!session.structuredSession && Boolean(resumeActions.newTab.worktreeId)))
+    (!worktree.worktreeId ||
+      (worktree.worktreeId !== session.structuredSession?.workspaceId && !!newTab.worktreeId))
   // Native activation ignores terminal target eligibility, so either resumable target is enough.
   const resumeInWorktreeDisabled =
-    resumeActions.worktree.disabled && (!session.structuredSession || resumeActions.newTab.disabled)
+    worktree.disabled && (!session.structuredSession || newTab.disabled)
   const promptPreview = sessionPromptPreview(session)
   const detailTurns = sessionDetailConversationTurns(session, 3)
   const accountLabel = useAiVaultSessionAccount(session)
@@ -154,7 +154,7 @@ export function SessionInlineDetails({
               <Play className="size-3.5" />
               {referenceSession
                 ? t('aiVault.continueInCli', 'Continue in CLI')
-                : aiVaultResumeInSessionWorkspaceLabel(resumeActions.worktree.worktreeId, t)}
+                : aiVaultResumeInSessionWorkspaceLabel(worktree.worktreeId, t)}
             </Button>
           ) : null}
           {showResumeInNewTab ? (
@@ -162,7 +162,7 @@ export function SessionInlineDetails({
               type="button"
               variant={showResumeInWorktree || chatFirst ? 'secondary' : 'default'}
               size="xs"
-              disabled={resumeActions.newTab.disabled}
+              disabled={newTab.disabled}
               draggable={false}
               onClick={(event) => {
                 event.stopPropagation()
