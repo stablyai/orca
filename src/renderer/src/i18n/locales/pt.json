@@ -12768,6 +12768,7 @@
           "agentStatusChanged": "Quando o status de um agente muda",
           "detail": "Código em segundo plano é executado",
           "workspaceChanged": "Quando você muda de espaço de trabalho ou seus terminais mudam",
+          "botItemCommitted": "Quando o estado de uma tarefa do bot é salvo",
           "editorTypographyChanged": "Quando a fonte ou o zoom do editor muda"
         },
         "PluginChips": {

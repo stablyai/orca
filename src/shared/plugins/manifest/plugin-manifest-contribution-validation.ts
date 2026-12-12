@@ -3,7 +3,7 @@ import { isPluginCommandAliasActionId } from '../contributions/plugin-command-ac
 import { getKeybindingConflictIdentity } from '../../keybindings/matching-key'
 import {
   PLUGIN_EVENT_CAPABILITY,
-  type PluginEventName
+  type PluginEventContribution
 } from '../contributions/plugin-event-contribution'
 import type { PluginFileMatch } from '../contributions/plugin-file-match'
 import { validatePluginStatusBarItems } from '../contributions/plugin-status-bar-item-contribution'
@@ -20,7 +20,7 @@ type ContributionValidationManifest = {
       replaces?: string
       when?: 'global' | 'workspace'
     })[]
-    events: { on: PluginEventName }[]
+    events: PluginEventContribution[]
     hooks: { event: string }[]
     languagePacks: { locale: string }[]
     keybindings: { command: string; key: string; when?: 'global' | 'workspace' }[]
@@ -64,6 +64,16 @@ export function validatePluginManifestContributions(
   manifest: ContributionValidationManifest,
   ctx: RefinementCtx
 ): void {
+  for (const [index, event] of manifest.contributes.events.entries()) {
+    if ((event.on === 'bot.item.committed') !== Boolean(event.scope)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contributes', 'events', index, 'scope'],
+        message:
+          'An exact scope is required for bot.item.committed and unavailable for other events.'
+      })
+    }
+  }
   for (const path of [
     'panels',
     'commands',

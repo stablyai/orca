@@ -14035,6 +14035,7 @@
           "agentStatusChanged": "에이전트 상태가 바뀔 때",
           "detail": "백그라운드 코드가 실행됩니다",
           "workspaceChanged": "워크스페이스를 전환하거나 해당 터미널이 변경될 때",
+          "botItemCommitted": "봇 항목 상태가 저장될 때",
           "editorTypographyChanged": "편집기 글꼴 또는 확대/축소가 변경될 때"
         },
         "pluginInstallAction": {

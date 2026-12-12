@@ -16425,6 +16425,7 @@
           "agentStatusChanged": "代理狀態變更時",
           "detail": "會在背景執行程式碼",
           "workspaceChanged": "切換工作區或其終端機變更時",
+          "botItemCommitted": "Bot 待辦事項狀態提交時",
           "editorTypographyChanged": "編輯器字型或縮放比例變更時"
         },
         "PluginChips": {

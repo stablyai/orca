@@ -14026,6 +14026,7 @@
           "agentStatusChanged": "Agent のステータスが変わったとき",
           "detail": "バックグラウンドでコードが実行されます",
           "workspaceChanged": "ワークスペースを切り替えたとき、またはそのターミナルが変わったとき",
+          "botItemCommitted": "Bot の項目ステータスが確定したとき",
           "editorTypographyChanged": "エディターのフォントまたはズームが変わったとき"
         },
         "pluginInstallAction": {

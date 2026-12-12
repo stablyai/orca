@@ -100,6 +100,9 @@ export class PluginPanelBridge {
   }
 
   subscribe(pluginKey: string, panelId: string, event: PluginEventName): void {
+    if (event === 'bot.item.committed') {
+      throw new PluginHostCallError('capability_denied', 'Item events require a scoped worker.')
+    }
     if (!pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(pluginKey))) {
       const required = PLUGIN_EVENT_CAPABILITY[event]
       throw new PluginHostCallError(
@@ -214,6 +217,9 @@ export class PluginPanelBridge {
   /** A projected workspace or agent event, to panels that subscribed and may read its domain. */
   /** Returns how many open panels heard it; `pluginKey` limits it to one plugin's panels. */
   publishEvent(event: PluginEventName, raw: unknown, only?: { pluginKey: string }): number {
+    if (event === 'bot.item.committed') {
+      return 0
+    }
     // Why: payloads are bounded projections, so a malformed one never reaches a panel.
     const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[event].safeParse(raw)
     if (!projected.success) {

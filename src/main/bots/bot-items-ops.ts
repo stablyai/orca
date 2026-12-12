@@ -46,6 +46,8 @@ export const BOT_ITEMS_OPS = [
   'ownerStatus',
   'ownerSnooze',
   'latestEventId',
+  'pendingReminders',
+  'acknowledgeReminders',
   'owedMail',
   'owedCommentAttachmentUploads',
   'markMailSent',

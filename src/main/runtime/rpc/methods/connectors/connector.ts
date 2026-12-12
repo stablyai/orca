@@ -4,6 +4,7 @@ import {
   cloudConversation,
   CONNECTOR_REPLIES_OUTBOX_FEATURE
 } from '../../../../../shared/connectors/connector-cloud-contract'
+import { slackReplyBody } from '../../../../connector-cloud/connector-slack-text'
 import { botReplyRefusal } from '../../../../external-conversations/external-conversation-bots'
 import {
   ConnectorReply,
@@ -106,6 +107,22 @@ export const CONNECTOR_METHODS = [
         cloud?.cloudFeatures()?.has(CONNECTOR_REPLIES_OUTBOX_FEATURE) === true
           ? { answerDeliveryId: target.answerDeliveryId }
           : {}
+      const capture =
+        !review &&
+        conversation.source === 'slack' &&
+        target.bot?.kind === 'bot' &&
+        'sessionId' in params &&
+        sessionCallerOf(context.orchestrationCaller)?.sessionId === params.sessionId
+          ? await context.runtime.botItems?.reminders
+              ?.capture(
+                params.sessionId,
+                target.bot.botId,
+                target.key.externalId,
+                replyId,
+                slackReplyBody({ conversation, text }).text
+              )
+              .catch(() => undefined)
+          : undefined
       const refused = connectorPostAttempts.attempted(paneKey, replyId, target.key.externalId)
       const refusedAcknowledgement = await acknowledge?.()
       let observed: ReturnType<typeof observeSlackAction> | undefined
@@ -142,6 +159,13 @@ export const CONNECTOR_METHODS = [
         throw new Error(
           sent.error === 'not_this_hosts_thread' ? 'not_this_hosts_thread' : 'connector_unavailable'
         )
+      }
+      if (sent.value.status === 'posted' && capture) {
+        try {
+          capture(sent.value.messageId)
+        } catch {
+          console.warn('[bots] Could not record a posted Item reply')
+        }
       }
       return { ...sent.value, place: target.place }
     }

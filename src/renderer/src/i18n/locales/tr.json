@@ -16377,6 +16377,7 @@
           "agentStatusChanged": "Bir ajanın durumu değiştiğinde",
           "detail": "Arka plan kodu çalışır",
           "workspaceChanged": "Çalışma alanını değiştirdiğinizde veya bu alandaki terminaller değiştiğinde",
+          "botItemCommitted": "Bot görevinin durumu kaydedildiğinde",
           "editorTypographyChanged": "Düzenleyicide yazı tipi veya yakınlaştırma düzeyi değiştiğinde"
         },
         "PluginChips": {

@@ -149,6 +149,11 @@ export async function emitPluginDevEvent(input: {
   const { service } = input
   assertPluginSystemEnabled(service)
   const event = parseEventName(input.event)
+  if (event === 'bot.item.committed') {
+    throw new PluginCliError('invalid_argument', 'Item events require a committed Item write.', {
+      nextSteps: []
+    })
+  }
   const plugin = await resolveDevPlugin(service, input.target)
   const reason = pluginEventSkipReason(plugin, event, service.eventDelivery)
   if (isInvalidDiscoveredPlugin(plugin)) {
