@@ -4,12 +4,12 @@ import { getRequiredWorktreeSelector } from '../workspace-selection/workspace-se
 import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-scope'
 import { refuseFolderWorkspaceActivation } from './folder-workspace-mutations'
 
-type WorktreeActivateResult = {
+export type WorktreeActivateResult = {
   worktreeId: string
   hostWindow?: 'requested' | 'none' | 'unavailable'
 }
 
-function formatWorktreeActivate(
+export function formatWorktreeActivate(
   { worktreeId, hostWindow }: WorktreeActivateResult,
   remote: boolean,
   environment: string | null
