@@ -5,7 +5,7 @@ import {
 } from '../github/repositories/links'
 import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 
-const HTTP_URL_PREFIX_RE = /^https?:\/\//i
+const HTTP_URL_PREFIX_RE = /^(?:https?:\/\/|(?:www\.)?github\.com\/)/i
 
 export type GitHubLinkQuery = {
   query: string
