@@ -25,6 +25,7 @@ import type {
   AcpTurnSend as Send
 } from './acp-turn-dispatch-contract'
 import { AcpTurnIdleWaiters } from './acp-turn-idle-waiters'
+import type { PromptResponse } from '../generated/acp-protocol.generated'
 
 export class AcpStructuredTurns {
   readonly steerCancel: AcpSteerCancel<Send>
@@ -38,10 +39,15 @@ export class AcpStructuredTurns {
   private stopCancel: Exclude<AcpPromptCancel, 'steer'> | null = null
   private preparingSteers = 0
   private withdrawals = 0
+  private compacting: AbortController | null = null
 
   constructor(private readonly deps: AcpStructuredTurnsDeps) {
     this.steersMail = deps.steeringSessionId !== undefined || deps.dialect?.promptSteers === true
-    this.steerCancel = new AcpSteerCancel(deps, () => this.holdsSteers)
+    this.steerCancel = new AcpSteerCancel(
+      deps,
+      () => this.holdsSteers,
+      () => this.compacting?.abort()
+    )
     const joinableTurn = () =>
       this.flight.active && this.acceptsRequests
         ? deps.lane.promptTurnIdentity(this.flight.active.send.clientMessageId)
@@ -250,10 +256,37 @@ export class AcpStructuredTurns {
       this.deps,
       command,
       () => this.running || this.steers.held || this.ended || this.steerCancel.is('recycling'),
-      (send, promptId) => this.flight.startCompact(send, promptId),
+      (send, promptId) => this.flight.startCompact(send, promptId, this.compactOutsidePrompt()),
       beforeSend
     )
     return { state: 'accepted', providerIdentity: null }
+  }
+
+  /** The compaction's answer as a prompt's, so the command turn settles as usual. */
+  private compactOutsidePrompt(): AcpEarlierPromptAnswer | undefined {
+    const run = this.deps.compactSession
+    if (!run) {
+      return undefined
+    }
+    return () => {
+      const controller = new AbortController()
+      this.compacting = controller
+      return run(controller.signal)
+        .then(
+          (): PromptResponse => ({ stopReason: 'end_turn' }),
+          (error: unknown): PromptResponse => {
+            if (controller.signal.aborted) {
+              return { stopReason: 'cancelled' }
+            }
+            throw error
+          }
+        )
+        .finally(() => {
+          if (this.compacting === controller) {
+            this.compacting = null
+          }
+        })
+    }
   }
 
   accept(clientMessageId: string): void {
@@ -263,6 +296,7 @@ export class AcpStructuredTurns {
   /** Teardown rejects held steers; unconfirmed in-flight sends remain unknown. */
   end(reason: string, cause?: Error): void {
     this.ended = true
+    this.compacting?.abort()
     this.flight.cancelPromoted = null
     this.steers.end(reason, this.steerCancel.end())
     const inFlight = { active: this.flight.active, steering: this.flight.waiting.take() }

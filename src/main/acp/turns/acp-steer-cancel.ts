@@ -13,7 +13,8 @@ export class AcpSteerCancel<TSend> {
   constructor(
     private readonly deps: AcpStructuredTurnsDeps,
     // A message waits to run once the cancelled prompt ends.
-    private readonly waiting: () => boolean
+    private readonly waiting: () => boolean,
+    private readonly beforeCancel: () => void = () => {}
   ) {}
 
   is = (state: 'recycling' | 'recycled'): boolean => this.state === state
@@ -61,6 +62,7 @@ export class AcpSteerCancel<TSend> {
           : reason
     if (this.active !== send) {
       this.active = send
+      this.beforeCancel()
       this.deps.connection.cancel().catch(() => {
         if (this.active === send) {
           this.active = null

@@ -9,6 +9,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DROID_TRANSCRIPT_IMPORT } from './droid-transcript-import'
+import { compactDroidSession } from './droid-session-compaction'
 
 // Chats and terminals share Droid's session store; `droid resume <id>` is `--resume <id>`.
 const DROID_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -45,6 +46,8 @@ export const DROID_LAUNCH_SPEC: AcpLaunchSpec = {
     kind: 'unavailable',
     reason: 'Droid lists its models only inside a session it cannot delete'
   },
+  compaction: true,
+  compactSession: compactDroidSession,
   instructions: deliverDroidInstructions,
   transcriptImport: DROID_TRANSCRIPT_IMPORT,
   sessionHistory: DROID_SESSION_HISTORY,

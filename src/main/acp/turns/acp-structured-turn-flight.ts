@@ -68,9 +68,9 @@ export class AcpTurnFlight {
     this.advanceActive(entry)
   }
 
-  startCompact(send: AcpTurnSend, promptId: string): void {
+  startCompact(send: AcpTurnSend, promptId: string, answered?: AcpEarlierPromptAnswer): void {
     const entry = this.begin(send)
-    this.send(entry, promptId)
+    this.send(entry, promptId, answered)
     this.advanceActive(entry)
   }
 
