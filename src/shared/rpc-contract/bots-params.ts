@@ -12,6 +12,7 @@ import {
 } from '../bot-types'
 import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capacity'
 import { BotTakeOverSchema } from '../bots/bot-take-over'
+import { BOT_CHATS_CLOSE_MAX_IDS } from '../bots/bot-chat-row'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
@@ -127,6 +128,19 @@ export const BotChatOpen = lazyZodSchema(() =>
     chatId: requiredString('Missing chat id'),
     /** Make it the active tab; otherwise the tab is shown without taking focus. */
     focus: OptionalBoolean
+  })
+)
+
+/** Some of a bot's chats, by the ids `orca bot chats` prints, closed with their history kept. */
+export const BotChatClose = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    /** Close even a chat that still holds open items. */
+    force: OptionalBoolean,
+    chatIds: z.array(z.string().min(1)).min(1, 'Missing chat id').max(BOT_CHATS_CLOSE_MAX_IDS)
   })
 )
 

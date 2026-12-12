@@ -24,3 +24,19 @@ export type BotChatRow = {
 
 /** Why one of a bot's chats takes no mail, from the delivery check's own refusal. */
 export type BotChatUnreachable = 'ended' | 'other-host' | 'unverifiable'
+
+/** Most chats `orca bot chats close` takes in one call. */
+export const BOT_CHATS_CLOSE_MAX_IDS = 200
+
+/** What `orca bot chats close` did with one chat. */
+export type BotChatCloseOutcome = {
+  chatId: string
+  title: string | null
+  /** Closed now, or `already` closed before. */
+  closed: boolean
+  already?: true
+  /** The chat closed, but its Runs/automations could not be handed over to its Home Chat. */
+  handoverFailed?: true
+  /** Why it was left open, or why its work was not handed over. */
+  reason?: string
+}
