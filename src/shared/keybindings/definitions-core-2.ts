@@ -75,6 +75,14 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     }
   },
   {
+    id: 'tab.openNewTabMenu',
+    title: 'Open New Tab menu',
+    group: 'Tabs',
+    scope: 'tabs',
+    searchKeywords: ['shortcut', 'new', 'tab', 'menu'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'tab.newTerminal',
     title: 'New terminal tab',
     group: 'Tabs',

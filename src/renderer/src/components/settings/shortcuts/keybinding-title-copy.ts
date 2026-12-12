@@ -64,6 +64,7 @@ const STATIC_TITLE_COPY = {
   'worktree.history.back': () => translate('keybindings.title.02dd0f77a0', 'Worktree history back'),
   'worktree.history.forward': () =>
     translate('keybindings.title.57c4fb0edd', 'Worktree history forward'),
+  'tab.openNewTabMenu': () => translate('keybindings.title.tabOpenNewTabMenu', 'Open New Tab menu'),
   'tab.newTerminal': () => translate('keybindings.title.tabNewTerminal', 'New terminal tab'),
   'tab.newAgent': () => translate('keybindings.title.tabNewAgent', 'New agent tab (default agent)'),
   'tab.newBrowser': () => translate('keybindings.title.tabNewBrowser', 'New browser tab'),
