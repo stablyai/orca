@@ -272,25 +272,32 @@ describe('deferred and slow relayed row reads', () => {
     await vi.advanceTimersByTimeAsync(4_000)
     await initial
     hMulti.readyWatch()
-    await vi.advanceTimersByTimeAsync(FLOOR_MS * 2 + 12_000)
+    // Let ready-gate read land at t = 16 s and acknowledge it before the 15 s unacked release timer.
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 4_500)
+    await hMulti.read('p1', false)
+    // Wait out the remaining floor (t = 24 s) so `second` starts a fresh 4 s transfer with watch alive.
+    await vi.advanceTimersByTimeAsync(FLOOR_MS)
     const callsBefore = base.methods.filter((m) => m === 'rpc.callInParts').length
     const second = hMulti.read('p1', false)
     await vi.advanceTimersByTimeAsync(4_000)
     await second
-    await vi.advanceTimersByTimeAsync(100)
+    expect(base.methods.filter((m) => m === 'rpc.callInParts')).toHaveLength(callsBefore + 1)
+    // 2.5 s after receipt is 6.5 s after sentAt (> 6 s) but < 6 s after receivedAt: reused, 0 queued reads.
+    await vi.advanceTimersByTimeAsync(2_500)
     await hMulti.read('p1', false)
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 4_500)
     expect(base.methods.filter((m) => m === 'rpc.callInParts')).toHaveLength(callsBefore + 1)
 
-    await vi.advanceTimersByTimeAsync(FLOOR_MS + 7_000)
+    // Mid-transfer change sets quietSince > sentAt: even 100 ms after receipt, read queues a trailing floor read.
     const third = hMulti.read('p1', false)
     await vi.advanceTimersByTimeAsync(2_000)
     hMulti.rowsChanged()
     await vi.advanceTimersByTimeAsync(2_000)
     await third
-    await vi.advanceTimersByTimeAsync(FLOOR_MS + 5_000)
-    expect(base.methods.filter((m) => m === 'rpc.callInParts').length).toBeGreaterThan(
-      callsBefore + 2
-    )
+    await vi.advanceTimersByTimeAsync(100)
+    await hMulti.read('p1', false)
+    await vi.advanceTimersByTimeAsync(FLOOR_MS + 4_500)
+    expect(base.methods.filter((m) => m === 'rpc.callInParts')).toHaveLength(callsBefore + 3)
   })
 
   it('guards PairedServerRowsProducer post-commit release on failed iteration and deduplicates mixed modes', async () => {
