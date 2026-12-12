@@ -2,7 +2,7 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import type { ServerWorktreeRows } from './mobile-relay-host-catalog'
 import type { PairedWorktreeIndex } from './paired-worktree-index'
-import { parseExecutionHostId } from './mobile-relay-host-descriptions'
+import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { resolvePairedWorktreeId, type PairedWorktreeResolution } from './paired-worktree-lookup'
 export type { PairedWorktreeResolution }
 
