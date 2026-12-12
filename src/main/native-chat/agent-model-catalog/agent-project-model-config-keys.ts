@@ -52,7 +52,7 @@ export function openCodeConfigMayPickModel(text: string): boolean {
 
 /** Treat unreadable agent frontmatter as a possible model override. */
 export function openCodeAgentFileMayPickModel(text: string): boolean {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)
+  const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
   if (!match) {
     return false
   }
