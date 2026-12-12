@@ -2,7 +2,6 @@ import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import { useAppStore } from '@/store/index'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { useFileExplorerAutoReveal } from '../navigation/useFileExplorerAutoReveal'
@@ -28,7 +27,6 @@ type UseFileExplorerRowScrollingParams = {
   selectedPath: string | null
   setSelectedPath: (path: string | null) => void
   activeFileId: string | null
-  openFiles: OpenFile[]
   hasNameFilterQuery: boolean
 }
 
@@ -59,7 +57,6 @@ export function useFileExplorerRowScrolling({
   selectedPath,
   setSelectedPath,
   activeFileId,
-  openFiles,
   hasNameFilterQuery
 }: UseFileExplorerRowScrollingParams): UseFileExplorerRowScrollingResult {
   const pendingExplorerReveal = useAppStore((s) => s.pendingExplorerReveal)
@@ -130,7 +127,6 @@ export function useFileExplorerRowScrolling({
     worktreePath,
     displayRootPath,
     pendingExplorerReveal,
-    openFiles,
     hasNameFilterQuery,
     rowProjection,
     selectedPath,
