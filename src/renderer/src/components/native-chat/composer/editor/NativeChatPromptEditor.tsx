@@ -254,9 +254,16 @@ function NativePromptEditor({
   const input = useMemo<NativeChatComposerInput | null>(
     () =>
       editor
-        ? createNativeChatPromptInput({ editor, scopeKey, adopted, applyPosition, textPositions })
+        ? createNativeChatPromptInput({
+            editor,
+            scopeKey,
+            adopted,
+            applyPosition,
+            textPositions,
+            hasUserCaret: () => selection.isUserOwned()
+          })
         : null,
-    [editor, scopeKey, applyPosition, textPositions]
+    [editor, scopeKey, applyPosition, textPositions, selection]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)
