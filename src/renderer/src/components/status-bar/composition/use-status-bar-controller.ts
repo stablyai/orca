@@ -197,9 +197,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     empty: isUsageEmptyState(rateLimits, usageSettings),
     hasMeters: hasVisibleUsageMeters
   })
-  const isEmptyUsageState = usageSurface === 'empty'
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
-  const showEmptyUsageCta = isEmptyUsageState && !usageEmptyStateDismissed
+  const showEmptyUsageCta = usageSurface === 'empty' && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 
   const floatingTerminalActionLabel = floatingTerminalOpen
@@ -283,7 +282,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     handleUsageDetails,
     handleUsageMenuOpenChange,
     hasVisibleUsageMeters,
-    isEmptyUsageState,
+    isEmptyUsageState: usageSurface === 'empty',
     isProviderRefreshing,
     isRefreshing,
     menuOpen,

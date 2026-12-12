@@ -28,7 +28,7 @@ it('saves a usage machine pick, clears it with null, and drops junk to follow', 
   expect(read().usageMachine).toBeNull()
 
   for (const junk of ['ssh:box', 'nonsense', 42]) {
-    state.ui.usageMachine = junk as PersistedUIState['usageMachine']
+    Reflect.set(state.ui, 'usageMachine', junk)
     expect(read().usageMachine).toBeNull()
   }
 })

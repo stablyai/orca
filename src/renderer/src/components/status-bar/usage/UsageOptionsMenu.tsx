@@ -25,7 +25,7 @@ import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useUsageMachineOptions, type UsageMachineView } from './use-usage-host-options'
 
@@ -74,15 +74,10 @@ export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): R
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <DropdownMenuItem
-            asChild
-            {...triggerItem}
-            // Why: keep the icon button's own size and stroke over menu-row styling.
-            className="justify-center p-0 [&_svg]:stroke-[2.25]"
-          >
+          <DropdownMenuItem asChild {...triggerItem}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost-muted" size="icon-xs" type="button" aria-label={title}>
-                <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
+                <SlidersHorizontal className="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
           </DropdownMenuItem>
@@ -151,13 +146,14 @@ function MachineSection({
           onOpenChange={setListOpen}
           value={machine.pickedHostId ?? FOLLOW_VALUE}
           onValueChange={(value) =>
-            setUsageMachine(value === FOLLOW_VALUE ? null : (value as ExecutionHostId))
+            setUsageMachine(value === FOLLOW_VALUE ? null : normalizeUsageMachine(value))
           }
         >
           <DropdownMenuItem asChild {...triggerItem}>
             <SelectTrigger
               size="sm"
-              className="w-full text-[13px]"
+              density="compact"
+              className="w-full"
               aria-label={label}
               // Why: the menu item's role would otherwise replace the trigger's.
               role="combobox"

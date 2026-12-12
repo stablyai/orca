@@ -23,10 +23,12 @@ import {
 const NOW = Date.now()
 const HOUR = 3_600_000
 const BUILD_BOX = toRuntimeExecutionHostId('env-build-box')
-const MACHINES = [
+const MACHINE_ROWS = [
   { id: 'env-build-box', name: 'build-box' },
   { id: 'env-gpu-runner', name: 'gpu-runner' }
-] as unknown as AppState['runtimeEnvironments']
+]
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture machines need only id and name for labels.
+const MACHINES = MACHINE_ROWS as unknown as AppState['runtimeEnvironments']
 
 function provider(
   id: ProviderRateLimits['provider'],
