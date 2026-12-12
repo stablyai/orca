@@ -241,6 +241,15 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    ['ERROR in ./src/index.js 3:0-24', 10, './src/index.js', 3],
+    ['WARNING in ./src/a.ts 12:5-14:2', 12, './src/a.ts', 12],
+    [' @ ./src/index.js 1:0-21', 4, './src/index.js', 1],
+    ['saved ./out/a.json 12:30:01', 8, './out/a.json', null]
+  ])('reads the line webpack prints after %s', (lineText, column, pathText, line) => {
+    expect(readingsAt(lineText, column)).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
     ['[ERROR] /home/u/app/A.kt: (12, 5) Unresolved reference: x', 12, '/home/u/app/A.kt', 12, 5],
     ['e: C:\\src\\app\\A.kt: (3, 14): Unresolved reference: x', 8, 'C:\\src\\app\\A.kt', 3, 14],
     ['Changed src/a.ts: (12) files', 9, 'src/a.ts', null, null],
