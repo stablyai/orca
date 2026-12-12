@@ -10,7 +10,9 @@ import {
 } from '../refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
+import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { readRemoteUrl } from './remote-url-read-cache'
+import { stripCredentialsFromMessage } from '../../../shared/git/remotes/git-remote-error'
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {
@@ -19,6 +21,76 @@ export async function getRemoteUrl(path: string): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+/**
+ * Lists every remote this repository configures with its URL, as `.git/config` orders them.
+ *
+ * Why `git config --local --list` and not `git remote`: Git sorts `git remote` by name, so it
+ * cannot say what the config says first. One read returns the name and the URL together, in
+ * definition order. Why `--local`: a global `remote.<name>.url` would otherwise join the answer for
+ * a repository that never configured it. Why `--includes`: a single-location read drops
+ * `include.path` by default, so a remote the repository's own config pulls in would go missing;
+ * includes are still followed only from that file, never from the global or system config.
+ *
+ * @throws when Git cannot read the config, so an unreadable repository is not reported as one
+ *   without remotes.
+ */
+export async function listRemoteUrls(
+  repoPath: string,
+  options: LocalGitExecOptions = {}
+): Promise<{ name: string; url: string }[]> {
+  const readConfig = async (scope: string[]): Promise<string> =>
+    (
+      await withRepositoryGitCause(
+        repoPath,
+        options,
+        { family: 'refs', reason: 'remote-probe', cache: 'miss' },
+        () =>
+          // Why --null: a value may contain a newline, and a line-split parser would read the rest
+          // of that value as another key. NUL terminates each record unambiguously.
+          gitExecFileAsync(['config', ...scope, '--includes', '--list', '--null'], {
+            ...gitExecOptions(repoPath, options),
+            timeout: REMOTE_URL_PROBE_TIMEOUT_MS
+          })
+      )
+    ).stdout
+  let stdout: string
+  try {
+    stdout = await readConfig(['--local'])
+    // With extensions.worktreeConfig, `git config --worktree` defines remotes the local file does
+    // not; Git resolves them for this worktree, so a read that omits them reports an incomplete list.
+    // Records are `key\nvalue`, NUL-terminated; keys print as the file writes them, so compare loosely.
+    if (stdout.split('\0').some((record) => /^extensions\.worktreeconfig\ntrue$/i.test(record))) {
+      stdout += await readConfig(['--worktree'])
+    }
+  } catch {
+    throw new Error('failed to list git remotes')
+  }
+  return parseConfiguredRemoteUrls(stdout)
+}
+
+/**
+ * `remote.<name>.url` records in the order the config defines them; the first value of a name wins,
+ * as Git fetch and `git remote get-url` read it. Records are NUL-terminated, and each is
+ * `key\nvalue`, so a newline inside a value stays inside it.
+ */
+function parseConfiguredRemoteUrls(stdout: string): { name: string; url: string }[] {
+  const urls = new Map<string, string>()
+  for (const record of stdout.split('\0')) {
+    if (record === '') {
+      continue
+    }
+    const newline = record.indexOf('\n')
+    if (newline === -1) {
+      continue
+    }
+    const match = /^remote\.(.+)\.url$/.exec(record.slice(0, newline))
+    if (match && !urls.has(match[1])) {
+      urls.set(match[1], record.slice(newline + 1))
+    }
+  }
+  return [...urls].map(([name, url]) => ({ name, url: stripCredentialsFromMessage(url.trim()) }))
 }
 
 /** Return the symmetric commit delta, or null when Git cannot prove it. */
