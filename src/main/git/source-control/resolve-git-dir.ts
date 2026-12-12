@@ -30,7 +30,7 @@ function isMissingEntryError(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
-async function isValidGitDirectory(dirPath: string): Promise<boolean> {
+export async function isValidGitDirectory(dirPath: string): Promise<boolean> {
   const headStat = await stat(path.join(dirPath, 'HEAD')).catch(() => null)
   if (!headStat?.isFile()) {
     return false

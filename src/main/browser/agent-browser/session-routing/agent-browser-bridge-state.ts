@@ -111,6 +111,18 @@ export abstract class AgentBrowserBridgeState {
     }
   }
 
+  isListedServerPopupPage(browserPageId: string): boolean {
+    return this.browserManager.isListedServerPopupPage(browserPageId)
+  }
+
+  hasListedServerPopupPages(worktreeId?: string): boolean {
+    return this.browserManager.hasListedServerPopupPages(worktreeId)
+  }
+
+  closePopupPage(browserPageId: string): Promise<boolean> {
+    return this.browserManager.closePopupPage(browserPageId)
+  }
+
   protected isSessionScopedToChildFrame(sessionName: string): boolean {
     return this.sessions.get(sessionName)?.scopedToChildFrame === true
   }
