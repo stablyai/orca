@@ -1,10 +1,16 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import { botWorkStoreFile } from './bot-work-ops'
-import { BotWorkStore, type BotWorkBind } from './bot-work-store'
+import {
+  BOT_WORK_CLOSED_RETENTION_MS,
+  BOT_WORK_PRUNE_BATCH_LIMIT,
+  BotWorkStore,
+  type BotWorkBind
+} from './bot-work-store'
+import { closeBotsDbStores, handleBotsDbRequest } from './db-worker/bots-db-worker-entry'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1.0' } as const
 
@@ -134,5 +140,131 @@ describe('BotWorkStore', () => {
     expect(store.bind(bind({ address: { source: 'linear', externalId: 'ENG-1' } }))).not.toBeNull()
     expect(store.liveRows()).toHaveLength(3)
     expect(store.liveRows('bot-2')).toHaveLength(1)
+  })
+
+  it('matches isOpen and close semantics exactly in isOpenBatch and closeBatch', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bot-work-batch-'))
+    dirs.push(dir)
+    const path = botWorkStoreFile(dir)
+    const store = openStore(path)
+    const first = store.bind(bind({ dispatchId: 'd-1' }))!
+    const second = store.replace(first, bind({ dispatchId: 'd-2' }))!
+    const third = store.bind(
+      bind({ address: { source: 'linear', externalId: 'ENG-2' }, dispatchId: 'd-3' })
+    )!
+
+    // Insert a row with an unknown future source to verify isOpenBatch skips it just like isOpen.
+    const raw = new SyncDatabase(path)
+    raw.exec(
+      `INSERT INTO bot_work (id, bot_id, source, external_id, generation, task_id, dispatch_id,
+         host, created_at) VALUES ('future-row', 'bot-1', 'later-source', 'x', 1, 't', 'd', 'local', 1)`
+    )
+    raw.close()
+
+    expect(store.isOpenBatch([])).toEqual([])
+    expect(store.closeBatch([])).toBe(0)
+
+    const refs = [
+      first,
+      second,
+      { rowId: second.rowId, generation: 99 },
+      third,
+      { rowId: 'missing', generation: 1 },
+      { rowId: 'future-row', generation: 1 }
+    ]
+    expect(store.isOpenBatch(refs)).toEqual(refs.map((ref) => store.isOpen(ref)))
+    expect(store.isOpenBatch(refs)).toEqual([true, true, false, true, false, false])
+
+    // Batch close closes only matching open generations and leaves already-closed/stale untouched.
+    const closedCount = store.closeBatch([
+      { ref: first, reason: 'stopped' },
+      { ref: { rowId: second.rowId, generation: 99 }, reason: 'task_gone' },
+      { ref: third, reason: 'workspace_gone' }
+    ])
+    expect(closedCount).toBe(2)
+    expect(store.isOpenBatch(refs)).toEqual(refs.map((ref) => store.isOpen(ref)))
+    expect(store.isOpenBatch(refs)).toEqual([false, true, false, false, false, false])
+
+    // Re-closing already closed rows is a compare-and-swap no-op.
+    expect(
+      store.closeBatch([
+        { ref: first, reason: 'owner_reset' },
+        { ref: third, reason: 'owner_reset' }
+      ])
+    ).toBe(0)
+  })
+
+  it('prunes old closed rows via idx_bot_work_closed_at in bounded batches and drains under continuous worker reads', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bot-work-prune-'))
+    dirs.push(dir)
+    const path = botWorkStoreFile(dir)
+    const store = openStore(path)
+    const now = Date.parse('2026-06-01T12:00:00.000Z')
+    const oldAt = now - BOT_WORK_CLOSED_RETENTION_MS - 60_000
+    const recentAt = now - BOT_WORK_CLOSED_RETENTION_MS + 10 * 60_000
+    const add = (id: string, at: number) =>
+      store.bind(
+        bind({ address: { source: 'slack', externalId: `T1:C1:${id}` }, dispatchId: id }),
+        at
+      )!
+
+    for (let i = 0; i < 5; i += 1) {
+      store.close(add(`old-${i}`, oldAt - 10_000), 'stopped', oldAt - (5 - i) * 1_000)
+    }
+    const recent = add('recent', recentAt - 10_000)
+    store.close(recent, 'stopped', recentAt)
+    const live = add('live', oldAt - 10_000)
+
+    expect(
+      [2, 2, 2, 2].map((n) => store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, n))
+    ).toEqual([2, 2, 1, 0])
+    expect(store.live('bot-1', { source: 'slack', externalId: 'T1:C1:live' })?.rowId).toBe(
+      live.rowId
+    )
+
+    const raw = new SyncDatabase(path)
+    const plan = raw
+      .prepare(
+        'EXPLAIN QUERY PLAN SELECT rowid FROM bot_work WHERE closed_at IS NOT NULL AND closed_at < ? ORDER BY closed_at ASC LIMIT ?'
+      )
+      .all(now - BOT_WORK_CLOSED_RETENTION_MS, 256)
+    expect(plan.some((r) => String(r.detail).includes('idx_bot_work_closed_at'))).toBe(true)
+
+    raw.exec('BEGIN IMMEDIATE')
+    const insert = raw.prepare(
+      `INSERT INTO bot_work (id, bot_id, source, external_id, generation, task_id, dispatch_id, host, created_at, closed_at, close_reason)
+       VALUES (?, 'bot-1', 'slack', ?, 1, 't', ?, 'local', ?, ?, 'stopped')`
+    )
+    for (let i = 0; i < BOT_WORK_PRUNE_BATCH_LIMIT * 2 + 10; i += 1) {
+      insert.run(`exp-${i}`, `T1:C1:exp-${i}`, `d-exp-${i}`, oldAt - 1_000, oldAt + i)
+    }
+    raw.exec('COMMIT')
+
+    const pruneSpy = vi.spyOn(BotWorkStore.prototype, 'pruneClosed')
+    pruneSpy.mockImplementationOnce(() => {
+      throw new Error('SQLITE_BUSY')
+    })
+    try {
+      const readAt = (t: number) =>
+        handleBotsDbRequest({ id: t, store: 'work', path, op: 'liveRows', args: ['bot-1'] }, t).ok
+      for (let s = 0; s < 5; s += 1) {
+        expect(readAt(now - 60_000 + s * 10_000)).toBe(true)
+      }
+      expect(pruneSpy).toHaveBeenCalledTimes(1)
+      for (let step = 0; step <= 12; step += 1) {
+        expect(readAt(now + step * 10_000)).toBe(true)
+      }
+      expect(pruneSpy).toHaveBeenCalledTimes(4)
+    } finally {
+      pruneSpy.mockRestore()
+      closeBotsDbStores()
+    }
+
+    const remaining = raw
+      .prepare('SELECT id FROM bot_work ORDER BY id')
+      .all()
+      .map((r) => String(r.id))
+    raw.close()
+    expect(remaining.sort()).toEqual([live.rowId, recent.rowId].sort())
   })
 })

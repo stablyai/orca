@@ -1,5 +1,6 @@
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { HostAccountSignInChannel } from '../../../shared/agent-accounts/host-account-sign-in-types'
+import { runAsWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
 import { isClaudeLocalSignInLink, prepareClaudeSignInBrowser } from './claude-sign-in-browser'
 
@@ -7,6 +8,8 @@ import { isClaudeLocalSignInLink, prepareClaudeSignInBrowser } from './claude-si
 const LOGIN_TIMEOUT_MS = 600_000
 const MAX_SCAN_CHARS = 8_000
 const CLAUDE_AUTHORIZE_HOSTS = new Set(['claude.com', 'claude.ai'])
+// Claude 2.1.330+ shortens the full /cai/ link to /oauth/authorize without code or redirect_uri.
+const CLAUDE_AUTHORIZE_PATHS = new Set(['/cai/oauth/authorize', '/oauth/authorize'])
 const CLAUDE_SIGN_IN_CANCELLED_MESSAGE = 'Claude sign-in was cancelled.'
 export const CLAUDE_PASTED_CODE_REJECTED_MESSAGE =
   'Claude did not accept that code. Start the sign-in again.'
@@ -26,8 +29,7 @@ export function parseClaudePastedCodeSignInLink(output: string): string | null {
       const url = new URL(match[1])
       if (
         CLAUDE_AUTHORIZE_HOSTS.has(url.hostname) &&
-        url.searchParams.get('code') === 'true' &&
-        url.searchParams.has('redirect_uri') &&
+        CLAUDE_AUTHORIZE_PATHS.has(url.pathname) &&
         !isClaudeLocalSignInLink(url.toString())
       ) {
         return url.toString()
@@ -68,34 +70,46 @@ export async function runClaudePastedCodeLogin(
   try {
     // Suppress browser opening on the unattended execution host.
     browser = await prepareClaudeSignInBrowser(folder)
-    await runCommand(['auth', 'login', '--claudeai'], folder, LOGIN_TIMEOUT_MS, {
-      signal: controller.signal,
-      keepStdinOpen: true,
-      browser: browser.path,
-      onStdin: (send) => {
-        sendToClaude = send
-      },
-      onStdout: (text) => {
-        if (prompted) {
-          return
+    const browserPath = browser.path
+    // Sign-in is a user act: its wsl.exe starts the distro, which background holds must hear.
+    await runAsWslUserAct(folder.wslDistro, () =>
+      runCommand(['auth', 'login', '--claudeai'], folder, LOGIN_TIMEOUT_MS, {
+        signal: controller.signal,
+        keepStdinOpen: true,
+        browser: browserPath,
+        onStdin: (send) => {
+          sendToClaude = send
+        },
+        onStdout: (text) => {
+          if (prompted) {
+            return
+          }
+          scanned = `${scanned}${text}`.slice(-MAX_SCAN_CHARS)
+          const url = parseClaudePastedCodeSignInLink(scanned)
+          if (!url) {
+            return
+          }
+          prompted = true
+          channel.onPrompt({ url, userCode: null, needsCode: true })
+          void channel.nextCode().then(
+            (code) => {
+              codeSent = true
+              sendToClaude?.(`${code}\n`)
+            },
+            () => {}
+          )
         }
-        scanned = `${scanned}${text}`.slice(-MAX_SCAN_CHARS)
-        const url = parseClaudePastedCodeSignInLink(scanned)
-        if (!url) {
-          return
-        }
-        prompted = true
-        channel.onPrompt({ url, userCode: null, needsCode: true })
-        void channel.nextCode().then(
-          (code) => {
-            codeSent = true
-            sendToClaude?.(`${code}\n`)
-          },
-          () => {}
-        )
-      }
-    })
+      })
+    )
   } catch (error) {
+    if (!prompted) {
+      // What Claude printed shows why no link matched; queries carry the PKCE state, so drop them.
+      const printed = stripAnsiEscapeSequences(scanned).replace(/(https:\/\/[^\s?]+)\?\S*/g, '$1?…')
+      console.warn(
+        '[claude-accounts] Claude sign-in ended before a link Orca recognizes:',
+        printed.slice(-600).trim()
+      )
+    }
     // Translate CLI exits after code submission; retain timeout, denial, and cancellation errors.
     const exited = error instanceof Error && /^Claude command (failed|exited)/.test(error.message)
     throw codeSent && exited && !controller.signal.aborted

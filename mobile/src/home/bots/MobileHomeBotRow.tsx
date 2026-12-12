@@ -1,19 +1,21 @@
 import { memo, useMemo } from 'react'
+import { Users } from 'lucide-react-native'
 import { botHomeWorktreeId } from '../../bots/host-bots-read'
-import { mobileBotRowLimitText } from '../../bots/mobile-bot-row-line'
+import { mobileBotRowLimitAndPane } from '../../bots/mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from '../../bots/use-mobile-bot-usage-limit-stop'
 import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
+import { MobileBotRowView } from '../../bots/MobileBotHomeRow'
 import {
   MobileBotNeedsYouCount,
   MobileBotRowAvatar,
-  MobileBotRowStatus,
-  MobileBotRowView
-} from '../../bots/MobileBotHomeRow'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+  MobileBotRowStatus
+} from '../../bots/MobileBotRowBadges'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { HomeBotRow } from './home-bot-rows'
 
 const keepNow = (now: number): number => now
@@ -27,11 +29,13 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   grouped?: boolean
   /** Another row in its list has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
-  onOpen: (row: HomeBotRow) => void
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { row } = props
-  const surface = props.grouped ? colors.bgPanel : undefined
+  const surface = props.grouped ? colors.sheetGroup : undefined
   // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
   const live =
     row.kind === 'bot' && row.dot !== null && row.executionHost === LOCAL_EXECUTION_HOST_ID
@@ -40,19 +44,24 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   const homeId = row.kind === 'bot' ? botHomeWorktreeId(row.bot) : null
   const workspaceIds = useMemo(() => (homeId ? [homeId] : []), [homeId])
   const stop = useMobileBotUsageLimitStop(live ? row.pairedHostId : null, workspaceIds, now)
-  const limitText =
+  const { limitText, previewPaneKey } =
     row.kind === 'bot'
-      ? mobileBotRowLimitText(
+      ? mobileBotRowLimitAndPane(
           stop,
           row.line,
           { dot: row.dot, chatSessionId: row.bot.chatSessionId },
-          now
+          now,
+          t,
+          intlLocale,
+          { asking: row.asking }
         )
-      : null
+      : { limitText: null, previewPaneKey: undefined }
   return (
     <MobileBotRowView
       avatar={
-        row.kind === 'bot' ? (
+        row.kind === 'shared' ? (
+          <MobileBotRowAvatar avatar={row.avatar} dot={row.dot} surface={surface} />
+        ) : row.kind === 'bot' ? (
           <MobileBotRowAvatar
             avatar={mobileBotAvatarSource(row.bot)}
             dot={row.dot}
@@ -69,7 +78,8 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       title={row.title}
       unread={row.unread}
       preview={
-        props.nameComputer
+        // A shared agent's row names no computer: it runs on its owner's.
+        props.nameComputer && row.kind !== 'shared'
           ? [row.hostLabel, limitText ?? row.preview].filter(Boolean).join(' · ')
           : (limitText ?? row.preview)
       }
@@ -77,7 +87,12 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       age={row.age}
       dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
       divider={props.divider}
-      onPress={() => props.onOpen(row)}
+      onPress={() => props.onOpen(row, previewPaneKey)}
+      titleMark={
+        row.kind === 'shared' ? (
+          <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
+        ) : null
+      }
       titleTrailing={row.needsYou > 0 ? <MobileBotNeedsYouCount count={row.needsYou} /> : null}
     />
   )
@@ -89,9 +104,8 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   grouped?: boolean
   /** Keys of the rows whose line names their computer. */
   nameComputer?: ReadonlySet<string>
-  onOpen: (row: HomeBotRow) => void
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
-  useMobileColorScheme()
   return props.rows.map((row, index) => (
     <MobileHomeBotRow
       key={row.key}
@@ -103,6 +117,12 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
     />
   ))
 })
+
+/** More than one computer's rows: stops at the second computer it meets. */
+export function spansComputers(rows: readonly HomeBotRow[]): boolean {
+  const first = rows[0]?.placeKey
+  return rows.some((row) => row.placeKey !== first)
+}
 
 /** The rows' computers, in the order their first rows come. */
 export function homeBotRowsByComputer(

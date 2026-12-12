@@ -1,6 +1,6 @@
 // The open item's place and ↑ ↓ to the previous and next item, in the comment box's tool row. An item with
 // no box (deleted, or not read yet) gets a row of the box's shape at the bottom, so the arrows stay put.
-import { createContext, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -10,11 +10,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useKeepFloatingTerminalTriggerClear } from '../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
+import {
+  BOT_ITEM_BOX_INSET,
+  BOT_ITEM_BOX_PADDING,
+  BOT_ITEM_BOX_PLAIN_PADDING
+} from './bot-item-gutter'
 
 export type BotItemStepDirection = 'previous' | 'next'
-
-/** Whether the arrows wait on a read, so their loading feedback stays in view. */
-export const BotItemSteppingContext = createContext(false)
 
 /** The arrow for `direction`: its attribute marks it for focus moves across a step. */
 export function botItemStepArrow(
@@ -255,8 +257,11 @@ export function BotItemNavRow({
     <div
       ref={box}
       className={cn(
-        'mx-3 mt-auto mb-3 flex shrink-0 flex-col',
-        plain ? 'px-[13px] pt-1 pb-[13px]' : 'rounded-[10px] border border-border bg-background p-3'
+        BOT_ITEM_BOX_INSET,
+        'mt-auto mb-3 flex shrink-0 flex-col',
+        plain
+          ? cn('pt-1', BOT_ITEM_BOX_PLAIN_PADDING)
+          : cn('rounded-[10px] border border-border bg-background', BOT_ITEM_BOX_PADDING)
       )}
     >
       {/* Nothing follows the divider here; it keeps its room so the arrows sit where the box's do. */}

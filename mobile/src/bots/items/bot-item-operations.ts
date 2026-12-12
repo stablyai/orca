@@ -108,7 +108,14 @@ export async function readBotItems(
 ): Promise<BotItemRead<BotItemsListRead>> {
   try {
     const answer = readHostMethodReply(
-      await itemsList.request(client, { botId, ...page, ...botItemsChatScope(chatIds ?? null) }),
+      await itemsList.request(client, {
+        botId,
+        // Rows need no description, done means or close note: the item page reads its own. A host
+        // before it ignores this and answers whole.
+        summary: true,
+        ...page,
+        ...botItemsChatScope(chatIds ?? null)
+      }),
       itemsList.interpret
     )
     return answer.kind === 'answered'
@@ -143,9 +150,21 @@ export async function readBotItem(
   }
 }
 
-/** Moves the bot's one seen mark, so the desktop and the phone agree on what is new. */
-export function markBotItemsOpened(client: RpcClient, botId: string): void {
-  void itemsOpened.request(client, { botId }).catch(() => {})
+const ItemsOpenedReply = z.object({ seenEventId: z.string().optional() })
+
+/** Moves the bot's one seen mark, so the desktop and the phone agree on what is new; the mark it moved
+ *  to, or null when the host doesn't say (an older one) or the call failed. */
+export async function markBotItemsOpened(client: RpcClient, botId: string): Promise<string | null> {
+  try {
+    const answer = readHostMethodReply(
+      await itemsOpened.request(client, { botId }),
+      itemsOpened.interpret
+    )
+    const reply = answer.kind === 'answered' ? ItemsOpenedReply.safeParse(answer.value) : null
+    return reply?.success ? (reply.data.seenEventId ?? null) : null
+  } catch {
+    return null
+  }
 }
 
 /** How an owner write went: `unknown` when the connection dropped after sending, so it may have landed. */

@@ -1,7 +1,7 @@
 // Install the import-free hook before react-dom reads it during evaluation; the observer below wraps a per-commit property and can load later.
 import './diagnostics/react-commits/react-devtools-commit-hook-shim'
 import './diagnostics/react-commits/react-commit-cascade-observer'
-import './assets/main.css'
+import './assets/renderer.css'
 
 import { StrictMode, useEffect } from 'react'
 import { DashboardPopoutRoot } from './components/dashboard-popout/DashboardPopoutRoot'
@@ -64,7 +64,10 @@ function PopoutSettingsSync(): null {
 
   useEffect(() => {
     let disposed = false
-    // Preview-terminal copy/paste overrides live in a separate keybinding file.
+    // Shortcut overrides live in a separate keybinding file; main broadcasts edits to every window.
+    const offKeybindingsChanged = window.api.keybindings?.onChanged((snapshot) =>
+      useAppStore.getState().setKeybindingSnapshot(snapshot)
+    )
     void useAppStore.getState().fetchKeybindings()
     const setSettings = (next: GlobalSettings): void => {
       if (!disposed) {
@@ -84,6 +87,7 @@ function PopoutSettingsSync(): null {
     return () => {
       disposed = true
       offChanged()
+      offKeybindingsChanged?.()
     }
   }, [])
 

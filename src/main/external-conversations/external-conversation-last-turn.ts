@@ -3,7 +3,7 @@ import type { ExternalConversationTurnSource } from '../../shared/connectors/ext
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
-import { isConversationReport } from './external-conversation-turn-opener'
+import { opensConversationReport } from './external-conversation-turn-opener'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
 import type { ConversationKey } from './external-conversation-types'
@@ -26,20 +26,23 @@ export function recordLastTurn(
  * A message a chat took, as its host admitted it: the turn it opens is its conversation's when the
  * message is a delivery or mail finishing its ask, else Orca's (typed, other mail, an automation). One
  * joining a running turn only ever makes it the conversation's. Recovery sends are not triggers.
+ * Returns whether this session is linked.
  */
 export function recordAdmittedTurn(
   deps: LastTurnDeps,
   { sessionId, workspaceId, body, joinsRunningTurn }: AdmittedMessage
-): void {
+): boolean {
   const workspace = { worktreeId: workspaceId, sshHostId: null }
   const link = readLinks(deps.store, workspace).find((entry) => entry.sessionId === sessionId)
-  const owned =
-    link &&
-    conversationOwnsTurn(link, {
-      delivered: () => body.origin === 'connector',
-      reported: () => isConversationReport(body)
-    })
-  if (link && (owned || !joinsRunningTurn)) {
+  if (!link) {
+    return false
+  }
+  const owned = conversationOwnsTurn(link, {
+    delivered: () => body.origin === 'connector',
+    reported: () => opensConversationReport(body, link)
+  })
+  if (owned || !joinsRunningTurn) {
     recordLastTurn(deps, link, owned ? 'conversation' : 'orca', workspace)
   }
+  return true
 }

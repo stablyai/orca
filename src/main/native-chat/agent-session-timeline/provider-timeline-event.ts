@@ -9,6 +9,7 @@ import type {
   AgentJournalApprovalSubject,
   AgentJournalItemBody,
   AgentJournalProducerLinkage,
+  AgentJournalPromptCancelCause,
   AgentJournalQuestionItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -35,6 +36,12 @@ export type ProviderTimelineJoin = {
   scopeItems?: readonly string[]
 }
 
+/** A withdrawal with no cause records `aborted`: Orca cannot tell why the agent dropped it. */
+export type ProviderTimelineWithdrawalCause = Extract<
+  AgentJournalPromptCancelCause,
+  'turnEnded' | 'agentEnded'
+>
+
 /** Named items share full-snapshot rows; anonymous streams create a message each time they start. */
 export type ProviderTimelineTextItem = { id: string } | { stream: string }
 
@@ -43,6 +50,9 @@ type Produced = {
 }
 
 type Joined = { join?: ProviderTimelineJoin }
+/** A call update whose start this run never read (its replay was cut): the saved row's name and
+ *  input stand, as does its output when the update has none. */
+type SavedCall = { keepsSavedCall?: true }
 
 export type ProviderTimelineEvent =
   /** Bind the send to an unclaimed open turn, otherwise the next; join.turn names its opener. */
@@ -62,10 +72,14 @@ export type ProviderTimelineEvent =
       state: 'completed' | 'interrupted'
       /** Absent provider verdict remains unknown. */
       outcome?: AgentJournalTurnOutcome
+      /** A cancellation Orca made only to take a newer message (AgentJournalTurnLifecycle). */
+      steered?: true
       durationMs?: number
     }
   /** Background-task messages outlive their initiating call/turn and become unverifiable on session end. */
-  | ({ type: 'item.open'; item: string; body: ProviderTimelineItemBody } & Produced & Joined)
+  | ({ type: 'item.open'; item: string; body: ProviderTimelineItemBody } & Produced &
+      Joined &
+      SavedCall)
   /** Full snapshot; settled tools retain terminal bodies. */
   | ({
       type: 'item.update'
@@ -74,9 +88,12 @@ export type ProviderTimelineEvent =
       /** ACP startup retries a lost-session warning by visible semantic identity. */
       lossWarning?: true
     } & Produced &
-      Joined)
+      Joined &
+      SavedCall)
   /** Terminal snapshot replaces text streamed under the same item ID. */
-  | ({ type: 'item.close'; item: string; body: ProviderTimelineItemBody } & Produced & Joined)
+  | ({ type: 'item.close'; item: string; body: ProviderTimelineItemBody } & Produced &
+      Joined &
+      SavedCall)
   | ({
       type: 'text.delta'
       item: ProviderTimelineTextItem
@@ -94,15 +111,15 @@ export type ProviderTimelineEvent =
       outlivesTurn?: true
     } & Produced &
       Joined)
-  /** Withdraw only unanswered requests. */
-  | { type: 'request.withdrawn'; request: string }
+  /** Withdraw only unanswered requests. `cause` names a Stop or exit the provider knows ended them. */
+  | { type: 'request.withdrawn'; request: string; cause?: ProviderTimelineWithdrawalCause }
   /** Replace an answered approval's subject, keeping the answer; unanswered requests stay as they are. */
   | { type: 'request.subject'; request: string; subject: AgentJournalApprovalSubject }
   /** Use the named turn, otherwise open turn, otherwise last turn. */
   | ({ type: 'context.usage'; usage: AgentSessionContextUsage } & Joined)
   | { type: 'activity'; text: string | null }
   /** Unmodeled traffic uses the bounded fallback row. */
-  | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Joined)
+  | ({ type: 'provider.frame'; frameKind: string; payload: unknown } & Produced & Joined)
   /** Record only host-provable session-end outcomes. */
   | {
       type: 'session.ended'

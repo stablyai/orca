@@ -9,6 +9,10 @@ import {
   type WorktreeCreationRequest,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
+import {
+  getWorkspaceCreateErrorToastMessage,
+  type WorkspaceCreateErrorDisplay
+} from '@/lib/workspace/creation/workspace-create-error-format'
 
 export function isInstantFolderWorktreeCreation(
   state: Pick<AppState, 'repos'>,
@@ -72,6 +76,21 @@ export function selectWorktreeCreationSurfaceShown(
   })
 }
 
+/** The workspace fills the main pane: selected on the terminal view, with no creation sheet over it. */
+export function selectWorkspaceShown(
+  state: Pick<
+    AppState,
+    'activeView' | 'activeWorktreeId' | 'activePendingCreationId' | 'pendingWorktreeCreations'
+  >,
+  workspaceId: string
+): boolean {
+  return (
+    state.activeView === 'terminal' &&
+    state.activeWorktreeId === workspaceId &&
+    !selectWorktreeCreationSurfaceShown(state)
+  )
+}
+
 // Why: the created row is listed before completion, so a user may already have opened it.
 export function isCreatedWorkspaceInView(
   state: Parameters<typeof isWorktreeCreationSelected>[0] & { activeWorktreeId: string | null },
@@ -99,9 +118,10 @@ export function showWorktreeCreationError(
   >,
   creationId: string,
   originView: UISlice['activeView'],
-  message: string,
+  error: WorkspaceCreateErrorDisplay,
   request?: WorktreeCreationRequest
 ): void {
+  const message = getWorkspaceCreateErrorToastMessage(error)
   const selected = isWorktreeCreationSelected(state, creationId, originView)
   if (!selected && state.activePendingCreationId === creationId) {
     state.setActivePendingWorktreeCreation(null)
@@ -109,6 +129,7 @@ export function showWorktreeCreationError(
   state.updatePendingWorktreeCreation(creationId, {
     status: 'error',
     error: message,
+    errorHelp: error.help,
     ...(request ? { request } : {})
   })
   if (selected) {

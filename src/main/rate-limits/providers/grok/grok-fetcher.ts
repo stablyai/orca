@@ -1,17 +1,30 @@
 import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
-  RateLimitWindow,
-  UsageRateLimitMetadata
+  RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import {
   isGrokAccessTokenFresh,
-  readGrokAuthSession,
+  readGrokAuthSessionAsync,
   type GrokAuthReadResult,
   type GrokAuthSession
 } from './grok-auth'
+import {
+  billingUsageResult,
+  grokUsageResult as result,
+  parseGrokResetDescription as parseResetDescription,
+  resolveGrokBillingConfig as resolveBillingConfig,
+  type GrokBillingConfig,
+  type GrokBillingResponse,
+  type GrokMoneyVal
+} from './grok-usage-result'
+import {
+  fetchGrokCliUsage,
+  refreshGrokCliSession,
+  type GrokCliCommandOptions
+} from './grok-cli-usage'
 
 // xAI requires the billing endpoint/headers used by Grok CLI.
 const GROK_CLI_PROXY_BASE =
@@ -25,58 +38,6 @@ const WEEKLY_WINDOW_MINUTES = 10_080
 const MONTHLY_WINDOW_MINUTES = 43_200
 
 const GROK_CLI_AUTH_HEADER = 'xai-grok-cli'
-
-type GrokMoneyVal = { val?: string | number }
-
-type GrokUsagePeriod = { type?: string; start?: string; end?: string }
-
-type GrokBillingConfig = {
-  creditUsagePercent?: number
-  currentPeriod?: GrokUsagePeriod
-  billingPeriodStart?: string
-  billingPeriodEnd?: string
-  subscriptionTier?: string
-  monthlyLimit?: GrokMoneyVal
-  used?: GrokMoneyVal
-  onDemandCap?: GrokMoneyVal
-  onDemandUsed?: GrokMoneyVal
-  prepaidBalance?: GrokMoneyVal
-  isUnifiedBillingUser?: boolean
-}
-
-type GrokBillingResponse = GrokBillingConfig & {
-  config?: GrokBillingConfig
-}
-
-function result(
-  status: ProviderRateLimits['status'],
-  error: string | null,
-  usageMetadata?: UsageRateLimitMetadata
-): ProviderRateLimits {
-  return {
-    provider: 'grok',
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error,
-    status,
-    ...(usageMetadata ? { usageMetadata } : {})
-  }
-}
-
-function parseResetDescription(isoString: string | undefined): string | null {
-  if (!isoString) {
-    return null
-  }
-  const date = new Date(isoString)
-  if (Number.isNaN(date.getTime())) {
-    return null
-  }
-  const isToday = date.toDateString() === new Date().toDateString()
-  return isToday
-    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-}
 
 function timestampsMatch(left: string | undefined, right: string | undefined): boolean {
   const leftTimestamp = left ? Date.parse(left) : Number.NaN
@@ -120,6 +81,10 @@ function reportsAnyUsageScalar(config: GrokBillingConfig): boolean {
   return usageScalars(config).some((value) => parseMoneyVal(value) !== null)
 }
 
+function isFreeSubscriptionTier(tier: string | undefined): boolean {
+  return /^(?:subscription_tier_)?free$/i.test(tier?.trim() ?? '')
+}
+
 function resolveWeeklyPercent(config: GrokBillingConfig): number | null {
   const reported = config.creditUsagePercent
   if (typeof reported === 'number' && Number.isFinite(reported)) {
@@ -128,8 +93,12 @@ function resolveWeeklyPercent(config: GrokBillingConfig): number | null {
   if (reported !== undefined) {
     return null
   }
-  // A computable monthly budget must not be relabelled as weekly zero usage.
-  if (omittedPercentIsUnreported(config) || mapMonthlyUsage(config) !== null) {
+  // Free accounts omit creditUsagePercent while metering a separate token cap; never synthesize 0% (#42145).
+  if (
+    isFreeSubscriptionTier(config.subscriptionTier) ||
+    omittedPercentIsUnreported(config) ||
+    mapMonthlyUsage(config) !== null
+  ) {
     return null
   }
   return hasConfirmedWeeklyPeriod(config) ? 0 : null
@@ -186,50 +155,6 @@ function grokRequestHeaders(session: GrokAuthSession): Record<string, string> {
   return headers
 }
 
-// Flat monthly/on-demand payloads can omit percent; testing percent alone falsely reports missing config (#15740).
-const FLAT_BILLING_FIELDS: readonly (keyof GrokBillingConfig)[] = [
-  'creditUsagePercent',
-  'currentPeriod',
-  'billingPeriodStart',
-  'billingPeriodEnd',
-  'subscriptionTier',
-  'monthlyLimit',
-  'used',
-  'onDemandCap',
-  'onDemandUsed',
-  'prepaidBalance'
-]
-
-function resolveBillingConfig(data: GrokBillingResponse): GrokBillingConfig | null {
-  if (data.config) {
-    return data.config
-  }
-  return FLAT_BILLING_FIELDS.some((field) => data[field] !== undefined) ? data : null
-}
-
-function billingUsageResult(
-  windows: { weekly?: RateLimitWindow | null; monthly?: RateLimitWindow | null },
-  config: GrokBillingConfig,
-  session: GrokAuthSession
-): ProviderRateLimits {
-  const tier = config.subscriptionTier?.trim()
-  const authLabel = session.email?.trim() || session.userId || 'Grok account'
-  const provenance = tier ? `${authLabel} (${tier})` : authLabel
-  return {
-    provider: 'grok',
-    session: null,
-    weekly: windows.weekly ?? null,
-    ...(windows.monthly ? { monthly: windows.monthly } : {}),
-    updatedAt: Date.now(),
-    error: null,
-    status: 'ok',
-    usageMetadata: {
-      source: 'oauth',
-      authProvenance: provenance
-    }
-  }
-}
-
 type GrokBillingFetchOutcome =
   | { kind: 'data'; data: GrokBillingResponse }
   | { kind: 'result'; result: ProviderRateLimits }
@@ -244,12 +169,14 @@ async function fetchBillingData(
     signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
   })
   if (res.status === 401 || res.status === 403) {
+    await res.body?.cancel().catch(() => undefined)
     return {
       kind: 'result',
       result: result('error', `Grok usage request unauthorized (HTTP ${res.status})`)
     }
   }
   if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined)
     return {
       kind: 'result',
       result: result('error', `Grok usage request failed (HTTP ${res.status})`)
@@ -281,16 +208,48 @@ async function fetchMonthlyUsageFallback(
 
 // Grok CLI owns login/refresh; Orca only reads its session file.
 export async function fetchGrokRateLimits(
-  options: { signal?: AbortSignal; authReadResult?: GrokAuthReadResult } = {}
+  options: GrokCliCommandOptions & { authReadResult?: GrokAuthReadResult } = {}
 ): Promise<ProviderRateLimits> {
-  const readResult = options.authReadResult ?? readGrokAuthSession()
+  const readResult = options.authReadResult ?? (await readGrokAuthSessionAsync())
   if (readResult.status === 'missing') {
     return result('unavailable', 'Not signed in to Grok — run grok login')
   }
   if (readResult.status === 'error') {
     return result('error', readResult.error)
   }
-  const session = readResult.session
+  let session = readResult.session
+  const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
+  if (cursorSession) {
+    const cliUsage = await fetchGrokCliUsage(cursorSession, options)
+    if (cliUsage.kind === 'ok') {
+      return cliUsage.limits
+    }
+    if (cliUsage.kind === 'error') {
+      return result('error', cliUsage.message, { source: 'cli' })
+    }
+    if (readResult.cursorIssued) {
+      return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
+        unsupportedUsage: true
+      })
+    }
+  }
+  if (!isGrokAccessTokenFresh(session)) {
+    // Ask Grok CLI to silently refresh its expired xAI token once before surfacing delegated-refresh guidance (#36679).
+    const refreshedCli = await refreshGrokCliSession(session, options)
+    if (options.signal?.aborted) {
+      return result('error', 'Grok usage refresh was cancelled.', { source: 'cli' })
+    }
+    if (refreshedCli) {
+      const refreshed = await readGrokAuthSessionAsync()
+      if (
+        refreshed.status === 'ok' &&
+        !refreshed.cursorIssued &&
+        isGrokAccessTokenFresh(refreshed.session)
+      ) {
+        session = refreshed.session
+      }
+    }
+  }
   if (!isGrokAccessTokenFresh(session)) {
     // Missing auth returned earlier; this stored session refreshes on next Grok use, so do not request login (#8497).
     return result(
@@ -310,14 +269,18 @@ export async function fetchGrokRateLimits(
     if (!config) {
       return result('unavailable', 'Grok billing response did not include config')
     }
-    const weekly = mapWeeklyCredits(config)
+    const hasExplicitPercent =
+      typeof config.creditUsagePercent === 'number' && Number.isFinite(config.creditUsagePercent)
+    const creditsTier = config.subscriptionTier?.trim() || undefined
+    // Do not synthesize 0% from the credits view before checking the default view when tier is omitted (#42145).
+    const weekly = hasExplicitPercent || creditsTier !== undefined ? mapWeeklyCredits(config) : null
     if (weekly) {
-      return billingUsageResult({ weekly }, config, session)
+      return billingUsageResult({ weekly }, creditsTier, session)
     }
     // Credits responses may already carry monthly budgets; preserve their window and avoid a redundant request.
     const creditsMonthly = mapMonthlyUsage(config)
     if (creditsMonthly) {
-      return billingUsageResult({ monthly: creditsMonthly }, config, session)
+      return billingUsageResult({ monthly: creditsMonthly }, creditsTier, session)
     }
     // A percent-free credits view may still have monthly quota in the default view.
     const fallback = await fetchMonthlyUsageFallback(session, options.signal)
@@ -327,10 +290,17 @@ export async function fetchGrokRateLimits(
     // Weekly 0% from an omitted credits cap (#44412) needs the default view's zero cap and no spend,
     // so #15740 usage hidden in one view stays unknown.
     const { onDemandCap, used } = fallback.config
+    const effectiveTier = creditsTier ?? (fallback.config.subscriptionTier?.trim() || undefined)
     const skipZeroWeekly = fallback.window !== null || reportsPositiveSpend(fallback.config)
-    const zeroWeekly = skipZeroWeekly ? null : mapWeeklyCredits({ onDemandCap, used, ...config })
+    const zeroWeekly = skipZeroWeekly
+      ? null
+      : mapWeeklyCredits({ onDemandCap, used, ...config, subscriptionTier: effectiveTier })
     if (fallback.window || zeroWeekly) {
-      return billingUsageResult({ monthly: fallback.window, weekly: zeroWeekly }, config, session)
+      return billingUsageResult(
+        { monthly: fallback.window, weekly: zeroWeekly },
+        effectiveTier,
+        session
+      )
     }
     // Reported spend without a computable percent is unknown usage, not zero or quota-less.
     return reportsAnyUsageScalar(config) || reportsAnyUsageScalar(fallback.config)

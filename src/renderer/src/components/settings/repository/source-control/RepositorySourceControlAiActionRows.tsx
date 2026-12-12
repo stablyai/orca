@@ -23,7 +23,6 @@ import { isCustomAgentId } from '../../../../../../shared/source-control/ai/gene
 import {
   type SourceControlActionId,
   SOURCE_CONTROL_ACTION_IDS,
-  SOURCE_CONTROL_ACTION_LABELS,
   resolveSourceControlActionCommandTemplate
 } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { Input } from '../../../ui/input'
@@ -36,7 +35,7 @@ import {
   SOURCE_CONTROL_TEXT_ACTION_ID_SET,
   getSourceControlActionAgentSupportText,
   getSourceControlActionAgentWarningText,
-  getSourceControlAgentArgsPlaceholder
+  SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER
 } from '../../source-control/source-control-action-recipe-options'
 import {
   ACTION_MODE_INHERIT,
@@ -49,11 +48,32 @@ import {
   resolveAgentArgsPlaceholderAgent
 } from './repository-source-control-ai-labels'
 import { getRepositorySourceControlAiActionRecipeSectionId } from '../repository-settings-targets'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SourceControlActionOptionField } from '../../../agent/launch-settings/AgentChoiceOptionField'
 import { pickSourceControlLaunchAgent } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { captureSourceControlActionSelection } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+
+function getSourceControlActionLabel(actionId: SourceControlActionId, t: Translate): string {
+  switch (actionId) {
+    case 'commitMessage':
+      return t('settings.sourceControl.actionLabel.commitMessage', 'Commit message')
+    case 'pullRequest':
+      return t('settings.sourceControl.actionLabel.pullRequest', 'Pull request details')
+    case 'branchName':
+      return t('settings.sourceControl.actionLabel.branchName', 'Branch name')
+    case 'fixCommitFailure':
+      return t('settings.sourceControl.actionLabel.fixCommitFailure', 'Commit failure fixes')
+    case 'fixPushFailure':
+      return t('settings.sourceControl.actionLabel.fixPushFailure', 'Push failure fixes')
+    case 'fixChecks':
+      return t('settings.sourceControl.actionLabel.fixChecks', 'Broken checks fixes')
+    case 'resolveConflicts':
+      return t('settings.sourceControl.actionLabel.resolveConflicts', 'Conflict resolution')
+    case 'resolveComments':
+      return t('settings.sourceControl.actionLabel.resolveComments', 'Review comment resolution')
+  }
+}
 
 export function RepositorySourceControlAiActionRows(
   props: RepositorySourceControlAiActionRowsProps
@@ -173,16 +193,7 @@ const SelectedRepositoryActionRows = memo(
               : (pickerAgent
                   ? sourceControlActionExecutionArgs(recipe, pickerAgent)
                   : inheritedAgentArgs) ||
-                (isLaunchAction
-                  ? ''
-                  : getSourceControlAgentArgsPlaceholder(
-                      resolveAgentArgsPlaceholderAgent(
-                        effectiveAgent,
-                        source,
-                        actionId,
-                        defaultTuiAgent
-                      )
-                    ))
+                (isLaunchAction ? '' : SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER)
           const agentWarningText = getSourceControlActionAgentWarningText(
             actionId,
             effectiveAgent,
@@ -202,7 +213,7 @@ const SelectedRepositoryActionRows = memo(
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 space-y-0.5">
                   <p className="text-xs font-medium text-foreground">
-                    {SOURCE_CONTROL_ACTION_LABELS[actionId]}
+                    {getSourceControlActionLabel(actionId, t)}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     {getActionDescriptions()[actionId]}

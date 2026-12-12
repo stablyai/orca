@@ -10,7 +10,7 @@ import { acpPromptErrorDetail } from './acp-prompt-failure'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
-import type { AcpModelCommandReply } from '../acp-dialects/acp-dialect'
+import type { AcpModelCommandReply } from '../acp-dialects/acp-model-command-dialect'
 import { boundAcpOptionWrite, type AcpOptionWriteBound } from '../options/acp-session-option-write'
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpStructuredOptions } from '../options/acp-structured-options'
@@ -42,9 +42,9 @@ async function applyAcpModelCommand(
   if (!command) {
     throw new Error(`${bound.agent} has no model command`)
   }
-  // The command is a prompt, so a steer still interrupts the running answer before it is sent.
+  // The model command needs the active prompt to end, not its own preparing steer to release.
   if (session.turns.running) {
-    await session.turns.whenIdle(bound.signal)
+    await session.turns.whenIdle(bound.signal, 'prompt')
   }
   throwIfWithdrawn()
   const { options } = session

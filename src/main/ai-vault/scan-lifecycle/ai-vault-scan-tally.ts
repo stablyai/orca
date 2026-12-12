@@ -6,8 +6,12 @@ import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault
 import { AiVaultScanWorkload } from './ai-vault-scan-workload'
 import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 
+// Bucket agents still record discovered files during selectCwdBucketFiles after startReading().
+const BUCKET_DISCOVERY_AGENTS: ReadonlySet<AiVaultAgent> = new Set(['claude', 'pi', 'codebuddy'])
+
 type AgentTally = {
   files: Set<string>
+  fileCount: number
   databases: number
   openSources: number
 }
@@ -15,6 +19,7 @@ type AgentTally = {
 export class AiVaultScanTally {
   private readonly agents = new Map<AiVaultAgent, AgentTally>()
   private stage: AiVaultScanWork['stage'] = 'finding'
+  private contentBytesRead = 0
   readonly workload = new AiVaultScanWorkload()
 
   openSource(agent: AiVaultAgent): () => void {
@@ -39,7 +44,12 @@ export class AiVaultScanTally {
       !(file.dev === 0 && file.ino === 0)
         ? `${sessionFileExecutionNamespace(file.path)}:${file.dev}:${file.ino}`
         : file.path
-    this.agent(agent).files.add(identity)
+    const tally = this.agent(agent)
+    const before = tally.files.size
+    tally.files.add(identity)
+    if (tally.files.size > before) {
+      tally.fileCount++
+    }
   }
 
   addDatabases(agent: AiVaultAgent, count: number): void {
@@ -48,6 +58,16 @@ export class AiVaultScanTally {
 
   startReading(): void {
     this.stage = 'reading'
+    // Discovery is done for walked agents; release their per-file identity sets before parsing starts.
+    for (const [agent, tally] of this.agents) {
+      if (!BUCKET_DISCOVERY_AGENTS.has(agent)) {
+        tally.files.clear()
+      }
+    }
+  }
+
+  noteContentRead(bytes: number): void {
+    this.contentBytesRead += bytes
   }
 
   snapshot(): AiVaultScanWork {
@@ -59,14 +79,14 @@ export class AiVaultScanTally {
     }
     for (const [agent, tally] of this.agents) {
       if (
-        tally.files.size > 0 ||
+        tally.fileCount > 0 ||
         tally.databases > 0 ||
         tally.openSources > 0 ||
         this.workload.has(agent)
       ) {
         agents.push({
           agent,
-          files: tally.files.size,
+          files: tally.fileCount,
           databases: tally.databases,
           walking: tally.openSources > 0,
           ...(this.stage === 'reading' ? { read: this.workload.snapshot(agent) } : {})
@@ -78,14 +98,15 @@ export class AiVaultScanTally {
     return {
       stage: this.stage,
       agents,
-      read: this.stage === 'reading' ? this.workload.total() : { done: 0, total: 0 }
+      read: this.stage === 'reading' ? this.workload.total() : { done: 0, total: 0 },
+      contentBytesRead: this.contentBytesRead
     }
   }
 
   private agent(agent: AiVaultAgent): AgentTally {
     let tally = this.agents.get(agent)
     if (!tally) {
-      tally = { files: new Set(), databases: 0, openSources: 0 }
+      tally = { files: new Set(), fileCount: 0, databases: 0, openSources: 0 }
       this.agents.set(agent, tally)
     }
     return tally

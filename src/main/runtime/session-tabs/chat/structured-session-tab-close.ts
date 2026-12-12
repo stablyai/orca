@@ -1,4 +1,5 @@
 import { retireMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
+import { closeCapturedStructuredSession } from '../../agent-session/lifecycle/structured-session-captured-close'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as BrowserOwnership } from '../restoration/mobile-session-publication-preservation'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as PruneMobileSessionTabGroupLayoutMethods } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
@@ -16,7 +17,9 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { BrowserSessionTabSelectionOptions } from '../../browser/tabs/browser-tab-create-publication'
+import { resolveHeadlessBrowserActivationHydration } from '../../session-lifecycle/projection/server-popup-browser-tabs'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import { hasRuntimeBrowserEngineSessionTab } from '../../browser/installation/runtime-browser-commands-factory'
 import { applyBrowserSessionTabSelection } from '../../browser/tabs/browser-session-tab-selection-snapshot'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
@@ -31,10 +34,9 @@ import {
   windowlessStructuredSessionTabSaveEligible
 } from './structured-session-tab-presentation'
 import type { StructuredSessionTabPublicationInput as ChatPublication } from './structured-session-tab-publication'
-import {
-  closeCapturedStructuredSession,
-  type StructuredSessionSurface
-} from '../../agent-session/lifecycle/structured-agent-session-close'
+import type { StructuredSessionSurface } from '../../agent-session/lifecycle/structured-agent-session-close'
+import { windowOwns } from '../person/person-workspace-target'
+import type { WindowTarget } from '../../client/events/runtime-notifier-binding'
 
 export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends OrcaRuntimeWithStructuredSessionTabProjection {
   protected abstract isHeadlessOwnedMobileBrowserTab(
@@ -125,10 +127,11 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     }
   }
 
-  protected notifyRendererOfHeadlessTerminalClose(parentTabId: string): void {
+  /** `of`: the workspace (or terminal) whose tabs held it, named before its close removed the tab. */
+  protected notifyRendererOfHeadlessTerminalClose(of: WindowTarget, parentTabId: string): void {
     // After main teardown, renderer relay is advisory and cannot block flush or fail the close.
     try {
-      this.notifier?.closeTerminal(parentTabId)
+      this.windowNotifierFor(of)?.closeTerminal(parentTabId, this.tabWorkspaceOf(of))
     } catch (error) {
       console.warn('[runtime] failed to notify renderer after headless terminal close', {
         parentTabId,
@@ -187,16 +190,21 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     if (!worktreeId) {
       return
     }
-    const { targetGroupId, focusesHost } = options
-    // Client-placed pages use the registry, not offscreen backing.
-    if (
-      !this.offscreenBrowserBackend &&
-      !getRuntimeBrowserPageRegistry(this).getPage(browserPageId)
-    ) {
+    // Client-placed pages use the registry, not offscreen backing. A teammate's page is picked in
+    // their own workspace, never the host's.
+    const clientPage = getRuntimeBrowserPageRegistry(this).getPage(browserPageId)
+    const hydrate = resolveHeadlessBrowserActivationHydration(
+      clientPage ? windowOwns(clientPage.workspaceId) : null,
+      Boolean(this.offscreenBrowserBackend) ||
+        hasRuntimeBrowserEngineSessionTab(worktreeId, browserPageId),
+      this.agentBrowserBridge?.isListedServerPopupPage?.(browserPageId) === true,
+      (this.mobileSessionTabsByWorktree.get(worktreeId)?.tabs.length ?? 0) > 0
+    )
+    if (hydrate === false) {
       return
     }
     // Hydrate first so the freshly created browser tab is present in the snapshot.
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
+    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, hydrate)
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     const tab = snapshot?.tabs.find(
       (candidate): candidate is RuntimeMobileSessionBrowserTab =>
@@ -205,22 +213,18 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     if (!snapshot || !tab) {
       return
     }
-    const {
-      snapshot: nextSnapshot,
-      groups: nextGroups,
-      placedInTargetGroup
-    } = applyBrowserSessionTabSelection({
+    const selection = applyBrowserSessionTabSelection({
       snapshot,
       tabId: tab.id,
-      ...(targetGroupId !== undefined ? { targetGroupId } : {}),
-      focusesHost
+      ...(options.targetGroupId !== undefined ? { targetGroupId: options.targetGroupId } : {}),
+      focusesHost: options.focusesHost
     })
-    this.storeMobileSessionSnapshot(worktreeId, nextSnapshot)
+    this.storeMobileSessionSnapshot(worktreeId, selection.snapshot)
     // Persist browser groups or later rebuilds coalesce them left.
-    if (placedInTargetGroup && nextSnapshot.tabGroupLayout) {
-      this.persistHeadlessTabGroups(worktreeId, nextGroups, nextSnapshot.tabGroupLayout)
+    if (selection.placedInTargetGroup && selection.snapshot.tabGroupLayout) {
+      this.persistHeadlessTabGroups(worktreeId, selection.groups, selection.snapshot.tabGroupLayout)
     }
-    this.emitMobileSessionTabsSnapshot(nextSnapshot)
+    this.emitMobileSessionTabsSnapshot(selection.snapshot)
     if (options.caller) {
       // Keep shared selection; only the asked-for audience selects the new tab. Unfocused creates lack a caller.
       this.applyMobileSessionTabNavigation(
@@ -230,7 +234,8 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
         tab.id,
         options.caller.navigation,
         options.caller.clientNavigationId,
-        options.caller.follows
+        options.caller.follows,
+        options.caller.showingTabId
       )
     }
   }
@@ -298,9 +303,10 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
         }))
       )
     }
-    const session = this.hasAuthoritativeWindow()
-      ? null
-      : this.getWorkspaceSessionForWorktree(worktreeId)
+    const session =
+      windowOwns(worktreeId) && this.hasAuthoritativeWindow()
+        ? null
+        : this.getWorkspaceSessionForWorktree(worktreeId)
     const next =
       session &&
       withChatTabChanges(
@@ -318,6 +324,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
   private readonly queueChatTabChanges = createChatTabLayoutQueue({
     sessionOf: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     hostIdOf: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId),
+    cacheOwner: () => this.store,
     apply: (command, run) => this.applyLayoutCommand(command, run)
   })
 }

@@ -6,6 +6,13 @@ import { NotificationCardStack } from '../../components/notifications/Notificati
 import { StarNagCard } from '../../components/star-nag/StarNagCard'
 import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/removal/run/WorkspaceCleanupRunCard'
 import { OverlayBoundary } from './app-root-surface-boundaries'
+import { useAppStore } from '../../store/index'
+
+const AgentCliUpdateCard = lazy(() =>
+  import('../../components/agent-cli-update/AgentCliUpdateCard').then((module) => ({
+    default: module.AgentCliUpdateCard
+  }))
+)
 
 const ChatUiHereCornerCard = lazy(() =>
   import('../../components/feature-tips/ChatUiHereCornerCard').then((module) => ({
@@ -35,12 +42,22 @@ export function AppNotificationCards({
   chatUiHereCornerCardOpen: boolean
   onChatUiHereCornerCardClose: () => void
 }): JSX.Element {
+  // Keep the lazy card chunk unloaded until a host has CLI update state.
+  const hasAgentCliUpdates = useAppStore((s) => s.agentCliUpdates.size > 0)
+
   return (
     <NotificationCardStack>
       {chatUiHereCornerCardOpen ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.chat-ui-here-corner-card" resetKey={activeView}>
             <ChatUiHereCornerCard onClose={onChatUiHereCornerCardClose} />
+          </OverlayBoundary>
+        </Suspense>
+      ) : null}
+      {hasAgentCliUpdates ? (
+        <Suspense fallback={null}>
+          <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
+            <AgentCliUpdateCard />
           </OverlayBoundary>
         </Suspense>
       ) : null}

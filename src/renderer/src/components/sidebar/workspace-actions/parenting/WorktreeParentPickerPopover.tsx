@@ -20,6 +20,7 @@ import {
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { cn } from '@/lib/class-names'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { useWorktreeActivityStatuses } from '../../workspace-card/activity/use-worktree-activity-statuses'
 import { WorktreeParentPickerRow } from './WorktreeParentPickerRow'
 import { getEligibleWorktreeParents } from './worktree-parent-candidates'
@@ -89,7 +90,7 @@ export function handleWorktreeParentPickerKeyDown<Candidate>({
   moveHighlight,
   selectParent
 }: WorktreeParentPickerKeyboardArgs<Candidate>): void {
-  if (isImeCompositionKeyDown(event) || candidates.length === 0) {
+  if (isImeCompositionKeyDown(event) || candidates.length === 0 || isCommandInputCaretKey(event)) {
     return
   }
   const navigate = (nextIndex: number): void => {
@@ -168,7 +169,17 @@ export function WorktreeParentPickerPopover({
       return
     }
     const updateAnchorRect = (): void => {
-      setAnchorRect(getAnchorRect(anchorElement))
+      const next = getAnchorRect(anchorElement)
+      setAnchorRect((prev) =>
+        prev &&
+        next &&
+        prev.left === next.left &&
+        prev.top === next.top &&
+        prev.width === next.width &&
+        prev.height === next.height
+          ? prev
+          : next
+      )
       setViewportHeight(window.innerHeight)
     }
     updateAnchorRect()

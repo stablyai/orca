@@ -4,11 +4,7 @@ import type {
   TabGroupLayoutNode
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
-import {
-  resolvePaneColumnEdgeZone,
-  TAB_GROUP_TAB_STRIP_HEIGHT_PX,
-  type PaneColumnSplitTarget
-} from './tab-drop-zone'
+import { resolvePaneColumnEdgeZone, type PaneColumnSplitTarget } from './tab-drop-zone'
 import {
   canDropTabIntoPaneBody,
   isPaneDropData,
@@ -85,6 +81,53 @@ export function captureTabGroupPanelGeometrySnapshot(
   }
 }
 
+// A pointer on a seam between groups, or just past one, drops on the nearest group.
+const GUTTER_DROP_REACH_PX = 6
+
+function distanceToPanel(pointer: { x: number; y: number }, rect: DOMRect): number {
+  const dx = Math.max(rect.left - pointer.x, 0, pointer.x - rect.right)
+  const dy = Math.max(rect.top - pointer.y, 0, pointer.y - rect.bottom)
+  return Math.hypot(dx, dy)
+}
+
+/** The panel containing the pointer, else the nearest one within reach (a card gutter when framed, none otherwise). */
+function nearestPanel(
+  panels: readonly { groupId: string; panelRect: DOMRect }[],
+  pointer: { x: number; y: number },
+  reachPx: number
+): { groupId: string; panelRect: DOMRect } | null {
+  let nearest: { groupId: string; panelRect: DOMRect } | null = null
+  let nearestDistance = reachPx
+  for (const { groupId, panelRect } of panels) {
+    const distance = distanceToPanel(pointer, panelRect)
+    if (distance === 0) {
+      return { groupId, panelRect }
+    }
+    if (distance <= nearestDistance) {
+      nearest = { groupId, panelRect }
+      nearestDistance = distance
+    }
+  }
+  return nearest
+}
+
+function* domPanels(
+  worktreeId: string,
+  getPanelRect: (groupId: string, worktreeId: string) => DOMRect | null
+): Generator<{ groupId: string; panelRect: DOMRect }> {
+  const escapedWorktreeId = escapeCssAttrValue(worktreeId)
+  const bodies = document.querySelectorAll<HTMLElement>(
+    `[data-tab-group-body-id][data-worktree-id="${escapedWorktreeId}"]`
+  )
+  for (const body of bodies) {
+    const groupId = body.dataset.tabGroupBodyId
+    const panelRect = groupId ? getPanelRect(groupId, worktreeId) : null
+    if (groupId && panelRect) {
+      yield { groupId, panelRect }
+    }
+  }
+}
+
 export function findTabGroupPanelUnderPointer(
   worktreeId: string,
   pointer: { x: number; y: number },
@@ -93,45 +136,18 @@ export function findTabGroupPanelUnderPointer(
     getPanelRect?: (groupId: string, worktreeId: string) => DOMRect | null
   } = {}
 ): { groupId: string; panelRect: DOMRect } | null {
-  if (options.geometry) {
-    for (const entry of options.geometry.entries) {
-      const { panelRect } = entry
-      if (
-        pointer.x >= panelRect.left &&
-        pointer.x <= panelRect.right &&
-        pointer.y >= panelRect.top &&
-        pointer.y <= panelRect.bottom
-      ) {
-        return { groupId: entry.groupId, panelRect }
-      }
-    }
-    return null
-  }
+  const panels = options.geometry
+    ? options.geometry.entries
+    : [...domPanels(worktreeId, options.getPanelRect ?? getTabGroupPanelRect)]
+  return nearestPanel(panels, pointer, panels.length > 1 ? GUTTER_DROP_REACH_PX : 0)
+}
 
-  const getPanelRect = options.getPanelRect ?? getTabGroupPanelRect
-  const escapedWorktreeId = escapeCssAttrValue(worktreeId)
-  const bodies = document.querySelectorAll<HTMLElement>(
-    `[data-tab-group-body-id][data-worktree-id="${escapedWorktreeId}"]`
-  )
-  for (const body of bodies) {
-    const groupId = body.dataset.tabGroupBodyId
-    if (!groupId) {
-      continue
-    }
-    const panelRect = getPanelRect(groupId, worktreeId)
-    if (!panelRect) {
-      continue
-    }
-    if (
-      pointer.x >= panelRect.left &&
-      pointer.x <= panelRect.right &&
-      pointer.y >= panelRect.top &&
-      pointer.y <= panelRect.bottom
-    ) {
-      return { groupId, panelRect }
-    }
+/** A gutter pointer acts at the nearest edge of the card it routes to. */
+function clampToPanel(pointer: { x: number; y: number }, rect: DOMRect): { x: number; y: number } {
+  return {
+    x: Math.min(Math.max(pointer.x, rect.left), rect.right),
+    y: Math.min(Math.max(pointer.y, rect.top), rect.bottom)
   }
-  return null
 }
 
 export function resolvePanelEdgePaneColumnSplit({
@@ -172,11 +188,10 @@ export function resolvePanelEdgePaneColumnSplit({
   }
 
   const bodyRect = providedBodyRect ?? getTabGroupBodyRect(targetGroupId, worktreeId)
-
-  const zone = resolvePaneColumnEdgeZone(panelRect, pointer, {
-    bodyRect: bodyRect ?? null,
-    tabStripHeightPx: TAB_GROUP_TAB_STRIP_HEIGHT_PX
-  })
+  const isSourcePane = activeDrag.groupId === targetGroupId
+  const zone = bodyRect
+    ? resolvePaneColumnEdgeZone(panelRect, bodyRect, pointer, isSourcePane)
+    : null
   if (!zone) {
     return null
   }
@@ -196,7 +211,7 @@ export function resolvePanelEdgePaneColumnSplit({
     return null
   }
 
-  if (activeDrag.groupId === targetGroupId) {
+  if (isSourcePane) {
     if (
       !canDropTabIntoPaneBody({
         activeDrag,
@@ -231,20 +246,14 @@ export function resolveActivePaneColumnSplitTarget({
   geometry?: TabGroupPanelGeometrySnapshot | null
 }): ActivePaneColumnSplitTarget | null {
   const activeData = event.active.data.current
-  const pointer = getDragPointer(event)
-  if (!isTabDragData(activeData) || !pointer) {
+  const rawPointer = getDragPointer(event)
+  if (!isTabDragData(activeData) || !rawPointer) {
     return null
   }
 
   const overData = event.over?.data.current
-  const panelHit = findTabGroupPanelUnderPointer(worktreeId, pointer, { geometry })
-
-  if (isTabDragData(overData)) {
-    // Reserve tab-strip hovers for insertion/reordering; create splits only on pane-body edges.
-    if (!panelHit || pointer.y < panelHit.panelRect.top + TAB_GROUP_TAB_STRIP_HEIGHT_PX) {
-      return null
-    }
-  }
+  const panelHit = findTabGroupPanelUnderPointer(worktreeId, rawPointer, { geometry })
+  const pointer = panelHit ? clampToPanel(rawPointer, panelHit.panelRect) : rawPointer
 
   const targetGroupId =
     panelHit?.groupId ??

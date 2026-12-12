@@ -1,6 +1,6 @@
-import { clearGoogleCookiesForRuntimeProfile } from '../../../browser/cookies/browser-google-cookie-clear'
-import { clearCookiesForRuntimeProfile } from '../../../browser/cookies/browser-profile-cookie-clear'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import type { BrowserCookieSourceSitesResult } from '../../../../shared/browser/cookies/browser-cookie-source-sites'
+import type { BrowserCookieRefreshSource } from '../../../../shared/browser/cookies/browser-cookie-refresh'
+import type { RuntimeProfileCookieImportParams } from './browser-profile-cookie-import'
 import type {
   BrowserDetectProfilesResult,
   BrowserProfileCreateResult,
@@ -18,11 +18,6 @@ import { browserSessionRegistry } from '../../../browser/sessions/profiles/brows
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
-import {
-  detectInstalledBrowsers,
-  selectBrowserProfile
-} from '../../../browser/cookies/sources/browser-cookie-detection'
-import { importCookiesFromBrowser } from '../../../browser/cookies/browser-cookie-import'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost
@@ -90,7 +85,7 @@ export class RuntimeBrowserProfiles {
       }
       const authority = this.host.getBrowserHostLeaseRegistry()
       const publish = (placement: RuntimeBrowserClientPlacement): void => {
-        this.host
+        const replaced = this.host
           .getRuntimeBrowserPageRegistry()
           .replaceClientPagePlacement(
             browserPageId,
@@ -99,7 +94,7 @@ export class RuntimeBrowserProfiles {
             undefined,
             profile.id
           )
-        this.host.notifyHeadlessBrowserSessionTabsChanged?.(clientPage.workspaceId)
+        this.host.notifyBrowserPageList(replaced)
       }
       // Deleted while the target resolved: the client would rebuild the page in a retired profile.
       requireBrowserProfile(profile.id)
@@ -259,9 +254,10 @@ export class RuntimeBrowserProfiles {
   }
 
   async browserProfileDetectBrowsers(): Promise<BrowserDetectProfilesResult> {
+    const det = await import('../../../browser/cookies/sources/browser-cookie-detection')
     return {
       // Expose display metadata only; retain paths/keychain identifiers on the server.
-      browsers: detectInstalledBrowsers().map((browser) => ({
+      browsers: (await det.detectInstalledBrowsers()).map((browser) => ({
         family: browser.family,
         label: browser.label,
         profiles: browser.profiles,
@@ -270,59 +266,49 @@ export class RuntimeBrowserProfiles {
     }
   }
 
-  async browserProfileImportFromBrowser(params: {
-    profileId: string
+  async browserProfileListSourceSites(params: {
     browserFamily: string
     browserProfile?: string
-    supportsPartitionSkippedCookies?: true
+  }): Promise<BrowserCookieSourceSitesResult> {
+    const { listCookieImportSourceSitesInWorker } =
+      await import('../../../browser/cookies/sources/source-sites/browser-cookie-source-sites-client')
+    return listCookieImportSourceSitesInWorker(params)
+  }
+
+  /** A host's own profile jar: what it can refresh from, for paired clients' Settings. */
+  async browserProfileCookieRefreshSource(params: {
+    profileId: string
+  }): Promise<{ source: BrowserCookieRefreshSource | null }> {
+    const { browserCookieRefreshSource } =
+      await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
+    return { source: (await browserCookieRefreshSource({ profileId: params.profileId })) ?? null }
+  }
+
+  async browserProfileRefreshCookies(params: {
+    profileId: string
+    includeChanged?: boolean
+    browserPageId?: string
+    agentApproval?: true
   }): Promise<BrowserProfileImportFromBrowserResult> {
-    const profile = browserSessionRegistry.getProfile(params.profileId)
-    if (!profile) {
-      return browserCookieImportFailure('profileNotFound')
-    }
-    if (
-      params.browserProfile &&
-      (/[/\\]/.test(params.browserProfile) || params.browserProfile.includes('..'))
-    ) {
-      return browserCookieImportFailure('invalidBrowserProfile')
-    }
+    return (await import('./browser-profile-cookie-import')).refreshCookiesInRuntimeProfile(
+      params,
+      this.host.getRuntimeId()
+    )
+  }
 
-    const browsers = detectInstalledBrowsers()
-    let browser = browsers.find((candidate) => candidate.family === params.browserFamily)
-    if (!browser) {
-      return browserCookieImportFailure('browserNotFound')
-    }
-
-    if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
-      const reselected = selectBrowserProfile(browser, params.browserProfile)
-      if (!reselected) {
-        return browserCookieImportFailure('browserProfileDatabaseMissing', {
-          profile: params.browserProfile
-        })
-      }
-      browser = reselected
-    }
-
-    const result = await importCookiesFromBrowser(browser, profile.partition, {
-      canReportPartitionSkippedCookies: params.supportsPartitionSkippedCookies === true
-    })
-    if (!result.ok) {
-      return result
-    }
-
-    const profileName =
-      browser.profiles.find((candidate) => candidate.directory === browser.selectedProfile)?.name ??
-      browser.selectedProfile
-    browserSessionRegistry.updateProfileSource(params.profileId, {
-      browserFamily: browser.family,
-      profileName,
-      importedAt: Date.now()
-    })
-    return { ...result, profileId: params.profileId, executorRuntimeId: this.host.getRuntimeId() }
+  async browserProfileImportFromBrowser(
+    params: RuntimeProfileCookieImportParams
+  ): Promise<BrowserProfileImportFromBrowserResult> {
+    return (await import('./browser-profile-cookie-import')).importCookiesIntoRuntimeProfile(
+      params,
+      this.host.getRuntimeId()
+    )
   }
 
   async browserProfileClearGoogleCookies(params: { profileId: string; executorRuntimeId: string }) {
-    return clearGoogleCookiesForRuntimeProfile(params, this.host.getRuntimeId())
+    return (
+      await import('../../../browser/cookies/browser-google-cookie-clear')
+    ).clearGoogleCookiesForRuntimeProfile(params, this.host.getRuntimeId())
   }
 
   async browserProfileClearDefaultCookies(): Promise<BrowserProfileClearDefaultCookiesResult> {
@@ -330,6 +316,8 @@ export class RuntimeBrowserProfiles {
   }
 
   async browserProfileClearCookies(params: { profileId: string; executorRuntimeId: string }) {
-    return clearCookiesForRuntimeProfile(params, this.host.getRuntimeId())
+    return (
+      await import('../../../browser/cookies/browser-profile-cookie-clear')
+    ).clearCookiesForRuntimeProfile(params, this.host.getRuntimeId())
   }
 }

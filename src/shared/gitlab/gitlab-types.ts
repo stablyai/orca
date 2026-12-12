@@ -9,7 +9,8 @@ import type {
 import type { HostedReviewDecision } from '../source-control/hosted-review/hosted-review-contracts'
 
 // Why: flat owner/repo is inadequate — projects nest (`group/subgroup/project`) and self-hosted hosts must travel with the path for URL/glab targeting.
-export type GitLabProjectRef = { host: string; path: string }
+// `subfolder` is the instance's relative URL root: API paths omit it, web URLs need it.
+export type GitLabProjectRef = { host: string; path: string; subfolder?: string }
 
 // Retain GitLab-native opened state rather than ambiguously mapping to GitHub open.
 
@@ -54,6 +55,8 @@ export type MRInfo = {
   /** Target branch name for review-created worktree compare-base repair. */
   baseRefName?: string
   conflictSummary?: PRConflictSummary
+  /** Project the merge request was read from. */
+  projectRef?: GitLabProjectRef
 }
 
 // Why: GitLab emoji awards are open-ended, so we carry the raw award name and let the renderer decide.
@@ -207,6 +210,7 @@ export type GitLabMRInlineCommentInput = {
   path: string
   oldPath?: string
   line: number
+  oldLine?: number
   baseSha: string
   startSha: string
   headSha: string
@@ -245,6 +249,8 @@ export type GitLabTodo = {
 export type GitLabPipelineJob = {
   id: number
   pipelineId?: number
+  /** Project that owns the job; absent means the MR project. */
+  projectRef?: GitLabProjectRef
   name: string
   /** GitLab stage name, e.g. 'build' / 'test' / 'deploy'. */
   stage: string

@@ -1,5 +1,6 @@
 import { ARTIFACT_RATE_LIMITED_CODE } from '../../shared/artifacts/artifacts'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 const MAX_SERVER_MESSAGE_LENGTH = 300
 
@@ -59,7 +60,7 @@ function sanitizeServerMessage(value: unknown): string | null {
     return null
   }
   return text.length > MAX_SERVER_MESSAGE_LENGTH
-    ? `${text.slice(0, MAX_SERVER_MESSAGE_LENGTH - 1)}…`
+    ? `${sliceAtCodeUnitLimit(text, MAX_SERVER_MESSAGE_LENGTH - 1)}…`
     : text
 }
 
@@ -113,7 +114,9 @@ export async function readArtifactRateLimitResponse(
     : retryAfterSeconds !== null
       ? `Try again in ${formatWait(retryAfterSeconds)}.`
       : 'Try again later.'
-  const message = `${withSentenceEnd(serverMessage ?? 'Artifact sharing is rate limited')} ${when}`
+  const summary = withSentenceEnd(serverMessage ?? 'Artifact sharing is rate limited')
+  // Servers that send resetAt already name the retry time in the message.
+  const message = serverMessage && resetAt ? summary : `${summary} ${when}`
   const scope = body.scope === 'account' || body.scope === 'network' ? body.scope : null
   const error = new ArtifactCloudRateLimitError(
     message,

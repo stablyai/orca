@@ -1,7 +1,19 @@
 import { createHash } from 'node:crypto'
-import { open } from 'node:fs/promises'
+import { open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { MobileWebBundleAsset } from '../../../../../shared/mobile-web-bundle/manifest-contract'
+import { promisify } from 'node:util'
+import { brotliDecompress, createBrotliDecompress } from 'node:zlib'
+import { readFileHandleBytes } from '../../../../filesystem/local-file-io/local-regular-file-read'
+import {
+  mobileWebBundleBrotliPath,
+  type MobileWebBundleAsset
+} from '../../../../../shared/mobile-web-bundle/manifest-contract'
+
+const brotliDecompressAsync = promisify(brotliDecompress)
+
+function isEnoent(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+}
 
 // Include content-hash buildId so live dev rebuilds cannot reuse verdicts for previous bytes.
 const verdicts = new Map<string, Promise<boolean>>()
@@ -37,7 +49,15 @@ export function verifyMobileWebBundleAsset(
 }
 
 async function hashAsset(root: string, asset: MobileWebBundleAsset): Promise<boolean> {
-  const handle = await open(join(root, asset.path), 'r')
+  let handle
+  try {
+    handle = await open(join(root, asset.path), 'r')
+  } catch (error) {
+    if (isEnoent(error) && asset.brotliByteLength !== undefined) {
+      return hashBrotliAsset(root, asset)
+    }
+    throw error
+  }
   try {
     const hash = createHash('sha256')
     // Stream assets (up to 10 MiB) to bound main-process memory.
@@ -50,57 +70,57 @@ async function hashAsset(root: string, asset: MobileWebBundleAsset): Promise<boo
   }
 }
 
-/** Fill a manifest-bounded window; early EOF means asset-changed, never a short page. Packaged bundles are unpacked, so positional reads need no file cache (#27976). */
-export async function readMobileWebBundleAssetWindow(
-  root: string,
-  asset: Pick<MobileWebBundleAsset, 'path' | 'byteLength'>,
-  offset: number,
-  length: number
-): Promise<Buffer> {
-  const wanted = Math.min(length, Math.max(0, asset.byteLength - offset))
-  const buffer = Buffer.alloc(wanted)
-  if (wanted === 0) {
-    return buffer
-  }
-  // Use only the exact manifest member; its schema rejects absolute paths, backslashes and traversal.
-  const handle = await open(join(root, asset.path), 'r')
+async function hashBrotliAsset(root: string, asset: MobileWebBundleAsset): Promise<boolean> {
+  const handle = await open(join(root, mobileWebBundleBrotliPath(asset.path)), 'r')
   try {
-    const filled = await fillMobileWebBundleReadWindow(handle, buffer, wanted, offset)
-    if (filled !== wanted) {
-      throw new Error(
-        `short read of ${asset.path}: ${String(filled)} of ${String(wanted)} bytes at ${String(offset)}`
-      )
+    const hash = createHash('sha256')
+    const inflated = handle.createReadStream({ autoClose: false }).pipe(createBrotliDecompress())
+    for await (const block of inflated) {
+      hash.update(block)
     }
-    return buffer
+    return hash.digest('hex') === asset.sha256
   } finally {
     await handle.close()
   }
 }
 
-/** Keep the positional reader structural for tests; importing relay's equivalent would pull its dispatcher graph into the runtime bundle. */
-type PositionalReader = {
-  read(
-    buffer: Buffer,
-    offset: number,
-    length: number,
-    position: number
-  ): Promise<{ bytesRead: number }>
-}
-
-/** Fill the window across short reads; only a zero-byte read proves early EOF. */
-export async function fillMobileWebBundleReadWindow(
-  reader: PositionalReader,
-  buffer: Buffer,
-  wanted: number,
-  offset: number
-): Promise<number> {
-  let filled = 0
-  while (filled < wanted) {
-    const { bytesRead } = await reader.read(buffer, filled, wanted - filled, offset + filled)
-    if (bytesRead === 0) {
-      break
-    }
-    filled += bytesRead
+/** Fill a manifest-bounded window; early EOF means asset-changed, never a short page. Packaged bundles are unpacked, so positional reads need no file cache (#27976). */
+export async function readMobileWebBundleAssetWindow(
+  root: string,
+  asset: Pick<MobileWebBundleAsset, 'path' | 'byteLength' | 'brotliByteLength'>,
+  offset: number,
+  length: number
+): Promise<Buffer> {
+  const wanted = Math.min(length, Math.max(0, asset.byteLength - offset))
+  if (wanted === 0) {
+    return Buffer.alloc(0)
   }
-  return filled
+  // Use only the exact manifest member; its schema rejects absolute paths, backslashes and traversal.
+  let handle
+  try {
+    handle = await open(join(root, asset.path), 'r')
+  } catch (error) {
+    if (isEnoent(error) && asset.brotliByteLength !== undefined) {
+      const compressed = await readFile(join(root, mobileWebBundleBrotliPath(asset.path)))
+      const inflated = await brotliDecompressAsync(compressed)
+      if (inflated.byteLength < offset + wanted) {
+        throw new Error(
+          `short inflated read of ${asset.path}: ${String(inflated.byteLength)} of ${String(offset + wanted)} bytes`
+        )
+      }
+      return inflated.subarray(offset, offset + wanted)
+    }
+    throw error
+  }
+  try {
+    const bytes = await readFileHandleBytes(handle, offset, wanted)
+    if (bytes.length !== wanted) {
+      throw new Error(
+        `short read of ${asset.path}: ${String(bytes.length)} of ${String(wanted)} bytes at ${String(offset)}`
+      )
+    }
+    return bytes
+  } finally {
+    await handle.close()
+  }
 }

@@ -7,8 +7,22 @@ import {
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 
-/** The rail never draws more ticks than this; a longer thread is sampled, and past it with loaded rows, listed. */
+/** The rail never draws more ticks than this; a longer thread is sampled and listed. */
 export const NATIVE_CHAT_RAIL_MAX_TICKS = 20
+
+/** Each tick's hit height: 4.5px padding either side of a 2px mark. */
+export const NATIVE_CHAT_RAIL_TICK_PITCH_PX = 11
+const NATIVE_CHAT_RAIL_MIN_TICKS = 3
+/** The rail is centered in the list, so this share leaves room above and below it before the composer. */
+const NATIVE_CHAT_RAIL_MAX_HEIGHT_SHARE = 0.7
+
+/** Ticks that fit within 70% of the list pane's height, capped at the long-thread maximum. */
+export function nativeChatRailTickCapacity(listHeight: number): number {
+  const fit = Math.floor(
+    (listHeight * NATIVE_CHAT_RAIL_MAX_HEIGHT_SHARE) / NATIVE_CHAT_RAIL_TICK_PITCH_PX
+  )
+  return Math.min(NATIVE_CHAT_RAIL_MAX_TICKS, Math.max(NATIVE_CHAT_RAIL_MIN_TICKS, fit))
+}
 
 export type NativeChatRailItem = {
   id: string
@@ -26,13 +40,7 @@ export type NativeChatRailItem = {
 }
 
 /** A user message older than the loaded window, oldest first. */
-export type NativeChatRailOutlineEntry = {
-  id: string
-  text: string
-  hasImages: boolean
-  reply?: string
-  turnKey?: string
-}
+export type NativeChatRailOutlineEntry = NativeChatRailItem & { slotIndex: null; timestamp: null }
 
 /** Read turn rows before folding so hidden activity still supplies reply previews. */
 export type NativeChatRailTurnRows = {
@@ -40,21 +48,49 @@ export type NativeChatRailTurnRows = {
   turnKeys: readonly (string | undefined)[]
 }
 
-/** Resolve replies only on preview to avoid rebuilding ticks on every stream frame; loaded turn tails outrank host previews. */
-export function nativeChatRailReplyPreview(
+/** The previewed turn's rows, found on the rows as last saved: ids and turns don't move as text
+ *  streams, so only the preview's text needs the newest rows. */
+export type NativeChatRailPreviewTurn = {
+  turnKey: string | undefined
+  /** Every row of the turn, in order; another scope's note can sit between them. */
+  rows: readonly number[]
+  hostReply: string
+}
+
+export function nativeChatRailPreviewTurn(
   { messages, turnKeys }: NativeChatRailTurnRows,
   items: readonly NativeChatRailItem[],
   id: string
-): string {
+): NativeChatRailPreviewTurn {
   const row = messages.findIndex((message) => message.id === id)
   const item = items.find((candidate) => candidate.id === id)
-  // Unloaded prompts default to their own turn; steers use the host’s opener key.
   const turnKey = row === -1 ? (item?.turnKey ?? id) : turnKeys[row]
+  const rows: number[] = []
+  if (turnKey !== undefined) {
+    turnKeys.forEach((key, index) => {
+      if (key === turnKey) {
+        rows.push(index)
+      }
+    })
+  }
+  return { turnKey, rows, hostReply: item?.reply ?? '' }
+}
+
+/** The turn's reply from the newest rows, read only within the turn. */
+export function nativeChatRailTurnReply(
+  rows: NativeChatRailTurnRows,
+  turn: NativeChatRailPreviewTurn
+): string {
+  const { turnKey } = turn
   const loaded =
-    turnKey === undefined
+    turnKey === undefined || turn.rows.length === 0
       ? undefined
-      : nativeChatTurnReplyPreviews(messages, turnKeys, turnKey).get(turnKey)
-  return loaded ?? item?.reply ?? ''
+      : nativeChatTurnReplyPreviews(
+          turn.rows.map((index) => rows.messages[index]!),
+          turn.rows.map(() => turnKey),
+          turnKey
+        ).get(turnKey)
+  return loaded ?? turn.hostReply
 }
 
 export function buildNativeChatRailItems(
@@ -63,38 +99,42 @@ export function buildNativeChatRailItems(
 ): readonly NativeChatRailItem[] {
   const items: NativeChatRailItem[] = []
   for (const [slotIndex, slot] of slots.entries()) {
-    // Exclude withdrawn sends.
-    if (
-      slot.kind !== 'message' ||
-      slot.message.role !== 'user' ||
-      slot.message.orcaNotice !== undefined ||
-      slot.message.from !== undefined ||
-      slot.message.stoppedBeforeStart === true
-    ) {
+    if (slot.kind !== 'message') {
       continue
     }
-    const run = slot.message.automationRun
-    // A run's tick names its automation, never the prompt as if the owner wrote it.
-    const preview = run
-      ? { text: run.automation.name, imageCount: 0 }
-      : nativeChatUserMessagePreview(slot.message)
-    const hasImages = preview.imageCount > 0
-    const prior = previous[items.length]
-    items.push(
-      prior?.id === slot.message.id &&
-        prior.slotIndex === slotIndex &&
-        prior.text === preview.text &&
-        prior.hasImages === hasImages &&
-        prior.timestamp === slot.message.timestamp
-        ? prior
-        : {
-            id: slot.message.id,
-            slotIndex,
-            text: preview.text,
-            hasImages,
-            timestamp: slot.message.timestamp
-          }
-    )
+    for (const message of slot.updates ?? [slot.message]) {
+      // Exclude withdrawn sends.
+      if (
+        message.role !== 'user' ||
+        message.orcaNotice !== undefined ||
+        message.from !== undefined ||
+        message.stoppedBeforeStart === true
+      ) {
+        continue
+      }
+      const run = message.automationRun
+      // A run's tick names its automation, never the prompt as if the owner wrote it.
+      const preview = run
+        ? { text: run.automation.name, imageCount: 0 }
+        : nativeChatUserMessagePreview(message)
+      const hasImages = preview.imageCount > 0
+      const prior = previous[items.length]
+      items.push(
+        prior?.id === message.id &&
+          prior.slotIndex === slotIndex &&
+          prior.text === preview.text &&
+          prior.hasImages === hasImages &&
+          prior.timestamp === message.timestamp
+          ? prior
+          : {
+              id: message.id,
+              slotIndex,
+              text: preview.text,
+              hasImages,
+              timestamp: message.timestamp
+            }
+      )
+    }
   }
   return items.length === previous.length && items.every((item, index) => item === previous[index])
     ? previous
@@ -110,12 +150,7 @@ export function mergeNativeChatRailOutline(
     return loaded
   }
   const loadedIds = new Set(loaded.map((item) => item.id))
-  const unloaded: NativeChatRailItem[] = []
-  for (const entry of outline) {
-    if (!loadedIds.has(entry.id)) {
-      unloaded.push({ ...entry, slotIndex: null, timestamp: null })
-    }
-  }
+  const unloaded = outline.filter((entry) => !loadedIds.has(entry.id))
   return unloaded.length === 0 ? loaded : [...unloaded, ...loaded]
 }
 

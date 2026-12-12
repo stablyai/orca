@@ -15,14 +15,12 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { updateBot } from '@/lib/bot-catalog'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
 } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
-import { newChatPermissionModeForSettings } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_ACCESS_COPY, type BotAccessCopyId } from '../../../../shared/bots/bot-access-copy'
 import {
@@ -43,8 +41,10 @@ import { botAgentLabel, botErrorMessage } from './bot-presentation'
 import { useBotGoogleReach } from './google/google-connect-client'
 import { setBotGoogle } from './google/set-bot-google'
 import { useTurnOnBotGoogle } from './google/use-turn-on-bot-google'
-import { NewBotDialog } from './NewBotDialog'
 import { useBotAccessPlace } from './use-bot-access-place'
+import { useBotNewChatPermission } from './use-bot-new-chat-permission'
+
+import { LazyNewBotDialog } from './lazy-bot-dialogs'
 import { useBotConnectorPaged } from './bot-connector-page'
 
 const copy = (t: Translate, id: BotAccessCopyId, values: Record<string, unknown> = {}): string =>
@@ -57,9 +57,7 @@ export function useBotAccessSignals(bot: Bot): {
   /** Google is on but its status isn't known yet, so it may reach anything. */
   googleUnknown: boolean
 } {
-  const appDefault = useAppStore((state) =>
-    newChatPermissionModeForSettings(bot.agent, state.settings)
-  )
+  const appDefault = useBotNewChatPermission(bot)
   const { areas, unknown } = useBotGoogleReach(bot)
   return {
     permission: botStartingPermission(bot, appDefault ?? null),
@@ -164,7 +162,10 @@ function permissionWords(
 const CONNECTOR_ICON: Record<BotAccessConnector, React.ElementType> = {
   linear: SquarePen,
   slack: MessageSquare,
-  github: GitPullRequest
+  github: GitPullRequest,
+  discord: MessageSquare,
+  telegram: MessageSquare,
+  lark: MessageSquare
 }
 
 function reachWords(
@@ -360,7 +361,7 @@ function BotAccessAdvice({
           </Button>
         </p>
       ) : null}
-      {newBotOpen ? <NewBotDialog open onOpenChange={setNewBotOpen} /> : null}
+      {newBotOpen ? <LazyNewBotDialog open onOpenChange={setNewBotOpen} /> : null}
     </section>
   )
 }

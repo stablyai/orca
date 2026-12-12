@@ -1,23 +1,18 @@
-import type {
-  AutomationPrecheck,
-  AutomationSchedulePreset
-} from '../../shared/automations/automation-definition'
+import type { AutomationSchedulePreset } from '../../shared/automations/automation-definition'
 import {
   normalizeTaskSourceContext,
   type TaskSourceContext
 } from '../../shared/work-items/task-source-context'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import {
-  DEFAULT_AUTOMATION_PRECHECK_TIMEOUT_SECONDS,
-  MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS
-} from '../../shared/automations/launch/automation-precheck'
 import { buildAutomationRrule } from '../../shared/automations/scheduling/automation-schedule-occurrences'
 import { getAutomationScheduleInputError } from '../../shared/automations/scheduling/automation-schedule-parsing'
+import { canonicalAutomationSchedule } from '../../shared/automations/scheduling/automation-schedule-canonical-form'
+import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { TRIGGER_REFUSAL_HINTS } from '../specs/automation-trigger-hints'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import {
-  getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -122,7 +117,7 @@ function parseTimeFlag(value: string): { hour: number; minute: number } {
 
 export function getScheduleFlag(
   flags: Map<string, string | boolean>,
-  required: boolean
+  { allowEventOnly = false }: { allowEventOnly?: boolean } = {}
 ): { rrule: string; dtstart: number } | undefined {
   const trigger = getOptionalStringFlag(flags, 'trigger')
   const schedule = getOptionalStringFlag(flags, 'schedule')
@@ -141,10 +136,13 @@ export function getScheduleFlag(
         `--${modifier} requires --trigger or --schedule`
       )
     }
-    if (required) {
-      throw new RuntimeClientError('invalid_argument', 'Missing required --trigger')
-    }
     return undefined
+  }
+  if (allowEventOnly && raw === 'none') {
+    if (getScheduleModifierFlag(flags)) {
+      throw new RuntimeClientError('invalid_argument', '--time and --day need a schedule')
+    }
+    return { ...EVENT_ONLY_SCHEDULE }
   }
   if (raw === 'manual') {
     throw new RuntimeClientError(
@@ -162,7 +160,7 @@ export function getScheduleFlag(
         minute,
         dayOfWeek
       })
-    : raw
+    : canonicalAutomationSchedule(raw)
   const label = `Invalid automation trigger: ${raw}.`
   const scheduleError = getAutomationScheduleInputError(rrule, label, TRIGGER_REFUSAL_HINTS)
   if (scheduleError) {
@@ -223,35 +221,9 @@ export function getReuseSessionFlag(flags: Map<string, string | boolean>): boole
   return undefined
 }
 
-export function getPrecheckFlag(
-  flags: Map<string, string | boolean>
-): AutomationPrecheck | null | undefined {
-  const hasPrecheck = flags.has('precheck')
-  const timeoutSeconds = getOptionalPositiveIntegerFlag(flags, 'precheck-timeout')
-  if (!hasPrecheck) {
-    if (timeoutSeconds !== undefined) {
-      throw new RuntimeClientError('invalid_argument', '--precheck-timeout requires --precheck')
-    }
-    return undefined
-  }
-  const value = flags.get('precheck')
-  if (typeof value !== 'string') {
-    throw new RuntimeClientError('invalid_argument', '--precheck requires a command')
-  }
-  const command = value.trim()
-  if (!command) {
-    return null
-  }
-  if (timeoutSeconds !== undefined && timeoutSeconds > MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `--precheck-timeout must be at most ${MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS} seconds`
-    )
-  }
-  return {
-    command,
-    timeoutSeconds: timeoutSeconds ?? DEFAULT_AUTOMATION_PRECHECK_TIMEOUT_SECONDS
-  }
+export function getBaseBranchFlag(flags: Map<string, string | boolean>): string | null | undefined {
+  const value = getOptionalStringFlagAllowingEmpty(flags, 'base-branch')
+  return value === undefined ? undefined : value.trim() || null
 }
 
 export function getSourceContextFlag(

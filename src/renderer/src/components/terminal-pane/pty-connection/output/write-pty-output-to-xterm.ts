@@ -50,7 +50,8 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         ? scanSynchronizedOutput(
             data,
             session.synchronizedForegroundMarkerTail,
-            session.synchronizedForegroundOutputActive
+            session.synchronizedForegroundOutputActive,
+            session.synchronizedForegroundFrameTogglesCursor === true
           )
         : null
     const synchronizedOutputStarted = synchronizedForegroundScan?.started === true
@@ -98,15 +99,31 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       session.synchronizedForegroundInteractivePresentPending = false
     }
     session.synchronizedForegroundOutputActive = nextSynchronizedForegroundOutputActive
+    session.synchronizedForegroundFrameTogglesCursor =
+      synchronizedForegroundScan?.activeFrameTogglesCursor === true
     session.synchronizedForegroundMarkerTail = synchronizedForegroundScan?.markerTail ?? ''
     const startupWrite =
       opts?.liveStartupBatch && data.length > 0 ? session.startupTiming?.firstWrite() : undefined
-    const onParsed = presentInteractiveSynchronizedFrame
+    const holdForeground = synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
+    const reconcilePredictiveEcho =
+      foregroundOutput && !holdForeground && session.predictiveEcho?.needsReconcile() === true
+    const baseOnParsed = presentInteractiveSynchronizedFrame
       ? () => {
           startupWrite?.onParsed()
           forceFullViewportPresent(session.pane.terminal)
         }
       : startupWrite?.onParsed
+    const onParsed = reconcilePredictiveEcho
+      ? () => {
+          baseOnParsed?.()
+          session.predictiveEcho?.reconcileAfterParse()
+        }
+      : baseOnParsed
+    const latencySensitive =
+      !foreground ||
+      parseHiddenStartupOutput ||
+      synchronizedFrameLatencySensitive ||
+      session.isLatencySensitiveForegroundOutput(data)
     writeTerminalOutput(session.pane.terminal, data, {
       foreground: foregroundOutput,
       beforeWrite: startupWrite
@@ -127,16 +144,19 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           return
         }
         session.streamPosition.invalidate({ grounded: true })
+        session.predictiveEcho?.reset()
         if (firstDrop && session.markHiddenOutputRestoreAfterGap(ptyId, generation)) {
           session.salvageRendererQueriesFromDiscardedRestoreData(
             collectDiscardedBacklogQueries(chunks, startIndex)
           )
+          return
+        }
+        // xterm never parses the dropped chunks, so their pixel-size queries need the scan.
+        for (let index = startIndex; index < chunks.length; index++) {
+          session.respondToDiscardedPixelSizeQueries(chunks[index].data)
         }
       },
-      latencySensitive:
-        !foreground || parseHiddenStartupOutput
-          ? true
-          : synchronizedFrameLatencySensitive || session.isLatencySensitiveForegroundOutput(data),
+      latencySensitive,
       forceForegroundRefresh:
         foregroundOutput &&
         (synchronizedForegroundOutput ||
@@ -146,8 +166,14 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       // Merge repairs into xterm's queued frame except for Windows DOM compatibility.
       shouldRefreshForegroundSynchronously,
       stripTransientCursorShows: session.shouldProtectNativeWindowsSynchronizedOutput && foreground,
-      coalesceForeground: synchronizedForegroundOutput && synchronizedOutputEnded,
-      holdForeground: synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
+      // Why: an unknown start may owe a restore, and interactive output needs the queued drain.
+      coalesceForeground:
+        synchronizedForegroundOutput &&
+        synchronizedOutputEnded &&
+        (latencySensitive ||
+          synchronizedForegroundScan.unmatchedEnd ||
+          synchronizedForegroundScan.endedFrameTogglesCursor),
+      holdForeground
     })
   }
 

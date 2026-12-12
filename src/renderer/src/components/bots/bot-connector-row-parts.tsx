@@ -1,5 +1,5 @@
 // The pieces a connector row's header is made of, shared by the row in a list and its own page.
-import React, { useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   CircleStop,
   Ellipsis,
@@ -30,17 +30,26 @@ export type BotConnectorFix = {
   disabled?: boolean
   /** Also opens the row, when the fix continues in its panel. */
   opensRow?: boolean
+  /** Shown only on the Connectors list row, while its inline form is open on the page. */
+  listOnly?: boolean
 }
 
-export const STATUS_DOT_CLASSES: Record<IntegrationCardStatusTone, string> = {
+/** `warning`: works, but something the owner fixes outside Orca keeps part of it from working. */
+export type BotConnectorStatusTone = IntegrationCardStatusTone | 'warning'
+
+/** A row's status; `listOnly` when its open page says it in full in its body instead. */
+export type BotConnectorStatus = { label: string; tone: BotConnectorStatusTone; listOnly?: boolean }
+
+export const STATUS_DOT_CLASSES: Record<BotConnectorStatusTone, string> = {
   connected: 'size-1.5 shrink-0 rounded-full bg-status-success',
   attention: 'size-1.5 shrink-0 rounded-full bg-foreground',
-  neutral: 'size-1.5 shrink-0 rounded-full bg-muted-foreground'
+  neutral: 'size-1.5 shrink-0 rounded-full bg-muted-foreground',
+  warning: 'size-1.5 shrink-0 rounded-full bg-status-warning'
 }
 
 export function ConnectorStatus(props: {
   label: string
-  tone: IntegrationCardStatusTone
+  tone: BotConnectorStatusTone
   checking: boolean
 }): React.JSX.Element {
   if (props.checking) {
@@ -217,7 +226,7 @@ export type BotConnectorRowFrameProps = {
   name: string | BotConnectorTitle
   description: React.ReactNode
   /** Null while all is well: a row shows a status only when something needs the owner. */
-  status: { label: string; tone: IntegrationCardStatusTone } | null
+  status: BotConnectorStatus | null
   checking?: boolean
   fix?: BotConnectorFix | null
   /** Before the status, e.g. pending access requests. */
@@ -233,6 +242,8 @@ export type BotConnectorRowFrameProps = {
   widePanel?: boolean
   /** In a narrow connectors panel, the body spans the row as `widePanel` does. */
   narrowSpans?: boolean
+  /** On its page, the description shows in full under the header; in the list, one line. */
+  wrapDescription?: boolean
   children: React.ReactNode
 }
 
@@ -254,16 +265,39 @@ export function RowName({ name }: { name: string | BotConnectorTitle }): React.R
 /** The fix when the row needs the owner, else its status, if any. */
 export function RowFixOrStatus({
   props,
-  onOpen
+  onOpen,
+  fallbackFocusRef
 }: {
   props: BotConnectorRowFrameProps
   onOpen: () => void
+  fallbackFocusRef?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element | null {
   const { fix, actions } = props
-  if (fix) {
+  const restoreFocus = useRef(false)
+  const hasFix = Boolean(fix && !fix.listOnly)
+  // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
+  const fixButtonRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) {
+      return
+    }
+    return () => {
+      restoreFocus.current = document.activeElement === node
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!hasFix && restoreFocus.current) {
+      restoreFocus.current = false
+      const active = document.activeElement
+      if (!active || active === document.body) {
+        fallbackFocusRef?.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [hasFix, fallbackFocusRef])
+  if (fix && !fix.listOnly) {
     return (
       <span className="relative shrink-0">
         <Button
+          ref={fixButtonRef}
           variant={actions ? 'outline' : 'link'}
           size="xs"
           disabled={fix.disabled}

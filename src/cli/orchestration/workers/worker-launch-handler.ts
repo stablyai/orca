@@ -1,7 +1,11 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
-import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag
+} from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -26,10 +30,14 @@ import { explainOlderRuntimeRunRequired } from '../recovery/older-runtime-run-bi
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
+import { readWorkerStartWakeNote } from './worker-start-wake-note'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
     const { flags, client, cwd, json } = ctx
+    // Read first, while the starting turn still runs, so a later turn this start wakes is told where
+    // it came from.
+    const wakeNote = await readWorkerStartWakeNote(client)
     await refuseAgentServerRoute('worker-start', ctx)
     const terminal = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
@@ -51,7 +59,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
     const taskTitle = getOptionalStringFlag(flags, 'task-title')
     const deps = getOptionalStringFlag(flags, 'deps')
-    const parent = getOptionalStringFlag(flags, 'parent')
+    // An empty --parent must fail: a dropped parent silently starts a root worker.
+    const parent = getPresentStringFlag(flags, 'parent')
     const item = getOptionalStringFlag(flags, 'item')
     const forQuestion = getOptionalStringFlag(flags, 'for')
     const params = {
@@ -63,11 +72,12 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       // The host checks the caller is a bot's own chat and the item is open, then records it.
       ...(item ? { origin: `bot-item:${item}` } : {}),
       ...(forQuestion ? { forQuestion } : {}),
-      on: getOptionalStringFlag(flags, 'on'),
-      worktree: getOptionalStringFlag(flags, 'worktree'),
+      // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.
+      on: getPresentStringFlag(flags, 'on'),
+      worktree: getPresentStringFlag(flags, 'worktree'),
       name: getOptionalStringFlag(flags, 'name'),
-      repo: getOptionalStringFlag(flags, 'repo'),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      repo: getPresentStringFlag(flags, 'repo'),
+      baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
@@ -81,20 +91,27 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
       devMode: isDevCliInvocation()
     }
+    // Once a start was sent, the note prints however it ends: started, recovered or thrown.
     const result = await callOrchestrationMutation<WorkerStartAgentReceipt>(
       client,
       flags,
       'orchestration.workerStart',
       params
-    ).catch(async (error: unknown) => {
-      if (!flags.has('retry-request')) {
-        const recovered = await reconcileWorkerStartTimeout(client, error)
-        if (recovered) {
-          return recovered
+    )
+      .catch(async (error: unknown) => {
+        if (!flags.has('retry-request')) {
+          const recovered = await reconcileWorkerStartTimeout(client, error)
+          if (recovered) {
+            return recovered
+          }
         }
-      }
-      throw await explainOlderRuntimeRunRequired(client, error)
-    })
+        throw await explainOlderRuntimeRunRequired(client, error)
+      })
+      .finally(() => {
+        if (wakeNote) {
+          process.stderr.write(`${wakeNote}\n`)
+        }
+      })
     if (result.result.state !== 'ready') {
       process.exitCode = 1
     }
