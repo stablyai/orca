@@ -58,12 +58,19 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
       prompt,
       (value) => {
         const pty = this.getLivePtyForHandle(handle)?.pty
+        // A window pane's handle has no runtime PTY of its own; its record still names both.
+        const record = this.handles.get(handle)
+        const bound = pty ?? this.ptysById.get(record?.ptyId ?? '')
         return runAgentPromptPluginHook(
           {
             handle,
             prompt: value,
             inputKind: options.inputKind,
-            agent: pty?.foregroundAgent ?? pty?.launchAgent ?? null
+            agent: pty?.foregroundAgent ?? pty?.launchAgent ?? null,
+            // A workspace guessed from the cwd could name the wrong project.
+            worktreeId: bound?.worktreeInferredFromCwd
+              ? null
+              : (bound?.worktreeId ?? record?.worktreeId ?? null)
           },
           (text) => this.assertRewrittenTerminalTextAllowed(text)
         )
