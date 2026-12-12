@@ -405,6 +405,14 @@ function selectUncachedSibling(s: any) {
 }
 
 const pinnedRows = [{ id: 'all' }]
+const memoRowCache = new WeakMap<any[], { id: string }[]>()
+function memoRows(rs: any[]) {
+  const hit = memoRowCache.get(rs)
+  if (hit) return hit
+  const rows = rs.map((r) => ({ id: r.id }))
+  memoRowCache.set(rs, rows)
+  return rows
+}
 
 export function R5Edge() {
   const ok1 = useAppStore(selectCachedHelperObj)
@@ -413,6 +421,7 @@ export function R5Edge() {
   const ok4 = useAppStore(useShallow(selectPrebuiltCachedNested))
   const ok5 = useAppStore(useShallow(selectCachedMemberResult))
   const ok6 = useAppStoreKey('agentStatusByPaneKey', useShallow((m) => Array.from(m.values())))
+  const ok7 = useAppStoreKey('repos', useShallow((rs) => pinnedRows.concat(memoRows(rs))))
   const bad1 = useAppStore(selectConditionallyCached)
   const bad2 = useAppStore(selectTernaryCached)
   const bad3 = useAppStoreKey('repos', useShallow((rs) => {
@@ -426,7 +435,14 @@ export function R5Edge() {
   const bad8 = useAppStoreKey('agentStatusByPaneKey', (m) => Array.from(m.values()))
   const bad9 = useAppStoreKey('repos', useShallow((rs) => Array.from(rs, (r) => ({ id: r.id }))))
   const bad10 = useAppStoreKey('repos', useShallow((rs) => pinnedRows.concat(rowsOf(rs))))
-  return [ok1, ok2, ok3, ok4, ok5, ok6, bad1, bad2, bad3, bad4, bad5, bad6, bad7, bad8, bad9, bad10]
+  const bad11 = useAppStoreKey('repos', (rs) => pinnedRows.concat(rowsOf(rs)))
+  const bad12 = useAppStoreKey('repos', useShallow((rs) => ({ rows: pinnedRows.concat(rowsOf(rs)) })))
+  const bad13 = useAppStoreKey('agentStatusByPaneKey', useShallow((m) => [...m]))
+  const bad14 = useAppStoreKey('agentStatusByPaneKey', useShallow((m) => Array.from(m)))
+  return [
+    ok1, ok2, ok3, ok4, ok5, ok6, ok7,
+    bad1, bad2, bad3, bad4, bad5, bad6, bad7, bad8, bad9, bad10, bad11, bad12, bad13, bad14
+  ]
 }
 `
     )
@@ -440,6 +456,10 @@ export function R5Edge() {
         'app-store-performance(no-nested-fresh-under-shallow)',
         'app-store-performance(no-nested-fresh-under-shallow)',
         'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
         'app-store-performance(no-nested-fresh-under-shallow)',
         'app-store-performance(no-nested-fresh-under-shallow)'
       ].toSorted()

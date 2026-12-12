@@ -1,4 +1,4 @@
-import { unwrapExpression } from './app-store-key-hooks-rules.mjs'
+import { resolveStaticStringValue, unwrapExpression } from './app-store-key-hooks-rules.mjs'
 
 const ALLOCATING_METHODS = new Set([
   'entries',
@@ -30,14 +30,124 @@ const ELEMENT_PRESERVING_ARRAY_METHODS = new Set([
   'toSorted',
   'toSpliced'
 ])
-const ARRAY_CHAIN_PASSTHROUGH_METHODS = new Set([
-  'concat',
-  'copyWithin',
-  'fill',
-  'reverse',
-  'slice',
-  'sort'
+const ARRAY_CHAIN_PASSTHROUGH_METHODS = new Set(['copyWithin', 'fill', 'reverse', 'slice', 'sort'])
+export const MAP_STORE_FIELDS = new Set([
+  'agentCliUpdates',
+  'agentStatusByPaneKey',
+  'remoteServerUpdates',
+  'removedSshTargetLabels',
+  'runtimeStatusByEnvironmentId',
+  'sshConnectionStates',
+  'sshTargetGenerations',
+  'sshTargetLabels'
 ])
+const MAP_TYPE_NAME = /\b(?:ReadonlyMap|Map|AcceptedAgentStatuses)\b/
+
+function isKnownString(rawNode) {
+  const node = unwrapExpression(rawNode)
+  return (
+    (node?.type === 'Literal' && typeof node.value === 'string') || node?.type === 'TemplateLiteral'
+  )
+}
+
+export function mapVarsForCall(node, keyHookSpec, selector, state, variableFor) {
+  const mapVars = new Set()
+  if (!keyHookSpec || !selector) {
+    return mapVars
+  }
+  for (let i = 0; i < keyHookSpec.keyIndices.length; i += 1) {
+    const key = resolveStaticStringValue(
+      node.arguments[keyHookSpec.keyIndices[i]],
+      state.sourceCode
+    )
+    if (!key || !MAP_STORE_FIELDS.has(key)) {
+      continue
+    }
+    const rawParam = selector.params[i]
+    const param = rawParam?.type === 'AssignmentPattern' ? rawParam.left : rawParam
+    const variable = param?.type === 'Identifier' ? variableFor(param, state) : null
+    if (variable) {
+      mapVars.add(variable)
+    }
+  }
+  return mapVars
+}
+
+function isTupleYieldingMap(rawNode, owner, state, helpers, seen = new Set()) {
+  const node = unwrapExpression(rawNode)
+  if (!node || seen.has(node)) {
+    return false
+  }
+  seen.add(node)
+  if (node.type === 'NewExpression' && identifierName(unwrapExpression(node.callee)) === 'Map') {
+    return true
+  }
+  if (node.type === 'MemberExpression') {
+    const prop = propertyName(node)
+    if (prop && MAP_STORE_FIELDS.has(prop)) {
+      return true
+    }
+  }
+  if (node.type === 'Identifier') {
+    const variable = helpers?.variableFor?.(node, state)
+    if (variable && helpers?.mapVars?.has(variable)) {
+      return true
+    }
+    const def = variable?.defs.length === 1 ? variable.defs[0] : null
+    if (def?.type === 'Parameter' && def.name?.typeAnnotation && state?.sourceCode) {
+      if (MAP_TYPE_NAME.test(state.sourceCode.getText(def.name.typeAnnotation))) {
+        return true
+      }
+    }
+    const init = resolveSelectorLocalConst(node, owner, state, helpers.variableFor)
+    if (init) {
+      return isTupleYieldingMap(init, owner, state, helpers, seen)
+    }
+  }
+  return false
+}
+
+const FUNCTION_NODES = new Set([
+  'ArrowFunctionExpression',
+  'FunctionDeclaration',
+  'FunctionExpression'
+])
+
+export function returnedExpressions(selector) {
+  if (!FUNCTION_NODES.has(selector?.type)) {
+    return []
+  }
+  if (selector.body.type !== 'BlockStatement') {
+    return [selector.body]
+  }
+  const expressions = []
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') {
+      return
+    }
+    if (node !== selector.body && FUNCTION_NODES.has(node.type)) {
+      return
+    }
+    if (node.type === 'ReturnStatement') {
+      if (node.argument) {
+        expressions.push(node.argument)
+      }
+      return
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (key === 'parent') {
+        continue
+      }
+      if (Array.isArray(child)) {
+        child.forEach(visit)
+      } else {
+        visit(child)
+      }
+    }
+  }
+  visit(selector.body)
+  return expressions
+}
 
 function identifierName(node) {
   return node?.type === 'Identifier' ? node.name : null
@@ -123,6 +233,9 @@ export function allocates(rawExpression, everyBranch, selector, state, helpers, 
     (receiverName === 'Array' && ALLOCATING_ARRAY_STATICS.has(method))
   ) {
     return true
+  }
+  if (callee?.type === 'MemberExpression' && method === 'concat') {
+    return !isKnownString(callee.object)
   }
   if (callee?.type === 'MemberExpression' && ARRAY_CHAIN_PASSTHROUGH_METHODS.has(method)) {
     return allocates(callee.object, everyBranch, selector, state, helpers, seen)
@@ -225,9 +338,16 @@ function flatMapElementValues(rawExpr, owner, state, helpers, seen) {
           return []
         }
         seen.add(helper)
-        return helpers
-          .returnedExpressions(helper)
-          .flatMap((ret) => flatMapElementValues(ret, helper, state, helpers, seen))
+        const helperReturns = helpers.returnedExpressions(helper)
+        if (
+          helperReturns.length > 0 &&
+          helperReturns.every((ret) => allocates(ret, true, helper, state, helpers))
+        ) {
+          return helperReturns.flatMap((ret) =>
+            flatMapElementValues(ret, helper, state, helpers, seen)
+          )
+        }
+        return []
       }
     }
   }
@@ -293,13 +413,15 @@ export function nestedFreshValues(
     })
   }
   if (expression.type === 'ArrayExpression') {
-    return expression.elements
-      .filter(Boolean)
-      .flatMap((element) =>
-        element.type === 'SpreadElement'
-          ? nestedFreshValues(element.argument, owner, state, helpers, seen)
-          : [{ expr: element, owner }]
-      )
+    return expression.elements.filter(Boolean).flatMap((element) => {
+      if (element.type === 'SpreadElement') {
+        if (isTupleYieldingMap(element.argument, owner, state, helpers)) {
+          return [{ expr: expression, owner }]
+        }
+        return nestedFreshValues(element.argument, owner, state, helpers, seen)
+      }
+      return [{ expr: element, owner }]
+    })
   }
   if (expression.type === 'CallExpression') {
     const callee = unwrapExpression(expression.callee)
@@ -326,6 +448,9 @@ export function nestedFreshValues(
           return helpers.returnedExpressions(mapper).map((expr) => ({ expr, owner: mapper }))
         }
         return []
+      }
+      if (isTupleYieldingMap(expression.arguments[0], owner, state, helpers)) {
+        return [{ expr: expression, owner }]
       }
       return nestedFreshValues(expression.arguments[0], owner, state, helpers, seen)
     }

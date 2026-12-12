@@ -2,7 +2,9 @@ import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
 import {
   allocates,
   expandThroughNamedHelper,
-  nestedFreshValues
+  mapVarsForCall,
+  nestedFreshValues,
+  returnedExpressions
 } from './app-store-freshness-analysis.mjs'
 import { isCachedModuleBinding } from './app-store-selector-cache.mjs'
 import { createNoFullStateSpreadInSetRule } from './app-store-full-spread-rule.mjs'
@@ -33,42 +35,6 @@ function identifierName(node) {
 
 function functionNode(node) {
   return FUNCTION_NODES.has(node?.type) ? node : null
-}
-
-function returnedExpressions(selector) {
-  if (!functionNode(selector)) {
-    return []
-  }
-  if (selector.body.type !== 'BlockStatement') {
-    return [selector.body]
-  }
-  const expressions = []
-  const visit = (node) => {
-    if (!node || typeof node !== 'object') {
-      return
-    }
-    if (node !== selector.body && FUNCTION_NODES.has(node.type)) {
-      return
-    }
-    if (node.type === 'ReturnStatement') {
-      if (node.argument) {
-        expressions.push(node.argument)
-      }
-      return
-    }
-    for (const [key, child] of Object.entries(node)) {
-      if (key === 'parent') {
-        continue
-      }
-      if (Array.isArray(child)) {
-        child.forEach(visit)
-      } else {
-        visit(child)
-      }
-    }
-  }
-  visit(selector.body)
-  return expressions
 }
 
 function resolveConstInit(id, state) {
@@ -513,46 +479,54 @@ function noWholeHotMapSelectorRule(sourceCode, filename) {
 }
 
 function noNestedFreshUnderShallowRule(sourceCode, filename) {
-  return deferredSelectorRule(sourceCode, filename, ({ selector, shallow, state }) => {
-    if (!shallow || !selector) {
-      return null
-    }
-    const cacheMap = new Map()
-    const nestedFresh = returnedExpressions(selector)
-      .filter(
-        (expression) => !isCachedModuleBinding(expression, selector, state, cacheMap, variableFor)
-      )
-      .flatMap((returnExpr) =>
-        expandThroughNamedHelper(returnExpr, selector, state, ANALYSIS_HELPERS).flatMap(
-          ({ expr, owner }) =>
-            nestedFreshValues(expr, owner, state, ANALYSIS_HELPERS).filter(
-              (nested) =>
-                !isCachedModuleBinding(
-                  nested.expr,
-                  nested.owner,
-                  state,
-                  cacheMap,
-                  variableFor,
-                  nested.owner === selector
-                    ? returnExpr
-                    : nested.owner === owner
-                      ? expr
-                      : nested.expr,
-                  nested.propKey ?? null
-                )
-            )
+  return deferredSelectorRule(
+    sourceCode,
+    filename,
+    ({ node, keyHookSpec, selector, shallow, state }) => {
+      if (!shallow || !selector) {
+        return null
+      }
+      const cacheMap = new Map()
+      const helpers = {
+        ...ANALYSIS_HELPERS,
+        mapVars: mapVarsForCall(node, keyHookSpec, selector, state, variableFor)
+      }
+      const nestedFresh = returnedExpressions(selector)
+        .filter(
+          (expression) => !isCachedModuleBinding(expression, selector, state, cacheMap, variableFor)
         )
-      )
-      .flatMap(({ expr, owner }) => expandThroughNamedHelper(expr, owner, state, ANALYSIS_HELPERS))
-      .find(({ expr, owner }) => allocates(expr, false, owner, state, ANALYSIS_HELPERS))
-    return nestedFresh
-      ? {
-          node: nestedFresh.expr,
-          message:
-            'useShallow compares only one level deep, so this nested fresh reference changes on every store write and defeats the memo; project the primitives the component actually renders.'
-        }
-      : null
-  })
+        .flatMap((returnExpr) =>
+          expandThroughNamedHelper(returnExpr, selector, state, helpers).flatMap(
+            ({ expr, owner }) =>
+              nestedFreshValues(expr, owner, state, helpers).filter(
+                (nested) =>
+                  !isCachedModuleBinding(
+                    nested.expr,
+                    nested.owner,
+                    state,
+                    cacheMap,
+                    variableFor,
+                    nested.owner === selector
+                      ? returnExpr
+                      : nested.owner === owner
+                        ? expr
+                        : nested.expr,
+                    nested.propKey ?? null
+                  )
+              )
+          )
+        )
+        .flatMap(({ expr, owner }) => expandThroughNamedHelper(expr, owner, state, helpers))
+        .find(({ expr, owner }) => allocates(expr, false, owner, state, helpers))
+      return nestedFresh
+        ? {
+            node: nestedFresh.expr,
+            message:
+              'useShallow compares only one level deep, so this nested fresh reference changes on every store write and defeats the memo; project the primitives the component actually renders.'
+          }
+        : null
+    }
+  )
 }
 
 // Skip JS AST deserialization in files that cannot name a store hook.
