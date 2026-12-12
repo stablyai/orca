@@ -68,10 +68,7 @@ export async function startLarkQrSession(
 
 export async function pollLarkQrSession(
   host: LarkHostService,
-  updateBotRecord: (
-    botId: string,
-    updater: (saved: Bot) => { larkApps: NonNullable<Bot['larkApps']> }
-  ) => Promise<unknown>,
+  updateBotRecord: (botId: string, updater: (saved: Bot) => Partial<Bot>) => Promise<unknown>,
   sessionId: string
 ): Promise<ConnectorLarkResult<ConnectorLarkQrPollResult>> {
   const pending = qrSessions.get(sessionId)
@@ -156,10 +153,7 @@ export function toLarkAppStatus(
 
 export async function saveAndConnectLarkApp(
   host: LarkHostService,
-  updateBotRecord: (
-    botId: string,
-    updater: (saved: Bot) => { larkApps: NonNullable<Bot['larkApps']> }
-  ) => Promise<unknown>,
+  updateBotRecord: (botId: string, updater: (saved: Bot) => Partial<Bot>) => Promise<unknown>,
   input: {
     botId: string
     appId: string
@@ -168,6 +162,7 @@ export async function saveAndConnectLarkApp(
     ownerOpenId?: string
     ownerName?: string
     tenantName?: string
+    replaceAppId?: string
   }
 ): Promise<
   | { status: 'auth_error'; error: string }
@@ -212,9 +207,13 @@ export async function saveAndConnectLarkApp(
     botName: probe.botName,
     groupMsgStatus: probe.groupMsgStatus
   })
+  const replacedAppId =
+    input.replaceAppId && input.replaceAppId !== saved.appId ? input.replaceAppId : undefined
   await updateBotRecord(input.botId, (existing) => ({
     larkApps: [
-      ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),
+      ...(existing.larkApps ?? []).filter(
+        (entry) => entry.appId !== saved.appId && entry.appId !== replacedAppId
+      ),
       {
         appId: saved.appId,
         region: saved.region,
@@ -223,9 +222,21 @@ export async function saveAndConnectLarkApp(
         ...(saved.ownerOpenId ? { ownerOpenId: saved.ownerOpenId } : {}),
         ...(saved.ownerName ? { ownerName: saved.ownerName } : {})
       }
-    ]
+    ],
+    // Lark open_ids are app-scoped, so replacing with a different appId drops the old app's grants.
+    ...(replacedAppId
+      ? {
+          members: existing.members.filter(
+            (m) => !(m.source === 'lark' && m.workspaceId === replacedAppId)
+          )
+        }
+      : {})
   }))
   await host.connectAppWithRetry(saved)
+  if (replacedAppId) {
+    host.router.clearPairingCode(replacedAppId)
+    await host.disconnectApp(replacedAppId, { deleteCredentials: true })
+  }
   const pairingCode = !ownerOpenId ? host.router.ensurePairingCode(saved.appId) : undefined
   const states = await host.listAppStates(input.botId)
   const app = toLarkAppStatus(

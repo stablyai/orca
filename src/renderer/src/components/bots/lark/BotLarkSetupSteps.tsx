@@ -1,11 +1,9 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React, { useState } from 'react'
+import React from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -17,8 +15,6 @@ import { BotLarkQrFrame } from './BotLarkQrFrame'
 import {
   LARK_SETUP_ERR,
   larkAdminApprovalUrl,
-  larkDeveloperConsoleUrl,
-  larkManualPermissionsJson,
   larkRegionSupportsQr,
   type LarkSetupStep
 } from './lark-setup-step'
@@ -78,7 +74,7 @@ export function CopyFieldRow(p: { text: string; label: string }): React.JSX.Elem
   )
 }
 
-function RegionPicker(p: {
+export function RegionPicker(p: {
   region: LarkRegion
   onPick: (r: LarkRegion) => void
 }): React.JSX.Element {
@@ -269,122 +265,5 @@ export function LarkPendingAdminStep(
         </Button>
       </DialogFooter>
     </div>
-  )
-}
-
-export function LarkManualStep(
-  p: LarkStepCommon & {
-    step: Extract<LarkSetupStep, { kind: 'manual' }>
-    onPickRegion: (region: LarkRegion) => void
-    onConnect: (appId: string, appSecret: string) => void
-    onUseQr: () => void
-  }
-): React.JSX.Element {
-  const t = useTranslate()
-  const [fields, setFields] = useState({ appId: '', appSecret: '' })
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault()
-        p.onConnect(fields.appId.trim(), fields.appSecret.trim())
-      }}
-    >
-      <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
-      <ol className="list-decimal space-y-2.5 pl-4 text-[13px] leading-relaxed text-muted-foreground">
-        <li>
-          <Button
-            type="button"
-            variant="link"
-            size="inlineText"
-            onClick={() => openAppHttpLink(larkDeveloperConsoleUrl(p.step.region))}
-          >
-            {t('bots.lark.manual.devConsole', 'Open {{service}} Developer Console', p)}
-            <ExternalLink className="size-3" />
-          </Button>{' '}
-          <BotHowToAsk
-            text={t(
-              'bots.lark.manual.step1Tail',
-              'and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>.',
-              { name: p.botName, ...HOW_TO_ASK_ESCAPED }
-            )}
-          />
-        </li>
-        <li className="space-y-1.5">
-          <BotHowToAsk
-            text={t(
-              'bots.lark.manual.step2',
-              'In <strong>Add Features</strong>, enable <strong>Bot</strong>. In <strong>Permissions & Scopes</strong>, batch-import this permissions JSON:'
-            )}
-          />
-          <CopyFieldRow
-            text={larkManualPermissionsJson()}
-            label={t('bots.lark.manual.copyPermissions', 'Copy permissions JSON')}
-          />
-        </li>
-        <li className="space-y-2">
-          <BotHowToAsk
-            text={t(
-              'bots.lark.manual.step3',
-              'In <strong>Credentials & Basic Info</strong>, paste <strong>App ID</strong> and <strong>App Secret</strong> below, then click <strong>Connect</strong>.'
-            )}
-          />
-          <div className="grid grid-cols-2 gap-2.5 text-foreground">
-            <div className="space-y-1">
-              <Label htmlFor="lark-app-id">{t('bots.lark.manual.appId', 'App ID')}</Label>
-              <Input
-                id="lark-app-id"
-                value={fields.appId}
-                onChange={(e) => setFields((f) => ({ ...f, appId: e.target.value }))}
-                placeholder={t('bots.lark.manual.appIdPlaceholder', 'cli_…')}
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="lark-app-secret">
-                {t('bots.lark.manual.appSecret', 'App Secret')}
-              </Label>
-              <Input
-                id="lark-app-secret"
-                type="password"
-                value={fields.appSecret}
-                onChange={(e) => setFields((f) => ({ ...f, appSecret: e.target.value }))}
-                placeholder={t('bots.lark.manual.secretPlaceholder', 'Paste App Secret')}
-                autoComplete="off"
-              />
-            </div>
-          </div>
-        </li>
-      </ol>
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {t(
-          'bots.lark.manual.storageNote',
-          'Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.',
-          { host: p.hostLabel }
-        )}
-      </p>
-      <LarkErrorAlert error={p.step.error} service={p.service} />
-      <DialogFooter className="items-center">
-        <Button
-          type="button"
-          variant="link-muted"
-          size="inlineText"
-          className="mr-auto"
-          onClick={p.onUseQr}
-        >
-          {larkRegionSupportsQr(p.step.region)
-            ? t('bots.lark.setup.useQrInstead', 'Use QR code instead')
-            : t('bots.lark.manual.back', 'Back')}
-        </Button>
-        <Button type="button" variant="ghost" onClick={p.onClose}>
-          {t('bots.discord.setup.close', 'Close')}
-        </Button>
-        <Button type="submit" disabled={p.busy || !fields.appId.trim() || !fields.appSecret.trim()}>
-          {p.busy && <Loader2 className="size-3.5 animate-spin" />}
-          {t('bots.lark.manual.connect', 'Connect')}
-        </Button>
-      </DialogFooter>
-    </form>
   )
 }

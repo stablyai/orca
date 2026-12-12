@@ -65,4 +65,20 @@ describe('telegramCardFace', () => {
     expect(auth.kind).toBe('auth-error')
     expect(auth.status?.tone).toBe('attention')
   })
+
+  it('shows Reconnecting… when retrying after connect without flashing during initial connect', () => {
+    const connecting = telegramCardFace(LINK, {
+      status: 'ready',
+      telegram: { bots: [{ ...LIVE_BASE, pollState: 'connecting' }] }
+    })
+    expect(connecting.kind).toBe('connected')
+    expect(connecting.status).toBeNull()
+
+    const reconnecting = telegramCardFace(LINK, {
+      status: 'ready',
+      telegram: { bots: [{ ...LIVE_BASE, pollState: 'reconnecting' }] }
+    })
+    expect(reconnecting.kind).toBe('reconnecting')
+    expect(reconnecting.status).toEqual({ label: 'Reconnecting…', tone: 'neutral' })
+  })
 })

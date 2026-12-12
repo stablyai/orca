@@ -25,6 +25,7 @@ export function botLarkCalls(hostId: ExecutionHostId) {
       region: LarkRegion
       appId: string
       appSecret: string
+      replaceAppId?: string
     }) => call<ConnectorLarkManualConnectResult>(hostId, 'bots.lark.connectManual', args),
     completePairing: (args: { appId: string }) =>
       call<{ paired: boolean; ownerOpenId?: string }>(hostId, 'bots.lark.completePairing', args),

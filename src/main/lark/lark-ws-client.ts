@@ -188,8 +188,7 @@ export class LarkWsClient {
       let timer: ReturnType<typeof setTimeout> | undefined
       const onOpen = (): void => {
         if (this.closed || gen !== this.generation) {
-          finish(false)
-          return
+          return finish(false)
         }
         this.socket = ws
         this.attachHandlers(ws, gen)
@@ -238,10 +237,8 @@ export class LarkWsClient {
           attempt === 0 || (isStart && attempt === 1)
             ? this.cfg.nonceMs * Math.random()
             : this.cfg.intervalMs
-        const keepGoing = await new Promise<boolean>((resolve) =>
-          this.armTimer('reconnect', delayMs, () =>
-            resolve(!this.closed && gen === this.generation)
-          )
+        const keepGoing = await new Promise<boolean>((r) =>
+          this.armTimer('reconnect', delayMs, () => r(!this.closed && gen === this.generation))
         )
         if (!keepGoing) {
           return
@@ -253,8 +250,7 @@ export class LarkWsClient {
       }
       if (!pull.ok && !pull.retryable) {
         this.hasEverConnected = false
-        this.safeCall(this.opts.onError, new Error(pull.error ?? 'WebSocket connect failed'))
-        return
+        return this.safeCall(this.opts.onError, new Error(pull.error ?? 'WebSocket connect failed'))
       }
       if (pull.ok) {
         this.serviceId = pull.serviceId
@@ -272,9 +268,13 @@ export class LarkWsClient {
       maxRetries ??= this.cfg.reconnectCount
       const retries = isStart ? attempt : attempt + 1
       if (retries > 0 && maxRetries >= 0 && retries >= maxRetries) {
-        const err = new Error(`WebSocket reconnect exhausted after ${retries} attempts`)
-        this.safeCall(this.opts.onError, err)
-        return
+        return this.safeCall(
+          this.opts.onError,
+          new Error(`WebSocket reconnect exhausted after ${retries} attempts`)
+        )
+      }
+      if (isStart && attempt === 0) {
+        this.safeCall(this.opts.onReconnecting)
       }
     }
   }

@@ -93,3 +93,35 @@ export const pendingAdmin = defineFixture({
     </Frame>
   )
 })
+
+export const failed = defineFixture({
+  width: 440,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'failed'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const reconnecting = defineFixture({
+  width: 440,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'reconnecting'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})

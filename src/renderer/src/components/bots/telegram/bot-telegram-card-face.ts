@@ -4,10 +4,12 @@ import type { BotTelegramView } from '@/lib/bot-telegram-state'
 import type { BotTelegramLink } from '../../../../../shared/bot-types'
 import type { ConnectorTelegramBotStatus } from '../../../../../shared/connector-bot-telegram-contract'
 import type { BotConnectorStatus } from '../bot-connector-row-parts'
+import { connectorReconnectingStatus } from '../bot-connector-status'
 import { formatTelegramOwnerLabel } from './telegram-setup-step'
 
 export type TelegramCardKind =
   | 'connected'
+  | 'reconnecting'
   | 'privacy-on'
   | 'conflict'
   | 'auth-error'
@@ -110,6 +112,15 @@ export function telegramCardFace(link: BotTelegramLink, view: BotTelegramView): 
         label: translate('bots.telegram.card.disconnected', 'Disconnected'),
         tone: 'attention'
       },
+      live
+    }
+  }
+  if (live.pollState === 'reconnecting') {
+    return {
+      kind: 'reconnecting',
+      handle,
+      description,
+      status: connectorReconnectingStatus(),
       live
     }
   }
