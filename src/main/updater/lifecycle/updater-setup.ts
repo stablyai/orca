@@ -2,6 +2,7 @@ import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { ReleaseBuildListOptions } from '../releases/updater-release-build-cache'
 import {
   managesUpdates,
@@ -187,7 +188,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       )
       this.sendStatus({
         state: 'error',
-        message: `The server update did not complete: ${serveHandoffFailure.reason}`,
+        ...updaterCodedMessage('serveUpdateIncomplete', { reason: serveHandoffFailure.reason }),
         failurePhase: 'install',
         version: serveHandoffFailure.targetVersion,
         userInitiated: true

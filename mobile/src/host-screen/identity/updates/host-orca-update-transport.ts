@@ -5,6 +5,8 @@ import type { RpcClientContextValue } from '../../../transport/connection/rpc-cl
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { scopeRpcClientToExecutionHost } from '../../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { translate } from '../../../i18n/mobile-i18n'
+import { hostUpdaterFailureText } from './host-orca-update-failure-copy'
 
 type RuntimeExecutionHostId = `runtime:${string}`
 import {
@@ -97,10 +99,10 @@ export function stageTransport(
       new Promise((resolve, reject) =>
         setTimeout(() => (alive() ? resolve() : reject(new Error('host_removed'))), milliseconds)
       ),
-    // The host words its own updater failures; other codes are worded by the sheet.
+    // The host words its own updater failures (known codes in the phone's language); the sheet words other codes.
     describeError: (error) =>
       error instanceof RemoteServerUpdaterStatusError
-        ? error.status.message
+        ? hostUpdaterFailureText(error.status, translate)
         : error instanceof Error
           ? error.message
           : String(error)
