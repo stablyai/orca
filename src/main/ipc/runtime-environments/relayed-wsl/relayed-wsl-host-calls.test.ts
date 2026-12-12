@@ -29,6 +29,8 @@ vi.mock('../connections/runtime-environment-relay-link', () => ({
   clearRelayDialHolds: (environmentId?: string) => holdsCleared.push(environmentId)
 }))
 vi.mock('./relayed-wsl-host-connection', () => ({
+  beginRelayedWslHostListRead: () => () => {},
+  relistRelayedWslHostsOnNextReady: () => {},
   relayedWslHostConnection: (environmentId: string, connection: unknown) => ({
     request: async (...args: unknown[]) => {
       sent.push([environmentId, connection, ...args])
@@ -64,6 +66,7 @@ vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', a
 
 const { callRelayedWslHost, connectRelayedWslHost } = await import('./relayed-wsl-host-calls')
 const { listRelayedWslHosts, relayedWslHostsFrom } = await import('./relayed-wsl-host-list')
+const { relayedWslMachineOffline } = await import('./relayed-wsl-host-calls')
 const { clearRelayedWslHostRuntimeIdsForTests } = await import('./relayed-wsl-host-runtime-ids')
 
 const relaying = (capabilities: string[], verification = 'verified') => ({
@@ -290,4 +293,17 @@ describe('relayed WSL host calls', () => {
     expect(holdsCleared).toEqual(['windows'])
     expect(sent.map((args) => args[2])).toEqual(['status.get'])
   })
+})
+
+// Offline keeps what the machine last listed; a refusal or retirement withdraws it.
+it('counts a machine offline only while it is unreachable, never once it refused this client', () => {
+  expect(relayedWslMachineOffline('windows')).toBe(true)
+  snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY], 'unavailable'))
+  expect(relayedWslMachineOffline('windows')).toBe(true)
+  snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY], 'blocked'))
+  expect(relayedWslMachineOffline('windows')).toBe(false)
+  snapshots.set('windows', { ...relaying([], 'unavailable'), retired: true })
+  expect(relayedWslMachineOffline('windows')).toBe(false)
+  snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+  expect(relayedWslMachineOffline('windows')).toBe(false)
 })

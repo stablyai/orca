@@ -170,7 +170,8 @@ function relistOnce(
   reason: RelistReason
 ): Promise<readonly RelayedWslHostView[]> | null {
   const { environmentId } = view
-  // Why: a list read while the machine is offline omits it, dropping the host's label and status.
+  // Why: nothing to re-read while the machine is out of contact; its list answers null then, and
+  // its contact coming back reads it again (relayed-wsl-host-contact-watch.ts).
   if (!statusStore?.machineConnected(view.pairedEnvironmentId)) {
     return null
   }

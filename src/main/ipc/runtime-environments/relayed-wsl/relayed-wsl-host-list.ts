@@ -14,6 +14,7 @@ import type {
   RelayedWslHostView
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
+  beginRelayedWslHostListRead,
   relayedWslHostConnection,
   relistRelayedWslHostsOnNextReady
 } from './relayed-wsl-host-connection'
@@ -85,6 +86,7 @@ export async function listRelayedWslHosts(userDataPath: string): Promise<Relayed
       }
       return [
         (async (): Promise<RelayedWslHostMachine> => {
+          const endRead = beginRelayedWslHostListRead(pairedEnvironmentId)
           try {
             const response = await relayedWslHostConnection(
               pairedEnvironmentId,
@@ -98,6 +100,8 @@ export async function listRelayedWslHosts(userDataPath: string): Promise<Relayed
             }
           } catch {
             // Falls through: kept, and read again on the machine's next ready socket.
+          } finally {
+            endRead()
           }
           relistRelayedWslHostsOnNextReady(pairedEnvironmentId)
           return { pairedEnvironmentId, hosts: null }

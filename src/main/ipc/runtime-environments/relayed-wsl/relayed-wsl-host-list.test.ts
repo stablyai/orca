@@ -24,6 +24,7 @@ vi.mock('./relayed-wsl-host-calls', () => ({
   relayedWslMachineOffline: (id: string) => mocks.offline.has(id)
 }))
 vi.mock('./relayed-wsl-host-connection', () => ({
+  beginRelayedWslHostListRead: () => () => {},
   relayedWslHostConnection: () => ({ request: mocks.request }),
   relistRelayedWslHostsOnNextReady: mocks.relistOnNextReady
 }))

@@ -16,11 +16,32 @@ type Cached = { pairingKey: string; connection: RemoteRuntimeSharedControlConnec
 const connections = new Map<string, Cached>()
 // Machines whose last list read failed: their next ready socket reads it once more.
 const relistOnNextReady = new Set<string>()
+// List reads in flight per machine: one that dialled the socket goes out on it once it is ready,
+// so that ready needs no second read (else a socket that keeps dropping repeats it unthrottled).
+const listReadsInFlight = new Map<string, number>()
 let listStale: (pairedEnvironmentId: string) => void = () => {}
 
 /** Where a machine whose list must be read again on its new socket is reported (the window). */
 export function onRelayedWslHostListStale(listener: (pairedEnvironmentId: string) => void): void {
   listStale = listener
+}
+
+/** Counts a list read on this machine from its send until it settles; returns its end. */
+export function beginRelayedWslHostListRead(pairedEnvironmentId: string): () => void {
+  listReadsInFlight.set(pairedEnvironmentId, (listReadsInFlight.get(pairedEnvironmentId) ?? 0) + 1)
+  let ended = false
+  return () => {
+    if (ended) {
+      return
+    }
+    ended = true
+    const left = (listReadsInFlight.get(pairedEnvironmentId) ?? 1) - 1
+    if (left > 0) {
+      listReadsInFlight.set(pairedEnvironmentId, left)
+    } else {
+      listReadsInFlight.delete(pairedEnvironmentId)
+    }
+  }
 }
 
 /** A list read on this machine failed: retried once its next socket is ready, never on a timer. */
@@ -54,7 +75,8 @@ export function relayedWslHostConnection(
     onReady: () => {
       const reconnected = readied
       readied = true
-      if (relistOnNextReady.delete(pairedEnvironmentId) || reconnected) {
+      const pending = relistOnNextReady.delete(pairedEnvironmentId) || reconnected
+      if (pending && !listReadsInFlight.has(pairedEnvironmentId)) {
         listStale(pairedEnvironmentId)
       }
     }
@@ -69,4 +91,5 @@ onRemoteRuntimeOneLinkReleased((environmentId) => closeRelayedWslHostConnection(
 export function closeRelayedWslHostConnection(pairedEnvironmentId: string): void {
   connections.get(pairedEnvironmentId)?.connection.close()
   connections.delete(pairedEnvironmentId)
+  relistOnNextReady.delete(pairedEnvironmentId)
 }

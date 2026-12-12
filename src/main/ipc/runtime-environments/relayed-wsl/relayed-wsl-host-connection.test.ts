@@ -22,8 +22,13 @@ vi.mock(
   })
 )
 
-const { onRelayedWslHostListStale, relayedWslHostConnection, relistRelayedWslHostsOnNextReady } =
-  await import('./relayed-wsl-host-connection')
+const {
+  beginRelayedWslHostListRead,
+  closeRelayedWslHostConnection,
+  onRelayedWslHostListStale,
+  relayedWslHostConnection,
+  relistRelayedWslHostsOnNextReady
+} = await import('./relayed-wsl-host-connection')
 
 const credential = { kind: 'token' as const, deviceToken: 'device-token' }
 const relayPairing: PairedRuntimeConnection = {
@@ -85,4 +90,31 @@ it('asks for a list read on each reconnected socket, and on the next one after a
   built.at(-1)!.onReady!()
   expect(stale).toHaveBeenCalledTimes(1)
   expect(stale).toHaveBeenCalledWith('windows-first-read-failed')
+})
+
+// A list read that dialled the socket goes out on it once ready: a second read would repeat with
+// every drop of a socket that keeps authenticating and closing.
+it('asks for no extra read on a ready socket a list read is already waiting on', () => {
+  const stale = vi.fn()
+  onRelayedWslHostListStale(stale)
+  relayedWslHostConnection('windows-flapping', directPairing)
+  const ready = built.at(-1)!.onReady!
+  ready()
+  const endRead = beginRelayedWslHostListRead('windows-flapping')
+  ready()
+  ready()
+  expect(stale).not.toHaveBeenCalled()
+  endRead()
+  ready()
+  expect(stale).toHaveBeenCalledTimes(1)
+})
+
+it('forgets a failed read’s retry when the machine’s socket is closed', () => {
+  const stale = vi.fn()
+  onRelayedWslHostListStale(stale)
+  relistRelayedWslHostsOnNextReady('windows-closed')
+  closeRelayedWslHostConnection('windows-closed')
+  relayedWslHostConnection('windows-closed', directPairing)
+  built.at(-1)!.onReady!()
+  expect(stale).not.toHaveBeenCalled()
 })
