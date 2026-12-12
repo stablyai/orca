@@ -30,6 +30,8 @@ import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
 import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import { setBotSidebarChildren } from './bot-sidebar-child-presence'
 import { useBotSidebarPaging } from './bot-sidebar-paging'
@@ -124,6 +126,20 @@ export function BotSidebarEntry({
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(folderWorkspaceKey(home.id))
   const folded = useAppStore((s) => s.collapsedGroups.has(groupKey))
+  // A chat row can only own the highlight when the front tab is one of this bot's chats: an
+  // agent session in the bot's home workspace. An editor tab (e.g. SOUL.md) or no tab keeps
+  // the card highlighted, so the entry never ends up with nothing highlighted.
+  const chatRowActive = useAppStore((s) => {
+    const activeKey = s.activeWorkspaceKey ?? s.activeWorktreeId
+    if (
+      !activeKey ||
+      physicalWorkspaceOf(activeKey) !== folderWorkspaceKey(bot.folderWorkspaceId)
+    ) {
+      return false
+    }
+    const tab = selectFrontTab(s)
+    return tab?.contentType === 'agent-session'
+  })
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   // Full-page Tasks/Activity views have no open workspace line, as in AttachedWorktreeCards.
@@ -191,7 +207,10 @@ export function BotSidebarEntry({
       <BotRow
         bot={bot}
         home={home}
-        isActive={isActive}
+        // Let a chat row own the active state only when the chat list is showing and one of this
+        // bot's chats is the front tab; otherwise the card keeps the highlight (folded, down host,
+        // or an editor tab such as SOUL.md), so nothing ends up unhighlighted.
+        isActive={isActive && !(botListsUnderRow({ folded, hostDown: offline }) && chatRowActive)}
         onOpen={onOpen}
         dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
