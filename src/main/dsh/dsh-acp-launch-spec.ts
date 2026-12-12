@@ -12,6 +12,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
+import { readDshConfiguredModel } from './dsh-configured-model'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -118,6 +119,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   account: directoryAccountBinding('DSH_HOME', (homePath) => join(homePath, '.dsh')),
   installDirectories: dshInstallDirectories,
   minimumVersions: ['0.2.0'],
+  configuredModel: (env) => readDshConfiguredModel(env),
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: false,
@@ -137,7 +139,8 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
       join(dshHome, 'settings.yaml'),
       join(dshHome, 'storages', 'settings.json'),
       join(dshHome, 'profiles', 'acp', 'cordis.patch.yml'),
-      join(dshHome, 'profiles', 'acp', 'package.json')
+      join(dshHome, 'profiles', 'acp', 'package.json'),
+      join(dshHome, 'profiles', 'desktop', 'cordis.patch.yml')
     ]
   },
   instructions: deliverDshInstructions,
