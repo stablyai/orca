@@ -311,8 +311,7 @@ export function registerRuntimeClientIpcBridge(
   unsubs.push(syncStreamsOnRelayedWslHostLists(readSyncState, handleRuntimeEnvironmentStoreWrite))
   // Subscribe before streams start; replay invalidation can synchronously publish SSH buckets needing exactly one replacement subscription.
   runtimeClientEventsSync.sync()
-  unsubs.push(runtimeClientEventsSync.stop)
-  unsubs.push(runtimeProjectRefreshScheduler.stop)
+  unsubs.push(runtimeClientEventsSync.stop, runtimeProjectRefreshScheduler.stop)
 
   return unsubscribeRuntimeEnvironmentStore
 }
