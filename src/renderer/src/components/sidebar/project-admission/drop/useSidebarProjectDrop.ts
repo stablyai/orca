@@ -106,18 +106,21 @@ export function useSidebarProjectDrop(): {
 } {
   const t = useTranslate()
   const openModal = useAppStore((s) => s.openModal)
-  const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const focusedRuntimeId = useAppStore((s) => getFocusedDropRuntimeId(s.settings))
+  const wslHostsEnabled = useAppStore((s) => isWslHostsSettingOn(s.settings))
+  const runtimeEnvironments = useAppStore((s) =>
+    focusedRuntimeId && wslHostsEnabled ? s.runtimeEnvironments : null
+  )
+  const wslDropHosts = useMemo(
+    () =>
+      runtimeEnvironments ? listWslHostWindowsPathAccess(runtimeEnvironments, wslHostsEnabled) : [],
+    [runtimeEnvironments, wslHostsEnabled]
+  )
+  const remoteRuntimeActive = isSidebarProjectDropRefusedByFocus(focusedRuntimeId, wslDropHosts)
   const [isDragOver, setIsDragOver] = useState(false)
   const [isHandlingDrop, setIsHandlingDrop] = useState(false)
   const handlingDropRef = useRef(false)
   const dragDepthRef = useRef(0)
-  const wslDropHosts = useMemo(
-    () => getWslDropHosts({ runtimeEnvironments, settings }),
-    [runtimeEnvironments, settings]
-  )
-  const focusedRuntimeId = getFocusedDropRuntimeId(settings)
-  const remoteRuntimeActive = isSidebarProjectDropRefusedByFocus(focusedRuntimeId, wslDropHosts)
   const mountedRef = useMountedRef()
 
   const clearDragState = useCallback(() => {
