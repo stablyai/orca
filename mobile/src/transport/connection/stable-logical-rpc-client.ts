@@ -202,7 +202,7 @@ export function createStableLogicalRpcClient(
       publishState('disconnected')
     },
 
-    async migrateTo(nextSession, path, timeoutMs = 12_000, shouldAbort, extraSubscribeAbort) {
+    async migrateTo(nextSession, path, timeoutMs, shouldAbort, extraSubscribeAbort) {
       if (closed) {
         nextSession.close()
         throw new Error('Client closed')

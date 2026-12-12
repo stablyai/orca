@@ -1,4 +1,5 @@
 import type { RpcClient } from '../rpc/rpc-client-contract'
+import { MOBILE_TRANSPORT_STALL_TIMEOUT_MS } from '../connection/mobile-transport-deadlines'
 import {
   relayDialStageBudgetMs,
   relayDialStageSource,
@@ -23,7 +24,7 @@ export class ReplacementAuthenticationTimeoutError extends Error {
 // Give progressing relay stages separate budgets so slow assignment does not restart the same work through director fallback.
 export function waitForAuthenticated(
   session: RpcClient,
-  timeoutMs: number,
+  timeoutMs = MOBILE_TRANSPORT_STALL_TIMEOUT_MS,
   shouldAbort?: () => boolean,
   subscribeAbort?: (check: () => void) => () => void
 ): Promise<void> {
@@ -49,7 +50,7 @@ export function waitForAuthenticated(
       return true
     }
     // Why: armed before subscribing — a synchronous notification during registration
-    // must find a timer to clear, or a settled wait leaves it running for 12s.
+    // must find a timer to clear, or a settled wait leaves it running until the deadline.
     arm(stages?.getDialStage() ?? null)
     unsubscribe = session.onStateChange((state) => {
       if (abortIfSuperseded()) {

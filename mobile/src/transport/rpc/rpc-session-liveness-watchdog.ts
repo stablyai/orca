@@ -1,3 +1,4 @@
+import { MOBILE_TRANSPORT_STALL_TIMEOUT_MS } from '../connection/mobile-transport-deadlines'
 import {
   defaultCancelTimer,
   defaultScheduleTimer,
@@ -5,11 +6,11 @@ import {
 } from '../../platform/timer-scheduler'
 
 export const LIVENESS_IDLE_MS = 20_000
-export const LIVENESS_PROBE_TIMEOUT_MS = 8_000
 export const MISSED_PROBE_LIMIT = 3
+export const LIVENESS_PROBE_TIMEOUT_MS = MOBILE_TRANSPORT_STALL_TIMEOUT_MS / MISSED_PROBE_LIMIT
 export const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
-// One miss ends a session already suspected dead; long enough for radio wake and TCP retransmit before redial.
-export const DECISIVE_PROBE_TIMEOUT_MS = 4_000
+export const DECISIVE_PROBE_TIMEOUT_MS = MOBILE_TRANSPORT_STALL_TIMEOUT_MS
+export const SUSPECT_CONNECTION_IDLE_MS = 4_000
 // LAN replies in <50ms; bound half-open post-background LAN sockets well inside the 5s calm window.
 export const LAN_RESUME_PROBE_TIMEOUT_MS = 1_500
 
@@ -159,20 +160,20 @@ export class RpcSessionLivenessWatchdog {
     this.lastVoluntaryProbeAt = now
     if (decisive) {
       this.lastDecisiveProbeAt = now
-      // A decisive check replacing an idle probe starts its own miss budget (e.g. Tailscale 2x4s roam).
+      // A decisive check replacing an idle probe starts its own miss budget.
       this.missedProbes = 0
     }
     this.startProbe(identity, decisiveTimeoutMs, decisiveMissedLimit)
   }
 
-  // For a caller that stopped hearing back: a session heard from within the window is not suspect, no foreground rate limit applies, and a tolerant probe already running is cut short.
+  // Probe on behalf of a waiting caller as soon as the connection goes quiet.
   probeCurrentDecisively(): void {
     const identity = this.identity
     const decisiveRunning = this.probeId !== null && this.activeDecisiveTimeoutMs !== null
     if (
       identity &&
       !decisiveRunning &&
-      this.now() - this.lastInboundAt >= DECISIVE_PROBE_TIMEOUT_MS
+      this.now() - this.lastInboundAt >= SUSPECT_CONNECTION_IDLE_MS
     ) {
       this.startProbe(identity, DECISIVE_PROBE_TIMEOUT_MS)
     }

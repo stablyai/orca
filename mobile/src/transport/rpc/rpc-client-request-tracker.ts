@@ -1,3 +1,4 @@
+import { MOBILE_TRANSPORT_STALL_TIMEOUT_MS } from '../connection/mobile-transport-deadlines'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
@@ -9,8 +10,6 @@ import type { SendRequestOptions } from './unvalidated-rpc-request-port'
 import type { RpcEnvelopeFields, RpcRequestFrame } from './rpc-envelope-fields'
 import type { ConnectionState } from '../connection/connection-state'
 import type { RpcResponse } from './rpc-wire-types'
-
-const REQUEST_TIMEOUT_MS = 30_000
 
 type PendingRequest = {
   resolve: (response: RpcResponse) => void
@@ -60,7 +59,7 @@ export class RpcClientRequestTracker {
     return this.sendConnectedRequest(
       method,
       params,
-      resolvePostConnectRequestTimeout(budget, REQUEST_TIMEOUT_MS),
+      resolvePostConnectRequestTimeout(budget, MOBILE_TRANSPORT_STALL_TIMEOUT_MS),
       requestOptions?.envelope,
       requestOptions?.signal
     )
@@ -69,7 +68,7 @@ export class RpcClientRequestTracker {
   sendAuthenticatedRequest(
     method: string,
     params: unknown,
-    timeoutMs = REQUEST_TIMEOUT_MS
+    timeoutMs = MOBILE_TRANSPORT_STALL_TIMEOUT_MS
   ): Promise<RpcResponse> {
     return this.sendConnectedRequest(method, params, timeoutMs)
   }

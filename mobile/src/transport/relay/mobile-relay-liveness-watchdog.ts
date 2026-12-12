@@ -1,5 +1,6 @@
 import {
   DECISIVE_PROBE_TIMEOUT_MS,
+  LIVENESS_PROBE_TIMEOUT_MS,
   livenessProbeFrame,
   RpcSessionLivenessWatchdog,
   type RpcSessionIdentity
@@ -25,7 +26,7 @@ export function createMobileRelayLivenessWatchdog(args: {
     isLinkBusy: (framesArrived, silentMs) =>
       framesArrived || (silentMs < args.requestTimeoutMs && args.hasWrittenPending()),
     idleProbeMs: 15_000,
-    probeTimeoutMs: 4_000,
+    probeTimeoutMs: LIVENESS_PROBE_TIMEOUT_MS,
     missedProbeLimit: 2,
     voluntaryProbeMinIntervalMs: 10_000,
     sendProbe: (_identity, id) => args.isConnected() && args.sendFrame(livenessProbeFrame(id)),
@@ -43,8 +44,7 @@ export function createMobileRelayLivenessWatchdog(args: {
   })
 }
 
-// Relay has nothing faster to fail over to, so a network change gets two 4 s strikes (as Tailscale
-// does): one late reply on a slow or tethered cellular path would only tear down and redial Relay.
+// A network change can briefly stall Relay and Tailscale before the path recovers.
 export const RELAY_NETWORK_CHANGE_PROBE_LIMIT = 2
 
 export function probeRelayOnForeground(

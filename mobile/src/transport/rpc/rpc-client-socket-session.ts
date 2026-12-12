@@ -1,5 +1,5 @@
+import { MOBILE_TRANSPORT_STALL_TIMEOUT_MS } from '../connection/mobile-transport-deadlines'
 import type { PairedE2EEFraming } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
-import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
 import type { PairedE2EEFramingPolicy } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 import { createDirectSocketFraming, type DirectSocketFraming } from './direct-socket-framing'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
@@ -16,7 +16,6 @@ import type { ConnectionLogEmitter } from '../../diagnostics/connection/connecti
 import type { ConnectionState } from '../connection/connection-state'
 import type { RpcRequest, RpcResponse } from './rpc-wire-types'
 
-const CONNECT_TIMEOUT_MS = 12_000
 const WEBSOCKET_CONNECTING_STATE = 0
 const UNAUTHORIZED_CLOSE_CODE = 4001
 
@@ -69,7 +68,7 @@ export class RpcClientSocketSession {
       onExpired: () => this.options.onForcedClose(this)
     })
     this.attachHandlers()
-    this.deadlines.arm('connect', CONNECT_TIMEOUT_MS)
+    this.deadlines.arm('connect', MOBILE_TRANSPORT_STALL_TIMEOUT_MS)
   }
 
   sendEncrypted(request: RpcRequest): boolean {
@@ -267,7 +266,7 @@ export class RpcClientSocketSession {
       this.options.onForcedClose(this)
       return
     }
-    this.deadlines.arm('handshake', PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
+    this.deadlines.arm('handshake', MOBILE_TRANSPORT_STALL_TIMEOUT_MS)
   }
 
   private deliverRpcText(plaintext: string): void {

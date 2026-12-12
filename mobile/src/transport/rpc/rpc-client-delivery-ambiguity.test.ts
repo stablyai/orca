@@ -289,14 +289,36 @@ describe('mobile rpc-client socket recovery', () => {
     client.close()
   })
 
-  it('gives connected Tailscale sockets two 4s network-change probes while keeping LAN at one', async () => {
+  it('delivers a late reply on the original socket after a stalled dial and network change', async () => {
+    const client = connect('ws://100.64.0.2:6768', 'token', 'server-key')
+    const socket = mockSockets[0]!
+    await vi.advanceTimersByTimeAsync(40_000)
+    socket.open()
+    await vi.advanceTimersByTimeAsync(40_000)
+    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
+    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+
+    const pending = client.sendRequest('status.get')
+    await vi.advanceTimersByTimeAsync(0)
+    const request = socket.sent.map(readRequest).find((frame) => frame?.method === 'status.get')
+    expect(request).toBeDefined()
+    client.notifyForeground('network-change')
+    await vi.advanceTimersByTimeAsync(40_000)
+    socket.receive(`encrypted:${JSON.stringify({ id: request!.id, ok: true, result: {} })}`)
+    await expect(pending).resolves.toMatchObject({ ok: true })
+    expect(client.getState()).toBe('connected')
+    expect(mockSockets).toHaveLength(1)
+    client.close()
+  })
+
+  it('gives connected Tailscale sockets two network-change probes while keeping LAN at one', async () => {
     const tailnet = connectAuthenticated('ws://100.64.0.2:6768')
     const lan = connectAuthenticated('ws://192.168.1.20:6768')
 
     tailnet.client.notifyForeground('network-change')
     lan.client.notifyForeground('network-change')
 
-    await vi.advanceTimersByTimeAsync(4_000)
+    await vi.advanceTimersByTimeAsync(300_000)
     expect(lan.client.getState()).toBe('reconnecting')
     expect(tailnet.client.getState()).toBe('connected')
 
@@ -310,10 +332,10 @@ describe('mobile rpc-client socket recovery', () => {
     )
     expect(tailnet.client.getState()).toBe('connected')
 
-    // A genuinely dead Tailscale link still closes after the second 4s miss (8s total).
+    // A genuinely dead Tailscale link still closes after its second unanswered network-change probe.
     await vi.advanceTimersByTimeAsync(10_000)
     tailnet.client.notifyForeground('network-change')
-    await vi.advanceTimersByTimeAsync(8_000)
+    await vi.advanceTimersByTimeAsync(600_000)
     expect(tailnet.client.getState()).toBe('reconnecting')
 
     tailnet.client.close()

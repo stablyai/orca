@@ -1,4 +1,5 @@
 import type { RpcClient } from '../rpc/rpc-client-contract'
+import { MOBILE_TRANSPORT_STALL_TIMEOUT_MS } from '../connection/mobile-transport-deadlines'
 
 // Separate cell assignment from upgrade because ConnectionState remains connecting through both.
 export type RelayDialStage =
@@ -55,9 +56,9 @@ export class RelayDialStageTracker implements RelayDialStageSource {
 
 // Budget cell assignment plus attach, then E2EE round trips; leave confirmation slack so its own request deadline wins.
 const RELAY_DIAL_STAGE_BUDGET_MS: Record<Exclude<RelayDialStage, 'opening'>, number> = {
-  'awaiting-hello': 30_000,
-  handshaking: 12_000,
-  confirming: 35_000
+  'awaiting-hello': MOBILE_TRANSPORT_STALL_TIMEOUT_MS,
+  handshaking: MOBILE_TRANSPORT_STALL_TIMEOUT_MS,
+  confirming: MOBILE_TRANSPORT_STALL_TIMEOUT_MS + 5_000
 }
 
 export function relayDialStageBudgetMs(stage: Exclude<RelayDialStage, 'opening'>): number {
