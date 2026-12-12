@@ -114,5 +114,47 @@ describe('WSL filesystem boundary advisory on add', () => {
       expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
       expect(injected.driveShare).not.toHaveBeenCalled()
     })
+
+    it('a share of a distro’s own /mnt/<x> is a Windows drive again: today’s advisory', async () => {
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        mappedRepo,
+        async () => [project()],
+        settings,
+        deps('\\\\wsl.localhost\\orca-qa-g16\\mnt\\d')
+      )
+      expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+    })
+
+    it('falls back to today’s advisory when the lookup or the move check fails', async () => {
+      const failingLookup = {
+        driveShare: vi.fn(async () => {
+          throw new Error('lazy import failed')
+        }),
+        moveToHost: vi.fn(() => null)
+      }
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        mappedRepo,
+        async () => [project()],
+        settings,
+        failingLookup
+      )
+      expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+
+      warning.mockClear()
+      const failingMove = {
+        driveShare: vi.fn(async () => '\\\\wsl.localhost\\orca-qa-g16'),
+        moveToHost: vi.fn((): null => {
+          throw new Error('store not ready')
+        })
+      }
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        mappedRepo,
+        async () => [project()],
+        settings,
+        failingMove
+      )
+      expect(warning).toHaveBeenCalledOnce()
+      expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+    })
   })
 })

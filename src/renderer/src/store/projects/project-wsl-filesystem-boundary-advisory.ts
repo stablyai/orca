@@ -41,7 +41,7 @@ function getProjectWslRuntimeDistro(
 
 /** What the advisory reads about a drive mapped into a distro; the defaults load lazily, past the store. */
 export type MappedDriveAdvisoryDeps = {
-  /** The share a drive letter maps to as last classified (the drive is never opened); null if local or unknown. */
+  /** The share a drive letter maps to, from main's drive classifier (never opening it); null if local or unknown. */
   driveShare: (letter: string) => Promise<string | null>
   /** The existing move onto `distro`'s host for `repo`; null where no host takes it. */
   moveToHost: (repo: Repo, distro: string) => { distro: string; open: () => void } | null
@@ -118,6 +118,30 @@ function warnMappedDriveBoundary(
   )
 }
 
+/** True when the mapped-drive advisory was shown; any failure on its way falls back to the usual one. */
+async function warnedForMappedDrive(
+  repo: Repo,
+  gitDistro: string,
+  injected: MappedDriveAdvisoryDeps | undefined
+): Promise<boolean> {
+  const letter = mappableDriveLetter(repo.path)
+  if (!letter) {
+    return false
+  }
+  try {
+    const deps = injected ?? (await defaultMappedDriveDeps())
+    const mappedDistro = await mappedDriveDistroOf(repo.path, letter, deps)
+    if (!mappedDistro) {
+      return false
+    }
+    warnMappedDriveBoundary(repo, { letter, distro: mappedDistro }, gitDistro, deps)
+    return true
+  } catch (error) {
+    console.warn('Could not check whether a new project’s drive maps into WSL:', error)
+    return false
+  }
+}
+
 /** Warn when project tree stays on Windows drive while git runs in WSL, paying 9p/drvfs per command. Worktree placement fixes new workspaces, not the original tree. */
 export async function warnIfProjectCrossesWslFilesystemBoundary(
   repo: Repo,
@@ -139,15 +163,11 @@ export async function warnIfProjectCrossesWslFilesystemBoundary(
       return
     }
     // A letter classified as a distro's share is that distro's files, not a Windows drive. A letter
-    // not classified (or local) keeps the usual advisory: no guess, no new probe, no boot.
-    const letter = mappableDriveLetter(repo.path)
-    if (letter) {
-      const deps = mappedDriveDeps ?? (await defaultMappedDriveDeps())
-      const mappedDistro = await mappedDriveDistroOf(repo.path, letter, deps)
-      if (mappedDistro) {
-        warnMappedDriveBoundary(repo, { letter, distro: mappedDistro }, distro, deps)
-        return
-      }
+    // that can't be classified (or is local) keeps the usual advisory, never a guess. The lookup
+    // reuses main's drive classifier (at most one PowerShell run per letter per session, never
+    // opening the drive or booting a distro).
+    if (await warnedForMappedDrive(repo, distro, mappedDriveDeps)) {
+      return
     }
     toast.warning(
       translate(

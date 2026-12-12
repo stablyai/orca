@@ -1,6 +1,7 @@
 // What the add-time filesystem advisory needs for a project on a drive mapped into a distro: the
-// letter's share, as main last classified it (never opening the drive, never booting the distro),
-// and the existing move onto that distro's host, which runs Git on the distro's own path.
+// letter's share from main's drive classifier (at most one PowerShell run per letter per session,
+// never opening the drive or booting the distro), and the existing move onto that distro's host,
+// which runs Git on the distro's own path.
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { selectWslHostsTakeNewWork } from '../settings/general/project-runtime/use-wsl-runtime-retired'
@@ -21,7 +22,10 @@ export async function classifiedDriveShare(letter: string): Promise<string | nul
   }
 }
 
-/** Opens the move of `repo` onto `distro`'s host, the user's choice; null where no host takes it. */
+/**
+ * Opens the move of `repo` onto `distro`'s host, the user's choice; null where no host takes it.
+ * Same gate as the project menu's move: hosts on and taking new work, server files not missing.
+ */
 export function moveToWslHostAction(
   repo: Pick<Repo, 'id'>,
   distro: string
