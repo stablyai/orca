@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { BotFoldChevron } from './BotFoldChevron'
 
 /** A bot's row as the owner placed it: indented under its main bot, dimmed while hidden, and as a
@@ -20,7 +21,7 @@ export function BotSidebarPlacedEntry({
   const t = useTranslate()
   const hidden = useAppStore((s) => s.botSidebarPlacements[id]?.hidden === true)
   const helpersOpen = useAppStore((s) => s.botSidebarPlacements[id]?.helpersOpen === true)
-  const setPlacement = useAppStore((s) => s.setBotSidebarPlacement)
+  const setPlacement = appStoreActions.setBotSidebarPlacement
   return (
     <div
       className={cn('flex flex-col', nested && 'ml-4', hidden && 'opacity-60')}
