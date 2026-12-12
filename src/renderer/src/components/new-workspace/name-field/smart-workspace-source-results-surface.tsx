@@ -11,7 +11,7 @@ export function renderSmartWorkspaceSourceResults(
   controller: SmartWorkspaceNameFieldController,
   t: Translate = translate
 ): React.JSX.Element {
-  const { disabled, localInputRef, mode, tabsListRef } = controller
+  const { disabled, localInputRef, mode, tabsListRef, keepOpenForTabsPointerDownRef } = controller
   const hasFilterHeader = mode === 'gitlab' || mode === 'linear' || mode === 'jira'
   const maxHeight = hasFilterHeader
     ? 'min(var(--radix-popover-content-available-height,8rem),8rem)'
@@ -29,10 +29,14 @@ export function renderSmartWorkspaceSourceResults(
       style={{ maxHeight }}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onPointerDownOutside={(event) => {
-        // Input/mode tabs are anchors outside Radix content; interacting with them must keep results open.
         const target = event.target as Node
-        if (localInputRef.current?.contains(target) || tabsListRef.current?.contains(target)) {
+        if (localInputRef.current?.contains(target)) {
           event.preventDefault()
+          return
+        }
+        // Tabs need their mousedown to switch modes, so keep the popover open without canceling the pointer event.
+        if (tabsListRef.current?.contains(target)) {
+          keepOpenForTabsPointerDownRef.current = true
         }
       }}
       onFocusOutside={(event) => {

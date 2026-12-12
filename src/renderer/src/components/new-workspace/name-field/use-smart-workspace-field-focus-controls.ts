@@ -21,6 +21,7 @@ export function useSmartWorkspaceFieldFocusControls({
   const tabsListRef = useRef<HTMLDivElement | null>(null)
   const localInputFocusFrameRef = useRef<number | null>(null)
   const deferSourcePopoverUntilInteractionRef = useRef(true)
+  const keepOpenForTabsPointerDownRef = useRef(false)
   useEffect(() => {
     if (disabled || mode === 'text' || crossRepoPrompt) {
       setOpen(false)
@@ -69,6 +70,11 @@ export function useSmartWorkspaceFieldFocusControls({
         setOpen(false)
         return
       }
+      // Clicking a source tab must not dismiss; its mousedown switches the mode and refocuses the input.
+      if (!next && keepOpenForTabsPointerDownRef.current) {
+        keepOpenForTabsPointerDownRef.current = false
+        return
+      }
       if (next && deferSourcePopoverUntilInteractionRef.current) {
         return
       }
@@ -112,6 +118,7 @@ export function useSmartWorkspaceFieldFocusControls({
     markSourcePopoverUserEngaged,
     tryOpenSourcePopover,
     handleSourcePopoverOpenChange,
+    keepOpenForTabsPointerDownRef,
     handleEmojiPickerOpenChange,
     setInputNode
   }
