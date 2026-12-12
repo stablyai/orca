@@ -1,4 +1,3 @@
-import UTIF from 'utif2'
 import {
   AGENT_IMAGE_MAX_BYTES,
   AGENT_IMAGE_MAX_LONG_EDGE,
@@ -8,16 +7,12 @@ import {
 import { detectImageFileExtension } from '../../../../../../../shared/file-content/image-file-signature'
 import {
   heicImageProperties,
-  isoMediaBoxesComplete,
-  tiffFirstPage
+  isoMediaBoxesComplete
 } from '../../../../../../../shared/file-content/agent-image-container-structure'
+import { decodeTiffFirstPage, readDecodableTiffPage } from '../../../../../lib/tiff-canvas-decode'
 
 // A 48-megapixel phone photo decodes; past this a full-size canvas would not fit in memory.
 const DECODE_MAX_PIXELS = 64_000_000
-
-// What utif2 decodes for scans and exports: none, CCITT, LZW, JPEG, Deflate, PackBits. It writes
-// black pixels for anything else rather than failing.
-const UTIF_COMPRESSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 32773, 32946])
 
 /** `pages`: a multi-page TIFF, which one JPEG can't carry. */
 export type AgentImageConvertResponse =
@@ -44,37 +39,12 @@ function assertPixels(width: number, height: number): void {
   }
 }
 
-// TIFF Orientation (tag 274) values 2-8 as canvas transforms of the stored w x h pixels.
-const ORIENTATION_TRANSFORMS: Record<number, (w: number, h: number) => DOMMatrix2DInit> = {
-  2: (w) => ({ a: -1, b: 0, c: 0, d: 1, e: w, f: 0 }),
-  3: (w, h) => ({ a: -1, b: 0, c: 0, d: -1, e: w, f: h }),
-  4: (_w, h) => ({ a: 1, b: 0, c: 0, d: -1, e: 0, f: h }),
-  5: () => ({ a: 0, b: 1, c: 1, d: 0, e: 0, f: 0 }),
-  6: (_w, h) => ({ a: 0, b: 1, c: -1, d: 0, e: h, f: 0 }),
-  7: (w, h) => ({ a: 0, b: -1, c: -1, d: 0, e: h, f: w }),
-  8: (w) => ({ a: 0, b: -1, c: 1, d: 0, e: 0, f: w })
-}
-
-// HEIC needs none of this: libheif already applies the container's rotation and mirroring.
-function upright(stored: OffscreenCanvas, orientation: number): OffscreenCanvas {
-  const transform = ORIENTATION_TRANSFORMS[orientation]
-  if (!transform) {
-    return stored
-  }
-  const { width, height } = stored
-  const swaps = orientation >= 5
-  const canvas = new OffscreenCanvas(swaps ? height : width, swaps ? width : height)
-  const surface = context(canvas)
-  surface.setTransform(transform(width, height))
-  surface.drawImage(stored, 0, 0)
-  return canvas
-}
-
 /** The whole image, in sRGB, on a canvas of its own size. */
 async function decode(bytes: ArrayBuffer): Promise<OffscreenCanvas> {
   const view = new DataView(bytes)
   const kind = detectImageFileExtension(new Uint8Array(bytes, 0, Math.min(16, bytes.byteLength)))
   if (kind === 'heic' || kind === 'heif') {
+    // HEIC needs no orientation step: libheif already applies the container's rotation and mirroring.
     const properties = isoMediaBoxesComplete(view) ? heicImageProperties(view) : null
     if (!properties || properties.pixels > DECODE_MAX_PIXELS) {
       throw new Error('HEIC file is truncated or too large')
@@ -98,34 +68,10 @@ async function decode(bytes: ArrayBuffer): Promise<OffscreenCanvas> {
     return canvas
   }
   if (kind === 'tiff') {
-    const first = tiffFirstPage(view)
-    if (!first || !UTIF_COMPRESSIONS.has(first.compression)) {
-      throw new Error('TIFF is damaged or uses a compression this decoder lacks')
-    }
-    if (first.severalPages) {
+    if (readDecodableTiffPage(bytes).severalPages) {
       throw new Refused('pages')
     }
-    const [page] = UTIF.decode(bytes)
-    const width = Number(page?.t256?.[0])
-    const height = Number(page?.t257?.[0])
-    assertPixels(width, height)
-    UTIF.decodeImage(bytes, page)
-    const rgba = UTIF.toRGBA8(page)
-    if (rgba.length < width * height * 4) {
-      throw new Error('TIFF image data is incomplete')
-    }
-    const canvas = new OffscreenCanvas(width, height)
-    context(canvas).putImageData(
-      new ImageData(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: utif2 allocates a plain ArrayBuffer, never a shared one.
-        new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, width * height * 4),
-        width,
-        height
-      ),
-      0,
-      0
-    )
-    return upright(canvas, Number(page?.t274?.[0]))
+    return decodeTiffFirstPage(bytes, DECODE_MAX_PIXELS)
   }
   throw new Error('Not a HEIC, HEIF or TIFF image')
 }

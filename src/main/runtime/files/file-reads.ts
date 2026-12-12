@@ -33,7 +33,8 @@ import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-f
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import {
   filePreviewExtension,
-  filePreviewForPath
+  filePreviewForPath,
+  isChatImagePreview
 } from '../../../shared/file-preview/file-preview-kind'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
@@ -232,7 +233,7 @@ export class RuntimeFileReads {
       // Paths inside project roots skip the rule's type check.
       const preview = filePreviewForPath(imagePath)
       const extensionless = filePreviewExtension(imagePath) === ''
-      if (preview?.kind !== 'image' && !extensionless) {
+      if (!isChatImagePreview(preview) && !extensionless) {
         throw new Error('not_an_image')
       }
       const buffer = await readPreviewBytes(
