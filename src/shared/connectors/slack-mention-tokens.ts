@@ -16,6 +16,26 @@ const CODE_SPAN = /(`+)([\s\S]*?[^`])\1(?!`)/g
 // `<@U…|a@b.com>`: markdown links the email, leaving `<@U…|` and `>` around it.
 const OPEN_MENTION = /<@[UW][A-Z0-9]+\|[^<>|`\\]*$/
 const BLOCK_PARENTS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition'])
+// In raw HTML: a comment (ended as HTML ends one), a whole tag (quotes only after `=`, as HTML reads them), a token, or any
+// other markup opener, which the scan can't read and stops at.
+const HTML_PIECE = new RegExp(
+  `<!--(?:-?>|[\\s\\S]*?(?:--!?>|$))|<(\\/?)([A-Za-z][A-Za-z0-9-]*)(?=[\\s/>])(?:[^"'<>]|=\\s*"[^"]*"|=\\s*'[^']*')*>|${MENTION_TOKEN.source}|<[A-Za-z/!?]`,
+  'g'
+)
+const CODE_TAGS = new Set(['code', 'pre'])
+// Elements HTML reads as text, not markup.
+const RAW_TEXT_TAGS = new Set([
+  'textarea',
+  'title',
+  'script',
+  'style',
+  'xmp',
+  'iframe',
+  'noembed',
+  'noframes',
+  'noscript',
+  'plaintext'
+])
 
 type AskedMessage = { asker?: Pick<ConnectorMessageAsker, 'source' | 'userId' | 'name'> }
 
@@ -144,12 +164,90 @@ function joinEmailMentions(children: MarkdownNode[]): MarkdownNode[] {
   return joined
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`)
+}
+
+/** Where a walk through raw HTML stands, in document order: the code elements open, or unreadable
+ *  from here on. */
+export type SlackHtmlScan = { code: string[]; unreadable: boolean }
+
+/** Raw HTML with its tokens drawn, `mentionHtml` wrapping a mention's escaped text, and `scan`
+ *  moved past it. Tokens in comments, tags and `<code>`/`<pre>` stay as written; from markup it
+ *  can't read, a closer that doesn't match, or any other tag inside code, the rest stays as
+ *  written, and HTML opening a raw-text element stays whole. */
+export function showSlackMentionTokensInHtml(
+  html: string,
+  people: SlackPeople,
+  mentionHtml: (escapedText: string) => string,
+  scan: SlackHtmlScan = { code: [], unreadable: false }
+): string {
+  if (scan.unreadable) {
+    return html
+  }
+  const { code } = scan
+  let drawn = ''
+  let last = 0
+  for (const match of html.matchAll(HTML_PIECE)) {
+    const [piece, slash, tag, body] = match
+    const name = tag?.toLowerCase()
+    if (body !== undefined) {
+      if (code.length > 0) {
+        continue
+      }
+      const segment = ENCODED_BRACKET.test(body) ? null : slackTokenSegment(piece, body, people)
+      drawn += html.slice(last, match.index)
+      drawn +=
+        segment === null
+          ? piece
+          : segment.kind === 'mention'
+            ? mentionHtml(escapeHtml(segment.text))
+            : escapeHtml(segment.text)
+      last = match.index + piece.length
+    } else if (name !== undefined && !slash && RAW_TEXT_TAGS.has(name)) {
+      scan.unreadable = true
+      return html
+    } else if (name !== undefined && code.length > 0 && !CODE_TAGS.has(name)) {
+      // Tables, selects and the like change whether a closer reaches the code: stop instead.
+      scan.unreadable = true
+      break
+    } else if (name !== undefined && CODE_TAGS.has(name)) {
+      // `/>` closes nothing on code or pre, as in HTML; a stray closer with none open does nothing.
+      if (!slash) {
+        code.push(name)
+      } else if (code.at(-1) === name) {
+        code.pop()
+      } else if (code.length > 0) {
+        scan.unreadable = true
+        break
+      }
+    } else if (name === undefined && !piece.startsWith('<!--')) {
+      scan.unreadable = true
+      break
+    }
+  }
+  return drawn + html.slice(last)
+}
+
 /** Draws Slack's `<@U…>`-style tokens in parsed chat markdown as names. Runs on the parsed tree, so
- *  code, inline code and math keep them as written. */
+ *  code, inline code and math keep them as written. With `mentionHtml`, tokens inside raw HTML
+ *  blocks are drawn too. */
 export function showSlackMentionTokens(
   node: MarkdownNode,
   people: SlackPeople,
-  mention: (text: string) => MarkdownNode
+  mention: (text: string) => MarkdownNode,
+  mentionHtml?: (escapedText: string) => string
+): void {
+  drawTokens(node, people, mention, mentionHtml, { code: [], unreadable: false })
+}
+
+// `scan` carries raw HTML's open code through every container, in document order.
+function drawTokens(
+  node: MarkdownNode,
+  people: SlackPeople,
+  mention: (text: string) => MarkdownNode,
+  mentionHtml: ((escapedText: string) => string) | undefined,
+  scan: SlackHtmlScan
 ): void {
   if (!node.children) {
     return
@@ -158,12 +256,18 @@ export function showSlackMentionTokens(
     if (child.type === 'text' && child.value !== undefined) {
       return tokenNodes(child.value, people, mention)
     }
-    // `<!here>` and `<!subteam^…>` parse as HTML; at a line's start, the whole line does.
-    if (child.type === 'html' && LEADING_TOKEN.test(child.value ?? '')) {
-      const nodes = htmlLineNodes(child.value!, people, mention)
-      return BLOCK_PARENTS.has(node.type) ? [{ type: 'paragraph', children: nodes }] : nodes
+    if (child.type === 'html' && child.value !== undefined) {
+      // `<!here>` and `<!subteam^…>` parse as HTML; at a line's start, the whole line does.
+      if (LEADING_TOKEN.test(child.value)) {
+        const nodes = htmlLineNodes(child.value, people, mention)
+        return BLOCK_PARENTS.has(node.type) ? [{ type: 'paragraph', children: nodes }] : nodes
+      }
+      if (mentionHtml) {
+        child.value = showSlackMentionTokensInHtml(child.value, people, mentionHtml, scan)
+      }
+      return [child]
     }
-    showSlackMentionTokens(child, people, mention)
+    drawTokens(child, people, mention, mentionHtml, scan)
     return [child]
   })
 }

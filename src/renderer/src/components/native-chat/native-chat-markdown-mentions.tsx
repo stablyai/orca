@@ -78,6 +78,10 @@ function mentionNode(text: string, chat?: string): MarkdownNode {
   }
 }
 
+function mentionHtml(escapedText: string): string {
+  return `<span data-orca-mention="true">${escapedText}</span>`
+}
+
 function mentionNodes(value: string, names: readonly string[], everyone: boolean): MarkdownNode[] {
   return botGroupMentionSegments(value, names, everyone).map((segment) =>
     segment.mention ? mentionNode(segment.text) : { type: 'text', value: segment.text }
@@ -189,7 +193,8 @@ export function createNativeChatMentionExtension(
     remarkPlugins: [
       () => (tree: MarkdownNode, file: { value: unknown }) => {
         if (slackPeople) {
-          showSlackMentionTokens(tree, slackPeople, mentionNode)
+          // Raw HTML arrives with unknown tags already escaped (unknownHtmlAsText, CommentMarkdown).
+          showSlackMentionTokens(tree, slackPeople, mentionNode, mentionHtml)
         }
         splitMentions(tree, names, everyone, String(file.value), slackMentions)
       }
