@@ -58,6 +58,11 @@ export function remoteServerUpdateErrorMessage(error: unknown): string {
         'auto.runtime.remoteServerUpdateErrors.policyBlocked',
         'This server update is not allowed by your current update policy.'
       )
+    case 'remote_update_server_policy_blocked':
+      return translate(
+        'auto.runtime.remoteServerUpdateErrors.serverPolicyBlocked',
+        'This server’s administrator policy does not allow this update.'
+      )
     case 'remote_update_version_mismatch':
       return translate(
         'auto.runtime.remoteServerUpdateErrors.versionMismatch',

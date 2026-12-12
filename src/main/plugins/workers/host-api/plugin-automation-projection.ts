@@ -9,6 +9,7 @@ import {
   PLUGIN_AUTOMATION_LIST_LIMIT,
   PLUGIN_AUTOMATION_SCHEDULE_MAX
 } from '../../../../shared/plugins/workers/plugin-host-api-automation-methods'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 /** The parts of a stored automation plugins may read; the rest (precheck, agent arguments,
  *  launch setup, setup trust, owner) never reaches them. */
@@ -88,9 +89,9 @@ export function projectPluginAutomations(
       const workspaceId = raw ? (workspaceIds.get(raw) ?? fittingId(raw)) : null
       return {
         id: automation.id,
-        name: automation.name.slice(0, 512),
+        name: sliceAtCodeUnitLimit(automation.name, 512),
         agent: automation.agentId.slice(0, 64),
-        prompt: automation.prompt.slice(0, PLUGIN_HOST_TEXT_MAX_LENGTH),
+        prompt: sliceAtCodeUnitLimit(automation.prompt, PLUGIN_HOST_TEXT_MAX_LENGTH),
         promptTruncated: automation.prompt.length > PLUGIN_HOST_TEXT_MAX_LENGTH,
         projectId: fittingId(automation.runContext?.repoId ?? automation.projectId),
         hostId: fittingId(automation.runContext?.hostId),

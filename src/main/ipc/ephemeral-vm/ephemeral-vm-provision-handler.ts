@@ -26,6 +26,7 @@ import { getRecipeRepo, resolveRecipeForRepo } from './ephemeral-vm-recipe-conte
 import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
 import { resolveProvisionedRootSource } from '../../ephemeral-vm/provisioned-root-source'
+import { resolveProjectRuntimeContext } from '../../runtime/project-context/project-runtime-context-resolver'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import {
   ephemeralVmFailure,
@@ -92,14 +93,6 @@ export async function handleEphemeralVmProvision(
   if (!repo.ok) {
     return provisionFailure(repo.failure)
   }
-  const recipe = resolveRecipeForRepo(
-    repo.repo.path,
-    args.recipeId,
-    await getApprovedPluginVmRecipes(pluginService)
-  )
-  if (!recipe) {
-    return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
-  }
   const controller = args.provisionId ? new AbortController() : null
   if (args.provisionId && controller) {
     activeProvisionControllers.set(args.provisionId, controller)
@@ -116,6 +109,17 @@ export async function handleEphemeralVmProvision(
   }
   // Retain cancellation registration until every signal-consuming provisioning phase settles.
   try {
+    const recipe = await resolveRecipeForRepo(
+      repo.repo.path,
+      args.recipeId,
+      await getApprovedPluginVmRecipes(pluginService)
+    )
+    if (controller?.signal.aborted) {
+      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+    }
+    if (!recipe) {
+      return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
+    }
     let recipeRepoUrl = repo.repo.gitRemoteIdentity?.remoteUrl
     let sourceRef = args.ref
     let expectedRefHead: string | undefined
@@ -141,11 +145,20 @@ export async function handleEphemeralVmProvision(
       recipeRepoUrl = source.remoteUrl ?? recipeRepoUrl
     }
     const repoUrl = getProvisionedRootRecipeRepoUrl(recipe.checkoutMode, recipeRepoUrl)
+    const projectCtx = await resolveProjectRuntimeContext({
+      store,
+      repoId: repo.repo.id,
+      projectId: args.projectId,
+      principal: { kind: 'user-terminal' },
+      stage: 'build',
+      timeoutMs: 5_000
+    })
     const result = await provisionEphemeralVmRuntime({
       userDataPath: app.getPath('userData'),
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
+      ...(Object.keys(projectCtx.env).length > 0 ? { extraEnv: projectCtx.env } : {}),
       projectId: args.projectId,
       workspaceId: args.workspaceId,
       workspaceName: args.workspaceName,

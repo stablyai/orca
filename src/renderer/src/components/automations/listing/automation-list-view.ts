@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
 import type { AutomationListRow } from './automation-list-row-identity'
+import { runsOnChatAgent } from '../authoring/automation-bot-runs-in-chat'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
 import {
   getAutomationRowLastRunSnapshot,
@@ -212,7 +213,8 @@ export function filterAutomationListRows(
       matchesHostFilter(row.catalogRef ? hostStableKey(row.catalogRef) : null, hostKeys) &&
       matchesStatusFilter(row.automation.enabled, filter.status) &&
       matchesLastRunFilter(getAutomationRowLastRunSnapshot(row, t), filter.lastRun) &&
-      (filter.agentIds.length === 0 || filter.agentIds.includes(row.automation.agentId)) &&
+      (filter.agentIds.length === 0 ||
+        (!runsOnChatAgent(row.automation) && filter.agentIds.includes(row.automation.agentId))) &&
       (!bot ||
         (row.automation.workspaceId === bot.workspaceId &&
           botHost !== null &&

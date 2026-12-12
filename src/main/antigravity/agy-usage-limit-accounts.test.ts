@@ -158,7 +158,10 @@ it('releases a host-home quota hold when agy switches accounts directly with no 
   // A later cut launched on the new direct login stays held until another switch.
   const nextId = antigravityBillingAccountId(auth, '', true)
   expect(nextId).toBe(`auth:oauth-personal:boot:${agyDirectLoginBootId()}:1`)
-  expect(antigravityBillingAccountLabel(nextId!)).toBe('Google account')
+  expect(antigravityBillingAccountLabel(nextId!)).toEqual({
+    label: 'Google account',
+    method: 'oauth-personal'
+  })
   const nextHost = makeHost(
     {
       provider: 'antigravity',
@@ -325,4 +328,39 @@ it('reports direct agy login changes to saved-account readers when no saved acco
   )
 
   stop()
+})
+
+it('gives a sign-in method only to an account with no name of its own', () => {
+  AGY_HOST_SELECTION.note({
+    selectedAccountId: null,
+    accounts: [
+      { id: 'named', email: 'one@example.com', displayName: 'Work' },
+      { id: 'emailed', email: 'two@example.com' }
+    ]
+  })
+  expect(
+    [
+      'auth:gemini-api-key',
+      'auth:agent-platform',
+      'auth:oauth-personal',
+      'auth:oauth-business',
+      'auth:oauth-business:boot:boot-1:2',
+      'auth:oauth-business:unknown',
+      'auth:oauth-business:named',
+      'named',
+      'emailed',
+      'unknown'
+    ].map((id) => antigravityBillingAccountLabel(id))
+  ).toEqual([
+    { label: 'Gemini API key', method: 'gemini-api-key' },
+    { label: 'Google Agent Platform', method: 'agent-platform' },
+    { label: 'Google account', method: 'oauth-personal' },
+    { label: 'Gemini Enterprise', method: 'oauth-business' },
+    { label: 'Gemini Enterprise', method: 'oauth-business' },
+    { label: 'Gemini Enterprise', method: 'oauth-business' },
+    { label: 'Work (one@example.com)' },
+    { label: 'Work (one@example.com)' },
+    { label: 'two@example.com' },
+    undefined
+  ])
 })

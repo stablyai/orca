@@ -226,6 +226,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         'The worker server returned a different Dispatch attachment.'
       )
     }
+    warning = joinWorkerStartWarnings(warning, remote.warning)
     recordWorkerLaunchObservation(db, started.dispatch.id, remote.launch)
     launch = resolveFederatedWorkerLaunchReceipt(
       remote.launch,

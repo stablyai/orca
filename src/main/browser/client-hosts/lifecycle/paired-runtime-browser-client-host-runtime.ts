@@ -146,6 +146,7 @@ const browserClientHosts =
           { handler, getPageInventory, onAuthority, onTransportLost, onReconnected, onError }
         ) => {
           const host = new PairedRuntimeBrowserClientHost({
+            environmentId: input.environmentId,
             connection: next.connection,
             authorityRuntimeId: next.authorityRuntimeId,
             browserHostClientId: getBrowserClientHostId(),
@@ -274,6 +275,7 @@ function createNetworkRoutes(
     viewer,
     createRoute: (executionHost) =>
       new PairedRuntimeBrowserNetworkRoute({
+        environmentId,
         connection,
         lease: authority,
         executionHost,

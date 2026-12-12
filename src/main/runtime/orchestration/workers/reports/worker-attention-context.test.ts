@@ -97,6 +97,17 @@ describe('worker attention outcome', () => {
     expect(read.attention).toContain('failure')
   })
 
+  it('reads an unexplained exit that breaks the circuit like any other failed exit', () => {
+    const failed = readyWorker()
+    db.reconcileMissingWorkerTerminal(failed, 'The worker terminal is gone.')
+    const broken = readyWorker()
+    db.db.prepare('UPDATE dispatch_contexts SET failure_count = 2 WHERE id = ?').run(broken)
+    db.reconcileMissingWorkerTerminal(broken, 'The worker terminal is gone.')
+
+    expect(db.getDispatchContextById(broken)?.status).toBe('circuit_broken')
+    expect(readings(broken)).toEqual(readings(failed))
+  })
+
   it('still reads a failed start as a failure', () => {
     const dispatchId = startedWorker()
     db.failWorkerStart(dispatchId, 'verification', 'Verification exited with code 1.')
