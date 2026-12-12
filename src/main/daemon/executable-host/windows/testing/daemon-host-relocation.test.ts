@@ -844,4 +844,33 @@ describe('collectPinnedDaemonVersions', () => {
       ])
     })
   })
+
+  it('pins the relocated version referenced by pty-host-v1.pid across profile and legacy layouts', async () => {
+    const runtimeDir = join(userDataDir, 'daemon')
+    mkdirSync(runtimeDir, { recursive: true })
+    writeFileSync(
+      join(runtimeDir, 'pty-host-v1.pid'),
+      JSON.stringify({
+        pid: process.pid,
+        binaryPath:
+          'C:\\Users\\user\\AppData\\Local\\Orca\\daemon-host-profiles\\0123456789abcdef\\1.4.307\\build-abc\\resources\\bin\\orca-terminal-host.exe'
+      })
+    )
+    expect(collectPinnedDaemonVersions(runtimeDir)).toEqual({
+      status: 'complete',
+      versionLiveness: new Map([['1.4.307', { status: 'live' }]])
+    })
+    writeFileSync(
+      join(runtimeDir, 'pty-host-v1.pid'),
+      JSON.stringify({
+        pid: process.pid,
+        binaryPath:
+          'C:\\Users\\user\\AppData\\Local\\Orca\\daemon-host\\1.4.306\\build-def\\resources\\bin\\orca-terminal-host.exe'
+      })
+    )
+    expect(collectPinnedDaemonVersions(runtimeDir)).toEqual({
+      status: 'complete',
+      versionLiveness: new Map([['1.4.306', { status: 'live' }]])
+    })
+  })
 })

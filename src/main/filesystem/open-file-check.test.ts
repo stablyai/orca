@@ -107,6 +107,27 @@ describe('findOpenFiles', () => {
     }
   )
 
+  it('never answers "not open" on Windows under Bun', async () => {
+    const file = join(root, 'file.jsonl')
+    writeFileSync(file, 'x')
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+    const bun = Object.getOwnPropertyDescriptor(process.versions, 'bun')
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    Object.defineProperty(process.versions, 'bun', { value: '1.4.4', configurable: true })
+    try {
+      expect(await findOpenFiles([file])).toBeNull()
+    } finally {
+      if (platform) {
+        Object.defineProperty(process, 'platform', platform)
+      }
+      if (bun) {
+        Object.defineProperty(process.versions, 'bun', bun)
+      } else {
+        Reflect.deleteProperty(process.versions, 'bun')
+      }
+    }
+  })
+
   it.runIf(process.platform === 'linux')('never answers "not open" on Linux', async () => {
     const file = join(root, 'file.jsonl')
     writeFileSync(file, 'x')

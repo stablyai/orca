@@ -204,8 +204,7 @@ function viewerTiming(value: Animated.Value, toValue: number, ms: number, reduce
   })
 }
 
-// Grows from the centre while fading in. A swipe at the fitted size follows the finger in both axes,
-// then leaves or springs back; Reduce Motion fades from where the finger stopped.
+// Grows from the centre while fading in, and shrinks back before the caller unmounts it. A swipe at the fitted size follows the finger in both axes, then leaves or springs back; Reduce Motion fades from where the finger stopped. A close mid-open turns around from where it is.
 function useViewerPresence(onClose: () => void, windowWidth: number, windowHeight: number) {
   const reducedMotion = useReduceMotion() === true
   const shown = useRef(new Animated.Value(0)).current

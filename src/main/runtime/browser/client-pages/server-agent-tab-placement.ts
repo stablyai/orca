@@ -1,5 +1,12 @@
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
+import { botShareUsable } from '../../../../shared/bots/bot-team-shares'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  agentHasWorkspace,
+  type AgentWorkspaceSet
+} from '../../workspaces/process-listing/agent-workspace-set'
+import type { Bot } from '../../../../shared/bot-types'
 import {
   assertClientOpenableUrl,
   canPlacePairedPage,
@@ -7,6 +14,55 @@ import {
   DEFAULT_BROWSER_PROFILE_ID,
   type BrowserClientPageOpeningHost
 } from './browser-client-page-opening'
+
+import { activeBrowserDesktopDeviceIdsForRegistry } from '../../browser-host/leases/browser-host-lease-controllers'
+import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
+
+/** True when `worktreeId` belongs to a bot shared with at least one teammate account. */
+export async function isSharedBotWorkspace(
+  bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[],
+  readAgentWorkspaceSet: (botId: string) => Promise<AgentWorkspaceSet | null>,
+  worktreeId: string
+): Promise<boolean> {
+  const sharedBots = bots.filter((bot) =>
+    bot.shares?.some((share) => share.kind === 'account' && botShareUsable(share))
+  )
+  for (const bot of sharedBots) {
+    if (folderWorkspaceKey(bot.folderWorkspaceId) === worktreeId) {
+      return true
+    }
+  }
+  for (const bot of sharedBots) {
+    const workspaces = await readAgentWorkspaceSet(bot.id)
+    if (workspaces && agentHasWorkspace(workspaces, worktreeId)) {
+      return true
+    }
+  }
+  return false
+}
+
+/** True when placing an agent tab on a single paired desktop would hide it from other members or desktops. */
+export async function hasSharedBrowserAudience(
+  host: Pick<
+    RuntimeBrowserCommandHost,
+    'getBrowserHostLeaseRegistry' | 'getBrowserHostRequestRegistry' | 'isSharedBrowserWorkspace'
+  >,
+  worktreeId: string | undefined,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const leases = host.getBrowserHostLeaseRegistry()
+  const requests = host.getBrowserHostRequestRegistry()
+  const deviceIds = activeBrowserDesktopDeviceIdsForRegistry(leases)
+  for (const deviceId of requests.volunteerDeviceIds?.() ?? []) {
+    deviceIds.add(deviceId)
+  }
+  signal?.throwIfAborted()
+  const shared =
+    deviceIds.size > 1 ||
+    (worktreeId !== undefined && Boolean(await host.isSharedBrowserWorkspace?.(worktreeId)))
+  signal?.throwIfAborted()
+  return shared
+}
 
 /** A tab this server's own agents open goes on a paired desktop when one can host it (#41682). */
 export function opensOnPairedDesktop(
