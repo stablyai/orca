@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { XIcon } from 'lucide-react'
 import * as SheetPrimitive from 'radix-ui/dialog'
+import { useComposedRefs } from 'radix-ui/internal'
 import { cva, type VariantProps } from 'class-variance-authority'
 
 import { usePortalContainer } from './portal-container-context'
@@ -10,6 +11,7 @@ import { useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -86,6 +88,11 @@ function SheetContent({
   const t = useTranslate()
   const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
+  const { ref: initialFocusRingRef, ...initialFocusRingHandlers } = useSuppressInitialFocusRing({
+    onKeyDownCapture: props.onKeyDownCapture,
+    onBlurCapture: props.onBlurCapture
+  })
+  const contentRef = useComposedRefs(focusScopeRef, initialFocusRingRef)
   return (
     <SheetPortal>
       <SheetOverlay className={overlayClassName} style={overlayStyle} />
@@ -96,7 +103,8 @@ function SheetContent({
           // Disable native dragging where portaled sheet headers overlap the titlebar.
           style={{ ...style, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           {...props}
-          ref={focusScopeRef}
+          {...initialFocusRingHandlers}
+          ref={contentRef}
           onCloseAutoFocus={(event) => handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)}
           onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
         >
