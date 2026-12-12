@@ -58,8 +58,13 @@ function cutProfileId(
 }
 
 // OpenCode model ids are `<integration>/<model>`; a profile without that integration cannot run it.
-const runsModel = (account: ManagedDataAccountSummary, model: string | undefined) => {
-  const integration = model?.includes('/') ? model.slice(0, model.indexOf('/')) : undefined
+const runsModel = (
+  provider: ManagedDataAccountProvider,
+  account: ManagedDataAccountSummary,
+  model: string | undefined
+) => {
+  const integration =
+    provider === 'opencode' && model?.includes('/') ? model.slice(0, model.indexOf('/')) : undefined
   return !integration || account.integrations.includes(integration)
 }
 
@@ -126,14 +131,14 @@ export function createManagedDataSwitchAdapter(
           }
         }))
       const trigger = onActive[0]
-      if (!active || !trigger || !runsModel(active, trigger.record?.options?.model)) {
+      if (!active || !trigger || !runsModel(provider, active, trigger.record?.options?.model)) {
         return stays.length && active ? { reasons: staysOn(stays, active.label) } : undefined
       }
       const cooldowns = settings.accountCooldowns?.[provider] ?? {}
       const paused = readPausedAccountIds(settings, provider)
       const start = state.accounts.indexOf(active)
       const others = [...state.accounts.slice(start + 1), ...state.accounts.slice(0, start)].filter(
-        (a) => !paused.has(a.id) && runsModel(a, trigger.record?.options?.model)
+        (a) => !paused.has(a.id) && runsModel(provider, a, trigger.record?.options?.model)
       )
       const next = others.find((a) => !((cooldowns[a.id] ?? 0) > now))
       if (!next) {

@@ -123,3 +123,45 @@ describe('automatic OpenCode profile switch', () => {
     expect(settings.accountCooldowns?.opencode ?? {}).toEqual({})
   })
 })
+
+describe('automatic Devin profile switch', () => {
+  it('charges a limit to the profile whose data folder the chat launched in', async () => {
+    const accounts = [A, B].map((id, i) => ({
+      id,
+      label: `Devin ${i}`,
+      integrations: ['devin'],
+      createdAt: i
+    }))
+    for (const { id } of accounts) {
+      mkdirSync(join(root, 'devin', id, 'data'), { recursive: true })
+    }
+    writeSecureFile(
+      join(root, 'devin', 'accounts.json'),
+      JSON.stringify({ accounts, activeAccountId: A })
+    )
+    const service = new ManagedDataAccountService(root)
+    let settings = { automaticAccountSwitching: true } as AccountSwitchSettings
+    const adapter = createManagedDataSwitchAdapter('devin', 'devin', 'Devin', {
+      settings: () => settings,
+      saveState: (patch) => {
+        settings = { ...settings, ...patch }
+      },
+      service: () => service,
+      stateKey: () => '',
+      now: () => NOW
+    })
+
+    await adapter.switch({
+      provider: 'devin',
+      hostId: 'local',
+      cuts: [
+        { ...limitedChat(A), home: { variable: 'APPDATA', path: join(root, 'devin', A, 'data') } }
+      ],
+      isCurrent: () => true,
+      commitAtCut: <T>(_cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => run()
+    })
+
+    expect(service.list('devin').activeAccountId).toBe(B)
+    expect(settings.accountCooldowns?.devin).toEqual({ [A]: RESET })
+  })
+})
