@@ -46,11 +46,19 @@ export type VibeSessionRollup = {
   ledgerHomes?: string[]
   readingRoster?: string
   readingHomes?: string[]
+  readingSources?: VibeReadingSource[]
   timeZone?: string
   recoverySources?: Record<string, string>
   recoveryReading?: { event: MistralVibeUsageParsedEvent; startedAt: string; turns: number }
   cursor?: { source: string; rowid: number; hash: string; token: string }
   mtimeMs?: number
+}
+
+export type VibeReadingSource = {
+  home: string
+  path?: string
+  reading: NonNullable<VibeSessionRollup['recoveryReading']>
+  lastConfiguredRates?: VibeRates
 }
 
 export type VibeLedgerBatch = {

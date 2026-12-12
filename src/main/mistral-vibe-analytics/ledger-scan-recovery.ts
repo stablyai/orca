@@ -50,6 +50,9 @@ export function rollupIntegrity(row: Omit<VibeSessionRollup, 'integrity'>) {
   if (row.timeZone !== undefined) {
     values.push(row.timeZone, row.readingHomes, row.recoverySources, row.recoveryReading)
   }
+  if (row.readingSources) {
+    values.push(row.readingSources)
+  }
   return vibeUsageHash(JSON.stringify(values))
 }
 
@@ -59,7 +62,7 @@ export async function openScanSources({
   attribution,
   pricing,
   previous,
-  readingHomes,
+  unresolved,
   deniedHomes,
   opened,
   corrupt,
@@ -71,7 +74,7 @@ export async function openScanSources({
   attribution: string
   pricing: Map<string, Map<string, VibeRates | null>>
   previous: Map<string, VibeSessionRollup>
-  readingHomes: Map<string, string[]>
+  unresolved: Set<string>
   deniedHomes: Set<string>
   opened: SyncDatabase[]
   corrupt: Set<string>
@@ -138,19 +141,15 @@ export async function openScanSources({
     oldCursorSources.add(vibeUsageHash(JSON.stringify([attribution, [priceKey]])))
   }
   const retained = new Map<string, { cached: VibeSessionRollup; readingDenied: boolean }>()
-  const deniedReadingKeys = new Set<string>()
   for (const home of deniedHomes) {
-    deniedReadingKeys.add(vibeUsageHash(home))
     if (!issues.has(home)) {
       issues.set(home, 'saved sessions are temporarily inaccessible')
     }
   }
   let preserveSourceCache = false
-  if (failedKeys.size || deniedReadingKeys.size) {
+  if (failedKeys.size || unresolved.size) {
     for (const cached of previous.values()) {
-      const readingDenied =
-        !readingHomes.has(cached.id) &&
-        !!cached.readingHomes?.some((key) => deniedReadingKeys.has(key))
+      const readingDenied = unresolved.has(cached.id)
       // An older single-ledger cursor can still prove ownership without retaining deleted accounts.
       if (
         cached.ledgerHomes
@@ -163,7 +162,16 @@ export async function openScanSources({
                 cached.readingRoster === vibeUsageHash(JSON.stringify(cached.ledgerHomes)))
           : cached.cursor && oldCursorSources.has(cached.cursor.source)
       ) {
-        retained.set(cached.id, { cached, readingDenied })
+        const selected = cached.readingSources?.filter((source) => homeKeys.has(source.home))
+        if (selected?.length !== cached.readingSources?.length) {
+          const pruned = { ...cached, readingSources: selected }
+          retained.set(cached.id, {
+            cached: { ...pruned, integrity: rollupIntegrity(pruned) },
+            readingDenied
+          })
+        } else {
+          retained.set(cached.id, { cached, readingDenied })
+        }
       } else if (!cached.ledgerHomes) {
         // Old merged rows lack proof of account ownership. Keep the prior cache for recovery.
         preserveSourceCache = true

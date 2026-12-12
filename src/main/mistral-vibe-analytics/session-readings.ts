@@ -22,9 +22,10 @@ import {
   sessionLoggerIdMatches
 } from './session-logger-usage'
 import { vibeMetadataFile } from '../mistral-vibe/vibe-metadata-file'
-import { commonVibeRates, vibeModelPricing, type VibeRates } from './model-pricing'
+import { vibeModelPricing } from './model-pricing'
 import { vibeSessionCatalog } from './session-catalog'
-import { vibeUsageHash } from './live-usage-index'
+import { NativeReadingSelection } from './native-reading-selection'
+import type { VibeSessionRollup } from './types'
 
 const rowSchema = lazyZodSchema(() => {
   const count = z.number().int().safe().nonnegative()
@@ -77,54 +78,36 @@ const rowSchema = lazyZodSchema(() => {
     )
 })
 
-function addReading(
-  readings: Map<string, VibeSessionReading>,
-  source: VibeSessionReading | null,
-  prices: ReadonlyMap<string, VibeRates | null>,
-  owners: Map<string, string[]>,
-  home: string
+function sessionReading(
+  native?: VibeSessionReading | null,
+  catalog?: { reading: VibeSessionReading | null }
 ) {
-  if (!source) {
-    return
-  }
-  const current = source.event.model ? prices.get(source.event.model) : undefined
-  const saved = source.event.rates
-  const rates = saved
-    ? {
-        input: current?.input ?? saved.input,
-        cached: current?.cached ?? saved.cached,
-        output: current?.output ?? saved.output
-      }
-    : (current ?? null)
-  const reading = { ...source, event: { ...source.event, rates } }
-
-  const other = readings.get(reading.event.sessionId)
+  const source = catalog?.reading
   if (
-    !other ||
-    reading.event.timestamp > other.event.timestamp ||
-    (reading.event.timestamp === other.event.timestamp &&
-      reading.event.totalTokens > other.event.totalTokens)
+    native &&
+    source &&
+    source.event.timestamp === native.event.timestamp &&
+    source.event.inputTokens === native.event.inputTokens &&
+    source.event.outputTokens === native.event.outputTokens &&
+    source.event.cachedInputTokens === native.event.cachedInputTokens
   ) {
-    readings.set(reading.event.sessionId, reading)
-    owners.set(reading.event.sessionId, [vibeUsageHash(home)])
-  } else if (
-    other.event.timestamp === reading.event.timestamp &&
-    other.event.totalTokens === reading.event.totalTokens
-  ) {
-    other.event.rates =
-      other.event.model === reading.event.model
-        ? commonVibeRates(other.event.rates, reading.event.rates)
-        : null
-    owners.set(reading.event.sessionId, [
-      ...new Set([...(owners.get(reading.event.sessionId) ?? []), vibeUsageHash(home)])
-    ])
+    return {
+      ...source,
+      turns: native.turns,
+      event: {
+        ...source.event,
+        model: source.event.model ?? native.event.model,
+        cwd: source.event.cwd ?? native.event.cwd
+      }
+    }
   }
+  return native ?? source ?? null
 }
 
 async function sessionDirectories(
   home: string,
   root: string,
-  deniedHomes: Set<string>
+  onDenied: () => void
 ): Promise<string[]> {
   try {
     const inside = relative(resolve(home), resolve(root))
@@ -143,7 +126,7 @@ async function sessionDirectories(
   } catch (error) {
     if (isVibeSourceFileError(error)) {
       if (isVibeSourceAccessDenied(error)) {
-        deniedHomes.add(home)
+        onDenied()
       }
       return []
     }
@@ -155,7 +138,8 @@ export async function readVibeSessionReadings(
   homes: string[],
   onFilesScanned: ((count: number) => void) | undefined,
   userDataPath: string,
-  cwds: readonly string[] = []
+  cwds: readonly string[] = [],
+  previousRollups: ReadonlyMap<string, VibeSessionRollup> = new Map()
 ) {
   const ref = {
     path: join(userDataPath, 'orca-mistral-vibe-native-sources.json'),
@@ -172,9 +156,7 @@ export async function readVibeSessionReadings(
     }
   }
   const next = new Map<string, Row>()
-  const readings = new Map<string, VibeSessionReading>()
-  const readingHomes = new Map<string, string[]>()
-  const deniedHomes = new Set<string>()
+  const selection = new NativeReadingSelection()
   const pricing = new Map<string, ReturnType<typeof vibeModelPricing>>()
   for (const home of [...new Set(homes)].sort()) {
     const config = await readVibeHomeConfig(home)
@@ -183,13 +165,22 @@ export async function readVibeSessionReadings(
     const saveDirs = new Set(
       [home, ...cwds].map((cwd) => configuredVibeSessionSaveDir(home, cwd, config))
     )
+    const homeKey = selection.register(
+      home,
+      prices,
+      new Set([...saveDirs].flatMap((dir) => [dir, join(dir, 'unified')]))
+    )
     for (const saveDir of saveDirs) {
       const root = join(saveDir, 'unified')
-      for (const path of await sessionDirectories(home, saveDir, deniedHomes)) {
+      for (const path of await sessionDirectories(home, saveDir, () =>
+        selection.deny(homeKey, saveDir, 'root')
+      )) {
         if (!sessionLoggerDirectory.test(basename(path))) {
           continue
         }
-        const file = await vibeMetadataFile(path, 'meta.json', 4 * 1024 * 1024)
+        const file = await vibeMetadataFile(path, 'meta.json', 4 * 1024 * 1024, () =>
+          selection.deny(homeKey, path, 'session')
+        )
         if (!file) {
           continue
         }
@@ -208,10 +199,12 @@ export async function readVibeSessionReadings(
           }
         }
         next.set(path, row)
-        addReading(readings, row.reading, prices, readingHomes, home)
+        selection.observe(homeKey, path, row.reading)
         onFilesScanned?.(1)
       }
-      const directories = await sessionDirectories(home, root, deniedHomes)
+      const directories = await sessionDirectories(home, root, () =>
+        selection.deny(homeKey, root, 'root')
+      )
       const index = directories.length ? await vibeSessionCatalog(root) : null
       for (const path of directories) {
         try {
@@ -228,6 +221,9 @@ export async function readVibeSessionReadings(
             : await sourceFile.read().catch((error: unknown) => {
                 missingReader = Boolean(catalog?.reading && error instanceof AiVaultScanIssueError)
                 if (missingReader || isUnreadableVibeStore(error, path)) {
+                  if (isVibeSourceAccessDenied(error)) {
+                    selection.deny(homeKey, path, 'session')
+                  }
                   missedNativeRead = true
                   return null
                 }
@@ -243,40 +239,28 @@ export async function readVibeSessionReadings(
           ) {
             next.set(path, { path, revision: sourceFile.revision, reading: native, catalog })
           }
-          const source = catalog?.reading ?? native
-          if (
-            source &&
-            native &&
-            catalog?.reading &&
-            source.event.timestamp === native.event.timestamp &&
-            source.event.inputTokens === native.event.inputTokens &&
-            source.event.outputTokens === native.event.outputTokens &&
-            source.event.cachedInputTokens === native.event.cachedInputTokens
-          ) {
-            addReading(
-              readings,
-              {
-                ...source,
-                turns: native.turns,
-                event: {
-                  ...source.event,
-                  model: source.event.model ?? native.event.model,
-                  cwd: source.event.cwd ?? native.event.cwd
-                }
-              },
-              prices,
-              readingHomes,
-              home
-            )
-          } else {
-            addReading(readings, native ?? source, prices, readingHomes, home)
-          }
+          selection.observe(homeKey, path, sessionReading(native, catalog))
         } catch (error) {
           if (!isUnreadableVibeStore(error, path)) {
             throw error
           }
+          if (isVibeSourceAccessDenied(error)) {
+            selection.deny(homeKey, path, 'session')
+          }
         }
         onFilesScanned?.(1)
+      }
+    }
+  }
+  if (selection.deniedHomes.size) {
+    for (const row of previous.values()) {
+      const recovered = selection.migrate(
+        row.path,
+        sessionReading(row.reading, row.catalog),
+        previousRollups
+      )
+      if (recovered && !next.has(row.path)) {
+        next.set(row.path, row)
       }
     }
   }
@@ -288,5 +272,5 @@ export async function readVibeSessionReadings(
       console.warn('[usage-scan] Could not persist native Vibe session cache', error)
     )
   }
-  return { readings, pricing, readingHomes, deniedHomes }
+  return { ...selection.finish(previousRollups), pricing }
 }

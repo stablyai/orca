@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
   CorruptVibeLedger,
   ledgerEventRows,
@@ -58,12 +59,6 @@ async function scanReadableHomes(
   corrupt: Set<string>,
   issues: Map<string, string>
 ) {
-  const { readings, pricing, readingHomes, deniedHomes } = await readVibeSessionReadings(
-    homes,
-    onFilesScanned,
-    userData,
-    worktrees.map((worktree) => worktree.path)
-  )
   const resolver = await createUsageWorktreeResolver(worktrees)
   const previous = new Map(
     previousFiles
@@ -73,6 +68,14 @@ async function scanReadableHomes(
       .map((source) => [source.id, source])
   )
   const processedFiles: VibeSessionRollup[] = []
+  const native = await readVibeSessionReadings(
+    homes,
+    onFilesScanned,
+    userData,
+    worktrees.map((worktree) => worktree.path),
+    previous
+  )
+  const { readings, pricing } = native
   const opened: SyncDatabase[] = []
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const attribution = vibeUsageHash(JSON.stringify([worktrees, timeZone]))
@@ -86,20 +89,20 @@ async function scanReadableHomes(
       attribution,
       pricing,
       previous,
-      readingHomes,
-      deniedHomes,
+      unresolved: native.unresolved,
+      deniedHomes: native.deniedHomes,
       opened,
       corrupt,
       issues,
       onFilesScanned
     })
     const { sources, roster, retained } = scanSources
-    preserveSourceCache = scanSources.preserveSourceCache
+    preserveSourceCache = native.preserveSourceCache || scanSources.preserveSourceCache
     for (const id of new Set([...readings.keys(), ...sources.keys(), ...retained.keys()])) {
       const entries = sources.get(id) ?? []
       const fallback = retained.get(id)
       const saved = fallback?.cached
-      const currentReading = readings.get(id)
+      const reading = readings.get(id)
       const recovery = new Map<string, MistralVibeUsageParsedEvent[]>()
       if (saved) {
         const readable = new Set(entries.map((entry) => entry.homeKey))
@@ -115,7 +118,7 @@ async function scanReadableHomes(
         }
         if (
           !saved.ledgerHomes?.every((key) => readable.has(key) || recovery.has(key)) ||
-          (fallback.readingDenied && !saved.recoveryReading)
+          fallback.readingDenied
         ) {
           processedFiles.push(saved)
           if (saved.timeZone !== timeZone) {
@@ -128,8 +131,6 @@ async function scanReadableHomes(
           continue
         }
       }
-      const reading =
-        currentReading ?? (fallback?.readingDenied ? saved?.recoveryReading : undefined)
       const sourceKey = vibeUsageHash(
         JSON.stringify([
           VIBE_ROLLUP_VERSION,
@@ -164,9 +165,9 @@ async function scanReadableHomes(
           ...new Set([...entries.map((entry) => entry.homeKey), ...recovery.keys()])
         ].sort(),
         readingRoster: reading ? roster : undefined,
-        readingHomes:
-          readingHomes.get(id) ?? (fallback?.readingDenied ? saved?.readingHomes : undefined) ?? [],
-        recoveryReading: reading,
+        readingHomes: native.readingHomes.get(id) ?? [],
+        readingSources: native.readingSources.get(id),
+        recoveryReading: undefined,
         timeZone
       }
       const cached = previous.get(id)
@@ -199,6 +200,7 @@ async function scanReadableHomes(
           !recoveryChanged &&
           cached.ledgerHomes &&
           cached.readingRoster === ownership.readingRoster &&
+          isDeepStrictEqual(cached.readingSources, ownership.readingSources) &&
           JSON.stringify(cached.readingHomes) === JSON.stringify(ownership.readingHomes)
         ) {
           processedFiles.push(cached)

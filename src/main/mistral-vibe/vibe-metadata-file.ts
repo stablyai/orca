@@ -6,10 +6,15 @@ import {
   FileTooLargeError,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
-import { isVibeSourceFileError } from './vibe-stored-session-error'
+import { isVibeSourceAccessDenied, isVibeSourceFileError } from './vibe-stored-session-error'
 
 /** Inspect metadata without following links or blocking on a FIFO. */
-export async function vibeMetadataFile(directory: string, name: string, limit: number) {
+export async function vibeMetadataFile(
+  directory: string,
+  name: string,
+  limit: number,
+  onDenied?: () => void
+) {
   try {
     if (!(await lstat(directory)).isDirectory()) {
       return null
@@ -44,6 +49,9 @@ export async function vibeMetadataFile(directory: string, name: string, limit: n
             await handle.close()
           }
         } catch (error) {
+          if (isVibeSourceAccessDenied(error)) {
+            onDenied?.()
+          }
           if (error instanceof FileTooLargeError || isVibeSourceFileError(error)) {
             return null
           }
@@ -52,6 +60,9 @@ export async function vibeMetadataFile(directory: string, name: string, limit: n
       }
     }
   } catch (error) {
+    if (isVibeSourceAccessDenied(error)) {
+      onDenied?.()
+    }
     if (isVibeSourceFileError(error)) {
       return null
     }
