@@ -66,7 +66,19 @@ const VALUE_DEF_TYPES = new Set([
   'TSEnumName'
 ])
 
+function isAmbientDeclaration(node) {
+  for (let current = node; current; current = current.parent) {
+    if (current.declare === true) {
+      return true
+    }
+  }
+  return false
+}
+
 function isValueDefinition(def) {
+  if (isAmbientDeclaration(def.node) || isAmbientDeclaration(def.parent)) {
+    return false
+  }
   if (VALUE_DEF_TYPES.has(def.type)) {
     return true
   }
