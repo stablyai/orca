@@ -3150,6 +3150,8 @@
       "computers": "Computadores",
       "saving": "Salvando…",
       "stillSaving": "Ainda salvando…",
+      "hideByStatus": "Ocultar por status",
+      "hideStatus": "Ocultar espaços de trabalho em {{status}}",
       "clearProjectFilter": "Limpar filtro de projeto"
     },
     "workspaceRenameSheet": {

@@ -3150,6 +3150,8 @@
       "stillSaving": "Aún guardando…",
       "thisComputer": "Este equipo",
       "workspaceOptions": "Opciones de espacio de trabajo",
+      "hideByStatus": "Ocultar por estado",
+      "hideStatus": "Ocultar espacios de trabajo en {{status}}",
       "clearProjectFilter": "Borrar filtro de proyecto"
     },
     "hostBottomBar": {

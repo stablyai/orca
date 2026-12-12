@@ -144,6 +144,7 @@ export function buildMobileWorkspacePlan(
     repoHostIdByRepoId,
     hiddenProjects,
     childrenByParentIdentity,
+    withDefaultWorkspaceStatuses(workspaceStatuses),
     groupSearch.matchesRow
   )
   const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)

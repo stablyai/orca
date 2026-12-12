@@ -3073,6 +3073,8 @@
       "stillSaving": "まだ保存中…",
       "thisComputer": "このコンピュータ",
       "workspaceOptions": "ワークスペースのオプション",
+      "hideByStatus": "ステータスで非表示",
+      "hideStatus": "{{status}} のワークスペースを非表示",
       "clearProjectFilter": "プロジェクトフィルターをクリア"
     },
     "hostBottomBar": {

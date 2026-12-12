@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
+import { getWorkspaceStatus } from '../workspace/status/workspace-statuses'
+import type { WorkspaceStatus, WorkspaceStatusDefinition } from '../worktree/types'
+import { DONE_WORKSPACE_STATUS_ID } from '../workspace/status/workspace-status-defaults'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import {
   WORKSPACE_KINDS,
@@ -13,6 +16,9 @@ export type WorkspaceRowFilters = WorkspaceKindSwitches & {
   /** Keeps each project's main workspace out of the "Hide sleeping" sweep. Absent means on (#8873). */
   alwaysShowDefaultBranchWorkspace?: boolean
   hideWorkspacesFromOtherDevices: boolean
+  hideWorkspacesByStatus: boolean
+  /** The statuses "Hide by status" hides; read only while that filter is on. */
+  hiddenWorkspaceStatusIds: readonly string[]
   filterRepoIds: readonly string[]
   /** The hosts shown; null shows every host. */
   visibleHostIds: readonly ExecutionHostId[] | null
@@ -27,6 +33,8 @@ export const WORKSPACE_ROW_FILTER_UI_FIELDS = {
   hideCliCreatedWorkspaces: 'hideCliCreatedWorkspaces',
   hideDetachedHeadWorkspaces: 'hideDetachedHeadWorkspaces',
   hideWorkspacesFromOtherDevices: 'hideWorkspacesFromOtherDevices',
+  hideWorkspacesByStatus: 'hideWorkspacesByStatus',
+  hiddenWorkspaceStatusIds: 'hiddenWorkspaceStatusIds',
   filterRepoIds: 'filterRepoIds',
   visibleHostIds: 'visibleWorkspaceHostIds'
 } as const satisfies { [Key in keyof WorkspaceRowFilters]: keyof PersistedUIState }
@@ -45,6 +53,8 @@ export const NO_WORKSPACE_ROW_FILTERS: WorkspaceRowFilters = {
   hideCliCreatedWorkspaces: false,
   hideDetachedHeadWorkspaces: false,
   hideWorkspacesFromOtherDevices: false,
+  hideWorkspacesByStatus: false,
+  hiddenWorkspaceStatusIds: [DONE_WORKSPACE_STATUS_ID],
   filterRepoIds: [],
   visibleHostIds: null
 }
@@ -56,7 +66,7 @@ export type WorkspaceRowFactReader<Row> = {
   isInHiddenProject: (row: Row) => boolean
   /** Every copy of the project is hidden; a filter naming it selects nothing visible, so it is ignored. */
   isProjectHidden: (repoId: string) => boolean
-  /** A folder workspace follows only the host and other-client filters (useSidebarHostVisibleScope). */
+  /** A folder workspace follows only the host, other-client and status filters (useSidebarHostVisibleScope). */
   isFolderWorkspace: (row: Row) => boolean
   repoId: (row: Row) => string
   /** Null when the row's host cannot be resolved; a host filter then hides it. */
@@ -68,6 +78,32 @@ export type WorkspaceRowFactReader<Row> = {
   isDetachedHead: (row: Row) => boolean
   isMainWorktree: (row: Row) => boolean
   isSleeping: (row: Row) => boolean
+  /** The row's board status id, resolved against its host's columns. */
+  workspaceStatus: (row: Row) => string
+}
+
+/** "Hide by status" is a hard boundary: a hidden-status row stays out even as a visible child's ancestor. */
+export function isHiddenByWorkspaceStatus<Row>(
+  filters: Pick<WorkspaceRowFilters, 'hideWorkspacesByStatus' | 'hiddenWorkspaceStatusIds'>,
+  read: Pick<WorkspaceRowFactReader<Row>, 'workspaceStatus'>,
+  row: Row
+): boolean {
+  return (
+    filters.hideWorkspacesByStatus &&
+    filters.hiddenWorkspaceStatusIds.includes(read.workspaceStatus(row))
+  )
+}
+
+/** A row's status as its own host files it. A paired runtime's row keeps its id: the listing host's columns
+ *  may lack that runtime's own, and their default would misfile it. */
+export function getWorkspaceStatusOnHost(
+  row: { workspaceStatus?: WorkspaceStatus },
+  hostId: string | null | undefined,
+  statuses: readonly WorkspaceStatusDefinition[]
+): string {
+  return parseExecutionHostId(hostId)?.kind === 'runtime' && row.workspaceStatus
+    ? row.workspaceStatus
+    : getWorkspaceStatus(row, statuses)
 }
 
 /** Exempt the main checkout from sleeping sweeps, including detached/offline mains that may be a project’s only entry point (#8873). */
@@ -99,6 +135,9 @@ function buildWorkspaceRowPredicate<Row>(
       : filters.filterRepoIds
   const repoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   const hostIds = filters.visibleHostIds ? new Set(filters.visibleHostIds) : null
+  const hiddenStatusIds = filters.hideWorkspacesByStatus
+    ? new Set(filters.hiddenWorkspaceStatusIds)
+    : null
   let activeKindReaders: (<R>(reader: WorkspaceRowFactReader<R>, item: R) => boolean)[] | undefined
   for (let i = 0; i < WORKSPACE_KINDS.length; i += 1) {
     const kind = WORKSPACE_KINDS[i]
@@ -118,6 +157,9 @@ function buildWorkspaceRowPredicate<Row>(
       if (hostId === null || !hostIds.has(hostId)) {
         return false
       }
+    }
+    if (hiddenStatusIds?.has(read.workspaceStatus(row))) {
+      return false
     }
     if (read.isFolderWorkspace(row)) {
       return true
@@ -174,9 +216,14 @@ function comparableFilterValue(
   filters: WorkspaceRowFilters,
   key: keyof WorkspaceRowFilters
 ): WorkspaceRowFilters[keyof WorkspaceRowFilters] {
-  return key === 'alwaysShowDefaultBranchWorkspace'
-    ? filters.alwaysShowDefaultBranchWorkspace !== false
-    : filters[key]
+  if (key === 'alwaysShowDefaultBranchWorkspace') {
+    return filters.alwaysShowDefaultBranchWorkspace !== false
+  }
+  // The chosen statuses only narrow while "Hide by status" is on.
+  if (key === 'hiddenWorkspaceStatusIds' && !filters.hideWorkspacesByStatus) {
+    return NO_WORKSPACE_ROW_FILTERS.hiddenWorkspaceStatusIds
+  }
+  return filters[key]
 }
 
 /** The filters set away from their defaults: what Clear filters resets. */
@@ -207,6 +254,8 @@ export function summarizeActiveWorkspaceFilters(
   const counted = activeWorkspaceRowFilterKeys(filters).filter(
     (key) =>
       key !== 'filterRepoIds' &&
+      // "Hide by status" counts once, whichever statuses it hides.
+      key !== 'hiddenWorkspaceStatusIds' &&
       // Disabling the exemption narrows only an active sleeping sweep.
       (key !== 'alwaysShowDefaultBranchWorkspace' || filters.hideSleepingWorkspaces)
   )

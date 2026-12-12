@@ -64,7 +64,8 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
       'hostScreen.workspaceOptionsSheet.showOtherDevicesWorkspaces',
       'Other devices'
     ),
-    hideDetachedHeadWorkspaces: t('hostScreen.workspaceOptionsSheet.showNoBranch', 'No branch')
+    hideDetachedHeadWorkspaces: t('hostScreen.workspaceOptionsSheet.showNoBranch', 'No branch'),
+    hideWorkspacesByStatus: t('hostScreen.workspaceOptionsSheet.hideByStatus', 'Hide by status')
   }
 }
 

@@ -16,7 +16,8 @@ import {
 import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
 import {
   normalizeHydratedVisibleWorkspaceHostIds,
-  sanitizePerWorktreePreferences
+  sanitizePerWorktreePreferences,
+  sanitizeWorkspaceKindAndStatusFilters
 } from './ui-slice-hydration-sanitizers'
 
 export function hydrateWorkspaceFilters(
@@ -44,10 +45,7 @@ export function hydrateWorkspaceFilters(
     manualRepoOrder,
     // Why: apply the desktop-owned overlay immediately since UI state can arrive after a catalog or from another client.
     repos: orderedRepos,
-    hideDefaultBranchWorkspace: ui.hideDefaultBranchWorkspace ?? false,
-    hideAutomationGeneratedWorkspaces: ui.hideAutomationGeneratedWorkspaces === true,
-    hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
-    hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true,
+    ...sanitizeWorkspaceKindAndStatusFilters(ui),
     hideWorkspacesFromOtherDevices: ui.hideWorkspacesFromOtherDevices === true,
     // Why !== false: profiles written before #8873 have no key, and they are
     // precisely the ones showing the bug, so absence must mean "exempt".

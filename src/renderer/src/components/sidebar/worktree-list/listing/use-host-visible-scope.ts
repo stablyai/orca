@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import { useAppStore } from '@/store'
+import { selectVisibleSidebarFolderWorkspaces } from '../../../../../../shared/sidebar-list/hosts/visible-folder-workspaces'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -7,10 +9,8 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { SidebarWorktreeFilters } from './use-filters'
-import { filterFolderWorkspacesFromOtherDevices } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
-import { withoutBotListedFolderWorkspaces } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
+import type { filterFolderWorkspacesFromOtherDevices } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import {
-  filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
@@ -27,8 +27,14 @@ export function useSidebarHostVisibleScope(args: {
   botListedWorktreeIdentities?: ReadonlySet<string>
 }) {
   const { filterState, defaultHostId, repos, projectGroups, folderWorkspaces } = args
-  const { visibleWorkspaceHostIds, workspaceHostScope, hideWorkspacesFromOtherDevices } =
-    filterState
+  const {
+    visibleWorkspaceHostIds,
+    workspaceHostScope,
+    hideWorkspacesFromOtherDevices,
+    hideWorkspacesByStatus,
+    hiddenWorkspaceStatusIds
+  } = filterState
+  const workspaceStatuses = useAppStore((s) => s.workspaceStatuses)
   const visibleHostIdSet = useMemo(
     () => getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope),
     [visibleWorkspaceHostIds, workspaceHostScope]
@@ -47,29 +53,35 @@ export function useSidebarHostVisibleScope(args: {
     () => filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
     [defaultHostId, projectGroups, visibleHostIdSet]
   )
-  const visibleFolderWorkspacesForRows = useMemo(() => {
-    const hostVisibleWorkspaces = filterFolderWorkspacesForVisibleHosts(
-      withoutBotListedFolderWorkspaces(folderWorkspaces, args.botListedWorktreeIdentities),
+  const visibleFolderWorkspacesForRows = useMemo(
+    () =>
+      selectVisibleSidebarFolderWorkspaces({
+        folderWorkspaces,
+        botListedWorktreeIdentities: args.botListedWorktreeIdentities,
+        projectGroups,
+        visibleHostIdSet,
+        defaultHostId,
+        filters: {
+          hideWorkspacesFromOtherDevices,
+          hideWorkspacesByStatus,
+          hiddenWorkspaceStatusIds
+        },
+        pairedDeviceIdsByEnvironment: args.pairedDeviceIdsByEnvironment,
+        workspaceStatuses
+      }),
+    [
+      args.botListedWorktreeIdentities,
+      args.pairedDeviceIdsByEnvironment,
+      defaultHostId,
+      folderWorkspaces,
+      hiddenWorkspaceStatusIds,
+      hideWorkspacesByStatus,
+      hideWorkspacesFromOtherDevices,
       projectGroups,
       visibleHostIdSet,
-      defaultHostId
-    )
-    if (!hideWorkspacesFromOtherDevices) {
-      return hostVisibleWorkspaces
-    }
-    return filterFolderWorkspacesFromOtherDevices(
-      hostVisibleWorkspaces,
-      args.pairedDeviceIdsByEnvironment
-    )
-  }, [
-    args.botListedWorktreeIdentities,
-    args.pairedDeviceIdsByEnvironment,
-    defaultHostId,
-    folderWorkspaces,
-    hideWorkspacesFromOtherDevices,
-    projectGroups,
-    visibleHostIdSet
-  ])
+      workspaceStatuses
+    ]
+  )
 
   return { visibleReposForRows, visibleProjectGroupsForRows, visibleFolderWorkspacesForRows }
 }
