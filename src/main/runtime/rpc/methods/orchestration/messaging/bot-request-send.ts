@@ -237,6 +237,7 @@ async function admitBotRequestMail(
             runtime,
             db,
             handle: address,
+            requireChatReach: params.chat !== undefined && !receiving.newChat,
             senderRunId: args.senderRunId,
             senderCoordinates: (runId) => db.getCoordinatedRun(args.sender, runId) !== undefined
           })
