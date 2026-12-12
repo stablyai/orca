@@ -104,6 +104,21 @@ describe('claudeMoveCrossesOrganization', () => {
     expect(claudeMoveCrossesOrganization({ kind: 'system-default' }, 'home', host)).toBe(false)
   })
 
+  it('judges an account that runs on System default by System default', () => {
+    const legacy: ClaudeManagedAccountSummary = {
+      ...summary('legacy'),
+      organizationUuid: null,
+      runsOnSystemDefault: true
+    }
+    const withLegacy: ClaudeHostFolders = { ...host, accounts: [...host.accounts, legacy] }
+    expect(
+      claudeMoveCrossesOrganization({ kind: 'account', accountId: 'work' }, 'legacy', withLegacy)
+    ).toBe(true)
+    expect(
+      claudeMoveCrossesOrganization({ kind: 'account', accountId: 'home' }, 'legacy', withLegacy)
+    ).toBe(false)
+  })
+
   it('never blocks on an unknown organization or folder', () => {
     const unknown: ClaudeHostFolders = { accounts: [...host.accounts, summary('new')] }
     expect(
