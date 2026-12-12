@@ -320,7 +320,7 @@ export function AutomationManager(props: {
       {runsTab && !loadFailed ? (
         <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
       ) : null}
-      <AutomationListBar search={listSearch} />
+      <AutomationListBar search={listSearch} covered={stack.listCovered} />
     </View>
   )
   const runPage = openedRun ? (

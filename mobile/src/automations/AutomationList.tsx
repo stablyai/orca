@@ -136,7 +136,14 @@ export function useAutomationListSearch(
 type AutomationListSearch = ReturnType<typeof useAutomationListSearch>
 
 /** The Automations tab's bar under the thumb: search alone, as New automation stays on top. */
-export function AutomationListBar({ search }: { search: AutomationListSearch }) {
+export function AutomationListBar({
+  search,
+  covered
+}: {
+  search: AutomationListSearch
+  /** A page is open over the list: the field lets go of the keyboard. */
+  covered: boolean
+}) {
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
   if (!search.shown) {
@@ -150,6 +157,7 @@ export function AutomationListBar({ search }: { search: AutomationListSearch }) 
       placeholder={t('automations.mobile.searchAutomations', 'Search automations')}
       bottomInset={insets.bottom}
       onCoveredHeightChange={search.setCoveredHeight}
+      hidden={covered}
     />
   )
 }
