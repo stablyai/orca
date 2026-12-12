@@ -25,6 +25,8 @@ export class SymlinkedTabFiles {
   private readonly links = new Map<string, LinkEntry>()
   /** Tab ids already checked, so a store update that opens no tab costs one lookup per tab. */
   private readonly checkedTabIds = new Set<string>()
+  /** Links queued for main this pass, per root, so a restore of many tabs authorizes each root once. */
+  private readonly pendingByRoot = new Map<string, [tabId: string, entry: LinkEntry][]>()
   private rootsTargets: readonly EditorExternalWatchTarget[] | null = null
   private rootsByWorktreeId = new Map<string, string[]>()
 
@@ -142,21 +144,39 @@ export class SymlinkedTabFiles {
       targetKey: undefined
     }
     this.links.set(tabId, entry)
-    void window.api.fs
-      .resolveSymlinkedFile({ rootPath, filePath: linkPath })
-      // Why swallow: a tab that can't be resolved keeps today's behavior, reloading only on its own path.
-      .catch(() => null)
-      .then((resolved) => {
-        // Why: the tab may have closed or been resolved again while main answered.
-        if (this.links.get(tabId) !== entry) {
-          return
-        }
-        if (resolved) {
-          entry.targetKey = normalizeRuntimePathForComparison(resolved)
-        } else {
-          this.links.delete(tabId)
-        }
-      })
+    if (this.pendingByRoot.size === 0) {
+      queueMicrotask(() => this.sendPending())
+    }
+    const pending = this.pendingByRoot.get(rootPath)
+    if (pending) {
+      pending.push([tabId, entry])
+    } else {
+      this.pendingByRoot.set(rootPath, [[tabId, entry]])
+    }
+  }
+
+  private sendPending(): void {
+    for (const [rootPath, pending] of this.pendingByRoot) {
+      void window.api.fs
+        .resolveSymlinkedFiles({ rootPath, filePaths: pending.map(([, entry]) => entry.linkPath) })
+        // Why swallow: a tab that can't be resolved keeps today's behavior, reloading only on its own path.
+        .catch(() => [])
+        .then((resolved) => {
+          for (const [index, [tabId, entry]] of pending.entries()) {
+            // Why: the tab may have closed or been resolved again while main answered.
+            if (this.links.get(tabId) !== entry) {
+              continue
+            }
+            const target = resolved[index]
+            if (target) {
+              entry.targetKey = normalizeRuntimePathForComparison(target)
+            } else {
+              this.links.delete(tabId)
+            }
+          }
+        })
+    }
+    this.pendingByRoot.clear()
   }
 
   private forgetClosedTabs(openFiles: AppState['openFiles']): void {
