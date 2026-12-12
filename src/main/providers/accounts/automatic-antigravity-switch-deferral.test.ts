@@ -61,11 +61,15 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-const entry = (id: string, extra: Partial<AutomaticAccountSwitchCut> = {}) => ({
-  cutId: id,
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the deferral reads only id, cut, record, subject, and onward.
-  trigger: { id, cut: { chain: 0, turnItemId: id, turnEndedAt: NOW - 1 }, ...extra } as never
-})
+const entry = (id: string, extra: Partial<AutomaticAccountSwitchCut> = {}) => {
+  const trigger: AutomaticAccountSwitchCut = {
+    id,
+    home: { variable: 'HOME', path: '/homes/agy' },
+    cut: { chain: 0, turnItemId: id, turnEndedAt: NOW - 1 },
+    ...extra
+  }
+  return { cutId: id, trigger }
+}
 
 /** Holds other account work open in the service until released. */
 function holdAccountWork() {
@@ -138,7 +142,9 @@ it('holds new cuts behind a busy wait, exempts terminal cuts, and drops cuts tha
   const deferral = agySwitchDeferral({}, (cut) => cut.id !== 'gone')
   deferral.defer([entry('busy')], NOW, false)
   const fresh = entry('fresh')
-  const terminal = entry('pane', { subject: { kind: 'terminal' } as never })
+  const terminal = entry('pane', {
+    subject: { kind: 'terminal', paneKey: 'pane', ptyId: 'pty-pane', resumes: true }
+  })
   expect(deferral.split([fresh, terminal], NOW + 1_000)).toEqual({
     due: [terminal],
     held: [fresh],
@@ -151,7 +157,12 @@ it('holds new cuts behind a busy wait, exempts terminal cuts, and drops cuts tha
     deferred: [terminal.trigger]
   })
   // An onward hop reports its own outcome, and a chat that moved on needs no note.
-  expect(deferral.stopped([entry('gone'), entry('hop', { onward: {} as never })])).toEqual([])
+  expect(
+    deferral.stopped([
+      entry('gone'),
+      entry('hop', { onward: { accountId: 'b', signedOutAt: NOW } })
+    ])
+  ).toEqual([])
   // 100 cuts stay bounded by their own caps.
   const many = Array.from({ length: 100 }, (_, i) => entry(`many-${i}`))
   const bounded = agySwitchDeferral({}, () => true)
@@ -162,7 +173,7 @@ it('holds new cuts behind a busy wait, exempts terminal cuts, and drops cuts tha
 })
 
 it('keeps a moved result intact and adds only cuts it did not handle', () => {
-  const [a, b] = [entry('a').trigger, entry('b').trigger] as AutomaticAccountSwitchCut[]
+  const [a, b] = [entry('a').trigger, entry('b').trigger]
   const moved = { ...a, movedTo: 'B', handled: [a] }
   const ended = [{ cut: b, reason: 'could-not-check' as const }]
   expect(withAgyDeferral(moved, ended, [])).toEqual({ ...moved, skippedReasons: ended })

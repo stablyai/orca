@@ -1,13 +1,34 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { peekSwitchAccountCheck } from './service-switch-account-check'
-import { STALE_THRESHOLD_MS, type SwitchAccountCheckEntry } from './service-types'
+import {
+  STALE_THRESHOLD_MS,
+  type SwitchAccountCheckEntry,
+  type SwitchAccountCheckResult
+} from './service-types'
+
+const NOW = Date.UTC(2026, 11, 12, 10, 0, 0)
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 it('answers only from a settled, current check and never starts one', () => {
-  const ok = { kind: 'ok' as const, reading: {} as never }
+  vi.useFakeTimers({ now: NOW })
+  const ok: SwitchAccountCheckResult = {
+    kind: 'ok',
+    reading: {
+      provider: 'antigravity',
+      session: null,
+      weekly: null,
+      updatedAt: NOW,
+      error: null,
+      status: 'ok'
+    }
+  }
   const checks = new Map<string, SwitchAccountCheckEntry>([
     [
       'antigravity:fresh',
-      { status: 'settled', lastAuthenticatedAt: 5, result: ok, settledAt: Date.now() }
+      { status: 'settled', lastAuthenticatedAt: 5, result: ok, settledAt: NOW }
     ],
     [
       'antigravity:stale',
@@ -15,7 +36,7 @@ it('answers only from a settled, current check and never starts one', () => {
         status: 'settled',
         lastAuthenticatedAt: 0,
         result: ok,
-        settledAt: Date.now() - STALE_THRESHOLD_MS - 1
+        settledAt: NOW - STALE_THRESHOLD_MS - 1
       }
     ],
     [
