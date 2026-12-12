@@ -17,9 +17,10 @@ export function isSharedControlReady(args: {
 
 export function openIfChannelClosed(
   channel: AuthenticatedRuntimeChannel | null,
+  reconnectScheduled: boolean,
   open: () => void
 ): void {
-  if (!channel || channel.state() === 'closed') {
+  if (!reconnectScheduled && (!channel || channel.state() === 'closed')) {
     open()
   }
 }
