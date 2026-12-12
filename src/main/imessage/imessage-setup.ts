@@ -30,6 +30,9 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
         return { step: 'expired' }
       }
       const result = await probe({ kind: 'probe', target, claim })
+      if (pending !== current) {
+        return { step: 'expired' }
+      }
       if (!result.matched || !result.chatGuid) {
         if ((result.attempts ?? 0) < 5) {
           return { step: 'waiting' }
@@ -37,8 +40,14 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
         pending = undefined
         return { step: 'expired' }
       }
+      const { automation, accounts: verified } = await accounts(false)
+      if (pending !== current) {
+        return { step: 'expired' }
+      }
+      if (automation === 'closed' && alive()) {
+        return { step: 'claim', token: current.token, code: claim.code, closed: true }
+      }
       pending = undefined
-      const { accounts: verified } = await accounts(false)
       if (
         !alive() ||
         !verified.some((a) => a.id === target.accountId && a.address === target.dedicatedAccount)
@@ -86,6 +95,9 @@ export function createIMessageSetup({ probe, accounts, open, now }: Deps) {
     return { step: 'connected' }
   }
   return async (action: IMessageAction) => {
+    if (action.action === 'cancel') {
+      return run(action)
+    }
     if (busy) {
       throw new Error('IMESSAGE_BUSY')
     }

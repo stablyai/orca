@@ -985,6 +985,7 @@
     "bots.imessage.awake",
     "bots.imessage.claim",
     "bots.imessage.close",
+    "bots.imessage.closed",
     "bots.imessage.connect",
     "bots.imessage.continue",
     "bots.imessage.copy",

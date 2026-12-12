@@ -18,6 +18,7 @@ import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotLark } from '@/lib/bot-lark-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
+import { imessageState } from '@/lib/bot-imessage-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
 import {
   botDiscordServers,
@@ -123,8 +124,13 @@ export function useBotConnectorAvailable(
 }
 
 /** The same test the bot's Connectors settings use, for connectors a bot's own record shows. */
-export function connectorAdded(bot: Bot, id: BotConnector['id']): boolean {
+export function connectorAdded(
+  bot: Bot,
+  id: BotConnector['id'],
+  linkedId = imessageState.read(bot.hostId)
+): boolean {
   return (
+    (id === 'imessage' && linkedId === bot.id) ||
     (id === 'slack' && botSlackApps(bot).length > 0) ||
     (id === 'discord' && botDiscordServers(bot).length > 0) ||
     (id === 'telegram' && botTelegramBots(bot).length > 0) ||
@@ -164,6 +170,7 @@ export function useBotConnectorState(bot: Bot): {
   const server = useBotHostHas(bot.hostId, IMESSAGE_HOST_CAPABILITY)
   const supported =
     bot.hostId === LOCAL_EXECUTION_HOST_ID ? local?.includes(IMESSAGE_HOST_CAPABILITY) : server
+  const linkedId = imessageState.useView(bot.hostId, Boolean(supported))
   const catalog: readonly BotConnector[] = supported
     ? [
         ...BOT_CONNECTORS,
@@ -192,7 +199,9 @@ export function useBotConnectorState(bot: Bot): {
         ? webhooks !== null
         : accountAvailable(connector) && (setUpHere || connector.id === 'google'),
     added: (connector) =>
-      connector.id === 'webhooks' ? webhooks === 'added' : connectorAdded(bot, connector.id)
+      connector.id === 'webhooks'
+        ? webhooks === 'added'
+        : connectorAdded(bot, connector.id, supported ? linkedId : null)
   }
 }
 

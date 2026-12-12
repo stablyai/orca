@@ -34117,6 +34117,7 @@
       "separateHint": "{{name}} replies from its own address. Needs another Mac user or Mac.",
       "host": "for {{name}} on {{host}}",
       "mac": "this Mac",
+      "closed": "Open Messages on this Mac, then return to Orca.",
       "signIn": "Sign in to Messages as {{name}} on {{host}}.",
       "local": "Finish on {{host}}.",
       "inUse": "Already connected on this Mac.",

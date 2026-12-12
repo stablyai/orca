@@ -122,7 +122,6 @@ export function ConnectorSetupDialog({
   waiting,
   pillResumeLabel,
   pillAboveWorkspace = false,
-  density,
   contentClassName,
   onOpenAutoFocus,
   children
@@ -138,7 +137,6 @@ export function ConnectorSetupDialog({
   waiting: boolean
   pillResumeLabel?: string
   pillAboveWorkspace?: boolean
-  density?: React.ComponentProps<typeof DialogContent>['density']
   contentClassName?: string
   onOpenAutoFocus?: React.ComponentProps<typeof DialogContent>['onOpenAutoFocus']
   children: React.ReactNode
@@ -171,8 +169,6 @@ export function ConnectorSetupDialog({
       {/* It ends on who signed in and who gets access: a trust decision. */}
       <DialogContent
         surface="security"
-        density={density}
-        scrollable={density === 'setup'}
         className={cn('sm:max-w-lg', contentClassName, aside.away && 'hidden')}
         onOpenAutoFocus={onOpenAutoFocus}
       >

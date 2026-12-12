@@ -17,7 +17,7 @@ import { createIMessageBridge } from './imessage-bridge'
 import { imessageWorkerData, imessageConnectorOn } from './imessage-switch'
 import type { Probe, Command, Result, Setup, Transport } from './imessage-transport'
 
-function worker(userData: string) {
+function worker(userData: string, idleTeardownMs = 2_147_483_647) {
   const unavailable = () => 'IMESSAGE_UNAVAILABLE'
   return new WorkerThreadRequestQueue<
     { id: number; command: Command | Probe },
@@ -35,7 +35,7 @@ function worker(userData: string) {
       return spawnWorkerThread(path, { name: 'orca-imessage', workerData })
     },
     maxConsecutiveDeaths: 1,
-    idleTeardownMs: 2_147_483_647,
+    idleTeardownMs,
     awaitRetirement: true,
     queueCap: { maxQueuedCalls: 8, describeFull: unavailable },
     createUnavailableError: () => new Error(unavailable()),
@@ -163,6 +163,7 @@ export function installIMessageHost({
       opening = false
     }
   }
+  let checks: ReturnType<typeof worker> | undefined
   const setup = createIMessageSetup({
     now: Date.now,
     accounts: messagesAccounts,
@@ -175,16 +176,12 @@ export function installIMessageHost({
       if (!enabled()) {
         throw new Error('IMESSAGE_UNAVAILABLE')
       }
-      const check = worker(userDataPath)
-      try {
-        const { evidence } = await check.dispatch((id) => ({ id, command }), 10000)
-        if (!evidence) {
-          throw new Error('IMESSAGE_UNAVAILABLE')
-        }
-        return evidence
-      } finally {
-        check.dispose()
+      checks ??= worker(userDataPath, 10_000)
+      const { evidence } = await checks.dispatch((id) => ({ id, command }), 10000)
+      if (!evidence) {
+        throw new Error('IMESSAGE_UNAVAILABLE')
       }
+      return evidence
     }
   })
   const unwatch = runtime.onBotsWritten(() => {
@@ -192,8 +189,12 @@ export function installIMessageHost({
       void disconnect().catch(() => {})
     }
   })
-  void open().catch(() => {})
+  const restored = open().catch(() => {})
   return {
+    async connectedBot() {
+      await restored
+      return enabled() ? (connectedId ?? null) : null
+    },
     async setup(action: IMessageAction): Promise<IMessageSetupView> {
       if (!enabled() || !store.getBots().some((b) => b.id === action.botId)) {
         throw new Error('IMESSAGE_UNAVAILABLE')
@@ -214,6 +215,7 @@ export function installIMessageHost({
 
     stop() {
       stopped = true
+      checks?.dispose()
       unwatch()
       release()
     }

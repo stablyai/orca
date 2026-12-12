@@ -36,9 +36,10 @@ export function Access({
   const settings = t('bots.imessage.settings', 'Open Settings')
   const granted = access.automation === 'allowed'
   const denied = access.automation === 'denied'
+  const needsAutomation = !granted && access.automation !== 'closed'
   return (
     <>
-      {(!access.readable || !granted) && (
+      {(!access.readable || needsAutomation) && (
         <div className="divide-y rounded-xl border">
           {!access.readable && (
             <div className="flex items-center gap-3 p-3.5">
@@ -63,7 +64,7 @@ export function Access({
               </Button>
             </div>
           )}
-          {!granted && (
+          {needsAutomation && (
             <div className="flex items-center gap-3 p-3.5">
               <div className="flex-1">
                 <p className="text-sm font-medium">

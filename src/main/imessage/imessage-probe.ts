@@ -1,22 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
-import { identity, loadRows } from './chat-db-reader'
+import { withMessagesSnapshot } from './messages-snapshot'
+import { loadRows } from './chat-db-reader'
 import type { Evidence, Probe } from './imessage-transport'
-import { requireIMessageHost } from './imessage-switch'
 import { verifyChat } from './verified-chat'
 
 export function probeMessages(path: string, { target, claim }: Probe, now = Date.now()): Evidence {
-  requireIMessageHost()
-  const file = identity(path)
-  const db = new DatabaseSync(path, { readOnly: true })
-  try {
-    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN')
-    const high = db.prepare('SELECT coalesce(max(ROWID),0) AS high FROM message').get()?.high
-    if (
-      typeof high !== 'number' ||
-      identity(path) !== file ||
-      (claim && (file !== claim.file || high < claim.baseline || high - claim.baseline > 500))
-    ) {
+  return withMessagesSnapshot(path, ({ db, file, high }) => {
+    if (claim && (file !== claim.file || high < claim.baseline || high - claim.baseline > 500)) {
       throw new Error('IMESSAGE_DATABASE_CHANGED')
     }
     if (!target) {
@@ -50,7 +40,5 @@ export function probeMessages(path: string, { target, claim }: Probe, now = Date
       (row) => !row.fromMe && row.sender === target.address && row.text === claim.code
     )
     return { file, high, chatGuid, attempts: rows.length, matched: matches !== -1 && matches < 5 }
-  } finally {
-    db.close()
-  }
+  })
 }

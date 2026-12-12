@@ -58,11 +58,17 @@ export async function messagesAccounts(allow: boolean): Promise<{
   if (!allow) {
     const probe = await run(['-l', 'JavaScript', '-e', PREFLIGHT])
     if (probe.code !== 0 || probe.stdout.trim() !== '0') {
+      if (probe.stdout.trim() === '-600') {
+        return { automation: 'closed', accounts: [] }
+      }
       return { automation: probe.stdout.trim() === '-1743' ? 'denied' : 'ask', accounts: [] }
     }
   }
   const result = await run(['-e', ACCOUNTS])
   if (result.code !== 0 || result.timedOut) {
+    if (result.stderr.includes('(-600)')) {
+      return { automation: 'closed', accounts: [] }
+    }
     return { automation: result.stderr.includes('-1743') ? 'denied' : 'ask', accounts: [] }
   }
   return { automation: 'allowed', accounts: verifiedAccounts(JSON.parse(result.stdout)) }

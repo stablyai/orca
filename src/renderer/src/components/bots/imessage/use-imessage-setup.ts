@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { connectorHostCall } from '@/lib/bot-connector-host-calls'
+import { imessageState } from '@/lib/bot-imessage-state'
 import { readBotHostStatus } from '@/lib/bot-host-status'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -10,11 +11,13 @@ import type { IMessageSetupView } from '../../../../../shared/connector-imessage
 type Action<T = IMessageAction> = T extends IMessageAction ? Omit<T, 'botId'> : never
 export function useIMessageSetup({ hostId, id }: Bot) {
   const [host, setHost] = useState('')
-  const [view, setView] = useState<IMessageSetupView>()
+  const local = hostId === LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()
+  const [view, setView] = useState<IMessageSetupView | undefined>(() =>
+    imessageState.read(hostId) === id ? { step: local ? 'connected' : 'local' } : undefined
+  )
   const [error, setError] = useState(false)
   const [busy, setBusy] = useState(false)
   const seq = useRef(0)
-  const local = hostId === LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()
   const request = useCallback(
     (action: Action) =>
       connectorHostCall<IMessageSetupView>(
@@ -40,11 +43,14 @@ export function useIMessageSetup({ hostId, id }: Bot) {
       setBusy(false)
       setError(!response.ok)
       if (response.ok && response.value.step !== 'waiting') {
+        if (response.value.step === 'connected' || action.action === 'disconnect') {
+          void imessageState.refresh(hostId)
+        }
         setView(response.value)
       }
       return response.ok
     },
-    [local, request]
+    [local, request, hostId]
   )
   useEffect(() => {
     let live = true

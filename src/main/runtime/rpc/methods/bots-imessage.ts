@@ -11,6 +11,9 @@ export const BOT_IMESSAGE_SETUP = defineMethod({
     if (!host) {
       return { ok: false, error: 'unavailable' }
     }
+    if (action.action === 'state') {
+      return { ok: true, value: await host.connectedBot() }
+    }
     if (ctx.caller?.kind !== 'desktop' || ctx.pairedDeviceId) {
       return { ok: true, value: { step: 'local' } }
     }
