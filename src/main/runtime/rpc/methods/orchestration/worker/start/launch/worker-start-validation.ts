@@ -21,7 +21,7 @@ import {
   createWorkerLaunchReceipt,
   resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
-import type { WorkerStartInput } from '../worker-start-input'
+import type { WorkerStartInheritedLaunchPreferences, WorkerStartInput } from '../worker-start-input'
 
 type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
 
@@ -179,7 +179,7 @@ async function resolveWorkerStartAgent(args: {
   agent?: string
   model?: string
   effort?: string
-  inheritedLaunchPreferences?: boolean
+  inheritedLaunchPreferences?: WorkerStartInheritedLaunchPreferences
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const agent = args.agent
