@@ -51,7 +51,7 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
     return this.initialization
   }
 
-  /** A raw control request, as the SDK's query sends one it has no method for (`mcp_call`). */
+  /** A raw control request the SDK's query has no method for (`mcp_call`, mod surface requests). */
   request(request: ControlRequest): Promise<ControlAnswer> {
     return this.sendControl(request)
   }

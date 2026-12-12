@@ -1,0 +1,44 @@
+import * as z from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { AGENT_SESSION_MOD_PANE_ID_PATTERN } from '../../agent-session/mod-panes/agent-session-mod-panes'
+import { SessionId } from './structured-agent-session-identifiers'
+
+export const AgentSessionModPanesSubscribeParams = lazyZodSchema(() =>
+  z.object({ sessionId: SessionId }).strict()
+)
+
+export const AgentSessionModPaneParams = lazyZodSchema(() => {
+  const paneId = z.string().regex(AGENT_SESSION_MOD_PANE_ID_PATTERN)
+  // Claude Code's own bounds on a press, field or pick.
+  const handle = {
+    plugin: z.string().min(1).max(256),
+    handle: z.number().int(),
+    key: z.string().max(10_000).optional()
+  }
+  const value = z.string().max(16_384)
+  const cells = z.number().int().min(1).max(1000)
+  return z
+    .object({
+      sessionId: SessionId,
+      operation: z.discriminatedUnion('action', [
+        z.object({ action: z.literal('render'), paneId, columns: cells, rows: cells }).strict(),
+        z
+          .object({ action: z.literal('press'), ...handle, href: z.string().max(2048).optional() })
+          .strict(),
+        z
+          .object({
+            action: z.literal('input'),
+            ...handle,
+            paneId,
+            kind: z.enum(['change', 'submit']),
+            value
+          })
+          .strict(),
+        z.object({ action: z.literal('select'), ...handle, paneId, value }).strict(),
+        z.object({ action: z.literal('close'), paneId }).strict(),
+        z.object({ action: z.literal('show'), paneId }).strict(),
+        z.object({ action: z.literal('focus'), paneId: paneId.nullable() }).strict()
+      ])
+    })
+    .strict()
+})

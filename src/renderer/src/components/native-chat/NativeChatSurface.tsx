@@ -14,6 +14,7 @@ import {
 import { NativeChatSessionHistoryScopeContext } from './native-chat-session-history-scope'
 import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
+import { NativeChatModPaneLayout } from './mod-panes/NativeChatModPanePanel'
 import { NativeChatVideoNotesHost } from './media/notes/video/NativeChatVideoNotesHost'
 
 /** Every chat screen's root: the surface's handlers, appearance, context menu, link popover, and
@@ -41,7 +42,8 @@ export function NativeChatSurface({
     find,
     menu,
     linkActionRequest,
-    closeLinkActions
+    closeLinkActions,
+    modPanes
   } = surface
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
   return (
@@ -70,7 +72,11 @@ export function NativeChatSurface({
         <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
           <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
             <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
-              {children}
+              {modPanes ? (
+                <NativeChatModPaneLayout panes={modPanes}>{children}</NativeChatModPaneLayout>
+              ) : (
+                children
+              )}
             </NativeChatFindQueryContext>
           </NativeChatSessionHistoryScopeContext.Provider>
         </NativeChatLinkProviders>

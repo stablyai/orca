@@ -8,7 +8,8 @@ export type ClaudeMcpAppControls = {
   callTool: (tool: string, args: Record<string, unknown>) => Promise<unknown>
 }
 
-type RunControl = <T>(
+/** Runs a control request under the control surface's deadline and error wrapping. */
+export type RunControl = <T>(
   subtype: string,
   invoke: (query: ClaudeControlQuery) => Promise<T>,
   timeoutMs?: number | null
@@ -17,8 +18,9 @@ type RunControl = <T>(
 // MCP App tools wait on the person when Claude asks first.
 const CLAUDE_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
 
-// Both the SDK's query and a kept agent's send a raw control request this way; mcp_call has no method.
-function claudeQueryControlRequester(
+// Both the SDK's query and a kept agent's send a raw control request this way; mcp_call and the ui_*
+// mod surface requests have no method.
+export function claudeQueryControlRequester(
   query: ClaudeControlQuery
 ): ((request: Record<string, unknown>) => Promise<unknown>) | null {
   const request = 'request' in query ? query.request : null
