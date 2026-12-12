@@ -63,6 +63,17 @@ describe('markdown line edits', () => {
     expect(enter('1. a\n   more\n2. ```js\n   x\nsend me|')).toBeNull()
     // Four columns in, a fence line is code, so the block is still open.
     expect(enter('```\nx\n    ```|')).toBe('```\nx\n    ```\n    |')
+    // A fence opens or closes at most three columns past the text it sits in (#60570).
+    expect(enter('Traceback:\n    main()\n    ~~~~^^\n  File "a.py"|')).toBeNull()
+    expect(enter('   ~~~py|')).toBe('   ~~~py\n   |')
+    expect(enter('    ```py|')).toBeNull()
+    expect(enter('- a\n     ```js\n     x|')).toBe('- a\n     ```js\n     x\n     |')
+    expect(enter('- a\n      ~~~js\n      x|')).toBeNull()
+    expect(enter('  ```\nx\n     ```\ny|')).toBe('  ```\nx\n     ```\ny\n|')
+    // An item stays open across a lazy line of its paragraph, and a bare marker is an item.
+    expect(enter('1. Install it\nthen run:\n    ```sh\n    npm i\nsend me|')).toBeNull()
+    expect(enter('- # Title\nmore\n    ```sh\n    npm i|')).toBeNull()
+    expect(enter('-\n  ```sh\n  npm i\nsend me|')).toBeNull()
   })
 
   it('leaves an unclosed block on two blank lines, closing its fence', () => {
