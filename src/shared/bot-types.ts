@@ -98,6 +98,15 @@ export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink
   return bot.telegramBots ?? []
 }
 
+export function telegramMembersOf(
+  members: readonly BotMember[],
+  telegramBotId: string
+): BotMember[] {
+  return members.filter(
+    (member) => botMemberSource(member) === 'telegram' && member.workspaceId === telegramBotId
+  )
+}
+
 /** Connected local Feishu/Lark apps, in saved order. */
 export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []

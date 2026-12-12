@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
+import {
+  createOrcaSessionId,
+  formatOrcaSessionAddress
+} from '../../../../shared/agent-session/identity/orca-session-address'
 import { BotSchema, type Bot } from '../../../../shared/bot-types'
 import {
   BOT_TELEGRAM_OFF,
@@ -22,6 +26,7 @@ import {
 } from '../../../telegram/telegram-setup-service'
 import type { RpcContext } from '../core'
 import { BOT_TELEGRAM_METHODS } from './bots-telegram'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 const TOKEN = ['777001', `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const ORPHAN_TOKEN = ['888002', `TEST_ONLY_orphan_${'b'.repeat(20)}`].join(':')
@@ -144,6 +149,57 @@ describe('bots.telegram.* RPCs', () => {
       makeCtx(null)
     )
     expect(res).toEqual({ ok: false, error: BOT_TELEGRAM_OFF })
+  })
+
+  it('only sends proactive DMs from the verified bot chat and to that Telegram link’s people', async () => {
+    bot.telegramBots = [{ telegramBotId: '777001', botUsername: 'scout_a8f29c10fe_bot' }]
+    bot.members = [
+      { id: '6001', name: 'Member', source: 'telegram', workspaceId: '777001' },
+      { id: '6002', name: 'Other link', source: 'telegram', workspaceId: '888002' },
+      { id: '6003', name: 'Unscoped', source: 'telegram' }
+    ]
+    await host.attachBot({
+      telegramBotId: '777001',
+      botId: bot.id,
+      botToken: TOKEN,
+      botUsername: 'scout_a8f29c10fe_bot',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    })
+    const ctx = makeCtx(host)
+    const sessionId = createOrcaSessionId(() => '45cb03d6-4eef-478f-82c1-5d06d2450568')
+    const botContext: RpcContext = {
+      ...ctx,
+      orchestrationCaller: {
+        address: formatOrcaSessionAddress(sessionId),
+        sessionId,
+        orcaSessionId: sessionId,
+        terminalHandle: null,
+        paneKey: null,
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId)
+      }
+    }
+    const send = (userId: string, context = botContext, botId?: string) =>
+      method('bots.telegram.send').handler(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: heterogeneous RPC handler union
+        { userId, text: 'Progress', botId } as never,
+        context
+      )
+    await expect(send('6001', ctx)).rejects.toThrow("Run this from a bot's chat")
+    await expect(send('6001', botContext, 'other-bot')).rejects.toThrow('not the bot for this chat')
+    expect(await send('6001')).toEqual({ ok: false, error: 'telegram_not_connected' })
+    await host.updateBotMetadata('777001', { ownerUserId: '5001' })
+    for (const id of ['6002', '6003']) {
+      expect(await send(id)).toEqual({ ok: false, error: 'recipient_not_allowed' })
+    }
+    expect(await send('6001')).toMatchObject({
+      ok: true,
+      value: { chatId: 6001, telegramBotId: '777001' }
+    })
+    expect(
+      fake.recordedCalls
+        .filter((call) => call.method === 'sendMessage')
+        .map((call) => call.body.chat_id)
+    ).toEqual([6001])
   })
 
   it('runs one-tap startPairing -> pollPairing -> checkPrivacy -> disconnect end-to-end', async () => {

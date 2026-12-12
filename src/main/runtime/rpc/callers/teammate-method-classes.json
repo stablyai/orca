@@ -852,6 +852,7 @@
     "bots.telegram.people",
     "bots.telegram.pollPairing",
     "bots.telegram.retry",
+    "bots.telegram.send",
     "bots.telegram.startPairing",
     "bots.telegram.state",
     "bots.templates.suggest",

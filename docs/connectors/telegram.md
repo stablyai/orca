@@ -16,6 +16,16 @@ Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Manag
 - **Groups**: Add `@<bot_username>` to a group and mention it (`@<bot_username> ...`). Reply to any message in that reply chain to continue without mentioning it again.
 - **Forum supergroups**: Mention `@<bot_username>` inside a topic to bind that topic to a conversation; subsequent messages from authorized people in that topic continue automatically.
 
+## CLI
+
+These commands require the Orca host to start with `ORCA_TELEGRAM_CONNECTOR=1`. Setting it only for the CLI process does not enable the connector on a running host.
+
+- `orca telegram status [--bot <name|id>]` shows linked Telegram bots and polling status.
+- `orca telegram allowlist list --bot <name|id>` shows the owner and the people allowed for that link. Add `--telegram-bot <id>` if the Orca bot has multiple Telegram links.
+- From the Orca bot's chat on its host, run `orca telegram send --to <user-id> --text 'Build finished.'` to message its claimed owner or an allowlisted person. The recipient must already have started a chat with that Telegram bot.
+
+Use the connector UI to add or remove a Telegram token and to manage **Who can ask**.
+
 ## Group Privacy Mode
 
 Telegram enables **Group Privacy** on every new bot by default, which hides plain `@<bot_username>` group mentions unless the bot is a group admin.

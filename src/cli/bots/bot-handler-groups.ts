@@ -170,5 +170,10 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'slack attach'
     ],
     load: async () => (await import('../slack/slack.js')).SLACK_HANDLERS
+  },
+  {
+    name: 'telegram',
+    keys: ['telegram status', 'telegram allowlist list', 'telegram send'],
+    load: async () => (await import('../telegram/telegram.js')).TELEGRAM_HANDLERS
   }
 ]

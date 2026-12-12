@@ -1,5 +1,6 @@
 // Host RPC methods for Telegram one-tap Managed Bots setup, pasted tokens, privacy check, people lookup & disconnect.
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import {
   BotTelegramConnectToken,
@@ -7,9 +8,11 @@ import {
   BotTelegramId,
   BotTelegramPairingId,
   BotTelegramPeople,
+  BotTelegramSend,
   BotTelegramStartPairing
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { buildTelegramDiagnosticsBundle } from '../../../telegram/telegram-diagnostics'
+import { sendTelegramDirectMessage } from '../../../telegram/telegram-direct-send'
 import type { TelegramHostService } from '../../../telegram/telegram-host-service'
 import { createTelegramPairingClient } from '../../../telegram/telegram-pairing-client'
 import {
@@ -26,8 +29,9 @@ import {
   telegramClaimState
 } from '../../../telegram/telegram-token-connect'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
+import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 const ok = <T>(value: T): TelegramRpcResult<T> => ({ ok: true, value })
@@ -188,6 +192,24 @@ export const BOT_TELEGRAM_METHODS = [
       withHost(ctx, async (host) => {
         await disconnectTelegramBot(host, updateBot(ctx), botId, telegramBotId)
         return ok(undefined)
+      })
+  }),
+  defineMethod({
+    name: 'bots.telegram.send',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotTelegramSend,
+    handler: (params, ctx) =>
+      withHost(ctx, async (host) => {
+        const caller = sessionCallerOf(ctx.orchestrationCaller)
+        const bot = caller ? botOfHomeWorkspace(ctx.runtime.bots.list(), caller.workspaceId) : null
+        if (!bot) {
+          throw new InvalidArgumentError("Run this from a bot's chat on its host.")
+        }
+        if (params.botId && params.botId !== bot.id) {
+          throw new InvalidArgumentError('The selected bot is not the bot for this chat.')
+        }
+        return sendTelegramDirectMessage({ ...params, host, bot })
       })
   }),
   defineMethod({

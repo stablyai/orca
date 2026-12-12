@@ -145,3 +145,12 @@ export const BotTelegramPeople = lazyZodSchema(() =>
 export const BotTelegramDisconnect = lazyZodSchema(() =>
   z.object({ botId: Id, telegramBotId: TelegramNumericId })
 )
+
+export const BotTelegramSend = lazyZodSchema(() =>
+  z.object({
+    botId: Id.optional(),
+    telegramBotId: TelegramNumericId.optional(),
+    userId: TelegramNumericId,
+    text: z.string().trim().min(1).max(32_000)
+  })
+)
