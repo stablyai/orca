@@ -19,6 +19,7 @@ import {
   resolveGrammarForFile,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
+import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import {
   findDefaultExportInText,
   findDefinitionsInText,
@@ -155,44 +156,28 @@ export async function resolveSymbolDefinitions(
     return []
   }
 
-  const lookupSameFile = async (): Promise<{
-    targets: SymbolDefinitionTarget[]
-    ownDeclTargets: SymbolDefinitionTarget[]
-  }> => {
-    const sites = await findDefs(grammar.id, request.sourceText, request.symbolName)
-    const targets: SymbolDefinitionTarget[] = []
-    const ownDeclTargets: SymbolDefinitionTarget[] = []
-    for (const site of sites) {
-      const target = { filePath: request.filePath, relativePath: request.relativePath, ...site }
-      if (isCursorInsideSite(request.lineNumber, request.column, site)) {
-        ownDeclTargets.push(target)
-      } else {
-        targets.push(target)
-      }
-    }
-    return { targets, ownDeclTargets }
-  }
+  const lookupSameFile = () => lookupSameFileDefinitions(request, grammar.id, host.findDefinitions)
 
   // 2. Prefer same-file definitions over imports so shadowing local bindings win.
   // When cursor is on the symbol's own sole declaration (`F12` / `Cmd+Click`), return it so Monaco auto-opens Show Usages / Peek References.
-  if (!cursorOnImportLine) {
-    const sameFile = await lookupSameFile()
-    if (request.signal?.aborted) {
-      return []
-    }
+  const pickSameFileResult = (sameFile: SameFileDefinitions): SymbolDefinitionTarget[] | null => {
     if (request.stopIfCursorOnOwnDefinition && sameFile.ownDeclTargets.length > 0) {
-      resolutionCache.set(cacheKey, [])
       return []
     }
     if (sameFile.targets.length > 0) {
-      resolutionCache.set(cacheKey, sameFile.targets)
       return sameFile.targets
     }
-    if (sameFile.ownDeclTargets.length > 0) {
-      const ownResult = [sameFile.ownDeclTargets[0]]
-      resolutionCache.set(cacheKey, ownResult)
-      return ownResult
-    }
+    return sameFile.ownDeclTargets.length > 0 ? [sameFile.ownDeclTargets[0]] : null
+  }
+
+  let sameFile = cursorOnImportLine ? null : await lookupSameFile()
+  if (request.signal?.aborted) {
+    return []
+  }
+  const sameFileResult = sameFile && pickSameFileResult(sameFile)
+  if (sameFileResult) {
+    resolutionCache.set(cacheKey, sameFileResult)
+    return sameFileResult
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
@@ -203,6 +188,7 @@ export async function resolveSymbolDefinitions(
       sourceText: request.sourceText,
       symbolName: request.symbolName,
       family: grammar.family,
+      importStatementsText: sameFile?.importStatementsText ?? null,
       cacheScopeKey,
       signal: request.signal,
       host,
@@ -218,24 +204,22 @@ export async function resolveSymbolDefinitions(
     }
   }
 
-  if (cursorOnImportLine) {
-    const sameFile = await lookupSameFile()
+  if (!sameFile) {
+    sameFile = await lookupSameFile()
     if (request.signal?.aborted) {
       return []
     }
-    if (request.stopIfCursorOnOwnDefinition && sameFile.ownDeclTargets.length > 0) {
-      resolutionCache.set(cacheKey, [])
-      return []
+    const importLineResult = pickSameFileResult(sameFile)
+    if (importLineResult) {
+      resolutionCache.set(cacheKey, importLineResult)
+      return importLineResult
     }
-    if (sameFile.targets.length > 0) {
-      resolutionCache.set(cacheKey, sameFile.targets)
-      return sameFile.targets
-    }
-    if (sameFile.ownDeclTargets.length > 0) {
-      const ownResult = [sameFile.ownDeclTargets[0]]
-      resolutionCache.set(cacheKey, ownResult)
-      return ownResult
-    }
+  }
+
+  // Function-local definitions out of the cursor's scope stay reachable when nothing else binds the name.
+  if (sameFile.outOfScopeTargets.length > 0) {
+    resolutionCache.set(cacheKey, sameFile.outOfScopeTargets)
+    return sameFile.outOfScopeTargets
   }
 
   if (!hasWorktree || request.disableWorkspaceSearch) {
@@ -316,15 +300,6 @@ export async function resolveSymbolDefinitions(
     resolutionCache.set(cacheKey, results)
   }
   return results
-}
-
-function isCursorInsideSite(line: number, column: number, site: SymbolDefinitionSite): boolean {
-  return !(
-    line < site.line ||
-    line > site.endLine ||
-    (line === site.line && column < site.column) ||
-    (line === site.endLine && column > site.endColumn)
-  )
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {

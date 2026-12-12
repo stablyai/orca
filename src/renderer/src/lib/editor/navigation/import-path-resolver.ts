@@ -263,7 +263,7 @@ export async function resolveImportTargetPath(
   cacheScopeKey = 'local'
 ): Promise<{ filePath: string; relativePath: string } | null> {
   let relCandidates: string[] = []
-  if (isRelativeSpecifier(specifier)) {
+  if (family === 'python' ? specifier.startsWith('.') : isRelativeSpecifier(specifier)) {
     relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
   } else if (family === 'ecmascript') {
     if (specifier.startsWith('#')) {

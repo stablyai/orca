@@ -15,7 +15,8 @@ import { resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import {
   findCppLocalSymbolCandidates,
   findJavaLocalSymbolImport,
-  findPythonAbsoluteSymbolImport
+  findPythonAbsoluteSymbolImport,
+  stripPythonTripleQuotedStrings
 } from './polyglot-import-resolvers'
 import type { DefinitionSearchHost, SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
@@ -26,6 +27,8 @@ export type ResolveDirectImportParams = {
   sourceText: string
   symbolName: string
   family: LanguageFamilyId
+  /** Real import statements from the syntax tree; null falls back to scanning `sourceText`. */
+  importStatementsText: string | null
   cacheScopeKey: string
   signal?: AbortSignal
   host: DefinitionSearchHost
@@ -52,11 +55,15 @@ export async function resolveDirectImportDefinitions(
     sourceText,
     symbolName,
     family,
+    importStatementsText,
     cacheScopeKey,
     signal,
     host
   } = params
   const allowAliasImports = family === 'ecmascript'
+  const importText =
+    importStatementsText ??
+    (family === 'python' ? stripPythonTripleQuotedStrings(sourceText) : sourceText)
 
   const resolveSpecifierFrom = (fromRel: string, specifier: string) =>
     resolveImportTargetPath(
@@ -71,7 +78,7 @@ export async function resolveDirectImportDefinitions(
     )
 
   // 1. ECMAScript / Python / C++ explicit local import (+ multi-hop barrel re-exports for JS/TS).
-  const localImport = findLocalSymbolImport(sourceText, symbolName, family, {
+  const localImport = findLocalSymbolImport(importText, symbolName, family, {
     allowNonRelative: allowAliasImports
   })
   if (localImport) {
@@ -121,6 +128,7 @@ export async function resolveDirectImportDefinitions(
     worktreePath,
     relativePath,
     sourceText,
+    importText,
     symbolName,
     host.readFile,
     cacheScopeKey
@@ -165,6 +173,7 @@ async function findLanguageImportMatch(
   worktreePath: string,
   relativePath: string,
   sourceText: string,
+  importText: string,
   symbolName: string,
   readFile: DefinitionSearchHost['readFile'],
   cacheScopeKey: string
@@ -183,7 +192,7 @@ async function findLanguageImportMatch(
     )
   }
   if (family === 'python') {
-    return findPythonAbsoluteSymbolImport(sourceText, symbolName)
+    return findPythonAbsoluteSymbolImport(importText, symbolName)
   }
   if (family === 'java') {
     return findJavaLocalSymbolImport(sourceText, relativePath, symbolName)
