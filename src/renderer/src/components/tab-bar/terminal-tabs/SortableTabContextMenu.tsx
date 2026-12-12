@@ -154,7 +154,7 @@ export function SortableTabContextMenu({
           {t('components.tab.bar.SortableTabContextMenu.allowAutoClose', 'Allow Auto-Close')}
         </ContextMenuItem>
       ) : null}
-      {onPopOut || window.api?.tabPopout ? (
+      {(onPopOut || window.api?.tabPopout) && (Boolean(onPopOut) || Boolean(nativeChat) || !tab.id.startsWith('room-')) ? (
         <ContextMenuItem
           onSelect={() => {
             if (onPopOut) {
@@ -165,6 +165,9 @@ export function SortableTabContextMenu({
             const unified = state.unifiedTabsByWorktree[tab.worktreeId]?.find(
               (candidate) => candidate.id === unifiedTabId
             )
+            if (unified?.type !== 'terminal' && unified?.type !== 'agent-session' && !nativeChat) {
+              return
+            }
             const executionHostId = unified
               ? (structuredAgentSessionOwnerForTab(state, unified) ?? undefined)
               : undefined
@@ -174,6 +177,9 @@ export function SortableTabContextMenu({
                 )
               : undefined
             const ptyId = termTab?.ptyId ?? undefined
+            if (!nativeChat && !ptyId) {
+              return
+            }
             void window.api?.tabPopout?.open({
               tabId: unifiedTabId,
               worktreeId: tab.worktreeId,

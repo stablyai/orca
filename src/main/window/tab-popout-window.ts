@@ -85,12 +85,19 @@ function loadTabPopout(window: BrowserWindow, target: TabPopoutTarget): void {
     ...(target.sessionId ? { sessionId: target.sessionId } : {}),
     ...(target.ptyId ? { ptyId: target.ptyId } : {})
   })
+  const handleLoadFailure = () => {
+    dockTabPopoutWindow(target.tabId)
+  }
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-    void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/tab-popout.html?${query.toString()}`)
+    window
+      .loadURL(`${process.env.ELECTRON_RENDERER_URL}/tab-popout.html?${query.toString()}`)
+      .catch(handleLoadFailure)
   } else {
-    void window.loadFile(desktopRendererHtmlPath('tab-popout.html'), {
-      query: Object.fromEntries(query.entries())
-    })
+    window
+      .loadFile(desktopRendererHtmlPath('tab-popout.html'), {
+        query: Object.fromEntries(query.entries())
+      })
+      .catch(handleLoadFailure)
   }
 }
 
