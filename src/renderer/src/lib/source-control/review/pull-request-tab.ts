@@ -26,6 +26,9 @@ import {
 import { openWorkspaceEditorItem } from '@/store/slices/editor/tabs/workspace-editor-item'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { PULL_REQUEST_TAB_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { getGitHubPRCacheKey } from '../../../../../shared/github/cache/github-cache-key'
 import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -60,7 +63,7 @@ export function pullRequestTabScope(
   const route = executionHostId
     ? resolveWorktreeOperationRouteForHost(state, worktreeId, executionHostId)
     : resolveWorktreeOperationRoute(state, worktreeId)
-  if (!route || runtimeTargetForOwnerEnvironment(route.runtimeEnvironmentId).kind !== 'local') {
+  if (!route) {
     return null
   }
   const worktree = route.executionHostId
@@ -70,7 +73,37 @@ export function pullRequestTabScope(
     worktree &&
     route.executionHostId &&
     findIndexedRepoOwnerForHost(state.repos, worktree.repoId, route.executionHostId)
-  return worktree && repo && repo.kind !== 'folder' ? { worktree, route, repo } : null
+  return worktree && repo && repo.kind !== 'folder'
+    ? {
+        worktree,
+        route,
+        repo,
+        target: runtimeTargetForOwnerEnvironment(route.runtimeEnvironmentId)
+      }
+    : null
+}
+
+export function pullRequestTabSupport(worktreeId: string): boolean | null {
+  const scope = pullRequestTabScope(worktreeId)
+  if (!scope) {
+    return null
+  }
+  return scope.target.kind === 'local'
+    ? true
+    : readCachedRuntimeEnvironmentCapability(
+        scope.target.environmentId,
+        PULL_REQUEST_TAB_CAPABILITY
+      )
+}
+
+export async function probePullRequestTabSupport(worktreeId: string): Promise<boolean | null> {
+  const scope = pullRequestTabScope(worktreeId)
+  if (!scope) {
+    return null
+  }
+  return scope.target.kind === 'local'
+    ? true
+    : runtimeEnvironmentSupportsCapability(scope.target.environmentId, PULL_REQUEST_TAB_CAPABILITY)
 }
 
 export function getPullRequestTabLabel(
@@ -212,10 +245,19 @@ function resolveSideSplitTargetGroupId(placementWorkspaceId: string): string | u
   return state.createEmptySplitGroup(placementWorkspaceId, sourceGroupId, 'right') ?? undefined
 }
 
-export function openPullRequestTab(
+export async function openPullRequestTab(
   worktreeId: string,
   options: OpenPullRequestTabOptions = {}
-): boolean {
+): Promise<boolean> {
+  let supported: boolean | null
+  try {
+    supported = await probePullRequestTabSupport(worktreeId)
+  } catch {
+    return false
+  }
+  if (!supported) {
+    return false
+  }
   const scope = pullRequestTabScope(worktreeId)
   if (!scope) {
     return false

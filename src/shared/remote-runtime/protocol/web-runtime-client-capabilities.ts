@@ -2,6 +2,7 @@ import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../ai-vault/contracts/a
 import { ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY } from '../../agent-usage/rate-limits/rate-limit-usage-updates'
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../git/commands/git-commit-action'
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../source-control/runtime/git-graph-capabilities'
+import { PULL_REQUEST_TAB_CAPABILITY } from '../../source-control/runtime/source-control-runtime-capabilities'
 import { STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES } from '../../agent-session/capabilities/structured-agent-session-renderer-client-capabilities'
 import { AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY } from '../../agent-session/capabilities/agent-session-runtime-capabilities'
 import {
@@ -29,6 +30,7 @@ import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../orchestr
 export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY,
   GIT_GRAPH_TAB_CAPABILITY,
+  PULL_REQUEST_TAB_CAPABILITY,
   GIT_REVERT_CONFLICT_CLIENT_CAPABILITY,
   // The desktop's chat, over the same `agentSession.*` calls.
   ...STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES,

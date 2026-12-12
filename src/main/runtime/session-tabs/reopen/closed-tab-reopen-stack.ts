@@ -56,7 +56,8 @@ const EDITOR_KINDS: ReadonlySet<string> = new Set<ClosedTabEditorKind>([
   'diff',
   'conflict-review',
   'check-details',
-  'git-graph'
+  'git-graph',
+  'pull-request'
 ])
 
 function isEditorKind(kind: LayoutTab['kind']): kind is ClosedTabEditorKind {

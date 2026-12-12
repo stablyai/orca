@@ -4,6 +4,7 @@ import type { LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
 export type LayoutClientVisibility = (tab: Pick<LayoutTab, 'kind'>) => boolean
 
 export const withoutGitGraph: LayoutClientVisibility = (tab) => tab.kind !== 'git-graph'
+export const withoutPullRequest: LayoutClientVisibility = (tab) => tab.kind !== 'pull-request'
 
 export function visibleLayoutGroups(workspace: WorkspaceLayout, visible: LayoutClientVisibility) {
   const ids = new Set(workspace.tabs.filter(visible).map((tab) => tab.id))

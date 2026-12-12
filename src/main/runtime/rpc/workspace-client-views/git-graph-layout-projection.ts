@@ -1,4 +1,5 @@
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../../../shared/source-control/runtime/git-graph-capabilities'
+import { PULL_REQUEST_TAB_CAPABILITY } from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { visibleGroupTree } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
@@ -12,6 +13,10 @@ import {
 import type { WorkspaceLayoutStreamFrame } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 export function readsGitGraph(capabilities?: readonly string[]): boolean {
   return capabilities?.includes(GIT_GRAPH_TAB_CAPABILITY) === true
+}
+
+export function readsPullRequestTab(capabilities?: readonly string[]): boolean {
+  return capabilities?.includes(PULL_REQUEST_TAB_CAPABILITY) === true
 }
 
 export function projectGitGraphLayout(
