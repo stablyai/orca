@@ -119,6 +119,11 @@ export async function moveOrcaChat(
     if (fromWorkspaceIds.size === 0) {
       return { outcome: 'unchanged', workspaceId: target.workspaceId }
     }
+    // A destination removed while the checks above awaited must not receive the chat.
+    const still = await runtime.resolveChatMoveLocation(worktreeSelector).catch(() => null)
+    if (still?.workspaceId !== target.workspaceId) {
+      return refused('unavailable')
+    }
     const chatMove = { sessionIds, at: Date.now() }
     const moved = await host.deps.store.rekeyWorkspaceLocations(
       [...fromWorkspaceIds].map((fromWorkspaceId) => ({
