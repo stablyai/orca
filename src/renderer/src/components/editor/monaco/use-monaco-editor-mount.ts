@@ -9,6 +9,8 @@ import { withProgrammaticContentSync } from '../model-lifetime/buffer-text/monac
 import { createMarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
 import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/monaco/monaco-markdown-doc-completions'
 import { clampMonacoAutoHeight } from './monaco-auto-height'
+import { installMonacoLocationHistory } from './monaco-location-history'
+import { installMonacoGutterLineMenu } from './monaco-gutter-line-menu'
 import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { modelRevealPosition } from './monaco-reveal-range'
 import { matchesPendingEditorFocusRequest } from '../commands/pending-editor-focus-request'
@@ -188,20 +190,21 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         setEditorCursorLine: passiveMirror ? ignoreCursorLine : setEditorCursorLine
       })
 
-      const gutterMouseDownSub = editorInstance.onMouseDown((e) => {
-        if (
-          e.event.rightButton &&
-          e.target.type === monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS
-        ) {
-          e.event.preventDefault()
-          e.event.stopPropagation()
-          const line = e.target.position?.lineNumber ?? 1
-          setGutterMenuSelection(editorInstance.getSelection())
-          editorInstance.setPosition({ lineNumber: line, column: 1 })
-          setGutterMenuLine(line)
-          setGutterMenuPoint({ x: e.event.posx, y: e.event.posy })
-          setGutterMenuOpen(true)
-        }
+      if (!passiveMirror && !autoHeight && worktreeId && viewStateId) {
+        installMonacoLocationHistory(
+          editorInstance,
+          monaco.editor.CursorChangeReason.Explicit,
+          worktreeId,
+          viewStateId,
+          () => fileIdRef.current
+        )
+      }
+
+      const gutterMouseDownSub = installMonacoGutterLineMenu(editorInstance, monaco, {
+        setGutterMenuOpen,
+        setGutterMenuPoint,
+        setGutterMenuLine,
+        setGutterMenuSelection
       })
 
       editorInstance.onDidDispose(() => {
