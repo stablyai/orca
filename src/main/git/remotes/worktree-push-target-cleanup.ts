@@ -64,7 +64,7 @@ function isPushTargetUsedByAnotherWorktree(
   )
 }
 
-type BranchRemoteConfigEntry = { branchName: string; value: string }
+export type BranchRemoteConfigEntry = { branchName: string; value: string }
 
 export async function listBranchRemoteConfig(
   execGit: GitRemoteExec,
@@ -90,13 +90,36 @@ export async function listBranchRemoteConfig(
   return entries
 }
 
+export async function listExistingLocalBranches(
+  execGit: GitRemoteExec,
+  repoPath: string
+): Promise<ReadonlySet<string>> {
+  try {
+    const { stdout } = await execGit(
+      // :short prints `heads/<b>` when a tag shares the name; lstrip keeps the bare branch name.
+      ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'],
+      repoPath
+    )
+    return new Set(iterateProcessOutputLines(stdout))
+  } catch {
+    return new Set()
+  }
+}
+
 export async function hasBranchConfigUsingRemote(
   execGit: GitRemoteExec,
   repoPath: string,
   target: Pick<GitPushTarget, 'remoteName' | 'remoteUrl'>,
-  options: { requireExistingBranch?: boolean } = {}
+  options: {
+    requireExistingBranch?: boolean
+    getBranchRemoteConfig?: () => Promise<readonly BranchRemoteConfigEntry[]>
+    getExistingBranches?: () => Promise<ReadonlySet<string>>
+  } = {}
 ): Promise<boolean> {
-  const branchNames = (await listBranchRemoteConfig(execGit, repoPath))
+  const entries = options.getBranchRemoteConfig
+    ? await options.getBranchRemoteConfig()
+    : await listBranchRemoteConfig(execGit, repoPath)
+  const branchNames = entries
     .filter(({ value }) => value === target.remoteName || value === target.remoteUrl)
     .map(({ branchName }) => branchName)
   if (branchNames.length === 0) {
@@ -105,25 +128,10 @@ export async function hasBranchConfigUsingRemote(
   if (!options.requireExistingBranch) {
     return true
   }
-  return branchesExist(execGit, repoPath, branchNames)
-}
-
-async function branchesExist(
-  execGit: GitRemoteExec,
-  repoPath: string,
-  branchNames: string[]
-): Promise<boolean> {
-  try {
-    const { stdout } = await execGit(
-      // :short prints `heads/<b>` when a tag shares the name; lstrip keeps the bare branch name.
-      ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'],
-      repoPath
-    )
-    const existingBranches = new Set(iterateProcessOutputLines(stdout))
-    return branchNames.some((branchName) => existingBranches.has(branchName))
-  } catch {
-    return false
-  }
+  const existingBranches = options.getExistingBranches
+    ? await options.getExistingBranches()
+    : await listExistingLocalBranches(execGit, repoPath)
+  return branchNames.some((branchName) => existingBranches.has(branchName))
 }
 
 function parseBranchRemoteConfigLine(line: string): BranchRemoteConfigEntry | null {

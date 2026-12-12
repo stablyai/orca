@@ -10,6 +10,9 @@ import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-
 import {
   findWorktreeMetaReferencingRemote,
   hasBranchConfigUsingRemote,
+  listBranchRemoteConfig,
+  listExistingLocalBranches,
+  type BranchRemoteConfigEntry,
   type GitRemoteExec,
   type WorktreePushTargetStore
 } from './worktree-push-target-cleanup'
@@ -45,7 +48,9 @@ async function shouldReclaimPrRemote(
   repoId: string,
   store: WorktreePushTargetStore,
   remote: PrRemoteCandidate,
-  getLiveWorktreeKeys: () => Promise<ReadonlySet<string>>
+  getLiveWorktreeKeys: () => Promise<ReadonlySet<string>>,
+  getBranchRemoteConfig: () => Promise<readonly BranchRemoteConfigEntry[]>,
+  getExistingBranches: () => Promise<ReadonlySet<string>>
 ): Promise<boolean> {
   const target: Pick<GitPushTarget, 'remoteName' | 'remoteUrl'> = {
     remoteName: remote.name,
@@ -70,7 +75,11 @@ async function shouldReclaimPrRemote(
   }
   // Preserved branches still need their fork even after the worktree is gone.
   if (
-    await hasBranchConfigUsingRemote(execGit, repoPath, target, { requireExistingBranch: true })
+    await hasBranchConfigUsingRemote(execGit, repoPath, target, {
+      requireExistingBranch: true,
+      getBranchRemoteConfig,
+      getExistingBranches
+    })
   ) {
     return false
   }
@@ -96,10 +105,25 @@ export async function reconcileOrphanedPrRemotesWithExec(
     )
     return cachedKeys
   }
+  let cachedBranchConfig: Promise<readonly BranchRemoteConfigEntry[]> | undefined
+  const getBranchRemoteConfig = (): Promise<readonly BranchRemoteConfigEntry[]> =>
+    (cachedBranchConfig ??= listBranchRemoteConfig(execGit, repoPath))
+  let cachedExistingBranches: Promise<ReadonlySet<string>> | undefined
+  const getExistingBranches = (): Promise<ReadonlySet<string>> =>
+    (cachedExistingBranches ??= listExistingLocalBranches(execGit, repoPath))
   const reclaimed: string[] = []
   for (const remote of await listPrRemoteCandidates(execGit, repoPath)) {
     if (
-      await shouldReclaimPrRemote(execGit, repoPath, repoId, store, remote, getLiveWorktreeKeys)
+      await shouldReclaimPrRemote(
+        execGit,
+        repoPath,
+        repoId,
+        store,
+        remote,
+        getLiveWorktreeKeys,
+        getBranchRemoteConfig,
+        getExistingBranches
+      )
     ) {
       await execGit(['remote', 'remove', remote.name], repoPath)
       reclaimed.push(remote.name)
@@ -149,7 +173,13 @@ export async function reconcileOrphanedPrRemotes(
   if (!shouldReconcileNow(repoId) || !hasRepoRemoteCreatedPushTarget(store, repoId)) {
     return
   }
-  lastReconciledAtByRepoId.set(repoId, Date.now())
+  const now = Date.now()
+  for (const [id, at] of lastReconciledAtByRepoId) {
+    if (now - at >= RECONCILE_COOLDOWN_MS) {
+      lastReconciledAtByRepoId.delete(id)
+    }
+  }
+  lastReconciledAtByRepoId.set(repoId, now)
   try {
     logReclaimed(
       repoPath,

@@ -78,22 +78,31 @@ export async function migrateForkRemoteRefspecsWithExec(
     return []
   }
   // Preserved branch config can outlive metadata; retain those existing branches in narrow tracking.
-  const branchRemoteConfig = await listBranchRemoteConfig(execGit, repoPath)
+  const branchConfigByRemote = new Map<string, string[]>()
+  for (const { branchName, value } of await listBranchRemoteConfig(execGit, repoPath)) {
+    const list = branchConfigByRemote.get(value)
+    if (list) {
+      list.push(branchName)
+    } else {
+      branchConfigByRemote.set(value, [branchName])
+    }
+  }
   const migrated: string[] = []
   for (const remoteName of candidateNames) {
     if (NEVER_MIGRATE_REMOTE_NAMES.has(remoteName)) {
       continue
     }
     const branches = new Set(branchesByRemote.get(remoteName) ?? [])
-    for (const { branchName, value } of branchRemoteConfig) {
-      if (value === remoteName) {
-        branches.add(branchName)
-      }
+    for (const branchName of branchConfigByRemote.get(remoteName) ?? []) {
+      branches.add(branchName)
     }
-    if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
+    const [hasUrl, before] = await Promise.all([
+      remoteHasUrl(execGit, repoPath, remoteName),
+      getRemoteFetchRefspecs(execGit, repoPath, remoteName)
+    ])
+    if (!hasUrl) {
       continue
     }
-    const before = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
     const wasWide = before.includes(wildcardForkFetchRefspec(remoteName))
     if (branches.size === 0) {
       // Unpinned stock-wide remotes can stop fetching without removal; preserve custom refspecs on user-configured remotes.
@@ -142,7 +151,13 @@ export async function migrateForkRemoteRefspecs(
   if (!shouldMigrateNow(repoId)) {
     return
   }
-  lastMigratedAtByRepoId.set(repoId, Date.now())
+  const now = Date.now()
+  for (const [id, at] of lastMigratedAtByRepoId) {
+    if (now - at >= MIGRATE_COOLDOWN_MS) {
+      lastMigratedAtByRepoId.delete(id)
+    }
+  }
+  lastMigratedAtByRepoId.set(repoId, now)
   try {
     const migrated = await migrateForkRemoteRefspecsWithExec(repoPath, repoId, store, (args, cwd) =>
       gitExecFileAsync(args, { cwd, ...gitOptions })
