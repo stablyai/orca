@@ -76,6 +76,8 @@ export type ClaudeKeptMode = {
   confirmedMode: string | null | undefined
   /** Launched on the user's own settings and still in the mode its init reported from them. */
   ownSettings: boolean
+  /** The init the daemon cached before the detach, so a reattach can prove the session. */
+  initMessage: Record<string, unknown> | null
 }
 
 /** Hands the kept mode lines to `observe` in the order Claude wrote them, once; a relay spawned
@@ -101,18 +103,22 @@ export function feedClaudeKeptModeLines(
   }
   let confirmed: string | null | undefined
   let launched: string | null | undefined
+  let initMessage: Record<string, unknown> | null = null
   for (const line of lines) {
     observe?.(`${line}\n`)
-    const mode = readKeptMode(line)
+    const frame = keptFrame(line)
+    const mode = frame ? readClaudeReportedPermissionMode(frame) : undefined
     if (mode !== undefined && line.startsWith(INIT)) {
       launched = mode
+      initMessage = frame
     }
     confirmed = mode ?? confirmed
   }
   const ownLaunch = noteWords(child).includes(OWN_SETTINGS_NOTE)
   return {
     confirmedMode: confirmed,
-    ownSettings: ownLaunch && launched != null && confirmed === launched
+    ownSettings: ownLaunch && launched != null && confirmed === launched,
+    initMessage
   }
 }
 
@@ -120,12 +126,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function readKeptMode(line: string): string | null | undefined {
+/** The kept line as the frame Claude wrote, or null when it isn't one. */
+function keptFrame(line: string): Record<string, unknown> | null {
   try {
     const frame: unknown = JSON.parse(line)
-    return isRecord(frame) ? readClaudeReportedPermissionMode(frame) : undefined
+    return isRecord(frame) ? frame : null
   } catch {
-    return undefined
+    return null
   }
 }
 

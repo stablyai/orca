@@ -30,6 +30,7 @@ import { observeClaudeRootInit } from '../permissions/claude-permission-mode-lad
 import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
 import {
   acceptsClaudeAcquisitionMessage,
+  onClaudeKeptInit,
   withoutKeptClaudeUsage,
   withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-message'
@@ -93,9 +94,7 @@ export async function acquireClaudeSession({
     }
     launched?.reportUsage?.(message)
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
-      firstRootInit ??= {
-        permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
-      }
+      firstRootInit ??= { permissionMode: proof.readClaudeFrameString(message, 'permissionMode') }
       observeClaudeRootInit(liveSession, firstRootInit)
     }
     const permissionChanged = proof.observeClaudeReportedPermissionMode(observedOptions, message)
@@ -182,8 +181,11 @@ export async function acquireClaudeSession({
       attempt
     })
     launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
-    const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch, () =>
-      liveSession ? claudeBypassRefused(liveSession) : false
+    // Granted from this final launch before the connection can deliver a request.
+    const permissions = claudeLaunchPermissions(
+      { sessionId, prompts, emit, initProof },
+      launch,
+      () => (liveSession ? claudeBypassRefused(liveSession) : false)
     )
     naming?.launch(launch)
     attempt.launch = launch
@@ -201,6 +203,7 @@ export async function acquireClaudeSession({
           ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
         },
         {
+          onKeptInit: onClaudeKeptInit({ attempt, launched, initProof }),
           onMessage,
           ...withoutKeptClaudeUsage(permissions.handlers, launched),
           onFault: childFailed,
