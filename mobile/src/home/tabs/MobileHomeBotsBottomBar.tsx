@@ -61,6 +61,8 @@ export function MobileHomeBotsBottomBar(props: {
         placeholder={t('home.bots.search', 'Search bots')}
         // The tab bar under it already keeps clear of the home indicator.
         bottomInset={0}
+        // Home's list scrolls in the space above this bar. A floating fade covered the last bots.
+        docked
         leading={{
           icon: SlidersHorizontal,
           accessibilityLabel:

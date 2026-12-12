@@ -79,6 +79,8 @@ type BottomSearchBarProps = {
   grouped?: boolean
   /** True while kept mounted inside a display:none container (e.g. collapsed embedded sidebar). */
   hidden?: boolean
+  /** In the layout, under the list, instead of floating over the last rows. */
+  docked?: boolean
 }
 
 // Search lives under the thumb on every list screen: a wide field, with a filter button and the primary action beside it.
@@ -99,7 +101,8 @@ export function BottomSearchBar({
   accessibilityLabel,
   inSheet = false,
   grouped = false,
-  hidden = false
+  hidden = false,
+  docked = false
 }: BottomSearchBarProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -139,11 +142,13 @@ export function BottomSearchBar({
   return (
     <View
       style={[
-        styles.bar,
+        docked ? styles.barDocked : styles.bar,
         inSheet
           ? styles.barInSheet
           : keyboardUp
-            ? { bottom: keyboardHeight, paddingBottom: spacing.sm }
+            ? docked
+              ? { marginBottom: keyboardHeight, paddingBottom: spacing.sm }
+              : { bottom: keyboardHeight, paddingBottom: spacing.sm }
             : { paddingBottom: Math.max(bottomInset, spacing.lg) }
       ]}
       onLayout={(event) => {
@@ -154,7 +159,7 @@ export function BottomSearchBar({
       }}
     >
       {/* Solid fill starts at FADE_TOP_HEIGHT; web uses CSS gradient to avoid WebView SVG url(#id) collisions. */}
-      {Platform.OS === 'web' ? (
+      {docked ? null : Platform.OS === 'web' ? (
         <View
           pointerEvents="none"
           style={[
@@ -292,6 +297,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     right: 0,
     bottom: 0,
     paddingTop: FADE_TOP_HEIGHT,
+    paddingHorizontal: spacing.md
+  },
+  // No fade: the list ends above this bar, so the last row stays readable.
+  barDocked: {
+    paddingTop: spacing.sm,
     paddingHorizontal: spacing.md
   },
   // Overlap 1pt into the gradient's opaque edge to avoid fractional-DPI seams on native Android.

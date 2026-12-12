@@ -3,8 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Animated as ScrollAnimated, View } from 'react-native'
 import type { HostInstance } from 'react-native'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
-import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
-import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
@@ -14,12 +12,11 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import type { HomeBotRow, HomeBots, HomeBotsUnavailable } from '../bots/home-bot-rows'
-import type { Translate } from '../../i18n/mobile-i18n'
-import { homeBotRowsByComputer, MobileHomeBotRows, spansComputers } from '../bots/MobileHomeBotRow'
-import { homeListStylesSheet } from '../home-list-styles'
+import type { HomeBotRow } from '../bots/home-bot-rows'
+import { homeBotRowsByComputer, spansComputers } from '../bots/MobileHomeBotRow'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
-import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
+import { HomeBotsListed, homeBotsColumnCount } from './HomeBotsListed'
+import { HomeBotsUpdateRows, homeBotsNotice, homeBotsUpdateTarget } from './home-bots-notice'
 import {
   MobileSharedAgentRequestRows,
   useSharedAgentRequests
@@ -39,6 +36,8 @@ import {
 } from './MobileHomeTabHeader'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
+export { homeBotsNotice } from './home-bots-notice'
+
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
   data: MobileHomeData
@@ -53,25 +52,17 @@ export function MobileHomeBotsTab(props: {
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
-  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
+  const { isWideLayout, width } = useResponsiveLayout()
+  const columns = homeBotsColumnCount(width, isWideLayout)
   const { data } = props
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.bots', 'Bots')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(DEFAULT_HOME_BOTS_FILTER)
-  const [barHeight, setBarHeight] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const newRef = useRef<HostInstance>(null)
   const { onBarHeightChange } = props
-  const onBarHeight = useCallback(
-    (height: number) => {
-      setBarHeight(height)
-      onBarHeightChange(height)
-    },
-    [onBarHeightChange]
-  )
   const { allClients } = data
   const clientOf = useCallback(
     (hostId: string) => allClients.find((entry) => entry.hostId === hostId)?.client ?? null,
@@ -159,9 +150,9 @@ export function MobileHomeBotsTab(props: {
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
   useEffect(() => {
     if (!searchable) {
-      onBarHeight(0)
+      onBarHeightChange(0)
     }
-  }, [searchable, onBarHeight])
+  }, [searchable, onBarHeightChange])
   if (!data.hostCatalogLoaded) {
     return (
       <>
@@ -184,16 +175,10 @@ export function MobileHomeBotsTab(props: {
     )
   }
   const narrowed = query.trim() !== '' || homeBotsFilterCount(filter) > 0
-  const listStyle = [
-    { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
-    isWideLayout && {
-      maxWidth: contentMaxWidth,
-      width: '100%' as const,
-      alignSelf: 'center' as const
-    }
-  ]
+  // The search is in the column under the list, so the list only needs a gap, not the bar's height.
+  const listStyle = { paddingBottom: searchable ? spacing.md : props.bottomInset }
   return (
-    <>
+    <View style={styles.fill}>
       {header}
       {notice.kind === 'empty' ? (
         <>
@@ -211,7 +196,11 @@ export function MobileHomeBotsTab(props: {
           />
         </>
       ) : notice.kind === 'update' ? (
-        <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={listStyle}>
+        <ScrollAnimated.ScrollView
+          style={styles.fill}
+          {...tabTitle.scrollProps}
+          contentContainerStyle={listStyle}
+        >
           {pageTitle}
           <View style={styles.content}>
             <HomeBotsUpdateRows entries={notice.entries} />
@@ -219,6 +208,7 @@ export function MobileHomeBotsTab(props: {
         </ScrollAnimated.ScrollView>
       ) : (
         <ScrollAnimated.ScrollView
+          style={styles.fill}
           {...tabTitle.scrollProps}
           contentContainerStyle={listStyle}
           keyboardShouldPersistTaps="handled"
@@ -239,24 +229,15 @@ export function MobileHomeBotsTab(props: {
                     : undefined
                 }
               />
-            ) : grouped ? (
-              computers.map((computer, index) => (
-                <View key={computer.placeKey}>
-                  <MobileHomeSectionHeading
-                    title={computer.label}
-                    count={computer.rows.length}
-                    first={index === 0}
-                  />
-                  <View style={list.group}>
-                    <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
-                  </View>
-                </View>
-              ))
-            ) : shown.length > 0 ? (
-              <View style={[list.group, styles.onlyGroup]}>
-                <MobileHomeBotRows rows={shown} grouped onOpen={props.onOpenBot} />
-              </View>
-            ) : null}
+            ) : (
+              <HomeBotsListed
+                shown={shown}
+                computers={computers}
+                grouped={grouped}
+                columns={columns}
+                onOpen={props.onOpenBot}
+              />
+            )}
             {narrowed ? null : notice.kind === 'waiting' ? (
               <View style={styles.connecting}>
                 <ActivityIndicator size="small" color={colors.textSecondary} />
@@ -278,11 +259,11 @@ export function MobileHomeBotsTab(props: {
           onQueryChange={setQuery}
           filter={filter}
           onFilterChange={setFilter}
-          onCoveredHeightChange={onBarHeight}
+          onCoveredHeightChange={onBarHeightChange}
         />
       ) : null}
       {chrome}
-    </>
+    </View>
   )
 }
 
@@ -295,135 +276,9 @@ function useWhileActive<T>(value: T, active: boolean): T {
   return active ? value : kept
 }
 
-type HomeBotsNotice =
-  | { kind: 'waiting' }
-  | { kind: 'empty'; title: string; message: string }
-  /** Every computer is too old to list bots: the update notice for each. */
-  | { kind: 'update'; entries: readonly HomeBotsUnavailable[] }
-  | {
-      kind: 'lines'
-      lines: { key: string; text: string }[]
-      /** Computers too old to list bots, each shown as the update notice under the rows. */
-      updates: readonly HomeBotsUnavailable[]
-    }
-
-/** What the tab says beside its rows: a wait for a first answer, one empty state when every computer
- *  is too old or switched off, else a quiet line per computer it can't list. */
-export function homeBotsNotice(
-  bots: Pick<HomeBots, 'rows' | 'unavailable' | 'listable' | 'awaiting'>,
-  t: Translate,
-  /** Shares offered to this account list above the rows, so the list isn't empty. */
-  requests = false
-): HomeBotsNotice {
-  const empty = bots.rows.length === 0 && !requests
-  if (empty && bots.awaiting) {
-    return { kind: 'waiting' }
-  }
-  const reasons = bots.unavailable
-  const only = reasons[0]?.reason
-  if (
-    empty &&
-    !bots.listable &&
-    (only === 'update' || only === 'off') &&
-    reasons.every((entry) => entry.reason === only)
-  ) {
-    return emptyNotice(only, reasons, t)
-  }
-  const lines = [
-    ...(empty ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }] : []),
-    ...reasons
-      .filter((entry): entry is QuietReason => entry.reason !== 'update')
-      .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
-  ]
-  const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
-  return { kind: 'lines', lines, updates }
-}
-
-// Two computers that share a name are still two; one computer listed twice is one.
-function distinct(entries: readonly HomeBotsUnavailable[]): HomeBotsUnavailable[] {
-  const seen = new Set<string>()
-  return entries.filter((entry) => !seen.has(entry.key) && Boolean(seen.add(entry.key)))
-}
-
-/** The paired computer, with its Update; a server is named and its computer updates it. */
-function homeBotsUpdateTarget(entry: HomeBotsUnavailable) {
-  const hostId = pairedHostIdOfBotsKey(entry.key)
-  return entry.desktopLabel === undefined && hostId
-    ? { hostId, hostName: entry.label }
-    : { serverName: entry.label }
-}
-
-function HomeBotsUpdateRows(props: { entries: readonly HomeBotsUnavailable[] }) {
-  const t = useMobileTranslation()
-  return (
-    <ListGroup>
-      {props.entries.map((entry) => (
-        <HostUpdateNotice
-          key={entry.key}
-          variant="row"
-          feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
-          {...homeBotsUpdateTarget(entry)}
-        />
-      ))}
-    </ListGroup>
-  )
-}
-
-type QuietReason = HomeBotsUnavailable & { reason: 'off' | 'unreachable' }
-
-function endLine(entry: QuietReason, t: Translate): string {
-  const host = entry.label
-  switch (entry.reason) {
-    case 'off':
-      return t('bots.list.offEnd', 'Bots are off on {{host}}.', { host })
-    case 'unreachable':
-      return t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-        host
-      })
-  }
-}
-
-function emptyNotice(
-  reason: 'update' | 'off',
-  entries: readonly HomeBotsUnavailable[],
-  t: Translate
-): HomeBotsNotice {
-  // Two computers that share a name are still two.
-  const one = new Set(entries.map((entry) => entry.key)).size === 1 ? entries[0] : undefined
-  if (reason === 'update') {
-    return { kind: 'update', entries: distinct(entries) }
-  }
-  if (!one) {
-    return {
-      kind: 'empty',
-      title: t('home.bots.offManyTitle', 'Bots are off on your computers'),
-      message: t(
-        'home.bots.offManyBody',
-        'To turn them on, open Orca on each computer and go to Settings › Bots › Enable bots.'
-      )
-    }
-  }
-  return {
-    kind: 'empty',
-    title: t('bots.new.botsOffOn', 'Bots are off on {{host}}', { host: one.label }),
-    // A server's switch is in its paired computer's Settings › Bots.
-    message: one.desktopLabel
-      ? t(
-          'home.bots.offServerBody',
-          'To turn them on, open Orca on {{desktop}} and go to Settings › Bots › Enable bots on {{host}}.',
-          { desktop: one.desktopLabel, host: one.label }
-        )
-      : t(
-          'home.bots.offOneBody',
-          'To turn them on, open Orca on {{host}} and go to Settings › Bots › Enable bots.',
-          { host: one.label }
-        )
-  }
-}
-
 const stylesSheet = themedStyleSheet(() => ({
+  fill: { flex: 1, minHeight: 0 },
   // Grouped like the Feed's Bots section: inset groups on the grey page.
   content: { paddingHorizontal: layout.screenInset },
-  onlyGroup: { marginTop: spacing.sm },
   connecting: { alignItems: 'center', paddingVertical: spacing.xl, marginTop: 32 }
 }))
