@@ -130,6 +130,7 @@ describe('reveal ended by the user closing a folder', () => {
     const loadDir = async (): Promise<boolean> => true
     const selected = vi.fn()
     useAppStore.setState({ expandedDirs: { W: new Set(['/r/other']) } })
+    const initialDirCache: Record<string, DirCache> = { '/r': listed.root }
     const { rerender } = renderHook(
       ({ dirCache }: { dirCache: Record<string, DirCache> }) => {
         const [pending, setPending] = useState<typeof reveal | null>(reveal)
@@ -158,7 +159,7 @@ describe('reveal ended by the user closing a folder', () => {
           virtualizer
         })
       },
-      { initialProps: { dirCache: { '/r': listed.root } as Record<string, typeof listed.root> } }
+      { initialProps: { dirCache: initialDirCache } }
     )
 
     act(() => {
