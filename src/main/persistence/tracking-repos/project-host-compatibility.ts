@@ -5,42 +5,23 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
 import {
   carryProjectStateThroughIdentityChange,
-  remapProjectIdentityReferences,
-  type ProjectIdentityReferenceState,
-  type ProjectIdentityReferenceUpdates
+  followProjectIdentitySuccession,
+  type ProjectIdBindings
 } from '../../../shared/project/catalog/project-identity-succession'
 import { markWorktreeRouteInputsChanged } from '../../workspaces/catalog/local-worktree-scan-generation'
 
-type ProjectHostSetupCompatibilityState = Pick<PersistedState, 'projects' | 'projectHostSetups'> &
-  ProjectIdentityReferenceState
+type ProjectCatalogState = Pick<PersistedState, 'projects' | 'projectHostSetups'>
 
-type ProjectHostSetupCompatibilityResult = Pick<PersistedState, 'projects' | 'projectHostSetups'> &
-  ProjectIdentityReferenceUpdates
-
-function referenceStateEqual<K extends keyof ProjectIdentityReferenceState>(
-  state: ProjectIdentityReferenceState,
-  nextState: ProjectIdentityReferenceUpdates,
-  field: K
-): boolean {
-  return (
-    !Object.hasOwn(nextState, field) ||
-    JSON.stringify(state[field]) === JSON.stringify(nextState[field])
-  )
-}
-
+/** True when the merge changed neither the catalog nor any Project ID binding. */
 export function projectHostSetupCompatibilityStateEqual(
-  state: ProjectHostSetupCompatibilityState,
-  nextState: ProjectHostSetupCompatibilityResult
+  state: ProjectCatalogState,
+  merged: ProjectCatalogState & ProjectIdBindings
 ): boolean {
+  const { projects, projectHostSetups, ...movedBindings } = merged
   return (
-    arraysEqualByJson(state.projects ?? [], nextState.projects ?? []) &&
-    arraysEqualByJson(state.projectHostSetups ?? [], nextState.projectHostSetups ?? []) &&
-    referenceStateEqual(state, nextState, 'bots') &&
-    referenceStateEqual(state, nextState, 'botsNewerAgents') &&
-    referenceStateEqual(state, nextState, 'botOfferDrafts') &&
-    referenceStateEqual(state, nextState, 'automations') &&
-    referenceStateEqual(state, nextState, 'folderWorkspaces') &&
-    referenceStateEqual(state, nextState, 'worktreeMeta')
+    Object.keys(movedBindings).length === 0 &&
+    arraysEqualByJson(state.projects ?? [], projects ?? []) &&
+    arraysEqualByJson(state.projectHostSetups ?? [], projectHostSetups ?? [])
   )
 }
 
@@ -78,9 +59,9 @@ function projectHostKey(
 }
 
 export function mergeProjectHostSetupCompatibilityState(
-  state: ProjectHostSetupCompatibilityState,
+  state: ProjectCatalogState & ProjectIdBindings,
   repos: readonly Repo[]
-): ProjectHostSetupCompatibilityResult {
+): ProjectCatalogState & ProjectIdBindings {
   const projection = projectHostSetupProjectionFromRepos(repos)
   const succession = carryProjectStateThroughIdentityChange(
     projection.projects,
@@ -116,14 +97,11 @@ export function mergeProjectHostSetupCompatibilityState(
       ...project,
       sourceRepoIds: project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
     }))
-  const identityReferenceUpdates: ProjectIdentityReferenceUpdates = remapProjectIdentityReferences(
-    state,
-    succession.remappedProjectIds
-  )
+  const projects = [...succession.projects, ...independentProjects]
   return {
-    projects: [...succession.projects, ...independentProjects],
+    projects,
     projectHostSetups: [...projection.setups, ...independentSetups],
-    ...identityReferenceUpdates
+    ...followProjectIdentitySuccession(state, succession, projects)
   }
 }
 
@@ -146,39 +124,17 @@ export function makeProjectHostSetupId(
   return candidate
 }
 
-/** Project membership decides each repo's Git runtime, so applying it changes catalog routes. */
+/** Project membership decides each repo's Git runtime, so applying it changes catalog routes.
+ *  Returns the binding domains a Project ID succession rewrote. */
 export function applyProjectHostSetupCompatibilityState(
-  state: ProjectHostSetupCompatibilityState,
+  state: ProjectCatalogState & ProjectIdBindings,
   repos: readonly Repo[]
 ): string[] {
-  const merged = mergeProjectHostSetupCompatibilityState(state, repos)
-  state.projects = merged.projects
-  state.projectHostSetups = merged.projectHostSetups
-  const changedDomains: string[] = []
-  if ('bots' in merged) {
-    state.bots = merged.bots
-    changedDomains.push('bots')
-  }
-  if ('botsNewerAgents' in merged) {
-    state.botsNewerAgents = merged.botsNewerAgents
-    changedDomains.push('botsNewerAgents')
-  }
-  if ('botOfferDrafts' in merged) {
-    state.botOfferDrafts = merged.botOfferDrafts
-    changedDomains.push('botOfferDrafts')
-  }
-  if ('automations' in merged) {
-    state.automations = merged.automations
-    changedDomains.push('automations')
-  }
-  if ('folderWorkspaces' in merged) {
-    state.folderWorkspaces = merged.folderWorkspaces
-    changedDomains.push('folderWorkspaces')
-  }
-  if ('worktreeMeta' in merged) {
-    state.worktreeMeta = merged.worktreeMeta
-    changedDomains.push('worktreeMeta')
-  }
+  const { projects, projectHostSetups, ...bindings } = mergeProjectHostSetupCompatibilityState(
+    state,
+    repos
+  )
+  Object.assign(state, { projects, projectHostSetups }, bindings)
   markWorktreeRouteInputsChanged()
-  return changedDomains
+  return Object.keys(bindings)
 }

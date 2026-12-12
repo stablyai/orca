@@ -33250,8 +33250,6 @@
       "project": "Project",
       "boundProject": "Bound project",
       "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
-      "boundProjectMissingDetail": "The bound project is unavailable.",
-      "unavailableBoundProject": "Unavailable project",
       "standaloneBot": "None (standalone)",
       "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
     },

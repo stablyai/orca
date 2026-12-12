@@ -286,11 +286,11 @@ export function getRepoUpdateOperations(
 }
 
 export function syncProjectHostSetupCompatibilityState(owner: RepoLifecycleOperations): void {
-  const context = owner[repoLifecycleOperationsContext]
-  const state = context.runtime.state
-  const changedReferenceDomains = applyProjectHostSetupCompatibilityState(state, state.repos)
-  if (changedReferenceDomains.length > 0) {
-    scheduleSave(context.scheduling, changedReferenceDomains)
+  const { runtime, scheduling } = owner[repoLifecycleOperationsContext]
+  const movedBindings = applyProjectHostSetupCompatibilityState(runtime.state, runtime.state.repos)
+  if (movedBindings.length > 0) {
+    // One write: a renamed Project saved without its bindings would orphan them for good.
+    scheduleSave(scheduling, [...REPO_CATALOG_DOMAINS, ...movedBindings])
   }
 }
 

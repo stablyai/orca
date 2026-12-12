@@ -11,7 +11,7 @@ import {
 } from '../../../shared/project/catalog/project-catalog-row-normalization'
 import {
   carryProjectStateThroughIdentityChange,
-  remapProjectIdentityReferences
+  followProjectIdentitySuccession
 } from '../../../shared/project/catalog/project-identity-succession'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
@@ -285,14 +285,11 @@ export function rebuildRepoBackedProjectState(state: PersistedState): PersistedS
       ...project,
       sourceRepoIds: project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
     }))
-  const identityReferenceUpdates = remapProjectIdentityReferences(
-    state,
-    succession.remappedProjectIds
-  )
+  const projects = [...succession.projects, ...independentProjects]
   return {
     ...state,
-    projects: [...succession.projects, ...independentProjects],
+    projects,
     projectHostSetups: [...projection.setups, ...independentSetups],
-    ...identityReferenceUpdates
+    ...followProjectIdentitySuccession(state, succession, projects)
   }
 }

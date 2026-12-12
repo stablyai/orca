@@ -3,6 +3,7 @@
 // computer, which the Resource Manager names from them.
 import type { Bot } from '../../shared/bot-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { publishBotSidebarViewChanges } from '../runtime/client/settings/runtime-workspace-view-change-events'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -27,13 +28,25 @@ type BotViewRuntime = Pick<
 
 export function publishBotViewChanges(
   store:
-    | (NonNullable<Parameters<typeof publishBotSidebarViewChanges>[0]> & {
-        getBots?: () => Bot[]
-      })
+    | (NonNullable<Parameters<typeof publishBotSidebarViewChanges>[0]> &
+        Pick<RuntimeStore, 'onStateWritten'> & {
+          getBots?: () => Bot[]
+        })
     | null,
   runtime: BotViewRuntime
 ): void {
   publishBotSidebarViewChanges(store, () => runtime.notifyBotsChanged({ kinds: ['bot'] }))
+  // A Project ID succession saves bot bindings with the catalog, outside the bot controller.
+  store?.onStateWritten?.((domains) => {
+    if (
+      domains?.includes('projects') &&
+      (domains.includes('bots') ||
+        domains.includes('botsNewerAgents') ||
+        domains.includes('botOfferDrafts'))
+    ) {
+      runtime.notifyBotsChanged({ kinds: ['bot'] })
+    }
+  })
   runtime.bots.shareNames.listen((change) => retitleTeammateHomes(runtime, change))
   installTeammateResourceReader(runtime, () => store?.getBots?.() ?? [])
 }

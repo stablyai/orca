@@ -1,8 +1,6 @@
+import type { PersistedState } from '../../orca-profiles/persisted-state-types'
 import type { Project } from '../project-types'
-import type { Automation } from '../../automations/automation-definition'
-import type { Bot } from '../../bot-types'
-import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
-import type { WorktreeMeta } from '../../worktree/meta-types'
+import { getHostLocalProjectId } from '../host-setup/project-host-setup-projection'
 
 export type ProjectIdentitySuccession = {
   /** Projected projects with user-set state carried forward from their predecessor row. */
@@ -11,122 +9,55 @@ export type ProjectIdentitySuccession = {
   remappedProjectIds: ReadonlyMap<string, string>
 }
 
-export type ProjectIdentityReferenceState = {
-  bots?: Bot[]
-  botsNewerAgents?: Bot[]
-  botOfferDrafts?: Record<string, Bot>
-  automations?: Automation[]
-  folderWorkspaces?: FolderWorkspace[]
-  worktreeMeta?: Record<string, WorktreeMeta>
-}
+/** Saved records bound to a Project by its ID. Worktree metadata re-derives its ID from the host
+ *  setup on discovery, and automations target a setup and repo rather than a Project ID, so neither is listed.
+ *  Host secret bindings live in a per-host file outside this state and do not follow. */
+export type ProjectIdBindings = Partial<
+  Pick<PersistedState, 'bots' | 'botsNewerAgents' | 'botOfferDrafts' | 'folderWorkspaces'>
+>
 
-export type ProjectIdentityReferenceUpdates = Partial<ProjectIdentityReferenceState>
-
-function remapProjectId<T extends { projectId?: string }>(
-  row: T,
-  remappedProjectIds: ReadonlyMap<string, string>
-): T {
-  const projectId = row.projectId ? remappedProjectIds.get(row.projectId) : undefined
-  return projectId ? { ...row, projectId } : row
-}
-
-function remapRows<T extends { projectId?: string }>(
-  rows: T[] | undefined,
-  remappedProjectIds: ReadonlyMap<string, string>
-): T[] | undefined {
-  if (!rows) {
-    return undefined
+/** The bindings whose Project was renamed, rewritten to its new ID; unchanged domains are omitted.
+ *  A binding on a gone `repo:<id>` follows that repo's Project too: succession claims one predecessor
+ *  per Project, and older builds promoted Projects without their bindings. */
+export function followProjectIdentitySuccession(
+  state: ProjectIdBindings,
+  succession: ProjectIdentitySuccession,
+  liveProjects: readonly Project[]
+): ProjectIdBindings {
+  const liveProjectIds = new Set(liveProjects.map((project) => project.id))
+  const remappedProjectIds = new Map(succession.remappedProjectIds)
+  for (const project of succession.projects) {
+    for (const repoId of project.sourceRepoIds) {
+      const hostLocalId = getHostLocalProjectId(repoId)
+      if (!liveProjectIds.has(hostLocalId) && !remappedProjectIds.has(hostLocalId)) {
+        remappedProjectIds.set(hostLocalId, project.id)
+      }
+    }
   }
-  let changed = false
-  const remapped = rows.map((row) => {
-    const next = remapProjectId(row, remappedProjectIds)
-    changed ||= next !== row
-    return next
-  })
-  return changed ? remapped : rows
-}
-
-/** Move persisted fields whose projectId names the current Orca Project identity. */
-export function remapProjectIdentityReferences(
-  state: ProjectIdentityReferenceState,
-  remappedProjectIds: ReadonlyMap<string, string>
-): ProjectIdentityReferenceUpdates {
   if (remappedProjectIds.size === 0) {
     return {}
   }
-  const updates: ProjectIdentityReferenceUpdates = {}
-  const bots = remapRows(state.bots, remappedProjectIds)
-  if (bots !== state.bots) {
-    updates.bots = bots
+  const follow = <T extends { projectId?: string }>(row: T): T => {
+    const projectId = row.projectId && remappedProjectIds.get(row.projectId)
+    return projectId ? { ...row, projectId } : row
   }
-  const botsNewerAgents = remapRows(state.botsNewerAgents, remappedProjectIds)
-  if (botsNewerAgents !== state.botsNewerAgents) {
-    updates.botsNewerAgents = botsNewerAgents
+  const isRemapped = (row: { projectId?: string }): boolean =>
+    row.projectId !== undefined && remappedProjectIds.has(row.projectId)
+  const followRows = <T extends { projectId?: string }>(rows: T[] | undefined): T[] | undefined =>
+    rows?.some(isRemapped) ? rows.map(follow) : undefined
+  const bots = followRows(state.bots)
+  const botsNewerAgents = followRows(state.botsNewerAgents)
+  const folderWorkspaces = followRows(state.folderWorkspaces)
+  const drafts = state.botOfferDrafts ? Object.entries(state.botOfferDrafts) : []
+  const botOfferDrafts = drafts.some(([, draft]) => isRemapped(draft))
+    ? Object.fromEntries(drafts.map(([id, draft]) => [id, follow(draft)]))
+    : undefined
+  return {
+    ...(bots ? { bots } : {}),
+    ...(botsNewerAgents ? { botsNewerAgents } : {}),
+    ...(botOfferDrafts ? { botOfferDrafts } : {}),
+    ...(folderWorkspaces ? { folderWorkspaces } : {})
   }
-  const folderWorkspaces = remapRows(state.folderWorkspaces, remappedProjectIds)
-  if (folderWorkspaces !== state.folderWorkspaces) {
-    updates.folderWorkspaces = folderWorkspaces
-  }
-
-  if (state.botOfferDrafts) {
-    let changed = false
-    const botOfferDrafts = Object.fromEntries(
-      Object.entries(state.botOfferDrafts).map(([id, bot]) => {
-        const next = remapProjectId(bot, remappedProjectIds)
-        changed ||= next !== bot
-        return [id, next]
-      })
-    )
-    if (changed) {
-      updates.botOfferDrafts = botOfferDrafts
-    }
-  }
-
-  if (state.automations) {
-    let changed = false
-    const automations = state.automations.map((automation) => {
-      const runContext = automation.runContext
-      const projectId = runContext ? remappedProjectIds.get(runContext.projectId) : undefined
-      if (!projectId || !runContext) {
-        return automation
-      }
-      changed = true
-      return { ...automation, runContext: { ...runContext, projectId } }
-    })
-    if (changed) {
-      updates.automations = automations
-    }
-  }
-
-  if (state.worktreeMeta) {
-    let changed = false
-    const worktreeMeta = Object.fromEntries(
-      Object.entries(state.worktreeMeta).map(([id, meta]) => {
-        const next = remapProjectId(meta, remappedProjectIds)
-        const provenance = meta.automationProvenance
-        const provenanceProjectId = provenance?.projectId
-        const remappedProvenanceProjectId = provenanceProjectId
-          ? remappedProjectIds.get(provenanceProjectId)
-          : undefined
-        const withProvenance =
-          remappedProvenanceProjectId && provenance
-            ? {
-                ...next,
-                automationProvenance: {
-                  ...provenance,
-                  projectId: remappedProvenanceProjectId
-                }
-              }
-            : next
-        changed ||= withProvenance !== meta
-        return [id, withProvenance]
-      })
-    )
-    if (changed) {
-      updates.worktreeMeta = worktreeMeta
-    }
-  }
-  return updates
 }
 
 function carryUserState(projected: Project, previous: Project): Project {
@@ -171,8 +102,10 @@ export function carryProjectStateThroughIdentityChange(
 ): ProjectIdentitySuccession {
   const previousById = new Map(previousProjects.map((project) => [project.id, project]))
   const projectedIds = new Set(projectedProjects.map((project) => project.id))
-  // Why: a prior row that still exists under its own id is live, not a predecessor.
-  const orphanedPrevious = previousProjects.filter((project) => !projectedIds.has(project.id))
+  // Why: a prior row that still exists under its own id, or a standalone row (it survives projection), is live, not a predecessor.
+  const orphanedPrevious = previousProjects.filter(
+    (project) => !projectedIds.has(project.id) && project.isStandalone !== true
+  )
   const unmatched = projectedProjects.filter((project) => !previousById.has(project.id))
   const previousIndicesByRepo = new Map<string, number[]>()
   if (unmatched.length > 0) {
