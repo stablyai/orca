@@ -46,19 +46,14 @@ export async function prepareWatcherProcessEvents(
   if (delivery?.includeDirectoryMetadata !== true) {
     return events.map((event) => ({ type: event.type, path: event.path }))
   }
-  // Coalesce duplicate paths in a batch and skip stat() when the path's final event is a delete (#37020).
-  const finalTypeByPath = new Map<string, ParcelWatcherEvent['type']>()
+  const pathsToStat = new Set<string>()
   for (const event of events) {
-    finalTypeByPath.set(event.path, event.type)
-  }
-  const pathsToStat: string[] = []
-  for (const [eventPath, finalType] of finalTypeByPath) {
-    if (finalType !== 'delete') {
-      pathsToStat.push(eventPath)
+    if (event.type !== 'delete') {
+      pathsToStat.add(event.path)
     }
   }
   const isDirectoryByPath = new Map<string, boolean>()
-  await mapWithConcurrency(pathsToStat, DIRECTORY_STAT_CONCURRENCY, async (eventPath) => {
+  await mapWithConcurrency([...pathsToStat], DIRECTORY_STAT_CONCURRENCY, async (eventPath) => {
     signal?.throwIfAborted()
     let isDirectory = false
     try {

@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir, hostname, userInfo } from 'node:os'
 import { posix, win32 } from 'node:path'
+import { compareCodePoints } from '../../../shared/sidebar-list/sorting/text-order'
 import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
-import { expandBoundedPosixGlob, type BoundedGlobFs } from './ssh-config-include-glob'
 
 type PathApi = typeof posix | typeof win32
 
@@ -126,15 +126,11 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
   const absolutePattern = resolveIncludePatternPath(withTokens, context)
   if (hasGlobPattern(absolutePattern)) {
     try {
-      // Bounded POSIX glob(3) traversal matches OpenSSH semantics and caps broad patterns (#23715).
-      const { matches, truncatedByLimit } = expandBoundedPosixGlob(
-        absolutePattern,
-        context.pathApi,
-        INCLUDE_GLOB_FS
-      )
-      if (truncatedByLimit || matches.length > MAX_INCLUDE_GLOB_MATCHES) {
+      // OpenSSH glob(3) orders matches bytewise, not by locale collation.
+      const matches = globSync(absolutePattern).sort(compareCodePoints)
+      if (matches.length > MAX_INCLUDE_GLOB_MATCHES) {
         console.warn(
-          `[ssh] Include pattern "${absolutePattern}" reached glob limits; processing first ${Math.min(matches.length, MAX_INCLUDE_GLOB_MATCHES)} matches`
+          `[ssh] Include pattern "${absolutePattern}" matched ${matches.length} files; processing first ${MAX_INCLUDE_GLOB_MATCHES}`
         )
         return matches.slice(0, MAX_INCLUDE_GLOB_MATCHES)
       }
@@ -144,7 +140,7 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
     }
   }
 
-  return [absolutePattern]
+  return existsSync(absolutePattern) ? [absolutePattern] : []
 }
 
 function expandEnvironmentVariables(input: string): string | null {
@@ -252,23 +248,6 @@ function getCanonicalPath(filePath: string): string | null {
     return realpathSync.native(filePath)
   } catch {
     return null
-  }
-}
-
-const INCLUDE_GLOB_FS: BoundedGlobFs = {
-  readDirNames: (dirPath) => {
-    try {
-      return readdirSync(dirPath)
-    } catch {
-      return null
-    }
-  },
-  statIsDirectory: (entryPath) => {
-    try {
-      return statSync(entryPath).isDirectory()
-    } catch {
-      return null
-    }
   }
 }
 
