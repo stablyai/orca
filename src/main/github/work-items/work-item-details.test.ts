@@ -123,22 +123,36 @@ describe('getWorkItemDetails skipChecksAndComments', () => {
       { owner: 'sample-org', repo: 'sample-repo' },
       42,
       expect.any(Object),
-      false
+      false,
+      { includePullRequestEvents: true, maxPages: 1 }
     )
   })
 
   it('returns empty timelineItems when the auxiliary PR timeline read fails', async () => {
     getIssueTimelineItemsMock.mockRejectedValueOnce(new Error('GitHub timeline unavailable'))
-    const result = await getWorkItemDetails('/repo', 42, 'pr', null, {}, undefined, undefined, true)
+    const result = await getWorkItemDetails(
+      '/repo',
+      42,
+      'pr',
+      null,
+      {},
+      undefined,
+      undefined,
+      true,
+      undefined,
+      { skipChecksAndComments: true }
+    )
     expect(result?.body).toBe('PR description')
     expect(result?.timelineItems).toEqual([])
   })
 
-  it('fetches PR checks and comments when skipChecksAndComments is omitted', async () => {
+  it('fetches PR checks and comments without timeline when skipChecksAndComments is omitted', async () => {
     const result = await getWorkItemDetails('/repo', 42, 'pr')
     expect(result?.comments).toHaveLength(1)
     expect(result?.checks).toHaveLength(1)
+    expect(result?.timelineItems).toBeUndefined()
     expect(getPRCommentsMock).toHaveBeenCalledTimes(1)
     expect(getPRChecksObservationMock).toHaveBeenCalledTimes(1)
+    expect(getIssueTimelineItemsMock).not.toHaveBeenCalled()
   })
 })

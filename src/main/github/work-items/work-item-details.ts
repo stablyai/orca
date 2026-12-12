@@ -230,11 +230,17 @@ export async function getWorkItemDetails(
                 ...localExtra
               )
             : Promise.resolve([]),
-          resolvedRepository
+          options?.skipChecksAndComments && resolvedRepository
             ? withWorkItemDetailsPermit(() =>
-                getIssueTimelineItems(resolvedRepository, item.number, prTimelineOptions, canonical)
+                getIssueTimelineItems(
+                  resolvedRepository,
+                  item.number,
+                  prTimelineOptions,
+                  canonical,
+                  { includePullRequestEvents: true, maxPages: 1 }
+                )
               ).catch(() => [])
-            : Promise.resolve([])
+            : Promise.resolve(undefined)
         ])
 
       const headSha = metadata.headSha ?? item.headSha
@@ -281,7 +287,7 @@ export async function getWorkItemDetails(
         body: metadata.body,
         bodyImageUrls: metadata.bodyImageUrls,
         comments,
-        timelineItems,
+        ...(timelineItems !== undefined ? { timelineItems } : {}),
         headSha: metadata.headSha,
         baseSha: metadata.baseSha,
         pullRequestId: viewedStates?.pullRequestId,

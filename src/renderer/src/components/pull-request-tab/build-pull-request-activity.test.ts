@@ -145,5 +145,39 @@ describe('buildPullRequestActivity', () => {
       ]
     )
     expect(stillRunning).toEqual([])
+
+    const withCancelled = buildPullRequestActivity(
+      [],
+      [],
+      [
+        ...passing,
+        {
+          name: 'CI / deploy',
+          status: 'completed',
+          conclusion: 'cancelled',
+          url: '',
+          checkRunId: 4,
+          completedAt: '2026-01-05T08:16:00Z'
+        }
+      ]
+    )
+    expect(withCancelled.map((i) => i.kind)).toEqual(['check'])
+
+    const awaitingApproval = buildPullRequestActivity(
+      [],
+      [],
+      [
+        ...passing,
+        {
+          name: 'CI / approve',
+          status: 'completed',
+          conclusion: 'action_required',
+          url: '',
+          checkRunId: 5,
+          completedAt: '2026-01-05T08:17:00Z'
+        }
+      ]
+    )
+    expect(awaitingApproval).toEqual([])
   })
 })

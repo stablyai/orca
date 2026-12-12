@@ -10,7 +10,13 @@ import { githubHostExecOptions } from '../repositories/github-repository-host'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 
 const MAX_ISSUE_TIMELINE_ITEMS = 300
+const MAX_ISSUE_TIMELINE_PAGES = 3
 const GITHUB_REST_PAGE_SIZE = 100
+
+export type TimelineReadOptions = {
+  includePullRequestEvents?: boolean
+  maxPages?: number
+}
 
 type RestTimelineUser = {
   login?: string | null
@@ -68,24 +74,30 @@ export type RestTimelineEvent = {
 }
 
 function isSupportedTimelineEvent(
-  eventName: string | null | undefined
+  eventName: string | null | undefined,
+  includePullRequestEvents = false
 ): eventName is GitHubIssueTimelineItem['event'] {
-  return (
+  if (
     eventName === 'assigned' ||
     eventName === 'unassigned' ||
     eventName === 'mentioned' ||
     eventName === 'cross-referenced' ||
     eventName === 'closed' ||
     eventName === 'reopened' ||
-    eventName === 'moved_columns_in_project' ||
-    eventName === 'committed' ||
-    eventName === 'review_requested' ||
-    eventName === 'reviewed' ||
-    eventName === 'merged' ||
-    eventName === 'ready_for_review' ||
-    eventName === 'convert_to_draft' ||
-    eventName === 'head_ref_force_pushed' ||
-    eventName === 'labeled'
+    eventName === 'moved_columns_in_project'
+  ) {
+    return true
+  }
+  return (
+    includePullRequestEvents &&
+    (eventName === 'committed' ||
+      eventName === 'review_requested' ||
+      eventName === 'reviewed' ||
+      eventName === 'merged' ||
+      eventName === 'ready_for_review' ||
+      eventName === 'convert_to_draft' ||
+      eventName === 'head_ref_force_pushed' ||
+      eventName === 'labeled')
   )
 }
 
@@ -138,11 +150,14 @@ function firstCommitLine(message: string | null | undefined): string | undefined
   return line || undefined
 }
 
-export function mapRestTimelineEvent(event: RestTimelineEvent): GitHubIssueTimelineItem | null {
+export function mapRestTimelineEvent(
+  event: RestTimelineEvent,
+  options?: Pick<TimelineReadOptions, 'includePullRequestEvents'>
+): GitHubIssueTimelineItem | null {
   const eventName = event.event
   const createdAt =
     event.created_at ?? event.submitted_at ?? event.committer?.date ?? event.author?.date
-  if (!isSupportedTimelineEvent(eventName) || !createdAt) {
+  if (!isSupportedTimelineEvent(eventName, options?.includePullRequestEvents) || !createdAt) {
     return null
   }
   const actor = getTimelineActor(event)
@@ -240,11 +255,13 @@ export async function getIssueTimelineItems(
   repository: GitHubApiRepository,
   issueNumber: number,
   ghOptions: GitHubRepoExecOptions,
-  fresh = false
+  fresh = false,
+  options?: TimelineReadOptions
 ): Promise<GitHubIssueTimelineItem[]> {
+  const maxPages = Math.max(1, options?.maxPages ?? MAX_ISSUE_TIMELINE_PAGES)
   try {
     const items: GitHubIssueTimelineItem[] = []
-    for (let page = 1; items.length < MAX_ISSUE_TIMELINE_ITEMS; page += 1) {
+    for (let page = 1; page <= maxPages && items.length < MAX_ISSUE_TIMELINE_ITEMS; page += 1) {
       if (repositoryRateLimitGuard(repository, 'core', ghOptions).blocked) {
         if (fresh) {
           throw new Error('GitHub timeline unavailable')
@@ -264,7 +281,7 @@ export async function getIssueTimelineItems(
       )
       const pageEvents = parseRestTimelineEventLines(stdout, fresh)
       for (const event of pageEvents) {
-        const item = mapRestTimelineEvent(event)
+        const item = mapRestTimelineEvent(event, options)
         if (!item) {
           continue
         }

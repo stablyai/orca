@@ -1,5 +1,6 @@
 import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
 import type { GitHubIssueTimelineItem } from '../../../../shared/github/comments/comment-types'
+import { classifyCheckOutcome } from '../../../../shared/source-control/checks/provider-check-summary'
 import {
   getPRCommentGroupId,
   getPRCommentGroupRoot,
@@ -41,11 +42,6 @@ export function parseActivityTimestamp(timestamp: string): number {
   return Number.isFinite(value) ? value : 0
 }
 
-const isFailing = (c: PRCheckDetail['conclusion']): boolean =>
-  c === 'failure' || c === 'timed_out' || c === 'action_required'
-const isPassing = (c: PRCheckDetail['conclusion']): boolean =>
-  c === 'success' || c === 'neutral' || c === 'skipped'
-
 export function buildPullRequestActivity(
   events: readonly GitHubIssueTimelineItem[],
   commentGroups: readonly PRCommentGroup[],
@@ -76,9 +72,10 @@ export function buildPullRequestActivity(
   let latestPassedAt: string | null = null
   let latestPassedTs = -Infinity
   for (const check of checks) {
-    if (check.status !== 'completed') {
+    const outcome = classifyCheckOutcome(check)
+    if (outcome === 'pending') {
       hasAnyIncomplete = true
-    } else if (isFailing(check.conclusion)) {
+    } else if (outcome === 'failed') {
       hasAnyFailure = true
       if (check.completedAt) {
         push({
@@ -88,7 +85,7 @@ export function buildPullRequestActivity(
           check
         })
       }
-    } else if (isPassing(check.conclusion)) {
+    } else if (outcome === 'passed') {
       passedCount += 1
       if (check.completedAt) {
         const ts = parseActivityTimestamp(check.completedAt)

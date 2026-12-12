@@ -127,25 +127,30 @@ export function PullRequestTabActivity({
     defaultDisplayMode: 'timeline'
   })
 
-  const isGitHub = activeReview?.provider === 'github'
-  const effectiveTimelineItems = isGitHub
+  const includeEvents = activeReview?.provider === 'github' && state.commentFilter === 'all'
+  const effectiveTimelineItems = includeEvents
     ? (timelineItems ?? EMPTY_TIMELINE_ITEMS)
     : EMPTY_TIMELINE_ITEMS
-  const effectiveChecks = isGitHub ? checks : EMPTY_CHECKS
+  const effectiveChecks = includeEvents ? checks : EMPTY_CHECKS
   const activityItems = useMemo(
     () =>
-      buildPullRequestActivity(
-        effectiveTimelineItems,
-        state.timelineGroups,
-        effectiveChecks,
-        isGitHub && openedAuthor && openedAt ? { author: openedAuthor, createdAt: openedAt } : null
-      ),
+      state.displayMode === 'timeline'
+        ? buildPullRequestActivity(
+            effectiveTimelineItems,
+            state.timelineGroups,
+            effectiveChecks,
+            includeEvents && openedAuthor && openedAt
+              ? { author: openedAuthor, createdAt: openedAt }
+              : null
+          )
+        : [],
     [
       effectiveChecks,
       effectiveTimelineItems,
-      isGitHub,
+      includeEvents,
       openedAt,
       openedAuthor,
+      state.displayMode,
       state.timelineGroups
     ]
   )
@@ -325,36 +330,28 @@ export function PullRequestTabActivity({
         <div className="py-4 text-xs text-muted-foreground">{emptyCopy}</div>
       ) : (
         <div className="flex flex-col gap-3">
-          {state.displayMode === 'timeline' ? (
-            state.timelineGroups.map(state.renderCommentGroup)
-          ) : (
-            <>
-              {state.triageGroups.open.map(state.renderCommentGroup)}
-              {state.triageGroups.conversation.map(state.renderCommentGroup)}
-              <ResolvedCommentGroupsSection
-                imageUploadAddress={imageUploadAddress}
-                editImageUploadAddress={editImageUploadAddress}
-                groups={state.triageGroups.resolved}
-                botAuthorOverrides={state.botAuthorOverrides}
-                replyingCommentId={state.replyingCommentId}
-                now={state.now}
-                replyDisabled={commentsDisabled}
-                replyDisabledReason={model.commentsDisabledReason}
-                presentation={state.presentation}
-                onResolve={onResolve}
-                onStartReply={state.setReplyingCommentId}
-                onCancelReply={(id) =>
-                  state.setReplyingCommentId((cur) => (cur === id ? null : cur))
-                }
-                onReply={onReply}
-                onEditComment={onEditComment}
-                onDeleteComment={onDeleteComment}
-                onSetReaction={onSetReaction}
-                onOpenLocation={onOpenLocation}
-                agentTerminology
-              />
-            </>
-          )}
+          {state.triageGroups.open.map(state.renderCommentGroup)}
+          {state.triageGroups.conversation.map(state.renderCommentGroup)}
+          <ResolvedCommentGroupsSection
+            imageUploadAddress={imageUploadAddress}
+            editImageUploadAddress={editImageUploadAddress}
+            groups={state.triageGroups.resolved}
+            botAuthorOverrides={state.botAuthorOverrides}
+            replyingCommentId={state.replyingCommentId}
+            now={state.now}
+            replyDisabled={commentsDisabled}
+            replyDisabledReason={model.commentsDisabledReason}
+            presentation={state.presentation}
+            onResolve={onResolve}
+            onStartReply={state.setReplyingCommentId}
+            onCancelReply={(id) => state.setReplyingCommentId((cur) => (cur === id ? null : cur))}
+            onReply={onReply}
+            onEditComment={onEditComment}
+            onDeleteComment={onDeleteComment}
+            onSetReaction={onSetReaction}
+            onOpenLocation={onOpenLocation}
+            agentTerminology
+          />
         </div>
       )}
 
