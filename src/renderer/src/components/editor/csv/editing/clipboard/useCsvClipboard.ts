@@ -71,11 +71,14 @@ export function useCsvClipboard({
     }
     const initialRevision = revision.current
     try {
-      const { text, hasImage, filePaths } = await window.api.ui.readClipboardPasteContent({
-        imageProbe: 'without-text'
-      })
-      const holdsOnlyImageOrFiles = text === '' && (hasImage === true || filePaths.length > 0)
-      if (holdsOnlyImageOrFiles || !mounted.current || (requireOwnerFocus && !ownsFocus())) {
+      const { text, hasPlainText, hasImage, filePaths } =
+        await window.api.ui.readClipboardPasteContent({
+          imageProbe: 'without-text',
+          probePlainText: true
+        })
+      const missingText =
+        text === '' && (!hasPlainText || hasImage === true || filePaths.length > 0)
+      if (missingText || !mounted.current || (requireOwnerFocus && !ownsFocus())) {
         return
       }
       if (initialRevision !== revision.current) {
