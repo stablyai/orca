@@ -4,8 +4,8 @@ import { dedupeLogicalLines } from './terminal-link-logical-line-deduplication'
 import { rangeForParsedLinkOnRow } from './terminal-link-row-range'
 import { extractTerminalFileLinkReadings, type ParsedTerminalFileLink } from './terminal-links'
 import { terminalLogicalLinkHasOscLink } from './terminal-osc-link-cells'
+import { buildHardWrappedPathLogicalLineCandidates } from './hard-wrapped-terminal-path-links'
 import {
-  buildHardWrappedPathLogicalLineCandidates,
   buildWrappedLogicalLine,
   rangeForParsedFileLink,
   type WrappedLogicalLine
