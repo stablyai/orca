@@ -23592,7 +23592,9 @@
         "plan": {
           "file": "Plan file",
           "reviewTitle": "Review proposed plan",
-          "refineHint": "Refine plan closes the review so you can send what to change."
+          "refineHint": "Refine plan closes the review so you can send what to change.",
+          "approve": "Approve plan",
+          "keepPlanning": "Keep planning"
         },
         "worker": "Worker · {{name}}",
         "openWorker": "Open worker",
@@ -23625,7 +23627,18 @@
           "coordinatorDeniedHere": "Coordinator denied <tool>{{tool}}</tool>",
           "allowedUnnamed": "Allowed <tool>{{tool}}</tool>",
           "deniedUnnamed": "Denied <tool>{{tool}}</tool>"
-        }
+        },
+        "allowForSession": "Allow for this session",
+        "stop": "Stop",
+        "yes": "Yes",
+        "no": "No",
+        "applyFileChanges": {
+          "title": "Apply file changes?",
+          "writeAccess": "Write access: {{value0}}"
+        },
+        "runCommandTitle": "Run a command?",
+        "approveActionTitle": "Approve this action?",
+        "allowToolCallTitle": "Allow this tool call?"
       },
       "launchPromptNotDelivered": "Not delivered — check the terminal",
       "subagents": {

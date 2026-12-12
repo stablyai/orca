@@ -23557,7 +23557,9 @@
         "plan": {
           "file": "計畫檔案",
           "reviewTitle": "審查建議的計畫",
-          "refineHint": "「調整計畫」會關閉審查畫面，以便傳送要變更的內容。"
+          "refineHint": "「調整計畫」會關閉審查畫面，以便傳送要變更的內容。",
+          "approve": "核准計畫",
+          "keepPlanning": "繼續規劃"
         },
         "worker": "工作者 · {{name}}",
         "openWorker": "開啟工作者",
@@ -23597,7 +23599,18 @@
         "declineWordsPlan": "或告訴 {{agent}} 要變更什麼…",
         "cancelWords": "取消",
         "cancelWordsLabel": "取消附註",
-        "escKey": "Esc"
+        "escKey": "Esc",
+        "allowForSession": "在此工作階段中允許",
+        "stop": "停止",
+        "yes": "是",
+        "no": "否",
+        "applyFileChanges": {
+          "title": "要套用檔案變更嗎？",
+          "writeAccess": "寫入權限：{{value0}}"
+        },
+        "runCommandTitle": "要執行命令嗎？",
+        "approveActionTitle": "要核准此動作嗎？",
+        "allowToolCallTitle": "要允許此工具呼叫嗎？"
       },
       "launchPromptNotDelivered": "未送達 — 請檢查終端機",
       "subagents": {

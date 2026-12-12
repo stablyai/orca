@@ -4935,6 +4935,23 @@
       "responseNotSent": "Response not sent",
       "responseNotSentDisconnected": "Response not sent (disconnected)",
       "responseUnconfirmed": "Response unconfirmed — check chat before retrying"
+    },
+    "approval": {
+      "title": "Allow {{value0}}?",
+      "allow": "Allow",
+      "deny": "Deny",
+      "allowForSession": "Allow for this session",
+      "stop": "Stop",
+      "yes": "Yes",
+      "no": "No",
+      "approvePlan": "Approve plan",
+      "keepPlanning": "Keep planning",
+      "planReviewTitle": "Review proposed plan",
+      "applyFileChangesTitle": "Apply file changes?",
+      "writeAccess": "Write access: {{value0}}",
+      "runCommandTitle": "Run a command?",
+      "approveActionTitle": "Approve this action?",
+      "allowToolCallTitle": "Allow this tool call?"
     }
   },
   "sourceControl": {

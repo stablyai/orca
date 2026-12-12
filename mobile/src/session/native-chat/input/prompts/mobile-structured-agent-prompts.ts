@@ -3,6 +3,7 @@ import { agentSessionPromptQuestions } from '../../../../../../src/shared/agent-
 import { chatApprovalFromJournal } from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
 import { approvalDeclineOptionId } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-decline'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import type { NativeChatApprovalJournalSay } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import type { MobileChatQuestion } from './mobile-native-chat-question'
 
@@ -64,12 +65,13 @@ function decodePromptToken(value: string): PromptTokenPayload | null {
 
 export function projectStructuredPermission(
   prompt: StructuredApprovalItem | null,
+  say: NativeChatApprovalJournalSay,
   agent?: string | null
 ): MobileChatPermission | null {
   if (prompt?.body.kind !== 'approval') {
     return null
   }
-  const approval = chatApprovalFromJournal(prompt.body)
+  const approval = chatApprovalFromJournal(prompt.body, say)
   // Only a chat's own card offers the reply field, which names its agent.
   const optionId = agent ? approvalDeclineOptionId(prompt.body) : null
   return {

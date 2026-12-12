@@ -2226,6 +2226,13 @@
       },
       "approval": {
         "allow": "Allow",
+        "allowForSession": "Allow for this session",
+        "allowToolCallTitle": "Allow this tool call?",
+        "applyFileChanges": {
+          "title": "Apply file changes?",
+          "writeAccess": "Write access: {{value0}}"
+        },
+        "approveActionTitle": "Approve this action?",
         "deny": "Deny",
         "folderTrust": {
           "exit": "Exit",
@@ -2233,14 +2240,20 @@
           "title": "Trust this folder?",
           "trust": "Trust folder"
         },
+        "no": "No",
         "plan": {
+          "approve": "Approve plan",
+          "keepPlanning": "Keep planning",
           "refineHint": "Refine plan closes the review so you can send what to change.",
           "reviewTitle": "Review proposed plan"
         },
+        "runCommandTitle": "Run a command?",
         "startupMenu": {
           "title": "{{value0}} is waiting for a choice in the terminal"
         },
-        "title": "Allow {{value0}}?"
+        "stop": "Stop",
+        "title": "Allow {{value0}}?",
+        "yes": "Yes"
       },
       "ask": {
         "asked": "Asked:",

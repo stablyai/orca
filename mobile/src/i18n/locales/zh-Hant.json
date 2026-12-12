@@ -1544,6 +1544,23 @@
       "responseNotSent": "回應未傳送",
       "responseNotSentDisconnected": "回應未傳送（已中斷連線）",
       "responseUnconfirmed": "無法確認回應是否送達 — 重試前請先檢查聊天內容"
+    },
+    "approval": {
+      "title": "允許 {{value0}}？",
+      "allow": "允許",
+      "deny": "拒絕",
+      "allowForSession": "在此工作階段中允許",
+      "stop": "停止",
+      "yes": "是",
+      "no": "否",
+      "approvePlan": "核准計畫",
+      "keepPlanning": "繼續規劃",
+      "planReviewTitle": "審查建議的計畫",
+      "applyFileChangesTitle": "要套用檔案變更嗎？",
+      "writeAccess": "寫入權限：{{value0}}",
+      "runCommandTitle": "要執行命令嗎？",
+      "approveActionTitle": "要核准此動作嗎？",
+      "allowToolCallTitle": "要允許此工具呼叫嗎？"
     }
   },
   "common": {
