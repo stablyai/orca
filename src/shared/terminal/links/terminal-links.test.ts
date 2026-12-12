@@ -126,6 +126,14 @@ describe('terminal path helpers', () => {
       expect(paths).not.toContain('file.ts')
     })
 
+    it('links a grep location whose match text starts with an already-matched path', () => {
+      expect(pathTexts('notes.txt:3:/usr/local/bin/tool.ts:4 /usr/lib/a.ts:9:x')).toEqual([
+        'notes.txt',
+        '/usr/local/bin/tool.ts',
+        '/usr/lib/a.ts'
+      ])
+    })
+
     it('links compiler and test-runner locations that end in a colon', () => {
       const location = (lineText: string) =>
         extractTerminalFileLinks(lineText).map(({ pathText, line, column, displayText }) => ({
@@ -162,6 +170,22 @@ describe('terminal path helpers', () => {
         { pathText: 'src/a.ts', line: null, column: null, displayText: 'src/a.ts:0:0' }
       ])
     })
+  })
+
+  it('hit-tests the location but not the match text in root-level grep output', async () => {
+    const terminal = new Terminal({ cols: 80, rows: 2, allowProposedApi: true })
+    try {
+      await new Promise<void>((resolve) => terminal.write('notes.txt:3:needle', resolve))
+      const linksAt = (x: number) =>
+        findTerminalFileLinksAtBufferPosition(terminal.buffer.active, { x, y: 1 }, terminal.cols)
+      expect(linksAt(11).links).toMatchObject([
+        { pathText: 'notes.txt', line: 3, column: null, displayText: 'notes.txt:3' }
+      ])
+      expect(linksAt(12)).toEqual({ links: [], guesses: [] })
+      expect(linksAt(13)).toEqual({ links: [], guesses: [] })
+    } finally {
+      terminal.dispose()
+    }
   })
 
   it('reads the line from Python traceback frames', () => {
