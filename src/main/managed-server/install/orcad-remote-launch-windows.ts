@@ -20,9 +20,10 @@ import {
   ORCAD_WINDOWS_RUNTIME_MARKER
 } from '../host-state/orcad-windows-host-script'
 import {
+  createOrcadLaunchId,
   ORCAD_LOG_FILENAME,
-  ORCAD_READINESS_FILENAME,
-  ORCAD_WINDOWS_PROCESS_FILENAME
+  orcadStagedReadinessFilename,
+  orcadStagedWindowsProcessFilename
 } from './orcad-remote-host-support'
 import { orcadManagedLaunchEnv, type OrcadLaunchSpec } from './orcad-remote-launch'
 import { ORCAD_WINDOWS_LAUNCH_REFUSED_CODE } from '../../orcad/diagnostics/orcad-host-unavailable'
@@ -79,21 +80,22 @@ export function windowsOrcadLaunchCommand(
   host: RemoteHostPlatform,
   spec: OrcadLaunchSpec,
   slotRuntime: string,
-  slotEntry = joinRemotePath(host, spec.remoteInstallDir, 'orcad.js')
+  slotEntry = joinRemotePath(host, spec.remoteInstallDir, 'orcad.js'),
+  launchId: string = createOrcadLaunchId()
 ): string {
   const dir = spec.remoteInstallDir
   return orcadWindowsNodeCommandLine(slotRuntime, [
     ...(slotEntry ? [slotEntry] : []),
     WINDOWS_BREAKAWAY_LAUNCH_FLAG,
-    // CREATE_ALWAYS removes stale readiness before the launcher returns.
+    // Staged per-launch files avoid truncating a live instance's readiness/process markers (#59592).
     WINDOWS_BREAKAWAY_STDOUT_FLAG,
-    joinRemotePath(host, dir, ORCAD_READINESS_FILENAME),
+    joinRemotePath(host, dir, orcadStagedReadinessFilename(launchId)),
     WINDOWS_BREAKAWAY_STDERR_FLAG,
     joinRemotePath(host, dir, ORCAD_LOG_FILENAME),
     // Preserve previous stderr for crash diagnosis across restart.
     WINDOWS_BREAKAWAY_STDERR_KEEP_PREVIOUS_FLAG,
     WINDOWS_BREAKAWAY_PROCESS_FILE_FLAG,
-    joinRemotePath(host, dir, ORCAD_WINDOWS_PROCESS_FILENAME),
+    joinRemotePath(host, dir, orcadStagedWindowsProcessFilename(launchId)),
     WINDOWS_BREAKAWAY_ENV_FLAG,
     `ORCA_VERSION=${spec.fullVersion}`,
     WINDOWS_BREAKAWAY_ENV_FLAG,

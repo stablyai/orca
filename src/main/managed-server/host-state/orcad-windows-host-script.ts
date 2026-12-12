@@ -24,6 +24,7 @@ import {
   ORCAD_WINDOWS_HOST_STATE_OPS,
   type OrcadWindowsHostStateOp
 } from './orcad-windows-host-state-ops'
+import { ORCAD_WINDOWS_READINESS_PROMOTE_FUNCTION } from './orcad-windows-readiness-promote'
 import {
   ORCAD_READINESS_FILENAME,
   ORCAD_READINESS_MAX_BYTES,
@@ -84,9 +85,9 @@ function readHead(file, cap) {
   } catch { return Buffer.alloc(0) } finally { fs.closeSync(fd) }
 }
 
-function orcadRecord(dir) {
+function orcadRecord(dir, filename) {
   let record
-  try { record = JSON.parse(fs.readFileSync(path.join(dir, ${text(ORCAD_WINDOWS_PROCESS_FILENAME)}), 'utf8')) } catch { return null }
+  try { record = JSON.parse(fs.readFileSync(path.join(dir, filename || ${text(ORCAD_WINDOWS_PROCESS_FILENAME)}), 'utf8')) } catch { return null }
   return record && Number.isSafeInteger(record.pid) && record.pid > 0 ? record : null
 }
 
@@ -101,8 +102,8 @@ function orcadState(dir, record) {
   return created === record.creationTimeMs ? 'alive' : 'dead'
 }
 
-function readiness(dir) {
-  const buffer = readHead(path.join(dir, ${text(ORCAD_READINESS_FILENAME)}), ${ORCAD_READINESS_MAX_BYTES})
+function readiness(dir, filename) {
+  const buffer = readHead(path.join(dir, filename || ${text(ORCAD_READINESS_FILENAME)}), ${ORCAD_READINESS_MAX_BYTES})
   if (buffer.length > ${ORCAD_READINESS_MAX_BYTES}) return null
   const line = buffer.toString('utf8').split('\\n').find((candidate) => candidate.trim().startsWith('{'))
   try { return line ? JSON.parse(line) : null } catch { return null }
@@ -132,28 +133,28 @@ const ops = {
   },
 
   // Never a signal: on Windows that is TerminateProcess, which skips the durable shutdown.
-  stop(dir, waitArg, launchedArg) {
-    const record = orcadRecord(dir)
-    if (!record) return answer('NO_PID')
-    const ready = readiness(dir)
+  stop(dir, waitArg, launchedArg, stagedProcName, stagedReadinessName) {
+    const stagedPath = launchedArg === '1' && stagedProcName ? path.join(dir, stagedProcName) : null
+    const usingStaged = Boolean(stagedPath && fs.existsSync(stagedPath))
+    const record = usingStaged ? orcadRecord(dir, stagedProcName) : orcadRecord(dir)
+    if (!record) return answer(usingStaged ? 'UNKNOWN' : 'NO_PID')
+    const ready = usingStaged ? (stagedReadinessName ? readiness(dir, stagedReadinessName) : null) : readiness(dir)
     if (ready && ready.type === 'orca_server_ready') {
       const health = ready.health || {}
       // The readiness PID must corroborate the launcher's, so a reused PID is never addressed.
       if (health.pid !== record.pid) return answer('UNKNOWN')
       if (health.stopRequests !== ${ORCAD_STOP_REQUESTS_CAPABILITY}) return answer('UNSUPPORTED')
-    } else if (launchedArg !== '1') {
-      return answer('UNKNOWN')
-    }
+    } else if (launchedArg !== '1') return answer('UNKNOWN')
+    const cleanupStaged = () => { if (usingStaged) { try { fs.unlinkSync(stagedPath) } catch {} } if (launchedArg === '1' && stagedReadinessName) { try { fs.unlinkSync(path.join(dir, stagedReadinessName)) } catch {} } }
     // A just-launched candidate's listener consumes a request written before it started.
     const first = orcadState(dir, record)
-    if (first === 'dead') return answer('ALREADY_EXITED')
+    if (first === 'dead') { cleanupStaged(); return answer('ALREADY_EXITED') }
     if (first !== 'alive') return answer('UNKNOWN')
     try { fs.writeFileSync(path.join(dir, ${text(ORCAD_STOP_REQUEST_FILENAME)}), '', { mode: 0o600 }) } catch { return answer('SIGNAL_FAILED') }
     process.stdout.write('SIGNALED\\n')
-    const end = Date.now() + Number(waitArg) * 1000
-    const tick = () => {
+    const end = Date.now() + Number(waitArg) * 1000, tick = () => {
       const state = orcadState(dir, record)
-      if (state === 'dead') return answer('STOPPED')
+      if (state === 'dead') { cleanupStaged(); return answer('STOPPED') }
       if (Date.now() >= end) return answer(state === 'alive' ? 'STILL_RUNNING' : 'UNKNOWN')
       setTimeout(tick, 250)
     }
@@ -161,12 +162,13 @@ const ops = {
   },
 
   // Settles on a finished line or an oversized file; both are final for the client's parser.
-  'readiness-wait'(file, capArg, waitArg) {
-    const cap = Number(capArg)
-    const end = Date.now() + Number(waitArg) * 1000
-    const tick = () => {
+  'readiness-wait'(file, capArg, waitArg, targetReadiness, stagedProc, targetProc) {
+    const cap = Number(capArg), end = Date.now() + Number(waitArg) * 1000, tick = () => {
       const buffer = readHead(file, cap)
       if (buffer.includes(10) || buffer.length > cap || Date.now() >= end) {
+        if (targetReadiness && buffer.includes(10) && buffer.length <= cap && buffer.toString('utf8').includes('"orca_server_ready"')) {
+          promoteStagedReadiness(buffer, targetReadiness, stagedProc, targetProc)
+        }
         return encoded(${text(ORCAD_WINDOWS_READINESS_MARKER)}, buffer)
       }
       setTimeout(tick, 200)
@@ -307,6 +309,7 @@ const ops = {
 }
 
 ${ORCAD_STDIO_BRIDGE_FUNCTION}
+${ORCAD_WINDOWS_READINESS_PROMOTE_FUNCTION}
 
 ${ORCAD_WINDOWS_HOST_STATE_OPS}
 ${ORCAD_WINDOWS_HOST_FENCE_OPS}

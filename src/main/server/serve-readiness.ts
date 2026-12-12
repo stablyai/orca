@@ -3,6 +3,7 @@ import type {
   PairingOfferUnavailableReason
 } from '../../shared/remote-runtime/orcad-distribution/orcad-health-types'
 import { describePtyProcessCeiling } from '../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import { publishManagedOrcadSlotMetadata } from '../orcad/serve-startup/orcad-slot-metadata-publish'
 
 export type ServePairingUnavailableReason = PairingOfferUnavailableReason | 'disabled_by_operator'
 
@@ -41,7 +42,10 @@ type ReadinessWrite = (output: string) => Promise<void>
 export class ServeReadinessPublisher {
   private state: 'pending' | 'publishing' | 'published' | 'failed' = 'pending'
 
-  constructor(private readonly write: ReadinessWrite = writeStdout) {}
+  constructor(
+    private readonly write: ReadinessWrite = writeStdout,
+    private readonly holdsInstanceLock?: () => boolean
+  ) {}
 
   async publish(readiness: ServeReadiness, output: ServeReadinessOutput): Promise<void> {
     if (this.state !== 'pending') {
@@ -49,7 +53,9 @@ export class ServeReadinessPublisher {
     }
     this.state = 'publishing'
     try {
-      await this.write(`${renderServeReadiness(readiness, output)}\n`)
+      const renderedLine = `${renderServeReadiness(readiness, output)}\n`
+      await this.write(renderedLine)
+      publishManagedOrcadSlotMetadata(renderedLine, output, process.env, this.holdsInstanceLock)
       this.state = 'published'
     } catch (error) {
       this.state = 'failed'

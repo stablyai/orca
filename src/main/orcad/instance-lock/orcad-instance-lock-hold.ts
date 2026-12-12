@@ -38,6 +38,20 @@ export function ownsOrcadProfileDirectory(directory: string): boolean {
   return false
 }
 
+/** True iff this process currently holds an active `orcad.lock` whose on-disk nonce still matches. */
+export function holdsOrcadInstanceLock(userDataDir?: string): boolean {
+  if (userDataDir) {
+    return ownsOrcadProfileDirectory(userDataDir)
+  }
+  for (const [path, record] of ownedProfileLocks) {
+    const current = parseOrcadInstanceLockRecord(readBoundedLockFile(path) ?? '')
+    if (current?.nonce === record.nonce && current.pid === process.pid) {
+      return true
+    }
+  }
+  return false
+}
+
 type OrcadLockBeat = 'held' | 'lost' | 'unproven'
 
 async function lockIsAbsent(lockPath: string): Promise<boolean> {

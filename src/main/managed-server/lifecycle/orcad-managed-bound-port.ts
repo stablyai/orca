@@ -17,6 +17,7 @@ import {
 } from '../install/orcad-remote-runtime-control'
 import type { OrcadHostTarget, OrcadHostTransport } from '../install/orcad-host-transport'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
+import { probeLiveOrcadLockHolder } from './orcad-live-lock-holder'
 
 export type OrcadTunnelPortInput = {
   environment: KnownRuntimeEnvironment
@@ -70,8 +71,28 @@ async function readActiveSlotBoundPort(input: OrcadTunnelPortInput): Promise<num
   if (!input.environment.orcadDeployment) {
     return null
   }
-  const readiness = await readActiveManagedOrcadReadiness(input)
-  return readiness ? orcadBoundPort(readiness) : null
+  const context = await resolveOrcadRemoteContext(input.target, input.connection)
+  const active = context.activationRecord.active
+  if (active) {
+    const readiness = await readManagedOrcadSlotReadiness({
+      conn: context.connection,
+      host: context.host,
+      remoteHome: context.remoteHome,
+      remoteInstallDir: managedOrcadInstallDir(context, active)
+    })
+    const slotPort = readiness ? orcadBoundPort(readiness) : null
+    if (slotPort !== null) {
+      return slotPort
+    }
+  }
+  // Recover live lock holder endpoint when `.orcad-readiness` is empty/missing/unparseable (#59592).
+  const holder = await probeLiveOrcadLockHolder({
+    conn: context.connection,
+    host: context.host,
+    remoteHome: context.remoteHome,
+    userDataDir: context.userDataDir
+  })
+  return holder.state === 'live' && holder.role !== 'desktop' ? holder.boundPort : null
 }
 
 export async function resolveManagedOrcadTunnelPort(input: OrcadTunnelPortInput): Promise<number> {

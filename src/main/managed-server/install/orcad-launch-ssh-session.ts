@@ -5,6 +5,10 @@ import { ORCAD_PID_FILENAME } from './orcad-remote-host-support'
 
 export const ORCAD_LAUNCH_SSH_SESSION_FILENAME = '.orcad-launch-ssh-session'
 
+export function orcadStagedLaunchSshSessionFilename(launchId: string): string {
+  return `${ORCAD_LAUNCH_SSH_SESSION_FILENAME}.launch-${launchId}`
+}
+
 const LOCAL_NETWORK_PRIVACY_MAJOR = 15
 // Bounds the ancestor walk; real chains are a few processes deep.
 const MAX_ANCESTOR_DEPTH = 32
@@ -37,8 +41,12 @@ export function captureOrcadLaunchSshSessionCommand(): string {
   )
 }
 
-function recordPath(host: RemoteHostPlatform, userDataDir: string): string {
-  return quotePosixShell(joinRemotePath(host, userDataDir, ORCAD_LAUNCH_SSH_SESSION_FILENAME))
+function recordPath(
+  host: RemoteHostPlatform,
+  userDataDir: string,
+  filename = ORCAD_LAUNCH_SSH_SESSION_FILENAME
+): string {
+  return quotePosixShell(joinRemotePath(host, userDataDir, filename))
 }
 
 /** Return 0 for this root's live daemon, 1 for absence, 2 for unreadable argv; PID files alone may name recycled processes. */
@@ -59,16 +67,18 @@ function liveDaemonShellFunction(host: RemoteHostPlatform, userDataDir: string):
 /** After recording $!, preserve the live daemon's earlier session; otherwise record this launch's session. */
 export function writeOrcadLaunchSshSessionCommand(
   host: RemoteHostPlatform,
-  userDataDir: string
+  userDataDir: string,
+  targetFilename = ORCAD_LAUNCH_SSH_SESSION_FILENAME
 ): string {
-  const file = recordPath(host, userDataDir)
+  const canonical = recordPath(host, userDataDir)
+  const file = recordPath(host, userDataDir, targetFilename)
   return (
     // First-deploy detach may run before orcad creates its data root.
     `{ orcad_bg=$!; ( umask 077; mkdir -p ${quotePosixShell(userDataDir)} ); ` +
     `${liveDaemonShellFunction(host, userDataDir)} ` +
     'orcad_daemon_live; orcad_dl=$?; ' +
     'if [ "$orcad_dl" = 0 ]; then ' +
-    `orcad_prev=$(cat ${file}); rm -f ${file}; set -- $orcad_prev; ` +
+    `orcad_prev=$(cat ${canonical}); rm -f ${file}; set -- $orcad_prev; ` +
     `[ "$#" -lt 3 ] || { shift; ( umask 077; echo "$orcad_bg" "$@" > ${file} ); }; ` +
     // Unreadable daemon identity leaves attribution unknown, never assigned to this launch.
     `elif [ "$orcad_dl" = 2 ]; then rm -f ${file}; ` +

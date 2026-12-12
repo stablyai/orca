@@ -17,12 +17,15 @@ import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
   assertPosixOrcadHost as assertPosixHost,
+  createOrcadLaunchId,
   ORCAD_LOG_FILENAME,
   ORCAD_PID_FILENAME,
   ORCAD_LAUNCH_MACHINE_COMMAND,
-  ORCAD_PID_MACHINE_FILENAME,
   ORCAD_READINESS_FILENAME,
   ORCAD_READINESS_MAX_BYTES,
+  orcadStagedPidFilename,
+  orcadStagedPidMachineFilename,
+  orcadStagedReadinessFilename,
   posixProcessAliveShellFunction,
   posixProcessArgsShellFunction
 } from './orcad-remote-host-support'
@@ -36,6 +39,7 @@ import { ORCAD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/orca
 import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
 import {
   captureOrcadLaunchSshSessionCommand,
+  orcadStagedLaunchSshSessionFilename,
   recordsOrcadLaunchSshSession,
   writeOrcadLaunchSshSessionCommand
 } from './orcad-launch-ssh-session'
@@ -43,7 +47,10 @@ import {
   ORCAD_E2E_IDLE_TIMEOUT_ENV,
   readOrcadE2EIdleTimeoutMs
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import {
+  ORCAD_MANAGED_ACTIVATION_ROOT_ENV,
+  ORCAD_MANAGED_SLOT_DIR_ENV
+} from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 
 export type OrcadLaunchSpec = {
   remoteInstallDir: string
@@ -65,6 +72,7 @@ export function orcadManagedLaunchEnv(
   const e2eTimeout = readOrcadE2EIdleTimeoutMs(env)
   return [
     [ORCAD_MANAGED_ACTIVATION_ROOT_ENV, spec.activationRoot],
+    [ORCAD_MANAGED_SLOT_DIR_ENV, spec.remoteInstallDir],
     ...(e2eTimeout === null
       ? []
       : [[ORCAD_E2E_IDLE_TIMEOUT_ENV, String(e2eTimeout)] satisfies [string, string]])
@@ -84,15 +92,18 @@ export function orcadLaunchCommand(
   host: RemoteHostPlatform,
   spec: OrcadLaunchSpec,
   detach: OrcadLaunchDetach = 'nohup',
-  hostEnv: readonly OrcadLaunchEnvEntry[] = []
+  hostEnv: readonly OrcadLaunchEnvEntry[] = [],
+  launchId: string = createOrcadLaunchId()
 ): string {
   assertPosixHost(host)
   const dir = quotePosixShell(spec.remoteInstallDir)
-  // Relative artifact paths reduce command size; every use follows the same-shell cd.
-  const readiness = quotePosixShell(ORCAD_READINESS_FILENAME)
+  // Per-launch staged paths prevent a rejected duplicate from clobbering a live slot (#59592).
+  const readiness = quotePosixShell(orcadStagedReadinessFilename(launchId))
   const log = quotePosixShell(ORCAD_LOG_FILENAME)
-  // PID writes run outside nohup’s backgrounded cd; reuse one absolute path to stay within command budgets.
   const pidFile = '"$orcad_pid"'
+  const pidMachine = quotePosixShell(
+    joinRemotePath(host, spec.remoteInstallDir, orcadStagedPidMachineFilename(launchId))
+  )
   // Liveness matches runtime argv against the absolute entry or standalone binary path.
   const entry = quotePosixShell(
     joinRemotePath(host, spec.remoteInstallDir, ORCAD_LAUNCHER_FILENAME)
@@ -114,25 +125,22 @@ export function orcadLaunchCommand(
     ...orcadManagedLaunchEnv(spec).map(([name, value]) => `${name}=${quotePosixShell(value)}`)
   ]
   return [
-    `orcad_pid=${quotePosixShell(joinRemotePath(host, spec.remoteInstallDir, ORCAD_PID_FILENAME))};`,
-    // Record the launching machine before detaching; absent boot identity leaves it unverified.
-    `{ ${ORCAD_LAUNCH_MACHINE_COMMAND};}>"$orcad_pid${ORCAD_PID_MACHINE_FILENAME.slice(ORCAD_PID_FILENAME.length)}" 2>/dev/null;`,
+    `orcad_pid=${quotePosixShell(joinRemotePath(host, spec.remoteInstallDir, orcadStagedPidFilename(launchId)))};`,
+    `{ ${ORCAD_LAUNCH_MACHINE_COMMAND};}>${pidMachine} 2>/dev/null;`,
     ...(recordSession ? [captureOrcadLaunchSshSessionCommand()] : []),
     // Preserve login umask for daemon children creating user files.
     'orcad_login_umask=$(umask);',
     // Pairing-token artifacts need umask 077 from creation; semicolon also covers the external PID write.
     'umask 077;',
-    // A failed write must not leave the previous run's PID to be judged instead (#51014). Not in the
-    // && chain: nohup backgrounds that whole chain, where this would race the PID write below.
+    // Clear only this launch's staged PID marker; never delete canonical `.orcad-pid` before lock acquisition.
     `rm -f ${pidFile};`,
     // Tighten existing artifacts best-effort; umask cannot repair their modes.
     `{ chmod 700 ${privateDirs.map(quotePosixShell).join(' ')} 2>/dev/null || :; } &&`,
     `cd ${dir} &&`,
     `${selectOrcadSlotRuntimeCommand(host, spec.remoteInstallDir, spec.nodePath)} &&`,
     `if [ -x ${standalone} ]; then orcad_launch_entry=; orcad_launch_v8_flags=; else orcad_launch_entry=${entry}; orcad_launch_v8_flags=${quotePosixShell(ORCAD_RUNTIME_V8_FLAGS)}; fi &&`,
-    // Truncate so relaunch cannot activate on the previous process’s readiness.
+    // Per-launch staged readiness avoids both stale readiness reuse and clobbering a live slot.
     `: > ${readiness} &&`,
-    // Required: truncating redirects retain old file modes.
     `chmod 600 ${readiness} &&`,
     `{ chmod 600 ${pidFile} ${log} 2>/dev/null || :; } &&`,
     `rm -f ${quotePosixShell(ORCAD_STOP_REQUEST_FILENAME)} &&`,
@@ -148,7 +156,9 @@ export function orcadLaunchCommand(
           `} > ${readiness} 2>> ${log} < /dev/null &`,
           `${writeOrcadPidAtomicallyCommand('$!', '$orcad_pid')} &&`,
           ...(recordSession
-            ? [`${writeOrcadLaunchSshSessionCommand(host, spec.userDataDir)} &&`]
+            ? [
+                `${writeOrcadLaunchSshSessionCommand(host, spec.userDataDir, orcadStagedLaunchSshSessionFilename(launchId))} &&`
+              ]
             : []),
           `cat ${pidFile}`
         ])

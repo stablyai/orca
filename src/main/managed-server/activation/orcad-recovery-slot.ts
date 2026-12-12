@@ -146,7 +146,8 @@ async function withHeldDataRootCode(
 export async function stopOrcadSlot(
   options: OrcadSlotOptions,
   remoteDir: string,
-  justLaunched: boolean
+  justLaunched: boolean,
+  launchId?: string
 ): Promise<OrcadStopOutcome> {
   return parseOrcadStopOutcome(
     await execOrcadRemote(
@@ -155,7 +156,11 @@ export async function stopOrcadSlot(
         options.host,
         remoteDir,
         justLaunched
-          ? { waitSeconds: ORCAD_SLOT_STOP_WAIT_SECONDS, justLaunched: true }
+          ? {
+              waitSeconds: ORCAD_SLOT_STOP_WAIT_SECONDS,
+              justLaunched: true,
+              ...(launchId ? { launchId } : {})
+            }
           : { waitSeconds: ORCAD_SLOT_STOP_WAIT_SECONDS, nodePath: options.nodePath }
       )
     )

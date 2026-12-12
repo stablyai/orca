@@ -19,6 +19,7 @@ import {
   orcadReadinessWaitCommand,
   parseOrcadReadinessWaitOutput
 } from './orcad-remote-readiness-wait'
+import { createOrcadLaunchId } from './orcad-remote-host-support'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -112,9 +113,11 @@ export async function launchOrcadAndAwaitReadiness(
   target: OrcadRemoteExecTarget & {
     readinessTimeoutMs?: number
     sleep?: (ms: number) => Promise<void>
+    launchId?: string
   },
   spec: OrcadLaunchSpec
 ): Promise<OrcadReadinessParse> {
+  const launchId = target.launchId ?? createOrcadLaunchId()
   if (isWindowsRemoteHost(target.host)) {
     const slotAnswer = await execOrcadRemote(
       target,
@@ -125,7 +128,7 @@ export async function launchOrcadAndAwaitReadiness(
     readWindowsOrcadLaunchReport(
       await windowsLaunchReportOutput(
         target,
-        windowsOrcadLaunchCommand(target.host, spec, slotRuntime, slotEntry)
+        windowsOrcadLaunchCommand(target.host, spec, slotRuntime, slotEntry, launchId)
       )
     )
   } else {
@@ -135,7 +138,8 @@ export async function launchOrcadAndAwaitReadiness(
         target.host,
         spec,
         target.conn.orcadLaunchDetach ?? 'nohup',
-        (await target.conn.orcadLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? []
+        (await target.conn.orcadLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? [],
+        launchId
       )
     )
   }
@@ -154,7 +158,10 @@ export async function launchOrcadAndAwaitReadiness(
     try {
       output = await execOrcadRemote(
         target,
-        orcadReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds)
+        orcadReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds, {
+          launchId,
+          userDataDir: spec.userDataDir
+        })
       )
     } catch (error) {
       if (
