@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { isStructuredAgentId } from '../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
@@ -67,7 +68,8 @@ export function mobileStructuredSwitchSendFields(
   agent: string | null,
   sessionId: string | null
 ): { optionsAgent?: string; targetSelection?: { agent: string } } {
-  if (!switches || !agent) {
+  // As desktop: the host's strict schema takes only a structured agent id.
+  if (!switches || !isStructuredAgentId(agent)) {
     return {}
   }
   const target = sessionId ? mobileStructuredSendTargetSelection(sessionId) : undefined

@@ -15,7 +15,7 @@ export type MobileStructuredSendSelection = Pick<
 // it (a queued card keeps its own target), so a pick never outlives its message to undo a later
 // switch made elsewhere, and a pick of the running agent still goes out to undo a queued switch.
 const picks = new Map<string, string>()
-// The agent each pick was made over: a pick of another agent is spent once the chat runs it.
+// The agent each pick was made over: once the chat runs any other, the pick is spent.
 const pickedOver = new Map<string, string>()
 // Picks an unconfirmed send carried, by its message id: retired once the journal records it.
 const parked = new Map<string, { sessionId: string; agent: string }>()
@@ -46,15 +46,17 @@ export function retireMobileStructuredAgentSwitchPick(sessionId: string, agent: 
   }
 }
 
-/** The chat now runs the agent picked over another, whoever carried the switch out: kept, the pick
- *  would undo a later switch made elsewhere. A pick of the agent it was made over is a deliberate
- *  undo of a queued switch and stays. */
-export function retireCarriedOutMobileStructuredAgentSwitchPick(
+/** The chat runs another agent than the one the pick was made over: whoever switched it, the pick
+ *  was carried out or overtaken, and kept it would silently undo that switch. While the chat still
+ *  runs the agent it was made over, the pick stays, a deliberate undo of a queued switch included. */
+export function retireOvertakenMobileStructuredAgentSwitchPick(
   sessionId: string,
   running: string
 ): void {
-  if (picks.get(sessionId) === running && pickedOver.get(sessionId) !== running) {
-    retireMobileStructuredAgentSwitchPick(sessionId, running)
+  const picked = picks.get(sessionId)
+  const over = pickedOver.get(sessionId)
+  if (picked !== undefined && over !== undefined && over !== running) {
+    retireMobileStructuredAgentSwitchPick(sessionId, picked)
   }
 }
 
