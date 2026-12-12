@@ -601,6 +601,15 @@
       "sshPage": {
         "stored": "已儲存到 {{host}} 的瀏覽器。",
         "googleCookiesSkipped": "未匯入 Google Cookie。請開啟一個透過 {{host}} 瀏覽的頁面，然後登入 Google。"
+      },
+      "agentPrompt": {
+        "titleSingle": "代理程式請求使用你的 {{site}} 登入狀態",
+        "titleMany": "代理程式請求使用 {{count}} 個網站的登入狀態",
+        "importSingle": "從 {{source}} 匯入 {{site}} 的 Cookie 至此設定檔。不會影響其他網站。",
+        "importMany": "從 {{source}} 匯入 {{sites}} 的 Cookie 至此設定檔。不會影響其他網站。",
+        "refreshSingle": "從 {{source}} 重新整理此設定檔中 {{site}} 的 Cookie。不會影響其他網站。",
+        "refreshMany": "從 {{source}} 重新整理此設定檔中 {{sites}} 的 Cookie。不會影響其他網站。",
+        "deny": "不允許"
       }
     },
     "passwords": {
@@ -848,7 +857,9 @@
         "count_other": "已選擇 {{count}} 個網站。",
         "truncated": "顯示 {{total}} 個網站中的 {{shown}} 個。搜尋以尋找更多。",
         "cap": "最多可選擇 {{max}} 個網站。",
-        "cookieCount_other": "{{count}} 個 Cookie"
+        "cookieCount_other": "{{count}} 個 Cookie",
+        "count_one": "已選擇 {{count}} 個網站。",
+        "cookieCount_one": "{{count}} 個 Cookie"
       }
     },
     "passkey": {
@@ -897,7 +908,9 @@
       "imported_other": "已從 {{browser}} 匯入 {{count}} 個 {{site}} Cookie",
       "importedCount_other": "已從 {{browser}} 匯入 {{countLabel}} 個 {{site}} Cookie",
       "settingLabel": "在登入頁面上建議匯入登入資訊",
-      "settingDescription": "開啟登入頁面時,如果這台電腦上的其他瀏覽器有該網站較新的 Cookie,則建議只匯入該網站。"
+      "settingDescription": "開啟登入頁面時,如果這台電腦上的其他瀏覽器有該網站較新的 Cookie,則建議只匯入該網站。",
+      "imported_one": "已從 {{browser}} 匯入 {{count}} 個 {{site}} Cookie",
+      "importedCount_one": "已從 {{browser}} 匯入 {{countLabel}} 個 {{site}} Cookie"
     },
     "cookieRefresh": {
       "errors": {
@@ -919,8 +932,11 @@
         "upToDate": "已是最新",
         "sourceMissingTitle": "找不到 {{source}}",
         "sourceMissingDescription": "選擇要從中重新整理的來源。",
-        "chooseSource": "選擇來源…"
-      }
+        "chooseSource": "選擇來源…",
+        "refreshed_one": "已從 {{source}} 重新整理 {{count}} 個網站",
+        "keptChanged_one": "保留了 {{count}} 個在 Orca 中已變更的網站：{{sites}}"
+      },
+      "rowSiteCount_one": "{{count}} 個網站"
     }
   },
   "editor": {
@@ -2731,8 +2747,8 @@
     "pairedServerAccess": {
       "thisServer": "此伺服器",
       "sectionTitle": "來自其他電腦的訊息",
-      "tooltip": "已允許電腦上的代理程式可以向這裡的機器人傳送訊息和請求。",
-      "switchLabel": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
+      "tooltip": "開啟時一律允許該電腦上的代理程式直接傳訊息給這裡的機器人，不再詢問。關閉時，Orca 每次都會詢問。",
+      "switchLabel": "一律允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
       "updateServer": "請更新 {{server}} 上的 Orca",
       "sharedAgent": "{{agent}}（共用）"
     },
@@ -3048,7 +3064,8 @@
         "docsLink": "文件",
         "targetHost": "主機上的繫結",
         "checkShort": "檢查",
-        "emptyState": "尚無機密"
+        "emptyState": "尚無機密",
+        "hostUnsupported": "請更新 {{host}} 上的 Orca，以便管理該處的機密。"
       },
       "hub": {
         "general": "一般",
@@ -5292,7 +5309,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "沒有符合的檔案。",
         "722a21e1a8": "正在載入檔案...",
-        "1cb6ef47b7": "轉到檔案...",
         "9e97f08d0f": "搜尋要開啟的檔案",
         "ec31e058f7": "轉到檔案",
         "73b44e7bde": "複製安裝命令",
@@ -10356,7 +10372,7 @@
           "5f5142a62a": "上一個圖示"
         },
         "AppearancePane": {
-          "b707773a0d": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。",
+          "b707773a0d": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。 在 Linux 上，若無法確認系統匣服務可用，則改為一般的視窗最小化。",
           "0cd9b8228f": "選擇 Dock 和視窗切換器中顯示的應用程式圖示。",
           "61d842eca0": "在側邊欄中顯示 Orca Mobile 捷徑。仍可從工具箱開啟。",
           "dc29f3cc0d": "側邊欄",
@@ -12443,7 +12459,7 @@
         },
         "appearance": {
           "search": {
-            "4d5b9427b5": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。",
+            "4d5b9427b5": "啟用後，關閉視窗會讓 Orca 繼續在系統匣中執行，而不是結束程式。 在 Linux 上，若無法確認系統匣服務可用，則改為一般的視窗最小化。",
             "468448bba4": "水彩",
             "f586abfa35": "藍色",
             "651f35b2c6": "切換器",
@@ -14738,17 +14754,17 @@
           "description": "終端機、聊天和 Markdown 中的連結會在瀏覽器中開啟，焦點仍保留在點選的位置。"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "終端機 URL 點選行為",
-          "descriptionV2": "設定終端機窗格和聊天記錄中偵測到的 URL 的點選行為。",
+          "titleV2": "檔案與 URL 連結點選",
+          "descriptionV3": "控制點選終端機窗格與聊天記錄中偵測到的檔案路徑和 URL 時的行為。",
           "plainClickLabel": "一般點選",
-          "plainClickDescription": "選擇按一下滑鼠左鍵時要顯示操作、開啟 URL，還是交由終端機處理。Cmd/Ctrl-click 一律直接開啟。",
-          "plainClickAriaLabel": "一般點選 URL 的行為",
+          "plainClickDescriptionV2": "選擇按一下滑鼠左鍵時顯示操作、開啟連結，或使用預設行為。Cmd/Ctrl + 點選一律直接開啟。",
+          "plainClickAriaLabelV2": "一般點選的連結行為",
           "middleClickLabel": "中鍵點選",
           "middleClickDescription": "選擇以滑鼠滾輪點選終端機中偵測到的 URL 時要執行的操作。",
           "middleClickAriaLabel": "中鍵點選",
-          "actionsLabel": "操作",
-          "openUrlLabel": "開啟網址",
-          "leaveToTerminalLabel": "交由終端機處理"
+          "actionsLabelV2": "顯示操作",
+          "openLinkLabel": "開啟連結",
+          "defaultBehaviorLabel": "使用預設行為"
         },
         "PluginConsentDialog": {
           "reconsent": "自你核准後已變更",
@@ -24500,15 +24516,17 @@
         "always": "一律允許 {{server}}",
         "deny": "拒絕",
         "once": "允許一次",
+        "alwaysAllow": "一律允許",
         "thisServer": "此伺服器",
         "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
-        "allow": "允許",
         "notNow": "暫不",
         "serverTitle": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人？",
         "serverTitlePills": "允許 <server>{{server}}</server> 上的代理程式傳訊息給這裡的機器人？"
       },
       "clientAsk": {
         "declined": "已拒絕",
+        "delivered": "已送達",
+        "notAnswered": "未回覆",
         "notConnected": "未連線",
         "pairedComputer": "已配對的電腦",
         "waitingForYou": "等待你處理",
@@ -24938,6 +24956,22 @@
         "notAnswered": "尚未回覆",
         "notAnsweredStop": "停止前未回覆",
         "unread": "引導 · 等待讀取"
+      },
+      "mcpApp": {
+        "closed": "{{server}} 應用程式已關閉",
+        "loading": "正在載入 {{server}} 應用程式",
+        "retry": "重試",
+        "show": "顯示應用程式",
+        "stopped": "{{server}} 應用程式已停止",
+        "title": "{{server}} 應用程式",
+        "unavailable": "{{server}} 應用程式無法使用",
+        "confirmRun": "執行",
+        "confirmSubtitle": "你的代理程式在執行應用程式呼叫的工具前不會事先詢問。",
+        "confirmTitle": "要讓 {{server}} 應用程式執行 {{tool}} 嗎？",
+        "exitFullscreen": "結束全螢幕",
+        "messageSend": "傳送",
+        "messageTitle": "要傳送這則來自 {{server}} 應用程式的訊息嗎？",
+        "messageTrust": "在此聊天中不再對此應用程式詢問"
       }
     },
     "tab": {
@@ -25291,7 +25325,11 @@
           "title": "已刪除 {{deleted}}/{{total}} 個工作區",
           "singleTitle": "已刪除 {{deleted}}/{{total}} 個工作區",
           "button": "完成",
-          "failedLine_one": "{{count}} 個無法刪除。"
+          "failedLine_one": "{{count}} 個無法刪除。",
+          "titleWithKept_one": "已刪除 {{deleted}}/{{total}} 個工作區 · 保留 {{count}} 個資料夾供新檢出使用",
+          "titleWithKept_other": "已刪除 {{deleted}}/{{total}} 個工作區 · 保留 {{count}} 個資料夾供新檢出使用",
+          "singleTitleWithKept_one": "已刪除 {{deleted}}/{{total}} 個工作區 · 保留 {{count}} 個資料夾供新檢出使用",
+          "singleTitleWithKept_other": "已刪除 {{deleted}}/{{total}} 個工作區 · 保留 {{count}} 個資料夾供新檢出使用"
         },
         "deleting": {
           "title_other": "正在刪除 {{count}} 個工作區",
@@ -25302,7 +25340,8 @@
           "statusFailed": "無法刪除",
           "statusWaiting": "等待中",
           "unconfirmed": "無法確認已刪除。請重新整理以檢查。",
-          "title_one": "正在刪除 {{count}} 個工作區"
+          "title_one": "正在刪除 {{count}} 個工作區",
+          "statusKept": "已保留資料夾"
         }
       },
       "creation": {
@@ -26844,7 +26883,11 @@
     "moreMatchesAvailable": "可能還有更多符合項目。請縮小搜尋範圍。",
     "recentValidationFailed": "無法檢查最近的檔案：{{error}}",
     "installRipgrepOnRemote": "在遠端主機上安裝 <code>ripgrep</code>，即可快速列出檔案，並遵循 gitignore 規則：",
-    "scanTooLarge": "「快速開啟」的掃描範圍過大（{{reason}}）。"
+    "scanTooLarge": "「快速開啟」的掃描範圍過大（{{reason}}）。",
+    "goToFileOrSymbolPlaceholder": "前往檔案（或輸入 #符號）...",
+    "workspaceSymbolsPrompt": "在 # 後輸入至少 2 個字元以在工作區中搜尋符號。",
+    "workspaceSymbolsLoading": "正在搜尋符號...",
+    "workspaceSymbolsEmpty": "沒有相符的符號。"
   },
   "checksPanel": {
     "commentsUnavailable": "無法載入留言。",
@@ -27768,8 +27811,6 @@
       },
       "openSwitcherAria": "開啟 Antigravity 詳細資訊與帳戶切換器",
       "lastReadAgo": "上次讀取 {{time}}",
-      "notReadYet": "尚未讀取",
-      "notReadYetHint": "此帳戶處於使用中狀態時更新",
       "gateway": "已設定的閘道",
       "gatewayOption": "已設定的 Antigravity 閘道",
       "selectedAccount": "所選帳戶",
@@ -27955,6 +27996,14 @@
       "moreActions": "更多操作",
       "moreActionsFor": "{{label}} 的更多操作",
       "remove": "移除…"
+    },
+    "usageRead": {
+      "reading": "正在讀取用量…",
+      "failed": "Orca 無法讀取此帳號的用量",
+      "signInHold": "請重新登入此帳號以讀取其用量",
+      "unsupportedSignIn": "僅 Google 登入會顯示用量",
+      "oldAgy": "請更新 agy 以讀取此帳號的用量",
+      "notReadInactive": "此帳號處於使用中狀態時更新"
     }
   },
   "fileSearch": {
@@ -28935,7 +28984,10 @@
       "botItemBack": "返回項目",
       "botItemPrevious": "上一個項目",
       "botItemNext": "下一個項目",
-      "pageSearch": "搜尋此頁面"
+      "pageSearch": "搜尋此頁面",
+      "editorNavigateBack": "往回導覽",
+      "editorNavigateForward": "往前導覽",
+      "editorGoToSymbolInWorkspace": "前往工作區中的符號"
     },
     "group": {
       "global": "全域",
@@ -34401,7 +34453,29 @@
   },
   "perfNotices": {
     "orcaChatHistory": {
-      "review": "查看設定"
+      "review": "查看設定",
+      "deleting": "正在刪除舊聊天…",
+      "changeSetting": "變更設定",
+      "deleteFailed": "無法刪除舊聊天",
+      "replyUnknown": "無法確認舊聊天是否已刪除",
+      "settingUnknown": "未刪除任何項目。",
+      "nothingChanged": "未刪除任何項目，設定也沒有變更。",
+      "automatic": "已刪除工作區的聊天現在將會自動清理。",
+      "stillDeleting": "仍在刪除舊聊天",
+      "takingLonger": "這比預期花費更多時間，將會在背景繼續執行。",
+      "noneDeleted": "未刪除任何舊聊天",
+      "notChecked": "目前無法檢查你的部分工作區資料夾，因此尚未刪除任何項目。",
+      "left_one": "本次有 {{count, number}} 則聊天未刪除。",
+      "left_other": "本次有 {{count, number}} 則聊天未刪除。",
+      "reclaimed": "將會在背景釋放約 {{size}} 空間。",
+      "deleted_one": "已刪除 {{count, number}} 則舊聊天",
+      "deleted_other": "已刪除 {{count, number}} 則舊聊天",
+      "confirmTitle": "要釋放 {{size}} 空間嗎？",
+      "confirmDescription_one": "刪除來自你已刪除工作區的 {{count, number}} 則聊天。從現在起，Orca 也會自動刪除這些聊天（你可以在「<settingsLink>設定 > 代理程式</settingsLink>」中關閉）。目前工作區中的聊天會保留。",
+      "confirmDescription_other": "刪除來自你已刪除工作區的 {{count, number}} 則聊天。從現在起，Orca 也會自動刪除這些聊天（你可以在「<settingsLink>設定 > 代理程式</settingsLink>」中關閉）。目前工作區中的聊天會保留。",
+      "freeUpSpace": "釋放空間",
+      "deletedWorkspacesTitle": "已刪除的工作區中還有約 {{size}} 的聊天記錄",
+      "deletedWorkspacesDescription": "移除這些記錄即可釋放空間。"
     },
     "hiddenTabs": {
       "title": "釋放閒置分頁佔用的記憶體",
@@ -34499,13 +34573,55 @@
   },
   "workspaceCleanup": {
     "removal": {
-      "gitUnconfirmed": "無法透過 Git 確認，因此未能完成清理"
+      "gitUnconfirmed": "無法透過 Git 確認，因此未能完成清理",
+      "toast": {
+        "failedSingle": "無法移除「{{name}}」",
+        "failedCount_one": "無法移除 {{count}} 個工作區",
+        "failedCount_other": "無法移除 {{count}} 個工作區",
+        "keptFolders_one": "已保留 {{count}} 個資料夾供新檢出使用",
+        "keptFolders_other": "已保留 {{count}} 個資料夾供新檢出使用",
+        "moreCount_one": "+{{count}} 項",
+        "moreCount_other": "+{{count}} 項",
+        "details": "詳細資訊",
+        "reason": {
+          "uncommittedChanges": "有未提交的變更",
+          "lockedByGit": "已由 Git 鎖定",
+          "agentRunning": "代理程式正在執行中",
+          "gitStatusUnavailable": "無法檢查 Git 狀態",
+          "changedSinceConfirmation": "確認後發生變更",
+          "nestedWorkspaceFailed": "無法移除巢狀工作區",
+          "workspaceMissing": "工作區已不存在",
+          "forceNeedsApproval": "強制刪除前需要確認",
+          "hostOwnerUnclear": "無法確認所屬主機",
+          "removalFailed": "移除失敗"
+        }
+      }
     },
     "setup": {
       "matchesChanged": "符合條件的工作區已變更。請檢視更新後的清單再重新套用。",
       "nothingDeleted": "目前不會刪除任何項目",
       "settingsHint": "你隨時可以在「<settingsLink>設定 > 工作區清理</settingsLink>」中變更這些設定。",
-      "title": "自動工作區清理"
+      "title": "自動工作區清理",
+      "changeRules": "變更規則",
+      "deleted_one": "已刪除 {{count}} 個工作區",
+      "deleted_other": "已刪除 {{count}} 個工作區",
+      "deletedWithSize_one": "已刪除 {{count}} 個工作區並釋放 {{size}}",
+      "deletedWithSize_other": "已刪除 {{count}} 個工作區並釋放 {{size}}",
+      "deleting_one": "正在刪除 {{count}} 個工作區…",
+      "deleting_other": "正在刪除 {{count}} 個工作區…",
+      "enabledDescription": "目前沒有工作區符合你的規則。{{continues}}",
+      "enabledTitle": "自動清理已開啟",
+      "continues": "Orca 將持續刪除符合你清理規則的工作區。",
+      "failedTitle": "無法完成清理",
+      "failedDescription": "你的規則已啟用，下次執行時會再試一次。",
+      "kept_one": "有 {{count}} 個工作區因發生變更或正在使用中而未刪除。{{continues}}",
+      "kept_other": "有 {{count}} 個工作區因發生變更或正在使用中而未刪除。{{continues}}",
+      "noDeletions": "未刪除任何工作區",
+      "notSavedDescription": "未刪除任何項目，你的規則也沒有變更。",
+      "notSavedTitle": "無法開啟自動清理",
+      "partialError": "{{summary}}。你的規則已啟用，下次執行時會嘗試處理剩餘項目。",
+      "unknownDescription": "請在「設定」的「工作區清理」中查看已刪除的項目。",
+      "unknownTitle": "清理可能仍在執行中"
     }
   },
   "statusBar": {

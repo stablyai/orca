@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { forgetAgentCookieApprovalsForPartition } from '../agent-approval/browser-cookie-agent-approval-store'
 import {
   mergeCookieImportRecord,
   type CookieFingerprint,
@@ -159,6 +160,7 @@ export const recordCookieImport = (
 
 export function forgetCookieImportRecord(partition: string): Promise<void> {
   partitionGeneration.set(partition, readCookieImportPartitionGeneration(partition) + 1)
+  forgetAgentCookieApprovalsForPartition(partition)
   return change((records) => {
     if (!records.has(partition)) {
       return null

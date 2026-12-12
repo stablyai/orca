@@ -10,15 +10,15 @@ import {
 // retired only when its own row no longer carries the pin. Unknown status cannot prove either.
 export function isRetiredIndexPin(
   section: Pick<DiffSection, 'diffResult' | 'error'> | undefined,
-  liveStatus: readonly GitStatusEntry[] | undefined,
+  readLiveStatus: () => readonly GitStatusEntry[] | undefined,
   entry: CombinedDiffFileTreeEntry,
   indexPin: string | undefined
 ): boolean {
+  if (indexPin === undefined || !isGitStatusEntry(entry) || !section?.diffResult || section.error) {
+    return false
+  }
+  const liveStatus = readLiveStatus()
   return (
-    indexPin !== undefined &&
-    isGitStatusEntry(entry) &&
-    Boolean(section?.diffResult) &&
-    !section?.error &&
     liveStatus !== undefined &&
     !liveStatus.some(
       (row) => row.area === entry.area && row.path === entry.path && row.indexOid === indexPin

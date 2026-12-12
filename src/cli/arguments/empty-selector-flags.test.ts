@@ -11,7 +11,8 @@ import { REPEATED_FLAG_SEPARATOR } from './args'
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
 // slack find --workspace / --search and slack read --before / --download / --out were dropped,
 // drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root, and
-// computer --window-id / --window-index acted on the app's last window.
+// computer --window-id / --window-index acted on the app's last window, bot tools add --name used the
+// derived name, and bot tools connect --finish started a new sign-in.
 function clientWithSpy() {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
@@ -77,6 +78,8 @@ describe('empty selector flags', () => {
     ['bot look-around set', 'bot', ['bot', 'look-around', 'set'], [['off', true]]],
     ['bot tools', 'bot', ['bot', 'tools'], []],
     ['bot tools rm', 'bot', ['bot', 'tools', 'rm'], [['name', 'n']]],
+    ['bot tools add', 'name', ['bot', 'tools', 'add'], [['source', 'https://mcp.example.com']]],
+    ['bot tools connect', 'finish', ['bot', 'tools', 'connect'], [['name', 'linear']]],
     ['bot work list', 'bot', ['bot', 'work', 'list'], []],
     ['bot item list', 'bot', ['bot', 'item', 'list'], []],
     ['bot item add', 'for', ['bot', 'item', 'add'], [['title', 't']]],
@@ -114,6 +117,15 @@ describe('empty selector flags', () => {
     ],
     ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
     ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
+    // A blank entry among --domain values used to import fewer sites than named.
+    ['cookie import', 'domain', ['cookie', 'import'], [['from', 'chrome']]],
+    [
+      'cookie import (blank among domains)',
+      'domain',
+      ['cookie', 'import'],
+      [['from', 'chrome']],
+      `github.com${REPEATED_FLAG_SEPARATOR}`
+    ],
     ['set offline', 'state', ['set', 'offline'], []],
     [
       'emulator tap',
@@ -257,6 +269,15 @@ describe('empty selector flags', () => {
       ['gmail', 'draft'],
       [['body', 'See the report']],
       MIXED_FILES
+    ],
+    // A blank repeated --note used to post the reply without its line notes.
+    ['bot reply', 'note', ['bot', 'reply'], [['text', 'Notes attached']]],
+    [
+      'bot reply (blank among notes)',
+      'note',
+      ['bot', 'reply'],
+      [['text', 'Notes attached']],
+      `src/a.ts:1:looks good${REPEATED_FLAG_SEPARATOR}`
     ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
