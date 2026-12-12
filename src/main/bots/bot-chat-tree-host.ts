@@ -36,6 +36,7 @@ import type { BotChatTreeParams } from '../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../shared/bot-types'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
+import { withChatWorkspaceLinks } from './bot-chat-workspace-links'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botEffectiveLaunchOptions, findReusableEmptyBotChat } from './bot-start-options'
 
@@ -53,6 +54,7 @@ export type BotChatTreeHost = BotActivityHost & {
   workerCache?: BotChatTreeWorkerCache
   /** Whether a paired server's agent waits on a person to message the bot: its Home row needs you. */
   pairedServerCards?: (botId: string) => boolean
+  withWorkspaces?: (bot: Bot, tree: BotChatHostTree) => Promise<BotChatHostTree>
   /** Whose Home a chat's work falls back to once it closes; the owner's without it. */
   homeOfChat?: (bot: Bot, chatId: string) => BotHomeOf
   /** Whether the user deleted the chat this session was part of. */
@@ -238,7 +240,7 @@ export async function readBotChatTreeParts(
       )
     )
   }
-  const built = buildBotChatTree({
+  const base = buildBotChatTree({
     chats: shownChats,
     placed,
     workers: new Map(
@@ -249,6 +251,7 @@ export async function readBotChatTreeParts(
     homeWorkspaceIds: [...handedWorkspaces],
     page
   })
+  const built = !page && host.withWorkspaces ? await host.withWorkspaces(bot, base) : base
   const tree = host.pairedServerCards?.(bot.id)
     ? {
         ...built,
@@ -317,6 +320,7 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
     pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
+    withWorkspaces: (bot, tree) => withChatWorkspaceLinks(runtime, bot, tree),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,

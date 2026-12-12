@@ -1,3 +1,4 @@
+import { BOT_CHAT_WORKSPACE_COMMAND } from './bot-chat-workspace'
 import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,
@@ -82,6 +83,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot asks [--json]',
     allowedFlags: [...GLOBAL_FLAGS]
   },
+  BOT_CHAT_WORKSPACE_COMMAND,
   {
     path: ['bot', 'chats', 'open'],
     summary: "Open one of a bot's chats in its tab bar, by the id `orca bot chats` prints",

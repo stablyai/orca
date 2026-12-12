@@ -18,8 +18,15 @@ export function withViewerChatTabs(
 
 /** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
  *  only with an open tab (an older host doesn't say, so its open chats all list). */
-export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
+export function botSidebarListedChats(
+  chats: readonly BotChatTreeChat[],
+  linkedChats?: ReadonlySet<string>
+): BotChatTreeChat[] {
+  return chats.filter(
+    (chat) =>
+      !chat.closed &&
+      (chat.origin === 'home' || chat.tab !== false || linkedChats?.has(chat.chatId))
+  )
 }
 
 /** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
@@ -27,9 +34,10 @@ export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotCha
 export function groupBotWorkspacesByChat<T extends { id: string }>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
-  workspaceChats: Readonly<Record<string, string>>
+  workspaceChats: Readonly<Record<string, string>>,
+  linkedChats?: ReadonlySet<string>
 ): BotSidebarChatGroup<T>[] {
-  const open = botSidebarListedChats(chats)
+  const open = botSidebarListedChats(chats, linkedChats)
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
     ...open.filter((chat) => chat.origin !== 'home')

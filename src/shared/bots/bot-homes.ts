@@ -121,6 +121,7 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
 }
 
 export type BotWorkerStampedInput = {
+  linkedRoots?: readonly Worktree[]
   rows: readonly Worktree[]
   owner: BotOwnerMatchTarget
 }
@@ -141,7 +142,12 @@ export function getBotWorkerWorktrees(
     !row.isArchived && (!row.botOwner || Boolean(matchOwner(row)))
   const childrenOf = (parent: Pick<Worktree, 'id' | 'hostId'>): Worktree[] =>
     (childrenByParentIdentity.get(getWorktreeHostIdentity(parent)) ?? []).filter(belongsToBot)
-  const homeChildren = (childrenByParentIdentity.get(homeIdentity) ?? []).filter(belongsToBot)
+  const homeChildren = [
+    ...(childrenByParentIdentity.get(homeIdentity) ?? []).filter(belongsToBot),
+    ...(stamped.linkedRoots ?? []).filter(
+      (row) => !row.isArchived && (!row.botOwner || row.botOwner.released)
+    )
+  ]
   const stampedRows = stamped.rows.filter(
     (row) =>
       !row.isArchived && getWorktreeHostIdentity(row) !== homeIdentity && Boolean(matchOwner(row))

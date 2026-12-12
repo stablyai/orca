@@ -50,6 +50,7 @@ export function BotSidebarChats({
   allWorkspaces,
   lineageChildrenByParentIdentity,
   activeLine,
+  linkedChats,
   steps,
   onStep,
   showOlder,
@@ -64,6 +65,7 @@ export function BotSidebarChats({
   allWorkspaces: readonly Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
+  linkedChats?: ReadonlySet<string>
   steps: Readonly<Record<string, number>>
   onStep: (chatId: string, steps: number) => void
   showOlder: boolean
@@ -74,7 +76,7 @@ export function BotSidebarChats({
   const { chats, workspaceChats } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
-  const listed = useMemo(() => botSidebarListedChats(chats), [chats])
+  const listed = useMemo(() => botSidebarListedChats(chats, linkedChats), [chats, linkedChats])
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -86,11 +88,12 @@ export function BotSidebarChats({
       chats,
       workspaces,
       workspaceChats,
+      linkedChats,
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
       activeLineId: activeLine?.id ?? null
     })
-  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine])
+  }, [chats, listed, workspaceChats, linkedChats, workspaces, folds, steps, activeLine])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker

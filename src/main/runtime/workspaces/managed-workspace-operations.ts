@@ -13,7 +13,12 @@ import type { WorktreeVisibilitySourceMatcher } from '../../../shared/worktree/v
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { localProjectWorkspaceRoots } from './catalog/local-project-workspace-roots'
+import { runtimeVisibleRepos } from './catalog/runtime-visible-catalog'
+import {
+  isRepoOnCatalogHost,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import { launchTargetGitSelector } from './catalog/launch-target-git-selector'
 import { RuntimeWorkspacePortOperations } from './ports/runtime-workspace-port-operations'
@@ -43,6 +48,20 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
 
   listRetiredWorktreeNames(repoSelector: string) {
     return this.managedWorktreeQueries.listRetiredNames(repoSelector)
+  }
+
+  async listLocalProjectWorktrees(repoId: string) {
+    const repos = runtimeVisibleRepos(this.store).filter(
+      (repo) => repo.id === repoId && isRepoOnCatalogHost(repo)
+    )
+    if (repos.length !== 1) {
+      return []
+    }
+    const detected = await this.listDetectedWorktreesForResolvedRepo(repos[0]!)
+    if (!detected.authoritative) {
+      return []
+    }
+    return localProjectWorkspaceRoots(this.store, repoId, detected.worktrees)
   }
 
   async listDetectedManagedWorktrees(

@@ -41,7 +41,7 @@ import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
+import { itemsViewerOf } from './bots-items-owner-person'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
@@ -104,15 +104,11 @@ export const BOT_METHODS = [
       const signInServer = orcaSignInServer(runtime)
       return {
         ...listing,
-        // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
-        bots: listing.bots.map((bot) => ({
-          ...bot,
-          itemsSeen: itemsSeenForViewer(viewer, bot),
-          itemActivityMarks: bot.itemActivityMarks ?? {}
-        })),
         // The host's Bot options, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
-        ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
+        ...(listing.bots.length > 0
+          ? await listedBotsFacts(runtime, legacy, listing.bots, viewer)
+          : {}),
         ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {
           threadReplies: false,

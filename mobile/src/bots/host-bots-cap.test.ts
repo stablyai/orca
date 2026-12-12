@@ -6,6 +6,8 @@ import type { WorkspaceKey } from '../../../src/shared/workspace/identity/worksp
 import type { Translate } from '../i18n/mobile-i18n'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { buildHostBotSections, type HostBotListing } from './host-bot-sections'
+import { hostBotTreeKey } from './bot-chat-tree-reads'
+import { idleHomeRow } from '../../../src/shared/bots/bot-chat-tree-homes'
 import { drawnHostBotSections } from './host-bots-cap'
 
 const t: Translate = (_key, fallback) => fallback
@@ -43,6 +45,8 @@ function build(opts: {
   count: number
   working?: number[]
   search?: string
+  hideSleepingBots?: boolean
+  linkedProjectOf?: number
   /** A worker workspace, working, under this bot (by index), listed only under it. */
   workingWorkerOf?: number
 }) {
@@ -77,19 +81,61 @@ function build(opts: {
     hostLabel: 'Mac',
     bots,
     hideBotCreated: true,
-    view: DEFAULT_BOT_SIDEBAR_VIEW,
+    view: { ...DEFAULT_BOT_SIDEBAR_VIEW, hideSleepingBots: opts.hideSleepingBots ?? false },
     workspaceLineage,
     worktreeLineage: {}
   }
+  const project = row('project', {
+    worktreeInstanceId: 'sample-root',
+    status: 'working',
+    botOwner: { botId: 'former', installationId: 'sample', how: 'created', released: true }
+  })
+  const attached = opts.linkedProjectOf !== undefined
+  const projectRows = attached
+    ? [
+        project,
+        row('ordinary', { parentWorktreeId: 'project' }),
+        row('other-bot', {
+          parentWorktreeId: 'project',
+          botOwner: { botId: 'other', installationId: 'sample', how: 'created' }
+        }),
+        row('nested-under-other', { parentWorktreeId: 'other-bot' })
+      ]
+    : []
+  const chat = {
+    ...idleHomeRow('sample-chat'),
+    title: 'Widget design',
+    origin: 'side' as const,
+    running: [],
+    runningTotal: 0,
+    finished: [],
+    finishedTotal: 0,
+    failedTotal: 0
+  }
   return buildHostBotSections({
-    rows: [...homes, ...worker],
+    rows: [...homes, ...worker, ...projectRows],
     listings: [listing],
     collapsedGroups: new Set(),
     repoHostIdByRepoId: new Map(),
     search: opts.search ?? '',
     drawRow: (r) => ({ row: r, view: {} }),
     pairedHostId: 'paired',
-    chatTrees: new Map(),
+    chatTrees: new Map(
+      attached
+        ? [
+            [
+              hostBotTreeKey('local', `bot-${opts.linkedProjectOf}`),
+              {
+                chats: [chat],
+                workspaceChats: {},
+                workspaceLinks: [
+                  { chatId: 'sample-chat', workspaceId: 'project', instanceId: 'sample-root' }
+                ]
+              }
+            ]
+          ]
+        : []
+    ),
     chatFolds: {},
     chatSteps: {},
     t
@@ -103,6 +149,29 @@ function drawnNames(result: ReturnType<typeof build>, capBots = true): string[] 
 }
 
 describe('the phone Bots cap', () => {
+  it('keeps a working linked project in the activity cap and in Projects', () => {
+    const { capped, listedIdentities } = build({ count: 6, linkedProjectOf: 3 })
+    expect(capped?.hidden).toBe(2)
+    expect(listedIdentities.has('local|project')).toBe(false)
+  })
+
+  it('keeps a bot active in name search from its linked project without listing its chats', () => {
+    const result = build({ count: 1, linkedProjectOf: 0, search: 'Bot 0', hideSleepingBots: true })
+    const rows = result.sections.flatMap((section) => section.data)
+    expect(rows.map(({ row, view }) => [row.displayName, view.botFacts?.foldLive])).toEqual([
+      ['Bot 0', 'working']
+    ])
+  })
+
+  it('shows only the permitted descendants beneath a chat-linked project', () => {
+    const result = build({ count: 1, linkedProjectOf: 0 })
+    expect(
+      result.sections[0].data
+        .filter((item) => item.view.botWorkspace)
+        .map((item) => item.row.worktreeId)
+    ).toEqual(['project', 'ordinary'])
+  })
+
   it('lists three bots or fewer whole', () => {
     expect(build({ count: 3 }).capped).toBeUndefined()
     expect(drawnNames(build({ count: 3 }))).toEqual(['Bot 0', 'Bot 1', 'Bot 2'])

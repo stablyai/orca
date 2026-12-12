@@ -6,6 +6,8 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { listPairedServerPromptBotIds } from '../../orchestration/db/federation/paired-server-asks-store'
 import type { RpcContext } from '../core'
 import type { BotNeedsYouCountOptions } from '../../../bots/bot-items-ops'
+import type { Bot } from '../../../../shared/bot-types'
+import { itemsSeenForViewer } from './bots-items-owner-person'
 
 export function needsLegacyBotCounts({
   pairedDeviceId,
@@ -43,9 +45,28 @@ export async function listedNeedsYouFacts(
     : {}
 }
 
-export async function listedBotsFacts(runtime: OrcaRuntimeService, legacy: boolean) {
+export async function listedBotsFacts(
+  runtime: OrcaRuntimeService,
+  legacy: boolean,
+  bots: Bot[],
+  viewer: string
+) {
   const db = runtime.getExistingOrchestrationDb()
+  const linkedBots = new Set(
+    db?.db
+      .prepare('SELECT DISTINCT bot_id FROM bot_chat_workspaces')
+      .all()
+      .map((row) => row.bot_id)
+  )
   return {
+    bots: bots.map((bot) => ({
+      ...bot,
+      itemsSeen: itemsSeenForViewer(viewer, bot),
+      // An empty map tells clients this host keeps item marks.
+      itemActivityMarks: bot.itemActivityMarks ?? {},
+      // Folded phone rows only need a tree for agents with a saved assignment.
+      hasChatWorkspaceLinks: linkedBots.has(bot.id)
+    })),
     // The agents showing a paired server's prompt, so each row says so without reading its chats.
     ...(db ? { pairedServerAskBotIds: listPairedServerPromptBotIds(db) } : {}),
     ...(await listedNeedsYouFacts(runtime, { legacy })),

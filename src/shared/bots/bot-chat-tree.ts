@@ -92,10 +92,14 @@ export type BotChatTreeChat = {
 }
 
 /** `bots.chatTree`'s full read. */
+export type BotChatWorkspaceLink = { chatId: string; workspaceId: string; instanceId: string }
+
 export type BotChatTreeRead = {
   chats: BotChatTreeChat[]
   /** Every workspace under the bot, by the chat it sits under (Home Chat when none has it). */
   workspaceChats: Record<string, string>
+  /** Visual links to existing project workspaces on the bot's host. */
+  workspaceLinks?: BotChatWorkspaceLink[]
 }
 
 export const CHAT_TREE_CAPS = {

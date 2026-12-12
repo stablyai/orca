@@ -19,6 +19,8 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
 
 export type StateWriteOptions = {
+  /** One host's metadata row removed by this write, before its locator was purged. */
+  removedWorktreeMeta?: { worktreeId: string; hostId: ExecutionHostId; previous: WorktreeMeta }
   /** Set only when the write leaves every host's and folder's external conversation links unchanged. */
   preservesExternalConversationLinks?: boolean
   /** Set when only this single workspace's external conversation links could have changed. */

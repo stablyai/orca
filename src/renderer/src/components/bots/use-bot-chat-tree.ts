@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
@@ -10,6 +10,7 @@ import {
   orderBotChats,
   type BotChatTreeChat,
   type BotChatTreeRead,
+  type BotChatWorkspaceLink,
   type BotChatTreeWorker
 } from '../../../../shared/bots/bot-chat-tree'
 import { botChatTreeCursor, mergeShownFinished } from '../../../../shared/bots/bot-chat-tree-model'
@@ -33,11 +34,42 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   true
 )
 
+/** Hold the sidebar's snapshot through folds; re-read on each attachment to a live host. */
+export function useKeptBotChatTree(bot: Bot | null, folded: boolean) {
+  const id = bot?.id
+  const hostId = bot?.hostId
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      id && hostId ? chatTreeRead.subscribe({ id, hostId }, listener) : () => {},
+    [id, hostId]
+  )
+  const snapshot = useCallback(
+    () => (id && hostId ? chatTreeRead.snapshot(botRefKey({ id, hostId })) : null),
+    [id, hostId]
+  )
+  useEffect(() => {
+    if (id && hostId) {
+      chatTreeRead.request({ id, hostId })
+    }
+  }, [id, hostId])
+  useEffect(() => {
+    if (!folded || !id || !hostId) {
+      return
+    }
+    return onBotsChanged(() => chatTreeRead.request({ id, hostId }), hostId, {
+      botId: id,
+      kinds: ['workspaceLinks', 'chats']
+    })
+  }, [folded, id, hostId])
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
+}
+
 export type BotChatTree = {
   /** Home first, then waiting on you, replying, newest; closed last. */
   chats: BotChatTreeChat[]
   /** Each of the bot's workspaces by the chat it sits under. */
   workspaceChats: Record<string, string>
+  workspaceLinks?: BotChatWorkspaceLink[]
   /** Reads the chat's next 8 finished workers onto its list. */
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
@@ -286,6 +318,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   return {
     chats,
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
+    workspaceLinks: read?.workspaceLinks,
     loadMore,
     state,
     refreshFailed,

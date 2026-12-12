@@ -7,6 +7,7 @@ export function asHostWorktree(row: Worktree, hostId: ExecutionHostId): HostWork
   return {
     id: row.worktreeId,
     hostId,
+    ...(row.botOwner ? { botOwner: row.botOwner } : {}),
     ...(row.worktreeInstanceId ? { instanceId: row.worktreeInstanceId } : {}),
     repoId: row.repoId,
     path: row.path,
