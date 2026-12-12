@@ -196,8 +196,8 @@ export function GitHubRateLimitPanel({
 
   return (
     <div className={cn('space-y-3 rounded-md border border-border/60 p-3', className)}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="space-y-0.5">
+      <div className="flex items-start justify-between gap-3 group-data-[compact]/settings-shell:flex-wrap">
+        <div className="space-y-0.5 group-data-[compact]/settings-shell:min-w-[min(8rem,100%)]">
           <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
             <Gauge className="size-4" />
             {t('auto.components.github.github.rate.limit.display.58c5f88216', 'GitHub API Budget')}
@@ -221,7 +221,7 @@ export function GitHubRateLimitPanel({
           type="button"
           onClick={() => void refresh(true)}
           disabled={isFetching}
-          className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-secondary text-secondary-foreground transition hover:bg-accent disabled:opacity-50"
+          className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-secondary text-secondary-foreground transition hover:bg-accent disabled:opacity-50 group-data-[compact]/settings-shell:shrink-0"
           aria-label={t(
             'auto.components.github.github.rate.limit.display.d12d3d6f33',
             'Refresh GitHub API budget'

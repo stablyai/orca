@@ -101,7 +101,10 @@ export function AgentPermissionMenu({
               ) : (
                 <>
                   {permission.source === 'all' ? (
-                    <span className="shrink-0">{followAll} ·</span>
+                    // Below a 400px Settings column the prefix truncates too, so the chevron stays in the button.
+                    <span className="shrink-0 [[data-parent-narrow]_&]:min-w-0 [[data-parent-narrow]_&]:shrink [[data-parent-narrow]_&]:truncate">
+                      {followAll} ·
+                    </span>
                   ) : null}
                   <AgentPermissionChoiceName
                     choice={rawValue ? 'own' : permission.choice}

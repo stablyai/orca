@@ -1,3 +1,4 @@
+import { compactSettingsOwnsEscape } from '../../page/settings-nav-drawer-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { applySshTargetSelectionClick } from './ssh-target-list-model'
@@ -73,6 +74,9 @@ export function useSshTargetSelection(visibleIds: readonly string[]): SshTargetS
       }
       // A filter with text owns the first Escape (it clears the text).
       if (event.target instanceof HTMLInputElement && event.target.value !== '') {
+        return
+      }
+      if (compactSettingsOwnsEscape(event)) {
         return
       }
       event.preventDefault()

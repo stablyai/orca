@@ -17,6 +17,7 @@ export function SettingsSetupGuideNavRow({
     <button
       type="button"
       aria-current={setupActive ? 'page' : undefined}
+      data-current={setupActive ? 'true' : undefined}
       aria-label={t(
         'auto.components.settings.SettingsSidebar.82db1b7de4',
         'Onboarding checklist, {{value0}} of {{value1}} done. Show setup guide.',

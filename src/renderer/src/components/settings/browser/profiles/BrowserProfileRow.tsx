@@ -93,6 +93,8 @@ export function BrowserProfileRow({
   })()
 
   // Use role=button because nested action buttons make a native button invalid and trigger hydration warnings.
+  // Below a 400px column the name line takes the full row and the actions move under it, so the import action
+  // can't run over the Active badge or past the row's border.
   return (
     <>
       <div
@@ -108,13 +110,13 @@ export function BrowserProfileRow({
             onSelect()
           }
         }}
-        className={`flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left transition-colors cursor-pointer ${
+        className={`flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left transition-colors cursor-pointer [[data-parent-narrow]_&]:flex-wrap [[data-parent-narrow]_&]:gap-y-1.5 ${
           isActive
             ? 'border-foreground/20 bg-accent/15'
             : 'border-border/70 hover:border-border hover:bg-accent/8'
         }`}
       >
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 [[data-parent-narrow]_&]:basis-full">
           <div className="flex items-center gap-2">
             <span className="truncate text-sm font-medium">
               {translateBrowserSessionProfileLabel(profile.label, profile.id)}
@@ -127,7 +129,10 @@ export function BrowserProfileRow({
           </div>
           <p className="truncate text-2xs text-muted-foreground">{sourceLabel}</p>
         </div>
-        <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="flex shrink-0 items-center gap-1 [[data-parent-narrow]_&]:min-w-0 [[data-parent-narrow]_&]:max-w-full [[data-parent-narrow]_&]:shrink [[data-parent-narrow]_&]:*:min-w-0"
+          onClick={(e) => e.stopPropagation()}
+        >
           {refreshSource ? (
             <Button
               type="button"
@@ -156,7 +161,9 @@ export function BrowserProfileRow({
             ) : (
               <Import className="size-3" />
             )}
-            {t('browser.import.actionShort', 'Import')}
+            <span className="group-data-[compact]/settings-shell:min-w-0 group-data-[compact]/settings-shell:truncate">
+              {t('browser.import.actionShort', 'Import')}
+            </span>
           </Button>
           {/* An SSH host shows this computer's profiles; removing one there would delete it everywhere. */}
           {profile.scope === 'default' || sshRoute ? null : (

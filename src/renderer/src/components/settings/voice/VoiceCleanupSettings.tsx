@@ -157,7 +157,7 @@ export function VoiceCleanupSettings({
               'Runs on this computer. A small, fast model keeps the wait short.'
             )}
             control={
-              <div className="w-[220px]">
+              <div className="w-[220px] group-data-[compact]/settings-shell:w-full group-data-[compact]/settings-shell:max-w-[220px]">
                 <SourceControlTextActionAgentPicker
                   actionId="dictationCleanup"
                   // An unset pick shows the agent cleanup really runs: Source Control AI's.

@@ -122,9 +122,11 @@ export function BrowserUseCookieImportStep({
           onClick={() => void openImport()}
         >
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Import className="size-3.5" />}
-          {cookiesImported
-            ? t('auto.components.settings.BrowserUsePane.0462565413', 'Re-import')
-            : t('auto.components.settings.BrowserUsePane.2ccfc9cff8', 'Import')}
+          <span className="group-data-[compact]/settings-shell:min-w-0 group-data-[compact]/settings-shell:truncate">
+            {cookiesImported
+              ? t('auto.components.settings.BrowserUsePane.0462565413', 'Re-import')
+              : t('auto.components.settings.BrowserUsePane.2ccfc9cff8', 'Import')}
+          </span>
         </Button>
       </div>
       <BrowserDataImportDialog

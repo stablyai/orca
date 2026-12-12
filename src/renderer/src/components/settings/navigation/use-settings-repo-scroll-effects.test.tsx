@@ -9,6 +9,7 @@ import type { SettingsInteractionController } from '../page/use-settings-interac
 import type { SettingsNavigationModel } from './use-settings-navigation-model'
 import type { SettingsTerminalModel } from '../page/use-settings-terminal-model'
 import { AGENT_SETTINGS_TARGET_WAIT_MS } from '../agents/agent-settings-navigation'
+import type { SettingsDeepLinkTargetWatch } from './settings-deep-link-target-watcher'
 
 afterEach(() => {
   cleanup()
@@ -34,6 +35,9 @@ function renderAgentsDeepLink(options?: {
     current: options?.targetId ?? TARGET_ID
   }
   const pendingFocusTargetRef: { current: string | null } = { current: null }
+  // The navigation that wrote the pending refs owns their outcome.
+  const pendingGenRef: { current: number | null } = { current: 1 }
+  const notifyDestinationProgress = vi.fn()
 
   function Harness({
     inventoryState,
@@ -43,9 +47,9 @@ function renderAgentsDeepLink(options?: {
     tick: number
   }) {
     const contentScrollRef = useRef<HTMLDivElement | null>(null)
-    const pendingScrollTargetWatchRef = useRef<{ cancel: () => void } | null>(null)
+    const pendingScrollTargetWatchRef = useRef<SettingsDeepLinkTargetWatch | null>(null)
     const pendingSubsectionScrollFrameRef = useRef<number | null>(null)
-    const pendingFocusWatchRef = useRef<{ cancel: () => void } | null>(null)
+    const pendingFocusWatchRef = useRef<SettingsDeepLinkTargetWatch | null>(null)
     const repoHooksRequestSeqRef = useRef(0)
 
     const partialModel: Pick<
@@ -84,6 +88,8 @@ function renderAgentsDeepLink(options?: {
       | 'pendingSubsectionScrollFrameRef'
       | 'pendingFocusTargetRef'
       | 'pendingFocusWatchRef'
+      | 'pendingGenRef'
+      | 'notifyDestinationProgress'
       | 'repoHooksRequestSeqRef'
     > = {
       contentScrollRef,
@@ -93,6 +99,8 @@ function renderAgentsDeepLink(options?: {
       pendingSubsectionScrollFrameRef,
       pendingFocusTargetRef,
       pendingFocusWatchRef,
+      pendingGenRef,
+      notifyDestinationProgress,
       repoHooksRequestSeqRef
     }
 

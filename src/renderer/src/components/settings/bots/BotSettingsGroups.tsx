@@ -185,11 +185,11 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
           <li
             key={connector.id}
             aria-disabled={!available(connector)}
-            className="flex items-center gap-3 px-3 py-2.5 text-sm aria-disabled:text-muted-foreground"
+            className="flex items-center gap-3 px-3 py-2.5 text-sm aria-disabled:text-muted-foreground [[data-parent-narrow]_&]:flex-wrap [[data-parent-narrow]_&]:gap-y-1"
           >
             <connector.Icon className="size-4 shrink-0" />
             <span className="min-w-0 flex-1">{connector.label}</span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs text-muted-foreground [[data-parent-narrow]_&]:basis-full [[data-parent-narrow]_&]:pl-7">
               {available(connector)
                 ? connectorSummary(connector.id, bots, googleConnected)
                 : t('settings.bots.comingSoon', 'Coming soon')}

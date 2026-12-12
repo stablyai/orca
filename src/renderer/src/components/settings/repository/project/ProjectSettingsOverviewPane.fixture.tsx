@@ -207,7 +207,7 @@ export const populated = defineFixture({
       <SettingsHeader
         title="Project Settings"
         onRoot={() => {}}
-        onParent={() => {}}
+        onParent={async () => true}
         onClose={() => {}}
       />
       <div className="mx-auto max-w-[784px] px-8 pt-6 pb-10">
@@ -240,7 +240,7 @@ export const projectBreadcrumb = defineFixture({
         title="Orca"
         subPageTitle="Hooks & cleanup"
         onRoot={() => {}}
-        onParent={() => {}}
+        onParent={async () => true}
         onClose={() => {}}
       />
     </div>

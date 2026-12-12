@@ -72,6 +72,7 @@ export function FloatingTerminalIconContextMenu({
         className={className}
         style={style}
         data-floating-terminal-toggle
+        data-floating-terminal-location={currentLocation}
         onContextMenuCapture={(event) => {
           event.preventDefault()
           event.stopPropagation()

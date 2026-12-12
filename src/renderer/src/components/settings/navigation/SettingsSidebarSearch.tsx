@@ -41,7 +41,7 @@ export function SettingsSearchField({
   const [showFocusRing, setShowFocusRing] = useState(!searchAutoFocus)
 
   return (
-    <div className="px-3 pt-1 pb-2.5">
+    <div data-settings-drawer-search="" className="px-3 pt-1 pb-2.5">
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -68,9 +68,19 @@ export function SettingsSearchField({
           aria-expanded={expanded}
           aria-controls={expanded ? listboxId : undefined}
           aria-activedescendant={activeOptionId}
+          data-has-query={query === '' ? undefined : ''}
         />
         {query === '' ? (
-          <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
+          // Compact draws the placeholder itself: a focused input never ellipsizes its native one.
+          <span data-search-placeholder="" aria-hidden="true" className="hidden">
+            {t('auto.components.settings.SettingsSidebar.dbceaa8840', 'Search settings')}
+          </span>
+        ) : null}
+        {query === '' ? (
+          <span
+            data-search-shortcut-hint=""
+            className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center"
+          >
             {searchShortcutCombos.map((combo) => (
               <ShortcutKeyCombo
                 key={combo.keys.join('-')}
@@ -137,7 +147,11 @@ export function SettingsSearchResultsList({
     [searchResults, searchQuery]
   )
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-1 pb-4">
+    <div
+      data-settings-drawer-list=""
+      data-settings-search-results=""
+      className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-1 pb-4"
+    >
       {searchResults.length > 0 ? (
         <div
           id={listboxId}
@@ -186,13 +200,20 @@ export function SettingsSearchResultsList({
                   />
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-[13px] leading-[18px] text-worktree-sidebar-foreground">
+                  <span
+                    data-result-line=""
+                    title={result.entry.title}
+                    className="block break-words text-[13px] leading-[18px] text-worktree-sidebar-foreground"
+                  >
                     <HighlightedText
                       text={result.entry.title}
                       matchRanges={titleMatchRanges[index]}
                     />
                   </span>
-                  <span className="block break-words text-xs leading-4 text-muted-foreground">
+                  <span
+                    data-result-line=""
+                    className="block break-words text-xs leading-4 text-muted-foreground"
+                  >
                     {result.isPane
                       ? repoSection || result.section.group === 'repositories'
                         ? t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')

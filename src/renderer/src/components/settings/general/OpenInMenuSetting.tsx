@@ -341,7 +341,9 @@ export function OpenInMenuEditor({
               disabled={isAtLimit}
               className="h-8 shrink-0 gap-1.5"
             >
-              {t('auto.components.settings.OpenInMenuSetting.e4064916aa', 'Add app')}
+              <span className="group-data-[compact]/settings-shell:min-w-0 group-data-[compact]/settings-shell:truncate">
+                {t('auto.components.settings.OpenInMenuSetting.e4064916aa', 'Add app')}
+              </span>
               <ChevronDown className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>

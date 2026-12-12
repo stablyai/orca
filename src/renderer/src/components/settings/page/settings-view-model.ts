@@ -1,5 +1,5 @@
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback } from 'react'
 import type { SettingsNavGroup } from '@/components/settings/navigation/settings-navigation-types'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
@@ -13,11 +13,13 @@ import {
 } from '../navigation/settings-navigation-foundations'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
+import { useSettingsProjectSelectionContinuity } from './use-settings-project-selection-continuity'
 import {
   getSettingsEntryHostSelection,
   getSettingsProjectSelectedSetup,
   type SettingsProjectHostSelection
 } from '../navigation/settings-project-list'
+import { askUntilRetired, type SettingsActionAuthority } from './settings-action-authority'
 
 export function useSettingsNavigationActions(
   model: Pick<
@@ -46,8 +48,6 @@ export function useSettingsNavigationActions(
     setMcpServerSubPage,
     setProjectSubPage,
     setActiveSectionId,
-    settingsNavigationTarget,
-    settingsProjectList,
     setSettingsProjectHostSelection,
     setPendingNavRequestTick,
     setSettingsSearchQuery,
@@ -55,7 +55,13 @@ export function useSettingsNavigationActions(
     releaseNativeAccounts
   } = model
   const {
+    applySourceControlAiPromptDiscard,
+    captureSettingsVisit,
+    claimDestinationGeneration,
     confirmDiscardSourceControlAiPromptChanges,
+    hasUnsavedSourceControlAiPromptChangesRef,
+    pendingGenRef,
+    promptDiscardSourceControlAiPromptChanges,
     contentScrollRef,
     pendingNavSectionRef,
     pendingScrollTargetRef,
@@ -63,32 +69,54 @@ export function useSettingsNavigationActions(
     pendingFocusTargetRef,
     pendingFocusWatchRef
   } = interactions
-
-  const activeProjectRef = useRef<{ sectionId: string; selectionKey: string } | null>(null)
-  useEffect(() => {
-    const project = settingsProjectList.find(
-      (entry) => `repo-${entry.representativeRepoId}` === activeSectionId
-    )
-    if (project) {
-      activeProjectRef.current = { sectionId: activeSectionId, selectionKey: project.selectionKey }
-      return
-    }
-    // If the representative was removed, keep the page on its surviving checkouts.
-    const previous = activeProjectRef.current
-    if (previous?.sectionId === activeSectionId && !settingsNavigationTarget) {
-      const surviving = settingsProjectList.find(
-        (entry) => entry.selectionKey === previous.selectionKey
-      )
-      if (surviving) {
-        setActiveSectionId(`repo-${surviving.representativeRepoId}`)
+  useSettingsProjectSelectionContinuity(model)
+  // Wide callers keep today's ask-and-discard; a compact caller asks first and applies only while current.
+  // Either way an answer that lands after this Settings visit ended navigates nowhere.
+  const acceptNavigation = useCallback(
+    async (crossesSection: boolean, authority?: SettingsActionAuthority): Promise<boolean> => {
+      const isVisitCurrent = captureSettingsVisit()
+      if (!authority) {
+        if (crossesSection && !(await confirmDiscardSourceControlAiPromptChanges())) {
+          return false
+        }
+        return isVisitCurrent()
       }
-    }
-  }, [activeSectionId, setActiveSectionId, settingsNavigationTarget, settingsProjectList])
+      const needsAsk = crossesSection && hasUnsavedSourceControlAiPromptChangesRef.current
+      if (needsAsk) {
+        const confirmed = await askUntilRetired(
+          authority,
+          promptDiscardSourceControlAiPromptChanges
+        )
+        if (!confirmed) {
+          return false
+        }
+      }
+      if (!authority.isCurrent() || !isVisitCurrent()) {
+        return false
+      }
+      if (needsAsk) {
+        applySourceControlAiPromptDiscard()
+      }
+      authority.onAccepted()
+      return true
+    },
+    [
+      applySourceControlAiPromptDiscard,
+      captureSettingsVisit,
+      confirmDiscardSourceControlAiPromptChanges,
+      hasUnsavedSourceControlAiPromptChangesRef,
+      promptDiscardSourceControlAiPromptChanges
+    ]
+  )
 
   const scrollToSection = useCallback(
-    async (sectionId: string, checkout?: SettingsProjectHostSelection): Promise<void> => {
-      if (sectionId !== activeSectionId && !(await confirmDiscardSourceControlAiPromptChanges())) {
-        return
+    async (
+      sectionId: string,
+      checkout?: SettingsProjectHostSelection,
+      authority?: SettingsActionAuthority
+    ): Promise<boolean> => {
+      if (!(await acceptNavigation(sectionId !== activeSectionId, authority))) {
+        return false
       }
       cancelSettingsListReveal()
       const container = contentScrollRef.current
@@ -102,6 +130,9 @@ export function useSettingsNavigationActions(
       // A plain pane pick supersedes any search or deep-link jump still waiting for its row.
       pendingNavSectionRef.current = null
       pendingScrollTargetRef.current = null
+      // A pane pick retires whichever navigation owned the pending refs.
+      claimDestinationGeneration()
+      pendingGenRef.current = null
       cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
       cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
       setHighlightedSettingsTarget(null)
@@ -115,11 +146,14 @@ export function useSettingsNavigationActions(
         setSettingsProjectHostSelection(checkout.selectionKey, checkout.hostId, checkout.setupId)
       }
       setActiveSectionId(sectionId)
+      return true
     },
     [
+      acceptNavigation,
+      claimDestinationGeneration,
+      pendingGenRef,
       activeSectionId,
       releaseNativeAccounts,
-      confirmDiscardSourceControlAiPromptChanges,
       contentScrollRef,
       pendingNavSectionRef,
       pendingScrollTargetRef,
@@ -138,25 +172,29 @@ export function useSettingsNavigationActions(
   )
 
   const openSettingsSearchResult = useCallback(
-    async (result: SettingsSearchResult): Promise<void> => {
+    async (result: SettingsSearchResult, authority?: SettingsActionAuthority): Promise<boolean> => {
       const sectionId = result.section.id
-      if (sectionId !== activeSectionId) {
-        if (!(await confirmDiscardSourceControlAiPromptChanges())) {
-          return
-        }
+      const crossesSection = sectionId !== activeSectionId
+      if (!(await acceptNavigation(crossesSection, authority))) {
+        return false
+      }
+      if (crossesSection) {
         releaseNativeAccounts()
       }
       cancelSettingsListReveal()
       setHighlightedSettingsTarget(null)
       cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
+      claimDestinationGeneration()
       pendingNavSectionRef.current = sectionId
       pendingScrollTargetRef.current = result.targetId
       // Pending refs cannot schedule the jump effect; trigger a render.
       setPendingNavRequestTick((tick) => tick + 1)
+      return true
     },
     [
+      acceptNavigation,
+      claimDestinationGeneration,
       activeSectionId,
-      confirmDiscardSourceControlAiPromptChanges,
       pendingNavSectionRef,
       pendingScrollTargetRef,
       pendingFocusTargetRef,
@@ -168,10 +206,12 @@ export function useSettingsNavigationActions(
   )
 
   const openComputerUseFromBrowser = useCallback(async () => {
-    if (!(await confirmDiscardSourceControlAiPromptChanges())) {
+    const isVisitCurrent = captureSettingsVisit()
+    if (!(await confirmDiscardSourceControlAiPromptChanges()) || !isVisitCurrent()) {
       return
     }
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
+    claimDestinationGeneration()
     pendingNavSectionRef.current = 'computer-use'
     pendingScrollTargetRef.current = 'computer-use'
     if (settingsSearchQuery !== '') {
@@ -181,6 +221,8 @@ export function useSettingsNavigationActions(
     // Pending refs cannot schedule the jump effect; trigger a render.
     setPendingNavRequestTick((tick) => tick + 1)
   }, [
+    captureSettingsVisit,
+    claimDestinationGeneration,
     confirmDiscardSourceControlAiPromptChanges,
     pendingNavSectionRef,
     pendingScrollTargetRef,

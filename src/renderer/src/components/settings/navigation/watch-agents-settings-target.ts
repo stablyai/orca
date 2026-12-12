@@ -31,25 +31,24 @@ export function watchAgentsSettingsDeepLinkTarget(args: {
   scrollTargetId: string
   container: HTMLElement | null
   contentScrollRef: MutableRefObject<HTMLElement | null>
-  pendingNavSectionRef: MutableRefObject<string | null>
   pendingScrollTargetRef: MutableRefObject<string | null>
-  pendingFocusTargetRef: MutableRefObject<string | null>
   pendingSubsectionScrollFrameRef: MutableRefObject<number | null>
   agentTargetDeadlineRef: MutableRefObject<{ id: string; expires: number } | null>
   setHighlightedSettingsTarget: (target: { id: string } | null) => void
   focusRevealedTarget: (targetId: string) => void
+  /** Clears the pending target; the caller decides whether this navigation still owns it. */
+  dropTarget: (outcome: 'present' | 'failed') => void
 }): SettingsDeepLinkTargetWatch {
   const {
     scrollTargetId,
     container,
     contentScrollRef,
-    pendingNavSectionRef,
     pendingScrollTargetRef,
-    pendingFocusTargetRef,
     pendingSubsectionScrollFrameRef,
     agentTargetDeadlineRef,
     setHighlightedSettingsTarget,
-    focusRevealedTarget
+    focusRevealedTarget,
+    dropTarget
   } = args
   const isAgentRow = isAgentSettingsRowId(scrollTargetId)
   const root = container ?? document.body
@@ -60,14 +59,6 @@ export function watchAgentsSettingsDeepLinkTarget(args: {
     }
   }
   const remaining = Math.max(0, agentTargetDeadlineRef.current.expires - Date.now())
-  const dropTarget = (): void => {
-    if (pendingScrollTargetRef.current === scrollTargetId) {
-      pendingNavSectionRef.current = null
-      pendingScrollTargetRef.current = null
-      pendingFocusTargetRef.current = null
-      agentTargetDeadlineRef.current = null
-    }
-  }
   const revealAndScroll = (): void => {
     if (pendingScrollTargetRef.current !== scrollTargetId) {
       return
@@ -85,7 +76,7 @@ export function watchAgentsSettingsDeepLinkTarget(args: {
         scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current)
       )
     }
-    dropTarget()
+    dropTarget('present')
   }
   return watchForSettingsDeepLinkTarget({
     root,
@@ -109,8 +100,8 @@ export function watchAgentsSettingsDeepLinkTarget(args: {
         revealAndScroll()
         return
       }
-      dropTarget()
+      dropTarget('failed')
     },
-    onCancel: dropTarget
+    onCancel: () => dropTarget('failed')
   })
 }

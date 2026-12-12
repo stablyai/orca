@@ -1,5 +1,6 @@
 import type React from 'react'
 import { ChevronRight } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 
 export function SettingsNavigationRow({
   icon,
@@ -14,6 +15,7 @@ export function SettingsNavigationRow({
   value?: string
   onClick: () => void
 }): React.JSX.Element {
+  const hasDetails = Boolean(description || value)
   return (
     <button
       type="button"
@@ -25,7 +27,12 @@ export function SettingsNavigationRow({
       className="relative isolate flex w-full items-center gap-3.5 py-3 text-left outline-none after:absolute after:-inset-x-5 after:-top-px after:bottom-0 after:-z-10 hover:after:bg-foreground/5 focus-visible:after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
     >
       {icon ? (
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/40 text-muted-foreground">
+        <span
+          className={cn(
+            'flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/40 text-muted-foreground',
+            hasDetails && '[[data-parent-narrow]_&]:self-start'
+          )}
+        >
           {icon}
         </span>
       ) : null}
@@ -36,10 +43,23 @@ export function SettingsNavigationRow({
             {description}
           </span>
         ) : null}
-      </span>
-      <span className="flex min-w-0 max-w-[45%] items-center gap-2 text-settings-detail text-muted-foreground">
         {value ? (
-          <span className="truncate" title={value}>
+          <span
+            className="mt-0.5 hidden truncate text-settings-detail text-muted-foreground [[data-parent-narrow]_&]:block"
+            title={value}
+          >
+            {value}
+          </span>
+        ) : null}
+      </span>
+      <span
+        className={cn(
+          'flex min-w-0 max-w-[45%] items-center gap-2 text-settings-detail text-muted-foreground',
+          hasDetails && '[[data-parent-narrow]_&]:self-start [[data-parent-narrow]_&]:pt-0.5'
+        )}
+      >
+        {value ? (
+          <span className="truncate [[data-parent-narrow]_&]:hidden" title={value}>
             {value}
           </span>
         ) : null}

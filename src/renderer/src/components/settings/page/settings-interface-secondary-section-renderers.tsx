@@ -157,7 +157,11 @@ export function renderShortcutsSettingsSection(
       className={
         view.isFocusedShortcutsPane ? 'flex min-h-0 flex-1 flex-col space-y-0 gap-6' : undefined
       }
-      bodyClassName={view.isFocusedShortcutsPane ? 'min-h-0 flex-1 overflow-hidden' : undefined}
+      bodyClassName={
+        view.isFocusedShortcutsPane
+          ? 'min-h-0 flex-1 overflow-hidden group-data-[compact]/settings-shell:overflow-visible'
+          : undefined
+      }
     >
       {view.isSectionMounted('shortcuts') ? <ShortcutsPane /> : null}
     </SettingsSection>

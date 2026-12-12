@@ -88,13 +88,16 @@ function CheckoutNavRow({
       type="button"
       aria-current={active ? 'page' : undefined}
       data-current={active ? 'true' : undefined}
+      data-settings-nav-row=""
       onClick={onSelect}
       style={{ paddingInlineStart }}
       className={className}
       title={`${host} · ${setup.path}`}
     >
       <SettingsCheckoutHostIcon setup={setup} />
-      <span className="truncate">{sharedHost ? getSettingsCheckoutFolderName(setup) : host}</span>
+      <span data-nav-label="" className="truncate">
+        {sharedHost ? getSettingsCheckoutFolderName(setup) : host}
+      </span>
     </button>
   )
 }
@@ -133,6 +136,8 @@ export function SettingsProjectNavRow({
           type="button"
           aria-current={parentActive ? 'page' : undefined}
           data-current={parentActive ? 'true' : undefined}
+          data-settings-nav-row=""
+          data-nav-fork={section.upstream ? '' : undefined}
           onClick={() => onSelectSection(section.id)}
           style={{ paddingInlineStart: rowPaddingStart }}
           className={cn(navItemClassName(parentActive), 'min-w-0 flex-1')}
@@ -144,7 +149,7 @@ export function SettingsProjectNavRow({
             className="size-4 shrink-0 text-muted-foreground"
             iconClassName="size-3.5"
           />
-          <span className="min-w-0 truncate">
+          <span data-nav-label="" className="min-w-0 truncate">
             {section.title}
             {suffix ? <span className="text-muted-foreground"> {suffix}</span> : null}
           </span>
@@ -152,7 +157,10 @@ export function SettingsProjectNavRow({
           {!expandable &&
           project &&
           parseExecutionHostId(getSettingsCheckoutHostId(project.setups[0]))?.kind === 'ssh' ? (
-            <span className="ms-auto inline-flex shrink-0 items-center gap-1 text-3xs text-muted-foreground">
+            <span
+              data-nav-pill=""
+              className="ms-auto inline-flex shrink-0 items-center gap-1 text-3xs text-muted-foreground"
+            >
               <Server className="size-3" />
               {t('auto.components.settings.SettingsSidebar.e0900f83e7', 'SSH')}
             </span>

@@ -1,5 +1,6 @@
 // A bot's settings: one view with a root and drill-in subpages, shown by two hosts, the bot's right panel
 // (its header gear) and Settings › Bots. Hosts differ only in width, scrolling and where Back goes from the root.
+import { compactSettingsOwnsEscape } from '../../settings/page/settings-nav-drawer-dom'
 import { useResetOtherBotConnectorPage } from '../bot-connector-page'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
@@ -215,6 +216,9 @@ export function BotSettingsView({
         return
       }
       if (hasVisibleOverlay()) {
+        return
+      }
+      if (compactSettingsOwnsEscape(event)) {
         return
       }
       event.preventDefault()
