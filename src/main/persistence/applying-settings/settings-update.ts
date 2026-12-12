@@ -1,3 +1,4 @@
+import { resolveWorkerAutoCloseMinutes } from '../../../shared/orchestration/workers/worker-auto-close'
 import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
@@ -113,6 +114,11 @@ export function updateSettings(
         : operations.state.settings.experimentalAppRail === true
     sanitizedUpdates.experimentalActivityCenter =
       updates.experimentalActivityCenter === true && railEnabled
+  }
+  if ('orchestrationWorkerAutoReleaseMinutes' in updates) {
+    sanitizedUpdates.orchestrationWorkerAutoReleaseMinutes = resolveWorkerAutoCloseMinutes(
+      updates.orchestrationWorkerAutoReleaseMinutes
+    )
   }
   if ('nestedWorkerMaxDepth' in updates) {
     sanitizedUpdates.nestedWorkerMaxDepth = resolveNestedWorkerMaxDepth({

@@ -1,3 +1,4 @@
+import { resolveWorkerAutoCloseMinutes } from '../../../../shared/orchestration/workers/worker-auto-close'
 import { normalizeAgentDefaultSurface } from '../../../../shared/native-chat/settings/native-chat-providers'
 import { normalizeUsageLimitAutoContinueDefaultOn } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -115,6 +116,9 @@ export function normalizeLoadedGlobalSettings(
       defaults.settings
     ),
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
+    orchestrationWorkerAutoReleaseMinutes: resolveWorkerAutoCloseMinutes(
+      parsed.settings?.orchestrationWorkerAutoReleaseMinutes
+    ),
     defaultWorktreeHostId: normalizeDefaultWorktreeHostId(parsed.settings?.defaultWorktreeHostId),
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(

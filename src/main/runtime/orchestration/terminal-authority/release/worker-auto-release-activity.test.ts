@@ -1,3 +1,4 @@
+import { bindWorkerAutoReleaseDelay } from '../../db/worker-terminal/worker-terminal-auto-release'
 import { describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { WorkerAutoReleaseActivity } from './worker-auto-release-activity'
@@ -43,6 +44,41 @@ function seedOwnedWorkerResource(
 }
 
 describe('WorkerAutoReleaseActivity', () => {
+  it('applies a changed grace period only when starting a new countdown', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const paneKey = 'tab-a:11111111-1111-4111-8111-111111111111'
+      const resource = seedOwnedWorkerResource(db, {
+        dispatchId: 'ctx-1',
+        paneKey,
+        terminalHandle: 'term-1'
+      })
+      const deadline = () => db.getWorkerTerminalResource(resource.id)?.auto_release_at
+
+      db.armWorkerTerminalAutoReleaseStatement('ctx-1', 0)
+      expect(deadline()).toBe('1970-01-01 00:02:00')
+
+      bindWorkerAutoReleaseDelay(db, () => 900_000)
+      db.armWorkerTerminalAutoReleaseStatement('ctx-1', 60_000)
+      expect(deadline()).toBe('1970-01-01 00:02:00')
+
+      db.suspendWorkerTerminalAutoRelease(paneKey)
+      expect(deadline()).toBeNull()
+      db.restartWorkerTerminalAutoRelease(paneKey, 120_000)
+      expect(deadline()).toBe('1970-01-01 00:17:00')
+
+      const next = seedOwnedWorkerResource(db, {
+        dispatchId: 'ctx-2',
+        paneKey: 'tab-b:22222222-2222-4222-8222-222222222222',
+        terminalHandle: 'term-2'
+      })
+      db.armWorkerTerminalAutoReleaseStatement('ctx-2', 0)
+      expect(db.getWorkerTerminalResource(next.id)?.auto_release_at).toBe('1970-01-01 00:15:00')
+    } finally {
+      db.close()
+    }
+  })
+
   it('suspends and restarts armed terminal workers while refreshing cache on arm, rekey, and raw SQL updates', () => {
     const db = new OrchestrationDb(':memory:')
     try {

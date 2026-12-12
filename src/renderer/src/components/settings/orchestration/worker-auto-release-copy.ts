@@ -11,8 +11,22 @@ export function getWorkerAutoReleaseTitle(t: Translate = translate): string {
 
 export function getWorkerAutoReleaseDescription(t: Translate = translate): string {
   return t(
-    'auto.components.settings.OrchestrationPane.workerAutoReleaseDescription',
-    "Orca closes an orchestration worker's terminal or chat 2 minutes after it finishes, unless you choose Keep open. If it starts working again, the 2 minutes start over when it finishes."
+    'auto.components.settings.OrchestrationPane.workerAutoReleaseBehavior',
+    "Orca closes a finished worker's terminal or chat unless you choose Keep open. If the worker starts again, the countdown restarts when it finishes."
+  )
+}
+
+export function getWorkerAutoReleaseDelayTitle(t: Translate = translate): string {
+  return t(
+    'auto.components.settings.OrchestrationPane.workerAutoReleaseDelayTitle',
+    'Worker auto-close delay (minutes)'
+  )
+}
+
+export function getWorkerAutoReleaseDelayDescription(t: Translate = translate): string {
+  return t(
+    'auto.components.settings.OrchestrationPane.workerAutoReleaseDelayDescription',
+    'Applies to new countdowns on this host. Countdowns already running keep their deadline.'
   )
 }
 

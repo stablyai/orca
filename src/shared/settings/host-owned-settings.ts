@@ -1,3 +1,8 @@
+import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-owned-settings-compat'
+import {
+  DEFAULT_WORKER_AUTO_CLOSE_MINUTES,
+  MAX_WORKER_AUTO_CLOSE_MINUTES
+} from '../orchestration/workers/worker-auto-close'
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -178,6 +183,7 @@ const HostOwnedSettingsSchema = z.object({
   agentSkillSharingEnabled: z.boolean(),
   nestedWorkerMaxDepth: z.number().int().min(1),
   orchestrationWorkerAutoReleaseEnabled: z.boolean(),
+  orchestrationWorkerAutoReleaseMinutes: z.number().int().min(1).max(MAX_WORKER_AUTO_CLOSE_MINUTES),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: z.boolean(),
   giteaApiBaseUrl: z.string().nullable()
@@ -216,6 +222,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
   orchestrationWorkerAutoReleaseEnabled: true,
+  orchestrationWorkerAutoReleaseMinutes: DEFAULT_WORKER_AUTO_CLOSE_MINUTES,
   orchestrationCoordinatorApprovalsEnabled: false,
   giteaApiBaseUrl: null
 }
@@ -243,34 +250,10 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'agentSkillSharingEnabled',
   'nestedWorkerMaxDepth',
   'orchestrationWorkerAutoReleaseEnabled',
+  'orchestrationWorkerAutoReleaseMinutes',
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
   'orchestrationCoordinatorApprovalsEnabled'
 ]
-
-// COMPAT(host-setting-writes): hosts older than `hostSettingWrites` accept exactly the keys they report from this set.
-const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOwnedSettingKey>([
-  'branchPrefix',
-  'branchPrefixCustom',
-  'nestWorkspaces',
-  'refreshLocalBaseRefOnWorktreeCreate',
-  'localBaseRefSuggestionDismissed',
-  'codexShareHistoryAcrossAccounts',
-  'deleteChatHistoryWithWorkspace',
-  'deleteOrcaChatsWithWorkspace',
-  'deleteAgentTranscriptsWithWorkspace',
-  'nativeChatAutoContinueAfterUsageLimit',
-  'nativeChatIdleStopMinutes',
-  'nativeChatInheritShellEnvironment',
-  'nativeChatShellEnvironmentVariables',
-  'agentDefaultSurface',
-  'terminalThemeDark',
-  'terminalThemeLight',
-  'terminalUseSeparateLightTheme',
-  'antigravityGoogleSignIn',
-  'antigravityServerAutoUpdateEnabled',
-  'providerAccountOrder',
-  'nativeChatAutoName'
-])
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
  *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */
