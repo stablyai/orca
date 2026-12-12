@@ -34793,6 +34793,7 @@
   "pullRequestTab": {
     "openAction": "Open pull request",
     "title": "Pull Request",
+    "titleInput": "Pull request title",
     "editTitle": "Edit title",
     "topBar": {
       "linkCopied": "{{host}} link copied",

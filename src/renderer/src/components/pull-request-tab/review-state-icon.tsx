@@ -12,26 +12,29 @@ import type { PRReviewDecision } from '../../../../shared/github/pull-requests/p
 export function ReviewStateIcon({
   state,
   provider,
-  className = 'size-3.5'
+  className = 'size-3.5',
+  'aria-label': ariaLabel
 }: {
   state: HostedReviewState
   provider: HostedReviewProvider
   className?: string
+  'aria-label'?: string
 }): React.JSX.Element {
   const iconClass = cn('shrink-0', getReviewStateTone(state), 'border-0 bg-transparent', className)
+  const a11yProps = ariaLabel ? { role: 'img' as const, 'aria-label': ariaLabel } : {}
   if (state === 'merged') {
-    return <GitMerge className={iconClass} />
+    return <GitMerge className={iconClass} {...a11yProps} />
   }
   if (state === 'closed') {
-    return <GitPullRequestClosed className={iconClass} />
+    return <GitPullRequestClosed className={iconClass} {...a11yProps} />
   }
   if (state === 'draft') {
-    return <GitPullRequestDraft className={iconClass} />
+    return <GitPullRequestDraft className={iconClass} {...a11yProps} />
   }
   return provider === 'gitlab' ? (
-    <GitMerge className={iconClass} />
+    <GitMerge className={iconClass} {...a11yProps} />
   ) : (
-    <GitPullRequest className={iconClass} />
+    <GitPullRequest className={iconClass} {...a11yProps} />
   )
 }
 
