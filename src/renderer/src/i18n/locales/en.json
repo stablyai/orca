@@ -34799,6 +34799,20 @@
       "approved": "Approved",
       "changesRequested": "Changes requested",
       "reviewRequired": "Review required"
+    },
+    "activity": {
+      "filterPeople": "People",
+      "filterAgents": "Agents",
+      "emptyAgents": "No agent comments.",
+      "emptyPeople": "No people comments.",
+      "heading": "Activity",
+      "filterAria": "Filter comments",
+      "sendUnresolved": "Send {{count}} unresolved",
+      "leaveComment": "Leave a comment…",
+      "commentSubmit": "Comment",
+      "unmarkAuthorAsAgent": "Unmark author as agent",
+      "markAuthorAsAgent": "Mark author as agent",
+      "agentTag": "agent"
     }
   }
 }

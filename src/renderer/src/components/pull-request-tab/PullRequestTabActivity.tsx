@@ -26,7 +26,6 @@ import { RightPanelCommentComposer } from '@/components/right-sidebar/checks-pan
 import {
   getPRCommentsListDisplayModeLabel,
   PR_COMMENT_LIST_DISPLAY_MODES,
-  type PRCommentsListDisplayMode,
   useCommentsListState
 } from '@/components/right-sidebar/checks-panel/comments/use-comments-list-state'
 import type { PRCommentAudienceFilter } from '../../../../shared/source-control/review-comments/pr-comment-audience'
@@ -186,9 +185,8 @@ export function PullRequestTabActivity({
               </SendNotesSlot>
               <Button
                 type="button"
-                variant="ghost"
+                variant="ghost-muted"
                 size="icon-xs"
-                className="text-muted-foreground hover:text-foreground"
                 aria-label={t(
                   'auto.components.right.sidebar.checks.panel.content.a6de3e5a20',
                   'Clear queued comments'
@@ -203,7 +201,6 @@ export function PullRequestTabActivity({
               type="button"
               variant="outline"
               size="xs"
-              className="h-6 text-[11.5px]"
               disabled={commentsLoading || resolveWithAIDisabled}
               title={resolveWithAIDisabled ? model.resolveCommentsWithAIDisabledReason : undefined}
               onClick={() => onResolveSelectedCommentsWithAI?.(state.selectableGroups)}
@@ -221,9 +218,8 @@ export function PullRequestTabActivity({
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                variant="ghost"
+                variant="ghost-muted"
                 size="icon-xs"
-                className="text-muted-foreground hover:text-foreground"
                 aria-label={t(
                   'auto.components.right.sidebar.checks.panel.content.f5cf324efa',
                   'Comment display options'
@@ -238,7 +234,11 @@ export function PullRequestTabActivity({
               </DropdownMenuLabel>
               <DropdownMenuRadioGroup
                 value={state.displayMode}
-                onValueChange={(v) => state.setDisplayMode(v as PRCommentsListDisplayMode)}
+                onValueChange={(v) => {
+                  if (v === 'triage' || v === 'timeline') {
+                    state.setDisplayMode(v)
+                  }
+                }}
               >
                 {PR_COMMENT_LIST_DISPLAY_MODES.map((mode) => (
                   <DropdownMenuRadioItem key={mode} value={mode}>
