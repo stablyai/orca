@@ -28,8 +28,8 @@ export const emptySummary = (): WorktreeAgentActivitySummary => ({
   hasInterrupted: false,
   hasUnconfirmed: false,
   hasLiveDone: false,
-  agentStatusPaneIdsByTabId: {},
-  stalePaneIdsByTabId: {}
+  agentStatusPaneIdsByTabId: Object.create(null),
+  stalePaneIdsByTabId: Object.create(null)
 })
 
 export const EMPTY_SUMMARY = emptySummary()

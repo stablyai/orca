@@ -642,6 +642,71 @@ describe('withStatusTransaction proxied status handles', () => {
           .sort()
       ).toEqual([reentPane1, reentPane2].sort())
       expect(finalStatuses.projection.hasActiveAgents()).toBe(true)
+
+      // Post-commit re-entrant wrapper (invoking commit() BEFORE nested store write) must also preserve both panes in projection and hasActiveAgents(), and tab ID 'constructor' must commit cleanly without prototype pollution
+      useAppStore.setState(initialAppState, true)
+      const postTabId = 'constructor'
+      const postPane1 = `${postTabId}:34343434-3434-4343-8343-343434343434`
+      const postPane2 = `${postTabId}:35353535-3535-4353-8353-353535353535`
+      useAppStore.setState((s) => ({
+        tabsByWorktree: {
+          ...s.tabsByWorktree,
+          'wt-post': [
+            {
+              id: postTabId,
+              ptyId: 'pty-post',
+              worktreeId: 'wt-post',
+              title: 'Post',
+              customTitle: null,
+              color: null,
+              defaultTitle: 'Terminal 1',
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ]
+        }
+      }))
+      let didPostNestedWrite = false
+      const rawPostDraft = useAppStore
+        .getState()
+        .agentStatusByPaneKey.replace([
+          [postPane1, { ...entry, paneKey: postPane1, state: 'done', worktreeId: 'wt-post' }]
+        ])
+      const postCommitProxy = wrapStringForwardingProxy(rawPostDraft, (key) => {
+        if (key !== 'prepare') {
+          return undefined
+        }
+        return (base?: AppState['agentStatusByPaneKey']) => {
+          const commit = rawPostDraft.prepare(base)
+          return () => {
+            commit()
+            if (!didPostNestedWrite) {
+              didPostNestedWrite = true
+              useAppStore.setState({
+                agentStatusByPaneKey: useAppStore
+                  .getState()
+                  .agentStatusByPaneKey.replace([
+                    [
+                      postPane2,
+                      { ...entry, paneKey: postPane2, state: 'working', worktreeId: 'wt-post' }
+                    ]
+                  ])
+              })
+            }
+          }
+        }
+      })
+      useAppStore.setState({ agentStatusByPaneKey: postCommitProxy })
+      const postStatuses = useAppStore.getState().agentStatusByPaneKey
+      expect(didPostNestedWrite).toBe(true)
+      expect([postStatuses.has(postPane1), postStatuses.has(postPane2)]).toEqual([true, true])
+      expect(
+        postStatuses.projection
+          .list('wt-post')
+          .map((row) => row.paneKey)
+          .sort()
+      ).toEqual([postPane1, postPane2].sort())
+      expect(postStatuses.projection.hasActiveAgents()).toBe(true)
     } finally {
       unsubProxyA()
       unsubProxyB()

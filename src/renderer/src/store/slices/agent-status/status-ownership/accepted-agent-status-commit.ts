@@ -40,7 +40,11 @@ const registeredHandles = new WeakMap<object, RegisteredStatusHandle>()
 const directFreshnessChecks = new WeakMap<object, () => boolean>()
 const trustedFreshnessTokens = new WeakMap<object, () => boolean>()
 const FRESHNESS_TOKEN = Symbol('agent-status-freshness')
-const commitGuardStack: { readonly isRootFresh: () => boolean; didCommitStatus: boolean }[] = []
+const commitGuardStack: {
+  readonly isRootFresh: () => boolean
+  readonly commitProjection: () => void
+  didCommitProjection: boolean
+}[] = []
 
 export function attachIteratorFreshness(iterator: object, isFresh: () => boolean): void {
   const token = {}
@@ -95,13 +99,13 @@ export function getDirectCommitFreshness(commit: () => void): () => boolean {
   return directFreshnessChecks.get(commit) ?? ALWAYS_FRESH
 }
 
-/** Runs status commit first with an atomic pre-mutation version + root-base guard so even re-entrant or opaque wrappers retry cleanly before any mutation if stale. */
+/** Runs projection before status mutations inside the pre-mutation freshness guard so both pre- and post-commit re-entrant wrappers and projection errors remain atomic. */
 export function runCheckedStatusCommit(
   commitStatuses: () => void,
   commitProjection: () => void,
   isRootFresh: () => boolean
 ): boolean {
-  const guard = { isRootFresh, didCommitStatus: false }
+  const guard = { isRootFresh, commitProjection, didCommitProjection: false }
   commitGuardStack.push(guard)
   try {
     commitStatuses()
@@ -113,10 +117,12 @@ export function runCheckedStatusCommit(
   } finally {
     commitGuardStack.pop()
   }
-  if (!guard.didCommitStatus && !isRootFresh()) {
-    return false
+  if (!guard.didCommitProjection) {
+    if (!isRootFresh()) {
+      return false
+    }
+    commitProjection()
   }
-  commitProjection()
   return true
 }
 
@@ -226,7 +232,10 @@ export function prepareAcceptedAgentStatusCommit(args: {
       ) {
         throw STALE_STATUS_COMMIT
       }
-      activeGuard.didCommitStatus = true
+      if (!activeGuard.didCommitProjection) {
+        activeGuard.didCommitProjection = true
+        activeGuard.commitProjection()
+      }
     }
     for (let i = 0; i < operations.length; i += 1) {
       const [key, value] = operations[i]
