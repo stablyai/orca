@@ -16,6 +16,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useSettingsNavigationWindowsHost } from './use-settings-navigation-windows-host'
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { isRexBackendSettingAvailable } from '@/components/settings/terminal/rex-backend-search'
 import { useAppStore } from '@/store/index'
 import { hasDefaultWorktreeHostChoice } from '@/components/settings/general/default-worktree-host-search'
 import {
@@ -55,7 +56,6 @@ import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/ke
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildSettingsNavigationMetadata(
@@ -65,6 +65,7 @@ export function buildSettingsNavigationMetadata(
     isLocalWindowsHost = isWindows,
     isWindowsTerminalHost = isWindows,
     isWebClient,
+    isRexTerminalHost = false,
     botsEnabled = true,
     hostQueuesMessages = false,
     typedChatPermissions = false,
@@ -88,22 +89,17 @@ export function buildSettingsNavigationMetadata(
   }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
     Pick<SettingsNavigationBuildOptions, 'isMac' | 'isWindows' | 'isWebClient' | 'repos'> & {
       showAgentDashboardExperiment?: boolean
+      isRexTerminalHost?: boolean
     },
   t?: Translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
-    { isWindows, isWindowsTerminalHost, isMac },
+    { isWindows, isWindowsTerminalHost, isMac, isRexTerminalHost },
     t
   )
   const runtimeEnvironmentsSearchEntry = isWebClient
     ? getWebRuntimeEnvironmentsSearchEntry()
     : getRuntimeEnvironmentsSearchEntry()
-  const reposById = new Map<string, Repo>()
-  for (const repo of repos) {
-    if (!reposById.has(repo.id)) {
-      reposById.set(repo.id, repo)
-    }
-  }
   const options: SettingsNavigationBuildOptions = {
     isMac,
     isWindows,
@@ -143,7 +139,7 @@ export function buildSettingsNavigationMetadata(
     ...buildRemoteSettingsSections(options, runtimeEnvironmentsSearchEntry, t),
     // Directly above Projects, as bots sit above the projects in the sidebar.
     ...buildBotSettingsSections(options),
-    ...buildProjectSettingsSections(options, reposById, t)
+    ...buildProjectSettingsSections(options, t)
   ]
 }
 
@@ -210,6 +206,8 @@ export function useSettingsNavigationMetadata(
       settings?.activeRuntimeEnvironmentId
     )
   })
+  // The palette opens the local-only Rex result on This Device; Settings uses its active host.
+  const isRexTerminalHost = !isWebClient && isRexBackendSettingAvailable(pickedHost)
 
   return useMemo(
     () =>
@@ -221,6 +219,7 @@ export function useSettingsNavigationMetadata(
               isLocalWindowsHost,
               isWindowsTerminalHost,
               isWebClient,
+              isRexTerminalHost,
               botsEnabled,
               hostQueuesMessages,
               typedChatPermissions,
@@ -256,6 +255,7 @@ export function useSettingsNavigationMetadata(
       isLocalWindowsHost,
       isWindowsTerminalHost,
       isWebClient,
+      isRexTerminalHost,
       botsEnabled,
       hostQueuesMessages,
       typedChatPermissions,

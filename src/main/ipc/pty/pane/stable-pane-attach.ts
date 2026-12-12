@@ -94,6 +94,9 @@ export async function attemptStablePaneAttach(
       result.incarnationId !== owner.runtimeIncarnationId) ||
     (result.incarnationId === undefined && owner.incarnationId !== undefined)
   ) {
+    if (result.isReattach && result.snapshot !== undefined && result.incarnationId) {
+      provider.discardRestored?.(result.id, result.incarnationId)
+    }
     throw new Error('terminal_pane_owner_changed')
   }
   return { attached: { result, owner } }

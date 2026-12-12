@@ -225,10 +225,10 @@ it('counts surviving teammate terminals after a host restart without changing th
   const ownerLists = async () =>
     JSON.stringify({
       sessions: z
-        .array(z.looseObject({ id: z.string() }))
+        .object({ sessions: z.array(z.looseObject({ id: z.string() })) })
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the listing reads no field of its event without a view admission.
         .parse(await handlers.get('pty:listSessions')!({} as IpcMainInvokeEvent, undefined))
-        .map((session) => session.id),
+        .sessions.map((session) => session.id),
       ps: PsRows.parse(await r.call('owner-desk', 'worktree.ps', {})).worktrees.find(
         (row) => row.worktreeId === r.workspace
       )?.liveTerminalCount,

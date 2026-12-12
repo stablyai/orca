@@ -151,6 +151,12 @@
       "fontSize": {
         "decrease": "글꼴 크기 줄이기",
         "increase": "글꼴 크기 늘리기"
+      },
+      "rexBackend": {
+        "title": "터미널 백엔드 (실험적)",
+        "description": "Rex를 사용하려면 실행 중인 로컬 Rex 서버와 승인된 Ghostty WASM 아티팩트가 필요합니다. 지원되는 새 로컬 터미널만 Rex를 사용하며 기존 세션은 백엔드를 유지합니다.",
+        "default": "기본값",
+        "rex": "Rex"
       }
     },
     "appearance": {
@@ -27953,7 +27959,8 @@
       "body": "탭 및 알림 표시는 계속 작동합니다.",
       "gotIt": "확인"
     },
-    "inputAriaLabel": "터미널 입력"
+    "inputAriaLabel": "터미널 입력",
+    "rexInputModeResetUnavailable": "Rex는 아직 터미널 초기화를 지원하지 않습니다."
   },
   "fileSearch": {
     "failed": "검색에 실패했습니다. 다시 시도하세요.",

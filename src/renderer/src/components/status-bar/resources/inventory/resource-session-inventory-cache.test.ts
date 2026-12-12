@@ -71,3 +71,40 @@ describe('a session listing a terminal change outdated', () => {
     expect(cache.getSnapshot().sessionsError).toBe(false)
   })
 })
+
+it('publishes fresh default rows while retaining unknown Rex rows without removal authority', async () => {
+  const rex = {
+    id: 'repo::/test@@rex-example',
+    cwd: '/test',
+    title: 'Rex',
+    agentOwnership: 'unknown'
+  }
+  const oldDefault = { id: 'old', cwd: '/test', title: 'old', agentOwnership: 'absent' }
+  const newDefault = { ...oldDefault, id: 'new' }
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce({ sessions: [rex, oldDefault] })
+    .mockResolvedValueOnce({ sessions: [newDefault], rexInventoryUnavailable: true })
+    .mockResolvedValueOnce({ sessions: [newDefault] })
+  const cache = new ResourceSessionInventoryCache(list, true)
+  const removed = vi.fn()
+  const unsubscribe = cache.subscribeRemoval(removed, () => true)
+  const rexKey = JSON.stringify([rex.id, null])
+  const newKey = JSON.stringify([newDefault.id, null])
+  try {
+    cache.setActive(true)
+    await vi.waitFor(() => expect(cache.hasSession(rexKey)).toBe(true))
+    await cache.refresh()
+    await vi.waitFor(() => expect(cache.hasSession(newKey)).toBe(true))
+    expect(cache.hasSession(rexKey)).toBe(true)
+    expect(removed).not.toHaveBeenCalledWith(rexKey)
+    cache.clearError()
+    expect(cache.getSnapshot().sessionsError).toBe(true)
+    await cache.refresh()
+    await vi.waitFor(() => expect(cache.getSnapshot().sessionsError).toBe(false))
+    expect(removed).toHaveBeenCalledWith(rexKey)
+  } finally {
+    unsubscribe()
+    cache.dispose()
+  }
+})

@@ -25,7 +25,7 @@ it('indexes a local C:\\ folder runtime setting while Settings is scoped to a WS
   const sections = buildProjectSettingsSections(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: project sections read only the fields set above.
     options as SettingsNavigationBuildOptions,
-    new Map([[folderRepo.id, folderRepo]])
+    (_key, fallback) => fallback
   )
   const section = sections.find((entry) => entry.id === `repo-${folderRepo.id}`)
   expect(section?.searchEntries.map((entry) => entry.title)).toContain('Project runtime')

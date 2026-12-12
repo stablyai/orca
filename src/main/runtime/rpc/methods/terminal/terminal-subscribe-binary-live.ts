@@ -15,6 +15,7 @@ import type {
 } from './terminal-subscribe-types'
 import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 import type { TerminalOutputCredit } from './terminal-output-credit'
+import { sendProviderReplacementScreen } from './terminal-provider-replacement-screen'
 
 export function activateTerminalSubscribeBinaryLive(
   args: TerminalSubscriptionArgs,
@@ -33,6 +34,7 @@ export function activateTerminalSubscribeBinaryLive(
         state.outputBatcher?.flush()
         // Share frame metadata with the budget; differing recovery reasons previously undercounted the frame.
         const recoveryFrame = { kind: 'resized', reason: 'renderer-mount-ready' } as const
+        const resizeGeneration = state.resizeGeneration
         const recovery = await serializeStableMobileRendererSnapshot(
           runtime,
           ptyId,
@@ -41,7 +43,7 @@ export function activateTerminalSubscribeBinaryLive(
         if (state.closed) {
           return
         }
-        if (!recovery?.data.length) {
+        if (state.resizeGeneration !== resizeGeneration || !recovery?.data.length) {
           return
         }
         // Without buffered-output gating, only exact renderer high-water can reset the client without erasing live bytes.
@@ -138,6 +140,27 @@ export function activateTerminalSubscribeBinaryLive(
     }
     sendResizedFrame(event)
   })
+
+  if (isMobile) {
+    const unsubscribeResize = state.unsubscribeResize
+    const unsubscribeReplacement = runtime.subscribeToPtyReplacementScreen?.(ptyId, (screen) => {
+      if (state.closed) {
+        return
+      }
+      state.resizeGeneration++
+      state.outputBatcher.flush()
+      if (!sendProviderReplacementScreen(state.sendFrame, screen, state.displayMode)) {
+        args.registration.release()
+        return
+      }
+      outputCredit?.dropOutputCoveredBySnapshot(screen.seq)
+      state.lastResizeCols = screen.cols
+    })
+    state.unsubscribeResize = () => {
+      unsubscribeReplacement?.()
+      unsubscribeResize()
+    }
+  }
 
   // Install before draining the parked viewport: applyLayout emits synchronously.
   if (

@@ -770,6 +770,12 @@
       "fontSize": {
         "decrease": "Réduire la taille de police",
         "increase": "Augmenter la taille de police"
+      },
+      "rexBackend": {
+        "title": "Moteur de terminal (expérimental)",
+        "description": "Rex nécessite un serveur Rex local en cours d’exécution et l’artefact WASM Ghostty approuvé. Seuls les nouveaux terminaux locaux compatibles utilisent Rex ; les sessions existantes conservent leur moteur.",
+        "default": "Par défaut",
+        "rex": "Rex"
       }
     },
     "appearance": {
@@ -28455,7 +28461,8 @@
       "body": "Les alertes d’onglet et de notification continuent de fonctionner.",
       "gotIt": "Compris"
     },
-    "inputAriaLabel": "Saisie du terminal"
+    "inputAriaLabel": "Saisie du terminal",
+    "rexInputModeResetUnavailable": "Rex ne prend pas encore en charge la réinitialisation du terminal."
   },
   "fileSearch": {
     "failed": "La recherche a échoué. Essayer à nouveau.",

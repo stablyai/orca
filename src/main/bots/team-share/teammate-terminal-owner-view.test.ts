@@ -54,10 +54,10 @@ function ownerWindowListing(r: Rig, daemon: () => { id: string; worktreeId?: str
   })
   return async () =>
     z
-      .array(z.looseObject({ id: z.string() }))
+      .object({ sessions: z.array(z.looseObject({ id: z.string() })) })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the listing reads no field of its event without a view admission.
       .parse(await handlers.get('pty:listSessions')!({} as IpcMainInvokeEvent, undefined))
-      .map((session) => session.id)
+      .sessions.map((session) => session.id)
 }
 
 const PsRows = z.object({

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { agentHookRuntimeDeps } from '../agent-hooks/runtime/agent-hook-runtime-deps'
-import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
+import { getLocalPtyLifecycleProvider } from '../ipc/pty/provider/registry'
 import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -69,7 +69,7 @@ export function buildSharedRuntimeConstructionDeps(options: SharedRuntimeConstru
       ? { agentSessionClaimSigner: options.agentSessionClaimSigner }
       : {}),
     // Resolve lazily because daemon swaps replace the provider after construction.
-    getLocalProvider: ptyHost?.getLocalProvider ?? (() => getLocalPtyProvider()),
+    getLocalProvider: ptyHost?.getLocalProvider ?? getLocalPtyLifecycleProvider,
     ...(ptyHost?.onPtyStopped ? { onPtyStopped: ptyHost.onPtyStopped } : {}),
     ...(desktopHost?.sendTerminalSideEffects
       ? { onTerminalSideEffects: desktopHost.sendTerminalSideEffects }

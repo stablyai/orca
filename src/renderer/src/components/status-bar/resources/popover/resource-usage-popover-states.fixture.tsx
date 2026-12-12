@@ -304,7 +304,7 @@ function popoverScenario(
         if (kind === 'stale') {
           throw new Error('Fixture PTY inventory unavailable')
         }
-        return kind === 'empty' ? [] : SCENARIO_PTYS
+        return { sessions: kind === 'empty' ? [] : SCENARIO_PTYS }
       }
     },
     render: () => (

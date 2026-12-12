@@ -167,10 +167,7 @@ export function useWorktreeJumpPaletteSelectionActions({
   )
   const handleSelectSettings = useCallback(
     (result: CmdJSettingsResult) => {
-      const target = getSettingsTargetFromSectionId(result.sectionId)
-      if (result.targetSectionId) {
-        target.sectionId = result.targetSectionId
-      }
+      const target = getSettingsTargetFromSectionId(result.sectionId, result.targetSectionId)
       dismissForSelection()
       openSettingsTarget(target)
       openSettingsPage()

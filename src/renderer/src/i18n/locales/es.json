@@ -151,6 +151,12 @@
       "fontSize": {
         "decrease": "Reducir el tamaño de fuente",
         "increase": "Aumentar el tamaño de fuente"
+      },
+      "rexBackend": {
+        "title": "Motor de terminal (experimental)",
+        "description": "Rex requiere un servidor Rex local en ejecución y el artefacto WASM de Ghostty aprobado. Solo los nuevos terminales locales compatibles usan Rex; las sesiones existentes conservan su motor.",
+        "default": "Predeterminado",
+        "rex": "Rex"
       }
     },
     "appearance": {
@@ -28043,7 +28049,8 @@
       "body": "Las alertas de pestañas y notificaciones siguen funcionando.",
       "gotIt": "Entendido"
     },
-    "inputAriaLabel": "Entrada de terminal"
+    "inputAriaLabel": "Entrada de terminal",
+    "rexInputModeResetUnavailable": "Rex aún no permite restablecer el terminal."
   },
   "quickOpen": {
     "moreMatchesAvailable": "Puede haber más coincidencias disponibles. Refina tu búsqueda para acotar los resultados.",

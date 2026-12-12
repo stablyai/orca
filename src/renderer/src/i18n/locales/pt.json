@@ -2479,6 +2479,12 @@
       "fontSize": {
         "decrease": "Diminuir tamanho da fonte",
         "increase": "Aumentar tamanho da fonte"
+      },
+      "rexBackend": {
+        "title": "Backend do terminal (experimental)",
+        "description": "Rex requer um servidor Rex local em execução e o artefato WASM do Ghostty aprovado. Somente novos terminais locais compatíveis usam Rex; as sessões existentes mantêm seu backend.",
+        "default": "Padrão",
+        "rex": "Rex"
       }
     },
     "agents": {
@@ -28090,7 +28096,8 @@
       "body": "Os alertas de aba e notificação continuam funcionando.",
       "gotIt": "Entendi"
     },
-    "inputAriaLabel": "Entrada do terminal"
+    "inputAriaLabel": "Entrada do terminal",
+    "rexInputModeResetUnavailable": "O Rex ainda não permite redefinir o terminal."
   },
   "fileExplorer": {
     "root": {

@@ -35,6 +35,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       return
     }
     stream.ackRecoverySnapshotInFlight = true
+    const resizeGeneration = stream.resizeGeneration
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
@@ -43,7 +44,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         stream.ptyId,
         carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
       )
-      if (!isMultiplexStreamAttached(state, stream) || stream.outputPaused) {
+      if (
+        !isMultiplexStreamAttached(state, stream) ||
+        stream.outputPaused ||
+        resizeGeneration !== stream.resizeGeneration
+      ) {
         return
       }
       if (!serialized) {

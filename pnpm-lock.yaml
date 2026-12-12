@@ -662,6 +662,9 @@ importers:
       tsrs:
         specifier: 7.1.0-rc.3
         version: 7.1.0-rc.3
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0

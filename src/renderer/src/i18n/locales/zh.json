@@ -151,6 +151,12 @@
       "fontSize": {
         "decrease": "减小字体大小",
         "increase": "增大字体大小"
+      },
+      "rexBackend": {
+        "title": "终端后端（实验性）",
+        "description": "Rex 需要正在运行的本地 Rex Server 和经过批准的 Ghostty WASM 工件。仅受支持的新建本地终端使用 Rex；现有会话保留原有后端。",
+        "default": "默认",
+        "rex": "Rex"
       }
     },
     "appearance": {
@@ -27953,7 +27959,8 @@
       "body": "标签页和通知提醒仍然有效。",
       "gotIt": "知道了"
     },
-    "inputAriaLabel": "终端输入"
+    "inputAriaLabel": "终端输入",
+    "rexInputModeResetUnavailable": "Rex 尚不支持重置终端。"
   },
   "fileSearch": {
     "failed": "搜索失败，再试一次",

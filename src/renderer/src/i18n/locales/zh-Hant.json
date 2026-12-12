@@ -1132,6 +1132,12 @@
       "fontSize": {
         "decrease": "減小字型大小",
         "increase": "增大字型大小"
+      },
+      "rexBackend": {
+        "title": "終端機後端（實驗性）",
+        "description": "Rex 需要執行中的本機 Rex Server 與核准的 Ghostty WASM 成品。只有支援的新建本機終端機使用 Rex；現有工作階段保留原本的後端。",
+        "default": "預設",
+        "rex": "Rex"
       }
     },
     "appearance": {
@@ -27607,7 +27613,8 @@
       "body": "分頁與通知提醒仍可正常運作。",
       "gotIt": "知道了"
     },
-    "inputAriaLabel": "終端機輸入"
+    "inputAriaLabel": "終端機輸入",
+    "rexInputModeResetUnavailable": "Rex 尚未支援重設終端機。"
   },
   "fileExplorer": {
     "root": {
