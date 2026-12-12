@@ -2,6 +2,7 @@ import {
   ArrowUpCircle,
   Info,
   Monitor,
+  Pencil,
   RefreshCw,
   Server,
   ServerOff,
@@ -40,6 +41,7 @@ type RuntimeServerRowMenuProps = {
   onCheckForUpdates?: (options: UpdateCheckOptions) => void
   onSshAccess: () => void
   onToggleDetails: () => void
+  onRename?: () => void
   onRemove: () => void
 }
 
@@ -64,6 +66,7 @@ export function RuntimeServerRowMenuItems({
   onCheckForUpdates,
   onSshAccess,
   onToggleDetails,
+  onRename,
   onRemove
 }: RuntimeServerRowMenuProps): React.JSX.Element {
   const t = useTranslate()
@@ -127,6 +130,12 @@ export function RuntimeServerRowMenuItems({
           : t('auto.components.settings.serverList.details', 'Details')}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
+      {onRename ? (
+        <DropdownMenuItem disabled={isBusy} onSelect={onRename}>
+          <Pencil />
+          {t('auto.components.settings.serverList.rename', 'Rename…')}
+        </DropdownMenuItem>
+      ) : null}
       {managedItems}
       <DropdownMenuItem variant="destructive" disabled={isBusy} onSelect={onRemove}>
         <Trash2 />

@@ -50,6 +50,7 @@ import {
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
 import { retireMobileDesktopRelayEnvironment } from './mobile-relay/runtime-environment-mobile-relay-hosts'
 import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
+import { registerRuntimeEnvironmentRenameHandler } from './catalog/runtime-environment-rename-handler'
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { resetDesktopBrowserBridgeEnvironment } from '../browser/desktop-browser-bridge-reconcile'
@@ -212,6 +213,7 @@ export async function registerRuntimeEnvironmentHandlers(
     ipcMain.removeHandler(channel)
   }
   ipcMain.removeAllListeners('runtimeEnvironments:subscriptionBinary')
+  registerRuntimeEnvironmentRenameHandler(getUserDataPath)
   registerRuntimeEnvironmentConnectivityHandlers({
     store,
     getUserDataPath,

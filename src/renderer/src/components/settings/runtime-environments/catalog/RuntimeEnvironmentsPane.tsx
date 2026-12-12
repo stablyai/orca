@@ -106,6 +106,7 @@ export function RuntimeEnvironmentsPane({
     setAddServerFailure,
     closeAddServerForm,
     addEnvironment,
+    renameEnvironment,
     removeEnvironment
   } = useRuntimeEnvironmentMutationActions({
     settings,
@@ -116,7 +117,10 @@ export function RuntimeEnvironmentsPane({
     connectEnvironment
   })
 
-  const environmentIdsKey = environments.map((environment) => environment.id).join('\n')
+  const environmentIdsKey = environments
+    .map((environment) => environment.id)
+    .sort()
+    .join('\n')
   useEffect(() => {
     void refreshRemoteServerUpdates()
   }, [environmentIdsKey, refreshRemoteServerUpdates])
@@ -222,6 +226,7 @@ export function RuntimeEnvironmentsPane({
           managedCatalog={managedCatalog}
           onConnect={(environment) => void connectEnvironment(environment)}
           onDisconnect={(environment) => void disconnectEnvironment(environment)}
+          onRename={renameEnvironment}
           onRemove={(environment) => {
             setRemoveError(null)
             setPendingRemove(environment)
