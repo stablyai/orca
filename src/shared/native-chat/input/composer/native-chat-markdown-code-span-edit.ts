@@ -18,6 +18,46 @@ export function ticksAfter(text: string, at: number, stop = text.length): number
   return count
 }
 
+export function codeSpanRanges(text: string, from: number, to: number): [number, number][] {
+  const runs: { at: number; ticks: number; escaped: number }[] = []
+  const byLength = new Map<number, number[]>()
+  for (let at = from; at < to; at++) {
+    if (text[at] === '`') {
+      const ticks = ticksAfter(text, at, to)
+      let slashes = 0
+      while (text[at - slashes - 1] === '\\') {
+        slashes++
+      }
+      const sameLength = byLength.get(ticks) ?? []
+      sameLength.push(runs.length)
+      byLength.set(ticks, sameLength)
+      runs.push({ at, ticks, escaped: slashes % 2 })
+      at += ticks - 1
+    }
+  }
+  const ranges: [number, number][] = []
+  for (let index = 0; index < runs.length; index++) {
+    const { at, ticks, escaped } = runs[index]
+    const candidates = byLength.get(ticks - escaped) ?? []
+    let low = 0
+    let high = candidates.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (candidates[middle] <= index) {
+        low = middle + 1
+      } else {
+        high = middle
+      }
+    }
+    if (ticks - escaped > 0 && low < candidates.length) {
+      const closing = runs[candidates[low]]
+      ranges.push([at + escaped, closing.at + closing.ticks])
+      index = candidates[low]
+    }
+  }
+  return ranges
+}
+
 export function unwrapCode(text: string, from: number, to: number): MarkdownTextEdit | null {
   const multiline = text.slice(from, to).includes('\n')
   return unwrapCodeSpan(text, from, to) ?? (multiline ? unwrapCodeLines(text, from, to) : null)
