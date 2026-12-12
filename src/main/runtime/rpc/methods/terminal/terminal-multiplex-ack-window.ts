@@ -11,18 +11,12 @@ import { PACED_WINDOW_MIN_BYTES } from './terminal-multiplex-link-estimate'
 type AckWindowConnection = Pick<
   TerminalMultiplexConnectionBase,
   | 'ackTotalInFlightBytes'
+  | 'ackRecoveryFenceBytes'
   | 'ackTotalWindowBytes'
   | 'ackTotalHoldbackBytes'
-  | 'runtime'
+  | 'ackPacedTurn'
   | 'linkEstimate'
 >
-
-// Only alternate-screen output is paced: its frames supersede each other, while normal-screen output stays byte-exact.
-function isPacedStream(connection: AckWindowConnection, stream: TerminalMultiplexStream): boolean {
-  return (
-    connection.linkEstimate.enabled && connection.runtime.isTerminalAlternateScreen(stream.ptyId)
-  )
-}
 
 export function ackWindowAdmits(
   connection: AckWindowConnection,
@@ -36,15 +30,34 @@ export function ackWindowAdmits(
     return false
   }
   if (!connection.linkEstimate.enabled) {
+    connection.ackPacedTurn = null
     return true
   }
   // Decided once here and reused by the send, so a probe starting in between cannot mislabel the sample.
-  stream.ackAdmittedPacedWindowBytes = isPacedStream(connection, stream)
-    ? connection.linkEstimate.pacedWindowBytes()
-    : null
+  stream.ackAdmittedPacedWindowBytes = connection.linkEstimate.pacedWindowBytes()
   const paced = stream.ackAdmittedPacedWindowBytes
-  // An idle stream may always send one chunk, so a paced window under a chunk's size cannot stall.
-  return paced === null || stream.ackInFlightBytes === 0 || stream.ackInFlightBytes + bytes <= paced
+  const turn = connection.ackPacedTurn
+  if (
+    paced === null ||
+    (turn &&
+      (turn.outputPaused || turn.ackPendingOutputOverflowed || turn.ackPendingOutput.length === 0))
+  ) {
+    connection.ackPacedTurn = null
+  }
+  if (connection.ackPacedTurn && connection.ackPacedTurn !== stream) {
+    return false
+  }
+  // One chunk on a drained connection also lets a zero-window RTT probe progress.
+  if (
+    paced === null ||
+    connection.ackTotalInFlightBytes === 0 ||
+    connection.ackTotalInFlightBytes + bytes <= paced
+  ) {
+    return true
+  }
+  // Keep this turn until its chunk fits; smaller siblings must not consume each ACK's headroom.
+  connection.ackPacedTurn = stream
+  return false
 }
 
 /** Records the send for the link estimate; a paced sample is one whose queue our own window bounded. */
@@ -72,9 +85,7 @@ export function ackPendingOutputBudgetBytes(
     return TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
   }
   // The steady window, not a probe's zero, sizes the grant.
-  const steady = isPacedStream(connection, stream)
-    ? connection.linkEstimate.steadyWindowBytes()
-    : null
+  const steady = connection.linkEstimate.steadyWindowBytes()
   if (steady !== null) {
     // Legacy would have put these bytes on the wire, which the connection window also caps.
     const othersHeld = connection.ackTotalHoldbackBytes - stream.ackPendingHoldbackBytes
@@ -108,6 +119,9 @@ export function releaseAckPendingHoldbackIfDrained(
   connection: AckWindowConnection,
   stream: TerminalMultiplexStream
 ): void {
+  if (stream.ackPendingOutput.length === 0 && connection.ackPacedTurn === stream) {
+    connection.ackPacedTurn = null
+  }
   if (
     stream.ackPendingHoldbackBytes > 0 &&
     stream.ackPendingOutputBytes <= TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
@@ -121,6 +135,9 @@ export function chargeAckWindow(
   stream: TerminalMultiplexStream,
   bytes: number
 ): void {
+  if (connection.ackPacedTurn === stream) {
+    connection.ackPacedTurn = null
+  }
   stream.ackInFlightBytes += bytes
   connection.ackTotalInFlightBytes += bytes
 }
@@ -141,7 +158,10 @@ export function creditAckWindow(
     connection.ackTotalWindowBytes + acknowledged
   )
   stream.ackInFlightBytes -= acknowledged
-  stream.ackRecoveryAwaitedBytes = Math.max(0, stream.ackRecoveryAwaitedBytes - acknowledged)
+  // Per-stream ACKs are FIFO, so the oldest acknowledged bytes settle the fence first.
+  const fenced = Math.min(stream.ackRecoveryFenceBytes, acknowledged)
+  stream.ackRecoveryFenceBytes -= fenced
+  connection.ackRecoveryFenceBytes -= fenced
   connection.ackTotalInFlightBytes = Math.max(0, connection.ackTotalInFlightBytes - acknowledged)
   return acknowledged
 }
@@ -150,12 +170,34 @@ export function releaseAckWindow(
   connection: AckWindowConnection,
   stream: TerminalMultiplexStream
 ): void {
+  if (connection.ackPacedTurn === stream) {
+    connection.ackPacedTurn = null
+  }
   connection.ackTotalInFlightBytes = Math.max(
     0,
     connection.ackTotalInFlightBytes - stream.ackInFlightBytes
   )
   stream.ackInFlightBytes = 0
-  stream.ackRecoveryAwaitedBytes = 0
+  // Released bytes will never be acknowledged; only this stream's pre-image share leaves the fence.
+  connection.ackRecoveryFenceBytes -= stream.ackRecoveryFenceBytes
+  stream.ackRecoveryFenceBytes = 0
+}
+
+/** Images bypass ACK windows; the next waits until every stream's output ahead of this one settles. Runs once per image. */
+export function fenceAckRecovery(
+  connection: AckWindowConnection,
+  streams: Iterable<TerminalMultiplexStream>
+): void {
+  let fenced = 0
+  for (const stream of streams) {
+    stream.ackRecoveryFenceBytes = stream.ackInFlightBytes
+    fenced += stream.ackInFlightBytes
+  }
+  connection.ackRecoveryFenceBytes = fenced
+}
+
+export function ackRecoveryAwaited(connection: AckWindowConnection): boolean {
+  return connection.ackRecoveryFenceBytes > 0
 }
 
 // Snapshots bypass ACK windows; restore history only after link drain so sustained floods cannot outrun intake.
@@ -166,9 +208,9 @@ export function ackLinkHasRoomForHistory(
   return (
     stream.ackInFlightBytes <= TERMINAL_MULTIPLEX_ACK_BATCH_BYTES &&
     connection.ackTotalInFlightBytes <= TERMINAL_MULTIPLEX_ACK_BATCH_BYTES &&
-    // Paced in-flight is small by design, so only a fully drained paced stream proves the link has room.
-    (stream.ackInFlightBytes === 0 ||
-      !isPacedStream(connection, stream) ||
+    // A sibling pane's paced output still occupies the shared link.
+    (connection.ackTotalInFlightBytes === 0 ||
+      !connection.linkEstimate.enabled ||
       connection.linkEstimate.steadyWindowBytes() === null)
   )
 }
