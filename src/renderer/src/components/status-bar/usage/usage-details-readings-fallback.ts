@@ -1,23 +1,20 @@
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  ProviderRateLimits,
-  RateLimitBucket,
-  RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import {
-  normalizeUsageReadingAccountKey,
-  parseUsageReadingSeriesKey,
-  sanitizeUsageReadingKeySegment,
-  type UsageReadingsSnapshot
-} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
+import type { UsageReadingsSnapshot } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { isClaudeAccountNotChecked } from '../accounts/AccountUsageGauge'
 import { claudeRowUsageId } from '../accounts/status-bar-runtime-targets'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
-import { hasReadableWindows, withFallbackReason } from './usage-details-fallback-reason'
+import {
+  hasReadableWindows,
+  hydrateLimitsFromReadings,
+  liveBucketsById,
+  withFallbackReason,
+  withLiveBucketNames
+} from './usage-details-history-fill'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { formatPlanLabel } from './usage-roster-formatting'
 import {
@@ -27,90 +24,6 @@ import {
   sortUsageDetailsSections,
   type UsageDetailsAgentSection
 } from './usage-details-model'
-
-/**
- * Rebuild the last known ProviderRateLimits for an account from the persisted readings store
- * so Usage details renders immediately without flashing "Not checked" on cold open.
- */
-export function hydrateLimitsFromReadings(
-  provider: ProviderRateLimits['provider'],
-  accountId: string | null | undefined,
-  hostId: string,
-  readings: UsageReadingsSnapshot | null,
-  nowMs: number
-): ProviderRateLimits | null {
-  if (!readings) {
-    return null
-  }
-  const targetHost = sanitizeUsageReadingKeySegment(hostId)
-  const targetProvider = sanitizeUsageReadingKeySegment(provider)
-  const targetAccount = sanitizeUsageReadingKeySegment(
-    normalizeUsageReadingAccountKey(accountId === 'system' ? null : accountId)
-  )
-
-  let session: RateLimitWindow | null = null
-  let weekly: RateLimitWindow | null = null
-  let fableWeekly: RateLimitWindow | null = null
-  let monthly: RateLimitWindow | null = null
-  const buckets: RateLimitBucket[] = []
-  let latestSec = 0
-
-  for (const [key, entry] of Object.entries(readings.series)) {
-    const parsed = parseUsageReadingSeriesKey(key)
-    if (
-      !parsed ||
-      parsed.hostId !== targetHost ||
-      parsed.provider !== targetProvider ||
-      parsed.accountKey !== targetAccount
-    ) {
-      continue
-    }
-    const last = entry.points.at(-1)
-    if (!last) {
-      continue
-    }
-    const [tSec, usedPercent, resetsAtSec] = last
-    // A window that has already reset no longer describes the account's usage.
-    if (resetsAtSec !== null && resetsAtSec * 1000 <= nowMs) {
-      continue
-    }
-    if (tSec > latestSec) {
-      latestSec = tSec
-    }
-    const win: RateLimitWindow = {
-      usedPercent,
-      windowMinutes: entry.windowMinutes,
-      resetsAt: resetsAtSec !== null ? resetsAtSec * 1000 : null,
-      resetDescription: null
-    }
-    if (parsed.windowKey === 'session') {
-      session = win
-    } else if (parsed.windowKey === 'weekly') {
-      weekly = win
-    } else if (parsed.windowKey === 'fableWeekly') {
-      fableWeekly = win
-    } else if (parsed.windowKey === 'monthly') {
-      monthly = win
-    } else {
-      buckets.push({ ...win, name: parsed.windowKey })
-    }
-  }
-
-  if (latestSec === 0) {
-    return null
-  }
-  return {
-    provider,
-    status: 'ok',
-    session,
-    weekly,
-    ...(fableWeekly ? { fableWeekly } : {}),
-    ...(monthly ? { monthly } : {}),
-    ...(buckets.length > 0 ? { buckets } : {}),
-    updatedAt: latestSec * 1000,
-    error: null
-  }
-}
 
 type CodexGroupTarget = {
   id: string | null
@@ -149,7 +62,7 @@ export function buildUsageDetailsSubmenuData(params: {
 }): {
   sections: UsageDetailsAgentSection[]
   /** Newest live read with numbers; history-filled rows keep their own "Read … ago" instead. */
-  oldestUpdatedAt: number | null
+  lastUpdatedAt: number | null
   isUpdating: boolean
 } {
   const { providers, ownerUsage, codexInfo, claudeInfo, display, hostId, readings, now, t } = params
@@ -255,13 +168,17 @@ export function buildUsageDetailsSubmenuData(params: {
       const stream = ownerUsage.rateLimits.antigravityAccounts ?? []
       if (stream.length > 0) {
         const liveId = provider.usageMetadata?.account?.id ?? null
+        const liveBuckets = liveBucketsById([provider, ...stream.map((a) => a.rateLimits)])
         const rows = stream.map((account) => {
           const showsLive = account.active && (liveId === null || liveId === account.accountId)
           const liveLimits = showsLive ? provider : account.rateLimits
           noteLive(liveLimits)
           const limits = hasReadableWindows(liveLimits)
             ? liveLimits
-            : (fallback('antigravity', account.accountId, false) ?? liveLimits)
+            : (withLiveBucketNames(
+                fallback('antigravity', account.accountId, false),
+                liveBuckets
+              ) ?? liveLimits)
           const rawFetching = showsLive && provider.status === 'fetching'
           if (rawFetching) {
             anyUpdating = true
@@ -300,7 +217,7 @@ export function buildUsageDetailsSubmenuData(params: {
   }
   return {
     sections: sortUsageDetailsSections(built),
-    oldestUpdatedAt: newestLiveAt > 0 ? newestLiveAt : null,
+    lastUpdatedAt: newestLiveAt > 0 ? newestLiveAt : null,
     isUpdating: anyUpdating
   }
 }

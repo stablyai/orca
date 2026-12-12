@@ -102,7 +102,7 @@ function FooterRowsFixture({ subOpen }: { subOpen: boolean }) {
                   sections={[sampleSection]}
                   display="remaining"
                   now={NOW}
-                  oldestUpdatedAt={NOW - 2 * MIN}
+                  lastUpdatedAt={NOW - 2 * MIN}
                   canSignIn={() => true}
                   onSignIn={noop}
                   onManageAccounts={noop}
@@ -149,7 +149,7 @@ function ViewSwitchFixture() {
             }
             readings={{ version: 1, series: {} }}
             now={NOW}
-            oldestUpdatedAt={NOW - 2 * MIN}
+            lastUpdatedAt={NOW - 2 * MIN}
             canSignIn={() => true}
             onSignIn={noop}
             onManageAccounts={noop}
@@ -357,7 +357,7 @@ export const usageDetailsAllAgentsRing = defineFixture({
           viewByAgent={{ codex: 'ring', claude: 'trend', antigravity: 'ring' }}
           onAgentViewChange={noop}
           now={NOW}
-          oldestUpdatedAt={NOW - 2 * MIN}
+          lastUpdatedAt={NOW - 2 * MIN}
           canSignIn={() => true}
           onSignIn={noop}
           onManageAccounts={noop}
@@ -378,7 +378,7 @@ export const usageDetailsAntigravity4Window = defineFixture({
           view="ring"
           onAgentViewChange={noop}
           now={NOW}
-          oldestUpdatedAt={NOW - 2 * MIN}
+          lastUpdatedAt={NOW - 2 * MIN}
           canSignIn={() => true}
           onSignIn={noop}
           onManageAccounts={noop}

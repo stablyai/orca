@@ -219,7 +219,7 @@ export function UsageDetailsSubmenu({
     resolveHostAccountLabel: (id) => claudeInfo.group?.targets.find((item) => item.id === id)?.label
   })
 
-  const { sections, oldestUpdatedAt, isUpdating } = useMemo(
+  const { sections, lastUpdatedAt, isUpdating } = useMemo(
     () =>
       open
         ? buildUsageDetailsSubmenuData({
@@ -233,7 +233,7 @@ export function UsageDetailsSubmenu({
             now,
             t
           })
-        : { sections: [], oldestUpdatedAt: null, isUpdating: false },
+        : { sections: [], lastUpdatedAt: null, isUpdating: false },
     [
       chartState.readings,
       claudeInfo,
@@ -292,7 +292,7 @@ export function UsageDetailsSubmenu({
           readings={chartState.readings}
           readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
           now={now}
-          oldestUpdatedAt={oldestUpdatedAt}
+          lastUpdatedAt={lastUpdatedAt}
           isUpdating={isUpdating}
           canSignIn={canSignIn}
           onSignIn={onSignIn}
