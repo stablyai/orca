@@ -239,6 +239,13 @@ describe('empty selector flags', () => {
         ['text', 'hi']
       ]
     ],
+    // google connect --account signed in whichever account Google offered, --services asked for
+    // every service, and gmail/drive read --out saved the download beside the cwd.
+    ['google connect', 'account', ['google', 'connect'], []],
+    ['google connect', 'account', ['google', 'connect'], [], '   '],
+    ['google connect', 'services', ['google', 'connect'], []],
+    ['gmail read', 'out', ['gmail', 'read'], [['download', 'gmail:att:1']]],
+    ['drive read', 'out', ['drive', 'read'], [['download', 'f1']]],
     ['sheets read', 'tab', ['sheets', 'read'], [['ref', 's1']]],
     [
       'sheets append',

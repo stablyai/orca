@@ -17,8 +17,8 @@ import {
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -129,8 +129,8 @@ export async function runGoogleConnect(
   input: NodeJS.ReadableStream = process.stdin
 ): Promise<void> {
   prepare(ctx, 'orca google connect')
-  const account = getOptionalStringFlag(ctx.flags, 'account')
-  const services = readServices(getOptionalStringFlag(ctx.flags, 'services'))
+  const account = getPresentNonBlankStringFlag(ctx.flags, 'account')
+  const services = readServices(getPresentNonBlankStringFlag(ctx.flags, 'services'))
   const started = await ctx.client.call<GoogleSignInStatus>('google.signIn.start', {
     ...caller(),
     ...(account ? { account } : {}),
