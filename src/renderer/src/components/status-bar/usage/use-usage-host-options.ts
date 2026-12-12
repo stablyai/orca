@@ -14,7 +14,6 @@ import { useAppStore } from '../../../store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
   isUnresolvedOwnerHostId,
-  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
@@ -52,9 +51,9 @@ export function useUsageMachine(): UsageMachineView {
       return saved
     }
     // Why: a removed machine is ignored, not rewritten, so re-adding it restores the pick.
-    const parsed = parseExecutionHostId(saved)
-    return parsed?.kind === 'runtime' &&
-      s.runtimeEnvironments.some((environment) => environment.id === parsed.environmentId)
+    return s.runtimeEnvironments.some(
+      (environment) => toRuntimeExecutionHostId(environment.id) === saved
+    )
       ? saved
       : null
   })

@@ -192,7 +192,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
-  const isEmptyUsageState = isUsageEmptyState(rateLimits, usageSettings)
+  // Why: a picked machine keeps the popover, which holds the only way back to following the workspace.
+  const isEmptyUsageState =
+    usageMachine.pickedHostId === null && isUsageEmptyState(rateLimits, usageSettings)
   const showEmptyUsageCta = isEmptyUsageState && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 

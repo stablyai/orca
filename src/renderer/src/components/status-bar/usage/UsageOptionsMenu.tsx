@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -33,6 +33,30 @@ const COLLISION_PADDING = { top: 8, bottom: 32, left: 8, right: 8 } as const
 const FOLLOW_VALUE = 'current-workspace'
 const OPTIONS_MENU_ATTR = { 'data-usage-options-menu': '' } as const
 
+/**
+ * Lets a popup trigger also be a menu item, since Radix menus swallow Tab and only roving focus
+ * reaches items. The item claims Enter/Space, so its select opens the popup; a pointer press
+ * already toggled it, so that press's select must not reopen it.
+ */
+function useTriggerMenuItem(setOpen: (open: boolean) => void) {
+  const pressed = useRef(false)
+  return {
+    onPointerDownCapture: () => {
+      pressed.current = true
+    },
+    onKeyDownCapture: () => {
+      pressed.current = false
+    },
+    onSelect: (event: Event) => {
+      event.preventDefault()
+      if (!pressed.current) {
+        setOpen(true)
+      }
+      pressed.current = false
+    }
+  }
+}
+
 /** The options menu and its portaled machine list sit outside the usage popover's DOM. */
 export function isUsageOptionsMenuTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-usage-options-menu]') !== null
@@ -44,16 +68,19 @@ export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): R
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
   const title = t('auto.components.status.bar.UsageOptionsMenu.title', 'Usage options')
+  const triggerItem = useTriggerMenuItem(setOpen)
 
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost-muted" size="icon-xs" type="button" aria-label={title}>
-              <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
-            </Button>
-          </DropdownMenuTrigger>
+          <DropdownMenuItem asChild {...triggerItem}>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost-muted" size="icon-xs" type="button" aria-label={title}>
+                <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
+              </Button>
+            </DropdownMenuTrigger>
+          </DropdownMenuItem>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
           {title}
@@ -67,7 +94,9 @@ export function UsageOptionsMenu({ machine }: { machine?: UsageMachineView }): R
 function UsageOptionsMenuContent({ machine }: { machine?: UsageMachineView }): React.JSX.Element {
   const t = useTranslate()
   const options = useUsageMachineOptions(machine?.pickedHostId ?? null)
-  const showMachine = machine?.hasOtherMachines === true && options.length > 1
+  // Why not the option count: an unreachable machine is left out, but a pick must stay changeable.
+  const showMachine =
+    machine !== undefined && (machine.hasOtherMachines || machine.pickedHostId !== null)
   return (
     <DropdownMenuContent
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
@@ -99,6 +128,7 @@ function MachineSection({
   const t = useTranslate()
   const setUsageMachine = useAppStore((s) => s.setUsageMachine)
   const [listOpen, setListOpen] = useState(false)
+  const triggerItem = useTriggerMenuItem(setListOpen)
   const label = t('auto.components.status.bar.UsageOptionsMenu.machine', 'Machine')
   const followText = t(
     'auto.components.status.bar.UsageOptionsMenu.currentWorkspace',
@@ -119,15 +149,7 @@ function MachineSection({
             setUsageMachine(value === FOLLOW_VALUE ? null : (value as ExecutionHostId))
           }
         >
-          {/* Why a menu item: Radix menus swallow Tab, so only roving focus reaches the trigger. */}
-          <DropdownMenuItem
-            asChild
-            onSelect={(event) => {
-              // Why: the menu item claims Enter/Space before the trigger sees them, so it opens the list.
-              event.preventDefault()
-              setListOpen(true)
-            }}
-          >
+          <DropdownMenuItem asChild {...triggerItem}>
             <SelectTrigger
               size="sm"
               className="w-full text-[13px]"
@@ -200,6 +222,8 @@ function DisplayToggle(): React.JSX.Element {
     >
       <ToggleGroupItem
         value={value}
+        // Why: the menu item's role would otherwise replace the toggle's.
+        role="radio"
         // Capture primary pointer intent before Radix roving focus can consume the click.
         onPointerDownCapture={(event) => {
           if (event.button === 0) {
