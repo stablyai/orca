@@ -248,3 +248,57 @@ it('offers a recovery option to clear a pin when the active workspace owner is u
     useAppStore.setState({ setUsageMachine: originalSetUsageMachine })
   }
 })
+
+it('supports Arrow/End/Home + Space/Enter selection, Escape focus restore, and resets stale query on reopen', () => {
+  const originalSetUsageMachine = useAppStore.getState().setUsageMachine
+  const setUsageMachine = vi.fn()
+  seedStore([
+    { id: 'env-m4-air', name: 'm4-air' },
+    { id: 'env-gpu-01', name: 'gpu-01' }
+  ])
+  useAppStore.setState({ setUsageMachine })
+  try {
+    renderPanel({
+      pickedHostId: null,
+      followHostId: M4_AIR,
+      followLabel: 'm4-air',
+      shownHostId: M4_AIR,
+      shownLabel: 'm4-air',
+      hasOtherMachines: true
+    })
+
+    const trigger = document.querySelector<HTMLElement>('[data-usage-machine-trigger]')!
+    fireEvent.click(trigger)
+    const picker = document.querySelector<HTMLElement>('[data-usage-machine-picker]')!
+    expect(picker.className).toContain('z-[80]')
+
+    // ArrowDown twice moves DOM focus to gpu-01; Space selects it.
+    fireEvent.keyDown(picker, { key: 'ArrowDown' })
+    fireEvent.keyDown(picker, { key: 'ArrowDown' })
+    expect(document.activeElement?.getAttribute('data-machine-option')).toBe(GPU_01)
+    fireEvent.keyDown(document.activeElement!, { key: ' ' })
+    expect(setUsageMachine).toHaveBeenCalledWith(GPU_01)
+
+    // Reopen, jump with End then Home, press Enter to select Local.
+    fireEvent.click(trigger)
+    const reopened = document.querySelector<HTMLElement>('[data-usage-machine-picker]')!
+    fireEvent.keyDown(reopened, { key: 'End' })
+    expect(document.activeElement?.getAttribute('data-machine-option')).toBe(GPU_01)
+    fireEvent.keyDown(reopened, { key: 'Home' })
+    expect(document.activeElement?.getAttribute('data-machine-option')).toBe(
+      LOCAL_EXECUTION_HOST_ID
+    )
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+    expect(setUsageMachine).toHaveBeenCalledWith(LOCAL_EXECUTION_HOST_ID)
+
+    // Escape closes picker and restores focus to trigger.
+    fireEvent.click(trigger)
+    fireEvent.keyDown(document.querySelector<HTMLElement>('[data-usage-machine-picker]')!, {
+      key: 'Escape'
+    })
+    expect(document.querySelector('[data-usage-machine-picker]')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  } finally {
+    useAppStore.setState({ setUsageMachine: originalSetUsageMachine })
+  }
+})

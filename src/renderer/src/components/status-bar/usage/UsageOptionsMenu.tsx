@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -51,6 +51,39 @@ export function useTriggerMenuItem(setOpen: (open: boolean) => void) {
 /** Portaled usage header popovers (options and machine picker) sit outside the usage menu's DOM. */
 export function isUsageOptionsMenuTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-usage-options-menu]') !== null
+}
+
+/** Right-rail header refresh button paired beside UsageOptionsMenu. */
+export function UsageHeaderRefreshButton({
+  disabled,
+  isRefreshing,
+  onRefresh
+}: {
+  disabled: boolean
+  isRefreshing: boolean
+  onRefresh: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DropdownMenuItem
+      asChild
+      onSelect={(event) => {
+        event.preventDefault()
+        onRefresh()
+      }}
+      disabled={disabled}
+    >
+      <Button
+        variant="ghost-muted"
+        size="icon-xs"
+        type="button"
+        disabled={disabled}
+        aria-label={t('auto.components.status.bar.StatusBar.3325d996cb', 'Refresh rate limits')}
+      >
+        <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
+      </Button>
+    </DropdownMenuItem>
+  )
 }
 
 /** Header options button (sliders) for the usage popover: Detailed/Compact and Left/Used. */

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useId, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Laptop, Search, Server } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -29,14 +29,7 @@ export function UsageMachineSwitcher({
   const [query, setQuery] = useState('')
   const [focusedIndex, setFocusedIndex] = useState(0)
   const hasOpened = useLatchedOpen(open)
-  const triggerItem = useTriggerMenuItem(setOpen)
   const { shownHostId, shownLabel } = machine
-  if (!shownHostId || !shownLabel) {
-    return null
-  }
-  const isLocal = shownHostId === LOCAL_EXECUTION_HOST_ID
-  const HostIcon = isLocal ? Laptop : Server
-  const machineAriaLabel = t('auto.components.status.bar.UsageOptionsMenu.machine', 'Machine')
 
   const handleOpenChange = (next: boolean): void => {
     setOpen(next)
@@ -45,6 +38,13 @@ export function UsageMachineSwitcher({
       setFocusedIndex(0)
     }
   }
+  const triggerItem = useTriggerMenuItem(handleOpenChange)
+  if (!shownHostId || !shownLabel) {
+    return null
+  }
+  const isLocal = shownHostId === LOCAL_EXECUTION_HOST_ID
+  const HostIcon = isLocal ? Laptop : Server
+  const machineAriaLabel = t('auto.components.status.bar.UsageOptionsMenu.machine', 'Machine')
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -102,6 +102,7 @@ function UsageMachinePickerContent({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const listboxId = useId()
   const options = useUsageMachineOptions(machine.pickedHostId, machine.followHostId)
   const listRef = useRef<HTMLDivElement>(null)
   const showSearch = options.length > SEARCH_THRESHOLD
@@ -119,6 +120,8 @@ function UsageMachinePickerContent({
     options.some((option) => option.hostId === machine.followHostId)
   const showClearPinFallback = machine.pickedHostId !== null && !hasSelectableFollowHost
   const totalItems = filtered.length + (showClearPinFallback ? 1 : 0)
+  const clampedIndex = totalItems > 0 ? Math.min(focusedIndex, totalItems - 1) : -1
+  const activeDescendantId = clampedIndex >= 0 ? `${listboxId}-opt-${clampedIndex}` : undefined
 
   const handleSelect = (hostId: ExecutionHostId): void => {
     appStoreActions.setUsageMachine(
@@ -132,35 +135,57 @@ function UsageMachinePickerContent({
     onClose()
   }
 
-  const moveFocus = (delta: number): void => {
-    if (totalItems === 0) {
-      return
-    }
-    const next = (focusedIndex + delta + totalItems) % totalItems
+  const focusOption = (next: number): void => {
     onFocusIndex(next)
     const row = listRef.current?.children[next]
     if (row instanceof HTMLElement) {
       row.scrollIntoView({ block: 'nearest' })
+      if (!showSearch) {
+        row.focus()
+      }
+    }
+  }
+
+  const moveFocus = (delta: number): void => {
+    if (totalItems === 0) {
+      return
+    }
+    const base = Math.max(clampedIndex, 0)
+    focusOption((base + delta + totalItems) % totalItems)
+  }
+
+  const activateFocused = (): void => {
+    if (clampedIndex < 0) {
+      return
+    }
+    if (showClearPinFallback && clampedIndex === filtered.length) {
+      handleClearPin()
+      return
+    }
+    const target = filtered[clampedIndex]
+    if (target) {
+      handleSelect(target.hostId)
     }
   }
 
   const handleKeyDown = (event: React.KeyboardEvent): void => {
+    const inSearchInput = event.target instanceof HTMLInputElement
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       moveFocus(1)
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
       moveFocus(-1)
-    } else if (event.key === 'Enter') {
-      if (showClearPinFallback && focusedIndex === filtered.length) {
+    } else if (event.key === 'Home' && !inSearchInput && totalItems > 0) {
+      event.preventDefault()
+      focusOption(0)
+    } else if (event.key === 'End' && !inSearchInput && totalItems > 0) {
+      event.preventDefault()
+      focusOption(totalItems - 1)
+    } else if (event.key === 'Enter' || (event.key === ' ' && !inSearchInput)) {
+      if (clampedIndex >= 0) {
         event.preventDefault()
-        handleClearPin()
-        return
-      }
-      const target = filtered[focusedIndex]
-      if (target) {
-        event.preventDefault()
-        handleSelect(target.hostId)
+        activateFocused()
       }
     }
   }
@@ -180,7 +205,7 @@ function UsageMachinePickerContent({
       align="start"
       sideOffset={5}
       collisionPadding={COLLISION_PADDING}
-      className="w-[268px] max-w-[calc(100vw-2rem)]"
+      className="z-[80] w-[268px] max-w-[calc(100vw-2rem)]"
       onKeyDown={handleKeyDown}
       onEscapeKeyDown={(event) => {
         event.stopPropagation()
@@ -198,14 +223,18 @@ function UsageMachinePickerContent({
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder={filterPlaceholder}
             aria-label={filterPlaceholder}
+            aria-controls={listboxId}
+            aria-activedescendant={activeDescendantId}
             className="w-full min-w-0 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/70 outline-none"
           />
         </div>
       ) : null}
       <div
+        id={listboxId}
         ref={listRef}
         role="listbox"
         aria-label={t('auto.components.status.bar.UsageOptionsMenu.machine', 'Machine')}
+        aria-activedescendant={showSearch ? undefined : activeDescendantId}
         className="scrollbar-sleek max-h-[224px] overflow-x-hidden overflow-y-auto overscroll-contain p-1"
       >
         {filtered.length === 0 ? (
@@ -232,15 +261,17 @@ function UsageMachinePickerContent({
             return (
               <button
                 key={option.hostId}
+                id={`${listboxId}-opt-${index}`}
                 type="button"
                 role="option"
                 aria-selected={isSelected}
                 data-machine-option={option.hostId}
                 onMouseEnter={() => onFocusIndex(index)}
+                onFocus={() => onFocusIndex(index)}
                 onClick={() => handleSelect(option.hostId)}
                 className={cn(
                   'flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-[5px] px-2 py-1.5 text-left text-xs text-foreground outline-none',
-                  index === focusedIndex && 'bg-accent',
+                  index === clampedIndex && 'bg-accent',
                   isSelected && 'font-medium',
                   option.unreachable && 'opacity-70'
                 )}
@@ -274,8 +305,8 @@ function UsageMachinePickerContent({
                       className={cn(
                         'shrink-0 rounded px-1.5 py-[2.5px] text-[10px] font-medium leading-none',
                         isWorkspace
-                          ? 'bg-accent text-foreground'
-                          : 'bg-secondary text-muted-foreground'
+                          ? 'bg-foreground/10 text-foreground'
+                          : 'bg-foreground/5 text-muted-foreground'
                       )}
                     >
                       {badge}
@@ -291,15 +322,17 @@ function UsageMachinePickerContent({
         )}
         {showClearPinFallback ? (
           <button
+            id={`${listboxId}-opt-${filtered.length}`}
             type="button"
             role="option"
             aria-selected={false}
             data-machine-option="clear-pin"
             onMouseEnter={() => onFocusIndex(filtered.length)}
+            onFocus={() => onFocusIndex(filtered.length)}
             onClick={handleClearPin}
             className={cn(
               'mt-1 flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-[5px] px-2 py-1.5 text-left text-xs text-muted-foreground outline-none hover:text-foreground',
-              focusedIndex === filtered.length && 'bg-accent text-foreground'
+              clampedIndex === filtered.length && 'bg-accent text-foreground'
             )}
           >
             <span className="truncate">

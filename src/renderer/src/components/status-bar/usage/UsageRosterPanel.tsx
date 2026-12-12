@@ -1,6 +1,5 @@
 import React from 'react'
-import { ChevronRight, RefreshCw } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
@@ -23,7 +22,7 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
-import { UsageOptionsMenu } from './UsageOptionsMenu'
+import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
 import { DetailMetric } from './usage-roster-metrics'
@@ -290,27 +289,11 @@ export function UsageRosterPanel({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <DropdownMenuItem
-            asChild
-            onSelect={(event) => {
-              event.preventDefault()
-              onRefresh()
-            }}
+          <UsageHeaderRefreshButton
             disabled={!actionsAvailable}
-          >
-            <Button
-              variant="ghost-muted"
-              size="icon-xs"
-              type="button"
-              disabled={!actionsAvailable}
-              aria-label={t(
-                'auto.components.status.bar.StatusBar.3325d996cb',
-                'Refresh rate limits'
-              )}
-            >
-              <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
-            </Button>
-          </DropdownMenuItem>
+            isRefreshing={isRefreshing}
+            onRefresh={onRefresh}
+          />
           <UsageOptionsMenu />
         </div>
       </div>
