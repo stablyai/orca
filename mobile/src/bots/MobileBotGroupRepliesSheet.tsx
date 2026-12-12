@@ -7,7 +7,7 @@ import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { botGroupRoom, type BotGroup } from '../../../src/shared/bots/bot-group'
 import type { BotGroupTranscriptAction } from '../../../src/shared/bots/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { groupUpdate } from './bot-group-operations'
+import { groupSetReplies } from './bot-group-operations'
 import type { PhoneBot } from './host-bots-operations'
 
 /** Who answers the owner's posts: one member, all of them, or only who's mentioned. */
@@ -35,9 +35,10 @@ export function MobileBotGroupRepliesSheet({
   const defaultId = group.replyMode.kind === 'bot' ? group.replyMode.botId : null
   const choose = async (replyMode: BotGroup['replyMode']) => {
     try {
-      const result = groupUpdate.interpret(
-        await groupUpdate.request(client, {
+      const result = groupSetReplies.interpret(
+        await groupSetReplies.request(client, {
           groupId: group.id,
+          threadId,
           revision: group.revision,
           replyMode
         })
