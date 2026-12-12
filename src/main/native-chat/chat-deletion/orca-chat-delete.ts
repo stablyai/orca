@@ -11,7 +11,10 @@ import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  closeStructuredAgentSessionChild,
+  type StructuredAgentSessionCloseOptions
+} from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import { handOverBotChatToHome } from '../../bots/bot-side-chat-handover'
 import type { Bot } from '../../../shared/bot-types'
@@ -37,7 +40,7 @@ import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structur
 export type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
 // A send that reopens the chat between its stop and the commit is stopped again, this many times.
-const STOP_ATTEMPTS = 3
+export const STOP_ATTEMPTS = 3
 
 /** The chat a session belongs to: every record its /clear lineage shares, keyed by its first. */
 export function chatLineage(
@@ -146,26 +149,35 @@ function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promis
   })
 }
 
+/** `forMove`: the chat is only closed to be filed elsewhere, so its queue stays and `admitClose`
+ *  has the last word in each lane; a kept Codex run is stopped only for a chat that was open, and
+ *  nothing is interrupted before the chat is admitted as idle. */
+export type StopChatForMove = Required<Pick<StructuredAgentSessionCloseOptions, 'admitClose'>>
+
 /** Stops each session of the chat, dropping queued follow-ups first and covering unopened kept Codex runs,
  *  and closes its tab in every person's list on every client: a deleted chat can't stay open anywhere. */
-async function stopChat(
+export async function stopChat(
   runtime: OrcaRuntimeService,
   host: ChatHost,
-  records: readonly AgentSessionRecord[]
+  records: readonly AgentSessionRecord[],
+  forMove?: StopChatForMove
 ): Promise<boolean> {
-  for (const { sessionId } of records) {
-    if (host.hasSession(sessionId)) {
-      await dropQueuedFollowUpsForDelete(host, sessionId)
+  if (!forMove) {
+    for (const { sessionId } of records) {
+      if (host.hasSession(sessionId)) {
+        await dropQueuedFollowUpsForDelete(host, sessionId)
+      }
     }
   }
   for (const record of records) {
     const { sessionId } = record
-    if (
+    const wasOpen =
       host.hasSession(sessionId) ||
       host.isSessionTabVisible(sessionId) ||
       runtime.chatTabPeople(sessionId).length > 1
-    ) {
-      if (record.provider === 'codex') {
+    if (wasOpen) {
+      // Delete interrupts the Codex subtree first; a move has proven the chat idle, so it must not.
+      if (record.provider === 'codex' && !forMove) {
         const rootThreadIds = codexRootThreadIds(host.deps.store.getRecord(sessionId) ?? record)
         await host.serialize(sessionId, async () => {
           await host.deps.adapter.prepareChatDelete?.(sessionId, rootThreadIds)
@@ -174,14 +186,16 @@ async function stopChat(
       const closed = await closeStructuredAgentSessionChild(sessionId, {
         runtime,
         chatGone: true,
-        skipBotHandover: true
+        skipBotHandover: true,
+        // The user asked for the move, so a chat open in their tab is closable; only work stops it.
+        ...(forMove ? { admitClose: forMove.admitClose, closesHeldTab: true as const } : {})
       })
       if (!closed.stopped) {
         console.warn('[chat-delete] could not stop the chat', closed.reason)
         return false
       }
     }
-    if (record.provider === 'codex') {
+    if (record.provider === 'codex' && (wasOpen || !forMove)) {
       const current = host.deps.store.getRecord(sessionId) ?? record
       const pooledRun = codexPooledRunFromRecord(current)
       if (pooledRun) {

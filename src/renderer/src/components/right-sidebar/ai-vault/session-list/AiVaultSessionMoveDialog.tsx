@@ -30,7 +30,8 @@ export function AiVaultSessionMoveDialog({
   sessionId,
   currentWorkspaceId,
   open,
-  onOpenChange
+  onOpenChange,
+  closeOpen = false
 }: {
   session: Pick<
     AiVaultSession,
@@ -41,6 +42,8 @@ export function AiVaultSessionMoveDialog({
   currentWorkspaceId: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The chat is open in a tab: the host stops it, if idle, and it reopens in the new project. */
+  closeOpen?: boolean
 }): JSX.Element {
   const t = useTranslate()
   const worktrees = useAllWorktrees()
@@ -114,6 +117,12 @@ export function AiVaultSessionMoveDialog({
     settings,
     worktrees
   ])
+  const openInProject = (option: MoveOption): Promise<boolean> =>
+    activateAiVaultStructuredSession({
+      agent: session.agent,
+      executionHostId: session.executionHostId,
+      structuredSession: { sessionId, workspaceId: option.workspaceId }
+    })
   const move = (option: MoveOption): void => {
     onOpenChange(false)
     void moveOrcaChatToWorkspace(
@@ -126,15 +135,22 @@ export function AiVaultSessionMoveDialog({
       },
       option.workspaceId,
       option.label,
-      () =>
-        void activateAiVaultStructuredSession({
-          agent: session.agent,
-          executionHostId: session.executionHostId,
-          structuredSession: { sessionId, workspaceId: option.workspaceId }
-        })
+      closeOpen ? undefined : () => void openInProject(option),
+      { closeOpen }
     ).then((moved) => {
-      if (moved) {
-        notifyAiVaultChatMoved()
+      if (!moved) {
+        return
+      }
+      notifyAiVaultChatMoved()
+      if (closeOpen) {
+        // The host closed its tab; this drops any copy the window still shows, then follows the chat.
+        const state = useAppStore.getState()
+        for (const tab of state.unifiedTabsByWorktree[currentWorkspaceId ?? ''] ?? []) {
+          if (tab.contentType === 'agent-session' && tab.entityId === sessionId) {
+            state.closeUnifiedTab(tab.id)
+          }
+        }
+        void openInProject(option)
       }
     })
   }

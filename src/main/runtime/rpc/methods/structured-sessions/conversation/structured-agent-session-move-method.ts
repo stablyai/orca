@@ -13,6 +13,8 @@ export const STRUCTURED_AGENT_SESSION_MOVE_METHOD = defineLayoutWriteMethod({
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)
     ownerOnly(ctx, 'Only the owner moves chats, in Orca.')
-    return moveOrcaChat(ctx.runtime, params.sessionId, params.worktree)
+    return moveOrcaChat(ctx.runtime, params.sessionId, params.worktree, {
+      closeOpen: params.closeOpen
+    })
   }
 })

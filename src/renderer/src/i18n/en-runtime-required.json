@@ -2181,6 +2181,7 @@
   },
   "chats": {
     "move": {
+      "busy": "Stop the reply first, then move the chat",
       "floating": "Pick a project to move the chat to",
       "groupRoom": "A group room's chat can't be moved",
       "home": "A managed agent's Home Chat can't be moved",

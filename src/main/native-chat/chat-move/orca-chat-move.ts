@@ -1,5 +1,6 @@
-// Move chat: the user puts a closed chat in another project on the same host. Its whole /clear
-// lineage moves in one store commit; the agent's own transcript stays, since it resumes by id.
+// Move chat: the user puts a chat in another project on the same host. Its whole /clear lineage
+// moves in one store commit; the agent's own transcript stays, since it resumes by id. An open idle
+// chat (`closeOpen`) is stopped the way delete stops it, then moved; a working one is refused.
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import type {
@@ -9,7 +10,16 @@ import type {
 import { botOfSession } from '../../bots/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
-import { chatLineage, inLanes, ownsOpenDispatch } from '../chat-deletion/orca-chat-delete'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  type ChatHost,
+  chatLineage,
+  inLanes,
+  ownsOpenDispatch,
+  stopChat,
+  STOP_ATTEMPTS
+} from '../chat-deletion/orca-chat-delete'
+import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
 import { agentSessionLeaseIsReleased } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import {
   keptProviderRelay,
@@ -22,6 +32,11 @@ const MOVABLE_PROVIDERS: ReadonlySet<string> = new Set(['claude', 'codex'])
 // Matches rewind: wait briefly for a kept run to answer before calling it gone.
 const KEPT_AGENT_WAIT_MS = 1_500
 
+export type MoveChatOptions = {
+  /** Stop an idle open chat to move it; a chat that works or has queued messages is refused 'busy'. */
+  closeOpen?: boolean
+}
+
 const refused = (reason: OrcaChatMoveRefusal): OrcaChatMoveResult => ({
   outcome: 'refused',
   reason
@@ -31,7 +46,8 @@ const refused = (reason: OrcaChatMoveRefusal): OrcaChatMoveResult => ({
 export async function moveOrcaChat(
   runtime: OrcaRuntimeService,
   sessionId: string,
-  worktreeSelector: string
+  worktreeSelector: string,
+  options: MoveChatOptions = {}
 ): Promise<OrcaChatMoveResult> {
   await runtime.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
@@ -68,85 +84,153 @@ export async function moveOrcaChat(
     return refused('other-host')
   }
   const sessionIds = chat.records.map((record) => record.sessionId)
-  return inLanes(host, sessionIds, async (): Promise<OrcaChatMoveResult> => {
-    // A running chat's process and tab stay in the old folder; the user closes it first.
-    if (
-      sessionIds.some(
-        (id) =>
-          host.hasSession(id) ||
-          host.isSessionTabVisible(id) ||
-          runtime.chatTabPeople(id).length > 1
-      )
-    ) {
-      return refused('open')
-    }
-    const current = sessionIds.flatMap((id) => host.deps.store.getRecord(id) ?? [])
-    // A /clear since the first read added a session the lanes don't hold: retry, don't half-move.
-    const again = chatLineage(host, sessionId)
-    if (
-      !again ||
-      again.records.length !== sessionIds.length ||
-      again.records.some((record) => !sessionIds.includes(record.sessionId))
-    ) {
-      return refused('unavailable')
-    }
-    // A held lease or a kept run is an agent still alive somewhere, in the old folder.
-    if (
-      current.some(
-        (record) =>
-          !agentSessionLeaseIsReleased(record.lease) ||
-          keptProviderRelay(record.sessionId) !== undefined
-      )
-    ) {
-      return refused('open')
-    }
-    for (const record of current) {
-      const liveness = await providerRelayRunLiveness(record, {
-        waitMs: KEPT_AGENT_WAIT_MS,
-        observe: true
-      })
-      if (liveness !== 'gone') {
-        return refused('open')
+  const closeOpen = options.closeOpen === true
+  // Already filed there: don't close a tab for nothing.
+  if (
+    closeOpen &&
+    chat.records.every((record) => record.location.workspaceId === target.workspaceId)
+  ) {
+    return { outcome: 'unchanged', workspaceId: target.workspaceId }
+  }
+  for (let attempt = 0; attempt < (closeOpen ? STOP_ATTEMPTS : 1); attempt++) {
+    if (closeOpen) {
+      const stopped = await stopIdleChat(runtime, host, chat.records)
+      if (stopped !== 'stopped') {
+        return refused(stopped)
       }
     }
-    if (ownsOpenDispatch(host, current)) {
-      return refused('workers')
-    }
-    const fromWorkspaceIds = new Set(
-      current
-        .map((record) => record.location.workspaceId)
-        .filter((workspaceId) => workspaceId !== target.workspaceId)
+    const result = await inLanes(host, sessionIds, () =>
+      moveInLanes(runtime, host, { sessionId, sessionIds, target, worktreeSelector, closeOpen })
     )
-    if (fromWorkspaceIds.size === 0) {
-      return { outcome: 'unchanged', workspaceId: target.workspaceId }
+    // A send that reopened the chat between its stop and the commit is stopped again.
+    if (result !== 'reopened') {
+      return result
     }
-    const committed = await inDestinationLifecycleOrder(
-      runtime.workspaceLifecycle,
-      target,
-      async (): Promise<OrcaChatMoveResult> => {
-        // A destination removed while the checks above awaited must not receive the chat.
-        const still = await runtime.resolveChatMoveLocation(worktreeSelector).catch(() => null)
-        if (still?.workspaceId !== target.workspaceId) {
-          return refused('unavailable')
-        }
-        const chatMove = { sessionIds, at: Date.now() }
-        const moved = await host.deps.store.rekeyWorkspaceLocations(
-          [...fromWorkspaceIds].map((fromWorkspaceId) => ({
-            fromWorkspaceId,
-            toWorkspaceId: target.workspaceId,
-            toWorkspaceKind: target.workspaceKind,
-            executionHostId: target.executionHostId,
-            toWslDistro: target.wslDistro,
-            chatMove
-          }))
-        )
-        if (moved.length > 0) {
-          // Lists and phones read the status feed, which still files the chat under the old workspace.
-          host.tabs.rekeyWorkspaceLocations(moved)
-        }
-        return { outcome: 'moved', workspaceId: target.workspaceId, sessionIds: moved }
-      }
-    )
-    return committed ?? refused('unavailable')
+  }
+  return refused('open')
+}
+
+/** Stops the open sessions of an idle chat. 'busy': a reply runs or messages wait to be sent. */
+async function stopIdleChat(
+  runtime: OrcaRuntimeService,
+  host: ChatHost,
+  records: readonly AgentSessionRecord[]
+): Promise<'stopped' | 'busy' | 'unavailable' | 'open'> {
+  if (records.some(({ sessionId }) => runtime.chatTabPeople(sessionId).length > 1)) {
+    return 'open'
+  }
+  for (const { sessionId } of records) {
+    if (
+      host.hasSession(sessionId) &&
+      (await unsettledQueuedMessages((await host.conversation(sessionId)).journal)).length > 0
+    ) {
+      return 'busy'
+    }
+  }
+  let busy = false
+  const stopped = await stopChat(runtime, host, records, {
+    // The lane's own read of the turn, so a reply that starts as the close begins is not cut.
+    admitClose: (work) => {
+      const idle =
+        work.state === 'idle' ||
+        (work.state === 'unknown' && !(work.sessionId !== null && host.hasSession(work.sessionId)))
+      busy ||= !idle
+      return idle
+    }
   })
+  if (stopped) {
+    return 'stopped'
+  }
+  return busy ? 'busy' : 'unavailable'
+}
+
+async function moveInLanes(
+  runtime: OrcaRuntimeService,
+  host: ChatHost,
+  chat: {
+    sessionId: string
+    sessionIds: readonly string[]
+    target: Awaited<ReturnType<OrcaRuntimeService['resolveChatMoveLocation']>>
+    worktreeSelector: string
+    closeOpen: boolean
+  }
+): Promise<OrcaChatMoveResult | 'reopened'> {
+  const { sessionId, sessionIds, target, worktreeSelector, closeOpen } = chat
+  // A running chat's process and tab stay in the old folder; without `closeOpen` the user closes it.
+  const stillOpen = (): OrcaChatMoveResult | 'reopened' =>
+    closeOpen ? 'reopened' : refused('open')
+  if (sessionIds.some((id) => runtime.chatTabPeople(id).length > 1)) {
+    return refused('open')
+  }
+  if (sessionIds.some((id) => host.hasSession(id) || host.isSessionTabVisible(id))) {
+    return stillOpen()
+  }
+  const current = sessionIds.flatMap((id) => host.deps.store.getRecord(id) ?? [])
+  // A /clear since the first read added a session the lanes don't hold: retry, don't half-move.
+  const again = chatLineage(host, sessionId)
+  if (
+    !again ||
+    again.records.length !== sessionIds.length ||
+    again.records.some((record) => !sessionIds.includes(record.sessionId))
+  ) {
+    return refused('unavailable')
+  }
+  // A held lease or a kept run is an agent still alive somewhere, in the old folder.
+  if (
+    current.some(
+      (record) =>
+        !agentSessionLeaseIsReleased(record.lease) ||
+        keptProviderRelay(record.sessionId) !== undefined
+    )
+  ) {
+    return stillOpen()
+  }
+  for (const record of current) {
+    const liveness = await providerRelayRunLiveness(record, {
+      waitMs: KEPT_AGENT_WAIT_MS,
+      observe: true
+    })
+    if (liveness !== 'gone') {
+      return stillOpen()
+    }
+  }
+  if (ownsOpenDispatch(host, current)) {
+    return refused('workers')
+  }
+  const fromWorkspaceIds = new Set(
+    current
+      .map((record) => record.location.workspaceId)
+      .filter((workspaceId) => workspaceId !== target.workspaceId)
+  )
+  if (fromWorkspaceIds.size === 0) {
+    return { outcome: 'unchanged', workspaceId: target.workspaceId }
+  }
+  const committed = await inDestinationLifecycleOrder(
+    runtime.workspaceLifecycle,
+    target,
+    async (): Promise<OrcaChatMoveResult> => {
+      // A destination removed while the checks above awaited must not receive the chat.
+      const still = await runtime.resolveChatMoveLocation(worktreeSelector).catch(() => null)
+      if (still?.workspaceId !== target.workspaceId) {
+        return refused('unavailable')
+      }
+      const chatMove = { sessionIds, at: Date.now() }
+      const moved = await host.deps.store.rekeyWorkspaceLocations(
+        [...fromWorkspaceIds].map((fromWorkspaceId) => ({
+          fromWorkspaceId,
+          toWorkspaceId: target.workspaceId,
+          toWorkspaceKind: target.workspaceKind,
+          executionHostId: target.executionHostId,
+          toWslDistro: target.wslDistro,
+          chatMove
+        }))
+      )
+      if (moved.length > 0) {
+        // Lists and phones read the status feed, which still files the chat under the old workspace.
+        host.tabs.rekeyWorkspaceLocations(moved)
+      }
+      return { outcome: 'moved', workspaceId: target.workspaceId, sessionIds: moved }
+    }
+  )
+  return committed ?? refused('unavailable')
 }
