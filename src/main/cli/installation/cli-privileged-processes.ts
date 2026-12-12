@@ -20,11 +20,16 @@ function quoteAppleScript(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 }
 
-export async function writeWindowsUserPath(value: string): Promise<void> {
+export async function writeWindowsUserPath(value: string, expandable: boolean): Promise<void> {
+  const quotedValue = quotePowerShellLiteral(value)
+  // Why: .NET SetEnvironmentVariable always writes REG_SZ, downgrading existing REG_EXPAND_SZ entries.
+  const command = expandable
+    ? `$k=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment',$true);try{$k.SetValue('Path',${quotedValue},[Microsoft.Win32.RegistryValueKind]::ExpandString)}finally{if($k){$k.Dispose()}}`
+    : `[Environment]::SetEnvironmentVariable('Path', ${quotedValue}, 'User')`
   await runWindowsPathCommand([
     '-NoProfile',
     '-Command',
-    `${POWERSHELL_UTF8_OUTPUT_PREAMBLE}[Environment]::SetEnvironmentVariable('Path', ${quotePowerShellLiteral(value)}, 'User')`
+    `${POWERSHELL_UTF8_OUTPUT_PREAMBLE}${command}`
   ])
 }
 

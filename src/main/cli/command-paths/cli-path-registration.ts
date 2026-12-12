@@ -98,7 +98,12 @@ export class CliPathRegistration extends CliCommandInstallation {
       return
     }
     entries.push(pathDirectory)
-    await this.writeWindowsUserPathEntry(entries.join(';'), pathDirectory, 'add')
+    await this.writeWindowsUserPathEntry(
+      entries.join(';'),
+      pathDirectory,
+      'add',
+      current.expandable
+    )
   }
 
   protected async removeWindowsPathEntry(pathDirectory: string): Promise<void> {
@@ -114,7 +119,12 @@ export class CliPathRegistration extends CliCommandInstallation {
     if (nextEntries.length === entries.length) {
       return
     }
-    await this.writeWindowsUserPathEntry(nextEntries.join(';'), pathDirectory, 'remove')
+    await this.writeWindowsUserPathEntry(
+      nextEntries.join(';'),
+      pathDirectory,
+      'remove',
+      current.expandable
+    )
   }
 
   protected async readWindowsUserPathForMutation(): Promise<{
@@ -133,10 +143,11 @@ export class CliPathRegistration extends CliCommandInstallation {
   protected async writeWindowsUserPathEntry(
     value: string,
     pathDirectory: string,
-    action: 'add' | 'remove'
+    action: 'add' | 'remove',
+    expandable: boolean
   ): Promise<void> {
     try {
-      await this.userPathWriter(value)
+      await this.userPathWriter(value, expandable)
       this.userPathCacheInvalidator()
     } catch (error) {
       if (!isWindowsUserPathPermissionError(error)) {
