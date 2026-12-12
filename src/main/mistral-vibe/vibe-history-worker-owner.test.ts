@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { expect, it } from 'vitest'
+import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import { UsageScanWorkerClient } from '../usage/scan-worker/usage-scan-worker-client'
 import { createUsageScanWorkerTransport } from '../usage/scan-worker/usage-scan-worker-cache-cleanup'
 import { installVibeHistoryFixture } from './vibe-history-reader.test-fixture'
@@ -82,7 +83,7 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     const ready = Promise.withResolvers<string>()
     await writeFile(
       reader,
-      `#!${process.execPath}\nprocess.stdout.write(Buffer.alloc(8 * 1024 * 1024))`,
+      `#!/bin/sh\nexec ${quotePosixShell(process.execPath)} -e 'process.stdout.write(Buffer.alloc(8 * 1024 * 1024))'\n`,
       {
         mode: 0o700
       }
