@@ -14,7 +14,8 @@ import {
 } from '../../../../shared/bots/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
-  botSidebarListedChats
+  botSidebarListedChats,
+  type BotLineLive
 } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import {
   botSidebarWorkerPagingLabel,
@@ -50,6 +51,7 @@ export function BotSidebarChats({
   allWorkspaces,
   lineageChildrenByParentIdentity,
   activeLine,
+  lineLive,
   steps,
   onStep,
   showOlder,
@@ -64,6 +66,8 @@ export function BotSidebarChats({
   allWorkspaces: readonly Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
+  /** The viewer's own live lines; one whose chat is not listed shows under Home Chat. */
+  lineLive?: BotLineLive
   steps: Readonly<Record<string, number>>
   onStep: (chatId: string, steps: number) => void
   showOlder: boolean
@@ -88,9 +92,10 @@ export function BotSidebarChats({
       workspaceChats,
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
-      activeLineId: activeLine?.id ?? null
+      activeLineId: activeLine?.id ?? null,
+      lineLive
     })
-  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine])
+  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine, lineLive])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
@@ -119,7 +124,7 @@ export function BotSidebarChats({
   const setOlderFocused = useCallback((chatId: string | null) => {
     focusedOlderChat.current = chatId
   }, [])
-  const liveLineIds = useMemo(() => botLiveWorkspaceIds(chats), [chats])
+  const liveLineIds = useMemo(() => botLiveWorkspaceIds(chats, lineLive), [chats, lineLive])
   const revealHeld = useMemo(
     () =>
       reveal && !reveal.target.hostDown
