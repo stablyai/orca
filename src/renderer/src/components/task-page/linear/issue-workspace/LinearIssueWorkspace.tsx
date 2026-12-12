@@ -43,6 +43,7 @@ type LinearIssueWorkspaceIssueProps = Omit<
   variant: 'sheet' | 'page'
   backLabel: string
   requestKey: string
+  hostEnvId: string | null | undefined
 }
 
 function LinearIssueWorkspaceIssue({
@@ -53,15 +54,13 @@ function LinearIssueWorkspaceIssue({
   variant,
   backLabel,
   sourceContext,
+  hostEnvId,
   requestKey
 }: LinearIssueWorkspaceIssueProps): React.JSX.Element {
   const t = useTranslate()
-  const activeRuntimeEnvironmentId = useAppStore(
-    (state) => state.settings?.activeRuntimeEnvironmentId
-  )
   const providerSettings = useMemo(
-    () => sourceContext ?? defaultScopeSource({ activeRuntimeEnvironmentId }),
-    [sourceContext, activeRuntimeEnvironmentId]
+    () => sourceContext ?? defaultScopeSource({ activeRuntimeEnvironmentId: hostEnvId }),
+    [sourceContext, hostEnvId]
   )
   const allWorktrees = useAllWorktrees()
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
@@ -206,6 +205,7 @@ export default function LinearIssueWorkspace({
       backLabel={backLabel}
       sourceContext={sourceContext}
       requestKey={requestKey}
+      hostEnvId={hostEnvId}
     />
   )
 }
