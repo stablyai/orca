@@ -62,7 +62,7 @@ function catalogWithRefresh(
     refresh: async () => {
       await refresh()
       // A confirmed refresh answers with the listing it verified; undefined would mean it failed.
-      return listing()
+      return { published: true, listing: listing() }
     },
     rows: (environment) => (environment === environmentId ? rows : null)
   }

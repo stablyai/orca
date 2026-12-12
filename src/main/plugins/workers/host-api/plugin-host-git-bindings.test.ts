@@ -305,6 +305,7 @@ describe('git.history anchoring', () => {
       services,
       scope: UNSCOPED_PLUGIN_HOST_CALL
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mock records the RPC params object.
     return runtimeRpc.mock.calls[0][1] as Record<string, unknown>
   }
 

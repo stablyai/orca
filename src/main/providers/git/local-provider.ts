@@ -3,7 +3,6 @@ import { checkIgnoredPaths } from '../../git/source-control/ignores/check-ignore
 import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/checkout'
 import { getHistory, getHistoryRefs } from '../../git/source-control/history'
 import { gitFastForward, gitFetch, gitPull, gitPush } from '../../git/remotes/remote'
-import { isGitRepo } from '../../git/repositories/discovery/repo-detection'
 import {
   getRemoteCommitUrl,
   getRemoteFileUrl,

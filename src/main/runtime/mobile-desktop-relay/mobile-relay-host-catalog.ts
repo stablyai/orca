@@ -28,10 +28,7 @@ import {
   type PairedWorkspaceContext,
   type PairedWorkspaceRowSource
 } from './paired-workspace-context'
-import type {
-  MobileDesktopRelayHosts,
-  MobileDesktopRelayListing
-} from './mobile-desktop-relay-hosts'
+import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import {
   describeRelayHost,
   describeRelayHosts,

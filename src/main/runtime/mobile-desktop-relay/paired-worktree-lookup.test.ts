@@ -57,7 +57,7 @@ function depsWith(
     sync: async () => {},
     // These tests drive the paired lookup path, not the relayed-row reuse window.
     sentAt: () => null,
-    refresh: async () => listing(),
+    refresh: async () => ({ published: true, listing: listing() }),
     rows: (environment, rowFence) =>
       environment === environmentId && rowFence === fence ? rows() : null
   }
@@ -104,7 +104,7 @@ describe('resolvePairedWorktreeId', () => {
       sentAt: () => null,
       refresh: async () => {
         current = [row('repo::/w', 'inst-new')]
-        return listing()
+        return { published: true, listing: listing() }
       },
       rows: (environment, rowFence) =>
         environment === environmentId && rowFence === fence ? current : null
@@ -164,11 +164,14 @@ describe('resolvePairedWorktreeId', () => {
       sentAt: () => null,
       // The server re-paired while the fetch ran; the refresh reports the new fence.
       refresh: async () => ({
-        ...rePaired,
-        environments: rePaired.environments.map((environment) => ({
-          ...environment,
-          pairingRevision: 4
-        }))
+        published: true,
+        listing: {
+          ...rePaired,
+          environments: rePaired.environments.map((environment) => ({
+            ...environment,
+            pairingRevision: 4
+          }))
+        }
       }),
       // Rows are reachable under any fence, so only the fence check can refuse.
       rows: (environment) => (environment === environmentId ? [row('repo::/w', 'inst-9')] : null)

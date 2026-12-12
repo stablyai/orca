@@ -306,6 +306,7 @@
     "auto.components.settings.PluginContributionActionEvents.detail",
     "auto.components.settings.PluginContributionActionEvents.editorTypographyChanged",
     "auto.components.settings.PluginContributionActionEvents.workspaceChanged",
+    "auto.components.settings.PluginContributionActionEvents.workspaceGitChanged",
     "auto.components.settings.PluginContributionActionEvents.worktreeCreated",
     "auto.components.settings.PluginContributionActionEvents.worktreeRemoved",
     "auto.components.settings.PluginContributionActionLanguage.failed",
