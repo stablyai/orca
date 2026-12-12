@@ -50,6 +50,7 @@ export type QuickCreationRequestInput = {
   issueCommand?: WorktreeCreationRequest['issueCommand']
   hookPreparation?: WorktreeCreationRequest['hookPreparation']
   pendingFirstAgentMessageRename: boolean
+  cnbReferenceUrl?: string
   note: string
   creationStartup?: WorktreeCreationRequest['creationStartup']
   startupPlan: AgentStartupPlan | null
@@ -63,6 +64,7 @@ export type QuickCreationRequestInput = {
 
 export type QuickSubmitOptions = {
   onLegacyPreparationFailure?: (error: unknown) => void
+  cnbReferenceUrl?: string
   setupOnly?: boolean
   launchChoice?: AgentLaunchChoice
   launchInputs?: WorktreeCreationRequest['launchInputs']
@@ -74,6 +76,7 @@ export function buildQuickCreationRequest(
 ): WorktreeCreationRequest {
   return {
     repoId: input.repoId,
+    ...(input.cnbReferenceUrl ? { cnbReferenceUrl: input.cnbReferenceUrl } : {}),
     ...(input.ephemeralVmRecipe ? { ephemeralVmRecipe: input.ephemeralVmRecipe } : {}),
     worktreeCreateProgressMode: input.indeterminateProgress ? 'indeterminate' : 'stepped',
     ...(input.taskSourceContext ? { taskSourceContext: input.taskSourceContext } : {}),

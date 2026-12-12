@@ -24,6 +24,7 @@ export type SubmitFolderWorkspaceCreateParams = {
   lastAutoName: string
   linkedWorkItem: LinkedWorkItemSummary | null
   linkedTaskSourceContext?: TaskSourceContext | null
+  cnbReferenceUrl?: string
   note: string
   quickAgent: TuiAgent | null
   launchChoice?: AgentLaunchChoice

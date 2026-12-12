@@ -188,6 +188,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           options?.onLegacyPreparationFailure
       }
       const request = buildQuickCreationRequest({
+        cnbReferenceUrl: options?.cnbReferenceUrl,
         repoId,
         ephemeralVmRecipe,
         indeterminateProgress:

@@ -1,3 +1,4 @@
+import { CnbIntegrationCard } from '../../integrations/cnb/CnbIntegrationCard'
 import {
   AzureDevOpsIntegrationCard,
   GiteaIntegrationCard
@@ -75,6 +76,11 @@ export function IntegrationsPane({
             'Connect issue trackers Orca can use to browse tasks and start workspaces with linked context.'
           )}
         >
+          {window.api.plugins?.cnbNativeTasks && (
+            <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.cnb}>
+              <CnbIntegrationCard />
+            </ProviderRow>
+          )}
           <ProviderRow>
             <LinearIntegrationCard hostScope={hostScope} />
           </ProviderRow>
