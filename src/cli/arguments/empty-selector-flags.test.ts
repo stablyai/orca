@@ -227,6 +227,35 @@ describe('empty selector flags', () => {
         ['worktree', 'name:api']
       ]
     ],
+    // mcp --workspace started the server for the cwd's workspace instead of the one named.
+    [
+      'mcp exec',
+      'workspace',
+      ['mcp', 'exec'],
+      [
+        ['id', 'pg'],
+        ['agent', 'claude']
+      ]
+    ],
+    [
+      'mcp env',
+      'workspace',
+      ['mcp', 'env'],
+      [
+        ['id', 'pg'],
+        ['agent', 'claude']
+      ],
+      '   '
+    ],
+    [
+      'mcp connect',
+      'workspace',
+      ['mcp', 'connect'],
+      [
+        ['id', 'pg'],
+        ['agent', 'claude']
+      ]
+    ],
     ['terminal create', 'command', ['terminal', 'create'], []],
     ['terminal create', 'shell', ['terminal', 'create'], []],
     ['terminal split', 'command', ['terminal', 'split'], []],
