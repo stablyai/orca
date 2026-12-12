@@ -1,24 +1,16 @@
 import type { AppState } from '../../../types'
 import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-projection'
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
-import { getRegisteredStatusHandle } from './accepted-agent-status-commit'
+import {
+  captureStatusDraftFreshness,
+  recordHandleDraftFreshness
+} from './accepted-agent-status-commit'
 
 export type StagedAgentStatusDraft = {
   readonly statuses: AcceptedAgentStatuses
   readonly projectionChanged: boolean
   readonly isFresh: () => boolean
   readonly commit: () => void
-}
-
-function captureDraftVersionCheck(handle: AcceptedAgentStatuses): () => boolean {
-  const registered = getRegisteredStatusHandle(handle)
-  if (registered) {
-    const { internal } = registered
-    const version = internal.draftVersion
-    return () => internal.draftVersion === version
-  }
-  const version = handle.draftVersion
-  return () => handle.draftVersion === version
 }
 
 function normalizeAgentStatuses(
@@ -52,11 +44,16 @@ export function createAgentStatusTransactionOwner() {
       return captureAgentStatusView(state)
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
-      const incoming = next.agentStatusByPaneKey
-      const isIncomingFresh = captureDraftVersionCheck(incoming)
-      const { statuses, fullResync } = normalizeAgentStatuses(current, next)
-      const isStagedFresh = captureDraftVersionCheck(statuses)
-      const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
+      const {
+        result: { statuses, fullResync, preparedStatuses },
+        isFresh
+      } = captureStatusDraftFreshness(() => {
+        recordHandleDraftFreshness(next.agentStatusByPaneKey)
+        const normalized = normalizeAgentStatuses(current, next)
+        recordHandleDraftFreshness(normalized.statuses)
+        const prepared = normalized.statuses.prepare(current.agentStatusByPaneKey)
+        return { ...normalized, preparedStatuses: prepared }
+      })
       const preparedProjection = statuses.projection.prepare(
         next,
         statuses.changes(),
@@ -66,7 +63,7 @@ export function createAgentStatusTransactionOwner() {
       return {
         statuses,
         projectionChanged: preparedProjection !== NOOP_AGENT_PROJECTION_COMMIT,
-        isFresh: () => isIncomingFresh() && isStagedFresh(),
+        isFresh,
         commit: () => {
           preparedProjection()
           preparedStatuses()

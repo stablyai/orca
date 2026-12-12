@@ -518,9 +518,16 @@ describe('withStatusTransaction invariants', () => {
     ).toEqual({})
 
     // Transparent and string+iterator forwarding Proxies preserve same-owner refresh semantics, catch draft mutations during preparation, and isolate external operation tuples
-    const wrapStringForwardingProxy = <T extends object>(target: T): T =>
+    const wrapStringForwardingProxy = <T extends object>(
+      target: T,
+      onGet?: (key: string | symbol) => unknown
+    ): T =>
       new Proxy(target, {
         get(t, key) {
+          const override = onGet?.(key)
+          if (override !== undefined) {
+            return override
+          }
           const value = Reflect.get(t, key, t)
           return typeof value === 'function' && (typeof key === 'string' || key === Symbol.iterator)
             ? value.bind(t)
@@ -604,6 +611,50 @@ describe('withStatusTransaction invariants', () => {
       useAppStore.setState((s) => ({ sortEpoch: s.sortEpoch + 1 }))
       expect(proxyRefreshCallsA).toBe(1)
       expect(proxyRefreshCallsB).toBe(0)
+
+      // Freezing a committed forwarding-Proxy target must not break subsequent writes or store resets
+      Object.freeze(rawDeepDraft)
+      useAppStore.setState({ activeRepoId: 'after-freeze-proxy-target' })
+      expect(useAppStore.getState().activeRepoId).toBe('after-freeze-proxy-target')
+
+      // Re-entrant store write while forwarding sharesOwner() must not misclassify nested handles as foreign
+      const revBeforeReentrant = useAppStore.getState().agentStatusByPaneKey.sessionRevision
+      let didNestedWrite = false
+      const reentrantProxy = wrapStringForwardingProxy(
+        useAppStore.getState().agentStatusByPaneKey.refresh([deepProxyKey]),
+        (key) => {
+          if (key === 'sharesOwner' && !didNestedWrite) {
+            didNestedWrite = true
+            useAppStore.setState({ activeRepoId: 'nested-shares-owner' })
+          }
+          return undefined
+        }
+      )
+      useAppStore.setState({ agentStatusByPaneKey: reentrantProxy })
+      expect([
+        didNestedWrite,
+        proxyRefreshCallsB,
+        useAppStore.getState().agentStatusByPaneKey.sessionRevision
+      ]).toEqual([true, 0, revBeforeReentrant])
+
+      // Proxy mutating draft and returning a stale draftVersion cannot bypass closure-backed freshness
+      const spoofKey1 = 'tab-spoof:16161616-1616-4161-8161-161616161616'
+      const spoofKey2 = 'tab-spoof:17171717-1717-4171-8171-171717171717'
+      const rawSpoofDraft = useAppStore
+        .getState()
+        .agentStatusByPaneKey.replace([[spoofKey1, { ...entry, paneKey: spoofKey1 }]])
+      let spoofed = false
+      const spoofProxy = wrapStringForwardingProxy(rawSpoofDraft, (key) => {
+        if (key === 'refreshKeys' && !spoofed) {
+          spoofed = true
+          rawSpoofDraft.replace([[spoofKey2, { ...entry, paneKey: spoofKey2 }]])
+        }
+        return key === 'draftVersion' ? 1 : undefined
+      })
+      useAppStore.setState({ agentStatusByPaneKey: spoofProxy })
+      expect(
+        [spoofKey1, spoofKey2].map((k) => useAppStore.getState().agentStatusByPaneKey.has(k))
+      ).toEqual([true, true])
     } finally {
       unsubProxyA()
       unsubProxyB()

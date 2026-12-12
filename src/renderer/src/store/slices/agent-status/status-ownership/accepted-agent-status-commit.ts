@@ -1,5 +1,6 @@
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
+import type { AgentStatusProjection } from '../projection/agent-status-projection'
 import {
   type AcceptedAgentStatusSessionTabIndex,
   collectSessionRevisionChanges,
@@ -7,6 +8,10 @@ import {
 } from './accepted-agent-status-session-tab-index'
 
 export const EMPTY_AGENT_STATUS_REFRESHES: readonly string[] = []
+export const NOOP_STATUS_COMMIT = (): void => {}
+const ALWAYS_FRESH = (): boolean => true
+const EMPTY_CHANGES: AgentStatusChange[] = []
+const EMPTY_TAB_CHANGES: ReadonlySet<string> = new Set()
 
 export type AcceptedAgentStatusOwnerHead = {
   titleRevision: number
@@ -34,6 +39,8 @@ type RegisteredStatusHandle = {
 
 // Module-private WeakMap for trusted O(1) internal access on unproxied handles without exposing any fields on instances.
 const registeredHandles = new WeakMap<object, RegisteredStatusHandle>()
+// Stack of closure-backed freshness checks captured during staging so final freshness never invokes caller getters.
+const freshnessCaptureStack: (() => boolean)[][] = []
 
 export function registerAcceptedAgentStatusHandle(
   handle: object,
@@ -45,6 +52,41 @@ export function registerAcceptedAgentStatusHandle(
 
 export function getRegisteredStatusHandle(handle: object): RegisteredStatusHandle | undefined {
   return registeredHandles.get(handle)
+}
+
+export function captureStatusDraftFreshness<T>(run: () => T): {
+  result: T
+  isFresh: () => boolean
+} {
+  const frame: (() => boolean)[] = []
+  freshnessCaptureStack.push(frame)
+  let result: T
+  try {
+    result = run()
+  } finally {
+    freshnessCaptureStack.pop()
+  }
+  const isFresh =
+    frame.length === 0
+      ? ALWAYS_FRESH
+      : frame.length === 1
+        ? frame[0]
+        : () => frame.every((check) => check())
+  return { result, isFresh }
+}
+
+export function recordHandleDraftFreshness(handle: object): void {
+  const activeFrame = freshnessCaptureStack.at(-1)
+  if (!activeFrame) {
+    return
+  }
+  const registered = registeredHandles.get(handle)
+  if (!registered) {
+    return
+  }
+  const { internal } = registered
+  const version = internal.draftVersion
+  activeFrame.push(() => internal.draftVersion === version)
 }
 
 export function createAcceptedAgentStatusInternalState(
@@ -76,12 +118,115 @@ export function initDraftInternalState(
   dst.pending = new Map()
 }
 
+export function* iterateStatusEntries(
+  rows: Map<string, AgentStatusEntry>,
+  internal: AcceptedAgentStatusInternalState
+): MapIterator<[string, AgentStatusEntry]> {
+  const activeFrame = freshnessCaptureStack.at(-1)
+  if (activeFrame) {
+    const version = internal.draftVersion
+    activeFrame.push(() => internal.draftVersion === version)
+  }
+  const { pending, moved } = internal
+  for (const [key, value] of rows) {
+    if (moved.has(key)) {
+      continue
+    }
+    const next = pending?.has(key) ? pending.get(key) : value
+    if (next) {
+      yield [key, next]
+    }
+  }
+  if (pending) {
+    for (const [key, value] of pending) {
+      if (value && (!rows.has(key) || moved.has(key))) {
+        yield [key, value]
+      }
+    }
+  }
+}
+
+export function collectStatusChanges(
+  rows: Map<string, AgentStatusEntry>,
+  internal: AcceptedAgentStatusInternalState
+): AgentStatusChange[] {
+  const { pending, moved } = internal
+  if (!pending || pending.size === 0) {
+    return EMPTY_CHANGES
+  }
+  const changes: AgentStatusChange[] = []
+  for (const key of pending.keys()) {
+    const previous = rows.get(key)
+    const current = pending.get(key) ?? undefined
+    if (previous !== current || moved.has(key)) {
+      changes.push({ paneKey: key, previous, current })
+    }
+  }
+  return changes
+}
+
+export function* iterateStatusKeysForTab(
+  rows: Map<string, AgentStatusEntry>,
+  internal: AcceptedAgentStatusInternalState,
+  projection: AgentStatusProjection,
+  tabId: string
+): IterableIterator<string> {
+  const { pending } = internal
+  const hasEntry = (key: string): boolean =>
+    (pending?.has(key) ? (pending.get(key) ?? undefined) : rows.get(key)) !== undefined
+  if (!pending || pending.size === 0) {
+    for (const key of projection.tabKeys(tabId)) {
+      if (rows.has(key)) {
+        yield key
+      }
+    }
+    return
+  }
+  const yielded = new Set<string>()
+  for (const key of projection.tabKeys(tabId)) {
+    if (hasEntry(key)) {
+      yielded.add(key)
+      yield key
+    }
+  }
+  const prefix = `${tabId}:`
+  for (const key of pending.keys()) {
+    if (!yielded.has(key) && key.startsWith(prefix) && hasEntry(key)) {
+      yield key
+    }
+  }
+}
+
+export function computeSessionTabChangesSince(
+  rows: Map<string, AgentStatusEntry>,
+  internal: AcceptedAgentStatusInternalState,
+  sessionTabIndex: AcceptedAgentStatusSessionTabIndex,
+  previous: object
+): ReadonlySet<string> | null {
+  const prevReg = getRegisteredStatusHandle(previous)
+  if (!prevReg || rows !== prevReg.rows) {
+    return null
+  }
+  const prev = prevReg.internal
+  if (internal.pending !== null || prev.pending !== null) {
+    return null
+  }
+  if (
+    internal.sessionRevision === prev.sessionRevision &&
+    internal.sessionTabCursor === prev.sessionTabCursor
+  ) {
+    return EMPTY_TAB_CHANGES
+  }
+  return sessionTabIndex.journal.since(prev.sessionTabCursor)
+}
+
 /** Pre-materializes session facts and revisions during staging so the returned commit closure is strictly getter-free. */
 export function prepareAcceptedAgentStatusCommit(args: {
   internal: AcceptedAgentStatusInternalState
   rows: Map<string, AgentStatusEntry>
   sessionTabIndex: AcceptedAgentStatusSessionTabIndex
   ownerHead: AcceptedAgentStatusOwnerHead
+  preparedVersion: number
   changes: readonly AgentStatusChange[]
   currentTitleRev: number
   currentSessionRev: number
@@ -93,6 +238,7 @@ export function prepareAcceptedAgentStatusCommit(args: {
     rows,
     sessionTabIndex,
     ownerHead,
+    preparedVersion,
     changes,
     currentTitleRev,
     currentSessionRev,
@@ -113,7 +259,7 @@ export function prepareAcceptedAgentStatusCommit(args: {
     Math.max(currentSessionRev, ownerHead.sessionRevision, baseSessionRev) +
     Number(revisionDelta.sessionChanged)
   const changedSessionTabs = revisionDelta.changedTabs
-  return () => {
+  const commit = (): void => {
     for (let i = 0; i < operations.length; i += 1) {
       const [key, value] = operations[i]
       sessionTabIndex.applyOperation(key, value, opTabIds[i])
@@ -137,4 +283,10 @@ export function prepareAcceptedAgentStatusCommit(args: {
     internal.moved.clear()
     internal.refreshes = EMPTY_AGENT_STATUS_REFRESHES
   }
+  const isFresh = (): boolean => internal.draftVersion === preparedVersion
+  const activeFrame = freshnessCaptureStack.at(-1)
+  if (activeFrame) {
+    activeFrame.push(isFresh)
+  }
+  return commit
 }
