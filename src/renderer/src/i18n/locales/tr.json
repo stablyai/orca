@@ -33620,7 +33620,7 @@
       "refreshAriaLabel": "{{provider}} kullanımını yenile",
       "emptyMessage": "Bu kapsam için henüz yerel {{provider}} kullanımı bulunamadı.",
       "recentSessionsDescription": "Bu kapsamdaki en son yerel {{provider}} oturumları.",
-      "enableProvider": "{{provider}}'u etkinleştir"
+      "enableProvider": "{{provider}} kullanımını etkinleştir"
     },
     "failure": {
       "unavailable": "Kullanım bilgileri kullanılamıyor. Yeniden bağlanmak için Yenile'yi deneyin.",

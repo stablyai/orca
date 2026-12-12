@@ -2,7 +2,7 @@ import { isMissingTranscriptPathError } from '../ai-vault/discovery/session-path
 import { realpath } from 'node:fs/promises'
 import { parseWslUncPath, toWindowsWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
-  wslGatedStat,
+  wslGatedLstat,
   wslGatedReadFile
 } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
@@ -20,14 +20,15 @@ import {
   UsageScanReadBudget,
   createUsageScanCheckpointClock
 } from '../usage/source-input/usage-scan-pacing'
-import { discoverSources, fingerprint, type Source } from './conversation-sources'
-import { readConversationDatabase } from './conversation-database'
-import type { MeasuredCall } from './measured-calls'
 import {
-  antigravitySiblingTranscriptPath,
-  isAntigravityFullTranscriptPath
-} from '../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
-import { mergeMeasuredCalls, meterKey } from './merge-measured-calls'
+  discoverSources,
+  fingerprint,
+  type ConversationRoots,
+  type Source
+} from './conversation-sources'
+import { readConversationDatabase } from './conversation-database'
+import { mergeConversationCalls, type MeasuredCall } from './measured-calls'
+import { meterKey } from './merge-measured-calls'
 import { readTranscript } from './transcript'
 
 export type CachedConversation = Awaited<ReturnType<typeof fingerprint>> &
@@ -46,6 +47,9 @@ async function readSource(
   budget: UsageScanReadBudget
 ) {
   const stamp = await fingerprint(source)
+  if (!stamp) {
+    return null
+  }
   if (
     cached &&
     Array.isArray(cached.calls) &&
@@ -75,8 +79,13 @@ async function conversationCwd(source: Source): Promise<string | null> {
   let cwd = source.cwd
   if (!cwd) {
     try {
-      const meta = join(source.root, 'conversations', `${source.id}.meta`)
-      if ((await wslGatedStat(meta, 'scan')).size <= 65536) {
+      const directory = join(source.root, 'conversations')
+      if (!(await wslGatedLstat(directory, 'scan')).isDirectory()) {
+        return null
+      }
+      const meta = join(directory, `${source.id}.meta`)
+      const stat = await wslGatedLstat(meta, 'scan')
+      if (stat.isFile() && stat.size <= 65536) {
         const value = parseJsonObject(await wslGatedReadFile(meta, 'utf8', 'scan'))?.cwd
         if (typeof value === 'string') {
           cwd = value
@@ -96,45 +105,28 @@ async function conversationCwd(source: Source): Promise<string | null> {
   return realpath(cwd).catch(() => cwd)
 }
 
-function transcriptReadings(
-  series: CachedConversation[],
-  bySeries: Map<string, CachedConversation[]>
-) {
-  const first = series[0]
-  const calls = series.flatMap((part) => part.calls)
-  if (first.database || isAntigravityFullTranscriptPath(first.path)) {
-    return calls
+// Only a unique anonymous revision of the same log step can supersede a cached database meter.
+function trackRevisions(record: CachedConversation, prior: CachedConversation | undefined) {
+  if (!prior || prior.calls === record.calls) {
+    return
   }
-  const sibling = antigravitySiblingTranscriptPath(first.path)
-  // Full and compact transcripts can split the same step at different chunk boundaries.
-  const full = sibling && bySeries.get(first.series ? dirname(sibling) : sibling)
-  if (!full) {
-    return calls
-  }
-  const namedSteps = Map.groupBy(
-    full.flatMap((part) => part.calls.filter((call) => call.ids.length)),
-    (call) => call.stepIndex
-  )
-  return calls.filter((call) => {
-    if (call.ids.length || call.stepIndex === undefined) {
-      return true
+  const previous = Map.groupBy(prior.calls, (call) => call.stepIndex)
+  const current = Map.groupBy(record.calls, (call) => call.stepIndex)
+  for (const [index, rows] of current) {
+    const before = previous.get(index)
+    if (index === undefined || rows.length !== 1 || before?.length !== 1) {
+      continue
     }
-    const candidates = namedSteps.get(call.stepIndex)
-    // The compact sibling can repeat one of several named responses with the step's creation time.
-    return (
-      !candidates ||
-      !candidates.some((named) => named.ids[0] !== candidates[0].ids[0]) ||
-      !candidates.some(
-        (named) =>
-          meterKey(named) === meterKey(call) &&
-          (!named.model || !call.model || named.model === call.model)
-      )
-    )
-  })
+    const [old] = before
+    const [call] = rows
+    if (!old.ids.length && !call.ids.length && old.model === call.model) {
+      call.previousMeter = old.previousMeter ?? meterKey(old)
+    }
+  }
 }
 
 export async function scanAntigravityUsage(
-  roots: string[],
+  { roots, listedSlotParents }: ConversationRoots,
   worktrees: UsageScanWorktreeRef[],
   previous: CachedConversation[],
   progress: (count: number) => void,
@@ -146,6 +138,9 @@ export async function scanAntigravityUsage(
   const offline = new Set<string>()
   const onlineRoots = new Set(roots)
   for (const entry of previous) {
+    if (!onlineRoots.has(entry.root) && listedSlotParents.has(dirname(entry.root))) {
+      continue
+    }
     if (
       !onlineRoots.has(entry.root) ||
       [...unavailable].some((dir) => entry.path.startsWith(dir + sep))
@@ -171,7 +166,11 @@ export async function scanAntigravityUsage(
       let record = prior
       if (!offline.has(source.path)) {
         try {
-          record = await readSource(source, prior, budget)
+          const result = await readSource(source, prior, budget)
+          if (!result) {
+            continue
+          }
+          record = result
           if (record.calls.length) {
             let workspace = workspaces.get(source.root)
             if (!workspace) {
@@ -194,11 +193,26 @@ export async function scanAntigravityUsage(
         retained.push(record)
       }
     }
+    const staleRoots = new Set(
+      retained.filter((entry) => entry.database).map((entry) => entry.root)
+    )
+    for (const record of readable) {
+      if (!record.database && staleRoots.has(record.root)) {
+        trackRevisions(record, cached.get(record.path))
+      } else if (!record.database && record.calls.some((call) => call.previousMeter)) {
+        record.calls = record.calls.map((call) => ({ ...call, previousMeter: undefined }))
+      }
+    }
     const records = [...readable, ...retained]
     const bySeries = Map.groupBy(records, (record) => record.series ?? record.path)
-    const layers = Array.from(bySeries.values(), (series) => transcriptReadings(series, bySeries))
+    const layers = Array.from(bySeries.values(), (series) =>
+      series.length === 1 ? series[0].calls : series.flatMap((part) => part.calls)
+    )
+    const cachedDatabases = new Set(
+      retained.filter((entry) => entry.database).map((entry) => entry.calls)
+    )
     const cwd = records.find((record) => record.cwd)?.cwd ?? null
-    for (const call of mergeMeasuredCalls(layers)) {
+    for (const call of mergeConversationCalls(layers, cachedDatabases)) {
       const responseIds = call.ids.filter((id) => id.startsWith('11:'))
       const counted = responseIds.some((id) => recorded.has(id))
       for (const id of responseIds) {

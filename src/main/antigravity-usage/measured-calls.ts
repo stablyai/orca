@@ -6,7 +6,11 @@ export type MeasuredCall = {
   timestamp: string
   stepIndex?: number
   retryOfStep?: number
+  generation?: true
+  attempts?: MeasuredCall[]
   aggregateMeter?: string
+  reasoningUnknown?: true
+  previousMeter?: string
   fileTimestamp?: true
   model: string | null
   inputTokens: number
@@ -16,7 +20,15 @@ export type MeasuredCall = {
   totalTokens: number
 }
 
-export type StepRetryIndex = Map<string, { step: MeasuredCall; retry: MeasuredCall } | null>
+type StepEvidence = {
+  meters: Set<string>
+  primaryByRetry: Map<string, MeasuredCall | null>
+}
+
+function responseMeter(call: MeasuredCall): string | undefined {
+  const response = call.ids.find((id) => id.startsWith('11:'))
+  return response && `${meterKey(call)}:${response}`
+}
 
 function usage(message: Fields, model: string | null, timestamp: string): MeasuredCall | null {
   const cachedInputTokens = numberAt(message, 5)
@@ -39,24 +51,24 @@ function usage(message: Fields, model: string | null, timestamp: string): Measur
     cachedInputTokens,
     outputTokens,
     reasoningOutputTokens: Math.min(outputTokens, reasoningOutputTokens),
+    ...(outputTokens && !message.has(9) ? { reasoningUnknown: true as const } : {}),
     totalTokens
   }
 }
 
-function timestamp(message: Fields, fallback: string): string {
+function timestamp(message: Fields): string | null {
   const seconds = numberAt(message, 1)
   const nanos = numberAt(message, 2)
   return seconds > 0 && seconds < 253402300800 && nanos < 1e9
     ? new Date(seconds * 1000 + Math.floor(nanos / 1e6)).toISOString()
-    : fallback
+    : null
 }
 
 export function decodeCalls(
   bytes: Uint8Array,
   generation: boolean,
   fallback: string,
-  stepIndex?: number,
-  stepForRetry?: StepRetryIndex
+  stepIndex?: number
 ): MeasuredCall[] {
   const root = fields(bytes)
   const data = generation ? child(root, 1) : root
@@ -64,11 +76,11 @@ export function decodeCalls(
   const model =
     textAt(modelFields, generation ? 19 : 12) ?? textAt(modelFields, generation ? 21 : 8)
   const at = generation
-    ? timestamp(child(child(data, 9), 4), fallback)
-    : timestamp(child(data, 8), timestamp(child(data, 1), fallback))
+    ? timestamp(child(child(data, 9), 4))
+    : (timestamp(child(data, 8)) ?? timestamp(child(data, 1)))
   const reading = (message: Fields) => {
-    const call = usage(message, model, at)
-    if (call && at === fallback) {
+    const call = usage(message, model, at ?? fallback)
+    if (call && at === null) {
       call.fileTimestamp = true
     }
     return call
@@ -86,18 +98,37 @@ export function decodeCalls(
       }
     }
   }
-  const attempts = mergeMeasuredCalls([readings])
+  const attempts = readings.length > 1 ? mergeMeasuredCalls([readings]) : readings
   if (stepIndex !== undefined) {
     for (const attempt of attempts) {
       attempt.retryOfStep = stepIndex
     }
   }
-  if (!primary) {
-    return attempts
+  const calls = primary ? [primary] : attempts
+  if (primary && attempts.length) {
+    primary.attempts = attempts
   }
-  if (!attempts.length) {
-    return [primary]
+  if (generation) {
+    for (const call of calls) {
+      call.generation = true
+    }
   }
+  return calls
+}
+
+function sameId(left: MeasuredCall, right: MeasuredCall) {
+  const response = left.ids.find((id) => id.startsWith('11:'))
+  if (response && right.ids.some((id) => id.startsWith('11:'))) {
+    return right.ids.includes(response)
+  }
+  return left.ids.some((id) => right.ids.includes(id))
+}
+
+function resolveRow(row: MeasuredCall, evidence: StepEvidence): MeasuredCall[] {
+  if (!row.attempts) {
+    return [row]
+  }
+  const { generation, attempts, ...primary } = row
   const buckets = [
     'inputTokens',
     'cachedInputTokens',
@@ -105,46 +136,36 @@ export function decodeCalls(
     'reasoningOutputTokens'
   ] as const
   const sameReading = (call: MeasuredCall) => buckets.every((key) => call[key] === primary[key])
-  const sameId = (call: MeasuredCall) => {
-    const response = call.ids.find((id) => id.startsWith('11:'))
-    if (response && primary.ids.some((id) => id.startsWith('11:'))) {
-      return primary.ids.includes(response)
+  const matches = (call: MeasuredCall) => sameId(call, primary)
+  const repeated = attempts.find(matches)
+  // A summary can reuse the successful response ID with the sum of several meters.
+  if (generation && !repeated) {
+    const measured = (call: MeasuredCall) => {
+      const key = responseMeter(call)
+      return key !== undefined && evidence.meters.has(key)
     }
-    return call.ids.some((id) => primary.ids.includes(id))
+    if (measured(primary) && attempts.some(measured)) {
+      return [primary, ...attempts]
+    }
   }
-  const repeated = attempts.find(sameId)
   if (
     generation &&
     buckets.every((key) => attempts.reduce((sum, call) => sum + call[key], 0) === primary[key])
   ) {
-    const owner = repeated ?? attempts.at(-1)!
-    if (attempts.length === 1 && !repeated) {
-      const successId = primary.ids.find((id) => id.startsWith('11:'))
-      const retryId = owner.ids.find((id) => id.startsWith('11:'))
-      const evidence = retryId && stepForRetry?.get(retryId)
-      // A step can meter two distinct responses identically.
-      if (
-        successId &&
-        evidence &&
-        evidence.step.ids.includes(successId) &&
-        sameReading(evidence.step) &&
-        sameReading(evidence.retry)
-      ) {
-        return [primary, owner]
-      }
-    }
-    owner.ids = [...new Set([...owner.ids, ...primary.ids])]
-    if (attempts.length > 1) {
-      owner.aggregateMeter = meterKey(primary)
-    }
-    return attempts
+    // Repeated summaries may list the same attempts in a different order.
+    const owner =
+      repeated ?? attempts.reduce((a, b) => ((a.ids[0] ?? '') < (b.ids[0] ?? '') ? a : b))
+    return attempts.map((attempt) =>
+      attempt === owner
+        ? {
+            ...owner,
+            ids: [...new Set([...owner.ids, ...primary.ids])],
+            aggregateMeter: meterKey(primary)
+          }
+        : attempt
+    )
   }
-  if (generation && repeated && !sameReading(repeated)) {
-    // A summary can reuse the successful response ID even with an incomplete attempt list.
-    return [
-      { ...primary, ids: [...new Set([...primary.ids, ...attempts.flatMap((call) => call.ids)])] }
-    ]
-  }
+
   const duplicate =
     repeated ??
     attempts.find(
@@ -162,14 +183,13 @@ export function decodeCalls(
     primary.ids = [...new Set([...primary.ids, ...duplicate.ids])]
   }
   const separate = attempts.filter((call) => call !== duplicate)
-  if (!generation && stepForRetry) {
+  if (!generation) {
     for (const attempt of separate) {
-      const evidence = { step: primary, retry: attempt }
       for (const id of attempt.ids) {
-        const previous = stepForRetry.get(id)
-        stepForRetry.set(
+        const previous = evidence.primaryByRetry.get(id)
+        evidence.primaryByRetry.set(
           id,
-          previous === undefined || (previous && sameId(previous.step)) ? evidence : null
+          previous === undefined || (previous && matches(previous)) ? primary : null
         )
       }
     }
@@ -177,7 +197,7 @@ export function decodeCalls(
   if (generation && !duplicate) {
     const successfulStep = attempts
       .flatMap((call) => call.ids)
-      .map((id) => stepForRetry?.get(id)?.step)
+      .map((id) => evidence.primaryByRetry.get(id))
       .find((step) => step && sameReading(step))
     if (successfulStep) {
       primary.ids = [...new Set([...primary.ids, ...successfulStep.ids])]
@@ -187,8 +207,9 @@ export function decodeCalls(
   }
   if (
     generation &&
-    !duplicate &&
-    !buckets.some((key) => attempts.reduce((sum, call) => sum + call[key], 0) > primary[key])
+    ((repeated && !sameReading(repeated)) ||
+      (!duplicate &&
+        !buckets.some((key) => attempts.reduce((sum, call) => sum + call[key], 0) > primary[key])))
   ) {
     // An incomplete breakdown cannot establish which part of the summary a retry represents.
     return [
@@ -196,4 +217,41 @@ export function decodeCalls(
     ]
   }
   return [primary, ...separate]
+}
+
+// Delay summary reconciliation until steps from every database and transcript are available.
+export function mergeConversationCalls(
+  sources: MeasuredCall[][],
+  cachedDatabases?: Set<MeasuredCall[]>
+) {
+  const evidence: StepEvidence = { meters: new Set(), primaryByRetry: new Map() }
+  const layers = sources.map((source) => {
+    const steps: MeasuredCall[] = []
+    const generations: MeasuredCall[] = []
+    for (const row of source) {
+      if (row.generation) {
+        generations.push(row)
+        continue
+      }
+      for (const call of resolveRow(row, evidence)) {
+        const key = responseMeter(call)
+        if (key) {
+          evidence.meters.add(key)
+        }
+        steps.push(call)
+      }
+    }
+    return { source, steps, generations }
+  })
+  const retained = new Set<MeasuredCall[]>()
+  const resolved = layers.map(({ source, steps, generations }) => {
+    const calls = generations.length
+      ? mergeMeasuredCalls([generations.flatMap((row) => resolveRow(row, evidence)), steps])
+      : steps
+    if (cachedDatabases?.has(source)) {
+      retained.add(calls)
+    }
+    return calls
+  })
+  return mergeMeasuredCalls(resolved, retained)
 }

@@ -1,8 +1,7 @@
 import { isMissingTranscriptPathError } from '../ai-vault/discovery/session-path-absence'
 import {
   wslGatedLstat,
-  wslGatedReaddir,
-  wslGatedStat
+  wslGatedReaddir
 } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import {
@@ -25,8 +24,11 @@ import {
 import { isSqliteAvailable } from '../sqlite/sync-database'
 import { readAntigravitySummaryWorkspacesByIds } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-summaries-db-query'
 
-async function entries(path: string, unavailable?: Set<string>) {
+async function entries(path: string, unavailable: Set<string>) {
   try {
+    if (!(await wslGatedLstat(path, 'scan')).isDirectory()) {
+      return []
+    }
     return await wslGatedReaddir(path, 'scan')
   } catch (error) {
     if (!isMissingTranscriptPathError(error)) {
@@ -40,20 +42,21 @@ async function entries(path: string, unavailable?: Set<string>) {
       ) {
         throw error
       }
-      unavailable?.add(path)
+      unavailable.add(path)
     }
     return []
   }
 }
 
-async function slotRoots(parent: string): Promise<string[]> {
-  return (await entries(parent))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => join(parent, entry.name))
-    .sort()
+export type ConversationRoots = {
+  roots: string[]
+  listedSlotParents: Set<string>
 }
 
-export async function conversationRoots(userData: string, wslHomes: string[]): Promise<string[]> {
+export async function conversationRoots(
+  userData: string,
+  wslHomes: string[]
+): Promise<ConversationRoots> {
   const homes = [
     ...new Set([
       ...(process.env.GEMINI_HOME ? [process.env.GEMINI_HOME] : []),
@@ -62,14 +65,32 @@ export async function conversationRoots(userData: string, wslHomes: string[]): P
     ...wslHomes.map((home) => join(home, '.gemini'))
   ]
   const managed = [join(userData, 'antigravity-agy-chat'), join(userData, 'antigravity-chat')]
-  const roots = await slotRoots(join(userData, 'agy-sessions'))
+  const roots: string[] = []
+  const listedSlotParents = new Set<string>()
+  const unavailable = new Set<string>()
+  const parents = [
+    join(userData, 'agy-sessions'),
+    ...[...homes, ...managed].map((home) => join(home, 'sessions'))
+  ]
+  for (const parent of parents) {
+    const slots = await entries(parent, unavailable)
+    if (!unavailable.has(parent)) {
+      listedSlotParents.add(parent)
+    }
+    roots.push(
+      ...slots
+        .filter((slot) => slot.isDirectory())
+        .map((slot) => join(parent, slot.name))
+        .sort()
+    )
+  }
   for (const home of [...homes, ...managed]) {
     roots.push(
-      ...(await slotRoots(join(home, 'sessions'))),
       ...[...ANTIGRAVITY_HISTORY_ROOTS, ANTIGRAVITY_ACP_HOME].map((name) => join(home, name))
     )
   }
-  return [...new Set([...roots, ...homes.map((home) => join(home, 'antigravity-backup'))])]
+  roots.push(...homes.map((home) => join(home, 'antigravity-backup')))
+  return { roots: [...new Set(roots)], listedSlotParents }
 }
 
 export type Source = {
@@ -85,13 +106,14 @@ async function transcriptSources(
   id: string,
   unavailable: Set<string>
 ): Promise<Source[]> {
-  const system = join(root, 'brain', id, '.system_generated')
+  const conversation = join(root, 'brain', id)
+  const system = join(conversation, '.system_generated')
   const logs = join(system, 'logs')
   const sources: Source[] = []
   try {
     if (
-      !(await wslGatedLstat(system, 'scan')).isDirectory() ||
-      !(await wslGatedLstat(logs, 'scan')).isDirectory()
+      !(await wslGatedLstat(conversation, 'scan')).isDirectory() ||
+      !(await wslGatedLstat(system, 'scan')).isDirectory()
     ) {
       return sources
     }
@@ -139,6 +161,16 @@ export async function discoverSources(
 ): Promise<Map<string, Source[]>> {
   const sources = new Map<string, Source[]>()
   for (const root of roots) {
+    try {
+      if (!(await wslGatedLstat(root, 'scan')).isDirectory()) {
+        continue
+      }
+    } catch (error) {
+      if (!isMissingTranscriptPathError(error)) {
+        unavailable.add(root)
+      }
+      continue
+    }
     const dbDir = join(root, 'conversations')
     const brain = join(root, 'brain')
     const candidates: Source[] = []
@@ -165,6 +197,9 @@ export async function discoverSources(
     const wsl = openCodeWslPath(dbPath)
     if (ids.length && (wsl || isSqliteAvailable())) {
       try {
+        if (!(await wslGatedLstat(dbPath, 'scan')).isFile()) {
+          throw new Error('Expected a regular summary database')
+        }
         if (wsl) {
           const client = await openCodeWslClient(wsl.distro, dbPath)
           try {
@@ -198,15 +233,21 @@ export async function discoverSources(
 }
 
 export async function fingerprint(source: Source) {
-  const main = await wslGatedStat(source.path, 'scan')
+  const main = await wslGatedLstat(source.path, 'scan')
+  if (!main.isFile()) {
+    return null
+  }
   const wal = source.database
-    ? await wslGatedStat(`${source.path}-wal`, 'scan').catch((error: unknown) => {
+    ? await wslGatedLstat(`${source.path}-wal`, 'scan').catch((error: unknown) => {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
           return null
         }
         throw error
       })
     : null
+  if (wal && !wal.isFile()) {
+    return null
+  }
   return {
     mtimeMs: main.mtimeMs,
     size: main.size,

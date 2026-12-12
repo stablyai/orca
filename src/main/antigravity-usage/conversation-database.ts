@@ -1,8 +1,7 @@
 import { openOpenCodeDatabaseReadonly } from '../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
 import { tableExists, columnExists } from '../opencode-usage/schema-helpers'
 import { isSqliteAvailable } from '../sqlite/sync-database'
-import { mergeMeasuredCalls } from './merge-measured-calls'
-import { decodeCalls, type MeasuredCall, type StepRetryIndex } from './measured-calls'
+import { decodeCalls, type MeasuredCall } from './measured-calls'
 
 export function readConversationDatabase(path: string, fallback: string): MeasuredCall[] {
   if (!isSqliteAvailable()) {
@@ -11,9 +10,7 @@ export function readConversationDatabase(path: string, fallback: string): Measur
   const db = openOpenCodeDatabaseReadonly(path)
   try {
     db.exec('BEGIN DEFERRED')
-    const steps: MeasuredCall[] = []
-    const generations: MeasuredCall[] = []
-    const stepForRetry: StepRetryIndex = new Map()
+    const calls: MeasuredCall[] = []
     for (const [table, column] of [
       ['steps', 'metadata'],
       ['gen_metadata', 'data']
@@ -22,7 +19,6 @@ export function readConversationDatabase(path: string, fallback: string): Measur
         continue
       }
       const generation = table === 'gen_metadata'
-      const calls = generation ? generations : steps
       const index = table === 'steps' && columnExists(db, table, 'idx') ? 'idx' : 'NULL'
       const rows = db.prepare(
         `SELECT ${column} AS blob, ${index} AS stepIndex FROM ${table} WHERE ${column} IS NOT NULL ORDER BY rowid`
@@ -37,13 +33,13 @@ export function readConversationDatabase(path: string, fallback: string): Measur
           row.stepIndex >= 0
             ? row.stepIndex
             : undefined
-        for (const call of decodeCalls(row.blob, generation, fallback, stepIndex, stepForRetry)) {
+        for (const call of decodeCalls(row.blob, generation, fallback, stepIndex)) {
           calls.push(call)
         }
       }
     }
     db.exec('COMMIT')
-    return mergeMeasuredCalls([generations, steps])
+    return calls
   } finally {
     db.close()
   }

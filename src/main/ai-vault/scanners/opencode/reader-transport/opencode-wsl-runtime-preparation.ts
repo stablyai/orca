@@ -71,7 +71,15 @@ async function startPreparation(
 export async function prepareOpenCodeWslReaders(
   roots: readonly string[],
   extraDatabasePaths: readonly string[] = [],
-  { waitForReady = false, signal }: { waitForReady?: boolean; signal?: AbortSignal } = {}
+  {
+    waitForReady = false,
+    reportPending = false,
+    signal
+  }: {
+    waitForReady?: boolean
+    reportPending?: boolean
+    signal?: AbortSignal
+  } = {}
 ): Promise<OpenCodeWslRuntime[]> {
   if (process.platform !== 'win32') {
     return []
@@ -153,7 +161,12 @@ export async function prepareOpenCodeWslReaders(
       signal
     )
   }
-  return entries.map((entry) => entry.value)
+  // Analytics follows an in-flight repair even when Vault can still try the old executable.
+  return entries.map((entry) =>
+    reportPending && entry.inFlight
+      ? { distro: entry.value.distro, error: AI_VAULT_SCAN_ISSUE_COPY.openCodeWslReaderPreparing }
+      : entry.value
+  )
 }
 
 async function prepare(

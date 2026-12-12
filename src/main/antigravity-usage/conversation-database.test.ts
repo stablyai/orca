@@ -3,8 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import Database from '../sqlite/sync-database'
-import { mergeMeasuredCalls } from './merge-measured-calls'
-import { decodeCalls } from './measured-calls'
+import { decodeCalls, mergeConversationCalls } from './measured-calls'
 import { readConversationDatabase } from './conversation-database'
 
 function varint(value: number): Buffer {
@@ -44,7 +43,7 @@ function readCalls(generation: Buffer | null, steps: Buffer[]) {
     } finally {
       db.close()
     }
-    return readConversationDatabase(path, '2026-11-22T12:00:00Z')
+    return mergeConversationCalls([readConversationDatabase(path, '2026-11-22T12:00:00.000Z')])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -57,13 +56,11 @@ function total(generation: Buffer | null, steps: Buffer[]): number {
 it('counts a generation aggregate, its repeated attempts and a separate checkpoint exactly once', () => {
   const a = usage('a', 60)
   const b = usage('b', 40)
-  expect(
-    total(Buffer.concat([field(4, usage('b', 100)), retry(17, a), retry(17, b)]), [
-      field(9, a),
-      field(9, b),
-      field(9, usage('checkpoint', 7))
-    ])
-  ).toBe(107)
+  const summary = usage('b', 100)
+  const generation = Buffer.concat([field(4, summary), retry(17, a), retry(17, b)])
+  const checkpoint = field(9, usage('checkpoint', 7))
+  expect(total(generation, [field(9, a), field(9, b), checkpoint])).toBe(107)
+  expect(total(generation, [field(9, summary), field(9, a), checkpoint])).toBe(107)
 })
 
 it('retains a separately metered failed attempt when the successful step is repeated', () => {
@@ -83,6 +80,31 @@ it('keeps both step responses when the generation lists only the equal-sized ret
 
   expect(total(null, steps)).toBe(8000)
   expect(total(generation, steps)).toBe(8000)
+  expect(total(generation, [field(9, success), field(9, failed)])).toBe(8000)
+  const time = '2026-11-22T12:00:00.000Z'
+  const layers = [
+    decodeCalls(field(1, generation), true, time),
+    decodeCalls(field(9, success), false, time, 1),
+    decodeCalls(field(9, failed), false, time, 2)
+  ]
+  expect(mergeConversationCalls(layers).reduce((n, call) => n + call.totalTokens, 0)).toBe(8000)
+})
+
+it('keeps independently measured responses even when the retries add up to the primary', () => {
+  const win = usage('win', 7000)
+  const first = usage('fail1', 4000)
+  const second = usage('fail2', 3000)
+  const steps = [Buffer.concat([field(9, win), retry(28, first), retry(28, second)])]
+  const generation = Buffer.concat([field(4, win), retry(17, first), retry(17, second)])
+  expect(total(generation, steps)).toBe(14000)
+  expect(total(generation, [])).toBe(7000)
+})
+
+it('keeps an explicit timestamp that equals the file modification time', () => {
+  const time = field(1, Date.parse('2026-11-22T12:00:00Z') / 1000)
+  const generation = Buffer.concat([field(4, usage('named', 40)), field(9, field(4, time))])
+  const step = Buffer.concat([field(1, time), field(9, field(2, 40))])
+  expect(total(generation, [step])).toBe(40)
 })
 
 it('lets a metered step supply the count when its generation recorded only the identity', () => {
@@ -124,7 +146,7 @@ it('reserves explicit responses before matching anonymous steps and keeps retrie
       idx
     )
   const sum = (layers: ReturnType<typeof step>[]) =>
-    mergeMeasuredCalls(layers).reduce((n, call) => n + call.totalTokens, 0)
+    mergeConversationCalls(layers).reduce((n, call) => n + call.totalTokens, 0)
   const win = usage('win', 4050, 375)
   const fail = usage('fail', 4000)
   const [named] = step(usage('p1', 40))
@@ -156,6 +178,16 @@ it('reserves explicit responses before matching anonymous steps and keeps retrie
   )
   expect(sum([generation, [...step(aggregate, 1), ...step(field(2, 60), 2)]])).toBe(160)
   expect(sum([step(aggregate, 1), generation])).toBe(100)
+  expect(sum([generation, step(aggregate, 1), step(field(2, 100), 1)])).toBe(100)
+  const reversed = decodeCalls(
+    field(
+      1,
+      Buffer.concat([field(4, aggregate), retry(17, usage('b', 40)), retry(17, usage('a', 60))])
+    ),
+    true,
+    time
+  )
+  expect(sum([generation, reversed])).toBe(100)
 })
 
 it('retains a separately metered retry across generation and step records without losing aliases', () => {
@@ -173,6 +205,19 @@ it('retains a separately metered retry across generation and step records withou
   expect(
     total(null, [Buffer.concat([field(9, usage('a', 40)), retry(28, linked)]), field(9, request)])
   ).toBe(40)
+})
+
+it('does not merge distinct responses through a chain of request and trace aliases', () => {
+  const request = field(12, 'request')
+  const trace = field(7, 'trace')
+  const step = (...fields: Buffer[]) => field(9, Buffer.concat(fields))
+  expect(
+    total(null, [
+      step(usage('win', 40), request),
+      step(usage('retry', 40), trace),
+      step(field(2, 40), request, trace)
+    ])
+  ).toBe(80)
 })
 
 it('counts equal meters on distinct successful and failed response IDs', () => {

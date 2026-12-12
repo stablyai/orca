@@ -2,13 +2,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { createRuntimeUsageProviderApi } from '../../../runtime/usage-analytics/runtime-usage-provider-api'
 import type { PreloadApi } from '../../../../../preload/api-types'
-
-type UsageProviderKey =
-  | 'claudeUsage'
-  | 'codexUsage'
-  | 'openCodeUsage'
-  | 'museUsage'
-  | 'antigravityUsage'
+import type { UsageProviderKey } from '../../../../../shared/backend/backend-service-contract'
 
 /** Identifies the host whose usage Stats & Usage shows. */
 export function usageHostKey(target: RuntimeClientTarget): string {

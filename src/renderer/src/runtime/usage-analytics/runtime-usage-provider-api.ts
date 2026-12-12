@@ -1,12 +1,6 @@
 import { createUsageProviderApi } from '../../../../preload/usage/usage-provider-api'
 import type { PreloadApi } from '../../../../preload/api-types'
-
-type UsageProviderKey =
-  | 'claudeUsage'
-  | 'codexUsage'
-  | 'openCodeUsage'
-  | 'museUsage'
-  | 'antigravityUsage'
+import type { UsageProviderKey } from '../../../../shared/backend/backend-service-contract'
 
 // Other reads wait for the host to rescan its transcripts; a first scan outlasts the default timeout.
 const USAGE_SCAN_TIMEOUT_MS = 10 * 60_000

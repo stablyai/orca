@@ -43,6 +43,8 @@ export function UsageOverviewPane({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const supportUnknown = useAppStore((state) => state.statsHostUsageSupport === 'unknown')
+  const renewStatsHostView = useAppStore((state) => state.renewStatsHostView)
   const claudeFailure = useAppStore((state) => state.claudeUsageFailure)
   const claudeScanState = useAppStore((state) => state.claudeUsageScanState)
   const claudeSummary = useAppStore((state) => state.claudeUsageSummary)
@@ -180,11 +182,16 @@ export function UsageOverviewPane({
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
   const canRefresh =
+    supportUnknown ||
     overview.hasAnyEnabledProvider ||
     failureGroups.size > 0 ||
     Object.values(knownProviders).some((state) => !state)
 
   const handleRefresh = (): void => {
+    if (supportUnknown) {
+      renewStatsHostView()
+      return
+    }
     void Promise.all([
       claudeScanState?.enabled || claudeFailure || !claudeScanState
         ? refreshClaudeUsage()

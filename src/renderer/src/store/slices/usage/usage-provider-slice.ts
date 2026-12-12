@@ -77,8 +77,7 @@ export function createUsageProviderSlice<
       return undefined
     }
     const request = (intent: Intent, recovery = false): Promise<void> => {
-      const target = get().statsHost
-      const view = get().statsHostEpoch
+      const { statsHost: target, statsHostEpoch: view } = get()
       if (intent === 2) {
         markLoading(view)
       }
@@ -161,13 +160,19 @@ export function createUsageProviderSlice<
                       throw new Error('Usage disconnected.')
                     }
                     current.phase = 'projecting'
-                    const completed = await project(api, current, false)
+                    let completed = await project(api, current, false)
+                    // Join the WSL scan without advancing the baseline past its completion.
+                    while (
+                      config.name === 'Antigravity' &&
+                      completed?.isScanning &&
+                      pending !== 2 &&
+                      !ended(current)
+                    ) {
+                      await api.refresh({ force: false })
+                      completed = await project(api, current, false)
+                    }
                     if (ended(current)) {
                       throw new Error('Usage disconnected.')
-                    }
-                    if (config.name === 'Antigravity' && completed?.isScanning) {
-                      // Publish local totals now, then join the ongoing WSL scan for its final snapshot.
-                      queueIntent(1)
                     }
                     if (
                       completed?.enabled &&
@@ -177,7 +182,7 @@ export function createUsageProviderSlice<
                         refreshed &&
                         !refreshed.isScanning &&
                         !refreshed.lastScanError) ||
-                        (next === 1 &&
+                        ((next === 1 || refreshed?.isScanning) &&
                           olderFailure === read().failure &&
                           baseline &&
                           completed.lastScanCompletedAt !== null &&
@@ -220,15 +225,10 @@ export function createUsageProviderSlice<
     const fetchUsage = (opts?: { forceRefresh?: boolean }): Promise<void> =>
       request(opts?.forceRefresh ? 2 : 1)
     const observeUsage = (): (() => void) => {
-      const target = get().statsHost
-      const view = get().statsHostEpoch
+      const { statsHost: target, statsHostEpoch: view } = get()
       const unsubscribe = config.getApi(target).onConnectionChanged?.((connected, detail) => {
-        if (detail?.initial) {
+        if (detail?.initial || detail?.unavailable) {
           updateFailure(view, { terminal: detail.unavailable === true })
-          return
-        }
-        if (detail?.unavailable) {
-          updateFailure(view, { terminal: true })
           return
         }
         if (connected) {
@@ -245,8 +245,7 @@ export function createUsageProviderSlice<
     }
 
     const setEnabled = async (enabled: boolean): Promise<void> => {
-      const target = get().statsHost
-      const view = get().statsHostEpoch
+      const { statsHost: target, statsHostEpoch: view } = get()
       try {
         const nextScanState: T['snapshot']['scanState'] | undefined = await config
           .getApi(target)

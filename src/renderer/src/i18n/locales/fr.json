@@ -7334,7 +7334,7 @@
           "e06d1baf5c": "Actualiser la vue d'ensemble de l'utilisation",
           "c760c481c5": "Vue d'ensemble de l'utilisation",
           "55c910f4f1": "- certains prix de modèles sont indisponibles",
-          "noLocalUsageYet": "Aucune utilisation locale de Antigravity, Claude, Codex, OpenCode ou Muse trouvée pour l'instant. L'aperçu se remplira dès que la prochaine session d'agent écrira des journaux de tokens.",
+          "noLocalUsageYet": "Aucune utilisation locale d’Antigravity, de Claude, de Codex, d’OpenCode ou de Muse trouvée pour l’instant. L’aperçu se remplira dès que la prochaine session d’agent écrira des journaux de tokens.",
           "providersEnabledWithData": "Activés : {{enabled}} - avec des données : {{withData}}",
           "sessionCount_one": "{{formatted}} session",
           "sessionCount_other": "{{formatted}} sessions",
@@ -34257,13 +34257,13 @@
   "usage": {
     "measured": {
       "noCostNote": "Les journaux de session indiquent uniquement le nombre de tokens utilisés.",
-      "title": "Suivi de l'utilisation de {{provider}}",
-      "enableLabel": "Activer l'analyse d'utilisation de {{provider}}",
+      "title": "Suivi de l’utilisation pour {{provider}}",
+      "enableLabel": "Activer l’analyse de l’utilisation pour {{provider}}",
       "disabledDescription": "Lit les journaux de session {{provider}} locaux pour afficher les statistiques de tokens, de modèles et de sessions.",
-      "scopeAll": "Toute l'utilisation locale de {{provider}}",
-      "optionsLabel": "Options d'utilisation de {{provider}}",
-      "refreshAriaLabel": "Actualiser l'utilisation de {{provider}}",
-      "emptyMessage": "Aucune utilisation locale de {{provider}} trouvée pour l'instant dans cette portée.",
+      "scopeAll": "Toute l’utilisation locale pour {{provider}}",
+      "optionsLabel": "Options d’utilisation pour {{provider}}",
+      "refreshAriaLabel": "Actualiser les statistiques pour {{provider}}",
+      "emptyMessage": "Aucune utilisation locale trouvée pour {{provider}} dans cette portée.",
       "recentSessionsDescription": "Sessions {{provider}} locales les plus récentes dans cette portée.",
       "enableProvider": "Activer {{provider}}"
     },

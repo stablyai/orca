@@ -1,6 +1,7 @@
 import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
 import { consumeCompleteJsonlLines } from '../ai-vault/parsing/session-scanner-jsonl-reader'
 import type { MeasuredCall } from './measured-calls'
+import { meterKey } from './merge-measured-calls'
 
 function tokens(value: unknown): number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
@@ -43,18 +44,15 @@ export async function readTranscript(path: string, fallback: string): Promise<Me
       cachedInputTokens,
       outputTokens,
       reasoningOutputTokens: Math.min(thinking, outputTokens),
+      ...(outputTokens && row.thinking_output_tokens == null
+        ? { reasoningUnknown: true as const }
+        : {}),
       totalTokens
     }
     if (typeof index === 'number' && Number.isSafeInteger(index) && index >= 0) {
       const step = indexed.get(index) ?? new Map<string, MeasuredCall>()
-      const id = call.ids[0] ?? ''
-      // A compact copy can omit the ID; distinct named responses on one step are still billable.
-      if (id) {
-        step.delete('')
-      }
-      if (id || step.size === 0 || step.has('')) {
-        step.set(id, { ...call, stepIndex: index })
-      }
+      const id = call.ids[0] ?? `anonymous:${meterKey(call)}:${call.model ?? ''}`
+      step.set(id, { ...call, stepIndex: index })
       indexed.set(index, step)
     } else {
       unindexed.push(call)

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
@@ -30,9 +30,13 @@ function log(root: string, name: string, entries: [number, number][]) {
   return path
 }
 
-function scan(roots: string[], previous: CachedConversation[] = []) {
+function scan(
+  roots: string[],
+  previous: CachedConversation[] = [],
+  listedSlotParents = new Set<string>()
+) {
   return scanAntigravityUsage(
-    roots,
+    { roots, listedSlotParents },
     [],
     previous,
     () => {},
@@ -77,6 +81,9 @@ it('keeps chunk-only history while a root is offline and drops files confirmed d
   expect(online.sessions.map((session) => session.totalTokens)).toEqual([80])
   const offline = await scan([], online.sources)
   expect(offline.sessions).toEqual(online.sessions)
+  const removed = await scan([], online.sources, new Set([dirname(root)]))
+  expect(removed.sessions).toEqual([])
+  expect(removed.sources).toEqual([])
   rmSync(file)
   const reconnected = await scan([root], offline.sources)
   expect(reconnected.sessions.map((session) => session.totalTokens)).toEqual([40])
@@ -108,9 +115,29 @@ it('keeps the SQLite-only retry when a readable transcript survives a database r
   const updated = log(root, 'transcript.jsonl', [[1, 4500]])
   const stamp = new Date(first.sources.find((source) => source.path === updated)!.mtimeMs + 2000)
   utimesSync(updated, stamp, stamp)
-  expect(sum(await scan([root], first.sources))).toEqual([8500])
+  const changed = await scan([root], first.sources)
+  expect(sum(changed)).toEqual([8500])
+  expect(sum(await scan([root], changed.sources))).toEqual([8500])
   rmSync(path)
   expect(sum(await scan([root], first.sources))).toEqual([4500])
+})
+
+it('keeps an independent anonymous reading when the database for the same step becomes unreadable', async () => {
+  const root = fixture()
+  const path = join(root, 'conversations', 'session.db')
+  mkdirSync(dirname(path))
+  const db = new Database(path)
+  try {
+    db.exec('CREATE TABLE steps(idx INTEGER, metadata BLOB)')
+    db.prepare('INSERT INTO steps VALUES (1, ?)').run(Buffer.from([74, 5, 16, 20, 90, 1, 97]))
+  } finally {
+    db.close()
+  }
+  log(root, 'transcript.jsonl', [[1, 7]])
+  const first = await scan([root])
+  expect(first.sessions[0]?.totalTokens).toBe(27)
+  writeFileSync(path, 'unreadable fixture')
+  expect((await scan([root], first.sources)).sessions[0]?.totalTokens).toBe(27)
 })
 
 it('keeps a partially offline session and counts independent responses sharing a step', async () => {
@@ -133,8 +160,10 @@ it('keeps a partially offline session and counts independent responses sharing a
 
 it.each([
   ['transcript_full.jsonl', 'transcript.jsonl'],
+  ['transcript_full.jsonl', 'chunks/transcript/0.jsonl'],
+  ['chunks/transcript_full/1.jsonl', 'transcript.jsonl'],
   ['chunks/transcript_full/1.jsonl', 'chunks/transcript/0.jsonl']
-])('merges overlapping usage from %s and its compact transcript', async (fullName, compactName) => {
+])('merges overlapping usage from %s and %s', async (fullName, compactName) => {
   const root = fixture()
   const full = log(root, fullName, [])
   const common = {
@@ -160,4 +189,29 @@ it.each([
   expect((await scan([root])).sessions.map((row) => row.totalTokens)).toEqual([40])
   log(root, compactName, [[1, 7]])
   expect((await scan([root])).sessions.map((row) => row.totalTokens)).toEqual([47])
+  writeFileSync(full, JSON.stringify({ ...common, response_id: 'first' }))
+  expect((await scan([root])).sessions.map((row) => row.totalTokens)).toEqual([27])
+})
+
+it('keeps a distinct anonymous meter in the same log, regardless of record order', async () => {
+  const root = fixture()
+  const path = log(root, 'transcript.jsonl', [])
+  const entry = { type: 'PLANNER_RESPONSE', source: 'MODEL', step_index: 1 }
+  const named = JSON.stringify({ ...entry, response_id: 'a', input_tokens: 20, model: 'a' })
+  const other = JSON.stringify({ ...entry, input_tokens: 7, model: 'b' })
+  for (const rows of [
+    [named, other],
+    [other, named]
+  ]) {
+    writeFileSync(path, rows.join('\n'))
+    expect((await scan([root])).sessions.map((row) => row.totalTokens)).toEqual([27])
+  }
+})
+
+it('skips directory links below a selected conversation root', async () => {
+  const root = fixture()
+  const outside = fixture()
+  log(outside, 'transcript.jsonl', [[1, 20]])
+  symlinkSync(join(outside, 'brain'), join(root, 'brain'), 'junction')
+  expect((await scan([root])).sessions).toEqual([])
 })
