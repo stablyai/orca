@@ -14,6 +14,7 @@ import { createFolderWorkspaceMutationActions } from '../folder-workspaces/folde
 import { createRepoAddActions } from './repo-add-actions'
 import { createProjectHostSetupActions } from '../projects/project-host-setup-actions'
 import { createRepoRemovalActions } from './repo-removal'
+import { removeOrphanProjectState } from './orphan-project-removal'
 import { createProjectUpdateActions } from '../projects/project-update'
 import { createRepoUpdateActions } from './repo-update'
 import { createRepoOrderingActions } from './repo-ordering'
@@ -90,6 +91,7 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     addRepo: repoAddActions.addRepo,
     addNonGitFolder: repoAddActions.addNonGitFolder,
     removeProject: repoRemoval.removeProject,
+    removeOrphanProject: (repoId, hostId) => removeOrphanProjectState(set, get, repoId, hostId),
     updateProject: projectUpdate.updateProject,
     updateRepo: repoUpdate.updateRepo,
     setActiveRepo: repoOrdering.setActiveRepo,

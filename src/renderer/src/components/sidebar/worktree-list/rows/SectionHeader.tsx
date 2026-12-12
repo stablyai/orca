@@ -45,6 +45,7 @@ import {
   ProjectGroupHeaderMenu
 } from './project-group-header-actions'
 import {
+  OrphanRepoHeaderAction,
   RepoHeaderCreateWorkspaceButton,
   RepoHeaderProjectActionsMenu
 } from './repo-header-project-actions'
@@ -128,21 +129,11 @@ export function renderWorktreeSectionHeaderRow(
       : (headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(projectGroupHeaderBucketKey)?.length ??
           0) > 1)
   )
-  const isDraggingThis =
-    headerDrag.canReorderRepoHeaders &&
-    headerDrag.repoDrag.state.draggingRepoId === projectIdForHeader
-  const isDraggingThisProjectGroup =
-    headerDrag.canReorderProjectGroupHeaders &&
-    headerDrag.projectGroupDrag.state.draggingGroupId === projectGroupDragIdForHeader
   const headerWorkspaceStatus =
     ctx.groupBy === 'workspace-status'
       ? getWorkspaceStatusFromGroupKey(row.key, ctx.workspaceStatuses)
       : null
   const isPinnedHeader = row.key === PINNED_GROUP_KEY
-  // Why: Pinned drops its glyph, so it gets its own inset and a muted, lighter title.
-  const sectionPaddingLeft = isPinnedHeader
-    ? PINNED_SECTION_HEADER_PADDING_LEFT
-    : WORKTREE_SECTION_HEADER_PADDING_LEFT
   const headerTitleTone = isPinnedHeader ? 'font-medium text-muted-foreground' : 'font-semibold'
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
   const label = translateWorkspaceStatusHeaderLabel(
@@ -246,7 +237,11 @@ export function renderWorktreeSectionHeaderRow(
               'cursor-pointer',
             ctx.highlightedRevealRowKey === row.key &&
               'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
-            (isDraggingThis || isDraggingThisProjectGroup) &&
+            ((headerDrag.canReorderRepoHeaders &&
+              headerDrag.repoDrag.state.draggingRepoId === projectIdForHeader) ||
+              (headerDrag.canReorderProjectGroupHeaders &&
+                headerDrag.projectGroupDrag.state.draggingGroupId ===
+                  projectGroupDragIdForHeader)) &&
               'bg-accent/80 ring-1 ring-ring/40 shadow-md rounded-md scale-[1.01]',
             headerWorkspaceStatus &&
               ctx.dragOverStatus === headerWorkspaceStatus &&
@@ -261,7 +256,9 @@ export function renderWorktreeSectionHeaderRow(
             paddingLeft:
               isRepoHeader || isProjectGroupHeader
                 ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
-                : sectionPaddingLeft
+                : isPinnedHeader
+                  ? PINNED_SECTION_HEADER_PADDING_LEFT
+                  : WORKTREE_SECTION_HEADER_PADDING_LEFT
           }}
           onDragOver={
             isPinnedHeader
@@ -365,7 +362,6 @@ export function renderWorktreeSectionHeaderRow(
           {isPinnedHeader ? null : (
             <ProjectHeaderActions>
               {collapseAffordance}
-
               {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (
                 <ProjectGroupHeaderMenu
                   groupId={projectGroupIdForHeader}
@@ -377,7 +373,6 @@ export function renderWorktreeSectionHeaderRow(
                   onDelete={ctx.onDeleteProjectGroup}
                 />
               ) : null}
-
               {folderBackedProjectGroup ? (
                 <ProjectGroupCreateWorkspaceButton
                   projectGroup={folderBackedProjectGroup}
@@ -387,7 +382,6 @@ export function renderWorktreeSectionHeaderRow(
                   onCreate={ctx.onCreateFolderWorkspace}
                 />
               ) : null}
-
               {row.repo && ctx.groupBy === 'repo' ? (
                 <RepoHeaderProjectActionsMenu
                   repo={row.repo}
@@ -397,7 +391,6 @@ export function renderWorktreeSectionHeaderRow(
                   actions={ctx.projectActions}
                 />
               ) : null}
-
               {row.repo && ctx.groupBy === 'repo' ? (
                 <RepoHeaderCreateWorkspaceButton
                   key={`${row.repo.executionHostId ?? 'local'}:${row.repo.connectionId ?? ''}`}
@@ -408,6 +401,7 @@ export function renderWorktreeSectionHeaderRow(
                   onCreateForRepo={ctx.projectActions.onCreateForRepo}
                 />
               ) : null}
+              <OrphanRepoHeaderAction ctx={ctx} row={row} label={label} />
             </ProjectHeaderActions>
           )}
         </div>

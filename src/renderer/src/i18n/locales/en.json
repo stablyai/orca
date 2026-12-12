@@ -332,6 +332,15 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "orphanProject": {
+      "actionsFor": "Project actions for {{value0}}",
+      "actions": "Project actions",
+      "remove": "Remove orphaned project…",
+      "removeTitle": "Remove orphaned project {{name}}?",
+      "removeDescription": "This removes Orca's records for its workspaces. Files on disk are NOT deleted.",
+      "removing": "Removing…",
+      "removeConfirm": "Remove orphaned project"
     }
   },
   "app": {

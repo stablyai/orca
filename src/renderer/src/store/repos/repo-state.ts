@@ -307,6 +307,8 @@ export type RepoSlice = {
       localOnly?: boolean
     }
   ) => Promise<void>
+  /** Forget an orphaned repoId's workspaces on one confirmed host; files on disk stay. Rejects when a forget fails. */
+  removeOrphanProject: (repoId: string, hostId: ExecutionHostId) => Promise<void>
   updateProject: (
     projectId: string,
     updates: ProjectUpdate,

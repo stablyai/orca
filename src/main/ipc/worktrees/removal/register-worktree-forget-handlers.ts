@@ -55,7 +55,9 @@ export function registerWorktreeForgetHandlers(
     'worktrees:forgetLocal',
     async (
       _event,
-      args: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'>
+      args: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'> & {
+        requirePhysicalStop?: boolean
+      }
     ): Promise<RemoveWorktreeResult> => {
       const { repoId } = parseWorktreeId(args.worktreeId)
       const repoOwner = resolveWorktreeRemovalRepoOwner(store, repoId, args.hostId)
@@ -120,8 +122,15 @@ export function registerWorktreeForgetHandlers(
           onPtyStopped: clearProviderPtyState,
           // Metadata removal must retire structured chats even when no provider child is attached.
           closeStructuredSessions: teardownStops('worktree-removal', 'structured-chat'),
+          // Unreachable remote hosts stay best-effort; only a local stop can be proven.
+          ...(args.requirePhysicalStop === true && !externalHost
+            ? { requirePhysicalStop: true }
+            : {}),
           ...(externalHost ? { includeProviderInventory: false, includeLocalRegistry: false } : {})
         }).catch((err) => {
+          if (args.requirePhysicalStop === true && !externalHost) {
+            throw err
+          }
           console.warn(`[worktree-teardown] forget-local failed for ${args.worktreeId}:`, err)
         })
 

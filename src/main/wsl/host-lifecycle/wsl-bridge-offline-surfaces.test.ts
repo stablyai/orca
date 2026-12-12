@@ -120,7 +120,7 @@ describe('the offline bridge around its chokepoint', () => {
       notifyWorktreesChanged: () => undefined
     })
     await expect(settings.remove(repo)).resolves.toEqual({ removed: true })
-    expect(removeProjectForHost).toHaveBeenCalledWith(repo)
+    expect(removeProjectForHost).toHaveBeenCalledWith(repo, undefined)
     expect(spawned).not.toHaveBeenCalled()
     expect(touched).not.toHaveBeenCalled()
   })
