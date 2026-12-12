@@ -20,8 +20,7 @@ import {
   HANDED_TO_TERMINAL,
   promptReceipt,
   settledAtCreation,
-  settleLaunchPromptDisposal,
-  terminalPromptCreateInputs
+  settleLaunchPromptDisposal
 } from './agent-launch-prompt-delivery'
 import { isDefinitiveAgentSessionCreateRefusal } from '../../shared/agent-session/failures/agent-session-definitive-refusal'
 import {
@@ -52,6 +51,8 @@ import {
 } from './agent-launch-created-workspace'
 
 import { opening, type AgentLaunchOpening } from './agent-launch-opening'
+import { launchRefusalWithoutEffects } from './agent-launch-create-refusal'
+import { createTerminalSurface } from './agent-launch-terminal-surface'
 
 export type { AgentLaunchExecution } from './agent-launch-execution'
 
@@ -177,7 +178,19 @@ export async function openAgentLaunch(
         !(error instanceof AgentLaunchStructuredSessionRefusedError) ||
         !isDefinitiveAgentSessionCreateRefusal(error.code)
       ) {
-        throw error
+        throw launchRefusalWithoutEffects(error, intent.target.kind)
+      }
+      // The create's own refusal says why; a terminal would start a fresh conversation.
+      if (intent.resumeFrom) {
+        // A refusal from the commit may follow a reserved session row, so its outcome stays
+        // unknown; its message still names the code.
+        const named = error.beforeCommit
+          ? error
+          : new AgentLaunchStructuredSessionRefusedError(
+              error.code,
+              `${error.message} (${error.code})`
+            )
+        throw launchRefusalWithoutEffects(named, intent.target.kind)
       }
       // Cancellation must prevent a fallback from starting a new agent and argv prompt.
       assertAgentPromptRequestActive(execution.signal)
@@ -281,6 +294,7 @@ async function createSurface(
       ...(intent.sessionOptions ? { options: intent.sessionOptions } : {}),
       ...(intent.chatOptions ? { chatOptions: intent.chatOptions } : {}),
       ...(intent.sessionId ? { sessionId: intent.sessionId } : {}),
+      ...(intent.resumeFrom ? { resumeFrom: intent.resumeFrom } : {}),
       ...(reservedTabId ? { tabId: reservedTabId } : {}),
       ...launchPromptCreateInputs(intent, execution.signal)
     })
@@ -296,31 +310,4 @@ async function createSurface(
     }
   }
   return createTerminalSurface(execution, workspace)
-}
-
-async function createTerminalSurface(
-  { intent, surfaces, signal }: AgentLaunchSurfaceExecution,
-  workspace: { worktreeId: string; connectionId?: string | null }
-): Promise<CreatedSurface> {
-  assertTerminalLaunchAdmissible(intent, 'terminal')
-  const prompt = terminalPromptCreateInputs(intent)
-  const terminal = await surfaces.createTerminalAgent({
-    worktreeId: workspace.worktreeId,
-    agent: intent.agent,
-    ...prompt,
-    ...terminalLaunchInputs(intent),
-    viewMode: 'terminal',
-    ...(signal ? { signal } : {})
-  })
-  const carried = Boolean(prompt.startupPrompt && terminal.promptRodeLaunchCommand)
-  return {
-    outcome: {
-      kind: 'terminal',
-      handle: terminal.handle,
-      ...(terminal.paneKey ? { paneKey: terminal.paneKey } : {})
-    },
-    terminalCreation: terminal.terminalCreation,
-    ...(terminal.warning ? { warning: terminal.warning } : {}),
-    ...(carried ? { promptRodeLaunchCommand: true } : {})
-  }
 }

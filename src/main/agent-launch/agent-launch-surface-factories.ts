@@ -10,7 +10,10 @@ import type {
   AgentLaunchPrompt,
   AgentLaunchMode
 } from '../../shared/agent-launch/contracts/agent-launch-intent'
+import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
+import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 import type { StructuredAgentId } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionAnyRefusalDetails } from '../../shared/agent-session/failures/agent-session-refusal-details'
 import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { SetupTrustMismatch } from '../../shared/worktree/create-types'
@@ -37,6 +40,8 @@ export type AgentLaunchSurfaceFactory = {
     /** Keep chat idle until the caller submits its first message. */
     withoutPrompt?: true
     firstMessage?: StructuredAgentSessionFirstMessage
+    /** The provider conversation the chat continues. */
+    resumeFrom?: { providerSessionId: string }
     signal?: AbortSignal
   }): Promise<AgentLaunchStructuredSurface>
   createTerminalAgent(args: {
@@ -93,7 +98,14 @@ export type AgentLaunchStructuredSurface = {
 export class AgentLaunchStructuredSessionRefusedError extends Error {
   readonly code: string
 
-  constructor(code: string, message: string) {
+  constructor(
+    code: string,
+    message: string,
+    /** Refused before attach: the create started nothing. */
+    readonly beforeCommit = false,
+    /** The refusal's reason and facts, such as the chat that holds the conversation. */
+    readonly details?: AgentSessionAnyRefusalDetails
+  ) {
     super(message)
     this.name = 'AgentLaunchStructuredSessionRefusedError'
     this.code = code
@@ -153,12 +165,25 @@ function hasExplicitModelOrEffortOption(
   )
 }
 
+/** A terminal would start a fresh conversation, not the one a resume names. */
+function assertResumeOpensChat(
+  intent: Pick<AgentLaunchIntent, 'agent' | 'resumeFrom'>,
+  mode: AgentLaunchMode
+): void {
+  if (intent.resumeFrom && mode !== 'structured') {
+    throw new AgentLaunchSurfaceUnavailableError(
+      `${formatAgentTypeLabel(intent.agent)} can't resume a session as a chat here. Nothing was started.`
+    )
+  }
+}
+
 /** Refuses, before anything exists, a terminal launch whose model/effort cannot reach its CLI,
  *  read as that terminal will receive it, after the shared preflight determines the actual route. */
 export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
+  assertResumeOpensChat(intent, mode)
   if (
     mode === 'terminal' &&
     isStructuredOnlyWorkerLaunchPreferences(intent.agent) &&
