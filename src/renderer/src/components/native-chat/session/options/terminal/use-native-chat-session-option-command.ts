@@ -5,6 +5,7 @@ import {
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
 } from '../../../composer/submit/native-chat-composer-target'
+import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import {
   sendNativeChatMessage,
   typeNativeChatCommand
@@ -79,6 +80,39 @@ export function useNativeChatSessionOptionCommand(args: {
             translate(
               'components.native-chat.sessionOption.commandCanceled',
               'Chat UI command was canceled because the composer closed.'
+            )
+          )
+        }
+        // Require a host acknowledgment and reject drafts taller than the bounded clear before changing the TUI.
+        const clearInput = resolveNativeChatInputLineSend(
+          () => readTerminalDraft?.() ?? null
+        ).clearInput
+        if (clearInput === null) {
+          throw new Error(
+            translate(
+              'components.native-chat.sessionOption.commandRejected',
+              'The terminal did not accept the command.'
+            )
+          )
+        }
+        const clearAccepted =
+          clearInput === '' ||
+          (await sendRuntimePtyInputVerified(target.ptyId, clearInput, 'driving', {
+            requireWriteSettlement: true
+          }))
+        if (!mountedRef.current || sendController.signal.aborted) {
+          throw new Error(
+            translate(
+              'components.native-chat.sessionOption.commandCanceled',
+              'Chat UI command was canceled because the composer closed.'
+            )
+          )
+        }
+        if (!clearAccepted) {
+          throw new Error(
+            translate(
+              'components.native-chat.sessionOption.commandRejected',
+              'The terminal did not accept the command.'
             )
           )
         }
