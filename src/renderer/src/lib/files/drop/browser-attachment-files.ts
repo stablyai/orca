@@ -3,20 +3,12 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 // Browser Files lack paths; use claim tokens ending in the filename so path-based chips still display basename correctly.
 const TOKEN_PREFIX = 'orca-browser-file:'
 
-const MAX_HELD_FILES = 64
 const heldFiles = new Map<string, File>()
 
 export function holdBrowserAttachmentFiles(files: readonly File[]): string[] {
   return files.map((file) => {
     const token = `${TOKEN_PREFIX}${createNonSecureContextUuid()}/${file.name}`
     heldFiles.set(token, file)
-    while (heldFiles.size > MAX_HELD_FILES) {
-      const oldest = heldFiles.keys().next().value
-      if (oldest === undefined) {
-        break
-      }
-      heldFiles.delete(oldest)
-    }
     return token
   })
 }
