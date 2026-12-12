@@ -1,5 +1,6 @@
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { OpenFile } from '../types/open-file'
+import { translate } from '@/i18n/i18n'
 
 export type EditorTabContentType = Extract<
   Tab['contentType'],
@@ -50,6 +51,10 @@ export function pullRequestTabWorktreeId(entityId: string, fallbackWorktreeId: s
   return fallbackWorktreeId
 }
 
+export function defaultPullRequestTabLabel(): string {
+  return translate('pullRequestTab.title', 'Pull Request')
+}
+
 export function buildRestoredPullRequestOpenFile(
   entityId: string,
   ownerWorktreeId: string,
@@ -58,10 +63,23 @@ export function buildRestoredPullRequestOpenFile(
   return {
     id: entityId,
     filePath: entityId,
-    relativePath: label || 'Pull Request',
+    relativePath: label || defaultPullRequestTabLabel(),
     worktreeId: ownerWorktreeId,
     language: 'plaintext',
     isDirty: false,
     mode: 'pull-request'
+  }
+}
+
+export function buildRestoredPullRequestFrameFile(
+  entityId: string,
+  workspaceKey: string,
+  label: string | undefined
+): { owner: string; file: OpenFile; view: { mode: 'pull-request' } } {
+  const owner = pullRequestTabWorktreeId(entityId, workspaceKey)
+  return {
+    owner,
+    view: { mode: 'pull-request' },
+    file: buildRestoredPullRequestOpenFile(entityId, owner, label)
   }
 }

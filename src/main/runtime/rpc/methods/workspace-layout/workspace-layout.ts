@@ -36,13 +36,13 @@ export const WORKSPACE_LAYOUT_METHODS = [
     share: 'not-shared',
     params: LayoutSubscribeParams,
     handler: async (params, context, emitFrame) => {
-      const { runtime, connectionId, signal, clientCapabilities } = context
+      const { runtime, connectionId, signal, clientCapabilities, pairedDeviceId } = context
       // Keep emitted frames checked against the client contract.
       const hiddenKinds = new Set<'git-graph' | 'pull-request'>()
       if (!readsGitGraph(clientCapabilities)) {
         hiddenKinds.add('git-graph')
       }
-      if (connectionId != null) {
+      if (pairedDeviceId != null) {
         hiddenKinds.add('pull-request')
       }
       const project = hiddenKinds.size > 0 ? createGitGraphFrameProjection(hiddenKinds) : null
@@ -149,9 +149,9 @@ export const LAYOUT_APPLY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: LayoutApplyParams,
-    handler: async (params, { runtime, connectionId, clientCapabilities, pairedDeviceId }) => {
+    handler: async (params, { runtime, clientCapabilities, pairedDeviceId }) => {
       const hidesGraph = !readsGitGraph(clientCapabilities)
-      const hidesPr = connectionId != null
+      const hidesPr = pairedDeviceId != null
       const visibility =
         hidesGraph && hidesPr
           ? (tab: { kind: string }) => tab.kind !== 'git-graph' && tab.kind !== 'pull-request'

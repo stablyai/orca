@@ -21,9 +21,9 @@ import { openFileOfLayoutEditorView } from '../../slices/editor/tabs/open-file-l
 import type { OpenFile } from '../../slices/editor/types/open-file'
 import { editorTabLabelOf } from '../../slices/editor/tabs/editor-tab-label'
 import {
-  buildRestoredPullRequestOpenFile,
-  isEditorTabContentType,
-  pullRequestTabWorktreeId
+  buildRestoredPullRequestFrameFile,
+  defaultPullRequestTabLabel,
+  isEditorTabContentType
 } from '../../slices/editor/tabs/editor-tab-content-type'
 import type { EditorTabView } from '../../../../../shared/editor/views/editor-tab-view-types'
 import { migrateHydratedEditorTabsAndGroups } from '../../slices/editor/file-ids/hydrated-editor-file-ids'
@@ -167,13 +167,10 @@ function framedViewFiles(
           })
         }
       } else if (tab.kind === 'pull-request') {
-        const owner = pullRequestTabWorktreeId(tab.entityId, key)
-        const k = fileKey(owner, tab.entityId)
+        const entry = buildRestoredPullRequestFrameFile(tab.entityId, key, tabLabels[key]?.[tab.id])
+        const k = fileKey(entry.owner, tab.entityId)
         if (!files.has(k)) {
-          files.set(k, {
-            view: { mode: 'pull-request' },
-            file: buildRestoredPullRequestOpenFile(tab.entityId, owner, tabLabels[key]?.[tab.id])
-          })
+          files.set(k, entry)
         }
       }
     }
@@ -211,10 +208,13 @@ function frameEditorTabLabel(tab: PublishedTab, layout: PublishedWorkspaceLayout
       relativePath: tab.editorView.file.relativePath
     })
   }
-  const file = layout.editorFiles.find((entry) =>
-    editorTabShowsFile(tab.entityId, entry, layout.worktreeId)
+  const file = layout.editorFiles.find((e) =>
+    editorTabShowsFile(tab.entityId, e, layout.worktreeId)
   )
-  return file ? file.relativePath : tab.kind === 'pull-request' ? 'Pull Request' : null
+  if (file) {
+    return file.relativePath
+  }
+  return tab.kind === 'pull-request' ? defaultPullRequestTabLabel() : null
 }
 
 /** An editor tab only a frame drew (the window never opened it) takes the label its open would. */

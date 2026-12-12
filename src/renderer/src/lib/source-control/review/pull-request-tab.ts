@@ -143,20 +143,14 @@ export function useSidebarChecksPanelHostTarget(): ChecksPanelHostTarget {
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const isSidebarOpen = rightSidebarOpen && rightSidebarTab === 'checks'
   const defaultActiveWorktree = useActiveWorktree()
-  const defaultActiveWorktreeId = defaultActiveWorktree?.id ?? null
-  const hasVisiblePrTabForDefault = useAppStore((s) =>
-    isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, defaultActiveWorktreeId) : false
-  )
   const { worktree: activeWorktree } = useChecksPanelTerminalWorktree({
     defaultActiveWorktree,
-    isPanelVisible: isSidebarOpen && !hasVisiblePrTabForDefault
+    isPanelVisible: isSidebarOpen
   })
   const activeWorktreeId = activeWorktree?.id ?? null
-  const sameWorktree = activeWorktreeId === defaultActiveWorktreeId
-  const hasVisiblePrTabForOverride = useAppStore((s) =>
-    isSidebarOpen && !sameWorktree ? isPullRequestTabVisibleForWorktree(s, activeWorktreeId) : false
+  const hasVisiblePrTab = useAppStore((s) =>
+    isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, activeWorktreeId) : false
   )
-  const hasVisiblePrTab = sameWorktree ? hasVisiblePrTabForDefault : hasVisiblePrTabForOverride
   return {
     rightSidebarOpen,
     rightSidebarTab,
@@ -221,10 +215,10 @@ function resolveSideSplitTargetGroupId(placementWorkspaceId: string): string | u
 export function openPullRequestTab(
   worktreeId: string,
   options: OpenPullRequestTabOptions = {}
-): void {
+): boolean {
   const scope = pullRequestTabScope(worktreeId)
   if (!scope) {
-    return
+    return false
   }
   const placementWorkspaceId = options.placementWorkspaceId ?? worktreeId
   const resolveTargetGroupId =
@@ -252,7 +246,7 @@ export function openPullRequestTab(
       undefined,
       targetGroupId
     )
-    return
+    return true
   }
   state.openFile(
     {
@@ -274,4 +268,5 @@ export function openPullRequestTab(
       placementWorkspaceId
     }
   )
+  return true
 }

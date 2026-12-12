@@ -80,10 +80,12 @@ export function HostedReviewHeaderLink({
           e.stopPropagation()
           if (e.altKey || e.metaKey || e.ctrlKey) {
             const targetWorktreeId = scope?.worktreeId ?? useAppStore.getState().activeWorktreeId
-            if (targetWorktreeId) {
+            if (
+              targetWorktreeId &&
               openPullRequestTab(targetWorktreeId, {
                 placementWorkspaceId: scope?.placementWorkspaceId ?? targetWorktreeId
               })
+            ) {
               return
             }
           }
