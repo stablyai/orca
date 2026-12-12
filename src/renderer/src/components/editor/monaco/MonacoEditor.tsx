@@ -104,8 +104,8 @@ export default function MonacoEditor({
   const language = usePluginSyntaxLanguage(filePath, coreLanguage)
   const languageRef = useRef(language)
   useEffect(
-    () => applyModelLanguage([mountedEditor?.getModel()], language),
-    [mountedEditor, language]
+    () => applyModelLanguage([mountedEditor?.getModel()], language, filePath),
+    [mountedEditor, language, filePath]
   )
   const unregisterFileSearchSelectionRef = useRef<(() => void) | null>(null)
   const { setupCopy, toastNode } = useContextualCopySetup()
