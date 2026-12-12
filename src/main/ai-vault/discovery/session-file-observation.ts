@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import type {
@@ -45,6 +46,9 @@ export async function observeSessionFile(
         path,
         mtimeMs: revision ? Math.max(fileStat.mtimeMs, revision.mtimeMs) : fileStat.mtimeMs,
         sizeBytes: fileStat.size,
+        ...(revision?.revision === undefined
+          ? {}
+          : { revision: contentRevisionStamp(revision.revision) }),
         sidecar,
         dev: fileStat.dev,
         ino: fileStat.ino,
@@ -55,6 +59,11 @@ export async function observeSessionFile(
   } catch (err) {
     return { issue: { path, ...scanIssueTextFromError(err) } }
   }
+}
+
+/** A safe integer, since caches and the search index keep the stamp in a numeric column. */
+function contentRevisionStamp(revision: string): number {
+  return Number.parseInt(createHash('sha256').update(revision).digest('hex').slice(0, 13), 16)
 }
 
 /** Only missing sidecars are none; other stat failures stay unknown so cached enrichment can retry. */

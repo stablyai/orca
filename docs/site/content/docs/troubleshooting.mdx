@@ -21,7 +21,7 @@ If both the JSON and SQLite copies of your profile are readable but disagree, Or
 
 This section applies only if you tested an unreleased Mistral Vibe development build of Orca (commit `c3f639e515`). No Orca release included it. If you installed Orca from a release, you have nothing to recover.
 
-Released Orca rewinds Vibe chat history without touching workspace files. That test build also captured folder contents and could move workspace files during a rewind. When an updated Orca opens a writable chat journal, it removes those snapshots from the checkpoint table and preserves Git checkpoint records. Earlier data can remain in unused database pages and in a write-ahead log until SQLite recycles or truncates it. Profile copies and filesystem backups can also contain snapshots. Reopening the test build can collect them again.
+In a plain folder, released Orca rewinds Vibe chat history only and leaves workspace files untouched. In a Git workspace, a rewind also restores files only when you choose to restore them and Orca has a Git checkpoint for that point. That test build also captured folder contents and could move workspace files during a rewind. When an updated Orca opens a writable chat journal, it removes those snapshots from the checkpoint table and preserves Git checkpoint records. Earlier data can remain in unused database pages and in a write-ahead log until SQLite recycles or truncates it. Profile copies and filesystem backups can also contain snapshots. Reopening the test build can collect them again.
 
 If you ran a folder rewind with the test build and any files are missing or changed unexpectedly, use the surviving recovery directories to identify possible copies.
 

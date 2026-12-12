@@ -3,6 +3,7 @@ import {
   openTranscriptReadStream,
   wslGatedLstat
 } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { NOT_PINNED_REGULAR_FILE } from '../native-chat/transcript-filesystem/process/pinned-regular-file'
 import { vibeObject } from './vibe-wire-values'
 import { isVibeSourceFileError } from './vibe-stored-session-error'
 
@@ -17,7 +18,12 @@ export async function readVibeStoreJson(
   const chunks: Buffer[] = []
   let bytes = 0
   try {
-    for await (const chunk of openTranscriptReadStream(path, {}, 'scan', signal)) {
+    for await (const chunk of openTranscriptReadStream(
+      path,
+      { regularFile: true },
+      'scan',
+      signal
+    )) {
       const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
       bytes += data.length
       if (bytes > limit) {
@@ -27,6 +33,10 @@ export async function readVibeStoreJson(
     }
   } catch (error) {
     signal?.throwIfAborted()
+    // The entry was replaced after the type check, or has a second link.
+    if (error instanceof Error && 'code' in error && error.code === NOT_PINNED_REGULAR_FILE) {
+      throw new SyntaxError('Invalid Vibe session file')
+    }
     if (isVibeSourceFileError(error)) {
       // A stream read can omit the path after a successful open.
       error.path ??= path

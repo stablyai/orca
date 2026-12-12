@@ -85,8 +85,7 @@ export class LazyWorkerThreadHost<TResponse> {
     const worker = this.worker
     this.worker = null
     if (!worker) {
-      // Only a new explicit teardown retries a failed strict ownership check.
-      this.retiring?.retry?.()
+      this.retryRetirement()
       return
     }
     this.cleanupListeners?.()
@@ -122,6 +121,11 @@ export class LazyWorkerThreadHost<TResponse> {
     const retirement: NonNullable<typeof this.retiring> = { completion: Promise.resolve() }
     this.retiring = retirement
     retry()
+  }
+
+  /** Repeats a failed strict ownership check; a check still running or passed is left alone. */
+  retryRetirement(): void {
+    this.retiring?.retry?.()
   }
 
   async retired(): Promise<void> {

@@ -51,6 +51,10 @@ export function sessionSearchReadDecision(
   if (row.state === 'failed') {
     return 'any'
   }
+  // An unreadable sidecar or content revision cannot show what the last read indexed.
+  if (file.sidecar === 'unknown') {
+    return 'any'
+  }
   return statMatches(row, file) ? 'skip' : 'any'
 }
 

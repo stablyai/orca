@@ -93,6 +93,8 @@ export class UsageScanRequestScheduler {
       return
     }
     if (this.host.isRetiring) {
+      // A cleanup that failed while the reader was still stopping can pass once it has exited.
+      this.host.retryRetirement()
       this.waitForRetirement()
       return
     }

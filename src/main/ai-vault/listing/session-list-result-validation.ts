@@ -79,6 +79,7 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
     updatedAt: z.string().nullable(),
     modifiedAt: z.string(),
     messageCount: z.number(),
+    messageCountEstimated: z.boolean().optional().catch(undefined),
     totalTokens: z.number(),
     previewMessages: z.array(sessionPreviewMessageSchema),
     previewMessagesTruncated: z.boolean().optional(),

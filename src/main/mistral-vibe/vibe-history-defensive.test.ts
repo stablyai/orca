@@ -1,15 +1,29 @@
-import { link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  appendFile,
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { sessionSearchReadDecision } from '../ai-vault-search/indexing/session-search-read-decision'
+import { observeSessionFile } from '../ai-vault/discovery/session-file-observation'
 import { isolatedScanRoots } from '../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../ai-vault/session-scanner'
+import { fileVersionStamp } from '../ai-vault/session-scanner-types'
 import * as transcriptFs from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import * as accounts from '../managed-data-accounts/service'
 import type * as metadataFile from './vibe-metadata-file'
 import { resolveVibeHistoryStores, vibeLegacyPrefixesByRoot } from './vibe-history-stores'
 import { readVibeLegacyRecords } from './vibe-legacy-session'
 import { readVibeSessionLogging } from './vibe-session-paths'
+import { readVibeStoreJson } from './vibe-store-json'
 
 const configRead = vi.hoisted(() => ({ held: Promise.resolve() }))
 
@@ -227,4 +241,52 @@ it('reads a large earlier-format log whole and refuses one that is hard-linked',
   await writeFile(join(root, 'outside.jsonl'), '{"role":"user","content":"Outside the store"}')
   await link(join(root, 'outside.jsonl'), join(linked, 'messages.jsonl'))
   await expect(readVibeLegacyRecords(linked).next()).rejects.toThrow('Invalid Vibe session file')
+})
+
+it('refuses store metadata that has a second link', async () => {
+  await writeFile(join(root, 'outside.json'), '{"session_id":"outside"}')
+  await link(join(root, 'outside.json'), join(home, 'CURRENT'))
+  await expect(readVibeStoreJson(join(home, 'CURRENT'), 1024)).rejects.toThrow(
+    'Invalid Vibe session file'
+  )
+})
+
+it('rereads a session for search when its log grows under a later-dated CURRENT', async () => {
+  const current = join(home, 'CURRENT')
+  const log = join(home, 'journal.log')
+  await writeFile(current, '{}')
+  await writeFile(log, 'first\n')
+  const ahead = new Date(Date.now() + 3_600_000)
+  await utimes(current, ahead, ahead)
+  const observe = async (revision: boolean) => {
+    const seen = await observeSessionFile(current, undefined, undefined, async () =>
+      revision
+        ? { path: home, revision: await readFile(log, 'utf8'), mtimeMs: 1, sizeBytes: 1 }
+        : undefined
+    )
+    if (!('file' in seen)) {
+      throw new Error(seen.issue.message)
+    }
+    return { ...seen.file, modifiedAt: '' }
+  }
+  const indexed = await observe(true)
+  const stamp = fileVersionStamp(indexed) ?? null
+  await appendFile(log, 'second\n')
+  const decide = async (revision: boolean) =>
+    sessionSearchReadDecision({
+      candidate: { agent: 'mistral-vibe', file: await observe(revision), codexHome: null },
+      row: {
+        path: current,
+        identity: null,
+        mtimeMs: indexed.mtimeMs,
+        sizeBytes: stamp,
+        state: 'current',
+        failCount: 0,
+        failedMtimeMs: null
+      },
+      cursor: { byteOffset: stamp, mtimeMs: indexed.mtimeMs, sizeBytes: stamp },
+      cutoffMs: null
+    })
+
+  expect([await decide(true), await decide(false)]).not.toContain('skip')
 })

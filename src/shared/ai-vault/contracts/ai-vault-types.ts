@@ -140,6 +140,8 @@ export type AiVaultSession = {
   updatedAt: string | null
   modifiedAt: string
   messageCount: number
+  /** `messageCount` was derived from turn metadata, not counted from the conversation. */
+  messageCountEstimated?: boolean
   totalTokens: number
   previewMessages: AiVaultSessionPreviewMessage[]
   /** The opening ask fell outside the newest-N window; first-prompt readers must not search the surviving preview. */

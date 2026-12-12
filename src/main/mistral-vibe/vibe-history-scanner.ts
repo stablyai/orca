@@ -55,7 +55,8 @@ export async function scanVibeHistory(
     vibeNumber(vibeObject(session.tokenUsage ?? {}).outputTokens)
   updateTimeline(accumulator, new Date(vibeNumber(session.createdAt)).toISOString())
   updateTimeline(accumulator, new Date(vibeNumber(session.updatedAt)).toISOString())
-  if (messages?.active) {
+  const counted = messages?.active === true
+  if (counted) {
     const history = entries
       ? vibeHistoryMessages(entries)
       : await readVibeTranscript(join(dirname(file.path), 'CURRENT'), sessionId, signal)
@@ -82,5 +83,7 @@ export async function scanVibeHistory(
       })
     }
   }
-  return finalizeSession(accumulator, platform)
+  const found = finalizeSession(accumulator, platform)
+  // Only the provider reader can count messages; the listing has turn ids alone.
+  return found && !counted ? { ...found, messageCountEstimated: true } : found
 }
