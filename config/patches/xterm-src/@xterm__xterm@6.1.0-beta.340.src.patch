@@ -1189,7 +1189,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +    clearTimeout(timer);
 +    this._compositionTimers.delete(timer);
    }
-
+ 
    /**
 @@ -222,6 +970,9 @@ export class CompositionHelper {
  
