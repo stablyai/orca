@@ -1,11 +1,16 @@
+import { constants, type Stats } from 'node:fs'
+import { lstat, open } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+import { LOCAL_READ_OPEN_FLAGS } from '../filesystem/local-file-io/local-regular-file-read'
+import { parseSshTranscriptPath } from '../native-chat/transcript-filesystem/ssh-transcript-path'
 import {
   openTranscriptReadStream,
   wslGatedLstat
 } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { VIBE_HISTORY_MAX_BYTES } from './vibe-history-pages'
 import { checkVibeStoreDirectory, readVibeStoreJson } from './vibe-store-json'
-import { VibeStoredSessionError } from './vibe-stored-session-error'
+import { isVibeSourceFileError, VibeStoredSessionError } from './vibe-stored-session-error'
 import { isVibeObject, vibeObject, type VibeObject } from './vibe-wire-values'
 
 /** Vibe copies such a session into a new unified one on resume, under another ID. */
@@ -19,6 +24,7 @@ export const VIBE_LEGACY_MESSAGES = 'messages.jsonl'
 const LEGACY_FOLDER = /^(.+)_\d{8}_\d{6}_([A-Za-z0-9-]{1,8})$/
 // meta.json also holds the system prompt and every tool schema.
 const META_LIMIT = 32 * 1024 * 1024
+const READ_CHUNK_BYTES = 64 * 1024
 
 export function vibeLegacyFolderShortId(directory: string): string | null {
   return LEGACY_FOLDER.exec(basename(directory))?.[2] ?? null
@@ -95,20 +101,65 @@ export async function readVibeLegacyMeta(
   }
 }
 
+/** Reads the file lstat saw: a link swapped in afterwards is refused, not followed. */
+async function* pinnedFileChunks(
+  path: string,
+  seen: Stats,
+  signal?: AbortSignal
+): AsyncGenerator<Buffer> {
+  signal?.throwIfAborted()
+  const handle = await open(path, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0)).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ELOOP') {
+        throw new SyntaxError('Invalid Vibe session file')
+      }
+      throw error
+    }
+  )
+  try {
+    const opened = await handle.stat()
+    if (
+      !opened.isFile() ||
+      opened.dev !== seen.dev ||
+      opened.ino !== seen.ino ||
+      opened.nlink !== 1
+    ) {
+      throw new SyntaxError('Invalid Vibe session file')
+    }
+    for (let position = 0; ;) {
+      signal?.throwIfAborted()
+      const buffer = Buffer.allocUnsafe(READ_CHUNK_BYTES)
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, position)
+      if (bytesRead === 0) {
+        return
+      }
+      position += bytesRead
+      yield buffer.subarray(0, bytesRead)
+    }
+  } finally {
+    await handle.close()
+  }
+}
+
 /** One record per line; Vibe rejects the whole conversation when any line is damaged. */
 export async function* readVibeLegacyRecords(
   directory: string,
   signal?: AbortSignal
 ): AsyncGenerator<VibeObject> {
   const path = join(directory, VIBE_LEGACY_MESSAGES)
-  const stat = await wslGatedLstat(path, 'scan', signal).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') {
-      throw error
+  // WSL and SSH paths have no local handle to pin; they stay on the gated reader.
+  const native = !isWslUncPath(path) && !parseSshTranscriptPath(path)
+  const stat = await (native ? lstat(path) : wslGatedLstat(path, 'scan', signal)).catch(
+    (error: NodeJS.ErrnoException) => {
+      signal?.throwIfAborted()
+      if (error.code !== 'ENOENT') {
+        throw error
+      }
+      // A finished session never gains its log later, so this is not a retryable miss.
+      throw new SyntaxError('Vibe conversation has no saved messages')
     }
-    // A finished session never gains its log later, so this is not a retryable miss.
-    throw new SyntaxError('Vibe conversation has no saved messages')
-  })
-  if (!stat.isFile()) {
+  )
+  if (!stat.isFile() || (native && stat.nlink !== 1)) {
     throw new SyntaxError('Invalid Vibe session file')
   }
   const decoder = new TextDecoder('utf-8')
@@ -130,7 +181,10 @@ export async function* readVibeLegacyRecords(
     return value
   }
   try {
-    for await (const chunk of openTranscriptReadStream(path, {}, 'scan', signal)) {
+    const chunks = native
+      ? pinnedFileChunks(path, stat, signal)
+      : openTranscriptReadStream(path, {}, 'scan', signal)
+    for await (const chunk of chunks) {
       const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
       bytes += data.length
       if (bytes > VIBE_HISTORY_MAX_BYTES) {
@@ -148,6 +202,10 @@ export async function* readVibeLegacyRecords(
     }
   } catch (error) {
     signal?.throwIfAborted()
+    if (isVibeSourceFileError(error)) {
+      // A handle read reports no path.
+      error.path ??= path
+    }
     throw error
   }
   const last = record(pending + decoder.decode())

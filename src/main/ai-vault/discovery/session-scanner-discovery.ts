@@ -56,7 +56,7 @@ export async function discoverFiles(args: {
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
   contentRevision?: SessionContentRevision
-  directoryPredicate?: (name: string, depth: number) => boolean
+  directoryPredicate?: (name: string, depth: number, parent: string) => boolean
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
   // A scoped scan walks every file this agent has, not only the newest `limit`.

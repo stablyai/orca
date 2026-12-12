@@ -228,8 +228,8 @@ export type CodexUsageSnapshot = {
 export type SessionFileWalkOptions = {
   extensions: Set<string>
   filePredicate?: (path: string) => boolean
-  // Return false to prune a subtree; depth 0 denotes a child of rootDir.
-  directoryPredicate?: (name: string, depth: number) => boolean
+  // Return false to prune a subtree; depth 0 denotes a child of rootDir, `parent` the listed directory.
+  directoryPredicate?: (name: string, depth: number, parent: string) => boolean
   strictErrors?: boolean
   readDirectory?: (dirPath: string) => Promise<Dirent[]>
   signal?: AbortSignal

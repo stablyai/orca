@@ -1,11 +1,19 @@
-import { readFile } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
+import { isVibeSourceFileError } from './vibe-stored-session-error'
 import { vibeMetadataFile } from './vibe-metadata-file'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { parse, TomlError } from 'smol-toml'
 
 export async function readVibeHomeConfig(home: string) {
-  const file = await vibeMetadataFile(home, 'config.toml', 1024 * 1024)
+  // Vibe follows a linked config.toml (dotfiles); bound and pin the file it names.
+  const path = await realpath(join(home, 'config.toml')).catch((error: unknown) => {
+    if (isVibeSourceFileError(error)) {
+      return null
+    }
+    throw error
+  })
+  const file = path ? await vibeMetadataFile(dirname(path), basename(path), 1024 * 1024) : null
   const contents = await file?.read()
   try {
     return contents ? parse(contents.toString('utf8')) : {}
@@ -43,17 +51,7 @@ export function configuredVibeSessionSaveDir(
 
 /** Vibe's `session_logging`: earlier folders are `<save_dir>/<prefix>_*`, beside `unified`. */
 export async function readVibeSessionLogging(home: string) {
-  let config: Awaited<ReturnType<typeof readVibeHomeConfig>> = {}
-  try {
-    config = parse(await readFile(join(home, 'config.toml'), 'utf8'))
-  } catch (error) {
-    if (
-      !(error instanceof TomlError) &&
-      !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
-    ) {
-      throw error
-    }
-  }
+  const config = await readVibeHomeConfig(home)
   const logging = config.session_logging
   const prefix =
     logging &&

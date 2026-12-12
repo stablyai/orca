@@ -67,7 +67,12 @@ export type AiVaultAgentSource = {
   contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
   contentRevision?: SessionContentRevision
   // Return false to skip a directory; depth 0 is a child of the root.
-  directoryPredicate?: (name: string, depth: number) => boolean
+  directoryPredicate?: (
+    name: string,
+    depth: number,
+    parent: string,
+    options?: AiVaultScanOptions
+  ) => boolean
   // Share the per-agent limit across alternate roots for one install.
   mergeRootDiscoveries?: boolean
   // Skip a root that resolves (symlink or junction) to an earlier one.

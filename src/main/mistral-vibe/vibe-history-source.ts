@@ -1,9 +1,25 @@
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import type { AiVaultScanOptions } from '../ai-vault/session-scanner-types'
 import type { AiVaultAgentSource } from '../ai-vault/discovery/session-scanner-agent-sources'
 import { isVibeLegacyMetaPath, vibeLegacyFolderPrefix } from './vibe-legacy-session'
 import { vibeLegacyStoreRevision } from './vibe-legacy-duplicates'
 import { vibeStoreRevision } from './vibe-store-revision'
+
+function isLegacySessionFolder(name: string, saveDir: string, options?: AiVaultScanOptions) {
+  const prefix = vibeLegacyFolderPrefix(name)
+  return (
+    prefix !== undefined &&
+    (options?.mistralVibeLegacyPrefixes?.[saveDir] ?? ['session']).includes(prefix)
+  )
+}
+
+function isUnifiedRoot(dir: string, options?: AiVaultScanOptions) {
+  return (
+    options?.mistralVibeSessionDirs?.includes(dir) ||
+    (basename(dir) === 'unified' && !options?.mistralVibeLegacyPrefixes?.[dir])
+  )
+}
 
 export const VIBE_HISTORY_SOURCE: AiVaultAgentSource = {
   rootDirs: (options, wslHomes) => {
@@ -24,16 +40,15 @@ export const VIBE_HISTORY_SOURCE: AiVaultAgentSource = {
       return basename(path) === 'CURRENT'
     }
     const directory = dirname(path)
-    const prefix = vibeLegacyFolderPrefix(directory)
-    return (
-      prefix !== undefined &&
-      (options?.mistralVibeLegacyPrefixes?.[dirname(directory)] ?? ['session']).includes(prefix)
-    )
+    return isLegacySessionFolder(basename(directory), dirname(directory), options)
   },
   contentRevision: (path, signal) =>
     isVibeLegacyMetaPath(path)
       ? vibeLegacyStoreRevision(path, signal)
       : vibeStoreRevision(dirname(path), signal),
-  directoryPredicate: (_name, depth) => depth === 0,
+  directoryPredicate: (name, depth, parent, options) =>
+    depth === 0 &&
+    // A wide save_dir (a home folder, a workspace) holds folders that are not Vibe's to list.
+    (isUnifiedRoot(parent, options) || isLegacySessionFolder(name, parent, options)),
   dedupeRealRootDirs: true
 }

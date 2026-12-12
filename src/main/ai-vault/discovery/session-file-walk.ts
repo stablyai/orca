@@ -53,7 +53,7 @@ export async function forEachSessionFile(
     options.signal?.throwIfAborted()
     const fullPath = join(dirPath, entry.name)
     if (entry.isDirectory()) {
-      if (options.directoryPredicate?.(entry.name, depth) ?? true) {
+      if (options.directoryPredicate?.(entry.name, depth, dirPath) ?? true) {
         await forEachSessionFile(fullPath, agent, issues, options, onFile, depth + 1)
       }
       continue
