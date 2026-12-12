@@ -412,6 +412,41 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
   })
 
+  it('joins a double-slash path continuation after the URL path has started', () => {
+    const prefix = 'https://example.com/docs/'
+    const firstRow = `${prefix}${'a'.repeat(COLS - prefix.length)}`
+    const continuationRow = '//foo/bar'
+    const expectedUrl = `${firstRow}${continuationRow}`
+    const rows = [makeBufferLine(firstRow), makeBufferLine(continuationRow)]
+    const buffer = { getLine: (y: number) => rows[y] }
+
+    expect(
+      openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, COLS, {
+        worktreeId: 'wt-1',
+        modifierHeld: true
+      })
+    ).toBe(true)
+    expect(openUrlMock).toHaveBeenCalledOnce()
+    expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
+  })
+
+  it('joins a hostname split at the terminal edge when the next row extends its domain', () => {
+    const firstRow = `https://${'a'.repeat(COLS - 'https://'.length)}`
+    const continuationRow = '.example/path'
+    const rows = [makeBufferLine(firstRow), makeBufferLine(continuationRow)]
+    const buffer = { getLine: (y: number) => rows[y] }
+
+    expect(firstRow).toHaveLength(COLS)
+    expect(
+      openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, COLS, {
+        worktreeId: 'wt-1',
+        modifierHeld: true
+      })
+    ).toBe(true)
+    expect(openUrlMock).toHaveBeenCalledOnce()
+    expect(openUrlMock).toHaveBeenCalledWith(`${firstRow}${continuationRow}`)
+  })
+
   it('joins a PowerShell Format-List hanging-indent URL remainder', () => {
     const cols = 80
     const padding = 2
@@ -429,6 +464,38 @@ describe('edge-wrapped terminal HTTP links', () => {
     const buffer = { getLine: (y: number) => rows[y] }
 
     expect(firstRow).toHaveLength(cols - padding - 1)
+    expect(
+      openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, cols, {
+        worktreeId: 'wt-1',
+        modifierHeld: true
+      })
+    ).toBe(true)
+    expect(openUrlMock).toHaveBeenCalledOnce()
+    expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
+  })
+
+  it('preserves PowerShell Format-List alignment across multiple hard-newline rows', () => {
+    const cols = 80
+    const padding = 2
+    const label = 'DocumentationUri : '
+    const urlPrefix = 'https://example.com/docs/'
+    const firstRowPrefix = `${' '.repeat(padding)}${label}${urlPrefix}`
+    const firstRemainder = 'a'.repeat(cols - 1 - firstRowPrefix.length)
+    const firstRow = `${firstRowPrefix}${firstRemainder}`
+    const continuationPadding = padding + label.length
+    const middleRemainder = 'b'.repeat(cols - 1 - continuationPadding)
+    const middleRow = `${' '.repeat(continuationPadding)}${middleRemainder}`
+    const finalRemainder = `${' '.repeat(continuationPadding)}c-tail`
+    const expectedUrl = `${urlPrefix}${firstRemainder}${middleRemainder}c-tail`
+    const rows = [
+      makeBufferLine(firstRow, cols, false, true),
+      makeBufferLine(middleRow, cols, false, true),
+      makeBufferLine(finalRemainder, cols)
+    ]
+    const buffer = { getLine: (y: number) => rows[y] }
+
+    expect(firstRow).toHaveLength(cols - 1)
+    expect(middleRow).toHaveLength(cols - 1)
     expect(
       openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, cols, {
         worktreeId: 'wt-1',
@@ -459,6 +526,22 @@ describe('edge-wrapped terminal HTTP links', () => {
       expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
     }
   )
+
+  it('does not join a non-domain continuation to an authority-only URL', () => {
+    const firstRow = `https://${'a'.repeat(COLS - 'https://'.length)}`
+    const continuationRow = 'summary/path'
+    const rows = [makeBufferLine(firstRow), makeBufferLine(continuationRow)]
+    const buffer = { getLine: (y: number) => rows[y] }
+
+    expect(
+      openHttpLinkAtBufferPosition(buffer, { x: firstRow.indexOf('https') + 8, y: 1 }, COLS, {
+        worktreeId: 'wt-1',
+        modifierHeld: true
+      })
+    ).toBe(true)
+    expect(openUrlMock).toHaveBeenCalledOnce()
+    expect(openUrlMock).toHaveBeenCalledWith(new URL(firstRow).toString())
+  })
 
   it('preserves a space at the start of an xterm soft-wrapped row', () => {
     const cols = 80

@@ -33,11 +33,8 @@ type TrimmedTranslatedLine = {
 
 function trimRightTranslatedLine(line: TerminalLinkBufferLine): TrimmedTranslatedLine | null {
   const translated = translateLineWithColumns(line)
-  let endIndex = translated.text.length
-  while (endIndex > 0 && /\s/.test(translated.text[endIndex - 1])) {
-    endIndex--
-  }
-  if (endIndex === 0) {
+  const endIndex = translated.text.trimEnd().length
+  if (!endIndex) {
     return null
   }
   return {
@@ -51,22 +48,8 @@ function trimRightTranslatedLine(line: TerminalLinkBufferLine): TrimmedTranslate
   }
 }
 
-function firstCellWidth(row: TrimmedTranslatedLine, padding: number): number {
-  const firstColumn = row.columns[padding]
-  if (firstColumn === undefined) {
-    return 0
-  }
-  const nextColumn = row.columns.find((column) => column > firstColumn)
-  return nextColumn === undefined ? 0 : nextColumn - firstColumn
-}
-
 function isAsciiWordCode(code: number): boolean {
-  return (
-    (code >= 48 && code <= 57) ||
-    (code >= 65 && code <= 90) ||
-    code === 95 ||
-    (code >= 97 && code <= 122)
-  )
+  return /[A-Za-z0-9_]/.test(String.fromCharCode(code))
 }
 
 function findHttpSchemeIndex(text: string): number {
@@ -91,7 +74,8 @@ function findHttpSchemeIndex(text: string): number {
 function isNonUrlContinuationRow(
   nextRow: TrimmedTranslatedLine,
   padding: number,
-  rightPadding: number
+  rightPadding: number,
+  urlText: string
 ): boolean {
   // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
   const nextColumnAfterText: number | undefined = nextRow.columns[nextRow.columns.length - 1]
@@ -106,7 +90,8 @@ function isNonUrlContinuationRow(
   return (
     isLabelRow ||
     HTTP_SCHEME_START_PATTERN.test(trimmedNext) ||
-    isWindowsAbsolutePathLike(trimmedNext)
+    (isWindowsAbsolutePathLike(trimmedNext) &&
+      !(trimmedNext.startsWith('//') && urlHasStartedItsPath(urlText)))
   )
 }
 
@@ -127,17 +112,28 @@ function urlHasStartedItsPath(url: string): boolean {
   return /^https?:\/\/[^/?#]+[/?#]/i.test(url)
 }
 
+function isSafeAuthorityContinuation(urlText: string, nextText: string): boolean {
+  const host = /^https?:\/\/(.*)$/i.exec(urlText)?.[1]
+  return Boolean(
+    host &&
+    nextText.startsWith('.') &&
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?:[/?#]\S*)?$/i.test(
+      `${host}${nextText}`
+    )
+  )
+}
+
 function isPowerShellFormatListHangingIndent(
-  row: TrimmedTranslatedLine,
+  startRow: TrimmedTranslatedLine,
   nextRow: TrimmedTranslatedLine,
   padding: number,
   urlText: string
 ): boolean {
-  const schemeIndex = findHttpSchemeIndex(row.text)
+  const schemeIndex = findHttpSchemeIndex(startRow.text)
   const remainder = nextRow.text.slice(padding)
   return (
-    schemeIndex > row.padding &&
-    LABEL_WITH_SPACING_ROW_PATTERN.test(row.text.slice(row.padding, schemeIndex)) &&
+    schemeIndex > startRow.padding &&
+    LABEL_WITH_SPACING_ROW_PATTERN.test(startRow.text.slice(startRow.padding, schemeIndex)) &&
     nextRow.padding === schemeIndex &&
     nextRow.padding === padding &&
     remainder.length > 0 &&
@@ -149,20 +145,21 @@ function isPowerShellFormatListHangingIndent(
 
 function rowsCanContinueAtTerminalEdge(
   row: TrimmedTranslatedLine,
+  startRow: TrimmedTranslatedLine,
   nextRow: TrimmedTranslatedLine,
   padding: number,
   rightPadding: number,
   urlText: string
 ): boolean {
   // A cursor-positioned label is not continuation evidence even after an edge-ending URL.
-  if (isNonUrlContinuationRow(nextRow, padding, rightPadding)) {
+  if (isNonUrlContinuationRow(nextRow, padding, rightPadding, urlText)) {
     return false
   }
   // Format-List alignment plus an unwritten padded cell identifies PowerShell's hard-newline value continuation.
   if (
     rightPadding > 0 &&
     !row.hasWrittenRightPadding &&
-    isPowerShellFormatListHangingIndent(row, nextRow, padding, urlText)
+    isPowerShellFormatListHangingIndent(startRow, nextRow, padding, urlText)
   ) {
     return true
   }
@@ -170,7 +167,10 @@ function rowsCanContinueAtTerminalEdge(
   if (rightPadding > 0 && !row.hasWrittenRightPadding) {
     return false
   }
-  if (!urlHasStartedItsPath(urlText)) {
+  if (
+    !urlHasStartedItsPath(urlText) &&
+    !isSafeAuthorityContinuation(urlText, nextRow.text.slice(padding))
+  ) {
     return false
   }
   if (nextRow.padding !== padding) {
@@ -186,7 +186,12 @@ function rowsCanContinueAtTerminalEdge(
   ) {
     return false
   }
-  return columnAfterText >= rightEdge || firstCellWidth(nextRow, padding) > 1
+  const firstColumn = nextRow.columns[padding]
+  const nextColumn = nextRow.columns.find((column) => column > (firstColumn ?? Infinity))
+  return (
+    columnAfterText >= rightEdge ||
+    (firstColumn !== undefined && nextColumn !== undefined && nextColumn - firstColumn > 1)
+  )
 }
 
 export function buildEdgeWrappedHttpLogicalLineCandidates(
@@ -258,10 +263,7 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
     for (let rowY = startY; rowY < startY + maxRows; rowY++) {
       const line = buffer.getLine(rowY)
       const translated = getTranslatedLine(rowY)
-      if (!line || !translated) {
-        break
-      }
-      if (VERTICAL_LAYOUT_FRAME_PATTERN.test(translated.text)) {
+      if (!line || !translated || VERTICAL_LAYOUT_FRAME_PATTERN.test(translated.text)) {
         break
       }
       if (
@@ -269,6 +271,7 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
         !line.isWrapped &&
         !rowsCanContinueAtTerminalEdge(
           getTranslatedLine(rowY - 1)!,
+          start,
           translated,
           continuationPadding,
           rightPadding,
