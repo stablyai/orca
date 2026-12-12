@@ -78,12 +78,24 @@ function humanizePermission(permission: string, t: Translate = translate): strin
   }
 }
 
+// Opaque URLs serialize their origin as "null"; none of these name a site the user can recognize.
+function namedOrigin(origin: string): string | null {
+  return origin === 'unknown' || origin === 'null' || origin === '' ? null : origin
+}
+
 export function formatPermissionNotice(
   event: BrowserPermissionDeniedEvent,
   t: Translate = translate
 ): string {
+  if (event.permission === 'media' && event.blockedBy === 'macos') {
+    return t(
+      'browser.notices.permission.mediaBlockedByMacos',
+      'macOS blocked camera or microphone access for Orca.'
+    )
+  }
   const permission = humanizePermission(event.permission, t)
-  if (event.origin === 'unknown') {
+  const origin = namedOrigin(event.origin)
+  if (origin === null) {
     return t(
       'browser.notices.permission.deniedFromThisPage',
       'This page asked for {{permission}}, and Orca denied it.',
@@ -93,10 +105,11 @@ export function formatPermissionNotice(
   return t(
     'browser.notices.permission.deniedFromOrigin',
     '{{origin}} asked for {{permission}}, and Orca denied it.',
-    { origin: event.origin, permission }
+    { origin, permission }
   )
 }
 
+// Popup events carry the destination's origin, never the opener's.
 export function formatPopupNotice(
   event: BrowserPopupEvent,
   t: Translate = translate
@@ -104,30 +117,23 @@ export function formatPopupNotice(
   if (event.action === 'opened-in-orca') {
     return null
   }
+  const origin = namedOrigin(event.origin)
   if (event.action === 'opened-external') {
-    if (event.origin === 'unknown') {
-      return t(
-        'browser.notices.popup.openedExternalFromSite',
-        'A site opened a new window in your default browser.'
-      )
+    if (origin === null) {
+      return t('browser.notices.popup.openedExternalLink', 'Opened a link in your default browser.')
     }
     return t(
-      'browser.notices.popup.openedExternalFromOrigin',
-      '{{origin}} opened a new window in your default browser.',
-      { origin: event.origin }
+      'browser.notices.popup.openedExternalToOrigin',
+      'Opened {{origin}} in your default browser.',
+      { origin }
     )
   }
-  if (event.origin === 'unknown') {
-    return t(
-      'browser.notices.popup.blockedFromSite',
-      'A site tried to open a popup Orca does not support here.'
-    )
+  if (origin === null) {
+    return t('browser.notices.popup.blockedFromThisPage', 'Orca blocked a popup from this page.')
   }
-  return t(
-    'browser.notices.popup.blockedFromOrigin',
-    '{{origin}} tried to open a popup Orca does not support here.',
-    { origin: event.origin }
-  )
+  return t('browser.notices.popup.blockedToOrigin', 'Orca blocked a popup to {{origin}}.', {
+    origin
+  })
 }
 
 export function formatDownloadFinishedNotice(event: BrowserDownloadFinishedEvent): string {
