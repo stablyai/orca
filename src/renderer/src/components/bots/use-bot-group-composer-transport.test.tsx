@@ -19,6 +19,7 @@ const HOST_NAME = 'omarchy-bothost'
 
 const GROUP: BotGroup = {
   id: 'group-1',
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BotGroupSchema narrows hostId to 'local', while paired-host catalog entries stamp a runtime ExecutionHostId at runtime.
   hostId: toRuntimeExecutionHostId(ENV_ID) as BotGroup['hostId'],
   name: 'Team',
   folder: 'team',

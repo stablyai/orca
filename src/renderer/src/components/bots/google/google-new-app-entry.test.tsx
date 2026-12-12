@@ -8,9 +8,9 @@ import { GoogleSignInWaiting } from './GoogleSignInWaiting'
 import { GoogleUseAnotherAccountMenu } from './GoogleUseAnotherAccountMenu'
 import { useGoogleNewApp } from './use-google-new-app'
 
-const capability = vi.hoisted(() => ({
+const capability = vi.hoisted((): { supported: boolean; error: Error | null } => ({
   supported: true,
-  error: null as Error | null
+  error: null
 }))
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   runtimeEnvironmentSupportsCapability: async () => {

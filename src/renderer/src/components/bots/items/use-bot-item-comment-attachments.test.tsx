@@ -19,7 +19,10 @@ import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments
 
 const ENV_ID = 'env-bothost'
 const HOST_NAME = 'omarchy-bothost'
-const BOT: Pick<Bot, 'hostId'> = { hostId: toRuntimeExecutionHostId(ENV_ID) as Bot['hostId'] }
+const BOT: Pick<Bot, 'hostId'> = {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BotSchema narrows hostId to 'local', while paired-host catalog entries stamp a runtime ExecutionHostId at runtime.
+  hostId: toRuntimeExecutionHostId(ENV_ID) as Bot['hostId']
+}
 const ITEM = { uid: 'item-1', chat: { id: 'chat-1', kind: 'home' as const, title: 'Chat' } }
 const TARGET = { worktreeId: 'folder:1', runtimeEnvironmentId: ENV_ID }
 
