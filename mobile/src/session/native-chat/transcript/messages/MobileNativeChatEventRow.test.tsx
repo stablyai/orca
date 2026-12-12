@@ -15,7 +15,8 @@ vi.mock('lucide-react-native', () => ({
 }))
 vi.mock('../../../../agents/presentation/AgentStateDot', () => ({ WorkingRing: 'WorkingRing' }))
 vi.mock('../../../../i18n/use-mobile-translation', () => ({
-  useMobileTranslation: () => (_key: string, fallback: string) => fallback
+  useMobileTranslation: () => (_key: string, fallback: string) => fallback,
+  useMobileUiLocale: () => 'en'
 }))
 
 let renderer: ReactTestRenderer | null = null
