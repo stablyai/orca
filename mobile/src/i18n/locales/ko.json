@@ -4100,6 +4100,7 @@
       "chat": "채팅",
       "cli": "CLI",
       "cliOnly": "CLI 전용",
+      "chatOnly": "채팅 전용",
       "saveChangesTo": "{{name}}의 변경 사항을 저장할까요?",
       "saveChangesToNotes": "노트 {{count}}개의 변경 사항을 저장할까요?",
       "editsOnPhone": "편집한 내용은 이 휴대폰에만 있습니다.",

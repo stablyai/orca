@@ -2883,6 +2883,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "CLI only",
+      "chatOnly": "Chat only",
       "saveChangesTo": "Save changes to {{name}}?",
       "saveChangesToNotes": "Save changes to {{count}} notes?",
       "editsOnPhone": "Your edits are only on this phone.",

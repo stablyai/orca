@@ -9,7 +9,7 @@ export const runtimeRepoListSchema = z
 // Require the array before option construction spreads it; isMobileTuiAgent filters individual entries.
 export const detectedAgentsSchema = z.array(z.unknown())
 
-/** `preflight.refreshAgents` wraps the same list with PATH diagnostics the drawer never reads. */
-export const refreshedAgentsSchema = z
+/** Refresh and installed-agent replies wrap the list with diagnostics or settings. */
+export const wrappedAgentsSchema = z
   .looseObject({ agents: detectedAgentsSchema })
   .transform((reply) => reply.agents)

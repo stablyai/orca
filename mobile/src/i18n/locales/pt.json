@@ -4217,6 +4217,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "Somente CLI",
+      "chatOnly": "Somente chat",
       "saveChangesTo": "Salvar alterações em {{name}}?",
       "saveChangesToNotes": "Salvar alterações em {{count}} notas?",
       "editsOnPhone": "Suas edições estão somente neste celular.",

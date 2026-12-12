@@ -17,6 +17,8 @@ import { findFreshHostQuery, hostReadClient } from '../../query/host-read-client
 import { invalidateHostSettingsCache, readHostSettingsReply } from '../../query/host-settings-query'
 import { useHostSettingsChangeSignal } from '../../query/settings-change-signal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isFloatingWorkspaceWorktreeId } from '../floating-workspace'
+import { preflightInstalledAgentsRead } from './mobile-agent-detection-operations'
 import { isSyntheticWorkspaceRoute } from '../synthetic-workspace-route'
 import {
   newTabSettingsRead,
@@ -86,6 +88,21 @@ export async function refreshDetectedAgents(
     await detectAgents(hostReadClient(host.client), target, input, { onSent: onRefreshSent })
   )
 }
+
+// Pair the installation list with the CLI probe that preceded it, including login-shell refreshes.
+export const installedAgentsQuery = defineHostQuery({
+  family: 'agents.installed',
+  staleTime: 60_000,
+  retry: false,
+  fetch: async (client, target, _input: { detectedAt: number }) => {
+    const worktreeId = target.worktree
+    const reply = await preflightInstalledAgentsRead.request(
+      client,
+      isFloatingWorkspaceWorktreeId(worktreeId) ? {} : { worktreeId }
+    )
+    return preflightInstalledAgentsRead.interpret(reply)
+  }
+})
 
 const NO_INPUT = {}
 

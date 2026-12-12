@@ -4244,6 +4244,7 @@
       "renameChatFailed": "No se pudo cambiar el nombre del chat. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Solo CLI",
+      "chatOnly": "Solo chat",
       "saveChangesTo": "¿Guardar los cambios de {{name}}?",
       "saveChangesToNotes": "¿Guardar los cambios de {{count}} notas?",
       "editsOnPhone": "Tus cambios solo están en este teléfono.",
