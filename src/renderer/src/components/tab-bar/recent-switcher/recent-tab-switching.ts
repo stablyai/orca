@@ -1,5 +1,7 @@
 import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import { workspaceRefForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
 import type {
   CtrlTabOrderMode,
   Tab,
@@ -27,9 +29,12 @@ export type RecentTabSwitcherItem = TypeCyclableTab & {
   key: string
   label: string
   contentType: TabContentType
-  isDirty: boolean
+  /** True when dirty, false when clean, undefined when dirty state is unavailable for another window. */
+  isDirty?: boolean
   /** Set when the tab is drawn in another window (e.g. a popped-out tab window). */
   ownerWindowKey?: string
+  ownerHostId?: ExecutionHostId
+  ownerWorkspaceKey?: string
 }
 
 export type RecentTabSwitcherModel = {
@@ -188,13 +193,30 @@ export function buildRecentTabSwitcherModel(
   state: AppState,
   worktreeId: string,
   mode: CtrlTabOrderMode,
-  otherWindowTabs: readonly OtherWindowTabOverview[] = []
+  otherWindowTabs: readonly OtherWindowTabOverview[] = [],
+  targetHostId?: ExecutionHostId | null
 ): RecentTabSwitcherModel | null {
   const visibleEntries = displayedTabNavOrder(state, worktreeId).refs
-  const localTabIds = new Set(visibleEntries.flatMap((entry) => (entry.tabId ? [entry.tabId] : [])))
-  const remoteItems: RecentTabSwitcherItem[] = otherWindowTabs
-    .filter((entry) => entry.workspaceKey === worktreeId && !localTabIds.has(entry.tabId))
-    .map((entry) => ({
+  const targetRef = workspaceRefForRenderer(
+    worktreeId,
+    targetHostId ?? state.activeWorkspaceExecutionHostId
+  )
+  const seenRemoteKeys = new Set(
+    visibleEntries.flatMap((entry) =>
+      entry.tabId ? [`${targetRef.hostId}|${targetRef.workspaceKey}|${entry.tabId}`] : []
+    )
+  )
+  const remoteItems: RecentTabSwitcherItem[] = []
+  for (const entry of otherWindowTabs) {
+    if (entry.hostId !== targetRef.hostId || entry.workspaceKey !== targetRef.workspaceKey) {
+      continue
+    }
+    const qualifiedKey = `${entry.hostId}|${entry.workspaceKey}|${entry.tabId}`
+    if (seenRemoteKeys.has(qualifiedKey)) {
+      continue
+    }
+    seenRemoteKeys.add(qualifiedKey)
+    remoteItems.push({
       type:
         entry.contentType === 'terminal'
           ? 'terminal'
@@ -203,12 +225,15 @@ export function buildRecentTabSwitcherModel(
             : 'editor',
       id: entry.entityId,
       tabId: entry.tabId,
-      key: entry.tabId,
+      key: qualifiedKey,
       label: entry.title,
       contentType: entry.contentType,
-      isDirty: false,
-      ownerWindowKey: entry.windowKey
-    }))
+      ...(entry.isDirty !== undefined ? { isDirty: entry.isDirty } : {}),
+      ownerWindowKey: entry.windowKey,
+      ownerHostId: entry.hostId,
+      ownerWorkspaceKey: entry.workspaceKey
+    })
+  }
   if (visibleEntries.length + remoteItems.length <= 1) {
     return null
   }
