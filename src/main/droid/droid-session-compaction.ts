@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline'
 import type { AcpSessionCompactionRun } from '../acp/launch/acp-launch-contract'
 import { spawnManagedProviderProcess } from '../provider-process/managed-provider-process'
+import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
 import { providerStderrDetail } from '../provider-process/provider-stderr-tail'
 
 // Droid's ACP has no compaction; its stream-jsonrpc mode compacts a saved session, and the live ACP
@@ -77,6 +78,7 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
   const lines = createInterface({ input: child.stdout })
   let timer: ReturnType<typeof setTimeout> | undefined
   let onAbort = (): void => {}
+  let closed: ProviderProcessCloseResult | null = null
   try {
     await new Promise<void>((resolve, reject) => {
       const fail = (message: string): void => reject(new Error(message))
@@ -111,7 +113,11 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
     clearTimeout(timer)
     run.signal.removeEventListener('abort', onAbort)
     lines.close()
-    await managed.close().catch(() => undefined)
+    closed = await managed.close().catch(() => null)
+  }
+  // Reloading the session while the helper may still write it would race.
+  if (closed?.root !== 'exited') {
+    throw new Error('Droid compacted this chat but its helper process did not exit')
   }
 }
 

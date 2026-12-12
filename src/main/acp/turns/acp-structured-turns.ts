@@ -175,6 +175,7 @@ export class AcpStructuredTurns {
 
   /** A Stop covers the running prompt or the agent's own open turn; later work may ask again. */
   stop(at: number, reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'): boolean {
+    this.compacting?.abort()
     const agentTurn = this.running ? null : this.deps.lane.openTurnId
     if (this.running || agentTurn !== null) {
       if (this.stopAt === null) {
