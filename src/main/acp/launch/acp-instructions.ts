@@ -177,7 +177,8 @@ export const deliverKiroInstructions = keptWithSession(async ({ text }) => ({
   sessionMeta: { kiro: { steering: [{ name: 'orca', inclusion: 'always', content: text }] } }
 }))
 
-// Rebuilds its system prompt at every start from the file each launch passes via `--append-system-prompt-file`.
+// Rebuilds its system prompt at every start from the file each launch passes via
+// `--append-system-prompt-file` (Qoder checked live on 1.1.100, reopens included).
 export const deliverAppendSystemPromptFileInstructions = givenEachStart(async ({ file }) => ({
   args: ['--append-system-prompt-file', await file()]
 }))
