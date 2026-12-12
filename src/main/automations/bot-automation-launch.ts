@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   Automation,
   AutomationBotResultsTo
@@ -92,7 +93,7 @@ const MAX_NOT_STARTED_ERROR_LENGTH = 2000
 
 function notStartedError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
-  return message.slice(0, MAX_NOT_STARTED_ERROR_LENGTH)
+  return sliceAtCodeUnitLimit(message, MAX_NOT_STARTED_ERROR_LENGTH)
 }
 
 /** Links a run's chat to the cloud conversation its event came in; false when it couldn't. */
