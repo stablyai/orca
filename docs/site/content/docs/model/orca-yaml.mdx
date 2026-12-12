@@ -41,6 +41,7 @@ All keys are optional. Script, title, command, and path values must be strings; 
 | `issueCommand`               | Nonempty command template for linked GitHub/GitLab items in the create composer.                                                                                                                      | No project template; the composer can still supply its built-in agent prompt. |
 | `defaultTabs`                | List of mappings with optional `title`, `command`, and `color`. At least one valid field is required per entry. `color` accepts `#RGB` or `#RRGGBB`.                                                  | Normal initial terminal behavior.                                             |
 | `worktree.sharedDirectories` | List of repository-relative directory paths. Only existing, gitignored directories are shared.                                                                                                        | Only the user's Settings shared paths apply.                                  |
+| `worktree.memberConcurrency` | Integer from 1 to 16: multi-repo project members created at once. Use `1` if their `post-checkout` hooks cannot run concurrently.                                                                     | Orca's general Git concurrency limit (2–4, by CPU cores).                     |
 | `environmentRecipes`         | List of per-workspace environment recipes. See [Cloud VMs](/docs/ways-to-run#4-cloud-vms-per-workspace-environments) and the `orca-per-workspace-env` skill for recipe fields and lifecycle commands. | No project recipes.                                                           |
 
 `scripts` and `worktree` must be mappings; `defaultTabs`, `environmentRecipes`, and `sharedDirectories` must be lists. `setupRunPolicy` and `commandSourcePolicy` are **Settings values**, not accepted `orca.yaml` keys.
@@ -66,6 +67,7 @@ The **primary checkout** is the repository folder registered in Orca. It may be 
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | Setup script, setup startup policy, and `defaultTabs` | The **new worktree's** `orca.yaml`.                                                          |
 | Shared directory rules and their source directories   | The **primary checkout's** `orca.yaml` and filesystem.                                       |
+| Multi-repo member concurrency                         | The project root's `orca.yaml` (anchor repository or plain parent folder).                   |
 | Copy rules and their source files                     | The **primary checkout's** `.worktreeinclude` and filesystem.                                |
 | Archive script                                        | The **primary checkout's** `orca.yaml`, executed with the worktree as its working directory. |
 | Issue command                                         | The **primary checkout's** `.orca/issue-command`, then its `orca.yaml`.                      |
