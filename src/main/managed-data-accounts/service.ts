@@ -120,15 +120,18 @@ export class ManagedDataAccountService {
     })
   }
 
+  /** With `expectedActiveId`, selects only while that one is still selected: a person's pick wins. */
   select(
     provider: ManagedDataAccountProvider,
-    accountId: string | null
+    accountId: string | null,
+    expectedActiveId?: string
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
       const state = this.list(provider)
+      const moves = expectedActiveId === undefined || state.activeAccountId === expectedActiveId
       const activeAccountId =
         accountId === null ? null : this.requireAccount(provider, accountId).id
-      return this.persist(provider, { ...state, activeAccountId })
+      return moves ? this.persist(provider, { ...state, activeAccountId }) : state
     })
   }
 
@@ -148,11 +151,8 @@ export class ManagedDataAccountService {
   }
 
   launchEnvironment(provider: ManagedDataAccountProvider): Record<string, string> {
-    const state = this.list(provider)
-    if (!state.activeAccountId) {
-      return {}
-    }
-    return this.environmentForAccount(provider, state.activeAccountId)
+    const { activeAccountId } = this.list(provider)
+    return activeAccountId ? this.environmentForAccount(provider, activeAccountId) : {}
   }
 
   transcriptEnvironments(provider: ManagedDataAccountProvider): Record<string, string>[] {

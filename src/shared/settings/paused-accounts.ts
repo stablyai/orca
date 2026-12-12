@@ -8,7 +8,9 @@ export const PausedAccountsSchema = lazyZodSchema(() =>
   z.object({
     claude: z.array(z.string()).optional(),
     codex: z.array(z.string()).optional(),
-    antigravity: z.array(z.string()).optional()
+    antigravity: z.array(z.string()).optional(),
+    opencode: z.array(z.string()).optional(),
+    devin: z.array(z.string()).optional()
   } satisfies Record<AutomaticAccountSwitchProvider, z.ZodType>)
 )
 

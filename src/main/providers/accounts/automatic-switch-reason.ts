@@ -138,6 +138,7 @@ export type AutomaticAccountSwitchSkipReason =
   | 'not-signed-in'
   | 'could-not-check'
   | 'history-cannot-move'
+  | 'stays-on-profile'
 
 export const pickAutomaticSwitchSkipReason = (flags: {
   historyBlocked?: boolean
@@ -178,9 +179,16 @@ export function otherHostAccountsSkipReason(
 
 export function automaticAccountSwitchReasonText(
   reason: AutomaticAccountSwitchSkipReason,
-  agent: string
+  agent: string,
+  profiles?: { from: string; to: string }
 ): string {
   switch (reason) {
+    case 'stays-on-profile':
+      return translate(
+        'accounts.automaticSwitchReason.staysOnProfile',
+        'This chat stays on {{from}}. New chats use {{to}}.',
+        { from: profiles?.from ?? agent, to: profiles?.to ?? agent }
+      )
     case 'no-other-account':
       return translate(
         'accounts.automaticSwitchReason.noOtherAccount',

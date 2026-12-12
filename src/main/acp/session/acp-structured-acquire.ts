@@ -281,6 +281,9 @@ export async function acquireAcpStructuredSession(input: {
     acquisition: {
       process,
       acquisitionGeneration: generation,
+      ...(spec.account.recordsLaunchHome && spawnedLaunch.accountHome
+        ? { accountHome: spawnedLaunch.accountHome }
+        : {}),
       // The chat keeps the home this launch moved it to.
       ...(spawnedLaunch.launchedAccountHome
         ? { movedAccountHome: spawnedLaunch.launchedAccountHome }

@@ -33,6 +33,9 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
+import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import type { ManagedDataAccountProvider } from '../../../../shared/agent-accounts/managed-account-types'
 import {
   createCodexAutomaticTerminalAdapter,
   type CodexAutomaticTerminalRuntime
@@ -227,9 +230,23 @@ export function createHostAutomaticSwitchAdapters(
     }
   }
 
+  const dataAdapter = (provider: ManagedDataAccountProvider, key: string, label: string) =>
+    createManagedDataSwitchAdapter(provider, key, label, {
+      settings: deps.settings,
+      saveState: (patch) => deps.requireStore().updateSettings?.(patch),
+      service: getManagedDataAccountService,
+      stateKey: (now, extra) => deps.stateKey(provider, now, extra),
+      now: Date.now
+    })
+
   return new Map(
-    [managedAdapter('claude', 'Claude'), managedAdapter('codex', 'Codex'), antigravityAdapter].map(
-      (adapter) => [adapter.provider, adapter]
-    )
+    [
+      managedAdapter('claude', 'Claude'),
+      managedAdapter('codex', 'Codex'),
+      antigravityAdapter,
+      dataAdapter('opencode', 'opencode', 'OpenCode'),
+      dataAdapter('opencode', 'opencode2', 'OpenCode'),
+      dataAdapter('devin', 'devin', 'Devin')
+    ].map((adapter) => [adapter.provider, adapter])
   )
 }
