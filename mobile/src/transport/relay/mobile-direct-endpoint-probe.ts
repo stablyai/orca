@@ -21,7 +21,7 @@ export function waitForAuthenticatedSession(
   session: RpcClient,
   timeoutMs: number,
   signal?: AbortSignal,
-  singleAttempt = false
+  allowRedial?: () => boolean
 ): Promise<void> {
   if (signal?.aborted) {
     return Promise.reject(new Error('probe cancelled'))
@@ -44,7 +44,7 @@ export function waitForAuthenticatedSession(
         resolve()
         return
       }
-      if (state === 'reconnecting' && !graceTimer && !singleAttempt) {
+      if (state === 'reconnecting' && !graceTimer && (allowRedial?.() ?? true)) {
         graceTimer = armGrace()
         return
       }

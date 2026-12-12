@@ -50,6 +50,35 @@ function startOnLiveRelay(relayMs: number, directMs: number) {
 describe('returning from a live Relay to a reachable LAN', () => {
   afterEach(() => vi.useRealTimers())
 
+  it('does not suppress healthy direct routes after a discarded slow sample', async () => {
+    vi.useFakeTimers()
+    const logical = new FakeLogicalClient('connected', 'relay')
+    answerAfter(logical, 80)
+    let revision = 0
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({
+        openDirectRoutes: async () => {
+          const selected = revision
+          const session = new FakeSession('connected')
+          answerAfter(session, selected === 0 ? 500 : 5)
+          return { session, isCurrent: () => selected === revision }
+        }
+      })
+    )
+    try {
+      await supervisor.start()
+      await vi.advanceTimersByTimeAsync(15_200)
+      revision++
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(logical.getActivePath()).toBe('lan')
+    } finally {
+      supervisor.stop()
+    }
+  })
+
   it('moves to LAN after three consecutive clearly faster probes, not after one', async () => {
     vi.useFakeTimers()
     const { logical, supervisor, openDirect } = startOnLiveRelay(80, 5)

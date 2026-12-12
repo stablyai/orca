@@ -44,7 +44,7 @@ export class DirectRouteController<T> {
   private testId: string | null = null
   private switchedAt = -Infinity
   private returnId?: string
-  private writes = Promise.resolve()
+  private writes?: Promise<void>
   private disposed = false
 
   constructor(
@@ -133,8 +133,12 @@ export class DirectRouteController<T> {
   }
 
   cancel(): void {
-    this.selection.cancel()
     this.discovery.cancel()
+    this.cancelAttempts()
+  }
+
+  private cancelAttempts(): void {
+    this.selection.cancel()
     this.testing.cancel()
     this.testId = null
     this.noteAttempt(null)
@@ -145,14 +149,25 @@ export class DirectRouteController<T> {
     this.cancel()
   }
 
+  /** Automatic dials must not adopt a route while an edit can still retire it. */
+  get pendingWrite(): Promise<void> | undefined {
+    return this.writes
+  }
+
   private write(operation: () => Promise<void>): Promise<void> {
-    const result = this.writes.then(async () => {
+    const result = (this.writes ?? Promise.resolve()).then(async () => {
       if (this.disposed) {
         throw new RouteError('cancelled')
       }
       await operation()
     })
-    this.writes = result.catch(() => {})
+    const done = (): void => {
+      if (this.writes === settled) {
+        this.writes = undefined
+      }
+    }
+    const settled = result.then(done, done)
+    this.writes = settled
     return result
   }
 
@@ -285,10 +300,7 @@ export class DirectRouteController<T> {
       if (change.prefs === this.prefs) {
         return
       }
-      this.selection.cancel()
-      this.testing.cancel()
-      this.testId = null
-      this.trying = null
+      this.cancelAttempts()
       notice = await commitRouteChange({
         previous: { prefs: this.prefs, paired: this.paired },
         change,

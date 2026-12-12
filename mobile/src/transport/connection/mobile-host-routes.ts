@@ -112,7 +112,7 @@ export class MobileHostRoutes implements HostDirectEndpointFollower {
     const session = this.open(endpoint, dial)
     let adopted = false
     try {
-      await waitForAuthenticatedSession(session, 12_000, signal, true)
+      await waitForAuthenticatedSession(session, 12_000, signal, dial.canRetryProbe)
       const reply = await hostStatusProbe.request(
         session,
         {},

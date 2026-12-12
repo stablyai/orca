@@ -22,6 +22,7 @@ type SocketFactoryOptions = {
   onHandshakeStarted: () => void
   onAuthenticated: (session: RpcClientSocketSession) => void
   rejectUnverifiedRoute?: () => boolean
+  onDeviceKeyFallbackToToken?: () => void
   onAuthRejected: (reason: string) => void
   onRpcResponse: (session: RpcClientSocketSession, response: RpcResponse) => void
   onBinary: (bytes: Uint8Array) => void
@@ -73,6 +74,7 @@ export class RpcClientSocketFactory {
       shouldPreferBearerToken: () => this.fallbackToBearerToken,
       onDeviceKeyFallbackToToken: () => {
         this.fallbackToBearerToken = true
+        this.options.onDeviceKeyFallbackToToken?.()
       },
       framingPolicy: this.framingPolicy,
       getCurrentSocket: this.options.getCurrentSocket,

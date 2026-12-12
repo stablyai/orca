@@ -159,6 +159,14 @@ export class PairedPortForwardTunnel {
     }
   }
 
+  private rememberFailure(endpoint: string): void {
+    this.failedEndpoints.delete(endpoint)
+    if (this.failedEndpoints.size >= MAX_ROUTES) {
+      this.failedEndpoints.clear()
+    }
+    this.failedEndpoints.add(endpoint)
+  }
+
   private async attach(
     connection: PairedRuntimeConnection,
     generation: number,
@@ -193,11 +201,7 @@ export class PairedPortForwardTunnel {
         if (this.transport === failed) {
           this.transport = null
           if (signal) {
-            this.failedEndpoints.delete(endpoint)
-            if (this.failedEndpoints.size >= MAX_ROUTES) {
-              this.failedEndpoints.clear()
-            }
-            this.failedEndpoints.add(endpoint)
+            this.rememberFailure(endpoint)
           }
         }
       }
@@ -205,8 +209,14 @@ export class PairedPortForwardTunnel {
     this.transport = transport
     const cancel = (): void => {
       if (this.transport === transport) {
+        if (
+          signal?.reason instanceof RemoteRuntimeClientError &&
+          signal.reason.code === 'runtime_timeout'
+        ) {
+          this.rememberFailure(endpoint)
+        }
         this.transport = null
-        transport.close(signal?.reason)
+        transport.close(signal?.reason instanceof Error ? signal.reason : undefined)
       }
     }
     signal?.addEventListener('abort', cancel, { once: true })

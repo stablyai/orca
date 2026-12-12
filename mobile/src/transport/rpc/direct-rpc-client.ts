@@ -100,6 +100,7 @@ export class DirectRpcClient implements RpcClient {
       onHandshakeStarted: () => this.connectionState.publish('handshaking'),
       onAuthenticated: (session) => this.handleAuthenticated(session),
       rejectUnverifiedRoute: options.routes?.rejectUnverifiedRoute,
+      onDeviceKeyFallbackToToken: options.routes?.retryWithToken,
       onAuthRejected: (reason) => this.authenticationRetry.reject(reason),
       onRpcResponse: (session, response) => this.handleRpcResponse(session, response),
       onBinary: (bytes) => this.streams.handleBinary(bytes),
@@ -244,12 +245,12 @@ export class DirectRpcClient implements RpcClient {
       hostId: this.options.hostId,
       checkStatus: this.options.routes?.checkStatus,
       current: () => this.socketSession === session && this.authenticationGeneration === generation,
-      onReady: () => {
+      onReady: (incompatible) => {
         if (this.options.routes && !this.options.routes.accepts(this.endpoint)) {
           this.socketClose.forceClose(session)
           return
         }
-        this.options.routes?.authenticated()
+        this.options.routes?.authenticated(incompatible)
         this.reconnect.authenticated()
         this.authenticationRetry.accepted()
         this.connectionState.publish('connected')

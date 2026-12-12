@@ -11,6 +11,7 @@ import type { RpcResponse } from '../rpc/rpc-wire-types'
 type DialSource = {
   paired: string
   prefs: RoutePreferences
+  readonly pendingWrite?: Promise<void>
   noteAttempt: (
     id: string | null,
     failedEndpoint?: string,
@@ -25,6 +26,7 @@ export class MobileDirectDial {
   private connected = false
   private candidate: { id: string; endpoint: string; revision: number } | null = null
   private probing = false
+  private tokenRetry = false
   private rejected = false
   incompatible = false
   unverified = false
@@ -48,6 +50,7 @@ export class MobileDirectDial {
 
   begin(): { endpoint: string; timeoutMs?: number } {
     this.unverified = false
+    this.tokenRetry = false
     if (this.probing && this.initial) {
       return { endpoint: this.initial, timeoutMs: this.initialTimeoutMs }
     }
@@ -68,6 +71,8 @@ export class MobileDirectDial {
       return true
     }
     return (
+      !this.source.pendingWrite &&
+      this.candidate?.endpoint === endpoint &&
       this.candidate?.revision === this.source.prefs.revision &&
       routeCandidates(this.source.prefs).some((r) => (r.url ?? this.source.paired) === endpoint)
     )
@@ -88,27 +93,40 @@ export class MobileDirectDial {
     return this.probing
   }
 
+  readonly retryWithToken = (): void => {
+    this.tokenRetry = true
+  }
+
+  readonly canRetryProbe = (): boolean => this.tokenRetry
+
+  /** Only the owner of the still-current socket can commit this compatibility verdict. */
   readonly checkStatus = async (
     send: (method: string, params: unknown) => Promise<RpcResponse>
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     // Manual probes check the same full status before cutover. Single-address clients keep their original handshake.
-    if (this.probing || (!this.incompatible && this.source.prefs.routes.length === 1)) {
-      return
+    if (this.probing) {
+      return false
+    }
+    if (!this.incompatible && this.source.prefs.routes.length === 1) {
+      await this.source.pendingWrite
+      return false
     }
     const reply = await send(hostStatusProbe.operation.method, {})
     const status = readProbedHostStatus(reply)?.status
     if (!status) {
       throw new Error('No readable host status')
     }
-    // Keep the socket readable for the existing update screen, but suppress stream replay.
-    this.incompatible =
+    await this.source.pendingWrite
+    return (
       evaluateCompat({
         desktopProtocolVersion: status.protocolVersion,
         desktopMinCompatibleMobileVersion: status.minCompatibleMobileVersion
       }).kind === 'blocked'
+    )
   }
 
-  authenticated(): void {
+  authenticated(incompatible = false): void {
+    this.incompatible = incompatible
     this.rejected = false
     this.probing = false
     this.connected = true
@@ -118,6 +136,9 @@ export class MobileDirectDial {
 
   /** True advances within a round, false consumes one ordinary backoff step. */
   advance(): boolean {
+    if (this.tokenRetry) {
+      return true
+    }
     if (this.probing || this.rejected || this.incompatible) {
       return false
     }

@@ -40,7 +40,8 @@ export async function probeDesktopRoute(
   paired: PairedRuntimeConnection,
   endpoint: string,
   timeoutMs: number | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  responseTimeoutMs = 15_000
 ): Promise<VerifiedRoute<RuntimeHostStatusResponse>> {
   let response: RuntimeHostStatusResponse
   try {
@@ -57,7 +58,7 @@ export async function probeDesktopRoute(
       undefined,
       undefined,
       undefined,
-      15_000
+      responseTimeoutMs
     )
   } catch (error) {
     const trust =
@@ -134,7 +135,9 @@ export async function independentDesktopEndpoint(
       candidates,
       quick: true,
       signal,
-      probe: (endpoint, timeout, abort) => probeDesktopRoute(connection, endpoint, timeout, abort),
+      // The independent caller has one deadline for the whole list, including status replies.
+      probe: (endpoint, timeout, abort) =>
+        probeDesktopRoute(connection, endpoint, timeout, abort, timeout),
       trying: () => {},
       result: () => {}
     })

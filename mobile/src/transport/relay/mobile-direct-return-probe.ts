@@ -151,7 +151,7 @@ export class DirectReturnProbe {
       }
       if (
         !this.hooks.adoptsAtOnce() &&
-        !(await this.confirmsFasterDirect(successful, controller.signal, startedAt))
+        !(await this.confirmsFasterDirect(successful, controller.signal, startedAt, cancelled))
       ) {
         return
       }
@@ -192,14 +192,15 @@ export class DirectReturnProbe {
   private async confirmsFasterDirect(
     candidate: RpcClient,
     signal: AbortSignal,
-    startedAt: number
+    startedAt: number,
+    cancelled: () => boolean
   ): Promise<boolean> {
     const [directMs, relayMs] = await Promise.all([
       sampleRoundTripMs(candidate, this.deps.now, signal),
       this.hooks.sampleRelayRoundTripMs(signal)
     ])
     // Backgrounded or already moved while sampling: this sample no longer decides anything.
-    if (this.stopped || signal.aborted || !this.hooks.canSchedule()) {
+    if (cancelled() || !this.hooks.canSchedule()) {
       return false
     }
     // Relay dropped while sampling: nothing live is left to flap away from.
