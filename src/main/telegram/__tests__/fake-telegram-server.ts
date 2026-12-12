@@ -13,6 +13,7 @@ import {
   type FakeTelegramPairingHandoff,
   type FakeTelegramPairingRecord
 } from './fake-telegram-pairing'
+import * as fakePhotos from './fake-telegram-profile-photo'
 
 export type { FakeTelegramPairingHandoff, FakeTelegramPairingRecord }
 
@@ -42,6 +43,7 @@ type FakeBotSlot = {
 }
 
 export class FakeTelegramServer {
+  readonly profilePhotos = fakePhotos.createFakeProfilePhotos((t) => this.bots.get(t))
   private readonly server: Server
   private readonly bots = new Map<string, FakeBotSlot>()
   private readonly pairings = new FakeTelegramPairingStore()
@@ -210,7 +212,8 @@ export class FakeTelegramServer {
         parameters: { retry_after: fault.retryAfterSec, migrate_to_chat_id: fault.migrateToChatId }
       })
     }
-    await this.dispatchBotMethod(bot, method!, body, req, res)
+    const handled = await this.profilePhotos.handle(bot, method!, body, rawBody, req, res)
+    await (handled ? undefined : this.dispatchBotMethod(bot, method!, body, req, res))
   }
 
   private async dispatchBotMethod(

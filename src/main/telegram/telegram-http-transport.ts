@@ -151,7 +151,16 @@ export class TelegramHttpTransport {
       type: params.mimeType ?? 'application/octet-stream'
     })
     form.append(fieldName, blob, params.filename)
-    return this.execute(method, { method: 'POST', body: form, signal: params.signal })
+    return this.callFormData(method, form, params.signal)
+  }
+
+  callFormData<T>(
+    method: string,
+    form: FormData,
+    signal?: AbortSignal,
+    timeoutMs?: number
+  ): Promise<T> {
+    return this.execute(method, { method: 'POST', body: form, signal }, timeoutMs)
   }
 
   /** At most `maxBytes` (the Bot API's 20 MB by default); a larger file throws file_too_large. */

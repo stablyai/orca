@@ -21,7 +21,8 @@ import {
   telegramPairingRefusal,
   telegramUnlinkEdit
 } from './telegram-link-record'
-import type { TelegramPairingClient } from './telegram-pairing-client'
+import * as initialPhoto from './telegram-initial-photo'
+import type { TelegramPairingClient, TelegramPairingClientResult } from './telegram-pairing-client'
 
 type ActivePairing = {
   botId: string
@@ -37,27 +38,28 @@ const activePairings = new Map<string, ActivePairing>()
 
 export function clearActiveTelegramPairings(): void {
   activePairings.clear()
+  initialPhoto.forget()
 }
 
 export function cancelTelegramPairing(pairingId: string): void {
   activePairings.delete(pairingId)
+  initialPhoto.forget(pairingId)
 }
 
 export async function startTelegramPairing(
   client: TelegramPairingClient,
   bot: Pick<Bot, 'id' | 'name' | 'telegramBots'>,
   replaceTelegramBotId?: string,
-  now = Date.now()
-): Promise<
-  { ok: true; value: ConnectorTelegramPairingStartResult } | { ok: false; error: string }
-> {
+  now = Date.now(),
+  opts?: { account?: string | null; profilePhotoJpeg?: string }
+): Promise<TelegramPairingClientResult<ConnectorTelegramPairingStartResult>> {
   const refused = telegramPairingRefusal(bot, replaceTelegramBotId)
   if (refused) {
     return { ok: false, error: refused }
   }
   for (const [id, entry] of activePairings.entries()) {
     if (entry.expiresAt + 60_000 < now && !entry.pendingHandoff) {
-      activePairings.delete(id)
+      cancelTelegramPairing(id)
     }
   }
   const res = await client.startPairing(bot.name)
@@ -69,6 +71,7 @@ export async function startTelegramPairing(
     expiresAt: res.value.expiresAt,
     ...(replaceTelegramBotId ? { replaceTelegramBotId } : {})
   })
+  initialPhoto.remember(res.value.pairingId, replaceTelegramBotId, opts)
   return { ok: true, value: res.value }
 }
 
@@ -80,6 +83,8 @@ type PollPairingParams = {
   apiBaseUrl?: string
   fetchFn?: typeof fetch
   now?: number
+  getCurrentAccount?: () => string | null | undefined
+  initialPhotoTimeoutMs?: number
 }
 
 export function pollTelegramPairing(
@@ -87,7 +92,7 @@ export function pollTelegramPairing(
 ): Promise<ConnectorTelegramPairingPollResult> {
   const session = activePairings.get(p.pairingId)
   if (!session || ((p.now ?? Date.now()) >= session.expiresAt && !session.pendingHandoff)) {
-    activePairings.delete(p.pairingId)
+    cancelTelegramPairing(p.pairingId)
     return Promise.resolve({ status: 'expired' })
   }
   if (session.inFlightPoll) {
@@ -115,7 +120,7 @@ async function runPairingPoll(
       return { status: 'pending', expiresAt: session.expiresAt }
     }
     if (polled.value.status === 'expired') {
-      activePairings.delete(p.pairingId)
+      cancelTelegramPairing(p.pairingId)
       return { status: 'expired' }
     }
     input = {
@@ -132,9 +137,11 @@ async function runPairingPoll(
     // Cache burned token in memory before local getMe/save so transient errors never orphan the bot.
     session.pendingHandoff = input
   }
+  const existed = await initialPhoto.wasConnected(p.host, input.token)
   const finished = await finishTelegramConnect({ ...p, input })
   if (finished.status === 'connected') {
     activePairings.delete(p.pairingId)
+    initialPhoto.launchIfNew(p, input.token, finished.bot.telegramBotId, existed)
     return finished
   }
   if (finished.status === 'webhook_conflict') {
@@ -142,7 +149,7 @@ async function runPairingPoll(
     return finished
   }
   if (finished.error === 'unauthorized' || finished.error === 'invalid_token') {
-    activePairings.delete(p.pairingId)
+    cancelTelegramPairing(p.pairingId)
   }
   return { status: 'error', error: finished.error }
 }
@@ -229,7 +236,7 @@ export async function clearWebhookAndFinishPairing(p: {
     input: { ...pending, clearExistingWebhook: true }
   })
   if (res.status === 'connected' || (res.status === 'auth_error' && isFatalTokenError(res.error))) {
-    activePairings.delete(p.pairingId)
+    cancelTelegramPairing(p.pairingId)
   }
   return res
 }
