@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { credentialFileExists, inCredentialFileOrder } from '../../credentials/credential-file-io'
+import {
+  credentialFileExists,
+  inCredentialFileOrder,
+  stageCredentialFile
+} from '../../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
   writeEncryptedCredential
@@ -131,9 +135,9 @@ export async function writeServerFile(file: GiteaServerFile): Promise<void> {
   return inCredentialFileOrder(getServerFilePath(), async () => {
     await ensureDir(getOrcaDir())
     const next = await selectableServerFile(file)
-    await writeFile(getServerFilePath(), JSON.stringify(next, null, 2), {
-      encoding: 'utf-8',
-      mode: 0o600
+    // Replaced atomically: a failed write must keep the previous registry, not leave it truncated.
+    await stageCredentialFile(getServerFilePath(), JSON.stringify(next, null, 2), {
+      durable: true
     })
     serverFileCache.invalidate()
   })
