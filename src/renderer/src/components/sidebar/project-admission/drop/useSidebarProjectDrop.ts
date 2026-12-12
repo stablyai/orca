@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { toast } from 'sonner'
 import { hasNativeFileDragTypes } from '../../../../../../shared/file-import/native-file-drop'
 import {
@@ -106,18 +107,20 @@ export function useSidebarProjectDrop(): {
 } {
   const t = useTranslate()
   const openModal = useAppStore((s) => s.openModal)
-  const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const { remoteRuntimeActive, wslDropsOnly } = useAppStore(
+    useShallow((s) => {
+      const focusedRuntimeId = getFocusedDropRuntimeId(s.settings)
+      const refused = isSidebarProjectDropRefusedByFocus(focusedRuntimeId, getWslDropHosts(s))
+      return {
+        remoteRuntimeActive: refused,
+        wslDropsOnly: focusedRuntimeId !== null && !refused
+      }
+    })
+  )
   const [isDragOver, setIsDragOver] = useState(false)
   const [isHandlingDrop, setIsHandlingDrop] = useState(false)
   const handlingDropRef = useRef(false)
   const dragDepthRef = useRef(0)
-  const wslDropHosts = useMemo(
-    () => getWslDropHosts({ runtimeEnvironments, settings }),
-    [runtimeEnvironments, settings]
-  )
-  const focusedRuntimeId = getFocusedDropRuntimeId(settings)
-  const remoteRuntimeActive = isSidebarProjectDropRefusedByFocus(focusedRuntimeId, wslDropHosts)
   const mountedRef = useMountedRef()
 
   const clearDragState = useCallback(() => {
@@ -255,7 +258,7 @@ export function useSidebarProjectDrop(): {
         isDragOver,
         isHandlingDrop,
         remoteRuntimeActive,
-        wslDropsOnly: focusedRuntimeId !== null && !remoteRuntimeActive
+        wslDropsOnly
       },
       t
     )

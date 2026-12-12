@@ -48,6 +48,8 @@ type TabBarQuickCommandsButtonProps = {
   canOpenOverflowMenu?: () => boolean
 }
 
+const EMPTY_REPOS: ReturnType<typeof useAppStore.getState>['repos'] = []
+
 export function TabBarQuickCommandsButton({
   worktreeId,
   groupId,
@@ -57,20 +59,19 @@ export function TabBarQuickCommandsButton({
   canOpenOverflowMenu
 }: TabBarQuickCommandsButtonProps): React.JSX.Element | null {
   const t = useTranslate()
-  const recentByGroup = useAppStore((s) => s.recentQuickCommandIdByGroup)
-  const repos = useAppStore((s) => s.repos)
-  const projectHostSetupProjection = useProjectHostSetupProjection()
-  const { executionHostId, hosts, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
-    useTerminalQuickCommandHosts(worktreeId)
-  const confirm = useConfirmationDialog()
+  const recentId = useAppStore((s) => s.recentQuickCommandIdByGroup[groupId] ?? null)
   // Floating terminals have a synthetic workspace ID without a repo; never treat that sentinel as a run target.
-  const repoId = useMemo(() => {
+  const repoId = useAppStore((s) => {
     if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
       return null
     }
     const candidate = getRepoIdFromWorktreeId(worktreeId)
-    return repos.some((r) => r.id === candidate) ? candidate : null
-  }, [worktreeId, repos])
+    return s.repos.some((r) => r.id === candidate) ? candidate : null
+  })
+  const projectHostSetupProjection = useProjectHostSetupProjection()
+  const { executionHostId, hosts, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
+    useTerminalQuickCommandHosts(worktreeId)
+  const confirm = useConfirmationDialog()
 
   const { repoCommands, globalCommands } = useMemo(() => {
     const repoList: HostedTerminalQuickCommand[] = []
@@ -98,7 +99,6 @@ export function TabBarQuickCommandsButton({
     return { repoCommands: repoList, globalCommands: globalList }
   }, [executionHostId, hosts, projectHostSetupProjection.setups, repoId])
 
-  const recentId = recentByGroup[groupId] ?? null
   // Prefer group history across scopes, then the first repo command, then a global command.
   const mostRecent = useMemo(() => {
     if (recentId) {
@@ -179,9 +179,10 @@ export function TabBarQuickCommandsButton({
   const editorPromptMaxLength = useAppStoreWithHostStatuses((_state, statuses) =>
     editor ? getTerminalQuickCommandHostPromptMaxLength(statuses, editor.hostId) : undefined
   )
+  const allRepos = useAppStore((s) => (editor ? s.repos : EMPTY_REPOS))
   const editorRepos = editor?.hostId.startsWith('runtime:')
-    ? repos.filter((repo) => getRepoExecutionHostId(repo) === editor.hostId)
-    : repos
+    ? allRepos.filter((repo) => getRepoExecutionHostId(repo) === editor.hostId)
+    : allRepos
 
   // Hide without a repo run target, including folder workspaces and floating terminals, or when no commands exist.
   if (!repoId || (!hasAnyCommands && !hasOpenedEditor)) {
