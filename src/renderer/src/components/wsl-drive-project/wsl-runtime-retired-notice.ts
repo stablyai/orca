@@ -10,8 +10,7 @@ import { windowsDrivePathToLinux } from '../../../../shared/file-access/wsl-path
 import type { AddWslHostWindowsDriveFolderDeps } from '@/lib/workspace/creation/wsl-host-windows-drive-folder'
 import {
   addWslHostWindowsDriveFolder,
-  wslHostWindowsDriveFolderChoiceLabel,
-  wslHostWindowsDriveFolderWarning
+  wslHostWindowsDriveFolderChoiceLabel
 } from '@/lib/workspace/creation/wsl-host-windows-drive-folder'
 import { wslRuntimeRetiredHint } from '../settings/general/project-runtime/wsl-runtime-retired-choices'
 import { translate } from '@/i18n/i18n'
@@ -53,7 +52,12 @@ export function showWslRuntimeRetiredNotice(args: {
     return
   }
   toast.info(title, {
-    description: wslHostWindowsDriveFolderWarning(),
+    // Describes the pin that just happened; the action's own trade-offs show where it is chosen.
+    description: translate(
+      'wslRuntimeRetired.pinnedBody',
+      "Orca doesn't run projects stored on Windows drives in WSL anymore, so this project's Git, terminals and agents run on Windows. To run agents in {{distro}} too, add the folder to {{distro}} as well.",
+      { distro: host.distro }
+    ),
     duration: Number.POSITIVE_INFINITY,
     action: {
       label: wslHostWindowsDriveFolderChoiceLabel(repo.path, host.distro),

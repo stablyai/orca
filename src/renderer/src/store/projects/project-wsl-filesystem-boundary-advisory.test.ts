@@ -44,4 +44,75 @@ describe('WSL filesystem boundary advisory on add', () => {
     await warnIfProjectCrossesWslFilesystemBoundary(repo, async () => [project()], settings)
     expect(warning).toHaveBeenCalledOnce()
   })
+
+  describe('a drive letter mapped into a distro', () => {
+    const mappedRepo: Repo = { ...repo, path: 'W:\\home\\qa\\mapapp3' }
+    const open = vi.fn()
+    function deps(share: string | null, hosted = true) {
+      return {
+        driveShare: vi.fn(async (_letter: string) => share),
+        moveToHost: vi.fn((_repo: Repo, distro: string) => (hosted ? { distro, open } : null))
+      }
+    }
+    const OLD_TITLE = 'This project is stored on a Windows drive'
+
+    it('classified as the distro’s share: says so, and offers the existing move, only on click', async () => {
+      const injected = deps('\\\\wsl.localhost\\orca-qa-g16')
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        mappedRepo,
+        async () => [project()],
+        settings,
+        injected
+      )
+      expect(injected.driveShare).toHaveBeenCalledWith('W')
+      const [title, options] = warning.mock.calls[0]
+      expect(title).toBe("This project is orca-qa-g16's own files, opened through a drive letter")
+      expect(options.description).toBe(
+        'W: maps to orca-qa-g16 over a network share. Git for this project runs in Ubuntu through /mnt/w, which is slow, and fails if that drive is not mounted there.'
+      )
+      expect(options.action.label).toBe('Move to orca-qa-g16 host…')
+      expect(injected.moveToHost).toHaveBeenCalledWith(mappedRepo, 'orca-qa-g16')
+      expect(open).not.toHaveBeenCalled()
+      options.action.onClick()
+      expect(open).toHaveBeenCalledOnce()
+    })
+
+    it('with no host for that distro, points to the distro path instead of offering a move', async () => {
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        mappedRepo,
+        async () => [project()],
+        settings,
+        deps('\\\\wsl$\\orca-qa-g16', false)
+      )
+      const [, options] = warning.mock.calls[0]
+      expect(options.action).toBeUndefined()
+      expect(options.description).toContain('Add it from \\\\wsl.localhost\\orca-qa-g16 instead')
+    })
+
+    it('unclassified, or mapped to another machine, keeps today’s advisory', async () => {
+      for (const share of [null, '\\\\files\\team']) {
+        warning.mockClear()
+        await warnIfProjectCrossesWslFilesystemBoundary(
+          mappedRepo,
+          async () => [project()],
+          settings,
+          deps(share)
+        )
+        expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+        expect(warning.mock.calls[0]?.[1].action).toBeUndefined()
+      }
+    })
+
+    it('a real Windows drive is unchanged, and its letter is never asked about', async () => {
+      const injected = deps('\\\\wsl.localhost\\orca-qa-g16')
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        repo,
+        async () => [project()],
+        settings,
+        injected
+      )
+      expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+      expect(injected.driveShare).not.toHaveBeenCalled()
+    })
+  })
 })
