@@ -144,7 +144,8 @@ export function PullRequestTab({
     worktreeId: model.activeWorktreeId,
     reviewKey,
     isVisible: isVisible && showActive,
-    checksReady: Boolean(model.checksLoaded || model.gitLabPipelineCheck || !coldChecks),
+    checksReady: Boolean(model.checksLoaded || model.gitLabPipelineCheck),
+    checksFailed: Boolean(model.checksError || refreshError),
     disabledReason: model.fixChecksDisabledReason,
     onFixChecks: model.handleFixChecksWithAI
   })

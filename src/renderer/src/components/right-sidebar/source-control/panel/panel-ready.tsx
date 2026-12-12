@@ -100,6 +100,9 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     event?: SourceControlRowOpenEvent,
     focus?: PullRequestTabFocusTarget
   ): void => {
+    if (focus !== 'checks') {
+      consumePendingPullRequestTabFixChecks(currentWorktreeId)
+    }
     void openPullRequestTab(currentWorktreeId, {
       focus,
       resolveTargetGroupId: () => resolveSplitTargetGroupId(event),
@@ -208,8 +211,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           <SourceControlPRSummary
             review={hostedReview}
             worktreeId={currentWorktreeId}
-            repoId={activeWorktree.repoId}
-            repoPath={worktreePath}
+            repo={model.activeRepo}
             showAiActions={sourceControlAiActionsVisible}
             onOpenPRTab={(event) => openPRTab(event)}
             onFixChecks={handleFixPRChecks}

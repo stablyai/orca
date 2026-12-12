@@ -41,6 +41,7 @@ export function usePullRequestTabFixChecksHandoff({
   reviewKey,
   isVisible,
   checksReady,
+  checksFailed,
   disabledReason,
   onFixChecks
 }: {
@@ -48,6 +49,7 @@ export function usePullRequestTabFixChecksHandoff({
   reviewKey: string
   isVisible: boolean
   checksReady: boolean
+  checksFailed: boolean
   disabledReason: string | null | undefined
   onFixChecks: () => void | Promise<void>
 }): void {
@@ -59,6 +61,8 @@ export function usePullRequestTabFixChecksHandoff({
 
   useEffect(() => {
     if (!isVisible || !worktreeId) {
+      // Leaving the tab cancels an in-flight Fix request so returning later does not fire unexpectedly.
+      setRequested((prev) => (prev.active ? { reviewKey, active: false } : prev))
       return
     }
     if (consumePendingPullRequestTabFixChecks(worktreeId)) {
@@ -70,12 +74,19 @@ export function usePullRequestTabFixChecksHandoff({
   }, [isVisible, reviewKey, worktreeId])
 
   useEffect(() => {
-    if (!fixRequested || !isVisible || !checksReady) {
+    if (!fixRequested || !isVisible) {
+      return
+    }
+    if (checksFailed) {
+      setRequested({ reviewKey, active: false })
+      return
+    }
+    if (!checksReady) {
       return
     }
     setRequested({ reviewKey, active: false })
     if (!disabledReason) {
       void onFixChecks()
     }
-  }, [checksReady, disabledReason, fixRequested, isVisible, onFixChecks, reviewKey])
+  }, [checksFailed, checksReady, disabledReason, fixRequested, isVisible, onFixChecks, reviewKey])
 }

@@ -28,7 +28,6 @@ const BASE_REVIEW: HostedReviewInfo = {
 }
 
 export const states = defineFixture({
-  viewport: { width: 320, height: 340 },
   render: () => (
     <TooltipProvider>
       <div className="w-[300px] border border-border bg-background">
