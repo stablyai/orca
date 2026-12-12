@@ -28,7 +28,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     draftPasteReadySignal: 'claude-composer-prompt',
     workerStartReadsComposerMarker: true,
     // Why: Claude decodes CSI-u Ctrl+Enter on local ConPTY; CR made a remapped ctrl+enter act as Enter (#29711).
-    ctrlEnterEncoding: 'csi-u'
+    ctrlEnterEncoding: 'csi-u',
+    // Why: mitigation for Claude Code reading CSI 3;5~ as Delete, even in kitty mode; \ed deletes the next word (#65693).
+    ctrlDeleteEncoding: 'esc-d'
   },
   'claude-agent-teams': {
     // This launch mode uses Orca’s CLI wrapper rather than a separate agent binary.
@@ -49,8 +51,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     preflightTrust: 'claude',
     draftPasteReadySignal: 'claude-composer-prompt',
     workerStartReadsComposerMarker: true,
-    // Why: runs the same Claude binary, so Ctrl+Enter must match `claude`.
-    ctrlEnterEncoding: 'csi-u'
+    // Why: runs the same Claude binary, so Ctrl+Enter and Ctrl+Delete must match `claude`.
+    ctrlEnterEncoding: 'csi-u',
+    ctrlDeleteEncoding: 'esc-d'
   },
   codebuddy: {
     detectCmd: 'codebuddy',
@@ -213,10 +216,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'auggie',
     promptInjectionMode: 'stdin-after-start'
   },
-  cline: {
-    detectCmd: 'cline',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  cline: { detectCmd: 'cline', promptInjectionMode: 'stdin-after-start' },
   freebuff: {
     detectCmd: 'freebuff',
     promptInjectionMode: 'stdin-after-start'
