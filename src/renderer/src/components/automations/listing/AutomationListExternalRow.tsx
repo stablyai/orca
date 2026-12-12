@@ -49,7 +49,8 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export type AutomationListExternalRowProps = {
   entry: ExternalAutomationListEntry
-  selectedExternalKey: string | null | undefined
+  selectedExternalKey?: string | null | undefined
+  isSelected?: boolean
   relativeNow: number
   sshConnectionStates: ReadonlyMap<string, Pick<SshConnectionState, 'status'>>
   externalActionKey: string | null
@@ -64,10 +65,11 @@ export type AutomationListExternalRowProps = {
   ) => void
 }
 
-export function AutomationListExternalRow({
+export const AutomationListExternalRow = React.memo(function AutomationListExternalRow({
   entry,
   showHost = false,
   selectedExternalKey,
+  isSelected: isSelectedProp,
   relativeNow,
   sshConnectionStates,
   externalActionKey,
@@ -77,7 +79,7 @@ export function AutomationListExternalRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const providerLabel = getExternalProviderLabel(entry.manager)
-  const isSelected = selectedExternalKey === entry.key
+  const isSelected = isSelectedProp ?? selectedExternalKey === entry.key
   const sshStatus =
     entry.manager.target.type === 'ssh'
       ? sshConnectionStates.get(entry.manager.target.connectionId)?.status
@@ -267,4 +269,4 @@ export function AutomationListExternalRow({
       </ContextMenuContent>
     </ContextMenu>
   )
-}
+})

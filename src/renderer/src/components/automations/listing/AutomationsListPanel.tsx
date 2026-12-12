@@ -275,8 +275,6 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
   const emptyState = resolveAutomationListEmptyState(emptyStateInput, t)
   const rowProps = {
     capturedOwners: hostCatalog.rows.capturedOwners,
-    selectedRowKey,
-    isSelectedLocal: selectedExternalKey === null,
     lastRunByAutomationId: EMPTY_AUTOMATION_RUNS,
     relativeNow,
     repoMap,
@@ -368,13 +366,18 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
                   isFirst={groupIndex === 0}
                   renderItem={(item) =>
                     item.kind === 'local' ? (
-                      <AutomationListLocalRow key={item.id} {...rowProps} row={item.row} />
+                      <AutomationListLocalRow
+                        key={item.id}
+                        {...rowProps}
+                        row={item.row}
+                        isSelected={selectedExternalKey === null && selectedRowKey === item.row.key}
+                      />
                     ) : (
                       <AutomationListExternalRow
                         key={item.id}
                         entry={item.entry}
                         showHost={showHost}
-                        selectedExternalKey={selectedExternalKey}
+                        isSelected={selectedExternalKey === item.entry.key}
                         relativeNow={relativeNow}
                         sshConnectionStates={sshConnectionStates}
                         externalActionKey={externalActionKey}
@@ -392,10 +395,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
               ))}
             </div>
           ) : (
-            <AutomationListEmptyView
-              {...emptyStateInput}
-              onRecover={(action) => onRecoverHost(action)}
-            />
+            <AutomationListEmptyView {...emptyStateInput} onRecover={onRecoverHost} />
           )}
 
           {offersAutomationTemplates(emptyState, hasListItems) ? (
