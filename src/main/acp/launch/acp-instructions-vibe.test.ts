@@ -1,0 +1,94 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as FolderContextFile from './acp-folder-context-file'
+
+// The write stays in flight until the test resolves it, so the abort lands mid-placement.
+type WriteResult = 'published' | 'untouched' | 'raced'
+type WriteGate = {
+  promise: Promise<WriteResult>
+  resolve: (value: WriteResult) => void
+  started: boolean
+}
+const mocks = vi.hoisted((): { gate: WriteGate | null } => ({ gate: null }))
+vi.mock('./acp-folder-context-file', async (importOriginal) => {
+  const actual = await importOriginal<typeof FolderContextFile>()
+  return {
+    ...actual,
+    writeFolderContextFileResolved: (
+      ...args: Parameters<typeof actual.writeFolderContextFileResolved>
+    ) => {
+      if (mocks.gate) {
+        mocks.gate.started = true
+        return mocks.gate.promise
+      }
+      return actual.writeFolderContextFileResolved(...args)
+    }
+  }
+})
+
+import { launchVibeFor } from './testing/vibe-instructions-launch-test-fixture'
+
+let dir = ''
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'vibe-hook-'))
+})
+afterEach(async () => {
+  mocks.gate = null
+  await rm(dir, { recursive: true, force: true })
+})
+
+const makeWriteGate = (): WriteGate => {
+  let resolveWrite!: (value: WriteResult) => void
+  return {
+    promise: new Promise<WriteResult>((resolve) => {
+      resolveWrite = resolve
+    }),
+    resolve: (value: WriteResult) => resolveWrite(value),
+    started: false
+  }
+}
+
+const waitForGateStarted = (gate: WriteGate): Promise<void> =>
+  vi.waitFor(() => expect(gate.started).toBe(true))
+
+it('an abort mid-write holds the slot until the detached write settles, then cleans up', async () => {
+  const gate = makeWriteGate()
+  mocks.gate = gate
+  const launch = await launchVibeFor(dir, 'rules')
+  const controller = new AbortController()
+  const hookPromise = launch.aroundSessionOpen!(dir, controller.signal)
+  // Wait until the placement write is in flight, then abort.
+  await waitForGateStarted(gate)
+  controller.abort(new Error('stop'))
+  await expect(hookPromise).rejects.toThrow('stop')
+  // One-shot gate: the second open's own write must be real, so an early release would let it
+  // complete within the window below and fail the assertion.
+  mocks.gate = null
+  let secondOpened = false
+  const second = await launchVibeFor(dir, 'second rules')
+  const secondPromise = second.aroundSessionOpen!(dir).then((undo) => {
+    secondOpened = true
+    return undo
+  })
+  // The slot chain is still held while the detached write is pending: the second open waits.
+  // ast-grep-ignore: test-no-real-time-wait -- proving a waiter stays blocked needs a real window
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(secondOpened).toBe(false)
+  // The detached write lands; the cleanup removes its block, releases, and the second open runs.
+  gate.resolve('published')
+  await vi.waitFor(() => expect(secondOpened).toBe(true), { timeout: 2_000 })
+  const undo = await secondPromise
+  await undo()
+})
+
+it('refuses the open when the placement lost every race to a concurrent saver', async () => {
+  const gate = makeWriteGate()
+  mocks.gate = gate
+  const launch = await launchVibeFor(dir, 'rules')
+  const hookPromise = launch.aroundSessionOpen!(dir)
+  await waitForGateStarted(gate)
+  gate.resolve('raced')
+  await expect(hookPromise).rejects.toThrow('save landed on every pass')
+})

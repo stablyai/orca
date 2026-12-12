@@ -130,11 +130,9 @@ export async function acpReopenTakeover(
   ) {
     throw error
   }
-  if (
-    error instanceof AcpRpcError &&
-    error.code === ACP_RESOURCE_NOT_FOUND &&
-    (await resume.mayBeUnsaved())
-  ) {
+  // A vault read failure must not fail the start: fall through to warn-and-replace below.
+  const mayBeUnsaved = await resume.mayBeUnsaved().catch(() => false)
+  if (error instanceof AcpRpcError && error.code === ACP_RESOURCE_NOT_FOUND && mayBeUnsaved) {
     return { supersedesKey: resume.key }
   }
   start.warn({ scope: 'acp-restore-failed', error })

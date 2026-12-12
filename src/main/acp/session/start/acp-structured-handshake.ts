@@ -32,7 +32,7 @@ import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-res
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { acpSessionOpenFields } from '../../launch/acp-session-meta'
-import { withAcpSessionOpen } from '../../launch/acp-instructions'
+import { withAcpSessionOpen } from '../../launch/acp-session-open'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
@@ -135,6 +135,24 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
+  const openIn = (
+    cwd: string,
+    fields: {
+      sessionId?: string
+      _meta?: Record<string, unknown>
+      additionalDirectories?: string[]
+    }
+  ) => {
+    const open = () =>
+      connection.start(
+        { cwd, mcpServers: launch.mcpServers ?? [], ...fields, ...setup },
+        acceptSession
+      )
+    // A kept relay is already open; reattaching must not place opening rules again.
+    return connection.kept
+      ? open()
+      : withAcpSessionOpen(launch, cwd, open, { signal: input.signal })
+  }
   if (resume && (resume.poisoned || input.poisoned?.has(resume.sessionId))) {
     deps.logger?.warn(ACP_REOPEN_FAILED, {
       scope: 'acp-restore-failed',
@@ -147,8 +165,6 @@ export async function initializeAcpStructuredSession(
       ? null
       : acpBeforeResumeReplacement(deps.logger, launch, resume, sessionId, now())
   }
-  const openSession = <T>(openCwd: string, open: () => Promise<T>): Promise<T> =>
-    connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open)
   if (resume && !takeover) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
@@ -157,18 +173,10 @@ export async function initializeAcpStructuredSession(
           input.lanes.clear()
           const attaching = input.lanes.create(resume.sessionId, true)
           liveLane = attaching
-          const opened = await openSession(cwd, () =>
-            connection.start(
-              {
-                cwd,
-                mcpServers: launch.mcpServers ?? [],
-                sessionId: resume.sessionId,
-                ...acpSessionOpenFields(launch, meta, sessionMetaRefused, true),
-                ...setup
-              },
-              acceptSession
-            )
-          )
+          const opened = await openIn(cwd, {
+            sessionId: resume.sessionId,
+            ...acpSessionOpenFields(launch, meta, sessionMetaRefused, true)
+          })
           assertStarting()
           const frames = input.lanes.finishLoad()
           attaching.translator.finishLoad()
@@ -200,16 +208,9 @@ export async function initializeAcpStructuredSession(
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()
-    started = await openSession(launch.cwd, () =>
-      connection.start(
-        {
-          cwd: launch.cwd,
-          mcpServers: launch.mcpServers ?? [],
-          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, false),
-          ...setup
-        },
-        acceptSession
-      )
+    started = await openIn(
+      launch.cwd,
+      acpSessionOpenFields(launch, meta, sessionMetaRefused, false)
     )
     assertStarting()
   }

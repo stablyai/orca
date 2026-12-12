@@ -5,9 +5,8 @@ import {
 } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AcpAgentError, acpErrorDataWords } from '../transport/acp-errors'
-import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
-import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import { approvalRequestPresentation } from './acp-approval-presentation'
 import type { AcpDialect, AcpRequestPresentation } from './acp-dialect'
 import {
   antigravityQuestionForm,
@@ -38,7 +37,6 @@ import {
 
 export { antigravityListedFamilySelection, antigravityModelChoices }
 
-const WARNING_MAX_CHARS = 512
 const securityWarningSchema = lazyZodSchema(() =>
   z.looseObject({
     'agy.security.warning': z.looseObject({
@@ -49,17 +47,13 @@ const securityWarningSchema = lazyZodSchema(() =>
 )
 
 // Risky Allow Always options carry warnings in option metadata.
-function warnedApproval(method: string, params: unknown): AcpRequestPresentation | undefined {
-  const request =
-    method === 'session/request_permission' ? readAcpPermissionRequest(params, () => {}) : null
-  const warning = request?.options
-    .map((option) => securityWarningSchema.safeParse(option._meta).data?.['agy.security.warning'])
-    .map((found) => found?.message?.trim() || found?.title?.trim())
-    .find(Boolean)
-  return warning
-    ? acpPermissionPresentation(params, warning.slice(0, WARNING_MAX_CHARS))
-    : undefined
-}
+const warnedApproval = (method: string, params: unknown): AcpRequestPresentation | undefined =>
+  approvalRequestPresentation(method, params, (request) =>
+    request.options
+      .map((option) => securityWarningSchema.safeParse(option._meta).data?.['agy.security.warning'])
+      .map((found) => found?.message?.trim() || found?.title?.trim())
+      .find(Boolean)
+  )
 
 // Normalize the server's command-field variants to command/cwd and stdout/exitCode, and its
 // capitalised argument keys to the spellings Orca's rows read.

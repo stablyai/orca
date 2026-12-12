@@ -125,7 +125,9 @@ export async function prepareAcpMessageOptions(
     const staleModelTarget =
       key === 'model'
         ? value
-        : key === 'effort' && write && !acpEffortOption(session.options.configOptions)
+        : key === 'effort' &&
+            write &&
+            !acpEffortOption(session.options.configOptions, session.spec.dialect.effortConfigId)
           ? write.method === 'config'
             ? write.value
             : write.modelId

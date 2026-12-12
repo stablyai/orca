@@ -22,6 +22,7 @@ export const AGENT_CLI_UPDATE_AGENTS = [
   'qwen-code',
   'devin',
   'codebuddy',
+  'mistral-vibe',
   'antigravity',
   'dsh'
 ] as const

@@ -1,3 +1,5 @@
+import { compareCodeUnits } from '../text/code-unit-order'
+
 // Hoisting avoids per-comparison ICU construction (~14x cost); numeric collation costs ~5x bare localeCompare.
 // Numeric order matches Finder/Explorer (99 before 100); pin en so local/remote processes agree regardless of LANG.
 export const fileNameCollator = new Intl.Collator('en', { numeric: true })
@@ -8,7 +10,7 @@ export function compareFileNames(a: string, b: string): number {
     return primary
   }
   // Numeric ties (2 vs 02) need code-unit ordering to avoid readdir-dependent results.
-  return a < b ? -1 : a > b ? 1 : 0
+  return compareCodeUnits(a, b)
 }
 
 /** Directories-first, then natural name order — the File Explorer listing contract. */

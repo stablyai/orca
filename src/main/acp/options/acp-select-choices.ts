@@ -103,11 +103,14 @@ export function acpSelectByCategory(
 }
 
 /** An agent may list an on/off thinking switch beside its effort levels; effort is the longer menu. */
-export function acpEffortOption(options: readonly SessionConfigOption[]): SelectOption | null {
+export function acpEffortOption(
+  options: readonly SessionConfigOption[],
+  effortConfigId?: string
+): SelectOption | null {
   let effort: SelectOption | null = null
   for (const option of options) {
     if (
-      option.category === 'thought_level' &&
+      (option.category === 'thought_level' || option.id === effortConfigId) &&
       option.type === 'select' &&
       (!effort || acpSelectChoices(option).length > acpSelectChoices(effort).length)
     ) {
