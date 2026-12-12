@@ -515,7 +515,7 @@ it('keeps the group header needs-you count aligned with filtered rows during hel
   expect(text()).toContain('{{count}} needs you')
 })
 
-it('scopes to the group by default and shows outside group and Home Chat sources under Everything', async () => {
+it('scopes to the group by default and shows outside group and Home Chat sources under Everywhere', async () => {
   const cinderGroup = {
     ...group,
     id: 'cinder',

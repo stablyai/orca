@@ -31565,7 +31565,7 @@
         "filterShow": "Show items from",
         "filterEverywhere": "Everywhere",
         "allClearInGroup": "Nothing needs you in {{group}}",
-        "showEverything": "Show everything",
+        "showEverywhere": "Show everywhere",
         "sourceBotSettings": "Bot settings"
       },
       "panel": {

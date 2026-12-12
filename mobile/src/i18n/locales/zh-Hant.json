@@ -7032,7 +7032,7 @@
         "filterShow": "顯示來自以下位置的項目",
         "filterEverywhere": "所有位置",
         "allClearInGroup": "{{group}} 中暫無需要你的項目",
-        "showEverything": "顯示全部",
+        "showEverywhere": "顯示所有位置",
         "sourceBotSettings": "機器人設定"
       },
       "closeThread": "關閉討論串",

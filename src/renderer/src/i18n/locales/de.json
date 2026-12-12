@@ -32636,7 +32636,7 @@
         "filterShow": "Elemente anzeigen aus",
         "filterEverywhere": "Überall",
         "allClearInGroup": "In {{group}} musst du gerade nichts tun",
-        "showEverything": "Alles anzeigen",
+        "showEverywhere": "Überall anzeigen",
         "sourceBotSettings": "Bot-Einstellungen"
       },
       "panel": {

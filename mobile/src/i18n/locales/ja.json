@@ -7020,7 +7020,7 @@
         "filterShow": "表示する項目の範囲",
         "filterEverywhere": "すべての場所",
         "allClearInGroup": "{{group}} に対応が必要な項目はありません",
-        "showEverything": "すべて表示",
+        "showEverywhere": "すべての場所を表示",
         "sourceBotSettings": "ボット設定"
       },
       "closeThread": "スレッドを閉じる",

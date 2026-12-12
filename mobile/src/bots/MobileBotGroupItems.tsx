@@ -180,7 +180,7 @@ export function MobileBotGroupItems({
     const showAllAction =
       members.length > 0
         ? {
-            label: t('bots.groups.items.showEverything', 'Show everything'),
+            label: t('bots.groups.items.showEverywhere', 'Show everywhere'),
             onPress: () => read.setScope('all')
           }
         : null

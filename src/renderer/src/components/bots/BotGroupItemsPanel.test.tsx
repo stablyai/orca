@@ -144,7 +144,7 @@ it('shows the all-clear with group name when one member resumes in an otherwise 
   expect(screen.getByRole('status').textContent).toBe('Nothing needs you in Release crew')
 })
 
-it('hides rows from another group under From <group> and labels them under Everything', () => {
+it('hides rows from another group under group scope and labels them under Everywhere', () => {
   members = [first, second]
   const harbor: BotGroup = {
     ...group,
@@ -174,7 +174,7 @@ it('hides rows from another group under From <group> and labels them under Every
   expect(screen.queryByText('Pick retention window for Cinder logs')).toBeNull()
   expect(screen.queryByText('Cinder')).toBeNull()
 
-  fireEvent.click(screen.getByRole('button', { name: 'Show everything' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Show everywhere' }))
   expect(screen.getByText('Pick retention window for Cinder logs')).toBeTruthy()
   expect(screen.getByText('Cinder')).toBeTruthy()
 })

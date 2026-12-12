@@ -7194,7 +7194,7 @@
         "filterShow": "Afficher les éléments de",
         "filterEverywhere": "Partout",
         "allClearInGroup": "Rien à traiter dans {{group}}",
-        "showEverything": "Tout afficher",
+        "showEverywhere": "Afficher partout",
         "sourceBotSettings": "Paramètres du bot"
       },
       "closeThread": "Fermer le fil",

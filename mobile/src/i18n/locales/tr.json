@@ -7511,7 +7511,7 @@
         "filterShow": "Öğeleri şuradan göster",
         "filterEverywhere": "Her yerde",
         "allClearInGroup": "{{group}} grubunda sizi bekleyen bir şey yok",
-        "showEverything": "Tümünü göster",
+        "showEverywhere": "Her yerde göster",
         "sourceBotSettings": "Bot ayarları"
       },
       "closeThread": "İleti dizisini kapat",

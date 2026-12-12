@@ -283,7 +283,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
           {t('bots.groups.items.emptyTitle', 'No items from this group yet')}
         </b>
         <Button variant="outline" size="xs" onClick={() => setScope('all')}>
-          {t('bots.groups.items.showEverything', 'Show everything')}
+          {t('bots.groups.items.showEverywhere', 'Show everywhere')}
         </Button>
       </div>
     )
