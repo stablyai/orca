@@ -299,9 +299,12 @@ export function signWithWrongPublisherCert({
 export function installTrustedRootCaWindows(caCrtPath) {
   const ps = [
     "$ErrorActionPreference = 'Stop'",
-    '$cert = Import-Certificate -FilePath $env:CA_CRT_PATH -CertStoreLocation Cert:\\LocalMachine\\Root',
+    '$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($env:CA_CRT_PATH)',
+    "$store = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', 'LocalMachine')",
+    "$store.Open('ReadWrite')",
+    'try { $store.Add($cert) } finally { $store.Close() }',
     'Write-Output $cert.Thumbprint'
-  ].join('; ')
+  ].join('\n')
   const thumbprint = execFileSync(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-Command', ps],
@@ -317,11 +320,18 @@ export function removeTrustedRootCaWindows(thumbprint) {
   if (!thumbprint || !/^[0-9A-Fa-f]{40}$/.test(thumbprint)) {
     return
   }
-  const ps = `Get-Item -LiteralPath 'Cert:\\LocalMachine\\Root\\${thumbprint}' -ErrorAction SilentlyContinue | Remove-Item -Force`
+  const ps = [
+    "$store = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', 'LocalMachine')",
+    "$store.Open('ReadWrite')",
+    'try {',
+    '  $found = $store.Certificates.Find([System.Security.Cryptography.X509Certificates.X509FindType]::FindByThumbprint, $env:CA_THUMBPRINT, $false)',
+    '  foreach ($c in $found) { $store.Remove($c) }',
+    '} finally { $store.Close() }'
+  ].join('\n')
   try {
     execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
       stdio: 'ignore',
-      env: { ...process.env, PSModulePath: '' }
+      env: { ...process.env, PSModulePath: '', CA_THUMBPRINT: thumbprint }
     })
   } catch {
     // Best-effort cleanup on disposable VM teardown.
