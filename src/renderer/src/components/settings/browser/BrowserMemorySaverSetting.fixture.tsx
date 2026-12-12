@@ -4,10 +4,11 @@ import { useAppStore } from '../../../store'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { BrowserDefaultZoomSetting } from './BrowserDefaultZoomSetting'
 import { BrowserMemorySaverSetting } from './BrowserMemorySaverSetting'
+import { appStoreActions } from '@/store/actions'
 
 function MemorySaverFixture(): React.JSX.Element | null {
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   if (!settings) {
     return null
   }

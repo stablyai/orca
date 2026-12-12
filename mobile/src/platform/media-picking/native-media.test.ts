@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
 import {
+  mediaNameResultSchema,
   mediaPickResultSchema,
   mediaSkippedResultSchema
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
@@ -38,6 +39,7 @@ describe('createNativeMediaVerbServer', () => {
         ]
       }),
       launchFiles: async () => ({ canceled: true, assets: [] }),
+      launchVideos: async () => ({ canceled: true, assets: [] }),
       readClipboardImage: async () => null,
       stageBase64: () => 'file:///clip.png',
       openFile: (uri) => {
@@ -90,6 +92,7 @@ describe('createNativeMediaVerbServer', () => {
         ]
       }),
       launchFiles: async () => ({ canceled: true, assets: [] }),
+      launchVideos: async () => ({ canceled: true, assets: [] }),
       readClipboardImage: async () => null,
       stageBase64: () => 'file:///clip.png',
       openFile: () => fakeFile(CLIPBOARD_IMAGE_MAX_SOURCE_BYTES + 1),
@@ -134,6 +137,7 @@ describe('createNativeMediaVerbServer', () => {
         ]
       }),
       launchFiles: async () => ({ canceled: true, assets: [] }),
+      launchVideos: async () => ({ canceled: true, assets: [] }),
       readClipboardImage: async () => null,
       stageBase64: () => 'file:///clip.png',
       openFile: (uri) =>
@@ -156,5 +160,40 @@ describe('createNativeMediaVerbServer', () => {
       expect(thrown.code).toBe('native_media_too_large')
     }
     expect(discarded).toEqual(['file:///too-large.jpg', 'file:///good-1.jpg', 'file:///good-2.jpg'])
+  })
+
+  it('caps a long picked name without splitting an emoji, keeping its extension', async () => {
+    const registry = new MediaHandleRegistry({ now: () => 1_000, discard: () => {} })
+    const server = createNativeMediaVerbServer({
+      registry,
+      launchLibrary: async () => ({
+        canceled: false,
+        assets: [
+          {
+            uri: 'file:///long.jpg',
+            mimeType: 'image/jpeg',
+            fileName: `${'n'.repeat(250)}\u{1F600}${'m'.repeat(10)}.jpg`
+          }
+        ]
+      }),
+      launchFiles: async () => ({ canceled: true, assets: [] }),
+      launchVideos: async () => ({ canceled: true, assets: [] }),
+      readClipboardImage: async () => null,
+      stageBase64: () => 'file:///clip.png',
+      openFile: () => fakeFile(512),
+      ownsStagedUri: (uri) => uri.startsWith('file:'),
+      copyIntoCache: (uri) => uri,
+      discard: () => {},
+      reportsSkipped: () => true
+    })
+
+    const [item] = mediaPickResultSchema.parse(
+      await server('native.media.pick', { source: 'library', multiple: false })
+    ).items
+    expect(item).toBeDefined()
+    const { name } = mediaNameResultSchema.parse(
+      await server('native.media.name', { handle: item?.handle })
+    )
+    expect(name).toBe(`${'n'.repeat(250)}.jpg`)
   })
 })

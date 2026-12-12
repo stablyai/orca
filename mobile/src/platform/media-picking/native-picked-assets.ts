@@ -1,5 +1,6 @@
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import { BRIDGE_MEDIA_NAME_MAX_CHARS } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
 
 // What a device picker answers, before the shell stages it behind a handle.
 export type PickedAsset = {
@@ -36,7 +37,7 @@ export function pickedName(asset: PickedAsset): string | null {
   // Keep a short extension because agents infer file type from it.
   const dot = name.lastIndexOf('.')
   const extension = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : ''
-  return name.slice(0, BRIDGE_MEDIA_NAME_MAX_CHARS - extension.length) + extension
+  return sliceAtCodeUnitLimit(name, BRIDGE_MEDIA_NAME_MAX_CHARS - extension.length) + extension
 }
 
 export function readAssets(result: PickerResult): readonly PickedAsset[] {

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useAppStore } from '@/store'
@@ -57,6 +57,7 @@ import {
   toggleSetMember
 } from './browse/workspace-cleanup-selection-model'
 import { useWorkspaceCleanupFilterSelectionPrune } from './browse/use-workspace-cleanup-filter-selection-prune'
+import { appStoreActions } from '@/store/actions'
 
 export default function WorkspaceCleanupDialog(): React.JSX.Element | null {
   const lifecycle = useWorkspaceCleanupDialogLifecycle()
@@ -88,7 +89,7 @@ function WorkspaceCleanupDialogContent({
   const scanProgress = useAppStore((s) => s.workspaceCleanupProgress)
   const error = useAppStore((s) => s.workspaceCleanupError)
   const repos = useAppStore((s) => s.repos)
-  const markCandidateViewed = useAppStore((s) => s.markWorkspaceCleanupCandidateViewed)
+  const markCandidateViewed = appStoreActions.markWorkspaceCleanupCandidateViewed
   const spaceScan = useWorkspaceCleanupSpaceScan()
   const genericDeletionPhaseByWorktreeId = useAppStore(
     useShallow(selectWorkspaceCleanupDeletionPhases)

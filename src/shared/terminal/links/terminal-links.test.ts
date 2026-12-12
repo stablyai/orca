@@ -126,6 +126,14 @@ describe('terminal path helpers', () => {
       expect(paths).not.toContain('file.ts')
     })
 
+    it('links a grep location whose match text starts with an already-matched path', () => {
+      expect(pathTexts('notes.txt:3:/usr/local/bin/tool.ts:4 /usr/lib/a.ts:9:x')).toEqual([
+        'notes.txt',
+        '/usr/local/bin/tool.ts',
+        '/usr/lib/a.ts'
+      ])
+    })
+
     it('links compiler and test-runner locations that end in a colon', () => {
       const location = (lineText: string) =>
         extractTerminalFileLinks(lineText).map(({ pathText, line, column, displayText }) => ({
@@ -162,6 +170,22 @@ describe('terminal path helpers', () => {
         { pathText: 'src/a.ts', line: null, column: null, displayText: 'src/a.ts:0:0' }
       ])
     })
+  })
+
+  it('hit-tests the location but not the match text in root-level grep output', async () => {
+    const terminal = new Terminal({ cols: 80, rows: 2, allowProposedApi: true })
+    try {
+      await new Promise<void>((resolve) => terminal.write('notes.txt:3:needle', resolve))
+      const linksAt = (x: number) =>
+        findTerminalFileLinksAtBufferPosition(terminal.buffer.active, { x, y: 1 }, terminal.cols)
+      expect(linksAt(11).links).toMatchObject([
+        { pathText: 'notes.txt', line: 3, column: null, displayText: 'notes.txt:3' }
+      ])
+      expect(linksAt(12)).toEqual({ links: [], guesses: [] })
+      expect(linksAt(13)).toEqual({ links: [], guesses: [] })
+    } finally {
+      terminal.dispose()
+    }
   })
 
   it('reads the line from Python traceback frames', () => {
@@ -237,9 +261,13 @@ describe('terminal path helpers', () => {
     ['app/(shop)/page.tsx', 2, 'app/(shop)/page.tsx', null, null],
     ['foo.ts(12) bar', 2, 'foo.ts', null, null],
     ['src/a.cs(12,9007199254740993): x', 3, 'src/a.cs', 12, null],
-    ['src/a.cs(9007199254740993): x', 3, 'src/a.cs(9007199254740993', null, null]
+    ['src/a.cs(9007199254740993): x', 3, 'src/a.cs(9007199254740993', null, null],
+    ['/home/u/app/a.nim(12, 5) Error: undeclared identifier', 3, '/home/u/app/a.nim', 12, 5],
+    ['/home/u/app/a.nim(3, 1) Hint: x is declared but not used', 3, '/home/u/app/a.nim', 3, 1],
+    ['/home/u/app/a.pas(12,5) Error: Identifier not found', 3, '/home/u/app/a.pas', 12, 5],
+    ['see math.ts(12, 5) for details', 5, 'math.ts', null, null]
   ])(
-    'reads the line and column MSVC and dotnet build print after %s',
+    'reads the line and column MSVC, dotnet, Nim and FreePascal print after %s',
     (lineText, column, pathText, line, lineColumn) => {
       const readings = readingsAt(lineText, column).filter((link) => link.pathText === pathText)
       expect(readings).toEqual([{ pathText, line, column: lineColumn }])
@@ -403,24 +431,29 @@ describe('terminal path helpers', () => {
     }
   )
 
-  it.each(['file:///D:/tmp/test.md#L11-L13', 'file:///D:/tmp/test.md#L11-13'])(
-    'reads the start line of file URL line-range fragment %s',
-    (target) => {
-      const osc = classifyTerminalOscLinkTarget(target, {
-        windowsPathsFirst: true,
-        allowUncHost: false
-      })
-      expect(osc).toMatchObject({
-        kind: 'file-url',
-        target: { filePath: 'D:/tmp/test.md', line: 11 }
-      })
-    }
-  )
+  it.each([
+    'file:///D:/tmp/test.md#L11-L13',
+    'file:///D:/tmp/test.md#L11-13',
+    'file:///D:/tmp/test.md:10#L11-L13'
+  ])('reads the start line of file URL line-range fragment %s', (target) => {
+    const osc = classifyTerminalOscLinkTarget(target, {
+      windowsPathsFirst: true,
+      allowUncHost: false
+    })
+    expect(osc).toMatchObject({
+      kind: 'file-url',
+      target: { filePath: 'D:/tmp/test.md', line: 11 }
+    })
+  })
 
   it.each([
     ['file:///tmp/report%3A12', '/tmp/report:12', null, null],
-    ['file:///tmp/report%3A12:8:3', '/tmp/report:12', 8, 3]
-  ])('keeps an encoded colon in file URL %s as filename text', (target, filePath, line, column) => {
+    ['file:///tmp/report%3A12:8:3', '/tmp/report:12', 8, 3],
+    ['file:///tmp/report%3A12:8:3#L20C5', '/tmp/report:12', 20, 5],
+    ['file:///tmp/a.ts:10#L20C5', '/tmp/a.ts', 20, 5],
+    ['file:///tmp/a.ts:10:3#L20', '/tmp/a.ts', 20, null],
+    ['file:///tmp/:10#L20', '/tmp/:10', 20, null]
+  ])('resolves filename colons and the line of file URL %s', (target, filePath, line, column) => {
     const osc = classifyTerminalOscLinkTarget(target, {
       windowsPathsFirst: false,
       allowUncHost: false
@@ -432,7 +465,8 @@ describe('terminal path helpers', () => {
     ['file:///tmp/mod.py:1:0', 1, null],
     ['file:///tmp/mod.py:0:5', null, null],
     ['file:///tmp/mod.py#L10C0', 10, null],
-    ['file:///tmp/mod.py#L0', null, null]
+    ['file:///tmp/mod.py#L0', null, null],
+    ['file:///tmp/mod.py:10#L0', 10, null]
   ])('drops 0-based positions from file URL %s', (target, line, column) => {
     const osc = classifyTerminalOscLinkTarget(target, {
       windowsPathsFirst: false,
