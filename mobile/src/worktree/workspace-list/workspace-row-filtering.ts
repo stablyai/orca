@@ -1,7 +1,8 @@
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
-  isListedByFolderWorkspace,
+  createFolderParentListing,
   NO_HIDDEN_PROJECTS,
+  type HiddenProjectRowRef,
   type HiddenProjects
 } from '../../../../src/shared/project/catalog/hidden-projects'
 import {
@@ -9,6 +10,11 @@ import {
   partitionWorkspaceRowsByFilters,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import {
+  type ComposedSearchQuery,
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import type { FilterState, WorkspaceListItem, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
@@ -33,19 +39,27 @@ function guessDefaultBranchWorkspace(w: Worktree): boolean {
   return branch === 'main' || branch === 'master'
 }
 
-// The same host the phone resolves for the row; unknown hosts fall to the shared check's own rule.
-export function isPhoneRowInHiddenProject(
-  w: Worktree,
+/** The shared hidden-project checks for the host the phone resolves for each row; unknown hosts
+ * fall to the shared check's own rule. */
+export function phoneHiddenRowChecks(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
   hiddenProjects: HiddenProjects
-): boolean {
-  return hiddenProjects.isRowHidden({
+): { isHidden: (w: Worktree) => boolean; isFolderProjectAnchor?: (w: Worktree) => boolean } {
+  const rowRef = (w: Worktree): HiddenProjectRowRef => ({
     repoId: w.repoId,
     hostId: w.hostId ?? repoHostIdByRepoId.get(w.repoId)
   })
+  const { isFolderProjectAnchor } = hiddenProjects
+  return {
+    isHidden: (w) => hiddenProjects.isRowHidden(rowRef(w)),
+    ...(isFolderProjectAnchor
+      ? { isFolderProjectAnchor: (w: Worktree) => isFolderProjectAnchor(rowRef(w)) }
+      : {})
+  }
 }
 
 function phoneRowFacts(
+  worktrees: readonly Worktree[],
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
   hiddenProjects: HiddenProjects,
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined
@@ -55,11 +69,19 @@ function phoneRowFacts(
       children.map((child) => [getWorktreeRowIdentity(child), parent] as const)
     )
   )
+  const { isHidden, isFolderProjectAnchor } = phoneHiddenRowChecks(
+    repoHostIdByRepoId,
+    hiddenProjects
+  )
+  const isListedByFolderParent = createFolderParentListing(
+    (id) => parentByChild.get(id),
+    isFolderProjectAnchor
+      ? new Set(worktrees.filter(isFolderProjectAnchor).map(getWorktreeRowIdentity))
+      : undefined
+  )
   return {
     isArchived: (w) => w.isArchived === true,
-    isInHiddenProject: (w) =>
-      isPhoneRowInHiddenProject(w, repoHostIdByRepoId, hiddenProjects) &&
-      !isListedByFolderWorkspace(getWorktreeRowIdentity(w), (id) => parentByChild.get(id)),
+    isInHiddenProject: (w) => isHidden(w) && !isListedByFolderParent(getWorktreeRowIdentity(w)),
     isProjectHidden: hiddenProjects.isProjectHidden,
     isFolderWorkspace: (w) => w.workspaceKind === 'folder-workspace',
     repoId: (w) => w.repoId,
@@ -83,18 +105,18 @@ export type SearchFilteredWorktrees = {
 
 const NO_FILTER_HIDDEN: ReadonlySet<string> = new Set()
 
-function matchesSearch(w: Worktree, q: string): boolean {
+function matchesSearch(w: Worktree, q: ComposedSearchQuery): boolean {
   return (
-    w.displayName.toLowerCase().includes(q) ||
-    w.branch.toLowerCase().includes(q) ||
-    w.repo.toLowerCase().includes(q)
+    includesComposedSearchText(w.displayName.toLowerCase(), q) ||
+    includesComposedSearchText(w.branch.toLowerCase(), q) ||
+    includesComposedSearchText(w.repo.toLowerCase(), q)
   )
 }
 
 /** A matched project group lists its rows and their lineage descendants. */
 function visibleSearchMatcher(
   visible: readonly Worktree[],
-  q: string,
+  q: ComposedSearchQuery,
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined,
   extraSearchMatch: ((worktree: Worktree) => boolean) | undefined
 ): (w: Worktree) => boolean {
@@ -127,9 +149,14 @@ export function filterWorktreesForSearch(
   childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
   extraSearchMatch?: (worktree: Worktree) => boolean
 ): SearchFilteredWorktrees {
-  const facts = phoneRowFacts(repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
-  const q = search.trim().toLowerCase()
-  if (!q) {
+  const facts = phoneRowFacts(
+    worktrees,
+    repoHostIdByRepoId,
+    hiddenProjects,
+    childrenByParentIdentity
+  )
+  const q = toComposedSearchQuery(search.trim())
+  if (!q.lower) {
     return {
       rows: filterWorkspaceRows(worktrees, filters, facts),
       filterHiddenIdentities: NO_FILTER_HIDDEN

@@ -8,8 +8,9 @@ import { botItemPendingWordsBesideAnswers } from './bot-item-sent-answers'
 import { isBotItemSentComment, type BotItemSentAnswers } from './use-bot-item-question-steps'
 
 export type BotItemPendingCommentNotice =
+  | { kind: 'uploading' }
   | { kind: 'sending'; showAt: number }
-  | { kind: 'failure'; canRetry: boolean }
+  | { kind: 'failure'; canRetry: boolean; uploadFailed?: true; uploadFailureReason?: 'stalled' }
 
 const SENDING_CUE_DELAY_MS = 1000
 
@@ -17,7 +18,15 @@ export function botItemPendingCommentNotice(
   entry: BotItemPendingComment
 ): BotItemPendingCommentNotice | null {
   if (entry.failed) {
-    return { kind: 'failure', canRetry: canRetryBotItemPendingComment(entry) }
+    return {
+      kind: 'failure',
+      canRetry: canRetryBotItemPendingComment(entry),
+      ...(entry.uploadState === 'failed' ? { uploadFailed: true as const } : {}),
+      ...(entry.uploadFailureReason ? { uploadFailureReason: entry.uploadFailureReason } : {})
+    }
+  }
+  if (entry.uploadState === 'uploading') {
+    return { kind: 'uploading' }
   }
   return entry.eventId === null
     ? { kind: 'sending', showAt: (entry.retriedAt ?? entry.event.at) + SENDING_CUE_DELAY_MS }

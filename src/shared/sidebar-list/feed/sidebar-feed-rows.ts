@@ -51,7 +51,7 @@ import { planSidebarRows } from '../sidebar-row-plan'
 import type { FeedLineagePolicy } from './sidebar-feed-lineage-parents'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import {
-  selectVisibleSidebarWorktreesMarkingHidden,
+  selectVisibleSidebarWorktreesMarkingHidden as selectVisibleMarkingHidden,
   withoutBotListedFolderWorkspaces,
   withoutBotListedWorktrees
 } from '../selection/visible-worktrees'
@@ -146,38 +146,38 @@ export function planSidebarFeedRows(
   const pairedDeviceIdsByEnvironment = feedPairedDeviceIdsByEnvironment(domains)
   const hiddenProjects = indexHiddenProjects(repos, defaultHostId)
 
-  const { worktrees: visibleWorktrees, filterHiddenIdentities } =
-    selectVisibleSidebarWorktreesMarkingHidden({
-      rows: withoutBotListedWorktrees(allWorktrees, extras.botListedWorktreeIdentities),
-      ancestorByIdentity,
-      rankOf: (worktree) => rankByIdentity.get(getWorktreeHostIdentity(worktree)),
-      filters: view.filters,
-      facts: {
-        isArchived: (worktree) => worktree.isArchived,
-        ...hiddenProjectRowFacts(hiddenProjects),
-        isFolderWorkspace: () => false,
-        repoId: (worktree) => worktree.repoId,
-        hostId: (worktree) => feedWorktreeHostId(index, worktree, defaultHostId),
-        isOtherClient: (worktree) =>
-          isWorkspaceOwnedBySomeoneElse(worktree, pairedDeviceIdsByEnvironment),
-        isDefaultBranch: (worktree) => factsOf(worktree)?.defaultBranch === true,
-        isAutomationCreated: (worktree) => factsOf(worktree)?.automationCreated === true,
-        isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
-        isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
-        isMainWorktree: (worktree) => worktree.isMainWorktree,
-        isSleeping: (worktree) => {
-          const identity = getWorktreeHostIdentity(worktree)
-          const activity = domains.activity.get(identity)
-          return !retained.has(identity) && (!activity || isIdleWorkspaceActivity(activity))
-        }
-      },
-      worktreeLineageById: lineageById,
-      lineageParentIdentities: index.lineageParentIdentities,
-      filterRepoIds: view.filters.filterRepoIds,
-      preserveLineageParentOrder: view.sortBy === 'manual',
-      forcedVisibleWorktreeIds: extras.forcedVisibleWorktreeIds,
-      forcedVisibleWorktreeIdentities: extras.forcedVisibleWorktreeIdentities
-    })
+  const { worktrees: visibleWorktrees, filterHiddenIdentities } = selectVisibleMarkingHidden({
+    rows: withoutBotListedWorktrees(allWorktrees, extras.botListedWorktreeIdentities),
+    ancestorByIdentity,
+    rankOf: (worktree) => rankByIdentity.get(getWorktreeHostIdentity(worktree)),
+    filters: view.filters,
+    facts: {
+      isArchived: (worktree) => worktree.isArchived,
+      ...hiddenProjectRowFacts(hiddenProjects),
+      isFolderWorkspace: () => false,
+      repoId: (worktree) => worktree.repoId,
+      hostId: (worktree) => feedWorktreeHostId(index, worktree, defaultHostId),
+      isOtherClient: (worktree) =>
+        isWorkspaceOwnedBySomeoneElse(worktree, pairedDeviceIdsByEnvironment),
+      isDefaultBranch: (worktree) => factsOf(worktree)?.defaultBranch === true,
+      isAutomationCreated: (worktree) => factsOf(worktree)?.automationCreated === true,
+      isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
+      isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
+      isMainWorktree: (worktree) => worktree.isMainWorktree,
+      isSleeping: (worktree) => {
+        const identity = getWorktreeHostIdentity(worktree)
+        const activity = domains.activity.get(identity)
+        return !retained.has(identity) && (!activity || isIdleWorkspaceActivity(activity))
+      }
+    },
+    worktreeLineageById: lineageById,
+    lineageParentIdentities: index.lineageParentIdentities,
+    isFolderProjectAnchor: hiddenProjects.isFolderProjectAnchor,
+    filterRepoIds: view.filters.filterRepoIds,
+    preserveLineageParentOrder: view.sortBy === 'manual',
+    forcedVisibleWorktreeIds: extras.forcedVisibleWorktreeIds,
+    forcedVisibleWorktreeIdentities: extras.forcedVisibleWorktreeIdentities
+  })
 
   const visibleHostIdSet = getVisibleSidebarHostIdSet(
     view.visibleWorkspaceHostIds,

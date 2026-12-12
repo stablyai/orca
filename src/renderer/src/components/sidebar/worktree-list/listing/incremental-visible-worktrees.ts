@@ -41,6 +41,7 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.showSleepingWorkspaces === b.showSleepingWorkspaces &&
     a.tabsByWorktree === b.tabsByWorktree &&
     a.ptyIdsByTabId === b.ptyIdsByTabId &&
+    a.worktreeIdsWithLivePty === b.worktreeIdsWithLivePty &&
     a.browserTabsByWorktree === b.browserTabsByWorktree &&
     a.worktreeIdsWithLiveAgent === b.worktreeIdsWithLiveAgent &&
     a.worktreeIdsWithStructuredChat === b.worktreeIdsWithStructuredChat &&
@@ -219,13 +220,12 @@ function fullComputeVisibleWorktrees(
   const indexedAll = getIndexedAllWorktrees(worktreesByRepo)
   const { rawCount, repoKeyCount } = countRepoStats(worktreesByRepo)
   const visible = computeVisibleWorktreesMarkingHidden(worktreesByRepo, sortedIds, options)
-  const visibleWorktrees = withoutHiddenVmWorktrees(visible.worktrees, hiddenVmCheckouts)
   return {
     rowsByRepo: worktreesByRepo,
     sortedIds,
     options,
     hiddenVmCheckouts,
-    visibleWorktrees,
+    visibleWorktrees: withoutHiddenVmWorktrees(visible.worktrees, hiddenVmCheckouts),
     filterHiddenIdentities: visible.filterHiddenIdentities,
     repoKeyCount,
     hasSameHostDuplicates: rawCount !== indexedAll.length

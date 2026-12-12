@@ -252,6 +252,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         sessionId ??
         (await claimMovedPaneHistorySession(
           (selector) => this.resolveTerminalWorkspaceLaunchScope(selector),
+          this.store,
           { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
         ))
       const created = await this.createRuntimeOwnedMobileSessionTerminal(

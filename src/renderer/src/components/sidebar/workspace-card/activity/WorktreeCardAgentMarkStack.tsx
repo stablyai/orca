@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
@@ -249,12 +248,11 @@ function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): Rea
   }
   return (
     <span
-      ref={badge === 'working' ? observeOffscreenAnimation : undefined}
       aria-hidden="true"
       data-agent-mark-badge={badge}
       className={cn(
         'pointer-events-none absolute -right-0.5 -bottom-0.5 block size-1.5 rounded-full',
-        badge === 'working' && 'bg-agent-working animate-pulse',
+        badge === 'working' && 'bg-agent-working',
         badge === 'needs' && 'bg-agent-question',
         badge === 'failed' && 'bg-destructive'
       )}

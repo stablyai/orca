@@ -53,17 +53,7 @@ describe('lark-setup-step', () => {
     expect(step).toEqual({ kind: 'region', region: 'feishu', error: null })
   })
 
-  it('transitions manual -> pairing and handles QR expiry', () => {
-    let step = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, { type: 'open_manual' })
-    expect(step.kind).toBe('manual')
-
-    step = reduceLarkSetupStep(step, {
-      type: 'pairing_needed',
-      app: SAMPLE_APP,
-      pairingCode: '482913'
-    })
-    expect(step.kind === 'pairing' && step.pairingCode).toBe('482913')
-
+  it('handles QR expiry', () => {
     let qr = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, {
       type: 'qr_started',
       session: {

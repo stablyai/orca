@@ -241,7 +241,13 @@ export function BrowserAnnotateToolPalette({
       return
     }
     const focused = document.activeElement
-    if (focused instanceof HTMLElement && isEditableFocus(focused)) {
+    // Keep focus only when typing inside this page's annotate surface (comment draft or Draw text input),
+    // not when focus stayed in another pane's input after clicking the toolbar button.
+    if (
+      focused instanceof HTMLElement &&
+      isEditableFocus(focused) &&
+      boundsRef.current?.contains(focused)
+    ) {
       return
     }
     // The palette moving focus itself must not open that tool's tooltip: an open tooltip takes the next Esc,
@@ -249,7 +255,7 @@ export function BrowserAnnotateToolPalette({
     focusingToolRef.current = true
     toolRefs.current.get(activeTool)?.focus({ preventScroll: true })
     focusingToolRef.current = false
-  }, [activeTool, placed])
+  }, [activeTool, boundsRef, placed])
 
   useLayoutEffect(() => {
     const palette = paletteRef.current

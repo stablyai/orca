@@ -185,6 +185,13 @@ export function matchComposedSearchText<T>(
     : match(composedText, query.composed)
 }
 
+const includesOrNull = (text: string, query: string): true | null =>
+  text.includes(query) ? true : null
+
+export function includesComposedSearchText(lowerText: string, query: ComposedSearchQuery): boolean {
+  return matchComposedSearchText(lowerText, query, includesOrNull) !== null
+}
+
 function normalizeQuickOpenQuery(query: string): readonly QuickOpenQueryTerm[] {
   const lowerQuery = composeQuickOpenText(query.trim().replace(/\\/g, '/').toLowerCase())
   // `./x` names the same file as `x` (compiler and grep output); a bare `./` keeps matching as typed.

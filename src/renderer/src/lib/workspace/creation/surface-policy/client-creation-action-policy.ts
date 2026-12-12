@@ -17,19 +17,49 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { translate } from '@/i18n/i18n'
 
-export const MANAGED_BROWSER_UNAVAILABLE_MESSAGE =
-  "Managed browser tabs are unavailable because this web client's paired runtime does not support browser streaming."
-export const RUNTIME_BROWSER_UNAVAILABLE_MESSAGE =
-  'Managed browser tabs are unavailable because the paired runtime does not support browser streaming.'
-export const FLOATING_BROWSER_UNAVAILABLE_MESSAGE =
-  'Managed browser tabs are unavailable in the web client floating workspace.'
-export const LOCAL_BROWSER_UNAVAILABLE_MESSAGE =
-  'Managed browser tabs in the web client must be created by a capable paired runtime.'
-export const MOBILE_EMULATOR_UNAVAILABLE_MESSAGE =
-  'Mobile Emulator is unavailable in the web client.'
-export const SHARED_HOST_EMULATOR_UNAVAILABLE_MESSAGE =
-  "Mobile Emulator needs a newer Orca on this shared workspace's computer."
+function getManagedBrowserUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.managedBrowserUnavailable',
+    "Managed browser tabs are unavailable because this web client's paired runtime does not support browser streaming."
+  )
+}
+
+export function getRuntimeBrowserUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.runtimeBrowserUnavailable',
+    'Managed browser tabs are unavailable because the paired runtime does not support browser streaming.'
+  )
+}
+
+function getFloatingBrowserUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.floatingBrowserUnavailable',
+    'Managed browser tabs are unavailable in the web client floating workspace.'
+  )
+}
+
+function getLocalBrowserUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.localBrowserUnavailable',
+    'Managed browser tabs in the web client must be created by a capable paired runtime.'
+  )
+}
+
+function getMobileEmulatorUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.mobileEmulatorUnavailable',
+    'Mobile Emulator is unavailable in the web client.'
+  )
+}
+
+function getSharedHostEmulatorUnavailableMessage(): string {
+  return translate(
+    'auto.lib.clientCreationActionPolicy.sharedHostEmulatorUnavailable',
+    "Mobile Emulator needs a newer Orca on this shared workspace's computer."
+  )
+}
 
 export type ClientCreationAction = 'managed-browser' | 'mobile-emulator'
 export type ClientCreationActionProvider = 'local-client' | 'paired-runtime'
@@ -69,19 +99,19 @@ export function resolveClientCreationActionPolicy(args: {
       'mobile-emulator':
         args.sharedWorkspaceHost &&
         !args.runtimeStatus?.capabilities?.includes(EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY)
-          ? { state: 'hidden', reason: SHARED_HOST_EMULATOR_UNAVAILABLE_MESSAGE }
+          ? { state: 'hidden', reason: getSharedHostEmulatorUnavailableMessage() }
           : { state: 'enabled', provider: 'local-client' }
     }
   }
 
   return {
     'managed-browser': args.floatingWorkspace
-      ? { state: 'hidden', reason: FLOATING_BROWSER_UNAVAILABLE_MESSAGE }
+      ? { state: 'hidden', reason: getFloatingBrowserUnavailableMessage() }
       : browserStreamingAvailable
         ? { state: 'enabled', provider: 'paired-runtime' }
-        : { state: 'hidden', reason: MANAGED_BROWSER_UNAVAILABLE_MESSAGE },
+        : { state: 'hidden', reason: getManagedBrowserUnavailableMessage() },
     // The web preload cannot stream emulator frames, even when the host can run emulator tasks.
-    'mobile-emulator': { state: 'hidden', reason: MOBILE_EMULATOR_UNAVAILABLE_MESSAGE }
+    'mobile-emulator': { state: 'hidden', reason: getMobileEmulatorUnavailableMessage() }
   }
 }
 
@@ -198,7 +228,7 @@ export function assertRuntimeManagedBrowserCreationAvailable(
     !capabilities?.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY) &&
     !runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId, statuses)
   ) {
-    throw new Error(RUNTIME_BROWSER_UNAVAILABLE_MESSAGE)
+    throw new Error(getRuntimeBrowserUnavailableMessage())
   }
 }
 
@@ -211,7 +241,7 @@ export function assertManagedBrowserMaterializationAllowed(
   }
   const runtimeEnvironmentId = browserRuntimeEnvironmentId?.trim()
   if (!runtimeEnvironmentId) {
-    throw new Error(LOCAL_BROWSER_UNAVAILABLE_MESSAGE)
+    throw new Error(getLocalBrowserUnavailableMessage())
   }
   assertRuntimeManagedBrowserCreationAvailable(state, runtimeEnvironmentId)
 }
