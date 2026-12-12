@@ -13,6 +13,7 @@ import {
   ownedEditorFileId,
   reownedDiffEditorFileId
 } from '../../workspace-session/workspace-session-pane-ownership'
+import { pruneGroupLayout } from '../../workspace-session/workspace-session-terminal-tab-close'
 import type {
   PublishedEditorFile,
   PublishedPane,
@@ -34,17 +35,66 @@ const TAB_ID_RULES: Record<TabContentType, 'terminal' | 'kept'> = {
   room: 'kept'
 }
 
-function isKnownTabKind(kind: string): kind is TabContentType {
-  return Object.hasOwn(TAB_ID_RULES, kind)
+function isKnownServerTabKind(kind: string): kind is TabContentType {
+  return typeof kind === 'string' && Object.hasOwn(TAB_ID_RULES, kind)
 }
 
 function tabIdRule(kind: string): 'terminal' | 'kept' {
-  const rule = isKnownTabKind(kind) ? TAB_ID_RULES[kind] : undefined
+  const rule = isKnownServerTabKind(kind) ? TAB_ID_RULES[kind] : undefined
   if (!rule) {
     // A newer server's tab kind: drawing it under raw ids would mix two id spaces.
     throw new Error(`server layout: unknown tab kind ${kind}`)
   }
   return rule
+}
+
+type FilteredServerLayout = {
+  readonly layout: PublishedWorkspaceLayout
+  readonly droppedKinds: readonly string[]
+}
+
+/** Drop tabs whose kind this build does not understand, along with their group refs and now-empty groups. */
+export function filterUnknownServerTabKinds(
+  layout: PublishedWorkspaceLayout
+): FilteredServerLayout {
+  if (layout.tabs.every((tab) => isKnownServerTabKind(tab.kind))) {
+    return { layout, droppedKinds: [] }
+  }
+  const droppedKinds: string[] = []
+  const droppedTabIds = new Set<string>()
+  const keptTabIds = new Set<string>()
+  const tabs: PublishedTab[] = []
+  for (const tab of layout.tabs) {
+    if (isKnownServerTabKind(tab.kind)) {
+      keptTabIds.add(tab.id)
+      tabs.push(tab)
+    } else {
+      const kind = typeof tab.kind === 'string' ? tab.kind : String(tab.kind)
+      if (!droppedKinds.includes(kind)) {
+        droppedKinds.push(kind)
+      }
+      droppedTabIds.add(tab.id)
+    }
+  }
+  // A group unknown-kind tabs alone filled goes too, or this desktop draws an empty pane for it.
+  const groups = layout.groups.flatMap((group) => {
+    const kept = group.tabIds.filter((id) => !droppedTabIds.has(id) || keptTabIds.has(id))
+    return kept.length === 0 && group.tabIds.length > 0 ? [] : [{ ...group, tabIds: kept }]
+  })
+  const { groupLayout, ...rest } = layout
+  const tree =
+    groups.length < layout.groups.length
+      ? pruneGroupLayout(groupLayout, new Set(groups.map((group) => group.id)))
+      : groupLayout
+  return {
+    layout: {
+      ...rest,
+      ...(tree ? { groupLayout: tree } : {}),
+      groups,
+      tabs
+    },
+    droppedKinds
+  }
 }
 
 /** Whether a bound pane without a handle still waits for one; false once that wait ran out. */
@@ -182,9 +232,10 @@ export function serverLayoutForDesktop(
   environmentId: string,
   awaitsHandle: AwaitsServerPaneHandle = () => true
 ): PublishedWorkspaceLayout {
+  const { layout: known } = filterUnknownServerTabKinds(layout)
   const host = toRuntimeExecutionHostId(environmentId)
   const terminalEntityByTabId = new Map(
-    layout.tabs
+    known.tabs
       .filter((tab) => tabIdRule(tab.kind) === 'terminal')
       .map((tab) => [tab.id, tab.entityId])
   )
@@ -193,11 +244,11 @@ export function serverLayoutForDesktop(
     return entityId === undefined ? id : toWebTerminalSurfaceTabId(entityId)
   }
   return {
-    ...layout,
-    groups: layout.groups.map((group) => ({ ...group, tabIds: group.tabIds.map(tabId) })),
-    tabs: layout.tabs.map((tab) => desktopTab(tab, layout, host, environmentId, awaitsHandle)),
-    editorFiles: layout.editorFiles.map((file) => desktopEditorFile(file, environmentId)),
-    browserTabs: layout.browserTabs
+    ...known,
+    groups: known.groups.map((group) => ({ ...group, tabIds: group.tabIds.map(tabId) })),
+    tabs: known.tabs.map((tab) => desktopTab(tab, known, host, environmentId, awaitsHandle)),
+    editorFiles: known.editorFiles.map((file) => desktopEditorFile(file, environmentId)),
+    browserTabs: known.browserTabs
   }
 }
 

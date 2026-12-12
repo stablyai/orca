@@ -26,6 +26,7 @@ export function projectLayoutGroups(
   const files = new Set(
     tabs.flatMap((tab) => {
       const file =
+        Object.hasOwn(TAB_CONTENT_TRAITS, tab.kind) &&
         TAB_CONTENT_TRAITS[tab.kind].visibleType === 'editor'
           ? editorTabFile(layout, tab.entityId)
           : undefined

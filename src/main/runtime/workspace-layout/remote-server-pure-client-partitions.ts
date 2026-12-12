@@ -13,8 +13,9 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
 import {
   mergeDesktopOverlayIntoSession,
-  projectLastSeenWorkspaceSession,
-  RemoteServerLastSeenStore
+  projectLastSeenWorkspaceSessionResult,
+  RemoteServerLastSeenStore,
+  type LastSeenProjectionResult
 } from './remote-server-last-seen-store'
 import {
   snapshotMapFromRemoteCache,
@@ -74,9 +75,13 @@ export class RemoteServerPureClientPartitions {
   onPureClientDowngraded(environmentId: string): void {
     const hostId = toRuntimeExecutionHostId(environmentId)
     if (!this.verifiedNonPureEnvs.has(environmentId)) {
-      const handBack = this.readLastSeenSession(hostId)
-      if (handBack) {
-        this.hooks.onHandBackToStore?.(hostId, handBack)
+      const handBack = this.readLastSeenSessionResult(hostId)
+      if (handBack?.incomplete) {
+        console.warn(
+          `[pure-client-partitions] skipping downgrade handback for ${environmentId}: last-seen projection is incomplete`
+        )
+      } else if (handBack) {
+        this.hooks.onHandBackToStore?.(hostId, handBack.session)
       }
     }
     this.clearEnvironment(environmentId, true)
@@ -206,6 +211,13 @@ export class RemoteServerPureClientPartitions {
     hostId: string | null | undefined,
     storedSession?: WorkspaceSessionState | null
   ): WorkspaceSessionState | null {
+    return this.readLastSeenSessionResult(hostId, storedSession)?.session ?? null
+  }
+
+  private readLastSeenSessionResult(
+    hostId: string | null | undefined,
+    storedSession?: WorkspaceSessionState | null
+  ): LastSeenProjectionResult | null {
     const envId = this.activeEnvId(hostId)
     if (!envId) {
       return null
@@ -215,11 +227,14 @@ export class RemoteServerPureClientPartitions {
       const pendingOverlay = this.overlay.getMerged(envId)
       const base = storedSession ?? this.hooks.readStoredSession?.(toRuntimeExecutionHostId(envId))
       return pendingOverlay && base
-        ? mergeDesktopOverlayIntoSession(envId, base, pendingOverlay)
+        ? {
+            session: mergeDesktopOverlayIntoSession(envId, base, pendingOverlay),
+            incomplete: false
+          }
         : null
     }
     this.ensureOverlayMigrated(envId, storedSession)
-    return projectLastSeenWorkspaceSession(envId, workspaces, this.overlay.getMerged(envId))
+    return projectLastSeenWorkspaceSessionResult(envId, workspaces, this.overlay.getMerged(envId))
   }
 
   listLastSeenHostIds = (): ExecutionHostId[] =>

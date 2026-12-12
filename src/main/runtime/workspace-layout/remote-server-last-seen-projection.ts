@@ -12,12 +12,28 @@ import {
 } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { saveWorkspaceLayout } from '../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
-import { serverLayoutForDesktop } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
-import { workspaceLayoutModelFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
+import {
+  filterUnknownServerTabKinds,
+  serverLayoutForDesktop
+} from '../../../shared/workspace-layout/published-layout/server-layout-ids'
+import { workspaceLayoutFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { fileBaseName } from '../files/file-paths'
+import { mergeDesktopOverlayIntoSession } from './remote-server-desktop-overlay-merge'
+
+export { mergeDesktopOverlayIntoSession }
+
+export type LastSeenProjectionResult = {
+  readonly session: WorkspaceSessionState
+  /** True when any unknown-kind tab was dropped or a workspace failed to project. */
+  readonly incomplete: boolean
+}
+
+const warnedUnknownTabKinds = new Set<string>()
+const warnedUnprojectableWorkspaces = new Set<string>()
 
 const NOTHING_CARRIED: CarriedSessionFields = {
   unownedTerminalLayouts: {},
@@ -30,7 +46,7 @@ const NOTHING_CARRIED: CarriedSessionFields = {
 export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
   let changed = false
   const tabs = layout.tabs.map((tab) => {
-    if (!tab.terminal) {
+    if (!tab?.terminal) {
       return tab
     }
     let panesChanged = false
@@ -64,160 +80,110 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
   return changed ? { ...layout, tabs } : layout
 }
 
-function mergeDirtyEditorFiles(
-  base: NonNullable<WorkspaceSessionState['openFilesByWorktree']>,
-  environmentId: string,
-  overlayDrafts?: PureClientDesktopOverlay['openFilesWithDrafts']
-): NonNullable<WorkspaceSessionState['openFilesByWorktree']> {
-  const entries = Object.entries(overlayDrafts ?? {})
-  if (entries.length === 0) {
-    return base
-  }
-  const merged: NonNullable<WorkspaceSessionState['openFilesByWorktree']> = Object.fromEntries(
-    Object.entries(base).map(([wsKey, files]) => [wsKey, files.map((file) => ({ ...file }))])
-  )
-  for (const [wsKey, files] of entries) {
-    for (const file of files) {
-      if (file.dirtyDraftContent === undefined) {
-        continue
-      }
-      const bucket = (merged[wsKey] ??= [])
-      const idx = bucket.findIndex((candidate) => candidate.filePath === file.filePath)
-      if (idx !== -1) {
-        bucket[idx] = {
-          ...bucket[idx]!,
-          runtimeEnvironmentId: environmentId,
-          dirtyDraftContent: file.dirtyDraftContent,
-          ...(file.lastKnownDiskSignature
-            ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
-            : {})
-        }
-      } else {
-        bucket.push({ ...file, runtimeEnvironmentId: environmentId })
-      }
-    }
-  }
-  return merged
-}
-
-/** Merge desktop-only unsaved editor drafts and local webview pages onto a session copy (R4-1). */
-export function mergeDesktopOverlayIntoSession(
-  environmentId: string,
-  base: WorkspaceSessionState,
-  desktopOverlay: PureClientDesktopOverlay
-): WorkspaceSessionState {
-  const openFilesByWorktree = mergeDirtyEditorFiles(
-    base.openFilesByWorktree ?? {},
-    environmentId,
-    desktopOverlay.openFilesWithDrafts
-  )
-  const browserPagesByWorkspace: NonNullable<WorkspaceSessionState['browserPagesByWorkspace']> = {
-    ...base.browserPagesByWorkspace
-  }
-  const browserTabsByWorktree: NonNullable<WorkspaceSessionState['browserTabsByWorktree']> = {}
-  for (const [wsKey, browserTabs] of Object.entries(base.browserTabsByWorktree ?? {})) {
-    browserTabsByWorktree[wsKey] = browserTabs.map((tab) => {
-      const overlayPages = desktopOverlay.browserPagesByWorkspace?.[tab.id]
-      if (!overlayPages || overlayPages.length === 0) {
-        return tab
-      }
-      browserPagesByWorkspace[tab.id] = overlayPages.map((page) => ({
-        ...page,
-        browserRuntimeEnvironmentId: null
-      }))
-      const active = overlayPages.find((p) => p.id === tab.activePageId) ?? overlayPages[0]!
-      const meta = desktopOverlay.browserTabMetaByWorkspace?.[tab.id]
-      return {
-        ...tab,
-        url: active.url || tab.url,
-        title: active.title || tab.title,
-        activePageId: active.id,
-        pageIds: overlayPages.map((page) => page.id),
-        ...(meta?.sessionProfileId !== undefined
-          ? { sessionProfileId: meta.sessionProfileId }
-          : {}),
-        ...(meta?.sessionPartition !== undefined ? { sessionPartition: meta.sessionPartition } : {})
-      }
-    })
-  }
-  return { ...base, openFilesByWorktree, browserTabsByWorktree, browserPagesByWorkspace }
-}
-
 /** Build a read-only display WorkspaceSessionState from a pure-client server's last-seen layouts. */
-export function projectLastSeenWorkspaceSession(
+export function projectLastSeenWorkspaceSessionResult(
   environmentId: string,
   serverWorkspaces: Readonly<Record<string, PublishedWorkspaceLayout>>,
   desktopOverlay?: PureClientDesktopOverlay | null
-): WorkspaceSessionState {
+): LastSeenProjectionResult {
   const hostId = toRuntimeExecutionHostId(environmentId)
-  const desktopLayouts: Record<string, PublishedWorkspaceLayout> = {}
+  const workspaces: Record<string, WorkspaceLayout> = {}
   const terminalRows: LayoutContentFacts['terminalRows'] = {}
   const tabLabels: LayoutContentFacts['tabLabels'] = {}
   const groupsView: DesktopLayoutView['groups'] = {}
   const activeTabIdByWorktree: Record<string, string | null> = {}
   const activeGroupIdByWorktree: Record<string, string> = {}
   const activeTabTypeByWorktree: WorkspaceSessionState['activeTabTypeByWorktree'] = {}
+  let incomplete = false
 
   for (const [key, rawLayout] of Object.entries(serverWorkspaces)) {
-    const layout = serverLayoutForDesktop(
-      stripLivePaneBindings(rawLayout),
-      environmentId,
-      () => false
-    )
-    desktopLayouts[key] = layout
-    const labels: Record<string, string> = {}
-    for (const tab of layout.tabs) {
-      if (tab.kind === 'terminal') {
-        const liveTitle = tab.terminal?.panes.find((p) => p.liveTitle?.trim())?.liveTitle?.trim()
-        const title =
-          tab.customTitle?.trim() ||
-          tab.quickCommandLabel?.trim() ||
-          tab.generatedTitle?.trim() ||
-          liveTitle ||
-          tab.terminal?.defaultTitle?.trim() ||
-          'Terminal'
-        terminalRows[tab.entityId] = { title, generation: 0 }
-      } else if (tab.kind === 'browser') {
-        const record = layout.browserTabs.find((b) => b.id === tab.entityId)
-        labels[tab.id] = tab.customTitle?.trim() || record?.label?.trim() || 'Browser'
-      } else if (tab.kind === 'editor' || tab.kind === 'diff') {
-        const file =
-          tab.editorView?.file ??
-          layout.editorFiles.find(
-            (f) => f.filePath === tab.entityId || tab.entityId.endsWith(`:${f.filePath}`)
-          )
-        const path = file?.relativePath || file?.filePath
-        labels[tab.id] = tab.customTitle?.trim() || (path ? fileBaseName(path) : 'Editor')
+    try {
+      const stripped = stripLivePaneBindings(rawLayout)
+      const { layout: knownRaw, droppedKinds } = filterUnknownServerTabKinds(stripped)
+      if (droppedKinds.length > 0) {
+        incomplete = true
+        for (const kind of droppedKinds) {
+          const warnKey = `${environmentId}\0${key}\0${kind}`
+          if (!warnedUnknownTabKinds.has(warnKey)) {
+            warnedUnknownTabKinds.add(warnKey)
+            console.warn(
+              `[last-seen] dropping unknown tab kind "${kind}" from ${environmentId} workspace ${key}`
+            )
+          }
+        }
       }
-    }
-    if (Object.keys(labels).length > 0) {
-      tabLabels[key] = labels
-    }
-    const wsGroups: DesktopLayoutView['groups'][string] = {}
-    for (const group of layout.groups) {
-      const firstTabId = group.tabIds[0] ?? null
-      wsGroups[group.id] = {
-        activeTabId: firstTabId,
-        recentTabIds: firstTabId ? [firstTabId] : []
+      const layout = serverLayoutForDesktop(knownRaw, environmentId, () => false)
+      const workspaceLayout = workspaceLayoutFromPublished(layout)
+      const wsTerminalRows: LayoutContentFacts['terminalRows'] = {}
+      const labels: Record<string, string> = {}
+      for (const tab of layout.tabs) {
+        if (tab.kind === 'terminal') {
+          const liveTitle = tab.terminal?.panes.find((p) => p.liveTitle?.trim())?.liveTitle?.trim()
+          const title =
+            tab.customTitle?.trim() ||
+            tab.quickCommandLabel?.trim() ||
+            tab.generatedTitle?.trim() ||
+            liveTitle ||
+            tab.terminal?.defaultTitle?.trim() ||
+            'Terminal'
+          wsTerminalRows[tab.entityId] = { title, generation: 0 }
+        } else if (tab.kind === 'browser') {
+          const record = layout.browserTabs.find((b) => b.id === tab.entityId)
+          labels[tab.id] = tab.customTitle?.trim() || record?.label?.trim() || 'Browser'
+        } else if (tab.kind === 'editor' || tab.kind === 'diff') {
+          const file =
+            tab.editorView?.file ??
+            layout.editorFiles.find(
+              (f) => f.filePath === tab.entityId || tab.entityId.endsWith(`:${f.filePath}`)
+            )
+          const path = file?.relativePath || file?.filePath
+          labels[tab.id] = tab.customTitle?.trim() || (path ? fileBaseName(path) : 'Editor')
+        }
       }
-    }
-    if (Object.keys(wsGroups).length > 0) {
-      groupsView[key] = wsGroups
-    }
-    const firstGroup = layout.groups[0]
-    const firstTabId = firstGroup?.tabIds[0] ?? layout.tabs[0]?.id ?? null
-    const firstTab = layout.tabs.find((t) => t.id === firstTabId)
-    if (firstGroup) {
-      activeGroupIdByWorktree[key] = firstGroup.id
-    }
-    if (firstTab) {
-      activeTabIdByWorktree[key] = firstTab.kind === 'terminal' ? firstTab.entityId : firstTab.id
-      activeTabTypeByWorktree[key] =
-        firstTab.kind === 'browser'
-          ? 'browser'
-          : firstTab.kind === 'terminal'
-            ? 'terminal'
-            : 'editor'
+      const knownTabIds = new Set(layout.tabs.map((tab) => tab.id))
+      const wsGroups: DesktopLayoutView['groups'][string] = {}
+      for (const group of layout.groups) {
+        const firstTabId = group.tabIds.find((id) => knownTabIds.has(id)) ?? null
+        wsGroups[group.id] = {
+          activeTabId: firstTabId,
+          recentTabIds: firstTabId ? [firstTabId] : []
+        }
+      }
+      const firstGroup = layout.groups[0]
+      const firstTabId =
+        firstGroup?.tabIds.find((id) => knownTabIds.has(id)) ?? layout.tabs[0]?.id ?? null
+      const firstTab = layout.tabs.find((t) => t.id === firstTabId)
+
+      workspaces[key] = workspaceLayout
+      Object.assign(terminalRows, wsTerminalRows)
+      if (Object.keys(labels).length > 0) {
+        tabLabels[key] = labels
+      }
+      if (Object.keys(wsGroups).length > 0) {
+        groupsView[key] = wsGroups
+      }
+      if (firstGroup) {
+        activeGroupIdByWorktree[key] = firstGroup.id
+      }
+      if (firstTab) {
+        activeTabIdByWorktree[key] = firstTab.kind === 'terminal' ? firstTab.entityId : firstTab.id
+        activeTabTypeByWorktree[key] =
+          firstTab.kind === 'browser'
+            ? 'browser'
+            : firstTab.kind === 'terminal'
+              ? 'terminal'
+              : 'editor'
+      }
+    } catch (error) {
+      incomplete = true
+      const warnKey = `${environmentId}\0${key}`
+      if (!warnedUnprojectableWorkspaces.has(warnKey)) {
+        warnedUnprojectableWorkspaces.add(warnKey)
+        console.warn(
+          `[last-seen] skipping unprojectable workspace ${key} for ${environmentId}:`,
+          error
+        )
+      }
     }
   }
 
@@ -244,7 +210,14 @@ export function projectLastSeenWorkspaceSession(
   }
   const saved = saveWorkspaceLayout(
     {
-      layout: workspaceLayoutModelFromPublished(hostId, desktopLayouts),
+      layout: {
+        hostId,
+        workspaces,
+        records: {},
+        legacy: {
+          terminalRowOwners: Object.fromEntries(Object.keys(workspaces).map((key) => [key, true]))
+        }
+      },
       desktopView,
       facts,
       carried: NOTHING_CARRIED
@@ -300,5 +273,20 @@ export function projectLastSeenWorkspaceSession(
     browserTabsByWorktree,
     browserPagesByWorkspace
   }
-  return desktopOverlay ? mergeDesktopOverlayIntoSession(environmentId, base, desktopOverlay) : base
+  return {
+    session: desktopOverlay
+      ? mergeDesktopOverlayIntoSession(environmentId, base, desktopOverlay)
+      : base,
+    incomplete
+  }
+}
+
+/** Build a read-only display WorkspaceSessionState from a pure-client server's last-seen layouts. */
+export function projectLastSeenWorkspaceSession(
+  environmentId: string,
+  serverWorkspaces: Readonly<Record<string, PublishedWorkspaceLayout>>,
+  desktopOverlay?: PureClientDesktopOverlay | null
+): WorkspaceSessionState {
+  return projectLastSeenWorkspaceSessionResult(environmentId, serverWorkspaces, desktopOverlay)
+    .session
 }

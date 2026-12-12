@@ -292,4 +292,85 @@ describe('server layout apply routing: clearEditorFileUntitled', () => {
     }
     expect(translator.handleWaitDeadline()).toBeNull()
   })
+
+  it('drops unknown tab kinds from live frames while keeping known tabs, accurate id lookups, and subsequent record deltas', () => {
+    const translator = createServerLayoutFrameTranslator(ENV)
+    const knownTerminal = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
+    const unknownTab = {
+      id: 'server-future-1',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulating a newer server's unknown tab kind.
+      kind: 'future-kind' as PublishedWorkspaceLayout['tabs'][number]['kind'],
+      entityId: 'future-1',
+      executionHostId: 'local' as const,
+      createdAt: 2,
+      customTitle: 'Future Tab',
+      color: null
+    }
+    const unknownOnlyTab = {
+      id: 'server-future-2',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulating a newer server's unknown tab kind.
+      kind: 'future-kind' as PublishedWorkspaceLayout['tabs'][number]['kind'],
+      entityId: 'future-2',
+      executionHostId: 'local' as const,
+      createdAt: 3,
+      customTitle: 'Future Split',
+      color: null
+    }
+    const initial: PublishedWorkspaceLayout = {
+      worktreeId: WT,
+      groups: [
+        { id: 'g-1', tabIds: [unknownTab.id, knownTerminal.id] },
+        { id: 'g-future', tabIds: [unknownOnlyTab.id] }
+      ],
+      groupLayout: {
+        type: 'split',
+        direction: 'horizontal',
+        first: { type: 'leaf', groupId: 'g-1' },
+        second: { type: 'leaf', groupId: 'g-future' }
+      },
+      tabs: [unknownTab, knownTerminal, unknownOnlyTab],
+      editorFiles: [],
+      browserTabs: []
+    }
+
+    const snap = translator.translate({
+      type: 'snapshot',
+      epoch: 'ep-future',
+      seq: 1,
+      workspaces: [{ key: WT, layout: initial }]
+    })
+    expect(snap.type).toBe('snapshot')
+    if (snap.type === 'snapshot') {
+      const drawn = snap.workspaces[0]?.layout
+      expect(drawn?.tabs.map((tab) => tab.id)).toEqual([toWebTerminalSurfaceTabId('host-tab-1')])
+      expect(drawn?.groups).toEqual([
+        { id: 'g-1', tabIds: [toWebTerminalSurfaceTabId('host-tab-1')] }
+      ])
+      expect(drawn?.groupLayout).toEqual({ type: 'leaf', groupId: 'g-1' })
+    }
+
+    // Tab ID lookups stay accurate even though the dropped unknown tab preceded the terminal tab.
+    expect(translator.serverTabId(WT, toWebTerminalSurfaceTabId('host-tab-1'))).toBe('host-tab-1')
+    expect(translator.desktopTabId(WT, 'host-tab-1')).toBe(toWebTerminalSurfaceTabId('host-tab-1'))
+    // Raw serverLayout keeps the unknown tab intact so subsequent records deltas still apply.
+    expect(translator.serverLayout(WT)?.tabs.map((tab) => tab.id)).toEqual([
+      unknownTab.id,
+      knownTerminal.id,
+      unknownOnlyTab.id
+    ])
+
+    const delta = translator.translate({
+      type: 'records',
+      epoch: 'ep-future',
+      seq: 2,
+      workspaces: [
+        {
+          key: WT,
+          change: 'records',
+          tabs: { set: [{ ...unknownTab, customTitle: 'Updated Future Tab' }] }
+        }
+      ]
+    })
+    expect(delta).toEqual({ type: 'records', epoch: 'ep-future', seq: 2, workspaces: [] })
+  })
 })
