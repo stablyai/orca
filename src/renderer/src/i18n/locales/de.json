@@ -1944,6 +1944,13 @@
       "keywordEndOfFile": "Dateiende",
       "62aa3336d9": "Abschließenden Zeilenumbruch einfügen"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim-Modus",
+      "title": "Tastenbelegung im Editor",
+      "description": "Vim-Navigation und -Befehle in bearbeitbaren Dateien und Diffs verwenden.",
+      "default": "Standard"
+    },
     "editorEndOfLine": {
       "title": "Zeilenende",
       "description": "Zeilenende für neue Dateien und Dateien ohne Zeilenumbrüche. „Automatisch“ folgt dem System, auf dem der Arbeitsbereich der Datei läuft: LF für Linux, macOS und WSL, CRLF für Windows. Dateien mit Zeilenumbrüchen behalten ihr bisheriges Zeilenende.",
@@ -5309,7 +5316,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "Keine passenden Dateien.",
         "722a21e1a8": "Dateien werden geladen…",
-        "1cb6ef47b7": "Zu Datei wechseln…",
         "9e97f08d0f": "Nach einer Datei zum Öffnen suchen",
         "ec31e058f7": "Zu Datei wechseln",
         "73b44e7bde": "Installationsbefehl kopieren",
@@ -5840,7 +5846,8 @@
               "def355ff38": "Merge möglich",
               "e42c5bae67": "Laut GitHub ist ein Merge dieses PRs möglich und die Checks sind bestanden",
               "cbf0113af6": "Laut GitHub ist ein Merge dieses PRs möglich",
-              "autoMergeOn": "Auto-Merge aktiviert"
+              "autoMergeOn": "Auto-Merge aktiviert",
+              "viewerMergeDenied": "Dein GitHub-Konto kann nicht in dieses Repository mergen"
             }
           }
         },
@@ -14752,17 +14759,17 @@
           "description": "Links aus dem Terminal, Chat und Markdown werden im Browser geöffnet, ohne den Fokus von der angeklickten Stelle zu nehmen."
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Klicks auf Terminal-URLs",
-          "descriptionV2": "Klickverhalten für erkannte URLs in Terminal-Bereichen und Chat-Verläufen festlegen.",
+          "titleV2": "Klicks auf Datei- und URL-Links",
+          "descriptionV3": "Klickverhalten für erkannte Dateipfade und URLs in Terminal-Bereichen und Chat-Verläufen festlegen.",
           "plainClickLabel": "Normaler Klick",
-          "plainClickDescription": "Festlegen, ob ein Linksklick Aktionen anzeigt, die URL öffnet oder die Verarbeitung dem Terminal überlässt. Ein Cmd/Ctrl-Klick öffnet die URL immer direkt.",
-          "plainClickAriaLabel": "URL-Verhalten bei normalem Klick",
+          "plainClickDescriptionV2": "Festlegen, ob ein Linksklick Aktionen anzeigt, den Link öffnet oder das Standardverhalten verwendet. Ein Cmd/Ctrl-Klick öffnet den Link immer direkt.",
+          "plainClickAriaLabelV2": "Link-Verhalten bei normalem Klick",
           "middleClickLabel": "Mittelklick",
           "middleClickDescription": "Festlegen, was ein Mausradklick auf eine erkannte Terminal-URL bewirkt.",
           "middleClickAriaLabel": "Mittelklick",
-          "actionsLabel": "Aktionen",
-          "openUrlLabel": "URL öffnen",
-          "leaveToTerminalLabel": "Dem Terminal überlassen"
+          "actionsLabelV2": "Aktionen anzeigen",
+          "openLinkLabel": "Link öffnen",
+          "defaultBehaviorLabel": "Standardverhalten verwenden"
         },
         "PluginConsentDialog": {
           "reconsent": "Seit der letzten Prüfung dieses Plugins haben sich Berechtigungen, die Vertrauensstufe des Hintergrundprozesses oder die enthaltenen Anweisungen geändert. Vor der Ausführung erneut prüfen.",
@@ -26881,7 +26888,11 @@
     "moreMatchesAvailable": "Möglicherweise sind weitere Treffer verfügbar. Die Suche verfeinern, um die Ergebnisse einzugrenzen.",
     "recentValidationFailed": "Zuletzt verwendete Dateien konnten nicht überprüft werden: {{error}}",
     "installRipgrepOnRemote": "<code>ripgrep</code> auf dem Remote-Host installieren, um Dateien schnell unter Beachtung der .gitignore-Regeln aufzulisten:",
-    "scanTooLarge": "Suchlauf für „Schnellöffnen“ zu umfangreich ({{reason}})."
+    "scanTooLarge": "Suchlauf für „Schnellöffnen“ zu umfangreich ({{reason}}).",
+    "goToFileOrSymbolPlaceholder": "Zu Datei wechseln (oder #Symbol)...",
+    "workspaceSymbolsPrompt": "Mindestens 2 Zeichen nach # eingeben, um Symbole im Arbeitsbereich zu suchen.",
+    "workspaceSymbolsLoading": "Symbole werden gesucht...",
+    "workspaceSymbolsEmpty": "Keine passenden Symbole."
   },
   "checksPanel": {
     "unlinked": {
@@ -29226,7 +29237,8 @@
       "botItemNext": "Nächstes Element",
       "pageSearch": "Diese Seite durchsuchen",
       "editorNavigateBack": "Zurück navigieren",
-      "editorNavigateForward": "Vorwärts navigieren"
+      "editorNavigateForward": "Vorwärts navigieren",
+      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln"
     },
     "group": {
       "global": "Global",
@@ -32628,7 +32640,12 @@
         "emptyBots": "Keine Elemente von {{names}}",
         "emptyTitle": "Noch keine Elemente aus dieser Gruppe",
         "filterNamed": "Elemente filtern, gefiltert nach {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Elemente anzeigen aus",
+        "filterEverywhere": "Überall",
+        "allClearInGroup": "In {{group}} musst du gerade nichts tun",
+        "showEverywhere": "Überall anzeigen",
+        "sourceBotSettings": "Bot-Einstellungen"
       },
       "panel": {
         "membersMore": "Mitglieder: {{names}} und {{count}} weitere",

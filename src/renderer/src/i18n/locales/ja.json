@@ -989,6 +989,13 @@
       "keywordEndOfFile": "ファイルの末尾",
       "62aa3336d9": "末尾に改行を挿入"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim モード",
+      "title": "エディターのキーバインド",
+      "description": "編集可能なファイルや差分で Vim の移動操作とコマンドを使います。",
+      "default": "デフォルト"
+    },
     "editorEndOfLine": {
       "title": "改行コード",
       "description": "新規ファイルと、まだ改行のないファイルの改行コードです。「自動」は、ファイルのワークスペースを実行しているシステムに合わせます（Linux、macOS、WSL は LF、Windows は CRLF）。改行のあるファイルは既存の改行コードを維持します。",
@@ -4328,7 +4335,6 @@
         "250e5b2dfb": "入力",
         "74e2e1b3e4": "一致するファイルはありません。",
         "722a21e1a8": "ファイルを読み込み中…",
-        "1cb6ef47b7": "ファイルに移動…",
         "9e97f08d0f": "開くファイルを検索する",
         "ec31e058f7": "ファイルに移動",
         "73b44e7bde": "インストールコマンドのコピー",
@@ -4844,7 +4850,8 @@
               "def355ff38": "マージ可能",
               "e42c5bae67": "GitHub によると、この PR はマージ可能で、チェックも成功しています",
               "cbf0113af6": "GitHub によると、この PR はマージ可能です",
-              "autoMergeOn": "自動マージ有効"
+              "autoMergeOn": "自動マージ有効",
+              "viewerMergeDenied": "お使いの GitHub アカウントはこのリポジトリにマージできません"
             }
           }
         },
@@ -12196,7 +12203,7 @@
             "defaultBranch": "デフォルトブランチ",
             "repositoryDefault": "リポジトリ既定",
             "branchUpstream": "ブランチ upstream",
-            "diffBase": "デフベース",
+            "diffBase": "差分ベース",
             "jiraIssueKeyCasingDescription": "Orca が新規の Jira 連携ワークスペースに提案するワークスペース名とブランチ名で、Jira Issue キーを大文字と小文字のどちらで表記するかを指定します。たとえば proj-123-fix-login ではなく PROJ-123-fix-login のようになります。既存のワークスペースと入力した名前は変更されません。",
             "jira": "Jira",
             "issueKey": "Issue キー",
@@ -14158,17 +14165,17 @@
           "f40f6ef17c": "太字のフォントの太さ"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "ターミナル URL のクリック数",
-          "descriptionV2": "ターミナルペインおよびチャットトランスクリプトに出力される検出された URL のクリックを制御します。",
+          "titleV2": "ファイルと URL リンクのクリック",
+          "descriptionV3": "ターミナルペインやチャット履歴に表示されたファイルパスや URL をクリックしたときの動作を設定します。",
           "plainClickLabel": "プレーンクリック",
-          "plainClickDescription": "左クリックで操作を表示するか、URL を開くか、ターミナルに任せるかを選択します。 Cmd/Ctrl キーを押しながらクリックすると、常に直接開きます。",
-          "plainClickAriaLabel": "単純なクリック URL の動作",
+          "plainClickDescriptionV2": "左クリックでアクションを表示するか、リンクを開くか、既定の動作を使うかを選択します。Cmd/Ctrl キーを押しながらクリックすると、常に直接開きます。",
+          "plainClickAriaLabelV2": "通常クリック時のリンクの動作",
           "middleClickLabel": "中クリック",
           "middleClickDescription": "検出されたターミナル URL 上でマウスホイールクリックが行う動作を選択します。",
           "middleClickAriaLabel": "中クリック",
-          "actionsLabel": "操作",
-          "openUrlLabel": "URLを開く",
-          "leaveToTerminalLabel": "ターミナルへ出発"
+          "actionsLabelV2": "アクションを表示",
+          "openLinkLabel": "リンクを開く",
+          "defaultBehaviorLabel": "既定の動作を使う"
         },
         "ReleaseChannelSection": {
           "switchFailed": "そのバージョンに切り替えられませんでした。",
@@ -22162,7 +22169,7 @@
       },
       "tool": {
         "result": "結果",
-        "exitCode": "{{value0}} を出る",
+        "exitCode": "終了コード {{value0}}",
         "milliseconds": "{{value0}}ms",
         "failedCount": "{{value0}} 件失敗",
         "failedCallsLabel": "失敗したツール呼び出し: {{value0}}",
@@ -26864,7 +26871,11 @@
     "moreMatchesAvailable": "さらに多くの一致が利用可能になる可能性があります。検索を絞り込んで結果を絞り込みます。",
     "recentValidationFailed": "最近のファイルを確認できませんでした: {{error}}",
     "installRipgrepOnRemote": ".gitignore の設定に従ってファイルを高速に一覧表示するには、リモートホストに <code>ripgrep</code> をインストールしてください：",
-    "scanTooLarge": "クイックオープンのスキャン対象が大きすぎます（{{reason}}）。"
+    "scanTooLarge": "クイックオープンのスキャン対象が大きすぎます（{{reason}}）。",
+    "goToFileOrSymbolPlaceholder": "ファイルへ移動 (または #シンボル)...",
+    "workspaceSymbolsPrompt": "# の後に2文字以上入力してワークスペース内のシンボルを検索します。",
+    "workspaceSymbolsLoading": "シンボルを検索中...",
+    "workspaceSymbolsEmpty": "一致するシンボルがありません。"
   },
   "checksPanel": {
     "unlinked": {
@@ -28912,7 +28923,8 @@
       "botItemNext": "次の項目",
       "pageSearch": "このページを検索",
       "editorNavigateBack": "戻る",
-      "editorNavigateForward": "進む"
+      "editorNavigateForward": "進む",
+      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動"
     },
     "group": {
       "global": "グローバル",
@@ -32924,7 +32936,12 @@
         "emptyBots": "{{names}} の項目はありません",
         "emptyTitle": "このグループの項目はまだありません",
         "filterNamed": "項目を絞り込み、{{filter}} で絞り込み済み",
-        "filterBot": "ボット"
+        "filterBot": "ボット",
+        "filterShow": "表示する項目の範囲",
+        "filterEverywhere": "すべての場所",
+        "allClearInGroup": "{{group}} に対応が必要な項目はありません",
+        "showEverywhere": "すべての場所を表示",
+        "sourceBotSettings": "ボット設定"
       },
       "panel": {
         "membersMore": "メンバー: {{names}} ほか {{count}} 件",

@@ -32,7 +32,11 @@
     "moreMatchesAvailable": "Mais resultados podem estar disponíveis. Refine sua busca para reduzir os resultados.",
     "recentValidationFailed": "Não foi possível verificar os arquivos recentes: {{error}}",
     "installRipgrepOnRemote": "Instale <code>ripgrep</code> no host remoto para listar arquivos rapidamente, respeitando as regras do .gitignore:",
-    "scanTooLarge": "A varredura da Abertura rápida é grande demais ({{reason}})."
+    "scanTooLarge": "A varredura da Abertura rápida é grande demais ({{reason}}).",
+    "goToFileOrSymbolPlaceholder": "Ir para arquivo (ou #símbolo)...",
+    "workspaceSymbolsPrompt": "Digite pelo menos 2 caracteres após # para pesquisar símbolos no espaço de trabalho.",
+    "workspaceSymbolsLoading": "Pesquisando símbolos...",
+    "workspaceSymbolsEmpty": "Nenhum símbolo correspondente."
   },
   "sourceControl": {
     "multiRepo": {
@@ -2775,6 +2779,13 @@
       "keywordEndOfFile": "fim do arquivo",
       "62aa3336d9": "Inserir nova linha final"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Modo Vim",
+      "title": "Atalhos do editor",
+      "description": "Use os movimentos e comandos do Vim em arquivos e diffs editáveis.",
+      "default": "Padrão"
+    },
     "editorEndOfLine": {
       "title": "Fim de linha",
       "description": "Final de linha para arquivos novos e arquivos ainda sem quebras de linha. Automático segue o sistema que executa o espaço de trabalho do arquivo: LF para Linux, macOS e WSL, CRLF para Windows. Arquivos com quebras de linha mantêm as deles.",
@@ -3810,7 +3821,7 @@
         "hideDetails": "Ocultar detalhes",
         "showDetails": "Mostrar detalhes",
         "hide": "Ocultar",
-        "details": "Detalhes",
+        "details": "Info",
         "copyDetails": "Copiar detalhes",
         "copied": "Copiado",
         "copyFailed": "Não foi possível copiar os detalhes.",
@@ -10921,17 +10932,17 @@
           "newerCount": "{{value0}} com versão mais recente que a deste aplicativo"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Cliques em URL no terminal",
-          "descriptionV2": "Controla cliques em URLs detectadas impressas em painéis de terminal e transcrições de chat.",
+          "titleV2": "Cliques em links de arquivos e URLs",
+          "descriptionV3": "Controle os cliques em caminhos de arquivos e URLs detectados nos painéis do terminal e nas transcrições do chat.",
           "plainClickLabel": "Clique simples",
-          "plainClickDescription": "Escolha se um clique com o botão esquerdo mostra ações, abre a URL, ou deixa a cargo do terminal. Cmd/Ctrl-clique sempre abre diretamente.",
-          "plainClickAriaLabel": "Comportamento de URL no clique simples",
+          "plainClickDescriptionV2": "Escolha se um clique esquerdo mostra ações, abre o link ou usa o comportamento padrão. Cmd/Ctrl-clique sempre abre o link diretamente.",
+          "plainClickAriaLabelV2": "Comportamento dos links com clique simples",
           "middleClickLabel": "Clique do meio",
           "middleClickDescription": "Escolha o que um clique da roda do mouse faz em uma URL detectada no terminal.",
           "middleClickAriaLabel": "Clique do meio",
-          "actionsLabel": "Ações",
-          "openUrlLabel": "Abrir URL",
-          "leaveToTerminalLabel": "Deixar a cargo do terminal"
+          "actionsLabelV2": "Mostrar ações",
+          "openLinkLabel": "Abrir link",
+          "defaultBehaviorLabel": "Usar comportamento padrão"
         },
         "contrast": {
           "description": "Melhore a legibilidade do texto ou preserve as cores escolhidas pelos programas do terminal.",
@@ -19522,7 +19533,8 @@
               "def355ff38": "Pode ser mergeado",
               "e42c5bae67": "O GitHub diz que este PR pode ser mergeado e as verificações passaram",
               "cbf0113af6": "O GitHub diz que este PR pode ser mergeado",
-              "autoMergeOn": "Merge automático ativado"
+              "autoMergeOn": "Merge automático ativado",
+              "viewerMergeDenied": "Sua conta do GitHub não pode fazer merge neste repositório"
             }
           }
         },
@@ -22618,7 +22630,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "Nenhum arquivo correspondente.",
         "722a21e1a8": "Carregando arquivos...",
-        "1cb6ef47b7": "Ir para o arquivo...",
         "9e97f08d0f": "Busque um arquivo para abrir",
         "ec31e058f7": "Ir para o arquivo",
         "73b44e7bde": "Copiar comando de instalação",
@@ -29435,7 +29446,8 @@
       "pageSearch": "Buscar nesta página",
       "botItemBack": "Voltar aos itens",
       "editorNavigateBack": "Navegar para trás",
-      "editorNavigateForward": "Navegar para frente"
+      "editorNavigateForward": "Navegar para frente",
+      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho"
     },
     "group": {
       "global": "Global",
@@ -32814,7 +32826,12 @@
         "emptyBots": "Nenhum item de {{names}}",
         "emptyTitle": "Nenhum item deste grupo ainda",
         "filterNamed": "Filtrar itens; filtrados por {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Mostrar itens de",
+        "filterEverywhere": "Em qualquer lugar",
+        "allClearInGroup": "Nada precisa de você em {{group}}",
+        "showEverywhere": "Mostrar em qualquer lugar",
+        "sourceBotSettings": "Configurações do bot"
       },
       "panel": {
         "membersMore": "Membros: {{names}} e mais {{count}}",

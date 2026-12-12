@@ -56,7 +56,7 @@ export abstract class CliInstallLocation {
   protected readonly privilegedRunner: (command: string) => Promise<void>
   protected readonly userPathReader: () => Promise<WindowsUserPathReadResult>
   protected readonly userPathMutationReader: () => Promise<WindowsUserPathReadResult>
-  protected readonly userPathWriter: (value: string) => Promise<void>
+  protected readonly userPathWriter: (value: string, expandable: boolean) => Promise<void>
   protected readonly userPathCacheInvalidator: () => void
   protected readonly windowsEnvironment: NodeJS.ProcessEnv
   protected readonly appImagePath: string | null
@@ -83,8 +83,7 @@ export abstract class CliInstallLocation {
     this.appPathValue = options.appPath ?? getAppEnvironment().getAppPath()
     this.homePath = options.homePath ?? homedir()
     this.localAppDataPath =
-      options.localAppDataPath ??
-      process.env.LOCALAPPDATA ??
+      (options.localAppDataPath ?? process.env.LOCALAPPDATA)?.trim() ||
       join(this.homePath, 'AppData', 'Local')
     this.processPathEnv = options.processPathEnv ?? process.env.PATH ?? process.env.Path ?? null
     this.commandPathOverride =
@@ -98,7 +97,7 @@ export abstract class CliInstallLocation {
     this.userPathReader = options.userPathReader ?? readWindowsUserPathRegistry
     this.userPathMutationReader =
       options.userPathMutationReader ?? options.userPathReader ?? readFreshWindowsUserPathRegistry
-    this.userPathWriter = options.userPathWriter ?? ((value) => writeWindowsUserPath(value))
+    this.userPathWriter = options.userPathWriter ?? writeWindowsUserPath
     this.userPathCacheInvalidator =
       options.userPathCacheInvalidator ?? invalidateWindowsUserPathRegistryCache
     this.windowsEnvironment = options.windowsEnvironment ?? process.env

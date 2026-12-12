@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type {
   DocPreviewFileFailure,
   DocPreviewFileFailureReason
@@ -324,6 +325,7 @@ export function HtmlDocPreview({
   }, [failureReason, handleHardReload, state])
 
   const notices = docPreviewNotices(isUnavailable, downloadBlocked, assetFailures, t)
+  const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
 
   return (
     <div
@@ -347,7 +349,7 @@ export function HtmlDocPreview({
           )
         }
         onCopyRelativePath={() => void window.api.ui.writeClipboardText(relativePath)}
-        onOpenSource={() => openDocPreviewSource(previewDocument)}
+        onOpenSource={handleOpenSource}
         onOpenExternally={() => openDocPreviewExternally(previewDocument)}
         elementTools={guestTools.elementTools}
         markupActive={guestTools.markup.isActive}
@@ -410,6 +412,11 @@ export function HtmlDocPreview({
             <p className="max-w-sm text-xs text-muted-foreground">
               {docPreviewFailureDetail(failureReason, t)}
             </p>
+            {failureReason === 'too-large' ? (
+              <Button className="mt-1" variant="outline" size="sm" onClick={handleOpenSource}>
+                {t('auto.components.editor.HtmlDocPreview.openSourceControl', 'Open source file')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>

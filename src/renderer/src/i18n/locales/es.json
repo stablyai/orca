@@ -827,6 +827,13 @@
       "keywordEndOfFile": "fin de archivo",
       "62aa3336d9": "Insertar salto de línea final"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Modo Vim",
+      "title": "Atajos del editor",
+      "description": "Usa los movimientos y comandos de Vim en archivos y diferencias editables.",
+      "default": "Predeterminados"
+    },
     "editorEndOfLine": {
       "title": "Fin de línea",
       "description": "Final de línea para archivos nuevos y archivos que aún no tienen saltos de línea. Automático sigue el sistema que ejecuta el espacio de trabajo del archivo: LF para Linux, macOS y WSL, CRLF para Windows. Los archivos con saltos de línea conservan los suyos.",
@@ -1862,7 +1869,7 @@
         "hideDetails": "Ocultar detalles",
         "showDetails": "Ver detalles",
         "hide": "Ocultar",
-        "details": "Detalles",
+        "details": "Info",
         "copyDetails": "Copiar detalles",
         "copied": "Copiado",
         "copyFailed": "No se pudieron copiar los detalles.",
@@ -4406,7 +4413,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "No hay archivos coincidentes.",
         "722a21e1a8": "Cargando archivos...",
-        "1cb6ef47b7": "Ir al archivo...",
         "9e97f08d0f": "Buscar un archivo para abrir",
         "ec31e058f7": "Ir al archivo",
         "73b44e7bde": "Copiar comando de instalación",
@@ -4930,7 +4936,8 @@
               "def355ff38": "Se puede mergear",
               "e42c5bae67": "GitHub dice que este PR se puede mergear y los checks pasaron",
               "cbf0113af6": "GitHub dice que este PR se puede mergear",
-              "autoMergeOn": "Fusión automática activada"
+              "autoMergeOn": "Fusión automática activada",
+              "viewerMergeDenied": "Tu cuenta de GitHub no puede hacer merge en este repositorio"
             }
           }
         },
@@ -11985,7 +11992,7 @@
             "ai": {
               "search": {
                 "3766941527": "agent",
-                "181cdb0637": "abierto",
+                "181cdb0637": "abrir",
                 "8e9cc598d7": "generar",
                 "b7d50da4d8": "plantilla",
                 "7e264b926b": "borrador",
@@ -14694,17 +14701,17 @@
           "cancel": "seguir limpiando"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Clics en la URL del terminal",
-          "descriptionV2": "Controle los clics en las URL detectadas impresas en paneles de terminales y transcripciones de chat.",
+          "titleV2": "Clics en enlaces a archivos y URL",
+          "descriptionV3": "Controla los clics en rutas de archivos y URL detectadas en los paneles de terminal y las transcripciones del chat.",
           "plainClickLabel": "clic simple",
-          "plainClickDescription": "Elija si un clic izquierdo muestra acciones, abre la URL o la deja en el terminal. Cmd/Ctrl-clic siempre se abre directamente.",
-          "plainClickAriaLabel": "Comportamiento de URL de clic simple",
+          "plainClickDescriptionV2": "Elige si un clic izquierdo muestra acciones, abre el enlace o usa el comportamiento predeterminado. Cmd/Ctrl-clic siempre abre el enlace directamente.",
+          "plainClickAriaLabelV2": "Comportamiento de enlaces con clic simple",
           "middleClickLabel": "clic medio",
           "middleClickDescription": "Elija lo que hace un clic con la rueda del mouse en una URL de terminal detectada.",
           "middleClickAriaLabel": "clic medio",
-          "actionsLabel": "Comportamiento",
-          "openUrlLabel": "Abrir URL",
-          "leaveToTerminalLabel": "Salir a la terminal"
+          "actionsLabelV2": "Mostrar acciones",
+          "openLinkLabel": "Abrir enlace",
+          "defaultBehaviorLabel": "Usar comportamiento predeterminado"
         },
         "ReleaseChannelSection": {
           "switchFailed": "No se pudo cambiar a esa versión.",
@@ -28043,7 +28050,11 @@
     "moreMatchesAvailable": "Puede haber más coincidencias disponibles. Refina tu búsqueda para acotar los resultados.",
     "recentValidationFailed": "No se pudieron comprobar los archivos recientes: {{error}}",
     "installRipgrepOnRemote": "Instala <code>ripgrep</code> en el host remoto para listar archivos rápidamente respetando .gitignore:",
-    "scanTooLarge": "El escaneo de Apertura rápida es demasiado amplio ({{reason}})."
+    "scanTooLarge": "El escaneo de Apertura rápida es demasiado amplio ({{reason}}).",
+    "goToFileOrSymbolPlaceholder": "Ir al archivo (o #símbolo)...",
+    "workspaceSymbolsPrompt": "Escribe al menos 2 caracteres después de # para buscar símbolos en el espacio de trabajo.",
+    "workspaceSymbolsLoading": "Buscando símbolos...",
+    "workspaceSymbolsEmpty": "No hay símbolos coincidentes."
   },
   "checksPanel": {
     "unlinked": {
@@ -29435,7 +29446,8 @@
       "botItemNext": "Elemento siguiente",
       "pageSearch": "Buscar en esta página",
       "editorNavigateBack": "Navegar hacia atrás",
-      "editorNavigateForward": "Navegar hacia adelante"
+      "editorNavigateForward": "Navegar hacia adelante",
+      "editorGoToSymbolInWorkspace": "Ir al símbolo en el espacio de trabajo"
     },
     "group": {
       "global": "Global",
@@ -33446,7 +33458,12 @@
         "emptyBots": "No hay elementos de {{names}}",
         "emptyTitle": "Aún no hay elementos de este grupo",
         "filterNamed": "Filtrar elementos, filtrados por {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Mostrar elementos de",
+        "filterEverywhere": "En todas partes",
+        "allClearInGroup": "Nada requiere tu atención en {{group}}",
+        "showEverywhere": "Mostrar en todas partes",
+        "sourceBotSettings": "Ajustes del bot"
       },
       "panel": {
         "membersMore": "Miembros: {{names}} y {{count}} más",

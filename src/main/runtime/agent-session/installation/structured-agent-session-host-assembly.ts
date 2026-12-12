@@ -1,7 +1,7 @@
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
 import { writeStructuredAgentSessionOrcaNote } from '../../../native-chat/agent-session-wire/structured-agent-session-orca-note'
-import { readTurnEndedItems } from '../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
+import { subscribeTurnContextFeeds } from './structured-agent-session-turn-context-feeds'
 import { bindAtRestCommandContexts } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { StructuredAgentSessionAdapterRouter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
@@ -11,11 +11,14 @@ import {
   withProviderNaming
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-naming'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { areKeptSharedToolCallersReady } from './kept-shared-tool-callers-ready'
+import { createAgentHomeSessionFileEntry } from '../../../native-chat/chat-files/agent-home-session-file-cleanup'
 import {
   bindHostChatFileCleanup,
   createChatFileCleanup,
   type ChatFileCleanup
 } from '../../../native-chat/chat-files/chat-file-cleanup'
+import { sharedToolProcessCaller } from '../environment/shared-tool-process-callers'
 import {
   createPendingWritesDrainer,
   type InstalledRuntime
@@ -178,40 +181,10 @@ export async function installOnJournal(
       onState: delivery.reconcile
     })
   }
-  const turnEnded = deps.turnContext?.turnEnded
-  if (turnEnded) {
-    const installed = host
-    installed.subscribeTurnCompletions({
-      id: 'host-turn-context',
-      emit: (event) => {
-        if (event.type === 'completion') {
-          const { sessionId, turnId, outcome } = event.completion
-          turnEnded(
-            sessionId,
-            turnId,
-            async (since) =>
-              readTurnEndedItems(await installed.journalReads(sessionId), turnId, since),
-            (clientMessageId, body) =>
-              writeStructuredAgentSessionOrcaNote(installed, sessionId, clientMessageId, body),
-            { outcome }
-          )
-        }
-      }
-    })
-  }
-  const turnReplied = deps.turnContext?.turnReplied
-  if (turnReplied) {
-    // Held ends too: a reply is final when its turn ends, even if a later turn supersedes it before its work finishes.
-    host.subscribeTurnCompletions({
-      id: 'host-turn-replied',
-      includeHeld: true,
-      emit: (event) => {
-        if (event.type === 'completion') {
-          turnReplied(event.completion.sessionId, event.completion.turnId)
-        }
-      }
-    })
-  }
+  const turnContextHost = host
+  subscribeTurnContextFeeds(turnContextHost, deps.turnContext, (sessionId, clientMessageId, body) =>
+    writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body)
+  )
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined
@@ -249,6 +222,14 @@ export async function installOnJournal(
       serialize: (sessionId, task) => installedHost.serialize(sessionId, task),
       reconcileRestartLeases: () => installedHost.reconcileRestartLeases(),
       deleteSessionCheckpoints: (sessionId) => installedHost.deleteSessionCheckpoints(sessionId),
+      extraEntries: [
+        createAgentHomeSessionFileEntry({
+          stateDirectory: deps.stateDirectory,
+          listRecords: () => (store.readOnly ? null : store.listRecords()),
+          isTokenLive: (token) => sharedToolProcessCaller(token) !== null,
+          isCallerSetReady: areKeptSharedToolCallersReady
+        })
+      ],
       logger: deps.logger
     })
     bindHostChatFileCleanup(installedHost, chatFileCleanup)

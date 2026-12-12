@@ -1799,6 +1799,13 @@
       "keywordEndOfFile": "檔案結尾",
       "62aa3336d9": "插入結尾換行符號"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim 模式",
+      "title": "編輯器快速鍵",
+      "description": "在可編輯的檔案和差異檢視中使用 Vim 移動鍵和指令。",
+      "default": "預設"
+    },
     "editorEndOfLine": {
       "title": "行尾",
       "description": "新檔案與尚無換行的檔案所使用的行尾字元。「自動」會依執行該檔案所屬工作區的系統決定：Linux、macOS 與 WSL 使用 LF，Windows 使用 CRLF。已有換行的檔案會保留原本的行尾。",
@@ -2657,7 +2664,13 @@
         "title": "命令列",
         "otherTerminals": "在其他終端機中使用 {{command}}",
         "skillTitle": "給代理程式用的 Orca 技能",
-        "description": "Orca 內建的終端機已經可以使用。"
+        "description": "Orca 內建的終端機已經可以使用。",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows 使用者 PATH 登錄僅適用於 Windows。",
+          "readKeyFailed": "Orca 無法讀取 Windows 使用者 PATH 登錄機碼。",
+          "unsupportedFormat": "Windows 使用者 PATH 登錄值的格式不受支援。",
+          "readValueFailed": "Orca 無法讀取 Windows 使用者 PATH 登錄值。"
+        }
       },
       "previewTabs": {
         "title": "預覽分頁",
@@ -5309,7 +5322,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "沒有符合的檔案。",
         "722a21e1a8": "正在載入檔案...",
-        "1cb6ef47b7": "轉到檔案...",
         "9e97f08d0f": "搜尋要開啟的檔案",
         "ec31e058f7": "轉到檔案",
         "73b44e7bde": "複製安裝命令",
@@ -5840,7 +5852,8 @@
               "def355ff38": "可以合併",
               "e42c5bae67": "GitHub 表示此 PR 可以合併，且檢查已通過",
               "cbf0113af6": "GitHub 表示此 PR 可以合併",
-              "autoMergeOn": "自動合併已開啟"
+              "autoMergeOn": "自動合併已開啟",
+              "viewerMergeDenied": "您的 GitHub 帳戶無法合併到此存放庫"
             }
           }
         },
@@ -14755,17 +14768,17 @@
           "description": "終端機、聊天和 Markdown 中的連結會在瀏覽器中開啟，焦點仍保留在點選的位置。"
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "終端機 URL 點選行為",
-          "descriptionV2": "設定終端機窗格和聊天記錄中偵測到的 URL 的點選行為。",
+          "titleV2": "檔案與 URL 連結點選",
+          "descriptionV3": "控制點選終端機窗格與聊天記錄中偵測到的檔案路徑和 URL 時的行為。",
           "plainClickLabel": "一般點選",
-          "plainClickDescription": "選擇按一下滑鼠左鍵時要顯示操作、開啟 URL，還是交由終端機處理。Cmd/Ctrl-click 一律直接開啟。",
-          "plainClickAriaLabel": "一般點選 URL 的行為",
+          "plainClickDescriptionV2": "選擇按一下滑鼠左鍵時顯示操作、開啟連結，或使用預設行為。Cmd/Ctrl + 點選一律直接開啟。",
+          "plainClickAriaLabelV2": "一般點選的連結行為",
           "middleClickLabel": "中鍵點選",
           "middleClickDescription": "選擇以滑鼠滾輪點選終端機中偵測到的 URL 時要執行的操作。",
           "middleClickAriaLabel": "中鍵點選",
-          "actionsLabel": "操作",
-          "openUrlLabel": "開啟網址",
-          "leaveToTerminalLabel": "交由終端機處理"
+          "actionsLabelV2": "顯示操作",
+          "openLinkLabel": "開啟連結",
+          "defaultBehaviorLabel": "使用預設行為"
         },
         "PluginConsentDialog": {
           "reconsent": "自你核准後已變更",
@@ -25655,6 +25668,7 @@
           "where": "模型執行位置",
           "local": "這台電腦",
           "sendsToCompatible": "會把你的音訊傳送到你設定的服務。",
+          "openAiCompatibleLabel": "OpenAI 相容",
           "downloadingProgress": "正在下載，{{done}} / {{total}} MB（{{percent}}%）",
           "needsUpdate": "需要為更快的引擎下載一次。",
           "recommended": "推薦",
@@ -26884,7 +26898,11 @@
     "moreMatchesAvailable": "可能還有更多符合項目。請縮小搜尋範圍。",
     "recentValidationFailed": "無法檢查最近的檔案：{{error}}",
     "installRipgrepOnRemote": "在遠端主機上安裝 <code>ripgrep</code>，即可快速列出檔案，並遵循 gitignore 規則：",
-    "scanTooLarge": "「快速開啟」的掃描範圍過大（{{reason}}）。"
+    "scanTooLarge": "「快速開啟」的掃描範圍過大（{{reason}}）。",
+    "goToFileOrSymbolPlaceholder": "前往檔案（或輸入 #符號）...",
+    "workspaceSymbolsPrompt": "在 # 後輸入至少 2 個字元以在工作區中搜尋符號。",
+    "workspaceSymbolsLoading": "正在搜尋符號...",
+    "workspaceSymbolsEmpty": "沒有相符的符號。"
   },
   "checksPanel": {
     "commentsUnavailable": "無法載入留言。",
@@ -28983,7 +29001,8 @@
       "botItemNext": "下一個項目",
       "pageSearch": "搜尋此頁面",
       "editorNavigateBack": "往回導覽",
-      "editorNavigateForward": "往前導覽"
+      "editorNavigateForward": "往前導覽",
+      "editorGoToSymbolInWorkspace": "前往工作區中的符號"
     },
     "group": {
       "global": "全域",
@@ -32644,7 +32663,12 @@
         "emptyBots": "沒有來自 {{names}} 的項目",
         "emptyTitle": "此群組還沒有項目",
         "filterNamed": "篩選項目，目前篩選條件：{{filter}}",
-        "filterBot": "機器人"
+        "filterBot": "機器人",
+        "filterShow": "顯示來自以下位置的項目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暫無需要你的項目",
+        "showEverywhere": "顯示所有位置",
+        "sourceBotSettings": "機器人設定"
       },
       "panel": {
         "membersMore": "成員：{{names}}，另有 {{count}} 位",

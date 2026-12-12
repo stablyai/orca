@@ -986,6 +986,8 @@
         "timedOut": "Export timed out"
       }
     },
+    "jsonSchemaProblems": "JSON problems",
+    "jsonSchemaProblemsTruncated": "Showing first {{shown}} of {{total}}",
     "gitBlame": {
       "uncommitted": "Uncommitted changes",
       "openCommitFailed": "Failed to load commit diff",
@@ -1254,7 +1256,8 @@
       },
       "tilingWindowMode": {
         "title": "Tiling window manager mode",
-        "description": "Hide the minimize and maximize buttons and bring workspace tabs to the top edge. Move and resize the window with your window manager."
+        "description": "Hide the minimize and maximize buttons and bring workspace tabs to the top edge. Move and resize the window with your window manager.",
+        "restartDescription": "Restart Orca to apply the window frame change."
       },
       "reduceVisualEffects": {
         "description": "Turn off blur behind dialogs and menus, and window translucency after a restart. Helps remote desktops and machines without a GPU.",
@@ -1839,7 +1842,13 @@
         "title": "Command line",
         "otherTerminals": "{{command}} in other terminals",
         "skillTitle": "Orca skill for agents",
-        "description": "Orca’s own terminals already have it."
+        "description": "Orca’s own terminals already have it.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "The Windows user PATH registry is only available on Windows.",
+          "readKeyFailed": "Orca could not read the Windows user PATH registry key.",
+          "unsupportedFormat": "The Windows user PATH registry value has an unsupported format.",
+          "readValueFailed": "Orca could not read the Windows user PATH registry value."
+        }
       },
       "previewTabs": {
         "title": "Preview tabs",
@@ -1946,6 +1955,14 @@
         "notPng": "Repo icons must be PNG files.",
         "tooLarge": "Repo icon image must be 256KB or smaller."
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "Download JSON schemas",
+      "remoteJsonSchemasDescription": "Fetch schemas and known filename mappings from the web for JSON validation and completion. Turn off for offline use. Workspace schemas still work.",
+      "remoteJsonSchemasKeywordSchema": "schema",
+      "remoteJsonSchemasKeywordValidation": "validation",
+      "remoteJsonSchemasKeywordOffline": "offline",
+      "remoteJsonSchemasKeywordPrivacy": "privacy"
     },
     "bots": {
       "fileChangedOnDisk": "{{file}} changed on disk.",
@@ -2308,6 +2325,13 @@
       "keywordNewline": "newline",
       "keywordEndOfFile": "end of file",
       "62aa3336d9": "Insert final newline"
+    },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim mode",
+      "title": "Editor keybindings",
+      "description": "Use Vim motions and commands in editable files and diffs.",
+      "default": "Default"
     },
     "editorEndOfLine": {
       "title": "End of line",
@@ -3124,7 +3148,8 @@
       "upgradeUnavailable": "This group has no local repositories to upgrade.",
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
-      "upgradeButton": "Upgrade to Multi-Repo Project"
+      "upgradeButton": "Upgrade to Multi-Repo Project",
+      "upgradedToMultiRepoSessionRekeyWarning": "Upgraded \"{{name}}\" to a Multi-Repo Project, but existing chats could not be re-linked yet. Restart Orca to finish linking them."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -4119,7 +4144,9 @@
         "chatOpenHideDetails": "Hide details"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Provisioned-root recipes do not support sparse checkout."
+        "sparseCheckoutUnsupported": "Provisioned-root recipes do not support sparse checkout.",
+        "hostLocalProjectUnsupported": "Ephemeral VMs need a project with a network Git remote, such as GitHub. Add one to this repository, then try again after Orca re-checks it, which can take a few minutes.",
+        "remoteIdentityPending": "Orca is still checking this repository's Git remote. Try again shortly."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "This worktree is hidden by sidebar filters. The workspace was opened, but it is not shown in Spaces."
@@ -5323,7 +5350,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "No matching files.",
         "722a21e1a8": "Loading files...",
-        "1cb6ef47b7": "Go to file...",
         "9e97f08d0f": "Search for a file to open",
         "ec31e058f7": "Go to file",
         "73b44e7bde": "Copy install command",
@@ -5854,7 +5880,8 @@
               "def355ff38": "Able to merge",
               "e42c5bae67": "GitHub says this PR can merge and checks passed",
               "cbf0113af6": "GitHub says this PR can merge",
-              "autoMergeOn": "Auto-merge on"
+              "autoMergeOn": "Auto-merge on",
+              "viewerMergeDenied": "Your GitHub account can't merge into this repository"
             }
           }
         },
@@ -7508,7 +7535,8 @@
             "refreshing": "Refreshing…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API key · est.",
-            "apiSpendToday": "today {{value}}"
+            "apiSpendToday": "today {{value}}",
+            "showingMachine": "Showing usage from {{machine}}"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Updating {{value0}}/{{value1}}",
@@ -7705,6 +7733,13 @@
             "logsHaveNoPrices": "Cost unknown: {{provider}} logs have no prices",
             "partlyPriced": "Estimated at API list prices. Some models have no price, so the real cost is higher.",
             "listPrices": "Estimated at API list prices"
+          },
+          "UsageOptionsMenu": {
+            "title": "Usage options",
+            "machine": "Machine",
+            "currentWorkspace": "Current workspace",
+            "unreachable": "Can’t reach",
+            "show": "Show"
           }
         }
       },
@@ -14769,17 +14804,17 @@
           "description": "Links from the terminal, chat, and markdown join the browser without taking focus from where you clicked."
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Terminal URL clicks",
-          "descriptionV2": "Control clicks on detected URLs printed in terminal panes and chat transcripts.",
+          "titleV2": "File and URL link clicks",
+          "descriptionV3": "Control clicks on detected file paths and URLs printed in terminal panes and chat transcripts.",
           "plainClickLabel": "Plain click",
-          "plainClickDescription": "Choose whether a left-click shows actions, opens the URL, or leaves it to the terminal. Cmd/Ctrl-click always opens directly.",
-          "plainClickAriaLabel": "Plain click URL behavior",
+          "plainClickDescriptionV2": "Choose whether a left-click shows actions, opens the link, or uses default behavior. Cmd/Ctrl-click always opens directly.",
+          "plainClickAriaLabelV2": "Plain click link behavior",
           "middleClickLabel": "Middle click",
           "middleClickDescription": "Choose what a mouse-wheel click does on a detected terminal URL.",
           "middleClickAriaLabel": "Middle click",
-          "actionsLabel": "Actions",
-          "openUrlLabel": "Open URL",
-          "leaveToTerminalLabel": "Leave to terminal"
+          "actionsLabelV2": "Show actions",
+          "openLinkLabel": "Open link",
+          "defaultBehaviorLabel": "Use default behavior"
         },
         "PluginConsentDialog": {
           "reconsent": "Changed since you approved it",
@@ -25665,6 +25700,7 @@
           "retired": "No longer offered. Delete it to free up space.",
           "sendsToOpenAi": "Sends your audio to OpenAI.",
           "sendsToCompatible": "Sends your audio to the service you set up.",
+          "openAiCompatibleLabel": "OpenAI-compatible",
           "delete": "Delete",
           "inUse": "In use",
           "use": "Use",
@@ -26898,7 +26934,11 @@
     "moreMatchesAvailable": "More matches may be available. Refine your search to narrow the results.",
     "recentValidationFailed": "Recent files could not be checked: {{error}}",
     "installRipgrepOnRemote": "Install <code>ripgrep</code> on the remote to enable fast, gitignore-aware listing:",
-    "scanTooLarge": "Quick Open scan too large ({{reason}})."
+    "scanTooLarge": "Quick Open scan too large ({{reason}}).",
+    "goToFileOrSymbolPlaceholder": "Go to file (or #symbol)...",
+    "workspaceSymbolsPrompt": "Type at least 2 characters after # to search symbols across the workspace.",
+    "workspaceSymbolsLoading": "Searching symbols...",
+    "workspaceSymbolsEmpty": "No matching symbols."
   },
   "checksPanel": {
     "commentsUnavailable": "Could not load comments.",
@@ -29251,7 +29291,8 @@
       "botItemNext": "Next item",
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
-      "editorNavigateForward": "Navigate forward"
+      "editorNavigateForward": "Navigate forward",
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
     },
     "group": {
       "global": "Global",
@@ -29787,6 +29828,7 @@
       "botFolderMissing": "The bot's folder is no longer available.",
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
+      "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
@@ -31542,7 +31584,12 @@
         "emptyBots": "No items from {{names}}",
         "emptyTitle": "No items from this group yet",
         "filterNamed": "Filter items, filtered by {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Show items from",
+        "filterEverywhere": "Everywhere",
+        "allClearInGroup": "Nothing needs you in {{group}}",
+        "showEverywhere": "Show everywhere",
+        "sourceBotSettings": "Bot settings"
       },
       "panel": {
         "membersMore": "Members: {{names}} and {{count}} more",
@@ -33942,7 +33989,8 @@
         "tokenRejected": "Token rejected",
         "privacyOn": "Group privacy is on",
         "finishSetup": "Finish setup",
-        "waitingForPairCode": "Waiting for the pair code"
+        "waitingForPairCode": "Waiting for the pair code",
+        "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard"
       },
       "whoCanAsk": {
         "loadFailed": "Could not load people from Telegram. Try again.",
@@ -34770,5 +34818,9 @@
     "runtime": {
       "pairServerFirst": "Pair this web client with an Orca server first."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Open pull request",
+    "title": "Pull Request"
   }
 }

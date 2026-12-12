@@ -1446,6 +1446,13 @@
       "keywordEndOfFile": "fin de fichier",
       "62aa3336d9": "Insérer un saut de ligne final"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Mode Vim",
+      "title": "Raccourcis de l’éditeur",
+      "description": "Utiliser les déplacements et les commandes de Vim dans les fichiers et les diffs modifiables.",
+      "default": "Par défaut"
+    },
     "editorEndOfLine": {
       "title": "Fin de ligne",
       "description": "Fin de ligne pour les nouveaux fichiers et les fichiers encore sans saut de ligne. Auto suit le système qui exécute l'espace de travail du fichier : LF pour Linux, macOS et WSL, CRLF pour Windows. Les fichiers qui ont des sauts de ligne gardent les leurs.",
@@ -5025,7 +5032,6 @@
         "250e5b2dfb": "Enter",
         "74e2e1b3e4": "Aucun fichier correspondant.",
         "722a21e1a8": "Chargement des fichiers...",
-        "1cb6ef47b7": "Accéder au fichier...",
         "9e97f08d0f": "Rechercher un fichier à ouvrir",
         "ec31e058f7": "Accéder au fichier",
         "73b44e7bde": "Copier la commande d'installation",
@@ -5549,7 +5555,8 @@
               "def355ff38": "Peut merger",
               "e42c5bae67": "GitHub indique que cette PR peut merger et que les vérifications ont réussi",
               "cbf0113af6": "GitHub indique que cette PR peut merger",
-              "autoMergeOn": "Fusion automatique activée"
+              "autoMergeOn": "Fusion automatique activée",
+              "viewerMergeDenied": "Votre compte GitHub ne peut pas merger dans ce dépôt"
             }
           }
         },
@@ -14585,17 +14592,17 @@
           "description": "Les liens du terminal, du chat et du markdown s'ouvrent dans le navigateur sans retirer le focus de l'endroit où vous avez cliqué."
         },
         "BrowserTerminalLinkActionsSetting": {
-          "title": "Afficher les actions de lien du terminal",
-          "descriptionV2": "Contrôlez les clics sur les URL détectées imprimées dans les volets du terminal et les transcriptions de discussion.",
+          "titleV2": "Clics sur les liens de fichiers et les URL",
+          "descriptionV3": "Contrôlez les clics sur les chemins de fichiers et les URL détectés dans les volets de terminal et les conversations du chat.",
           "plainClickLabel": "Clic simple",
-          "plainClickDescription": "Choisissez si un clic gauche affiche les actions, ouvre l'URL ou la laisse au terminal. Cmd/Ctrl-clic s'ouvre toujours directement.",
-          "plainClickAriaLabel": "Comportement de l'URL de clic simple",
+          "plainClickDescriptionV2": "Choisissez si un clic gauche affiche les actions, ouvre le lien ou utilise le comportement par défaut. Cmd/Ctrl-clic ouvre toujours le lien directement.",
+          "plainClickAriaLabelV2": "Comportement des liens avec un clic simple",
           "middleClickLabel": "Clic du milieu",
           "middleClickDescription": "Choisissez ce que fait un clic avec la molette de la souris sur une URL de terminal détectée.",
           "middleClickAriaLabel": "Clic du milieu",
-          "actionsLabel": "Actions",
-          "openUrlLabel": "Ouvrir l'URL",
-          "leaveToTerminalLabel": "Départ au terminal"
+          "actionsLabelV2": "Afficher les actions",
+          "openLinkLabel": "Ouvrir le lien",
+          "defaultBehaviorLabel": "Comportement par défaut"
         },
         "PluginConsentDialog": {
           "reconsent": "Modifié depuis votre approbation",
@@ -26961,7 +26968,11 @@
     "moreMatchesAvailable": "D'autres correspondances sont peut-être disponibles. Affinez votre recherche pour réduire les résultats.",
     "recentValidationFailed": "Impossible de vérifier les fichiers récents : {{error}}",
     "installRipgrepOnRemote": "Installez <code>ripgrep</code> sur l'hôte distant pour lister rapidement les fichiers en respectant les règles de .gitignore :",
-    "scanTooLarge": "L'analyse de l'ouverture rapide est trop volumineuse ({{reason}})."
+    "scanTooLarge": "L'analyse de l'ouverture rapide est trop volumineuse ({{reason}}).",
+    "goToFileOrSymbolPlaceholder": "Atteindre le fichier (ou #symbole)...",
+    "workspaceSymbolsPrompt": "Saisissez au moins 2 caractères après # pour rechercher des symboles dans l’espace de travail.",
+    "workspaceSymbolsLoading": "Recherche de symboles...",
+    "workspaceSymbolsEmpty": "Aucun symbole correspondant."
   },
   "notifications": {
     "agentStatus": {
@@ -29435,7 +29446,8 @@
       "botItemNext": "Élément suivant",
       "pageSearch": "Rechercher dans cette page",
       "editorNavigateBack": "Naviguer en arrière",
-      "editorNavigateForward": "Naviguer en avant"
+      "editorNavigateForward": "Naviguer en avant",
+      "editorGoToSymbolInWorkspace": "Atteindre le symbole dans l’espace de travail"
     },
     "group": {
       "global": "Global",
@@ -33003,7 +33015,12 @@
         "emptyBots": "Aucun élément de {{names}}",
         "emptyTitle": "Aucun élément de ce groupe pour l’instant",
         "filterNamed": "Filtrer les éléments, filtre actif : {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Afficher les éléments de",
+        "filterEverywhere": "Partout",
+        "allClearInGroup": "Rien à traiter dans {{group}}",
+        "showEverywhere": "Afficher partout",
+        "sourceBotSettings": "Paramètres du bot"
       },
       "panel": {
         "membersMore": "Membres : {{names}} et {{count}} de plus",

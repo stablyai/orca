@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotLarkApp } from '../../../../../shared/bot-types'
+import { botConnectorEntries } from '../../../../../shared/bots/bot-connector-entries'
 import { larkCardFace } from './bot-lark-card-face'
 
 const APP: BotLarkApp = {
@@ -83,5 +84,48 @@ describe('larkCardFace', () => {
         }
       )
     ).toMatchObject({ kind: 'pairing-needed', status: { tone: 'attention' } })
+  })
+
+  it('does not repeat botName in connector title and description when tenantName and ownerName are absent', () => {
+    const nameless: BotLarkApp = {
+      appId: 'cli_a1b2c3d4e5f60009',
+      region: 'lark',
+      botName: 'Scout',
+      ownerOpenId: 'ou_owner_ada'
+    }
+    const entries = botConnectorEntries(
+      {
+        slack: null,
+        linear: null,
+        github: null,
+        members: [],
+        larkApps: [nameless]
+      },
+      {
+        slack: () => ({ workspace: null, needsOwner: false, updateNeeded: false }),
+        linearNeedsOwner: () => false,
+        larkNeedsOwner: () => false,
+        github: { installations: [], needsOwner: false },
+        google: null,
+        composio: { key: undefined, added: false, unread: false, connections: [] },
+        tools: null,
+        words: {
+          webhooks: 'Webhooks',
+          viaComposio: 'via Composio',
+          composioApps: 'Composio apps',
+          titleSeparator: ' · '
+        }
+      }
+    )
+    const larkEntry = entries.find((entry) => entry.kind === 'lark')
+    expect(larkEntry?.title).toEqual({ service: 'Lark', name: null })
+
+    const face = larkCardFace(nameless, {
+      status: 'ready',
+      lark: {
+        apps: [{ ...nameless, botId: 'bot-scout', wsState: 'connected', groupMsgStatus: 'active' }]
+      }
+    })
+    expect(face.description).toBe('Scout')
   })
 })
