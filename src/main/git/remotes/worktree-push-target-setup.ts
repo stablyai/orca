@@ -8,7 +8,8 @@ import { sameGitHubRemoteUrl, type GitRemoteExec } from './worktree-push-target-
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
 import {
   buildNarrowForkFetchRefspec,
-  ensureRemoteTracksBranchNarrowly
+  ensureRemoteTracksBranchNarrowly,
+  forkRemoteTrackingRefExists
 } from '../refs/fork-remotes/fork-remote-refspec'
 
 // One remote -v avoids a subprocess per configured remote (#17914).
@@ -209,6 +210,21 @@ export async function configureCreatedWorktreePushTargetWithExec(
   branchName: string,
   target: GitPushTarget
 ): Promise<GitPushTarget> {
+  // PR heads fetched through refs/pull/<N>/head and branches deleted on the remote have no
+  // tracking ref; failing here would abort creation after the worktree exists. Push sets it.
+  if (
+    !(await forkRemoteTrackingRefExists(
+      execGit,
+      worktreePath,
+      target.remoteName,
+      target.branchName
+    ))
+  ) {
+    console.warn(
+      `[worktrees] Deferring upstream for "${branchName}": ${target.remoteName}/${target.branchName} is not fetched`
+    )
+    return target
+  }
   await execGit(
     ['branch', '--set-upstream-to', `${target.remoteName}/${target.branchName}`, branchName],
     worktreePath

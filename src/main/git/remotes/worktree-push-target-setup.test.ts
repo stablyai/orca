@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { prepareWorktreePushTargetWithExec } from './worktree-push-target-setup'
+import { execFile, execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  configureCreatedWorktreePushTargetWithExec,
+  prepareWorktreePushTargetWithExec
+} from './worktree-push-target-setup'
 import type { GitRemoteExec } from './worktree-push-target-cleanup'
 
 function fakeGit(remotes: Record<string, string>): { execGit: GitRemoteExec; calls: string[][] } {
@@ -117,5 +125,67 @@ describe('prepareWorktreePushTargetWithExec fork remote hosts', () => {
     )
     expect(checkedHosts).toEqual(['ghe.example.com'])
     expect(addedRemote(calls)?.at(-1)).toBe('git@ghe.example.com:fork/app.git')
+  })
+})
+
+describe('configureCreatedWorktreePushTargetWithExec (real Git)', () => {
+  const execFileAsync = promisify(execFile)
+  const tempPaths: string[] = []
+
+  afterEach(() => {
+    for (const path of tempPaths.splice(0)) {
+      rmSync(path, { recursive: true, force: true })
+    }
+  })
+
+  function createRepo() {
+    const root = mkdtempSync(join(tmpdir(), 'orca-push-target-setup-'))
+    tempPaths.push(root)
+    const repoPath = join(root, 'repo')
+    const env = {
+      ...process.env,
+      HOME: root,
+      GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
+      GIT_CONFIG_NOSYSTEM: '1'
+    }
+    const git = (...args: string[]): string =>
+      execFileSync('git', args, {
+        cwd: repoPath,
+        encoding: 'utf8',
+        env,
+        stdio: ['ignore', 'pipe', 'pipe']
+      })
+    execFileSync('git', ['init', '-q', '-b', 'main', repoPath], { env })
+    git('config', 'user.name', 'Orca Test')
+    git('config', 'user.email', 'orca@example.test')
+    git('commit', '-q', '--allow-empty', '-m', 'init')
+    git('remote', 'add', 'origin', join(root, 'origin.git'))
+    git('branch', 'feat')
+    const execGit: GitRemoteExec = async (args, cwd) => {
+      const { stdout, stderr } = await execFileAsync('git', args, { cwd, env, encoding: 'utf8' })
+      return { stdout, stderr }
+    }
+    return { git, execGit, repoPath }
+  }
+
+  const target = { remoteName: 'origin', branchName: 'feat' }
+
+  it('tracks the branch once the remote-tracking ref exists', async () => {
+    const { git, execGit, repoPath } = createRepo()
+    git('update-ref', 'refs/remotes/origin/feat', 'HEAD')
+
+    await expect(
+      configureCreatedWorktreePushTargetWithExec(execGit, repoPath, 'feat', target)
+    ).resolves.toEqual(target)
+    expect(git('rev-parse', '--abbrev-ref', 'feat@{upstream}').trim()).toBe('origin/feat')
+  })
+
+  it('leaves the branch untracked when the remote branch was never fetched', async () => {
+    const { git, execGit, repoPath } = createRepo()
+
+    await expect(
+      configureCreatedWorktreePushTargetWithExec(execGit, repoPath, 'feat', target)
+    ).resolves.toEqual(target)
+    expect(() => git('rev-parse', '--abbrev-ref', 'feat@{upstream}')).toThrow()
   })
 })
