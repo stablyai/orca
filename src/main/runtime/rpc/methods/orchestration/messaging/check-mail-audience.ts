@@ -86,21 +86,18 @@ export function resolveRunMailboxAudienceReader(args: {
       return
     }
     const pendingIds = [...cache.pendingRoutedIds]
-    for (let offset = 0; offset < pendingIds.length; offset += ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
-      const slice = pendingIds.slice(offset, offset + ORCHESTRATION_DELIVERY_BATCH_LIMIT)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AUDIENCE_META_COLUMNS lists every column of AudienceMetaRow.
-      const rows = args.db.db
-        .prepare(
-          `SELECT ${AUDIENCE_META_COLUMNS} FROM messages INDEXED BY idx_messages_id
-           WHERE run_id = ? AND to_handle = ? AND read = 0
-             AND delivery_contract = 'current_delivery'
-             AND id IN (${slice.map(() => '?').join(',')})`
-        )
-        .all(args.runId, mailboxHandle, ...slice) as AudienceMetaRow[]
-      recordRows(cache, rows)
-      for (const id of slice) {
-        cache.pendingRoutedIds.delete(id)
-      }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AUDIENCE_META_COLUMNS lists every column of AudienceMetaRow.
+    const rows = args.db.db
+      .prepare(
+        `SELECT ${AUDIENCE_META_COLUMNS} FROM messages INDEXED BY idx_messages_id
+         WHERE run_id = ? AND to_handle = ? AND read = 0
+           AND delivery_contract = 'current_delivery'
+           AND id IN (SELECT value FROM json_each(?))`
+      )
+      .all(args.runId, mailboxHandle, JSON.stringify(pendingIds)) as AudienceMetaRow[]
+    recordRows(cache, rows)
+    for (const id of pendingIds) {
+      cache.pendingRoutedIds.delete(id)
     }
   }
 

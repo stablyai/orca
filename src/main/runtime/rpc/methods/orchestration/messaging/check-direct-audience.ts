@@ -162,10 +162,10 @@ export function readAudienceFilteredDirectMessages(args: {
     }
     const eligibleRows = args.db.db
       .prepare(
-        `SELECT id FROM messages INDEXED BY idx_messages_id WHERE id IN (${liveIds.map(() => '?').join(',')})
+        `SELECT id FROM messages INDEXED BY idx_messages_id WHERE id IN (SELECT value FROM json_each(?))
            AND NOT ${runOwnsDirectMessageSql('messages')}`
       )
-      .all(...liveIds)
+      .all(JSON.stringify(liveIds))
     const eligible = new Set(
       eligibleRows.flatMap((row) => (typeof row?.id === 'string' ? [row.id] : []))
     )

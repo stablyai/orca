@@ -15,12 +15,15 @@ export async function agentQuestionNotices(
   readChat?: ChatStateReader
 ): Promise<QuestionNoticeWriter> {
   const db = runtime.getOrchestrationDb()
-  const botIds = db.db
-    .prepare(
-      `SELECT message_id FROM bot_requests WHERE message_id IN (${messageIds.map(() => '?').join(',')})`
-    )
-    .all(...messageIds)
-    .flatMap(({ message_id }) => (typeof message_id === 'string' ? [message_id] : []))
+  const botIds =
+    messageIds.length === 0
+      ? []
+      : db.db
+          .prepare(
+            'SELECT message_id FROM bot_requests WHERE message_id IN (SELECT value FROM json_each(?))'
+          )
+          .all(JSON.stringify(messageIds))
+          .flatMap(({ message_id }) => (typeof message_id === 'string' ? [message_id] : []))
   // A taker holding only worker asks skips the bot wording, which reads its chat.
   const bot = botIds.length > 0 ? await botQuestionNotices(runtime, taker, botIds, readChat) : null
   const worker = workerAskNotices(runtime, taker)
