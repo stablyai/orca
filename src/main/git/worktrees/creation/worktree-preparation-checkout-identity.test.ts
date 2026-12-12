@@ -363,6 +363,36 @@ describe('prepared checkout identity guard when .git is missing', () => {
     const liveQuarantineMarker = join(prepRoot, `${liveQuarantineId}.orca-prep.json`)
     await rename(liveQuarantineOrig, liveQuarantineDir)
 
+    // Interrupted dead-PID quarantine containing a locked live Orca preparation descendant must be preserved.
+    const nestedPrepQuarantineId = `${deadPid}-13131313-1313-4131-8131-131313131313`
+    const nestedPrepOrig = join(prepRoot, nestedPrepQuarantineId)
+    await prepareWorktreeCreateCheckout(
+      repo,
+      nestedPrepOrig,
+      'HEAD',
+      deadReason('nested-prep-quarantine'),
+      {}
+    )
+    const nestedPrepAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: nestedPrepOrig,
+      encoding: 'utf8'
+    }).trim()
+    await rm(nestedPrepAdmin, { recursive: true, force: true })
+    const nestedPrepQuarantine = join(
+      prepRoot,
+      `${nestedPrepQuarantineId}.reclaiming-${deadPid}-14141414-1414-4141-8141-141414141414`
+    )
+    const nestedPrepMarker = join(prepRoot, `${nestedPrepQuarantineId}.orca-prep.json`)
+    await rename(nestedPrepOrig, nestedPrepQuarantine)
+    const nestedLivePrep = join(nestedPrepQuarantine, 'nested-live-prep')
+    await addLockedWorktreePreparation(
+      repo,
+      nestedLivePrep,
+      'HEAD',
+      createWorktreePreparationLockReason('nested-live-prep', machine),
+      {}
+    )
+
     await Promise.all([
       startStalePreparationCleanup(repo, repo, {}),
       startStalePreparationCleanup(repo, repo, {}, root),
@@ -377,6 +407,9 @@ describe('prepared checkout identity guard when .git is missing', () => {
     await expect(lstat(interruptedMarker)).rejects.toMatchObject({ code: 'ENOENT' })
     expect((await lstat(liveQuarantineDir)).isDirectory()).toBe(true)
     expect((await lstat(liveQuarantineMarker)).isFile()).toBe(true)
+    expect((await lstat(nestedPrepQuarantine)).isDirectory()).toBe(true)
+    expect((await lstat(nestedLivePrep)).isDirectory()).toBe(true)
+    expect((await lstat(nestedPrepMarker)).isFile()).toBe(true)
     expect(await readFile(join(unowned, 'user-edits.txt'), 'utf8')).toBe('unowned user work\n')
     expect((await lstat(otherHostOrphan)).isDirectory()).toBe(true)
     expect((await lstat(repaired)).isDirectory()).toBe(true)

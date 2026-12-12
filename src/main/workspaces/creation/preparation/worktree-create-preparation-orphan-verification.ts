@@ -136,13 +136,10 @@ export async function hasRegisteredMatchOrDescendant(
   signal: AbortSignal,
   freshListing = false
 ): Promise<boolean> {
+  const listOptions = { ...options, signal, includeCreatePreparations: true }
   const listed = freshListing
-    ? await listWorktreesStrict(repoPath, { ...options, signal })
-    : await listWorktreeGraphSharedStrict(repoPath, {
-        ...options,
-        signal,
-        includeCreatePreparations: true
-      })
+    ? await listWorktreesStrict(repoPath, listOptions)
+    : await listWorktreeGraphSharedStrict(repoPath, listOptions)
   const targetKeys = await Promise.all(
     targetPaths.map((targetPath) => canonicalPreparationHostKey(targetPath, signal))
   )
