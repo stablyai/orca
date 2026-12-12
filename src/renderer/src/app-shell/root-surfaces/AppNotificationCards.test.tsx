@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { useAppStore } from '../../store/index'
 import type { AgentCliUpdateHost } from '../../store/slices/runtime-host-updates/agent-cli-updates'
 import { AppNotificationCards } from './AppNotificationCards'
@@ -28,16 +30,15 @@ const CODEX_UPDATE = {
   runnable: true
 }
 
-function renderCards(): ReturnType<typeof render> {
-  return render(
-    <AppNotificationCards
-      activeView="terminal"
-      shouldMountUpdateCard={false}
-      chatUiHereCornerCardOpen={false}
-      onChatUiHereCornerCardClose={() => {}}
-    />
-  )
-}
+const cardsEl = (activeView: TopLevelView = 'terminal') => (
+  <AppNotificationCards
+    activeView={activeView}
+    shouldMountUpdateCard={false}
+    chatUiHereCornerCardOpen={false}
+    onChatUiHereCornerCardClose={() => {}}
+  />
+)
+const renderCards = (activeView: TopLevelView = 'terminal') => render(cardsEl(activeView))
 
 describe('AppNotificationCards AgentCliUpdateCard', () => {
   beforeEach(() => {
@@ -52,8 +53,40 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     vi.restoreAllMocks()
   })
 
-  it('keeps AgentCliUpdateCard unmounted until agentCliUpdates has entries, then mounts and offers updates', async () => {
+  it('suppresses toast when workspace sidebar or status bar is visible, and falls back on full-page/AppRail views', async () => {
     const getItemSpy = vi.spyOn(Storage.prototype, 'getItem')
+    const hosts = new Map<string, AgentCliUpdateHost>([['', { updates: [CODEX_UPDATE], runs: {} }]])
+    useAppStore.setState({ sidebarOpen: true, statusBarVisible: false, agentCliUpdates: hosts })
+    const { rerender } = renderCards('terminal')
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+    expect(getItemSpy).not.toHaveBeenCalledWith('orca.agentCliUpdateCard.v1')
+    act(() => useAppStore.setState({ sidebarOpen: false, statusBarVisible: true }))
+    expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+    act(() => useAppStore.setState({ sidebarOpen: true, statusBarVisible: false }))
+    for (const view of ['settings', 'activity', 'space'] as const) {
+      rerender(cardsEl(view))
+      expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
+    }
+    act(() =>
+      useAppStore.setState({
+        settings: {
+          ...(useAppStore.getState().settings ?? getDefaultSettings('/tmp')),
+          experimentalAppRail: true
+        }
+      })
+    )
+    rerender(cardsEl('tasks'))
+    expect(await screen.findByRole('complementary', { name: 'Agent CLI updates' })).toBeTruthy()
+    rerender(cardsEl('terminal'))
+    expect(screen.queryByRole('complementary', { name: 'Agent CLI updates' })).toBeNull()
+  })
+
+  it('keeps AgentCliUpdateCard unmounted until agentCliUpdates has entries, then mounts fallback when sidebar and status bar are both hidden', async () => {
+    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem')
+    useAppStore.setState({ sidebarOpen: false, statusBarVisible: false })
 
     renderCards()
     await act(async () => {
@@ -87,6 +120,8 @@ describe('AppNotificationCards AgentCliUpdateCard', () => {
     })
 
     useAppStore.setState({
+      sidebarOpen: false,
+      statusBarVisible: false,
       agentCliUpdates: new Map<string, AgentCliUpdateHost>([
         ['', { updates: [CODEX_UPDATE], runs: {} }]
       ]),

@@ -5,6 +5,7 @@ import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/pr
 import { NotificationCardStack } from '../../components/notifications/NotificationCardStack'
 import { StarNagCard } from '../../components/star-nag/StarNagCard'
 import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/removal/run/WorkspaceCleanupRunCard'
+import { isWorkspaceSidebarVisible } from '../../components/app-rail/app-rail-layout'
 import { OverlayBoundary } from './app-root-surface-boundaries'
 import { useAppStore } from '../../store/index'
 
@@ -42,8 +43,12 @@ export function AppNotificationCards({
   chatUiHereCornerCardOpen: boolean
   onChatUiHereCornerCardClose: () => void
 }): JSX.Element {
-  // Keep the lazy card chunk unloaded until a host has CLI update state.
-  const hasAgentCliUpdates = useAppStore((s) => s.agentCliUpdates.size > 0)
+  const showCliCard = useAppStore(
+    (s) =>
+      s.agentCliUpdates.size > 0 &&
+      !s.statusBarVisible &&
+      !isWorkspaceSidebarVisible(activeView, s.sidebarOpen, s.settings)
+  )
 
   return (
     <NotificationCardStack>
@@ -54,7 +59,7 @@ export function AppNotificationCards({
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {hasAgentCliUpdates ? (
+      {showCliCard ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.agent-cli-update-card" resetKey={activeView}>
             <AgentCliUpdateCard />
