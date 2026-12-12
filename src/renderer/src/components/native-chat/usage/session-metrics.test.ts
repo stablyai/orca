@@ -10,9 +10,9 @@ describe('formatSessionCost', () => {
 })
 
 describe('formatSessionWallClock', () => {
-  it('formats elapsed time in seconds, minutes, or hours and minutes', () => {
-    expect(formatSessionWallClock(10_000, 9_000)).toBe('0s')
-    expect(formatSessionWallClock(0, 42_000)).toBe('42s')
+  it('formats elapsed time in minutes, or hours and minutes', () => {
+    expect(formatSessionWallClock(10_000, 9_000)).toBe('0m')
+    expect(formatSessionWallClock(0, 42_000)).toBe('0m')
     expect(formatSessionWallClock(0, 12 * 60_000 + 15_000)).toBe('12m')
     expect(formatSessionWallClock(0, 64 * 60_000)).toBe('1h 04m')
   })
