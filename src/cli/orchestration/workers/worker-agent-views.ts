@@ -14,6 +14,7 @@ import type {
 } from './worker-view-results'
 
 type WorkerShowFields = {
+  serviceTier?: string
   dispatchId: string
   taskId?: string
   runId?: string
@@ -55,6 +56,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       followUpOf: value.dispatch?.followUpOf ?? undefined,
       state: value.worker.state,
       stage: value.worker.stage,
+      serviceTier: value.worker.startOptions?.launch?.effective?.serviceTier,
       liveness: livenessField(value.projection),
       activity: knownActivity(value.projection),
       lastActivity: lastActivity(value.projection),

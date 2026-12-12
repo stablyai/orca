@@ -48,7 +48,19 @@ export function checkAgentLaunchModelPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
+  serviceTier?: string
 }): AgentLaunchModelPreferenceCheck {
+  if (args.serviceTier !== undefined) {
+    if (args.agent !== 'codex') {
+      return refuse('invalid_argument', 'Only Codex supports --service-tier.')
+    }
+    if (!args.model) {
+      return refuse('invalid_argument', '--service-tier requires --model.')
+    }
+    if (!/^[a-z][a-z0-9_-]{0,63}$/.test(args.serviceTier)) {
+      return refuse('invalid_argument', 'Invalid --service-tier id.')
+    }
+  }
   if (args.effort && !args.model) {
     return refuse('invalid_argument', '--effort requires --model.')
   }
@@ -105,6 +117,7 @@ export function checkAgentLaunchModelPreferences(args: {
 
   const requested: AgentLaunchPreferences = {
     model: args.model,
+    ...(args.serviceTier ? { serviceTier: args.serviceTier } : {}),
     ...(args.effort ? { effort: args.effort } : {})
   }
   if (structuredOnly) {
@@ -113,7 +126,8 @@ export function checkAgentLaunchModelPreferences(args: {
   const resolved = resolveAgentSessionOptionLaunch(args.agent, requested, [], false)
   if (
     resolved.appliedValues.model !== args.model ||
-    resolved.appliedValues.effort !== args.effort
+    resolved.appliedValues.effort !== args.effort ||
+    resolved.appliedValues.serviceTier !== args.serviceTier
   ) {
     return refuse(
       'invalid_argument',
