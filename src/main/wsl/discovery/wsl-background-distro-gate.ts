@@ -11,10 +11,12 @@ import {
 import {
   confirmedWslRunningFloor,
   recordWslDistroMayHaveStopped,
+  wslRunningProofFloor,
   recordWslDistroWoken,
   recordWslRunningListObserved,
   settledWslRunningFloor as settledRunningFloor,
   sleepUntilPerformanceTime,
+  wslDistroMayHaveStoppedAt,
   wslDistroWakeActStartedAt,
   wslDistroWokenAt,
   WSL_STOP_CONFIRM_MAX_WAIT_MS,
@@ -66,14 +68,15 @@ export async function readConfirmedRunningWslDistros(
   }
 }
 
-export type WslDistroGateNote = { kind: 'stopped' | 'woken'; distro: string }
+// `shellExit`: the stop was a guest shell's own reported exit, so only the settle applies.
+export type WslDistroGateNote = { kind: 'stopped' | 'woken'; distro: string; shellExit?: boolean }
 const noteListeners = new Set<(note: WslDistroGateNote) => void>()
 
 function ensureStopSubscription(): void {
   unsubscribeObserved ??= onConfirmedRunningWslDistros(recordWslRunningListObserved)
   unsubscribeStops ??= onRunningWslDistrosStopped((stopped) => {
     for (const candidate of stopped) {
-      recordWslDistroMayHaveStopped(candidate, true)
+      recordWslDistroMayHaveStopped(candidate, { seen: true })
       notifyGateNoteListeners({ kind: 'stopped', distro: candidate })
     }
   })
@@ -95,10 +98,21 @@ function notifyGateNoteListeners(note: WslDistroGateNote): void {
   })
 }
 
-/** A link into the distro died, or a read saw it stop: later running reads must start after it settles. */
-export function noteWslDistroMayHaveStopped(distro: string): void {
-  recordWslDistroMayHaveStopped(distro)
-  notifyGateNoteListeners({ kind: 'stopped', distro })
+/**
+ * A link into the distro died, or a read saw it stop: later running reads must start after it
+ * settles. `shellExit`: a bridge pane's guest shell reported its own exit first (a terminate or
+ * shutdown kills it without that), so a list naming the distro needs no confirm window.
+ */
+export function noteWslDistroMayHaveStopped(
+  distro: string,
+  options: { shellExit?: boolean } = {}
+): void {
+  recordWslDistroMayHaveStopped(distro, options)
+  notifyGateNoteListeners({
+    kind: 'stopped',
+    distro,
+    ...(options.shellExit ? { shellExit: true } : {})
+  })
 }
 
 /**
@@ -122,6 +136,11 @@ onWslDistroLaunchSignal(noteWslDistroLaunched)
 /** Whether a user act or Orca launch woke `distro` at or after `since` (performance.now()). */
 export function wasWslDistroWokenSince(distro: string, since: number): boolean {
   return wslDistroWokenAt(distro) >= since
+}
+
+/** Whether a link into `distro` died, or a read saw it stop, at or after `since`. */
+export function wasWslDistroMayHaveStoppedSince(distro: string, since: number): boolean {
+  return wslDistroMayHaveStoppedAt(distro) >= since
 }
 
 /** Whether a succeeded user act begun at or after `since` woke `distro`: it started the distro. */
@@ -160,7 +179,9 @@ export async function confirmWslRunningReadAnchor(
   anchor: number | undefined,
   waitUntil = Infinity
 ): Promise<number | undefined | 'capped'> {
-  const floor = confirmedWslRunningFloor(distro)
+  // A wake since the read began voids no running answer; a stop does, even one a list saw end
+  // (noted when that list landed): a read begun inside its settle window may predate it.
+  const floor = wslRunningProofFloor(distro)
   if (floor <= (anchor ?? -Infinity)) {
     return undefined
   }
@@ -179,6 +200,27 @@ function namesDistro(read: WslRunningDistrosRead, distro: string): boolean {
 }
 
 /**
+ * The last confirmed list, when it names `distro` and was probed after `startedAfter` and any stop's
+ * windows. A user act settling since (an Explorer expand, a file open) leaves it standing: acts
+ * start distros, never stop them, so a burst of them must not cost a `wsl.exe` list each.
+ */
+function runningProofSince(
+  distro: string,
+  startedAfter: number | undefined
+): WslRunningDistrosRead | null {
+  const observation = peekConfirmedRunningWslDistrosObservation()
+  if (
+    startedAfter === undefined ||
+    observation === null ||
+    observation.probeStartedAt < Math.max(startedAfter, wslRunningProofFloor(distro)) ||
+    !observation.distros.some((candidate) => distroKey(candidate) === distroKey(distro))
+  ) {
+    return null
+  }
+  return { status: 'confirmed', distros: [...observation.distros] }
+}
+
+/**
  * One running read for `distro`: a list naming it inside a stop's confirm window is read again past
  * it, and again past a later stop noted while it waited, for at most WSL_STOP_CONFIRM_MAX_WAIT_MS.
  * Past that cap it answers unavailable: background work skips the distro, and nothing calls it stopped.
@@ -188,6 +230,10 @@ async function readConfirmingRunning(
   startedAfter: number | undefined,
   read: (startedAfter: number | undefined) => Promise<WslRunningDistrosRead>
 ): Promise<WslRunningDistrosRead> {
+  const proof = runningProofSince(distro, startedAfter)
+  if (proof) {
+    return proof
+  }
   let anchor = await settledWslRunningReadAnchor(distro, startedAfter)
   let running = await read(anchor)
   const waitUntil = performance.now() + WSL_STOP_CONFIRM_MAX_WAIT_MS

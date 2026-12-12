@@ -17,6 +17,7 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { revealWorkerPane } from '@/lib/open-orchestration-worker'
 import { useAppStore } from '@/store'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
@@ -168,7 +169,7 @@ function shownChatTab(workspaceId: string, sessionId: string): { id: string } | 
     return null
   }
   const state = useAppStore.getState()
-  if (state.activeView !== 'terminal' || state.activeWorktreeId !== workspaceId) {
+  if (!selectWorkspaceShown(state, workspaceId)) {
     return null
   }
   const tab = selectFocusedChatTab(state, workspaceId)

@@ -12,7 +12,10 @@ import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-c
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { isCrossStoreParent } from '@/store/slices/worktrees/metadata/cross-store-parent-ref'
 import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
-import { getCyclicProjectedWorktreeLineageIds } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+import {
+  getCyclicProjectedWorktreeLineageIds,
+  getSidebarLineageParentsByIdentity
+} from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import {
   getReorderedWorktreeIdsToUnnest,
   getReorderUnnestRows,
@@ -51,14 +54,13 @@ export function useWorktreeLineageDropCommit(args: {
   worktreeMap: Map<string, Worktree>
   worktreeLineageById: Record<string, WorktreeLineage>
   getWorktreeDragGroups: () => readonly WorktreeDragGroup[]
-  keepsFolderParent: (identity: string, point: WorktreeReorderDropPoint | undefined) => boolean
-  captureFolderRetention: (
+  keepsParent: (identity: string, point: WorktreeReorderDropPoint | undefined) => boolean
+  captureParentRetention: (
     point: WorktreeReorderDropPoint | undefined,
-    folders: ReadonlySet<string>
+    parents: ReadonlySet<string>
   ) => WorktreeReorderDropPoint | undefined
 }) {
-  const { repoMap, worktreeMap, worktreeLineageById, getWorktreeDragGroups, keepsFolderParent } =
-    args
+  const { repoMap, worktreeMap, worktreeLineageById, getWorktreeDragGroups, keepsParent } = args
   const worktrees = useAllWorktrees()
   const parentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const folderParentOf = useCallback(
@@ -71,18 +73,31 @@ export function useWorktreeLineageDropCommit(args: {
     },
     [parentIdentities]
   )
-  const { captureFolderRetention: captureGeometry } = args
-  const captureFolderRetention = useCallback(
+  // Why: the parent the sidebar nests the row under, so the keep check measures the rendered card.
+  const workspaceParentOf = useCallback(
+    (identity: string) => {
+      const parent = getSidebarLineageParentsByIdentity(
+        worktreeLineageById,
+        getCachedRowsByIdentity(worktrees),
+        parentIdentities
+      ).get(identity)
+      return parent ? getWorktreeHostIdentity(parent) : undefined
+    },
+    [parentIdentities, worktreeLineageById, worktrees]
+  )
+  const { captureParentRetention: captureGeometry } = args
+  const captureParentRetention = useCallback(
     (
       point: WorktreeReorderDropPoint | undefined,
       pickedCopies: DraggedWorktreeCopies,
       sourceGroupKey: string
     ) => {
-      const folders = new Set<string>()
+      const parents = new Set<string>()
       let members: readonly string[] | undefined
       for (const copy of pickedCopies) {
         const identity = getWorktreeHostIdentity(copy)
-        const parent = folderParentOf(identity)
+        // Why: rows move after the reorder, so measure either parent kind's card before it.
+        const parent = folderParentOf(identity) ?? workspaceParentOf(identity)
         if (parent) {
           if (members === undefined) {
             members =
@@ -90,13 +105,13 @@ export function useWorktreeLineageDropCommit(args: {
               []
           }
           if (members.includes(identity)) {
-            folders.add(parent)
+            parents.add(parent)
           }
         }
       }
-      return captureGeometry(point, folders)
+      return captureGeometry(point, parents)
     },
-    [captureGeometry, folderParentOf, getWorktreeDragGroups]
+    [captureGeometry, folderParentOf, getWorktreeDragGroups, workspaceParentOf]
   )
   const { assignWorktreeParent, assignCrossStoreWorktreeParent, updateWorktreeLineage } =
     getAppStoreState()
@@ -233,17 +248,19 @@ export function useWorktreeLineageDropCommit(args: {
         pickedCopies: unnestArgs.pickedCopies ?? [],
         sourceGroupIdentities: sourceGroup.worktreeIds,
         folderParentOf,
-        keepsFolderParent: (folder) => keepsFolderParent(folder, unnestArgs.dropPoint)
+        workspaceParentOf,
+        keepsParent: (parent) => keepsParent(parent, unnestArgs.dropPoint)
       })
       if (rows.length === 0) {
         return
       }
-      // Why: dropping a nested card on a reorder line is the un-nest escape hatch; clear only the dragged children.
+      // Why: dropping a nested card on a reorder line outside its parent is the un-nest escape hatch; clear only the dragged children.
       void unnestWorktrees(rows, updateWorktreeLineage)
     },
     [
-      keepsFolderParent,
+      keepsParent,
       folderParentOf,
+      workspaceParentOf,
       updateWorktreeLineage,
       getWorktreeDragGroups,
       worktreeLineageById,
@@ -254,7 +271,7 @@ export function useWorktreeLineageDropCommit(args: {
   return {
     getEligibleLineageDropTarget,
     commitWorktreeLineageParentDrop,
-    captureFolderRetention,
+    captureParentRetention,
     clearReorderedWorktreeParents
   }
 }

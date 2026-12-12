@@ -97,6 +97,9 @@ async function createRig() {
     )
 
   let rotateContextOnNextEpochRead = false
+  // What each chat's async-question Skip saved.
+  const skippedThrough = new Map<string, string>()
+  let skipFails = false
 
   const mountHost = async () => {
     const records = buildRecords()
@@ -166,7 +169,13 @@ async function createRig() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: provides the host store and start-journal ports exercised by sendBotItemMail.
     setStructuredAgentSessionHost({
       deps: hostDeps,
-      ...startJournal
+      ...startJournal,
+      skipAsyncQuestions: async (sessionId: string, itemId: string) => {
+        if (skipFails) {
+          throw new Error('chat unavailable')
+        }
+        skippedThrough.set(sessionId, itemId)
+      }
     } as unknown as StructuredAgentSessionHost)
 
     return openedJournals
@@ -266,6 +275,10 @@ async function createRig() {
       return runtime
     },
     wakes,
+    skippedThrough,
+    failSkips: () => {
+      skipFails = true
+    },
     readNotes,
     restart,
     rotateContextOnce: () => {
@@ -533,5 +546,76 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     await rig.restart()
     expect(rig.items.owedMail(0).mails).toEqual([])
     expect(await rig.readNotes(HOME)).toHaveLength(1)
+  })
+})
+
+describe('sendBotItemMail settles the chat questions an owner answer names', () => {
+  async function answeredAsk(rig: Awaited<ReturnType<typeof createRig>>) {
+    const { uid } = rig.items.add(
+      {
+        ownerBotId: BOT_ID,
+        chatId: HOME,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Daily research',
+        status: 'working',
+        links: []
+      },
+      HOME_ACTOR,
+      1_000
+    )
+    rig.items.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: { questions: [{ prompt: 'Signed in yet?', options: [] }] },
+        chatQuestion: { sessionId: HOME, itemId: 'question-row' }
+      },
+      HOME_ACTOR,
+      2_000
+    )
+    // A sibling chat's newer ask replaces it; the owner answers that one.
+    rig.items.set(
+      uid,
+      { status: 'needs_you', ask: { questions: [{ prompt: 'Retry later?', options: [] }] } },
+      SIBLING_ACTOR,
+      3_000
+    )
+    rig.items.ownerComment(uid, 'Retry later', OWNER_ACTOR)
+    const owed = rig.items.owedMail(0).mails.at(-1)
+    expect(owed).toBeDefined()
+    return owed!
+  }
+
+  it('settles before the mail lands, so a send retried after a failed insert settles again and mails once', async () => {
+    const rig = await createRig()
+    const owed = await answeredAsk(rig)
+    const insert = rig.mail.insertMessage.bind(rig.mail)
+    let failInsert = true
+    rig.mail.insertMessage = (message) => {
+      if (failInsert) {
+        failInsert = false
+        throw new Error('disk full')
+      }
+      return insert(message)
+    }
+
+    await expect(sendBotItemMail(rig.runtime, owed)).rejects.toThrow('disk full')
+    expect(rig.skippedThrough.get(HOME)).toBe('question-row')
+    expect(rig.mail.getMessageById(botItemMailId(owed.id))).toBeFalsy()
+
+    rig.skippedThrough.clear()
+    expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
+    expect(rig.skippedThrough.get(HOME)).toBe('question-row')
+    expect(rig.mail.getMessageById(botItemMailId(owed.id))).toBeTruthy()
+  })
+
+  it('still mails the answer when the chat cannot be settled', async () => {
+    const rig = await createRig()
+    const owed = await answeredAsk(rig)
+    rig.failSkips()
+
+    expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
+    expect(rig.skippedThrough.size).toBe(0)
+    expect(rig.mail.getMessageById(botItemMailId(owed.id))).toBeTruthy()
   })
 })

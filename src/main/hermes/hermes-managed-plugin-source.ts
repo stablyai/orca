@@ -25,17 +25,6 @@ export const HERMES_EVENTS = [
   'on_session_reset'
 ] as const
 
-// Hermes' shared gateway binds only these client env names to a session; KEY/TOKEN names never travel.
-export const HERMES_CLIENT_ENV_PASSTHROUGH: readonly string[] = [
-  ORCA_SCRUB_SAFE_PANE_ENV,
-  ORCA_SCRUB_SAFE_LAUNCH_ENV,
-  'ORCA_TAB_ID',
-  'ORCA_WORKTREE_ID',
-  'ORCA_AGENT_HOOK_ENDPOINT',
-  'ORCA_AGENT_HOOK_ENV',
-  'ORCA_AGENT_HOOK_VERSION'
-]
-
 // Hermes emits ~500 bytes of bash save/restore per registered session env name, which overflows
 // Windows Git Bash's ~8 KiB -c limit when all 14 ORCA_* names are registered (#51914).
 // Pass only the token and CLI launcher here; `orca` reads the rest from the session file.

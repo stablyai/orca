@@ -2,11 +2,9 @@ import { issueBrowserGuestNavigation } from '../host-guest/metadata/browser-gues
 import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import {
-  isPathInsideWorktree,
-  toWorktreeRelativePath
-} from '../../../../../shared/terminal/links/terminal-links'
+import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
 import { useAppStore } from '@/store/index'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   normalizeBrowserNavigationUrl,
@@ -123,12 +121,11 @@ export function navigateBrowserPageToUrl({
 
         let relativePath = notebookPath
         // Why: a project link out of the project keeps its absolute path, so it reads as user-named.
-        if (
-          activeWorktree?.path &&
-          !stat.escapesWorktree &&
-          isPathInsideWorktree(notebookPath, activeWorktree.path)
-        ) {
-          relativePath = toWorktreeRelativePath(notebookPath, activeWorktree.path) ?? notebookPath
+        if (activeWorktree?.path && !stat.escapesWorktree) {
+          relativePath =
+            toWorktreeRelativePath(notebookPath, activeWorktree.path, {
+              foldUnicode: worktreeHostFoldsUnicodeSpellings(worktreeId, activeWorktree.path)
+            }) ?? notebookPath
         }
 
         // Why: file:// notebooks in the browser are otherwise rendered as raw JSON by Chromium.

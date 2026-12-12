@@ -13,7 +13,7 @@ const nodeOptions = appendBuildOldSpaceOption(process.env.NODE_OPTIONS)
 
 const child = spawn(
   process.execPath,
-  [viteCli, 'build', '--config', 'vite.web.config.ts', ...process.argv.slice(2)],
+  [viteCli, 'build', '--config', 'config/vite.web.config.ts', ...process.argv.slice(2)],
   {
     stdio: 'inherit',
     env: {

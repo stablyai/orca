@@ -1,4 +1,6 @@
-import { defineMethod, defineStreamingMethod } from '../../core'
+import { defineMethod, defineStreamingMethod, InvalidArgumentError } from '../../core'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+import { isBrowserEngineSidecarLaunch } from '../../callers/browser-engine-sidecar-launch'
 import { BrowserError } from '../../../../browser/browser-error'
 
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -41,6 +43,8 @@ export const BROWSER_SCREENCAST_METHODS = [
       params,
       {
         runtime,
+        caller,
+        callerScope,
         connectionId,
         pairedDeviceId,
         clientKind,
@@ -50,26 +54,39 @@ export const BROWSER_SCREENCAST_METHODS = [
       },
       emit
     ) =>
-      runtime.browserScreencast(params, {
-        connectionId,
-        pairedDeviceId,
-        // Pairing scope distinguishes phone drivers from desktop/web viewers of the same stream.
-        clientKind,
-        sendBinary,
-        registerBinaryMessageHandler,
-        signal,
-        emit
-      })
+      runtime.browserScreencast(
+        !isBrowserEngineSidecarLaunch() && (!caller || isAgentRpcCaller(caller))
+          ? { ...params, pagePrompts: undefined }
+          : params,
+        {
+          connectionId,
+          pairedDeviceId,
+          // Pairing scope distinguishes phone drivers from desktop/web viewers of the same stream.
+          clientKind,
+          isBotShare: callerScope?.kind === 'bot-share',
+          sendBinary,
+          registerBinaryMessageHandler,
+          signal,
+          emit
+        }
+      )
   }),
   defineMethod({
     name: 'browser.pagePromptAnswer',
     permission: 'workspace',
     share: 'not-shared',
     params: PagePromptAnswer,
-    // Like an ack, the answer names what it answers; only a device streaming the asking page is heard.
-    handler: async (params, { pairedDeviceId }) => ({
-      result: await respondToStreamedBrowserPagePrompt(pairedDeviceId, params)
-    })
+    // Like an ack, the answer names what it answers; only a non-agent device streaming the asking page is heard.
+    handler: async (params, { caller, callerScope, pairedDeviceId }) => {
+      if (!isBrowserEngineSidecarLaunch() && (!caller || isAgentRpcCaller(caller))) {
+        throw new InvalidArgumentError("Agents can't answer browser page prompts.")
+      }
+      return {
+        result: await respondToStreamedBrowserPagePrompt(pairedDeviceId, params, {
+          isBotShare: callerScope?.kind === 'bot-share'
+        })
+      }
+    }
   }),
   defineMethod({
     name: 'browser.fileChooserAnswer',

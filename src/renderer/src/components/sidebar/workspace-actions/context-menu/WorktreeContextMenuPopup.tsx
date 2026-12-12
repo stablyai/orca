@@ -1,6 +1,5 @@
 import {
   DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -34,13 +33,19 @@ import {
   shouldShowWorktreeContextMenuDeleteShortcut,
   useWorktreeContextMenuDeleteShortcut
 } from './use-worktree-context-menu-delete-shortcut'
+import { AgentRowAwareMenuContent } from './AgentRowMenuItems'
+import type { AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function WorktreeContextMenuPopup({
   model,
-  openedFromAgentRow
+  openedFromAgentRow,
+  agentRow,
+  openedFromKeyboard
 }: {
   model: WorktreeContextMenuModel
   openedFromAgentRow: boolean
+  agentRow: AgentRowMenuTarget | null
+  openedFromKeyboard: boolean
 }): React.JSX.Element {
   const {
     batchDeleteWorktrees,
@@ -114,7 +119,11 @@ export function WorktreeContextMenuPopup({
             style={{ left: menuPoint.x, top: menuPoint.y }}
           />
         </DropdownMenuTrigger>
-        <DropdownMenuContent
+        <AgentRowAwareMenuContent
+          agentRow={agentRow}
+          worktreeId={worktree.id}
+          openedFromKeyboard={openedFromKeyboard}
+          onClose={() => setMenuOpenState(false)}
           className={cn('min-w-52', contentClassName)}
           sideOffset={0}
           align="start"
@@ -230,7 +239,7 @@ export function WorktreeContextMenuPopup({
               <WorktreeDeveloperMenu worktreeId={worktree.id} disabled={isDeleting} />
             </>
           ) : null}
-        </DropdownMenuContent>
+        </AgentRowAwareMenuContent>
       </DropdownMenu>
       <WorktreeContextMenuOverlays model={model} />
     </>

@@ -87,11 +87,16 @@ export function buildManagedGuestChildPopupResponse(
     return tab ? discardPopupChildWindow(o, input.url) : null
   }
   if (isNativeBrowserPopupRequest(input)) {
+    const canConvertToTab =
+      input.nativeOpensAsTab !== false &&
+      !noOpener.preserveSandbox &&
+      Boolean(input.tryOpenAsTabWithoutOpener)
     return allowNativeBrowserPopup({
       opener: guest,
       options: safe,
       background: input.disposition === 'background-tab',
       showWhenAppActive,
+      deferShow: canConvertToTab,
       canPresent: input.hasOwner,
       onCreated: (o) => openAsTab(o, input.nativeOpensAsTab !== false) ?? input.createChildWindow(o)
     })

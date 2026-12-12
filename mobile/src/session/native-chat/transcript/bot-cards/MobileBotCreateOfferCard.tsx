@@ -361,6 +361,8 @@ function MobileSameHostBotOfferCard({
         <MobileBotCardActions>
           <MobileNativeChatNoticePill
             label={say('open')}
+            // A chat can hold several created cards; each Open says which bot it opens.
+            accessibilityLabel={say('openBot', { name: view.title })}
             onPress={() => host.openBotHome(created)}
           />
         </MobileBotCardActions>
