@@ -3798,7 +3798,7 @@
       },
       "search": {
         "mcp": "mcp",
-        "protocol": "model context protocol",
+        "protocol": "protocolo de contexto de modelo",
         "tools": "ferramentas",
         "servers": "servidores"
       }

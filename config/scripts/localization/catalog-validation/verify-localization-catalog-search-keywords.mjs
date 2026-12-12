@@ -46,7 +46,13 @@ function unwrapExpression(node) {
 
 function findSearchKeywordTranslatorAlias(node, sourceFile) {
   let expr = node
-  while (expr.parent && ts.isParenthesizedExpression(expr.parent)) {
+  while (
+    expr.parent &&
+    (ts.isParenthesizedExpression(expr.parent) ||
+      ts.isAsExpression(expr.parent) ||
+      ts.isSatisfiesExpression(expr.parent)) &&
+    expr.parent.expression === expr
+  ) {
     expr = expr.parent
   }
   const parent = expr.parent

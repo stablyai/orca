@@ -2778,7 +2778,7 @@
       },
       "search": {
         "mcp": "mcp",
-        "protocol": "model context protocol",
+        "protocol": "model bağlam protokolü",
         "tools": "araçlar",
         "servers": "sunucular"
       }

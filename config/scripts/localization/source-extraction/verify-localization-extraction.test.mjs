@@ -11,14 +11,18 @@ describe('search keyword localization guards', () => {
   it('accepts translateSearchKeyword bindings and rejects aliased or unbound translator calls', () => {
     const valid = [
       'const translateSearchKeyword = searchKeywordTranslator(t)',
+      'const translateSearchKeyword = searchKeywordTranslator(t) as SearchKeywordTranslator',
+      'const translateSearchKeyword = searchKeywordTranslator(t) satisfies SearchKeywordTranslator',
       'let translateSearchKeyword: SearchKeywordTranslator',
-      'translateSearchKeyword = searchKeywordTranslator(t)'
+      'translateSearchKeyword = (searchKeywordTranslator(t) as SearchKeywordTranslator)'
     ].join('\n')
     expect(collectSearchKeywordDiagnostics(sampleFile, valid, root).translatorAliases).toEqual([])
 
     const invalid = [
       "import { searchKeywordTranslator as makeKeyword } from '../search/settings-search-keywords'",
       'const keyword = searchKeywordTranslator(t)',
+      'const typedKeyword = searchKeywordTranslator(t) as SearchKeywordTranslator',
+      'const satisfiedKeyword = searchKeywordTranslator(t) satisfies SearchKeywordTranslator',
       'let kw',
       'kw = makeKeyword(t)',
       "searchKeywordTranslator(t)('settings.sample.key', 'sample')"
@@ -29,8 +33,10 @@ describe('search keyword localization guards', () => {
       )
     ).toEqual([
       { line: 2, actualName: 'keyword' },
-      { line: 4, actualName: 'kw' },
-      { line: 5, actualName: '<unbound>' }
+      { line: 3, actualName: 'typedKeyword' },
+      { line: 4, actualName: 'satisfiedKeyword' },
+      { line: 6, actualName: 'kw' },
+      { line: 7, actualName: '<unbound>' }
     ])
   })
 

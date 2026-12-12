@@ -2462,7 +2462,7 @@
       },
       "search": {
         "mcp": "mcp",
-        "protocol": "model context protocol",
+        "protocol": "protocole de contexte de modèle",
         "tools": "outils",
         "servers": "serveurs"
       }
