@@ -38,9 +38,19 @@ export function googleChoiceDescription(choice: GoogleServiceChoice): string {
 }
 
 export function googleServiceLabel(service: GoogleService): string {
-  return service === 'contacts'
-    ? translate('bots.google.service.contacts', 'Find people by name')
-    : GOOGLE_SERVICE_INFO[service].label
+  switch (service) {
+    case 'contacts':
+      return translate('bots.google.service.contacts', 'Find people by name')
+    case 'calendar':
+      return translate('bots.google.choice.calendar', 'Calendar')
+    case 'drive':
+      return translate('bots.google.service.drive', 'Drive')
+    // Product names stay in English.
+    case 'gmail':
+    case 'docs':
+    case 'sheets':
+      return GOOGLE_SERVICE_INFO[service].label
+  }
 }
 
 /** A readiness row's words, and the one action that fixes it. */

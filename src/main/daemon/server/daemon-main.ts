@@ -29,6 +29,7 @@ export type DaemonStartOptions = {
   onIdleShutdown?: () => void
   onRpcShutdown?: () => void
   onShutdownRequested?: () => void
+  onParkWithoutExit?: () => void
   initialAdoptionTestConfig?: DaemonServerOptions['initialAdoptionTestConfig']
 }
 
@@ -80,6 +81,7 @@ export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandl
     ...(opts.onIdleShutdown ? { onIdleShutdown: opts.onIdleShutdown } : {}),
     ...(opts.onRpcShutdown ? { onRpcShutdown: opts.onRpcShutdown } : {}),
     ...(opts.onShutdownRequested ? { onShutdownRequested: opts.onShutdownRequested } : {}),
+    ...(opts.onParkWithoutExit ? { onParkWithoutExit: opts.onParkWithoutExit } : {}),
     ...(opts.initialAdoptionTestConfig
       ? { initialAdoptionTestConfig: opts.initialAdoptionTestConfig }
       : {})

@@ -1,0 +1,485 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
+import {
+  configureDetachedRustPtyHost,
+  shutdownSharedRustPtyHostClient
+} from '../../pty/rust-pty-host/pty-backend'
+import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
+import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
+import { DaemonServer } from '../server/daemon-server'
+import { HandoverImportReceiptCache } from '../server/daemon-handover-receipt-cache'
+import { DaemonClient } from '../transport/client/daemon-client'
+import * as daemonLiveHandoverGate from './daemon-live-handover-gate'
+import { tryCrossProtocolDaemonHandover } from './daemon-live-handover'
+
+describe.skipIf(process.platform === 'win32')(
+  'Live daemon handover pre-claim rejection and post-claim roll-forward (STA-25153)',
+  () => {
+    const tempDirs: string[] = []
+
+    afterEach(async () => {
+      await shutdownSharedRustPtyHostClient({ forceKill: true })
+      configureDetachedRustPtyHost(null)
+      for (const dir of tempDirs.splice(0)) {
+        await rm(dir, { recursive: true, force: true }).catch(() => {})
+      }
+    })
+
+    it('keeps all live sessions on the old daemon when handover import fails before the claim', async () => {
+      const bin = await resolveRustPtyHostBinary()
+      if (!bin) {
+        return
+      }
+      const dir = await mkdtemp(join(tmpdir(), 'orca-daemon-ho-preclaim-'))
+      tempDirs.push(dir)
+      configureDetachedRustPtyHost(dir)
+
+      const sock69 = join(dir, 'daemon-v69.sock')
+      const tok69 = join(dir, 'daemon-v69.token')
+      const pid69 = join(dir, 'daemon-v69.pid')
+      const sock70 = join(dir, 'daemon-v70.sock')
+      const tok70 = join(dir, 'daemon-v70.token')
+
+      const daemonA = new DaemonServer({
+        socketPath: sock69,
+        tokenPath: tok69,
+        protocolVersion: 69,
+        spawnSubprocess: (opts) => createPtySubprocess(opts)
+      })
+      const daemonC = new DaemonServer({
+        socketPath: sock70,
+        tokenPath: tok70,
+        protocolVersion: 70,
+        spawnSubprocess: (opts) => createPtySubprocess(opts)
+      })
+      await daemonA.start()
+      await daemonC.start()
+
+      const gateSpy = vi
+        .spyOn(daemonLiveHandoverGate, 'liveHandoverDeclineReason')
+        .mockResolvedValue(null)
+      const originalRequest: DaemonClient['request'] = Object.getOwnPropertyDescriptor(
+        DaemonClient.prototype,
+        'request'
+      )?.value
+      const requestSpy = vi
+        .spyOn(DaemonClient.prototype, 'request')
+        .mockImplementation(async function (this: DaemonClient, type, payload, timeoutMs, signal) {
+          const result = await originalRequest.call(this, type, payload, timeoutMs, signal)
+          if (
+            type === 'exportHandoverState' &&
+            typeof result === 'object' &&
+            result !== null &&
+            'ok' in result &&
+            result.ok === true &&
+            'bundlePath' in result &&
+            typeof result.bundlePath === 'string'
+          ) {
+            const raw = await readFile(result.bundlePath, 'utf8')
+            await writeFile(result.bundlePath, raw.slice(0, Math.max(1, raw.length - 20)), 'utf8')
+          }
+          return result
+        })
+
+      try {
+        const clientA = new DaemonClient({
+          socketPath: sock69,
+          tokenPath: tok69,
+          protocolVersion: 69
+        })
+        await clientA.ensureConnectedWithin(3_000)
+        const created = await clientA.request<{ pid: number; incarnationId: string }>(
+          'createOrAttach',
+          {
+            sessionId: 'sess-before-claim',
+            cols: 80,
+            rows: 24,
+            env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', PS1: 'PRE> ' }
+          }
+        )
+        let outA = ''
+        clientA.onEvent((evt: unknown) => {
+          if (
+            typeof evt === 'object' &&
+            evt !== null &&
+            'event' in evt &&
+            evt.event === 'data' &&
+            'payload' in evt &&
+            typeof evt.payload === 'object' &&
+            evt.payload !== null &&
+            'data' in evt.payload &&
+            typeof evt.payload.data === 'string'
+          ) {
+            outA += evt.payload.data
+          }
+        })
+        await clientA.request('write', {
+          sessionId: 'sess-before-claim',
+          data: 'export PRE_CLAIM_TOKEN=still_old_1; echo "READY_PRE"\n'
+        })
+        await vi.waitFor(() => expect(outA).toContain('READY_PRE'), { timeout: 5_000 })
+        clientA.disconnect()
+
+        const migrated = await tryCrossProtocolDaemonHandover({
+          legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
+          current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+        })
+        expect(migrated).toBe(false)
+        expect(daemonA.host.listSessions()).toHaveLength(1)
+        expect(daemonC.host.listSessions()).toHaveLength(0)
+
+        const verifyA = new DaemonClient({
+          socketPath: sock69,
+          tokenPath: tok69,
+          protocolVersion: 69
+        })
+        await verifyA.ensureConnectedWithin(3_000)
+        let verifyOut = ''
+        verifyA.onEvent((evt: unknown) => {
+          if (
+            typeof evt === 'object' &&
+            evt !== null &&
+            'event' in evt &&
+            evt.event === 'data' &&
+            'payload' in evt &&
+            typeof evt.payload === 'object' &&
+            evt.payload !== null &&
+            'data' in evt.payload &&
+            typeof evt.payload.data === 'string'
+          ) {
+            verifyOut += evt.payload.data
+          }
+        })
+        const reattached = await verifyA.request<{
+          isNew: boolean
+          pid: number
+          incarnationId: string
+        }>('createOrAttach', {
+          sessionId: 'sess-before-claim',
+          cols: 80,
+          rows: 24,
+          attachOnly: true
+        })
+        expect(reattached.isNew).toBe(false)
+        expect(reattached.pid).toBe(created.pid)
+        expect(reattached.incarnationId).toBe(created.incarnationId)
+        await verifyA.request('write', {
+          sessionId: 'sess-before-claim',
+          data: 'echo "AFTER_PRE=$PRE_CLAIM_TOKEN"\n'
+        })
+        await vi.waitFor(() => expect(verifyOut).toContain('AFTER_PRE=still_old_1'), {
+          timeout: 5_000
+        })
+        await verifyA.request('kill', { sessionId: 'sess-before-claim' })
+        verifyA.disconnect()
+      } finally {
+        requestSpy.mockRestore()
+        gateSpy.mockRestore()
+        await daemonC.shutdown().catch(() => {})
+        await daemonA.shutdown().catch(() => {})
+      }
+    })
+
+    it('rolls forward on the new daemon when output hydration or stream resume fails after the claim', async () => {
+      const bin = await resolveRustPtyHostBinary()
+      if (!bin) {
+        return
+      }
+      const dir = await mkdtemp(join(tmpdir(), 'orca-daemon-ho-postclaim-'))
+      tempDirs.push(dir)
+      configureDetachedRustPtyHost(dir)
+
+      const sock69 = join(dir, 'daemon-v69.sock')
+      const tok69 = join(dir, 'daemon-v69.token')
+      const pid69 = join(dir, 'daemon-v69.pid')
+      const sock70 = join(dir, 'daemon-v70.sock')
+      const tok70 = join(dir, 'daemon-v70.token')
+
+      const daemonA = new DaemonServer({
+        socketPath: sock69,
+        tokenPath: tok69,
+        protocolVersion: 69,
+        spawnSubprocess: (opts) => createPtySubprocess(opts)
+      })
+      const daemonC = new DaemonServer({
+        socketPath: sock70,
+        tokenPath: tok70,
+        protocolVersion: 70,
+        spawnSubprocess: (opts) => createPtySubprocess(opts)
+      })
+      await daemonA.start()
+      await daemonC.start()
+
+      const gateSpy = vi
+        .spyOn(daemonLiveHandoverGate, 'liveHandoverDeclineReason')
+        .mockResolvedValue(null)
+      let exportedBundlePath: string | null = null
+      let exportedEndpoint: unknown = null
+      const originalRequest: DaemonClient['request'] = Object.getOwnPropertyDescriptor(
+        DaemonClient.prototype,
+        'request'
+      )?.value
+      const requestSpy = vi
+        .spyOn(DaemonClient.prototype, 'request')
+        .mockImplementation(async function (this: DaemonClient, type, payload, timeoutMs, signal) {
+          const result = await originalRequest.call(this, type, payload, timeoutMs, signal)
+          if (
+            type === 'exportHandoverState' &&
+            typeof result === 'object' &&
+            result !== null &&
+            'ok' in result &&
+            result.ok === true &&
+            'bundlePath' in result &&
+            typeof result.bundlePath === 'string'
+          ) {
+            exportedBundlePath = result.bundlePath
+            exportedEndpoint = 'rustHostEndpoint' in result ? result.rustHostEndpoint : null
+            const lines = (await readFile(result.bundlePath, 'utf8')).trim().split('\n')
+            const mutated = lines.map((line, index) => {
+              if (index === 0) {
+                return line
+              }
+              const parsed: unknown = JSON.parse(line)
+              if (
+                typeof parsed === 'object' &&
+                parsed !== null &&
+                'sessionId' in parsed &&
+                parsed.sessionId === 'sess-bad-output'
+              ) {
+                return JSON.stringify({ ...parsed, output: null })
+              }
+              return line
+            })
+            await writeFile(result.bundlePath, `${mutated.join('\n')}\n`, 'utf8')
+          }
+          return result
+        })
+
+      const originalResume: RustPtyHostClient['resumeStream'] = Object.getOwnPropertyDescriptor(
+        RustPtyHostClient.prototype,
+        'resumeStream'
+      )?.value
+      let resumeCalls = 0
+      const resumeSpy = vi
+        .spyOn(RustPtyHostClient.prototype, 'resumeStream')
+        .mockImplementation(async function (this: RustPtyHostClient, timeoutMs) {
+          resumeCalls += 1
+          if (resumeCalls === 1) {
+            throw new Error('transient resume failure')
+          }
+          return originalResume.call(this, timeoutMs)
+        })
+
+      const originalConnectDetached = RustPtyHostClient.connectDetached.bind(RustPtyHostClient)
+      let claimCalls = 0
+      const connectSpy = vi
+        .spyOn(RustPtyHostClient, 'connectDetached')
+        .mockImplementation(async (params) => {
+          if (params.claimController) {
+            claimCalls += 1
+          }
+          return originalConnectDetached(params)
+        })
+
+      try {
+        const clientA = new DaemonClient({
+          socketPath: sock69,
+          tokenPath: tok69,
+          protocolVersion: 69
+        })
+        await clientA.ensureConnectedWithin(3_000)
+
+        const good = await clientA.request<{ pid: number; incarnationId: string }>(
+          'createOrAttach',
+          {
+            sessionId: 'sess-good',
+            cols: 80,
+            rows: 24,
+            env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', PS1: 'GOOD> ' }
+          }
+        )
+        const bad = await clientA.request<{ pid: number; incarnationId: string }>(
+          'createOrAttach',
+          {
+            sessionId: 'sess-bad-output',
+            cols: 80,
+            rows: 24,
+            env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', PS1: 'BAD> ' }
+          }
+        )
+
+        const outputsA: Record<string, string> = { 'sess-good': '', 'sess-bad-output': '' }
+        clientA.onEvent((evt: unknown) => {
+          if (
+            typeof evt === 'object' &&
+            evt !== null &&
+            'event' in evt &&
+            evt.event === 'data' &&
+            'sessionId' in evt &&
+            typeof evt.sessionId === 'string' &&
+            'payload' in evt &&
+            typeof evt.payload === 'object' &&
+            evt.payload !== null &&
+            'data' in evt.payload &&
+            typeof evt.payload.data === 'string'
+          ) {
+            outputsA[evt.sessionId] = (outputsA[evt.sessionId] ?? '') + evt.payload.data
+          }
+        })
+        await clientA.request('write', {
+          sessionId: 'sess-good',
+          data: 'export GOOD_TOKEN=alive_good; printf "GOOD_%s\\n" "BEFORE"\n'
+        })
+        await clientA.request('write', {
+          sessionId: 'sess-bad-output',
+          data: 'export BAD_TOKEN=alive_bad; printf "BAD_%s\\n" "BEFORE"\n'
+        })
+        await vi.waitFor(
+          () => {
+            expect(outputsA['sess-good']).toContain('GOOD_BEFORE')
+            expect(outputsA['sess-bad-output']).toContain('BAD_BEFORE')
+          },
+          { timeout: 5_000 }
+        )
+        clientA.disconnect()
+
+        const migrated = await tryCrossProtocolDaemonHandover({
+          legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
+          current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+        })
+        expect(migrated).toBe(true)
+        expect(resumeCalls).toBe(2)
+        expect(claimCalls).toBe(1)
+        expect(daemonA.host.listSessions()).toHaveLength(0)
+
+        const clientC = new DaemonClient({
+          socketPath: sock70,
+          tokenPath: tok70,
+          protocolVersion: 70
+        })
+        await clientC.ensureConnectedWithin(3_000)
+
+        // A failing unrelated bundle must not evict an earlier bundle's cached receipt.
+        await expect(
+          clientC.request('importHandoverState', {
+            bundlePath: join(dir, '.ho-bundle-bogus.json'),
+            rustHostEndpoint: exportedEndpoint
+          })
+        ).rejects.toThrow()
+        const repeatImport = await clientC.request<{
+          ok: true
+          importedCount: number
+          failedCount: number
+        }>('importHandoverState', {
+          bundlePath: exportedBundlePath,
+          rustHostEndpoint: exportedEndpoint
+        })
+        expect(repeatImport).toEqual({ ok: true, importedCount: 2, failedCount: 0 })
+        expect(claimCalls).toBe(1)
+
+        const outputsC: Record<string, string> = { 'sess-good': '', 'sess-bad-output': '' }
+        clientC.onEvent((evt: unknown) => {
+          if (
+            typeof evt === 'object' &&
+            evt !== null &&
+            'event' in evt &&
+            evt.event === 'data' &&
+            'sessionId' in evt &&
+            typeof evt.sessionId === 'string' &&
+            'payload' in evt &&
+            typeof evt.payload === 'object' &&
+            evt.payload !== null &&
+            'data' in evt.payload &&
+            typeof evt.payload.data === 'string'
+          ) {
+            outputsC[evt.sessionId] = (outputsC[evt.sessionId] ?? '') + evt.payload.data
+          }
+        })
+
+        const goodAttached = await clientC.request<{
+          isNew: boolean
+          pid: number
+          incarnationId: string
+          snapshot: { snapshotAnsi?: string } | null
+        }>('createOrAttach', {
+          sessionId: 'sess-good',
+          cols: 80,
+          rows: 24,
+          attachOnly: true
+        })
+        expect(goodAttached.isNew).toBe(false)
+        expect(goodAttached.pid).toBe(good.pid)
+        expect(goodAttached.incarnationId).toBe(good.incarnationId)
+        expect(goodAttached.snapshot?.snapshotAnsi).toContain('GOOD_BEFORE')
+
+        const badAttached = await clientC.request<{
+          isNew: boolean
+          pid: number
+          incarnationId: string
+          snapshot: { snapshotAnsi?: string } | null
+        }>('createOrAttach', {
+          sessionId: 'sess-bad-output',
+          cols: 80,
+          rows: 24,
+          attachOnly: true
+        })
+        expect(badAttached.isNew).toBe(false)
+        expect(badAttached.pid).toBe(bad.pid)
+        expect(badAttached.incarnationId).toBe(bad.incarnationId)
+        expect(badAttached.snapshot?.snapshotAnsi ?? '').not.toContain('BAD_BEFORE')
+
+        await clientC.request('write', {
+          sessionId: 'sess-good',
+          data: 'echo "AFTER_GOOD=$GOOD_TOKEN"\n'
+        })
+        await clientC.request('write', {
+          sessionId: 'sess-bad-output',
+          data: 'echo "AFTER_BAD=$BAD_TOKEN"\n'
+        })
+        await vi.waitFor(
+          () => {
+            expect(outputsC['sess-good']).toContain('AFTER_GOOD=alive_good')
+            expect(outputsC['sess-bad-output']).toContain('AFTER_BAD=alive_bad')
+          },
+          { timeout: 5_000 }
+        )
+
+        await clientC.request('kill', { sessionId: 'sess-good' })
+        await clientC.request('kill', { sessionId: 'sess-bad-output' })
+        clientC.disconnect()
+      } finally {
+        connectSpy.mockRestore()
+        resumeSpy.mockRestore()
+        requestSpy.mockRestore()
+        gateSpy.mockRestore()
+        await daemonC.shutdown().catch(() => {})
+        await daemonA.shutdown().catch(() => {})
+      }
+    })
+
+    it('never evicts settled handover receipts when unrelated failing imports run at cache capacity', async () => {
+      const cache = new HandoverImportReceiptCache()
+      for (let i = 0; i < 8; i += 1) {
+        await cache.track(`/tmp/bundle-${i}.json`, async () => ({
+          ok: true,
+          importedCount: i + 1,
+          failedCount: 0
+        }))
+      }
+      await expect(
+        cache.track('/tmp/bad-bundle.json', async () => {
+          throw new Error('pre-claim validation failed')
+        })
+      ).rejects.toThrow(/pre-claim validation failed/)
+      expect(await cache.get('/tmp/bundle-0.json')).toEqual({
+        ok: true,
+        importedCount: 1,
+        failedCount: 0
+      })
+      expect(cache.get('/tmp/bad-bundle.json')).toBeUndefined()
+    })
+  }
+)

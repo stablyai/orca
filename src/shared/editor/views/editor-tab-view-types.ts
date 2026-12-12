@@ -107,4 +107,5 @@ export type EditorTabView =
     }
   | { mode: 'conflict-review'; conflictReview?: ConflictReviewState }
   | { mode: 'git-graph' }
+  | { mode: 'pull-request' }
   | { mode: 'check-details'; checkRunDetails?: OpenCheckRunDetailsState }
