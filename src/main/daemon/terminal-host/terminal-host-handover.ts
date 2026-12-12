@@ -1,35 +1,36 @@
 import { randomBytes } from 'node:crypto'
-import { createReadStream } from 'node:fs'
 import { chmod, open, rm } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
-import { createInterface } from 'node:readline'
+import { dirname, join } from 'node:path'
 import {
   adoptSharedRustPtyHostClient,
-  getActiveRustPtyHostClient
+  commitDetachedRustPtyHostOwnership,
+  getActiveRustPtyHostClient,
+  hasPendingRustPtyHostInit,
+  shutdownSharedRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
-import { createDaemonPtySubprocessHandle } from '../pty-subprocess/subprocess-handle'
-import {
-  hydrateOutputPlaneHandoverState,
-  type HandoverSessionRecord
-} from '../sessions/session-handover-state'
+import type { HandoverSessionRecord } from '../sessions/session-handover-state'
 import { resolveDaemonSessionScrollbackRows } from '../sessions/daemon-session-scrollback-window'
-import { extractUncShareHost } from '../../../shared/file-access/unc-host'
-import { Session } from '../sessions/session'
-import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
+import type { Session } from '../sessions/session'
+import {
+  assignProcessToHostKillOnCloseJob,
+  canReleaseHostProcessKillOnCloseJob
+} from '../../windows/windows-pty-job'
+import type {
+  CanImportHandoverResult,
+  ExportHandoverStateResult
+} from '../protocol/daemon-handover-protocol'
+import {
+  adoptHandoverSessionRecord,
+  forEachHandoverBundleLine,
+  isHandoverPathInsideDir,
+  isValidHandoverRecord,
+  validateHandoverBundle,
+  writeAllHandoverText,
+  type TerminalHostHandoverBundle
+} from './terminal-host-handover-bundle'
 
-export type TerminalHostHandoverBundle =
-  | {
-      version: 1
-      sessions: HandoverSessionRecord[]
-      killedTombstones: string[]
-      automaticSessionIds?: string[]
-    }
-  | {
-      version: 2
-      killedTombstones: string[]
-      automaticSessionIds?: string[]
-    }
+export type { TerminalHostHandoverBundle }
 
 export type TerminalHostHandoverAccess = {
   sessions: Map<string, Session>
@@ -42,31 +43,30 @@ export type TerminalHostHandoverAccess = {
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
 }
 
-async function writeAll(handle: Awaited<ReturnType<typeof open>>, text: string): Promise<void> {
-  const buf = Buffer.from(text, 'utf8')
-  let offset = 0
-  while (offset < buf.length) {
-    const { bytesWritten } = await handle.write(buf, offset, buf.length - offset)
-    if (bytesWritten <= 0) {
-      throw new Error('Short write while writing handover bundle')
-    }
-    offset += bytesWritten
+export function canImportTerminalHostHandover(
+  access: TerminalHostHandoverAccess
+): CanImportHandoverResult {
+  if (access.pendingCreations.size > 0 || hasPendingRustPtyHostInit()) {
+    return { ok: false, reason: 'spawns_in_flight' }
   }
-}
-
-function isInsideDir(candidatePath: string, expectedDir: string): boolean {
-  const resolvedCandidate = resolve(candidatePath)
-  const resolvedDir = resolve(expectedDir)
-  return (
-    resolvedCandidate.startsWith(`${resolvedDir}/`) ||
-    resolvedCandidate.startsWith(`${resolvedDir}\\`)
-  )
+  const activeClient = getActiveRustPtyHostClient()
+  if (
+    activeClient &&
+    !activeClient.isDetachedHost &&
+    [...access.sessions.values()].some((s) => s.isAlive)
+  ) {
+    return { ok: false, reason: 'private_host_active' }
+  }
+  return { ok: true }
 }
 
 export async function exportTerminalHostHandover(
   access: TerminalHostHandoverAccess,
   bundleDir: string
 ): Promise<ExportHandoverStateResult> {
+  if (process.platform === 'win32' && !canReleaseHostProcessKillOnCloseJob()) {
+    return { ok: false, reason: 'windows_host_job_unreleasable' }
+  }
   if (access.pendingCreations.size > 0) {
     return { ok: false, reason: 'spawns_in_flight' }
   }
@@ -104,7 +104,7 @@ export async function exportTerminalHostHandover(
     const handle = await open(bundlePath, 'w', 0o600)
     let exportedCount = 0
     try {
-      await writeAll(handle, `${JSON.stringify(header)}\n`)
+      await writeAllHandoverText(handle, `${JSON.stringify(header)}\n`)
       for (const session of liveSessions) {
         const record = await session.exportHandoverRecord()
         if (!record) {
@@ -113,7 +113,7 @@ export async function exportTerminalHostHandover(
           await rustClient.abortHandover().catch(() => {})
           return { ok: false, reason: 'session_export_incomplete' }
         }
-        await writeAll(handle, `${JSON.stringify(record)}\n`)
+        await writeAllHandoverText(handle, `${JSON.stringify(record)}\n`)
         exportedCount += 1
       }
     } catch (error) {
@@ -152,155 +152,123 @@ export function detachTerminalHostSessionsForHandover(access: TerminalHostHandov
   access.sessions.clear()
 }
 
-function isHandoverHeader(value: unknown): value is TerminalHostHandoverBundle {
-  if (typeof value !== 'object' || value === null || !('version' in value)) {
-    return false
-  }
-  if (value.version === 2) {
-    return true
-  }
-  return value.version === 1 && 'sessions' in value && Array.isArray(value.sessions)
-}
-
-async function* readHandoverBundleRecords(
-  header: TerminalHostHandoverBundle,
-  iter: AsyncIterator<string>
-): AsyncGenerator<HandoverSessionRecord> {
-  if (header.version === 1) {
-    yield* header.sessions
-    return
-  }
-  for (;;) {
-    const next = await iter.next()
-    if (next.done) {
-      return
-    }
-    if (next.value) {
-      const record: HandoverSessionRecord = JSON.parse(next.value)
-      yield record
-    }
-  }
-}
-
 export async function importTerminalHostHandover(
   access: TerminalHostHandoverAccess,
-  params: {
-    bundlePath: string
-    rustHostEndpoint: RustPtyHostEndpoint
-    expectedBundleDir: string
-  }
-): Promise<{ importedCount: number }> {
+  params: { bundlePath: string; rustHostEndpoint: RustPtyHostEndpoint; expectedBundleDir: string }
+): Promise<{ importedCount: number; failedCount: number }> {
   const { bundlePath, rustHostEndpoint, expectedBundleDir } = params
   if (
-    !isInsideDir(bundlePath, expectedBundleDir) &&
-    !isInsideDir(bundlePath, dirname(rustHostEndpoint.tokenPath))
+    !isHandoverPathInsideDir(bundlePath, expectedBundleDir) &&
+    !isHandoverPathInsideDir(bundlePath, dirname(rustHostEndpoint.tokenPath))
   ) {
     throw new Error('Invalid handover bundle path')
   }
-  const input = createReadStream(bundlePath, { encoding: 'utf8' })
-  input.on('error', () => {})
-  const lines = createInterface({ input, crlfDelay: Infinity })
-  const iter = lines[Symbol.asyncIterator]()
-  const adoptedForGate: { sessionId: string; automatic: boolean }[] = []
-  let rustClient: Awaited<ReturnType<typeof adoptSharedRustPtyHostClient>> | null = null
-  let importedCount = 0
+  // Hold one open FileHandle across pre-claim validation and post-claim streaming so an unlink cannot break Pass 2.
+  const bundleHandle = await open(bundlePath, 'r')
+  let bundle: TerminalHostHandoverBundle
+  let rustClient: Awaited<ReturnType<typeof adoptSharedRustPtyHostClient>>
   try {
-    let firstLine = await iter.next()
-    while (!firstLine.done && !firstLine.value) {
-      firstLine = await iter.next()
+    bundle = await validateHandoverBundle(bundleHandle)
+    const existingClient = getActiveRustPtyHostClient()
+    if (
+      existingClient &&
+      !existingClient.isDetachedHost &&
+      access.pendingCreations.size === 0 &&
+      [...access.sessions.values()].every((s) => !s.isAlive)
+    ) {
+      await shutdownSharedRustPtyHostClient()
     }
-    const parsed: unknown = firstLine.done ? null : JSON.parse(firstLine.value)
-    if (!isHandoverHeader(parsed)) {
-      throw new Error('Unsupported handover bundle format')
-    }
-    const bundle = parsed
     rustClient = await adoptSharedRustPtyHostClient(rustHostEndpoint, {
       claimController: true,
       startBuffered: true
     })
-    const liveById = new Map(rustClient.initialSessions.map((s) => [s.ptyId, s]))
-    const exitedById = new Map(rustClient.initialExitedSessions.map((s) => [s.ptyId, s]))
-    for (const tombstone of bundle.killedTombstones ?? []) {
-      if (typeof tombstone === 'string') {
-        access.addKilledTombstone(tombstone)
-      }
+  } catch (error) {
+    await bundleHandle.close().catch(() => {})
+    throw error
+  }
+  const liveById = new Map(rustClient.initialSessions.map((s) => [s.ptyId, s]))
+  const exitedById = new Map(rustClient.initialExitedSessions.map((s) => [s.ptyId, s]))
+  for (const t of Array.isArray(bundle.killedTombstones) ? bundle.killedTombstones : []) {
+    if (typeof t === 'string') {
+      access.addKilledTombstone(t)
     }
-    const automaticSessions = new Set(
-      (bundle.automaticSessionIds ?? []).filter((id): id is string => typeof id === 'string')
-    )
-    const scrollback = resolveDaemonSessionScrollbackRows()
-    for await (const record of readHandoverBundleRecords(bundle, iter)) {
-      if (access.sessions.has(record.sessionId)) {
-        continue
-      }
-      const rustLive = liveById.get(record.rustPty.ptyId)
-      const rustExited = exitedById.get(record.rustPty.ptyId)
-      if (!rustLive && !rustExited) {
-        continue
-      }
-      const carry = record.rustPty.utf8CarryBase64
-        ? Buffer.from(record.rustPty.utf8CarryBase64, 'base64')
-        : undefined
-      const handle = rustClient.adoptPty({
-        ptyId: record.rustPty.ptyId,
-        pid: rustLive?.pid ?? record.rustPty.pid,
-        cols: record.cols,
-        rows: record.rows,
-        shellPath: record.rustPty.shellPath,
-        ptsName: rustLive?.ptsName ?? record.rustPty.ptsName,
-        hasJob: rustLive?.hasJob ?? record.rustPty.hasJob,
-        usesSystemConpty: rustLive?.usesSystemConpty ?? record.rustPty.usesSystemConpty,
-        initialFgPgid: rustLive?.fgPgid ?? record.rustPty.fgPgid,
-        initialUtf8Carry: carry
-      })
-      const subprocess = createDaemonPtySubprocessHandle({
-        process: handle,
-        shellPath: record.rustPty.shellPath,
-        spawnCwd: record.rustPty.shellCwd,
-        env: record.rustPty.shellPathEnv ? { PATH: record.rustPty.shellPathEnv } : {},
-        startupCommandDeliveredInShellArgs: record.rustPty.startupCommandDeliveredInShellArgs,
-        reportsChildExitStatus: record.rustPty.reportsChildExitStatus,
-        sessionId: record.sessionId,
-        startupAgentRecognition: null
-      })
-      const session = new Session({
-        sessionId: record.sessionId,
-        incarnationId: record.incarnationId,
-        handoverOutput: hydrateOutputPlaneHandoverState(record.output),
-        cols: record.cols,
-        rows: record.rows,
-        ...(record.terminalHandle ? { terminalHandle: record.terminalHandle } : {}),
-        ...(record.launchAgent ? { launchAgent: record.launchAgent } : {}),
-        ...(record.wslDistro ? { wslDistro: record.wslDistro } : {}),
-        uncHost: record.rustPty.shellCwd ? extractUncShareHost(record.rustPty.shellCwd) : undefined,
-        ...(record.ownerBackend ? { ownerBackend: record.ownerBackend } : {}),
-        subprocess,
-        shellReadySupported: false,
-        scrollback,
-        reportReadinessEvent: access.reportReadinessEvent,
-        onExit: () => access.onAdoptedSessionExit(record.sessionId)
-      })
-      access.sessions.set(record.sessionId, session)
+  }
+  const autoIds = Array.isArray(bundle.automaticSessionIds) ? bundle.automaticSessionIds : []
+  const automaticSessions = new Set(autoIds.filter((id): id is string => typeof id === 'string'))
+  const scrollback = resolveDaemonSessionScrollbackRows()
+  const adoptedForGate: { sessionId: string; automatic: boolean }[] = []
+  let importedCount = 0
+  let failedCount = 0
+  const adoptRecord = (record: HandoverSessionRecord): void => {
+    const outcome = adoptHandoverSessionRecord({
+      record,
+      access,
+      rustClient,
+      liveById,
+      exitedById,
+      scrollback
+    })
+    if (outcome === 'adopted') {
       adoptedForGate.push({
         sessionId: record.sessionId,
         automatic: automaticSessions.has(record.sessionId)
       })
       importedCount += 1
+    } else if (outcome === 'failed') {
+      failedCount += 1
+    }
+  }
+  try {
+    if (bundle.version === 1) {
+      for (const record of bundle.sessions) {
+        adoptRecord(record)
+      }
+    } else {
+      await forEachHandoverBundleLine(bundleHandle, (line, index) => {
+        if (index > 0) {
+          try {
+            const parsed: unknown = JSON.parse(line)
+            if (isValidHandoverRecord(parsed)) {
+              adoptRecord(parsed)
+            } else {
+              failedCount += 1
+            }
+          } catch (lineError) {
+            failedCount += 1
+            console.warn('[daemon] Failed parsing handover bundle line after claim:', lineError)
+          }
+        }
+      })
     }
   } catch (error) {
-    for (const { sessionId } of adoptedForGate) {
-      access.sessions.get(sessionId)?.detachForHandover()
-      access.sessions.delete(sessionId)
-    }
-    throw error
+    console.warn('[daemon] Failed reading handover bundle after claim:', error)
   } finally {
-    lines.close()
-    input.destroy()
+    await bundleHandle.close().catch(() => {})
   }
-
-  access.onAdoptedSessionsAdded?.(adoptedForGate.filter((e) => access.sessions.has(e.sessionId)))
+  try {
+    access.onAdoptedSessionsAdded?.(adoptedForGate.filter((e) => access.sessions.has(e.sessionId)))
+  } catch (error) {
+    console.warn('[daemon] Failed to notify adopted handover sessions:', error)
+  }
   // Drain every byte and exit event buffered by orca-terminal-host during the handover window.
-  await rustClient.resumeStream()
+  try {
+    await rustClient.resumeStream()
+  } catch (firstError) {
+    await rustClient.resumeStream().catch((err) => {
+      console.warn('[daemon] Failed to resume terminal host stream:', err, firstError)
+    })
+  }
+  await commitDetachedRustPtyHostOwnership().catch((error) => {
+    console.warn('[daemon] Failed to commit detached terminal host ownership after claim:', error)
+  })
+  // Enroll after ownership commits (still before retiring daemon releases its job) so rollback never kills the host.
+  if (process.platform === 'win32' && rustClient.hostPid !== null && rustClient.hostPid > 0) {
+    if (!assignProcessToHostKillOnCloseJob(rustClient.hostPid)) {
+      access.reportReadinessEvent?.('handover-windows-job-enroll-failed', {
+        hostPid: rustClient.hostPid
+      })
+    }
+  }
   await rm(bundlePath, { force: true }).catch(() => {})
-  return { importedCount }
+  return { importedCount, failedCount }
 }
