@@ -512,6 +512,8 @@
             "discardFailedSampleMore_other": "{{paths}}, +{{count}} more",
             "discardFailed_one": "Failed to discard {{count}} file",
             "discardFailed_other": "Failed to discard {{count}} files",
+            "discardStagedKeptWorktree_one": "Unstaged {{count}} file without changing its working copy",
+            "discardStagedKeptWorktree_other": "Unstaged {{count}} files without changing their working copies",
             "noteCount_one": "{{count}} note",
             "noteCount_other": "{{count}} notes",
             "scopeCommitCount_one": "{{count}} commit",
@@ -3125,10 +3127,6 @@
     "workspace": {
       "cleanup": {
         "browse": {
-          "selectionVanishedCount_one": "{{count}} selected workspace no longer exists.",
-          "selectionVanishedCount_other": "{{count}} selected workspaces no longer exist.",
-          "selectionWithheldCount_one": "{{count}} selected workspace is hidden by the current filters and was deselected.",
-          "selectionWithheldCount_other": "{{count}} selected workspaces are hidden by the current filters and were deselected.",
           "workspaceCount_one": "{{count}} workspace",
           "workspaceCount_other": "{{count}} workspaces"
         },
@@ -3148,13 +3146,11 @@
           "titleWithKept_one": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folder kept for new checkout",
           "titleWithKept_other": "Deleted {{deleted}} of {{total}} workspaces · {{count}} folders kept for new checkouts"
         },
-        "footer": {
-          "delete_one": "Delete {{count}} workspace",
-          "delete_other": "Delete {{count}} workspaces"
-        },
         "row": {
           "uncommittedFiles_one": "{{count}} uncommitted file",
-          "uncommittedFiles_other": "{{count}} uncommitted files"
+          "uncommittedFiles_other": "{{count}} uncommitted files",
+          "unsavedFiles_one": "{{count}} unsaved file",
+          "unsavedFiles_other": "{{count}} unsaved files"
         },
         "scan": {
           "multipleErrorsCount_one": "Could not check {{count}} repository ({{names}}). Some workspaces may be missing. Refresh to try again.",

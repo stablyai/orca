@@ -4007,6 +4007,7 @@
       "showMoreHint": "Mesajın tamamını gösterir"
     },
     "queuedMessageCardRow": {
+      "automation": "Otomasyon",
       "images_one": "{{count}} görsel",
       "images_other": "{{count}} görsel",
       "moreActions": "Diğer işlemler",

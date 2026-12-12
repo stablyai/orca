@@ -70,7 +70,12 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   // Copilot rows that counted subagent turns; their resume points drop as orphans on open.
   ['copilot_subagent_rows_version', `instr(rows.session, '"agent":"copilot"') > 0`],
   // Droid rows that counted user_only/llm_only messages; their resume points drop as orphans on open.
-  ['droid_visibility_rows_version', `instr(rows.session, '"agent":"droid"') > 0`]
+  ['droid_visibility_rows_version', `instr(rows.session, '"agent":"droid"') > 0`],
+  [
+    // Untitled Kiro CLI rows cached with the generated title before the first-Prompt fallback.
+    'kiro_cli_prompt_title_rows_version',
+    `instr(rows.session, '"agent":"kiro"') > 0 AND instr(rows.session, '"title":"Kiro ') > 0`
+  ]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

@@ -12,6 +12,7 @@ import {
 } from '../options/permissions/agent-session-interaction-mode'
 import {
   dispatchStructuredAgentSessionComposerCommand,
+  isBareStructuredAgentSessionClearCommand,
   isBareStructuredAgentSessionCompactCommand,
   isStructuredAgentSessionComposerCommand,
   structuredAgentSessionCommandChangesConversation,
@@ -48,6 +49,19 @@ it('treats only a bare /compact, in any case, as the compaction command', () => 
   for (const text of [' /compact', '/compact now', '/compacted', 'compact']) {
     expect(isBareStructuredAgentSessionCompactCommand(text)).toBe(false)
   }
+})
+
+it('treats only a bare /clear (and /new on clear-alias agents) as the clear command', () => {
+  for (const text of ['/clear', '/CLEAR', '/Clear  \n']) {
+    expect(isBareStructuredAgentSessionClearCommand(text)).toBe(true)
+  }
+  for (const text of [' /clear', '/clear now', '/cleared', 'clear']) {
+    expect(isBareStructuredAgentSessionClearCommand(text)).toBe(false)
+  }
+  expect(isBareStructuredAgentSessionClearCommand('/new', 'codex')).toBe(true)
+  expect(isBareStructuredAgentSessionClearCommand('/NEW  ', 'antigravity')).toBe(true)
+  expect(isBareStructuredAgentSessionClearCommand('/new', 'claude')).toBe(false)
+  expect(isBareStructuredAgentSessionClearCommand('/new now', 'codex')).toBe(false)
 })
 
 describe('/new alias for clear', () => {

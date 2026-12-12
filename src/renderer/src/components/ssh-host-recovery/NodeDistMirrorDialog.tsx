@@ -122,7 +122,7 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
               aria-describedby={HINT_ID}
             />
             {error ? (
-              <p id={HINT_ID} role="alert" className="text-xs text-destructive">
+              <p id={HINT_ID} role="alert" className="text-xs text-destructive wrap-anywhere">
                 {error}
               </p>
             ) : (

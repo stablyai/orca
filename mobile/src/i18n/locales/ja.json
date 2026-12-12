@@ -4009,6 +4009,7 @@
       "showMoreHint": "メッセージ全体を表示します。"
     },
     "queuedMessageCardRow": {
+      "automation": "オートメーション",
       "images_one": "画像 {{count}} 枚",
       "images_other": "画像 {{count}} 枚",
       "moreActions": "その他の操作",

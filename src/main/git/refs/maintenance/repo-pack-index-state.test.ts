@@ -37,7 +37,16 @@ describe('probeRepoPackIndexDirectory', () => {
 
     const result = await probeRepoPackIndexDirectory(dir, 64, new AbortController().signal)
 
-    expect(result).toEqual({ packCountFloor: 0, protected: false, timedOut: true })
+    expect(result).toEqual({
+      packCountFloor: 0,
+      eligiblePackCountFloor: 0,
+      eligiblePackCountExact: 0,
+      hasPromisorPacks: false,
+      hasPackBitmap: false,
+      hasMultiPackIndex: false,
+      protected: false,
+      timedOut: true
+    })
   })
 
   it('still protects directories containing a multi-pack-index bitmap', async () => {
@@ -65,13 +74,15 @@ describe('probeRepoPackIndexDirectory', () => {
       isSocket: () => false
     })
     const packEntry = makeFileDirent('pack-0000.pack')
+    const idxEntry = makeFileDirent('pack-0000.idx')
     const sidecarEntry = makeFileDirent('pack-0000.promisor')
     let index = 0
     const next = (): Dirent | null => {
       if (index >= 72_000) {
         return null
       }
-      const entry = index % 4 === 0 ? packEntry : sidecarEntry
+      const mod = index % 4
+      const entry = mod === 0 ? packEntry : mod === 1 ? idxEntry : sidecarEntry
       index += 1
       return entry
     }
@@ -90,6 +101,44 @@ describe('probeRepoPackIndexDirectory', () => {
 
     const result = await probeRepoPackIndexDirectory(dir, 64, new AbortController().signal)
 
-    expect(result).toEqual({ packCountFloor: 64, protected: false, timedOut: false })
+    expect(result).toEqual({
+      packCountFloor: 64,
+      eligiblePackCountFloor: 1,
+      eligiblePackCountExact: 1,
+      hasPromisorPacks: true,
+      hasPackBitmap: false,
+      hasMultiPackIndex: false,
+      protected: false,
+      timedOut: false
+    })
+  })
+
+  it('excludes orphan, .keep, .mtimes cruft, and .tmp packs from eligiblePackCountFloor and detects multi-pack-index + bitmaps', async () => {
+    const dir = makePackDir()
+    writeFileSync(join(dir, 'pack-eligible.pack'), '')
+    writeFileSync(join(dir, 'pack-eligible.idx'), '')
+    writeFileSync(join(dir, 'pack-orphan.pack'), '')
+    writeFileSync(join(dir, 'pack-kept.pack'), '')
+    writeFileSync(join(dir, 'pack-kept.idx'), '')
+    writeFileSync(join(dir, 'pack-kept.keep'), '')
+    writeFileSync(join(dir, 'pack-cruft.pack'), '')
+    writeFileSync(join(dir, 'pack-cruft.idx'), '')
+    writeFileSync(join(dir, 'pack-cruft.mtimes'), '')
+    writeFileSync(join(dir, '.tmp-123-pack.pack'), '')
+    writeFileSync(join(dir, 'pack-eligible.bitmap'), '')
+    writeFileSync(join(dir, 'multi-pack-index'), Buffer.alloc(4))
+
+    const result = await probeRepoPackIndexDirectory(dir, 128, new AbortController().signal)
+
+    expect(result).toEqual({
+      packCountFloor: 5,
+      eligiblePackCountFloor: 1,
+      eligiblePackCountExact: 1,
+      hasPromisorPacks: false,
+      hasPackBitmap: true,
+      hasMultiPackIndex: true,
+      protected: true,
+      timedOut: false
+    })
   })
 })
