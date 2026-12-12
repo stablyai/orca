@@ -4,7 +4,8 @@ import { Undo2 } from 'lucide-react-native'
 import {
   CHAT_ACTION_GLYPH,
   chatActionButton,
-  chatActionIcon
+  chatActionIcon,
+  chatActionStart
 } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -13,7 +14,14 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 
 /** Desktop's "Rewind to here" beside a user row's Copy; renders nothing where the chat can't rewind to it. */
-export function MobileNativeChatRewindButton({ itemId }: { itemId: string }) {
+export function MobileNativeChatRewindButton({
+  itemId,
+  first
+}: {
+  itemId: string
+  /** No Copy before it. */
+  first: boolean
+}) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const rewind = useContext(MobileNativeChatRewindContext)
@@ -28,7 +36,7 @@ export function MobileNativeChatRewindButton({ itemId }: { itemId: string }) {
   const label = t('chat.messageActionsSheet.rewind', 'Rewind to here')
   return (
     <Pressable
-      style={({ pressed }) => [chatActionButton, pressed && pressedStyle]}
+      style={({ pressed }) => [chatActionButton, first && chatActionStart, pressed && pressedStyle]}
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => openRewind(itemId)}

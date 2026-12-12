@@ -29,6 +29,13 @@ export const turnLineHit = {
   marginVertical: -spacing.xsm,
   paddingVertical: spacing.xsm
 } as const
+/** The same for a bare 20 pt line, which still lays out at 20. */
+export const noticeLineHit = {
+  minHeight: 44,
+  justifyContent: 'center',
+  paddingVertical: spacing.md,
+  marginVertical: -spacing.md
+} as const
 /** Half the 20 pt gap a chat's turn line keeps its hairline centred in. */
 export const HALF_RULE_GAP = spacing.lgx / 2
 /** Every glyph line's glyph centres in this slot at the prose edge (a bot's 20 pt face fills it)... */

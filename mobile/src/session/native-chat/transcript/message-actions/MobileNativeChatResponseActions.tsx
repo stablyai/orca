@@ -6,6 +6,7 @@ import {
   chatActionButton,
   chatActionEnd,
   chatActionIcon,
+  chatActionStart,
   MobileSourceCopyButton
 } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { pressedStyle } from '../../../../theme/mobile-theme'
@@ -35,7 +36,12 @@ export function MobileNativeChatResponseActions({
         />
       ) : null}
       <Pressable
-        style={({ pressed }) => [chatActionButton, chatActionEnd, pressed && pressedStyle]}
+        style={({ pressed }) => [
+          chatActionButton,
+          copyText.length === 0 && chatActionStart,
+          chatActionEnd,
+          pressed && pressedStyle
+        ]}
         accessibilityRole="button"
         accessibilityLabel={t('chat.message.moreActions', 'More actions')}
         onPress={() => openActions(message, 'press')}

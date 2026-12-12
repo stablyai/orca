@@ -4,17 +4,18 @@ import { useMobileMessageTime } from './use-mobile-message-time'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { chatMetaType } from './mobile-native-chat-message-styles'
 
-/** A message's time as drawn ("2:10 PM", or with its day once it is older) and in full; `compact` drops the clock from older days. */
+/** A message's time as drawn ("2:10 PM", or with its day once it is older) and in full; `dayOnly` drops the clock from older days. */
 export function useMobileNativeChatMessageTimeLabel(
-  timestamp: number | null | undefined
-): { short: string; compact: string; full: string } | null {
+  timestamp: number | null | undefined,
+  dayOnly = false
+): { short: string; full: string } | null {
   // A row with no time, such as waiting agent mail, keeps no clock running.
   const time = useMobileMessageTime(timestamp != null)
   if (timestamp == null) {
     return null
   }
-  const short = time.label(timestamp)
-  return short ? { short, compact: time.compact(timestamp), full: time.full(timestamp) } : null
+  const short = dayOnly ? time.compact(timestamp) : time.label(timestamp)
+  return short ? { short, full: time.full(timestamp) } : null
 }
 
 export const MobileNativeChatMessageTime = memo(function MobileNativeChatMessageTime({
