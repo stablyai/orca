@@ -10,6 +10,8 @@ import { REPEATED_FLAG_SEPARATOR } from './args'
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
 // orchestration check --run/--types widened what it read and --ack skipped the acknowledgment,
+// orchestration worker-start --task started a new task, --deps dropped a dependency edge and --run
+// used the caller's Run,
 // slack find --workspace / --search and slack read --before / --download / --out were dropped,
 // drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root,
 // computer --window-id / --window-index acted on the app's last window, bot tools add --name used the
@@ -80,6 +82,16 @@ describe('empty selector flags', () => {
     // A whitespace-only --question passed the server's presence check and delivered a blank question.
     ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']]],
     ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']], '   '],
+    ['orchestration worker-start', 'task', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['orchestration worker-start', 'deps', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['orchestration worker-start', 'run', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    [
+      'orchestration worker-start',
+      'run',
+      ['orchestration', 'worker-start'],
+      [['spec', 'x']],
+      '   '
+    ],
     ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],
