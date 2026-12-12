@@ -2145,6 +2145,11 @@ body[data-modal-overlay-open]
   background-color: transparent;
 }
 
+/* The pane canvas is the last opaque layer over the body image when window material is off. */
+:root[data-window-background] .tab-group-canvas {
+  background-color: transparent;
+}
+
 :root[data-window-background] :is([data-sidebar-content-shell], [data-app-rail]) {
   background-color: transparent;
   background-image: linear-gradient(var(--orca-left-veil) 0 0);
