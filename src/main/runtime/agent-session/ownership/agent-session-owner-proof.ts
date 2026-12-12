@@ -30,22 +30,29 @@ export function launchedAgentSessionAccount(
     fence: number
     launchedAccountHome?: AgentSessionAccountHome
     launchedAccountId?: string
+    accountAcquisition?: { recipe: ClaudeAccountRecipe }
     movedAccountHome?: AgentSessionAccountHome
+    reattached?: true
   }
 ): AgentSessionLaunchedAccount | undefined {
+  // A reattached agent launched before this fence: the launch resolved now names the account
+  // selected now, which may not be the one it runs on.
+  if (args.reattached) {
+    return record.launchedAccount && { ...record.launchedAccount, fence: args.fence }
+  }
+  // A managed Claude launch names its saved account only in its recipe; a later limit is charged to it.
+  const recipe = args.accountAcquisition?.recipe
+  const accountId =
+    args.launchedAccountId ?? (recipe?.route === 'managed' ? recipe.accountId : undefined)
   const accountHome =
     args.launchedAccountHome ??
-    (args.launchedAccountId
+    (accountId
       ? withMovedAccountHome(record, record, args.movedAccountHome).accountHome
       : undefined)
   if (!accountHome) {
     return undefined
   }
-  return {
-    fence: args.fence,
-    accountHome,
-    ...(args.launchedAccountId ? { accountId: args.launchedAccountId } : {})
-  }
+  return { fence: args.fence, accountHome, ...(accountId ? { accountId } : {}) }
 }
 
 /** Construction observation and owner proof share the record's existing transaction. */
@@ -69,6 +76,8 @@ export function createAgentSessionOwnerProof(
     launchedAccountId?: string
     /** The home a chat with no conversation yet moved to at this launch. */
     movedAccountHome?: AgentSessionAccountHome
+    /** A kept agent was reattached, so the record's launched account still holds. */
+    reattached?: true
   }): Promise<AgentSessionRecord> =>
     mutate(args.sessionId, (record) => {
       const { launchedAccount: _previous, ...proved } = withAcquiredAgentSessionAccount(

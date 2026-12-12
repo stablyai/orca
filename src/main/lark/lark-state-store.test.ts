@@ -23,14 +23,21 @@ describe('LarkStateStore', () => {
     const store = makeStore()
     const t0 = 1_700_000_000_000
 
+    expect(store.getLastInboundMessageAt('cli_a1b2c3d4e5f60001')).toBeUndefined()
     expect(store.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_1', t0)).toBe(true)
+    expect(store.getLastInboundMessageAt('cli_a1b2c3d4e5f60001')).toBe(t0)
     expect(store.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_1', t0 + 5_000)).toBe(false)
     // Different app sees the same message id independently.
     expect(store.markMessageSeen('cli_a1b2c3d4e5f60002', 'om_1', t0 + 5_000)).toBe(true)
+    expect(store.getLastInboundMessageAt('cli_a1b2c3d4e5f60001')).toBe(t0)
+    expect(store.getLastInboundMessageAt('cli_a1b2c3d4e5f60002')).toBe(t0 + 5_000)
     // Past 7-day TTL, same message id is accepted again.
     expect(
       store.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_1', t0 + LARK_SEEN_MESSAGE_TTL_MS + 1)
     ).toBe(true)
+    expect(store.getLastInboundMessageAt('cli_a1b2c3d4e5f60001')).toBe(
+      t0 + LARK_SEEN_MESSAGE_TTL_MS + 1
+    )
   })
 
   it('stores and looks up threads by threadId or rootMessageId and tracks seen people', () => {

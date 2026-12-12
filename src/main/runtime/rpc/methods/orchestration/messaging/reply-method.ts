@@ -88,7 +88,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       return recordReceiptBeforeNudge(
         recordMutationReceipt,
         { ...answered, message: exposeMessage(answered.message) },
-        () => deliverQuestionAnswer(runtime, question)
+        () => deliverQuestionAnswer(runtime, question, answered.message.to_handle)
       )
     }
     if (access.kind === 'run') {
@@ -134,7 +134,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         )
       }
       return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-        deliverQuestionAnswer(runtime, question)
+        deliverQuestionAnswer(runtime, question, answered.message.to_handle)
       )
     }
 

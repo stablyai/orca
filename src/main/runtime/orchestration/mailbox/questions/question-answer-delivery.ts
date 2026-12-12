@@ -20,13 +20,14 @@ function questionAnswerWaitHandle(question: { dispatch_id: string; message_id: s
   return `${questionAnswerWaitPrefix(question.dispatch_id)}${question.message_id}`
 }
 
-/** A waiting ask takes its own answer; otherwise the answer is Dispatch mail that wakes the worker. */
+/** A waiting ask takes the answer first. Otherwise wake the mailbox that holds it. */
 export function deliverQuestionAnswer(
   runtime: Pick<OrcaRuntimeService, 'notifyMessageWaiters' | 'notifyMessageArrived'>,
-  question: { message_id: string; dispatch_id: string }
+  question: { message_id: string; dispatch_id: string },
+  mailbox = `dispatch:${question.dispatch_id}`
 ): void {
   if (!runtime.notifyMessageWaiters(questionAnswerWaitHandle(question))) {
-    runtime.notifyMessageArrived(`dispatch:${question.dispatch_id}`, 'status')
+    runtime.notifyMessageArrived(mailbox, 'status')
   }
 }
 
@@ -81,7 +82,13 @@ export async function waitForQuestionAnswer(args: {
     // A departed or replaced caller must not take the answer: leave it unread and wake the worker with it.
     const wakeWorker = (): void => {
       if (current?.status === 'answered' || (current && unreadNotice(args.runtime, current))) {
-        args.runtime.notifyMessageArrived(`dispatch:${current.dispatch_id}`, 'status')
+        const answer = current.answer_message_id
+          ? args.runtime.getOrchestrationDb().getMessageById(current.answer_message_id)
+          : null
+        args.runtime.notifyMessageArrived(
+          answer?.to_handle ?? `dispatch:${current.dispatch_id}`,
+          'status'
+        )
       }
     }
     if (args.signal?.aborted) {
