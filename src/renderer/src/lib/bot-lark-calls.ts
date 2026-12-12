@@ -1,6 +1,7 @@
 // A host's Feishu/Lark setup (`bots.lark.*`), run on that host through the shared connector call.
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
+  ConnectorLarkAppStatus,
   ConnectorLarkCheckApprovalResult,
   ConnectorLarkDiagnosticsResult,
   ConnectorLarkManualConnectResult,
@@ -27,7 +28,11 @@ export function botLarkCalls(hostId: ExecutionHostId) {
       appSecret: string
     }) => call<ConnectorLarkManualConnectResult>(hostId, 'bots.lark.connectManual', args),
     completePairing: (args: { appId: string }) =>
-      call<{ paired: boolean; ownerOpenId?: string }>(hostId, 'bots.lark.completePairing', args),
+      call<{ paired: boolean; ownerOpenId?: string; app?: ConnectorLarkAppStatus }>(
+        hostId,
+        'bots.lark.completePairing',
+        args
+      ),
     checkApproval: (args: { appId: string }) =>
       call<ConnectorLarkCheckApprovalResult>(hostId, 'bots.lark.checkApproval', args),
     people: (args: { appId: string; query: string }) =>

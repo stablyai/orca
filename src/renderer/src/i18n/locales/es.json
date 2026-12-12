@@ -34631,8 +34631,6 @@
         "tryItGroupExample": "@{{name}} revisa los registros de staging",
         "connectBotTitle": "Conectar {{name}} a {{service}}",
         "scanLead": "Escanéalo con la aplicación de {{service}} o ábrelo en tu navegador.",
-        "linkExpiredLead": "El enlace caducó,",
-        "getNewLink": "obtener uno nuevo",
         "waitingShort": "Esperando escaneo…",
         "copyLink": "Copiar enlace"
       },

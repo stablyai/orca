@@ -33915,8 +33915,6 @@
         "tryItGroupExample": "@{{name}} Staging-Logs prüfen",
         "connectBotTitle": "{{name}} mit {{service}} verbinden",
         "scanLead": "Mit der {{service}}-App scannen oder im Browser öffnen.",
-        "linkExpiredLead": "Link abgelaufen,",
-        "getNewLink": "neuen anfordern",
         "waitingShort": "Warten auf Scan…",
         "copyLink": "Link kopieren"
       },

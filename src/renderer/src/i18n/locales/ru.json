@@ -35068,8 +35068,6 @@
         "tryItGroupExample": "@{{name}} проверь логи стейджинга",
         "connectBotTitle": "Подключить {{name}} к {{service}}",
         "scanLead": "Отсканируйте в приложении {{service}} или откройте в браузере.",
-        "linkExpiredLead": "Срок действия ссылки истёк,",
-        "getNewLink": "получить новую",
         "waitingShort": "Ожидание сканирования…",
         "copyLink": "Скопировать ссылку"
       },

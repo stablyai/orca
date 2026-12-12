@@ -33839,8 +33839,6 @@
         "tryItGroupExample": "@{{name}} staging günlüklerini kontrol et",
         "connectBotTitle": "{{name}} adlı botu {{service}} ile bağla",
         "scanLead": "{{service}} uygulamasıyla tarayın veya tarayıcınızda açın.",
-        "linkExpiredLead": "Bağlantının süresi doldu,",
-        "getNewLink": "yeni bir bağlantı alın",
         "waitingShort": "Tarama bekleniyor…",
         "copyLink": "Bağlantıyı kopyala"
       },

@@ -34056,8 +34056,6 @@
         "tryItGroupExample": "@{{name}} 스테이징 로그 확인해 줘",
         "connectBotTitle": "{{name}}을(를) {{service}}에 연결",
         "scanLead": "{{service}} 앱으로 스캔하거나 브라우저에서 여세요.",
-        "linkExpiredLead": "링크가 만료되었습니다.",
-        "getNewLink": "새 링크 받기",
         "waitingShort": "스캔 대기 중…",
         "copyLink": "링크 복사"
       },

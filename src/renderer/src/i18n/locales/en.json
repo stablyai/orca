@@ -34034,10 +34034,11 @@
         "tryItGroupExample": "@{{name}} check staging logs",
         "connectBotTitle": "Connect {{name}} to {{service}}",
         "scanLead": "Scan with the {{service}} app, or open it in your browser.",
-        "linkExpiredLead": "Link expired,",
-        "getNewLink": "get a new one",
         "waitingShort": "Waiting for scan…",
-        "copyLink": "Copy link"
+        "copyLink": "Copy link",
+        "getNewCode": "Get a new code",
+        "linkExpired": "Link expired.",
+        "waitingCountdown": "Waiting for scan · expires in {{time}}"
       },
       "service": {
         "feishu": "Feishu",
@@ -34083,7 +34084,9 @@
       "error": {
         "generic": "Could not connect to {{service}}. Try again or set up manually.",
         "invalidCredentials": "Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.",
-        "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually."
+        "denied": "Sign-in was cancelled in {{service}}. Scan again or set up manually.",
+        "qrDenied": "Sign-in was cancelled in {{service}}.",
+        "qrGeneric": "Could not connect to {{service}}."
       },
       "whoCanAsk": {
         "searchIn": "Search people in {{org}}",
