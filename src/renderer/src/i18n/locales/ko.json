@@ -24435,10 +24435,10 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "세션 ID 복사",
-        "copySessionIdSuccess": "세션 ID를 복사했습니다",
-        "copySessionIdError": "세션 ID를 복사하지 못했습니다",
-        "copySessionIdUnavailable": "복사할 세션 ID가 없습니다",
+        "copySessionId": "에이전트 세션 ID 복사",
+        "copySessionIdSuccess": "에이전트 세션 ID를 복사했습니다",
+        "copySessionIdError": "에이전트 세션 ID를 복사하지 못했습니다",
+        "copySessionIdUnavailable": "복사할 에이전트 세션 ID가 없습니다",
         "copyOrcaSessionId": "Orca 세션 ID 복사",
         "orcaSessionIdTooltip": "이 에이전트의 Orca ID입니다. 에이전트 CLI 자체의 세션 ID와는 별개입니다. 에이전트는 Orca를 통해 서로를 가리킬 때 이 ID를 사용합니다.",
         "orcaSessionIdCopied": "Orca 세션 ID를 복사했습니다",
@@ -24449,6 +24449,16 @@
       },
       "paste": {
         "clipboardUnpastable": "복사한 파일을 붙여넣을 수 없습니다. 터미널로 끌어다 놓아 보세요."
+      },
+      "CopyIdSubmenu": {
+        "agentSessionId": "에이전트 세션 ID",
+        "agentSessionIdTooltip": "이 대화에 대한 에이전트 CLI 자체의 ID(예: Claude, Codex)입니다. Orca 밖에서 대화를 이어갈 때 사용합니다.",
+        "orcaSessionId": "Orca 세션 ID",
+        "terminalId": "터미널 ID",
+        "terminalIdTooltip": "`orca terminal` 명령에서 이 터미널을 가리키는 ID입니다. 터미널을 재시작하면 바뀝니다.",
+        "paneId": "창 ID",
+        "paneIdTooltip": "이 창에 대한 Orca 내부 ID(ORCA_PANE_KEY)입니다. 디버깅용입니다.",
+        "copyId": "ID 복사"
       }
     },
     "jiraUserPicker": {
@@ -28857,7 +28867,7 @@
       "chatFind": "채팅에서 찾기",
       "terminalToggleNativeChat": "채팅 UI와 터미널 간 전환",
       "terminalClosePane": "활성 창 닫기",
-      "terminalCopySessionId": "세션 ID 복사",
+      "terminalCopySessionId": "에이전트 세션 ID 복사",
       "terminalSplitRight": "터미널 오른쪽으로 분할",
       "terminalSplitDown": "터미널 아래로 분할",
       "terminalSwitchInputSource": "입력 소스/언어 전환(네이티브)",

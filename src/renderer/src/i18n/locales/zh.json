@@ -24312,10 +24312,10 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "复制会话 ID",
-        "copySessionIdSuccess": "已复制会话 ID",
-        "copySessionIdError": "复制会话 ID 失败",
-        "copySessionIdUnavailable": "没有可复制的会话 ID",
+        "copySessionId": "复制智能体会话 ID",
+        "copySessionIdSuccess": "已复制智能体会话 ID",
+        "copySessionIdError": "复制智能体会话 ID 失败",
+        "copySessionIdUnavailable": "没有可复制的智能体会话 ID",
         "copyOrcaSessionId": "复制 Orca 会话 ID",
         "orcaSessionIdTooltip": "Orca 为此智能体分配的 ID，与智能体 CLI 自身的会话 ID 不同，智能体之间通过 Orca 用它来指代彼此",
         "orcaSessionIdCopied": "已复制 Orca 会话 ID",
@@ -24326,6 +24326,16 @@
       },
       "paste": {
         "clipboardUnpastable": "无法粘贴复制的文件。请把它拖进终端试试"
+      },
+      "CopyIdSubmenu": {
+        "agentSessionId": "智能体会话 ID",
+        "agentSessionIdTooltip": "智能体 CLI 为此对话分配的自有 ID（例如 Claude、Codex），用于在 Orca 之外恢复该对话。",
+        "orcaSessionId": "Orca 会话 ID",
+        "terminalId": "终端 ID",
+        "terminalIdTooltip": "在 `orca terminal` 命令中标识此终端，终端重启后会变化。",
+        "paneId": "窗格 ID",
+        "paneIdTooltip": "Orca 为此窗格分配的内部 ID（ORCA_PANE_KEY），用于调试。",
+        "copyId": "复制 ID"
       }
     },
     "onboarding": {
@@ -28928,7 +28938,7 @@
       "chatFind": "在聊天中查找",
       "terminalToggleNativeChat": "在聊天界面和终端之间切换",
       "terminalClosePane": "关闭当前窗格",
-      "terminalCopySessionId": "复制会话 ID",
+      "terminalCopySessionId": "复制智能体会话 ID",
       "terminalSplitRight": "向右拆分终端",
       "terminalSplitDown": "向下拆分终端",
       "terminalSwitchInputSource": "切换输入法/语言（原生）",

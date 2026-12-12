@@ -22,6 +22,7 @@ export type NativeChatBridgeViewProps = {
   /** The user's text on the agent's input line: '' when it is empty, null when unreadable. */
   readTerminalDraft?: () => string | null
   contextMenuActions?: Omit<NativeChatContextMenuActions, 'onPaste'>
+  resolveOrcaSessionId?: () => Promise<string | null>
 }
 
 export type NativeChatStructuredViewProps = {
@@ -52,6 +53,7 @@ export type NativeChatResolvedViewProps = {
   /** The user's text on the agent's input line: '' when it is empty, null when unreadable. */
   readTerminalDraft?: () => string | null
   contextMenuActions?: Omit<NativeChatContextMenuActions, 'onPaste'>
+  resolveOrcaSessionId?: () => Promise<string | null>
 }
 
 export type NativeChatViewProps = NativeChatBridgeViewProps | NativeChatStructuredViewProps

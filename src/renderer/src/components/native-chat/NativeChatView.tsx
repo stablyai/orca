@@ -48,7 +48,8 @@ function NativeChatBridgeView({
   ownsTabWideLaunchDraft,
   onSwitchToTerminal,
   readTerminalDraft,
-  contextMenuActions
+  contextMenuActions,
+  resolveOrcaSessionId
 }: Exclude<NativeChatViewProps, { mode: 'structured' }>): React.JSX.Element {
   const { entry: agentStatusEntry, paneKey } = useNativeChatStatusEntry(
     terminalTabId,
@@ -81,6 +82,7 @@ function NativeChatBridgeView({
             onSwitchToTerminal={onSwitchToTerminal}
             readTerminalDraft={readTerminalDraft}
             contextMenuActions={contextMenuActions}
+            resolveOrcaSessionId={resolveOrcaSessionId}
           />
         </NativeChatTabTranscriptScope>
       )}

@@ -25442,10 +25442,10 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "複製工作階段 ID",
-        "copySessionIdSuccess": "已複製工作階段 ID",
-        "copySessionIdError": "複製工作階段 ID 失敗",
-        "copySessionIdUnavailable": "沒有可複製的工作階段 ID",
+        "copySessionId": "複製代理程式工作階段 ID",
+        "copySessionIdSuccess": "已複製代理程式工作階段 ID",
+        "copySessionIdError": "複製代理程式工作階段 ID 失敗",
+        "copySessionIdUnavailable": "沒有可複製的代理程式工作階段 ID",
         "copyOrcaSessionId": "複製 Orca 工作階段 ID",
         "orcaSessionIdTooltip": "Orca 為此代理程式指定的 ID，與代理程式 CLI 自己的工作階段 ID 不同。代理程式透過 Orca 互相指稱時會使用它。",
         "orcaSessionIdCopied": "已複製 Orca 工作階段 ID",
@@ -25456,6 +25456,16 @@
       },
       "paste": {
         "clipboardUnpastable": "無法貼上複製的檔案。請試著將它拖曳到終端機中。"
+      },
+      "CopyIdSubmenu": {
+        "agentSessionId": "代理程式工作階段 ID",
+        "agentSessionIdTooltip": "代理程式 CLI 為此對話指定的自有 ID（例如 Claude、Codex）。可用於在 Orca 之外繼續此對話。",
+        "orcaSessionId": "Orca 工作階段 ID",
+        "terminalId": "終端機 ID",
+        "terminalIdTooltip": "在 `orca terminal` 指令中用來識別此終端機。終端機重新啟動時會變更。",
+        "paneId": "窗格 ID",
+        "paneIdTooltip": "Orca 為此窗格分配的內部 ID（ORCA_PANE_KEY），供除錯使用。",
+        "copyId": "複製 ID"
       }
     },
     "settings": {
@@ -28928,7 +28938,7 @@
       "chatFind": "在聊天中尋找",
       "terminalToggleNativeChat": "在聊天介面與終端機之間切換",
       "terminalClosePane": "關閉作用中的窗格",
-      "terminalCopySessionId": "複製工作階段 ID",
+      "terminalCopySessionId": "複製代理程式工作階段 ID",
       "terminalSplitRight": "向右分割終端機",
       "terminalSplitDown": "向下分割終端機",
       "terminalSwitchInputSource": "切換輸入來源／語言（原生）",

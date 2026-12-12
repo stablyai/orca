@@ -25442,10 +25442,10 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Oturum Kimliğini Kopyala",
-        "copySessionIdSuccess": "Oturum Kimliği kopyalandı",
-        "copySessionIdError": "Oturum kimliği kopyalanamadı",
-        "copySessionIdUnavailable": "Kopyalanacak oturum kimliği yok",
+        "copySessionId": "Ajan Oturum Kimliğini Kopyala",
+        "copySessionIdSuccess": "Ajan oturum kimliği kopyalandı",
+        "copySessionIdError": "Ajan oturum kimliği kopyalanamadı",
+        "copySessionIdUnavailable": "Kopyalanacak ajan oturum kimliği yok",
         "copyOrcaSessionId": "Orca Oturum Kimliğini Kopyala",
         "orcaSessionIdTooltip": "Orca’nın bu ajana verdiği kimliktir. Ajanın CLI'sindeki oturum kimliğinden ayrıdır. Ajanlar Orca üzerinden birbirlerine başvururken bu kimliği kullanır.",
         "orcaSessionIdCopied": "Orca oturum kimliği kopyalandı",
@@ -25456,6 +25456,16 @@
       },
       "paste": {
         "clipboardUnpastable": "Kopyalanan dosya yapıştırılamadı. Dosyayı terminale sürüklemeyi deneyin."
+      },
+      "CopyIdSubmenu": {
+        "agentSessionId": "Ajan Oturum Kimliği",
+        "agentSessionIdTooltip": "Ajan CLI'sinin bu konuşma için kendi kimliği (ör. Claude, Codex). Konuşmayı Orca dışında sürdürmek için kullanın.",
+        "orcaSessionId": "Orca Oturum Kimliği",
+        "terminalId": "Terminal Kimliği",
+        "terminalIdTooltip": "`orca terminal` komutlarında bu terminali adlandırır. Terminal yeniden başlatıldığında değişir.",
+        "paneId": "Bölme Kimliği",
+        "paneIdTooltip": "Orca'nın bu bölme için dahili kimliği (ORCA_PANE_KEY). Hata ayıklama içindir.",
+        "copyId": "Kimliği Kopyala"
       }
     },
     "settings": {
@@ -28928,7 +28938,7 @@
       "chatFind": "Sohbette bul",
       "terminalToggleNativeChat": "Sohbet arayüzü ile terminal arasında geçiş yap",
       "terminalClosePane": "Etkin bölmeyi kapat",
-      "terminalCopySessionId": "Oturum Kimliğini Kopyala",
+      "terminalCopySessionId": "Ajan Oturum Kimliğini Kopyala",
       "terminalSplitRight": "Terminali sağa böl",
       "terminalSplitDown": "Terminali aşağı böl",
       "terminalSwitchInputSource": "Giriş kaynağını / dilini değiştir (yerel)",

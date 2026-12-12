@@ -7,8 +7,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { NativeChatProviderSessionIdMenuItem } from './NativeChatProviderSessionIdMenuItem'
-import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSessionIdMenuItem'
+import {
+  CopyIdSubmenu,
+  copyProviderSessionId
+} from '@/components/terminal-pane/context-menu/CopyIdSubmenu'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
@@ -45,12 +47,16 @@ export function NativeChatStructuredPaneMenuItems({
       {providerSessionId || resolveOrcaSessionId ? (
         <>
           <DropdownMenuSeparator />
-          {providerSessionId ? (
-            <NativeChatProviderSessionIdMenuItem sessionId={providerSessionId} />
-          ) : null}
-          {resolveOrcaSessionId ? (
-            <NativeChatCopyOrcaSessionIdMenuItem resolveOrcaSessionId={resolveOrcaSessionId} />
-          ) : null}
+          <CopyIdSubmenu
+            agentSessionId={
+              providerSessionId
+                ? { onSelect: () => void copyProviderSessionId(providerSessionId) }
+                : undefined
+            }
+            orcaSessionId={
+              resolveOrcaSessionId ? { resolve: resolveOrcaSessionId, surface: 'chat' } : undefined
+            }
+          />
         </>
       ) : null}
       {actions.canClosePane ? (

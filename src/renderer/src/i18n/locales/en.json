@@ -25459,10 +25459,10 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Copy Session ID",
-        "copySessionIdSuccess": "Session ID copied",
-        "copySessionIdError": "Unable to copy session ID",
-        "copySessionIdUnavailable": "No session ID to copy",
+        "copySessionId": "Copy Agent Session ID",
+        "copySessionIdSuccess": "Agent session ID copied",
+        "copySessionIdError": "Unable to copy agent session ID",
+        "copySessionIdUnavailable": "No agent session ID to copy",
         "copyOrcaSessionId": "Copy Orca Session ID",
         "orcaSessionIdTooltip": "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca.",
         "orcaSessionIdCopied": "Orca session ID copied",
@@ -25473,6 +25473,16 @@
       },
       "paste": {
         "clipboardUnpastable": "Couldn't paste the copied file. Try dragging it into the terminal."
+      },
+      "CopyIdSubmenu": {
+        "agentSessionId": "Agent Session ID",
+        "agentSessionIdTooltip": "The agent CLI's own ID for this conversation (e.g. Claude, Codex). Use it to resume the conversation outside Orca.",
+        "orcaSessionId": "Orca Session ID",
+        "terminalId": "Terminal ID",
+        "terminalIdTooltip": "Names this terminal in `orca terminal` commands. Changes when the terminal restarts.",
+        "paneId": "Pane ID",
+        "paneIdTooltip": "Orca's internal ID for this pane (ORCA_PANE_KEY). For debugging.",
+        "copyId": "Copy ID"
       }
     },
     "settings": {
@@ -29199,7 +29209,7 @@
       "chatFind": "Find in chat",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
-      "terminalCopySessionId": "Copy Session ID",
+      "terminalCopySessionId": "Copy Agent Session ID",
       "terminalSplitRight": "Split terminal right",
       "terminalSplitDown": "Split terminal down",
       "terminalSwitchInputSource": "Switch input source / language (native)",

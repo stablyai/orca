@@ -25439,10 +25439,10 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Sitzungs-ID kopieren",
-        "copySessionIdSuccess": "Sitzungs-ID kopiert",
-        "copySessionIdError": "Sitzungs-ID konnte nicht kopiert werden",
-        "copySessionIdUnavailable": "Keine Sitzungs-ID zum Kopieren",
+        "copySessionId": "Agenten-Sitzungs-ID kopieren",
+        "copySessionIdSuccess": "Agenten-Sitzungs-ID kopiert",
+        "copySessionIdError": "Agenten-Sitzungs-ID konnte nicht kopiert werden",
+        "copySessionIdUnavailable": "Keine Agenten-Sitzungs-ID zum Kopieren",
         "copyOrcaSessionId": "Orca-Sitzungs-ID kopieren",
         "orcaSessionIdTooltip": "Orcas ID für diesen Agenten, getrennt von der eigenen Sitzungs-ID der Agenten-CLI. Agenten verwenden sie, um sich über Orca gegenseitig anzusprechen.",
         "orcaSessionIdCopied": "Orca-Sitzungs-ID kopiert",
@@ -25453,6 +25453,16 @@
       },
       "paste": {
         "clipboardUnpastable": "Die kopierte Datei konnte nicht eingefügt werden. Versuche, sie in das Terminal zu ziehen."
+      },
+      "CopyIdSubmenu": {
+        "agentSessionId": "Agenten-Sitzungs-ID",
+        "agentSessionIdTooltip": "Die eigene ID der Agenten-CLI für diese Unterhaltung (z. B. Claude, Codex). Verwenden Sie sie, um die Unterhaltung außerhalb von Orca fortzusetzen.",
+        "orcaSessionId": "Orca-Sitzungs-ID",
+        "terminalId": "Terminal-ID",
+        "terminalIdTooltip": "Bezeichnet dieses Terminal in `orca terminal`-Befehlen. Ändert sich beim Neustart des Terminals.",
+        "paneId": "Bereichs-ID",
+        "paneIdTooltip": "Interne Orca-ID für diesen Bereich (ORCA_PANE_KEY). Für Debugging.",
+        "copyId": "ID kopieren"
       }
     },
     "settings": {
@@ -29171,7 +29181,7 @@
       "chatFind": "Im Chat suchen",
       "terminalToggleNativeChat": "Zwischen Chat-Oberfläche und Terminal wechseln",
       "terminalClosePane": "Aktiven Bereich schließen",
-      "terminalCopySessionId": "Sitzungs-ID kopieren",
+      "terminalCopySessionId": "Agenten-Sitzungs-ID kopieren",
       "terminalSplitRight": "Terminal nach rechts teilen",
       "terminalSplitDown": "Terminal nach unten teilen",
       "terminalSwitchInputSource": "Eingabequelle / Sprache wechseln (nativ)",

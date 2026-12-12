@@ -1,5 +1,4 @@
 import {
-  Copy,
   Maximize2,
   Minimize2,
   PanelBottomClose,
@@ -14,17 +13,24 @@ import {
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
 import { ClearPaneTitleMenuItem } from '@/components/terminal-pane/titles/ClearPaneTitleMenuItem'
+import { CopyIdSubmenu } from '@/components/terminal-pane/context-menu/CopyIdSubmenu'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatContextMenuActions } from './use-native-chat-context-menu'
 
 export function NativeChatPaneMenuItems({
   actions,
-  splitShortcutLabels
+  splitShortcutLabels,
+  resolveOrcaSessionId
 }: {
   actions: Omit<NativeChatContextMenuActions, 'onPaste'>
   splitShortcutLabels?: { right: string; down: string }
+  resolveOrcaSessionId?: () => Promise<string | null>
 }): React.JSX.Element {
   const t = useTranslate()
+  const orcaSessionId =
+    resolveOrcaSessionId && (actions.canCopyOrcaSessionId?.() ?? true)
+      ? { resolve: resolveOrcaSessionId, surface: 'chat' as const }
+      : undefined
   return (
     <>
       <DropdownMenuSeparator />
@@ -64,20 +70,14 @@ export function NativeChatPaneMenuItems({
       {actions.canClearPaneTitle ? (
         <ClearPaneTitleMenuItem onSelect={actions.onClearPaneTitle} />
       ) : null}
-      {actions.canCopyAgentSessionId ? (
-        <DropdownMenuItem onSelect={actions.onCopyAgentSessionId}>
-          <Copy />
-          {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Copy Session ID')}
-        </DropdownMenuItem>
-      ) : null}
-      <DropdownMenuItem onSelect={actions.onCopyTerminalId}>
-        <Copy />
-        {t('auto.components.terminal.pane.TerminalContextMenu.copyTerminalId', 'Copy Terminal ID')}
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={actions.onCopyPaneId}>
-        <Copy />
-        {t('auto.components.terminal.pane.TerminalContextMenu.2cf85a6a55', 'Copy Pane ID')}
-      </DropdownMenuItem>
+      <CopyIdSubmenu
+        agentSessionId={
+          actions.canCopyAgentSessionId ? { onSelect: actions.onCopyAgentSessionId } : undefined
+        }
+        orcaSessionId={orcaSessionId}
+        onCopyTerminalId={actions.onCopyTerminalId}
+        onCopyPaneId={actions.onCopyPaneId}
+      />
       {actions.canClosePane ? (
         <>
           <DropdownMenuSeparator />

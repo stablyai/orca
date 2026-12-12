@@ -26354,10 +26354,10 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Копировать ID сессии",
-        "copySessionIdSuccess": "ID сессии скопирован",
-        "copySessionIdError": "Не удалось скопировать ID сессии",
-        "copySessionIdUnavailable": "Нет ID сессии для копирования",
+        "copySessionId": "Копировать ID сессии агента",
+        "copySessionIdSuccess": "ID сессии агента скопирован",
+        "copySessionIdError": "Не удалось скопировать ID сессии агента",
+        "copySessionIdUnavailable": "Нет ID сессии агента для копирования",
         "copyOrcaSessionId": "Копировать ID сессии Orca",
         "orcaSessionIdTooltip": "ID этого агента в Orca, отдельный от собственного ID сессии CLI агента. Агенты используют его, чтобы обращаться друг к другу через Orca.",
         "orcaSessionIdCopied": "ID сессии Orca скопирован",
@@ -26368,6 +26368,16 @@
       },
       "paste": {
         "clipboardUnpastable": "Не удалось вставить скопированный файл. Попробуйте перетащить его в терминал."
+      },
+      "CopyIdSubmenu": {
+        "agentSessionId": "ID сессии агента",
+        "agentSessionIdTooltip": "Собственный ID CLI агента для этого диалога (например, Claude, Codex). Используйте его, чтобы продолжить диалог вне Orca.",
+        "orcaSessionId": "ID сессии Orca",
+        "terminalId": "ID терминала",
+        "terminalIdTooltip": "Обозначает этот терминал в командах `orca terminal`. Меняется при перезапуске терминала.",
+        "paneId": "ID панели",
+        "paneIdTooltip": "Внутренний ID этой панели в Orca (ORCA_PANE_KEY). Для отладки.",
+        "copyId": "Копировать ID"
       }
     },
     "settings": {
@@ -29962,7 +29972,7 @@
       "tabMoveRight": "Переместить активную вкладку вправо",
       "terminalClear": "Очистить активную панель",
       "terminalClosePane": "Закрыть активную панель",
-      "terminalCopySessionId": "Копировать ID сессии",
+      "terminalCopySessionId": "Копировать ID сессии агента",
       "terminalCopySelection": "Скопировать выделенный текст терминала",
       "terminalEqualizePaneSizes": "Выровнять размеры панелей",
       "terminalExpandPane": "Развернуть / свернуть панель",

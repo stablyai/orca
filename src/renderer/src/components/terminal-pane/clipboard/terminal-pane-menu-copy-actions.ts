@@ -127,7 +127,7 @@ export const copyTerminalPaneAgentSessionId = async (
     toast.info(
       translate(
         'components.terminalPane.TerminalContextMenu.copySessionIdUnavailable',
-        'No session ID to copy'
+        'No agent session ID to copy'
       )
     )
     pane.terminal.focus()
@@ -140,14 +140,14 @@ export const copyTerminalPaneAgentSessionId = async (
       toast.success(
         translate(
           'components.terminalPane.TerminalContextMenu.copySessionIdSuccess',
-          'Session ID copied'
+          'Agent session ID copied'
         )
       ),
     onError: () =>
       toast.error(
         translate(
           'components.terminalPane.TerminalContextMenu.copySessionIdError',
-          'Unable to copy session ID'
+          'Unable to copy agent session ID'
         )
       ),
     focus: () => pane.terminal.focus()
