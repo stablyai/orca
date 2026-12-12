@@ -18,6 +18,8 @@ import {
   readAntigravityLinuxCredential
 } from './native-linux-credentials'
 import { hasAntigravityWindowsCredential } from './native-windows-credentials'
+import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 
 /** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
  *  could prompt. `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
@@ -31,6 +33,18 @@ export type AgyCredentialPresenceOptions = {
   /** Require a confirmed stored credential; report `keyring-tool-missing` when Linux `secret-tool` is missing and no token file exists. */
   requireConfirmedCredentials?: boolean
   signal?: AbortSignal
+}
+
+// False where Orca's data folder can't be resolved.
+const strandedLoginPublished = async (
+  homePath: string,
+  keychainItem: 'absent' | 'present'
+): Promise<boolean> => {
+  try {
+    return await publishStrandedAgyLoginFromSlots(getProfileUserDataPath(), homePath, keychainItem)
+  } catch {
+    return false
+  }
 }
 
 const exists = (path: string): Promise<boolean> =>
@@ -95,7 +109,19 @@ export async function agyCredentialPresence(
   if (process.platform === 'darwin') {
     const macPresence = await readAntigravityMacOSCredentialPresence(undefined, { signal })
     // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
-    return macPresence === 'absent' ? tokenFile() : macPresence
+    if (macPresence !== 'absent') {
+      // With the item there, a login agy left in a slot is not the only copy and mustn't come
+      // back after a sign-out. Not waited for: it changes nothing about this answer.
+      if (macPresence === 'present') {
+        void strandedLoginPublished(homePath, 'present')
+      }
+      return macPresence
+    }
+    const file = await tokenFile()
+    // A chat's agy may have moved the login into its slot and deleted the keychain item.
+    return file === 'absent' && (await strandedLoginPublished(homePath, 'absent'))
+      ? 'present'
+      : file
   }
   if (process.platform === 'win32') {
     const found = await hasAntigravityWindowsCredential().then(
