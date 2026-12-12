@@ -21,7 +21,7 @@ it('follows the server down and back while the paired computer stays connected',
     sendRequest: async () => ({
       id: '1',
       ok: true,
-      result: { hosts: [{ hostId: 'runtime:box', label: 'Box', health: 'connecting', relay }] },
+      result: { hosts: [{ hostId: 'runtime:box', label: 'Box', health: 'available', relay }] },
       _meta: { runtimeId: 'desk' }
     }),
     subscribe: () => () => {},
@@ -61,8 +61,8 @@ it('follows the server down and back while the paired computer stays connected',
   }
   const heard: ConnectionState[] = []
   const stop = route.onStateChange((state) => heard.push(state))
-  const connection = () => [route?.getGeneration?.(), route?.getLastConnectedAt()]
-  const first = connection()
+  const generation = route.getGeneration?.() ?? 0
+  const connectedAt = route.getLastConnectedAt() ?? 0
 
   relay = 'unavailable'
   await poll()
@@ -70,11 +70,24 @@ it('follows the server down and back while the paired computer stays connected',
   relay = 'ready'
   await poll()
   expect(heard).toEqual(['connecting', 'connected'])
-  expect(connection()).not.toEqual(first)
+  expect(route.getGeneration?.()).toBe(generation + 1)
+  expect(route.getLastConnectedAt()).toBeGreaterThan(connectedAt)
 
-  paired = 'reconnecting'
-  act(() => pairedListeners.forEach((listener) => listener(paired)))
-  expect(heard).toEqual(['connecting', 'connected', 'reconnecting'])
+  relay = 'unavailable'
+  await poll()
+  const setPaired = (next: ConnectionState) =>
+    act(() => {
+      paired = next
+      pairedListeners.forEach((listener) => listener(next))
+    })
+  setPaired('reconnecting')
+  expect(route.getState()).toBe('reconnecting')
+  // The paired computer is back before its server list is: the server was last seen down.
+  setPaired('connected')
+  expect(route.getState()).toBe('connecting')
+  relay = 'ready'
+  await poll()
+  expect(heard.slice(2)).toEqual(['connecting', 'reconnecting', 'connecting', 'connected'])
 
   stop()
   act(() => renderer?.unmount())

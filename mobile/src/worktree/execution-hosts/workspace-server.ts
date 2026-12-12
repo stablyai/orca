@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { useRelayHosts } from './relay-hosts-feed'
+import { relayHostsFeed, useRelayHosts } from './relay-hosts-feed'
 import { serverHostDesktopReach, type ServerHostDesktopReach } from './server-host-health'
 import { workspaceRouteExecutionHost } from './execution-host-scoped-rpc-client'
 import { relayedServerState, serverRouteRpcClient } from './server-route-rpc-client'
@@ -38,7 +38,8 @@ export function useWorkspaceServer(args: {
   // A workspace opened through the desktop keeps its route even once its server pairs directly.
   const hosts = useRelayHosts(routeHost ? client : null, desktopCapabilities, 'all')
   const selectedHost = hosts?.find((entry) => entry.hostId === routeHost)
-  const state = routeHost ? relayedServerState(connState, hosts, routeHost) : connState
+  const lastRead = client && routeHost ? relayHostsFeed(client).getLastReadSnapshot() : null
+  const state = routeHost ? relayedServerState(connState, hosts ?? lastRead, routeHost) : connState
   // Use the server’s own state and no desktop hostId so reconnect re-reads server gates without overwriting desktop identity.
   const gates = useHostStatusGates({ hostId: undefined, client: serverClient, connState: state })
   return {

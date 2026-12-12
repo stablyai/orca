@@ -21,7 +21,7 @@ function serverConnState(host: MobileRelayHost | undefined): ConnectionState {
   return 'disconnected'
 }
 
-/** The paired computer's state while it is down or its server list is unread, else the server's own. */
+/** The paired computer's state while it is down or no server list was ever read, else the server's own. */
 export function relayedServerState(
   pairedState: ConnectionState,
   hosts: readonly MobileRelayHost[] | null,
@@ -45,7 +45,8 @@ export function serverRouteRpcClient(client: RpcClient, hostId: ExecutionHostId)
     return existing
   }
   const feed = () => relayHostsFeed(client)
-  const getState = () => relayedServerState(client.getState(), feed().getAllSnapshot(), hostId)
+  // The last list stands until the next one, so a server seen down stays down across a paired reconnect.
+  const getState = () => relayedServerState(client.getState(), feed().getLastReadSnapshot(), hostId)
   // A server that returns is a new connection, though the paired computer's never dropped.
   const getGeneration = () =>
     (client.getGeneration?.() ?? 0) + (feed().getServerReturns(hostId)?.count ?? 0)
