@@ -37,26 +37,11 @@ import {
   storedBotGroupReplyOrder
 } from './bot-group-reply-intents-db'
 import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
+import { setBotGroupDisplayPlacement } from './bot-group-display-placement-db'
+import { BOT_GROUP_KEPT_FIELDS, keepBotGroupFieldTrigger } from './bot-group-store-triggers'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
 export type BotGroupLatestOrder = { post: number } | { after: number; reply: number; tie?: number }
-
-const KEPT_FIELDS = [
-  ['bot_groups', 'remoteMembers'],
-  ['bot_group_messages', 'images'],
-  ['bot_group_messages', 'remoteAsks'],
-  ['bot_group_messages', 'mailFollowUp']
-] as const
-
-function keepFieldTrigger(table: string, field: string): string {
-  const path = `'$.${field}'`
-  const scope = field === 'mailFollowUp' ? "substr(NEW.id, 1, 5) = 'mail:' AND " : ''
-  return `CREATE TRIGGER IF NOT EXISTS ${table}_keep_${field} AFTER UPDATE OF record ON ${table}
-    WHEN ${scope}json_type(NEW.record, ${path}) IS NULL AND json_type(OLD.record, ${path}) IS NOT NULL
-    BEGIN
-      UPDATE ${table} SET record = json_set(record, ${path}, OLD.record -> ${path}) WHERE rowid = NEW.rowid;
-    END;`
-}
 
 function indexRemoteAsks(conn: OrchestrationDbConnection): boolean {
   conn.db.exec('SAVEPOINT bot_group_remote_asks')
@@ -117,8 +102,8 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
   ensureBotGroupReplyIntents(this)
   ensureBotGroupReplyTables(this)
-  for (const [table, field] of KEPT_FIELDS) {
-    this.db.exec(keepFieldTrigger(table, field))
+  for (const [table, field] of BOT_GROUP_KEPT_FIELDS) {
+    this.db.exec(keepBotGroupFieldTrigger(table, field))
   }
   return indexRemoteAsks(this)
 }
@@ -226,7 +211,10 @@ export function botGroupExists(this: OrchestrationDbConnection, groupId: string)
   return this.db.prepare('SELECT 1 FROM bot_groups WHERE id = ?').get(groupId) !== undefined
 }
 
-export function putBotGroup(this: OrchestrationDbConnection, group: BotGroup): void {
+export function putBotGroup(
+  this: OrchestrationDbConnection,
+  { placementRevision: _placementRevision, ...group }: BotGroup
+): void {
   this.db
     .prepare(
       'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
@@ -259,6 +247,7 @@ export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
   listBotGroupListing: typeof listBotGroupListing
   setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
   setBotGroupLatest: typeof setBotGroupLatest
+  setBotGroupDisplayPlacement: typeof setBotGroupDisplayPlacement
   storedBotGroupReplyOrder: typeof storedBotGroupReplyOrder
   reserveBotGroupReplyIntent: typeof reserveBotGroupReplyIntent
   listBotGroupReplyIntents: typeof listBotGroupReplyIntents
@@ -298,6 +287,7 @@ export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
     getBotGroupOperationMessage,
     appendBotGroupMessage,
     updateBotGroupMessage,
+    setBotGroupDisplayPlacement,
     retargetBotGroupMessage,
     bindBotGroupWorker,
     getBotGroupWorkerOperation,

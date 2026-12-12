@@ -3,6 +3,7 @@ import Database from '../sqlite/sync-database'
 import { botGroupRoom } from '../../shared/bots/bot-group'
 import type {
   BotGroup,
+  BotGroupDisplayPlacement,
   BotGroupLatest,
   BotGroupMember,
   BotGroupMessage
@@ -39,6 +40,7 @@ import {
   runBotGroupTransaction,
   updateBotGroupMessage
 } from '../runtime/orchestration/db/bot-groups/bot-group-messages-db'
+import { setBotGroupDisplayPlacement } from '../runtime/orchestration/db/bot-groups/bot-group-display-placement-db'
 import {
   bindBotGroupPeerMail,
   getBotGroupPeerMailOperation
@@ -84,6 +86,7 @@ type BotGroupStoreBackendKeys =
   | 'markBotGroupOperationsDelivered'
   | 'runBotGroupTransaction'
   | 'updateBotGroupMessage'
+  | 'setBotGroupDisplayPlacement'
   | 'findBotGroupMailLine'
 
 type BotGroupStoreBackend = {
@@ -139,6 +142,7 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       markBotGroupOperationsDelivered.call(conn, operationIds),
     runBotGroupTransaction: (work) => runBotGroupTransaction.call(conn, work),
     updateBotGroupMessage: (message) => updateBotGroupMessage.call(conn, message),
+    setBotGroupDisplayPlacement: (...args) => setBotGroupDisplayPlacement.call(conn, ...args),
     findBotGroupMailLine: (sessionId, mailId) => findBotGroupMailLine.call(conn, sessionId, mailId)
   }
 }
@@ -322,6 +326,13 @@ export class BotGroupStore {
 
   transaction(work: () => void): void {
     this.backend.runBotGroupTransaction(work)
+  }
+
+  setDisplayPlacement(
+    message: Pick<BotGroupMessage, 'id' | 'groupId'>,
+    placement: BotGroupDisplayPlacement
+  ): void {
+    this.backend.setBotGroupDisplayPlacement(message.id, message.groupId, placement)
   }
 
   update(message: BotGroupMessage): void {

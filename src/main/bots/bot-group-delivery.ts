@@ -22,14 +22,17 @@ import { requireStructuredHost } from './bot-chat-session'
 import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { deliverRemoteAsks } from './bot-group-remote'
-import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
-import { presentBotGroupPageMessage } from './bot-group-turn-rows'
+import {
+  botGroupDisplayTarget,
+  resolveBotGroupDisplayPlacement
+} from './bot-group-display-placement'
+
+export { readBotGroup } from './bot-group-transcript-read'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -54,6 +57,7 @@ export async function sendBotGroupMessage(
       ) {
         throw new BotFailureError('groupMessageIdReused')
       }
+      botGroupDisplayTarget(groups.store, existing, input.displayPlacement)
       return existing
     }
     const group = groups.store.room(input.groupId, input.threadId)
@@ -63,6 +67,8 @@ export async function sendBotGroupMessage(
     if (group.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeSend')
     }
+    const source = { id: input.messageId, groupId: input.groupId, threadId: input.threadId }
+    botGroupDisplayTarget(groups.store, source, input.displayPlacement)
     const bots = requireGroupBots(
       groups,
       group.members.map((member) => member.botId)
@@ -101,6 +107,11 @@ export async function sendBotGroupMessage(
       { id: input.messageId, text: input.text, images },
       groups.store.get(group.id).name
     )
+    const { placement } = resolveBotGroupDisplayPlacement(
+      groups.store,
+      source,
+      input.displayPlacement
+    )
     const stored = groups.store.append(
       {
         id: input.messageId,
@@ -110,6 +121,7 @@ export async function sendBotGroupMessage(
         text: input.text,
         ...(images.length > 0 ? { images } : {}),
         createdAt: Date.now(),
+        ...(placement ? { displayPlacement: placement } : {}),
         turns,
         ...(remote ? { remoteAsks: remote.asks } : {})
       },
@@ -282,27 +294,5 @@ export function resumePendingGroupDeliveries(groups: BotGroupRuntime): void {
   }
   for (const { message, turn } of groups.store.pending()) {
     void deliverTurn(groups, message, turn)
-  }
-}
-
-/** One room's latest page; its `group` carries that room's member sessions. */
-export function readBotGroup(
-  groups: BotGroupRuntime,
-  groupId: string,
-  beforeSequence?: number,
-  threadId?: string
-) {
-  const group = groups.store.room(groupId, threadId)
-  const messages = collectRemoteAnswers(
-    groups,
-    groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
-  )
-  settleDeadGroupMailTurns(groups, messages)
-  return {
-    group,
-    messages: presentPageAnswers(messages).map(presentBotGroupPageMessage),
-    hasEarlier:
-      messages.length > 0 &&
-      groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0
   }
 }
