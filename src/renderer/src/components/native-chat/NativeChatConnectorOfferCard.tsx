@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useCardBot } from '@/lib/bot-catalog'
+import { useBotHostConnectorStatus, useCardBot } from '@/lib/bot-catalog'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
 import { connectorDescription } from '../bots/bot-connector-descriptions'
@@ -17,6 +17,10 @@ import type {
   ConnectorOfferSource,
   LinkedOfferSource
 } from '../../../../shared/bots/bot-connector-offer'
+import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
+import { pairedWebChatSignInLine } from '../../../../shared/bots/paired-web-sign-in-copy'
+import { usePairedWebServerLabel } from '../bots/use-bot-host-label'
+import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   NativeChatCardActions,
@@ -250,10 +254,30 @@ export function NativeChatConnectorOfferCard({
   /** The host's line, for a bot this window doesn't list. */
   fallback: string
 }): React.JSX.Element {
+  const t = useTranslate()
+  const server = usePairedWebServerLabel()
+  const localNeedsSignIn = useOrcaCloudNeedsSignIn()
   // The bot on the host this chat runs on: ids are random per host, so another host's may match.
   const { bot } = useCardBot(offer.botId)
+  const hostConnectorStatus = useBotHostConnectorStatus(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   if (!bot) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
+  }
+  // Paired web reads the server's bots.list state; desktop still reads this computer's sign-in state.
+  const needsSignIn = server ? orcaCloudNeedsSignIn(hostConnectorStatus) : localNeedsSignIn
+  if (server && needsSignIn && (offer.signIn || offer.source === 'webhook')) {
+    return (
+      <p className="text-sm text-chat-foreground-faint">
+        {t(
+          'bots.cloudSignIn.pairedWebChat',
+          pairedWebChatSignInLine(offer.source, '{{host}}', '{{bot}}'),
+          {
+            host: server,
+            bot: bot.name
+          }
+        )}
+      </p>
+    )
   }
   if (offer.signIn || offer.source === 'webhook') {
     // Sign in here signs in only this desktop; another host's bot keeps the host's own line.
