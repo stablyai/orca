@@ -4,7 +4,7 @@ import {
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionQuestionAnswers
 } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { AcpRpcError } from '../transport/acp-errors'
 import { MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
@@ -16,7 +16,10 @@ import {
   type AcpRequestSettlement
 } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
-import { CURSOR_CLI_MODEL_SUFFIX } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-cursor'
+import {
+  CURSOR_CHAT_EFFORT_IDS,
+  CURSOR_CLI_MODEL_SUFFIX
+} from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
 
 const ASK_QUESTION = 'cursor/ask_question'
 const CREATE_PLAN = 'cursor/create_plan'
@@ -181,7 +184,11 @@ function cliModelChoices(value: string, listed: readonly string[]): AcpListedCha
   return named
 }
 
-function unlistedChatModel(value: string, listed: readonly string[]): AcpListedChatModel | null {
+function unlistedChatModel(
+  value: string,
+  models: readonly { id: string }[]
+): AcpListedChatModel | null {
+  const listed = models.map((model) => model.id)
   const [, version, name, effort = '', thinking = ''] = LEGACY_CLAUDE_ID.exec(value) ?? []
   return (
     cliModelChoices(value, listed) ??
@@ -194,21 +201,22 @@ function unlistedChatModel(value: string, listed: readonly string[]): AcpListedC
 const NEW_FILE_OLD_TEXT = '-- /dev/null'
 const NEW_FILE_HEADER = /^\+\+ b\/[^\n]*\n?/u
 
-// New files arrive as `-- /dev/null` and a `++ b/<path>` line ahead of the content.
+// New files arrive as `-- /dev/null` and a `++ b/<path>` line ahead of the content; only that
+// marker means added. Any other diff with no old text (a no-op edit sends none) stays an edit.
+function normalizeDiffBlock(block: ToolCallContent): ToolCallContent {
+  if (block.type !== 'diff') {
+    return block
+  }
+  if (block.oldText === NEW_FILE_OLD_TEXT) {
+    return { ...block, oldText: null, newText: block.newText.replace(NEW_FILE_HEADER, '') }
+  }
+  return block.oldText == null ? { ...block, oldText: '' } : block
+}
+
 function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
-  if (
-    !update.content?.some((block) => block.type === 'diff' && block.oldText === NEW_FILE_OLD_TEXT)
-  ) {
-    return update
-  }
-  return {
-    ...update,
-    content: update.content.map((block) =>
-      block.type === 'diff' && block.oldText === NEW_FILE_OLD_TEXT
-        ? { ...block, oldText: null, newText: block.newText.replace(NEW_FILE_HEADER, '') }
-        : block
-    )
-  }
+  return update.content?.some((block) => block.type === 'diff')
+    ? { ...update, content: update.content.map(normalizeDiffBlock) }
+    : update
 }
 
 export const CURSOR_ACP_DIALECT: AcpDialect = {
@@ -219,9 +227,7 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   // The CLI's `--model auto` is the chat server's `default`.
   chatModelIds: new Map([['auto', 'default']]),
   unlistedChatModel,
-  // The CLI's gpt-5.3-codex-xhigh (likewise GPT-5.2 and 5.4) is the chat's gpt-5.3-codex at
-  // `extra-high`, the only spelling that model lists.
-  chatEffortIds: new Map([['xhigh', 'extra-high']]),
+  chatEffortIds: CURSOR_CHAT_EFFORT_IDS,
   sessionlessRequests: [ASK_QUESTION, CREATE_PLAN, ...REPORTS],
   request: (method, params) =>
     method === ASK_QUESTION
@@ -232,6 +238,7 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   settleRequest,
   detachedReplies: Object.fromEntries(REPORTS.map((method) => [method, {}])),
   normalizeToolUpdate,
+  diffNullOldTextIsNewFile: true,
   notification: (method, params) => acpReplyNoticeFailure(method, params, BILLING_NOTICE),
   skillDescription: ({ description }) => {
     const untagged = description.replace(SKILL_SCOPE_TAG, '')

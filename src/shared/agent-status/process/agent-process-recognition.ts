@@ -12,8 +12,9 @@ import { filterHeadlessOneShotAgentCommand } from './agent-headless-command'
 import { getFirstCommandToken } from '../../shell/command-resolution/command-token-scanner'
 import {
   comparablePath,
-  findInterpreterEntrypointToken,
   PYTHON_PROCESS_RE,
+  scanInterpreterArgv,
+  type InterpreterEntrypoint,
   tokenizeCommandLine
 } from './agent-command-line-entrypoint'
 import { isFreshOmpLaunchCommand } from '../../agent-launch/startup/omp-fresh-launch'
@@ -147,34 +148,26 @@ function recognizePythonScriptEntrypoint(token: string): RecognizedAgentProcess 
   return recognizedAgentForProcess(normalized)
 }
 
-function recognizePythonEntrypoint(
-  tokens: string[],
-  entrypoint: string
-): RecognizedAgentProcess | null {
-  const moduleFlagIndex = tokens.indexOf('-m')
-  if (moduleFlagIndex > 0) {
-    return recognizePythonModule(tokens[moduleFlagIndex + 1])
+function recognizePythonEntrypoint({
+  token,
+  pythonModule
+}: InterpreterEntrypoint): RecognizedAgentProcess | null {
+  if (pythonModule) {
+    return recognizePythonModule(token)
   }
-  return recognizeAgentProcess(entrypoint) ?? recognizePythonScriptEntrypoint(entrypoint)
+  return recognizeAgentProcess(token) ?? recognizePythonScriptEntrypoint(token)
 }
 
 // Hermes' installed launcher execs `python -I -c '<bootstrap>'` (hermes_cli/_launchers.py), so argv names no hermes entrypoint.
-function isHermesInlineBootstrap(tokens: readonly string[], firstNormalized: string): boolean {
-  if (!PYTHON_PROCESS_RE.test(firstNormalized)) {
-    return false
-  }
-  let index = 1
-  while (index < tokens.length && tokens[index] !== '-c') {
-    if (tokens[index] === '-X' || tokens[index] === '-W') {
-      index += 2
-    } else if (/^-[bBdEiIOqRsSuvx]+$/.test(tokens[index])) {
-      index += 1
-    } else {
-      return false
-    }
-  }
-  // ps flattens argv, so the -c program runs to the end of the line there.
-  return /\bimport hermes_bootstrap\b/.test(tokens.slice(index + 1).join(' '))
+function isHermesInlineBootstrap(
+  tokens: readonly string[],
+  firstNormalized: string,
+  sourceIndex: number
+): boolean {
+  return (
+    PYTHON_PROCESS_RE.test(firstNormalized) &&
+    /\bimport hermes_bootstrap\b/.test(tokens.slice(sourceIndex).join(' '))
+  )
 }
 
 // Muse's versioned binary needs a scoped prefix match; generic suffix matching would misclassify names such as ante-obsidian.
@@ -237,7 +230,9 @@ export function recognizeAgentProcessFromCommandLine(
     return recognizedAgentForProcess('omp')
   }
   const keep = options?.includeHeadlessOneShot === true
-  const tokens = tokenizeCommandLine(unwrapCodexStartupImageCommand(commandLine))
+  const commandTokens = tokenizeCommandLine(unwrapCodexStartupImageCommand(commandLine))
+  // Shell-agnostic: only PowerShell's call operator starts a line with a lone `&`.
+  const tokens = commandTokens[0] === '&' ? commandTokens.slice(1) : commandTokens
   const firstNormalized = normalizeProcessName(tokens[0])
   let direct = recognizedAgentForProcess(firstNormalized)
   // Qoder's public dispatcher routes these commands to the IDE rather than the agent CLI.
@@ -252,17 +247,19 @@ export function recognizeAgentProcessFromCommandLine(
   if (directRecognition) {
     return directRecognition
   }
-  if (isHermesInlineBootstrap(tokens, firstNormalized)) {
-    return recognizedAgentForProcess('hermes')
-  }
-  const entrypoint = findInterpreterEntrypointToken(tokens, firstNormalized)
+  const entrypoint = scanInterpreterArgv(tokens, firstNormalized)
   if (!entrypoint) {
     return null
   }
+  if ('inlineSourceIndex' in entrypoint) {
+    return isHermesInlineBootstrap(tokens, firstNormalized, entrypoint.inlineSourceIndex)
+      ? recognizedAgentForProcess('hermes')
+      : null
+  }
   const viaEntrypoint = PYTHON_PROCESS_RE.test(firstNormalized)
-    ? recognizePythonEntrypoint(tokens, entrypoint)
-    : (recognizeAgentProcess(entrypoint) ?? recognizeNodeScriptEntrypoint(entrypoint))
-  const entrypointArg = tokens[tokens.indexOf(entrypoint, 1) + 1]
+    ? recognizePythonEntrypoint(entrypoint)
+    : (recognizeAgentProcess(entrypoint.token) ?? recognizeNodeScriptEntrypoint(entrypoint.token))
+  const entrypointArg = tokens[entrypoint.index + 1]
   // Node ZCode re-runs its entrypoint as `__zcode-plugin-host <server.js>` to serve plugin MCP; those children are not the TUI.
   if (viaEntrypoint?.agent === 'zcode' && entrypointArg === '__zcode-plugin-host') {
     return null
@@ -273,7 +270,9 @@ export function recognizeAgentProcessFromCommandLine(
   ) {
     return null
   }
-  return keep ? viaEntrypoint : filterHeadlessOneShotAgentCommand(viaEntrypoint, tokens)
+  return keep
+    ? viaEntrypoint
+    : filterHeadlessOneShotAgentCommand(viaEntrypoint, tokens.slice(entrypoint.index))
 }
 export function isAgentForegroundWrapperProcess(processName: string | null | undefined): boolean {
   const normalized = normalizeProcessName(processName)

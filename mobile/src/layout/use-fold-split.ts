@@ -6,7 +6,7 @@ import { useReservedRegions } from './reserved-regions'
 
 function useMeasuredFoldSplit(): FoldSplit | null {
   const { divisions } = useReservedRegions()
-  // Below `SideSafeArea` the frame is the padded area, in window points like the regions.
+  // Below `SideSafeArea` the frame is the inset area, in window points like the regions.
   const frame = useSafeAreaFrame()
   return useMemo(() => getFoldSplit(divisions, frame), [divisions, frame])
 }

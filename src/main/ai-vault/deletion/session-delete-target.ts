@@ -1,13 +1,15 @@
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
-  isAiVaultDeletableAgent,
+  isAiVaultFileDeletableAgent,
   isAiVaultSyntheticSessionPath,
-  type AiVaultDeletableAgent,
+  type AiVaultFileDeletableAgent,
   type AiVaultSessionDeleteRejectionCode,
   type AiVaultSessionDeleteRemoval,
-  type AiVaultSessionDeleteValidationResult
+  type AiVaultSessionDeleteValidationResult,
+  type AiVaultSessionDeleteWitness
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isGrokLegacySummaryPath } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -25,12 +27,18 @@ import {
   sessionRowRootDirs
 } from '../discovery/session-scanner-agent-sources'
 import { isDiscoverableSessionFile } from '../discovery/session-file-discovery'
-import { antigravityConversationIdFromTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import {
+  ANTIGRAVITY_CHUNK_KINDS,
+  antigravityConversationDirFromTranscriptPath,
+  antigravityConversationIdFromTranscriptPath,
+  antigravitySiblingTranscriptPath
+} from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { subagentTranscriptsDirFor } from '../scanners/claude/session-scanner-subagent-transcripts'
+import { isInsideGrokAgentHostStore } from '../scanners/grok/session-scanner-grok-agent-host-paths'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 
 // These sessions own their containing directory, including companion files.
-const AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS = new Set<AiVaultDeletableAgent>([
+const AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS = new Set<AiVaultFileDeletableAgent>([
   'rovo',
   'grok',
   'cline'
@@ -49,6 +57,7 @@ const ANTIGRAVITY_COMPANIONS: readonly [string, string][] = [
 
 export type ValidateAiVaultSessionDeleteTargetArgs = {
   agent: AiVaultAgent
+  sessionId?: string
   filePath: string
   executionHostId: ExecutionHostId | null | undefined
   // Supply WSL roots to keep validation synchronous.
@@ -65,7 +74,8 @@ export function validateAiVaultSessionDeleteTarget(
   if (!filePath) {
     return rejected(agent, 'invalid-path')
   }
-  if (!isAiVaultDeletableAgent(agent)) {
+  // Codex rollouts and OpenCode rows are removed by their own stores, never as a single file.
+  if (!isAiVaultFileDeletableAgent(agent)) {
     return rejected(agent, 'unsupported-agent')
   }
   // Electron removal acts only on this host; remote paths require their own execution host.
@@ -103,6 +113,20 @@ export function validateAiVaultSessionDeleteTarget(
     return rejected(agent, 'undiscoverable-path')
   }
 
+  if (agent === 'antigravity') {
+    const plan = antigravityDeletePlan(resolvedPath, matchedRoot, args.sessionId)
+    if (!plan.allowed) {
+      return rejected(agent, plan.reason)
+    }
+    return {
+      allowed: true,
+      agent,
+      resolvedPath,
+      removals: plan.removals,
+      witnesses: plan.witnesses
+    }
+  }
+
   const removals = sessionDeleteRemovals({ agent, resolvedPath, matchedRoot, roots })
   if (!removals) {
     return rejected(agent, 'no-session-directory')
@@ -113,23 +137,29 @@ export function validateAiVaultSessionDeleteTarget(
 
 // Remove companions before the transcript; preserve file-history rewind backups of the user's files.
 function sessionDeleteRemovals(args: {
-  agent: AiVaultDeletableAgent
+  agent: Exclude<AiVaultFileDeletableAgent, 'antigravity'>
   resolvedPath: string
   matchedRoot: string
   roots: readonly string[]
 }): readonly AiVaultSessionDeleteRemoval[] | null {
   const { agent, resolvedPath, matchedRoot, roots } = args
 
-  if (agent === 'antigravity') {
-    return antigravityDeleteRemovals(resolvedPath, matchedRoot)
-  }
-
-  if (AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent)) {
+  if (
+    AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent) &&
+    (agent !== 'grok' ||
+      (isGrokLegacySummaryPath(resolvedPath) &&
+        !isInsideGrokAgentHostStore(matchedRoot) &&
+        !isInsideGrokAgentHostStore(resolvedPath)))
+  ) {
     const sessionDir = dirname(resolvedPath)
-    if (sessionDir === matchedRoot || !isPathInsideOrEqual(matchedRoot, sessionDir)) {
+    if (
+      normalizeRuntimePathForComparison(sessionDir) ===
+        normalizeRuntimePathForComparison(matchedRoot) ||
+      !isPathInsideOrEqual(matchedRoot, sessionDir)
+    ) {
       return null
     }
-    return [{ path: sessionDir, kind: 'directory', roots }]
+    return [{ path: sessionDir, kind: 'directory', roots: [matchedRoot] }]
   }
 
   if (agent === 'claude') {
@@ -153,10 +183,17 @@ function sessionDeleteRemovals(args: {
 }
 
 // Delete per-conversation db/annotation/lock companions before brain/<id> so failures leave the row visible to retry.
-function antigravityDeleteRemovals(
+function antigravityDeletePlan(
   resolvedPath: string,
-  matchedRoot: string
-): readonly AiVaultSessionDeleteRemoval[] | null {
+  matchedRoot: string,
+  sessionId: string | undefined
+):
+  | {
+      allowed: true
+      removals: readonly AiVaultSessionDeleteRemoval[]
+      witnesses: readonly AiVaultSessionDeleteWitness[]
+    }
+  | { allowed: false; reason: AiVaultSessionDeleteRejectionCode } {
   const conversationId = antigravityConversationIdFromTranscriptPath(resolvedPath)
   if (
     !conversationId ||
@@ -164,15 +201,22 @@ function antigravityDeleteRemovals(
     conversationId === '..' ||
     /[\\/\0]/.test(conversationId)
   ) {
-    return null
+    return { allowed: false, reason: 'no-session-directory' }
   }
-  const conversationDir = dirname(dirname(dirname(resolvedPath)))
+  if (sessionId !== undefined) {
+    const suppliedId = typeof sessionId === 'string' ? sessionId.trim() : ''
+    if (!suppliedId || suppliedId !== conversationId) {
+      return { allowed: false, reason: 'invalid-path' }
+    }
+  }
+  const conversationDir = antigravityConversationDirFromTranscriptPath(resolvedPath)
   if (
+    !conversationDir ||
     normalizeRuntimePathForComparison(dirname(conversationDir)) !==
       normalizeRuntimePathForComparison(matchedRoot) ||
     basename(conversationDir) !== conversationId
   ) {
-    return null
+    return { allowed: false, reason: 'no-session-directory' }
   }
   const agyHome = dirname(matchedRoot)
   const companions: AiVaultSessionDeleteRemoval[] =
@@ -183,7 +227,29 @@ function antigravityDeleteRemovals(
           roots: [agyHome]
         }))
       : []
-  return [...companions, { path: conversationDir, kind: 'directory', roots: [matchedRoot] }]
+  const logsDir = join(conversationDir, '.system_generated', 'logs')
+  const sibling = antigravitySiblingTranscriptPath(resolvedPath)
+  const fileWitnessPaths = [
+    ...new Set([
+      resolvedPath,
+      ...(sibling ? [sibling] : []),
+      join(logsDir, 'transcript_full.jsonl'),
+      join(logsDir, 'transcript.jsonl')
+    ])
+  ]
+  const witnesses: AiVaultSessionDeleteWitness[] = [
+    ...fileWitnessPaths.map((path) => ({ path, kind: 'file' as const, roots: [conversationDir] })),
+    ...ANTIGRAVITY_CHUNK_KINDS.map((chunkKind) => ({
+      path: join(logsDir, 'chunks', chunkKind),
+      kind: 'chunk-directory' as const,
+      roots: [conversationDir]
+    }))
+  ]
+  return {
+    allowed: true,
+    removals: [...companions, { path: conversationDir, kind: 'directory', roots: [matchedRoot] }],
+    witnesses
+  }
 }
 
 function rejected(

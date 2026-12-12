@@ -9,6 +9,7 @@ import {
   resolveStartupShell,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
+import { hasControlByte } from '../../shell/launch/startup-command-submission'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { StartupCommandDelivery } from './codex-startup-delivery'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
@@ -17,6 +18,7 @@ import { inlineAgentDraftFitsPlatform } from './agent-draft-platform-limit'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
+import { withPlanPowerShellCallOperator } from './powershell-call-operator'
 import { argvPromptSeparator } from './argv-prompt-separator'
 import { appliedSessionOptionProps, buildFlagPromptStartupPlan } from './flag-prompt-startup'
 
@@ -34,7 +36,7 @@ export type AgentStartupPlan = {
   sessionOptions?: Record<string, SessionOptionValue>
 }
 
-export function buildAgentStartupPlan(args: {
+type AgentStartupPlanArgs = {
   agent: TuiAgent
   prompt: string
   cmdOverrides: Partial<Record<TuiAgent, string>>
@@ -49,7 +51,13 @@ export function buildAgentStartupPlan(args: {
   isRemote?: boolean
   /** Orca types into this launch after start, so a startup update prompt would take that input. */
   suppressStartupUpdatePrompt?: boolean
-}): AgentStartupPlan | null {
+}
+
+export function buildAgentStartupPlan(args: AgentStartupPlanArgs): AgentStartupPlan | null {
+  return withPlanPowerShellCallOperator(planAgentStartup(args), args.shell)
+}
+
+function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const { agent, prompt, cmdOverrides, platform, allowEmptyPromptLaunch = false } = args
   const shell = resolveStartupShell(platform, args.shell)
   const trimmedPrompt = prompt.trim()
@@ -106,9 +114,14 @@ export function buildAgentStartupPlan(args: {
     }
   }
 
-  const quotedPrompt = quoteStartupArg(trimmedPrompt, shell)
+  const argvReserved = config.argvReservedPrompts?.includes(trimmedPrompt) === true
+  const quotedPrompt = quoteStartupArg(argvReserved ? `${trimmedPrompt} ` : trimmedPrompt, shell)
 
-  if (config.promptInjectionMode === 'argv') {
+  // Windows PTYs type launch lines without script staging, so any raw C0/DEL byte (cmd CR/LF or
+  // Ctrl-C/U/ESC/TAB/BS in cmd or PowerShell) edits or aborts the line; deliver post-start instead.
+  const windowsUnsafeInlinePrompt =
+    (shell === 'cmd' || shell === 'powershell') && hasControlByte(quotedPrompt)
+  if (config.promptInjectionMode === 'argv' && !windowsUnsafeInlinePrompt) {
     const promptSeparator = argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
     return {
       agent,
@@ -125,7 +138,7 @@ export function buildAgentStartupPlan(args: {
     }
   }
 
-  if (config.promptInjectionMode === 'flag-prompt') {
+  if (config.promptInjectionMode === 'flag-prompt' && !windowsUnsafeInlinePrompt) {
     return buildFlagPromptStartupPlan({
       agent,
       launchCommand,
@@ -163,7 +176,7 @@ export function buildAgentStartupPlan(args: {
     }
   }
 
-  if (config.promptInjectionMode === 'flag-prompt-interactive') {
+  if (config.promptInjectionMode === 'flag-prompt-interactive' && !windowsUnsafeInlinePrompt) {
     return {
       agent,
       launchCommand: `${launchCommand} --prompt-interactive ${quotedPrompt}`,
@@ -175,7 +188,7 @@ export function buildAgentStartupPlan(args: {
     }
   }
 
-  if (config.promptInjectionMode === 'flag-interactive') {
+  if (config.promptInjectionMode === 'flag-interactive' && !windowsUnsafeInlinePrompt) {
     return {
       agent,
       launchCommand: `${launchCommand} -i ${quotedPrompt}`,
@@ -198,8 +211,7 @@ export function buildAgentStartupPlan(args: {
   }
 }
 
-/** Predict the builder’s null-followupPrompt verdict before choosing a launch surface; derive from the same injection table.
- * All modes except stdin-after-start carry the prompt through the launch command; Hermes may reference an env carrier instead of literal prompt argv. */
+/** Offer launch-command delivery for these agents; the built plan decides whether the actual prompt fits its shell. */
 export function agentPromptRidesLaunchCommand(agent: TuiAgent): boolean {
   return TUI_AGENT_CONFIG[agent].promptInjectionMode !== 'stdin-after-start'
 }
@@ -253,12 +265,12 @@ export function buildAgentDraftLaunchPlan(args: {
     ...baseCommand.resumeLaunch
   })
   let plan: AgentDraftLaunchPlan | null = null
-  if (config.draftPromptFlag && shell === 'cmd' && /[\r\n]/.test(trimmed)) {
-    // Why: cmd.exe cannot quote a newline, so each one would submit the line early; paste instead.
-    return null
-  }
   if (config.draftPromptFlag) {
     const quoted = quoteStartupArg(trimmed, shell)
+    if ((shell === 'cmd' || shell === 'powershell') && hasControlByte(quoted)) {
+      // Why: Windows PTYs type launch lines directly; raw C0/DEL bytes (or cmd CR/LF) edit/submit the line early.
+      return null
+    }
     plan = {
       agent,
       launchCommand: `${launchCommand} ${config.draftPromptFlag} ${quoted}`,
@@ -283,11 +295,16 @@ export function buildAgentDraftLaunchPlan(args: {
       env: { ...args.agentEnv, [config.draftPromptEnvVar]: trimmed }
     }
   }
+  const launchPlan = withPlanPowerShellCallOperator(plan, args.shell)
   if (
-    !plan ||
-    !inlineAgentDraftFitsPlatform({ command: plan.launchCommand, env: plan.env, platform })
+    !launchPlan ||
+    !inlineAgentDraftFitsPlatform({
+      command: launchPlan.launchCommand,
+      env: launchPlan.env,
+      platform
+    })
   ) {
     return null
   }
-  return plan
+  return launchPlan
 }

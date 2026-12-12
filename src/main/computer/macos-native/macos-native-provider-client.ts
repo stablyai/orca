@@ -77,7 +77,6 @@ export class MacOSNativeProviderClient {
     this.socket = null
     this.socketStartPromise = null
     this.socketStartGeneration++
-    this.providerCapabilities = null
     this.socketBuffer.clear()
     this.cleanupActiveSocketListeners()
     if (socket && !socket.destroyed) {
@@ -120,6 +119,9 @@ export class MacOSNativeProviderClient {
 
       this.pending.set(id, { resolve, reject, timer })
     })
+    // Socket errors, closes and shutdown can reject `result` while the write is still pending;
+    // without a handler attached now, that rejection crashes the sidecar. `await result` still sees it.
+    result.catch(() => {})
     try {
       await writeNativeProviderLine(transport, line)
     } catch (error) {
@@ -277,6 +279,7 @@ export class MacOSNativeProviderClient {
     this.rejectPending(error)
   }
   private releaseHelperGeneration(): void {
+    this.providerCapabilities = null
     // A wedged helper may never read terminate; also reap its process.
     this.providerProcess.reap()
     if (!this.socketDirectory) {

@@ -38,7 +38,7 @@ const FLAT: WorkspaceSeed[] = [
         toolInput: 'agent-host-review.ts'
       },
       {
-        agentType: 'antigravity',
+        agentType: 'gemini',
         state: 'done',
         minutesAgo: 50,
         message: 'Checked the reviewer list'
@@ -289,7 +289,7 @@ function Card({
         lineageChildCount={childCount}
         lineageCollapsed={collapsed}
         lineageDescendantIdentities={descendantIdentities}
-        lineageChildWorktreeIds={descendantIds}
+        lineageChildRefs={descendantIds?.map((id) => ({ id, hostId: 'local' as const }))}
         lineageChildren={children}
         lineageChildrenStyle={rows.getLineageChildrenInlineStyle(
           rows.LINEAGE_CHILDREN_INLINE_OFFSET

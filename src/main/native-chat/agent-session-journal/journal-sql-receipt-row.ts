@@ -19,6 +19,7 @@ export function receiptRow(operation: JournalSqlStoreOperation): JournalReceiptS
     case 'queue-insert':
     case 'queue-update':
     case 'queue-hold':
+    case 'queue-return':
     case 'queue-withdraw':
     case 'queue-move':
     case 'queue-steer':
@@ -26,6 +27,7 @@ export function receiptRow(operation: JournalSqlStoreOperation): JournalReceiptS
     case 'dispatch':
       return 'dispatch'
     case 'submission':
+    case 'queue-batch':
     case 'automatic-submission':
     case 'send-admission':
       return 'submission'

@@ -3,6 +3,8 @@ import {
   pruneLegacyInventoryCache
 } from './runtime-legacy-inventory-budget'
 import { quickOpenRecentCandidateSet } from '../../../../../shared/quick-open/quick-open-recent-candidates'
+import { quickOpenCandidateMatcher } from '../../../../../shared/quick-open/quick-open-listing-path-filter'
+import { worktreeHostFoldsUnicodeSpellings } from '../../hosts/platform/worktree-host-folds-unicode-spellings'
 import type { RuntimeFileListResult } from '../../../../../shared/file-listing/runtime-file-list'
 import {
   buildExcludePathPrefixes,
@@ -10,6 +12,7 @@ import {
 } from '../../../../../shared/quick-open/quick-open-filter'
 import { QuickOpenPathRanker } from '../../../../../shared/quick-open/quick-open-path-search'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createRuntimeRpcAbortError } from '../../rpc/calls/abortable-runtime-environment-call'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
@@ -243,7 +246,7 @@ export async function searchLegacyQuickOpenInventory(args: {
 
 export async function validateLegacyQuickOpenRecentCandidates(args: {
   target: EnvironmentTarget
-  worktreeSelector: string
+  worktreeId: string
   worktreePath: string | null | undefined
   excludePaths: string[] | undefined
   candidatePaths: string[]
@@ -251,7 +254,7 @@ export async function validateLegacyQuickOpenRecentCandidates(args: {
 }): Promise<string[]> {
   const result = await loadLegacyQuickOpenInventory(
     args.target,
-    args.worktreeSelector,
+    toRuntimeWorktreeSelector(args.worktreeId),
     args.worktreePath,
     args.signal,
     true
@@ -259,12 +262,21 @@ export async function validateLegacyQuickOpenRecentCandidates(args: {
   if (result.truncated) {
     throw new Error('Update the remote host to check recent files beyond its inventory limit.')
   }
-  const candidates = quickOpenRecentCandidateSet(args.candidatePaths)
+  const isCandidate = quickOpenCandidateMatcher(
+    quickOpenRecentCandidateSet(args.candidatePaths),
+    // The files live on the workspace's host, which is an SSH target when the server reaches one.
+    {
+      foldsUnicodeSpellings: worktreeHostFoldsUnicodeSpellings(
+        args.worktreeId,
+        args.worktreePath ?? null
+      )
+    }
+  )
   const excluded = buildExcludePathPrefixes(args.worktreePath ?? result.rootPath, args.excludePaths)
   return result.files
     .filter(
       (entry) =>
-        candidates.has(entry.relativePath) &&
+        isCandidate(entry.relativePath) &&
         !shouldExcludeQuickOpenRelPath(entry.relativePath, excluded)
     )
     .map((entry) => entry.relativePath)

@@ -1,3 +1,5 @@
+import { pathSpellingMatcher } from '../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import {
   diffCommentOwnerKey,
@@ -264,13 +266,20 @@ export function useDiffCommentDecorator({
     }
   }, [cancelScrollToZoneFrame, editor, monacoModelIdentity, ownerKey])
 
+  const relevantComments = useMemo(() => {
+    const matchesPath = pathSpellingMatcher(
+      filePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
+    )
+    return comments.filter((c) => c.worktreeId === worktreeId && matchesPath(c.filePath))
+  }, [comments, filePath, worktreeId])
+
   useEffect(() => {
     if (!editor) {
       return
     }
 
-    const relevant = comments.filter((c) => c.filePath === filePath && c.worktreeId === worktreeId)
-    const relevantMap = new Map(relevant.map((c) => [c.id, c] as const))
+    const relevantMap = new Map(relevantComments.map((c) => [c.id, c]))
 
     const zones = zonesRef.current
     // Unmounting a root inside changeViewZones races Monaco's zone bookkeeping; collect roots and unmount after the batch.
@@ -334,7 +343,7 @@ export function useDiffCommentDecorator({
         }
       }
 
-      for (const c of relevant) {
+      for (const c of relevantComments) {
         if (zones.has(c.id)) {
           continue
         }
@@ -382,7 +391,7 @@ export function useDiffCommentDecorator({
         renderCard(root, c)
       }
 
-      for (const c of relevant) {
+      for (const c of relevantComments) {
         const entry = zones.get(c.id)
         if (!entry) {
           continue
@@ -410,7 +419,7 @@ export function useDiffCommentDecorator({
     clearDeliveredDiffComments,
     commentOwner,
     ownerKey,
-    comments,
+    relevantComments,
     editor,
     filePath,
     formatCommentPrompt,
@@ -423,18 +432,8 @@ export function useDiffCommentDecorator({
     if (!editor) {
       return
     }
-    // Cancel cleared requests so late layout callbacks cannot snap-scroll.
-    if (!pendingScrollCommentId) {
-      cancelScrollToZoneFrame()
-      pendingScrollRef.current = null
-      return
-    }
-    const target = comments.find(
-      (c) =>
-        c.id === pendingScrollCommentId && c.filePath === filePath && c.worktreeId === worktreeId
-    )
-    if (!target) {
-      // Drop foreign requests so late layout cannot acknowledge another surface’s note.
+    // Drop cleared or foreign requests before a late layout callback can use them.
+    if (!pendingScrollCommentId || !relevantComments.some((c) => c.id === pendingScrollCommentId)) {
       cancelScrollToZoneFrame()
       pendingScrollRef.current = null
       return
@@ -447,10 +446,8 @@ export function useDiffCommentDecorator({
   }, [
     cancelScrollToZoneFrame,
     editor,
-    comments,
+    relevantComments,
     pendingScrollCommentId,
-    filePath,
-    monacoModelIdentity,
-    worktreeId
+    monacoModelIdentity
   ])
 }

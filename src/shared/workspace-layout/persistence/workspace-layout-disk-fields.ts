@@ -198,7 +198,10 @@ const FILE = {
   dirtyDraftContent: own('editorDraft', 'dirtyDraftContent'),
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
   readOnly: own('file', 'readOnly'),
-  liveTail: own('file', 'liveTail')
+  liveTail: own('file', 'liveTail'),
+  // Keep-name sends no layout command, so main's record would keep a stale flag.
+  isUntitled: 'unwritten',
+  deleteUntouchedOnClose: 'unwritten'
 } as const satisfies Record<keyof PersistedOpenFile, DiskFieldWritten>
 
 const BROWSER = {
@@ -209,6 +212,7 @@ const BROWSER = {
   sessionPartition: own('browserTab', 'sessionPartition'),
   pageIds: own('browserTab', 'pageIds'),
   createdAt: own('browserTab', 'createdAt'),
+  clientHost: own('browserTab', 'clientHost'),
   activePageId: own('browserLive', 'activePageId'),
   url: own('browserLive', 'url'),
   title: own('browserLive', 'title'),

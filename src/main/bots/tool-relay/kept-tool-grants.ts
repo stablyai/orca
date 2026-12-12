@@ -4,7 +4,11 @@
 import type { Bot } from '../../../shared/bot-types'
 import { botHomeFolder } from '../bot-home'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
-import { MCP_HOST_LIST_RELAY_OWNER, type RelayFolders } from './bot-tool-relay-grants'
+import {
+  MCP_HOST_LIST_RELAY_OWNER,
+  verifiedRelayFolders,
+  type RelayFolders
+} from './bot-tool-relay-grants'
 
 export type KeptToolGrantsConfig = {
   /** The current bots; null while they can't be read (a kept grant's own folders are used then). */
@@ -12,9 +16,10 @@ export type KeptToolGrantsConfig = {
 }
 
 let config: KeptToolGrantsConfig | null = null
-let serving: Promise<void> | null = null
+let serving: Promise<boolean> | null = null
+let needed = false
 
-/** Desktop startup on macOS and Linux, where agents can outlive the app; elsewhere nothing is kept. */
+/** Desktop startup, where agents can outlive the app; elsewhere nothing is kept. */
 export function configureKeptToolGrants(installed: KeptToolGrantsConfig): void {
   config = installed
 }
@@ -26,33 +31,58 @@ export function configureKeptToolGrants(installed: KeptToolGrantsConfig): void {
 export function keptGrantOwnerFolders(): (owner: string) => RelayFolders | null | undefined {
   const bots = config?.bots()
   if (!bots) {
-    return () => undefined
+    return (owner) =>
+      owner === MCP_HOST_LIST_RELAY_OWNER
+        ? verifiedRelayFolders({ host: mcpHostListFolder() })
+        : undefined
   }
   const byId = new Map(bots.map((bot) => [bot.id, bot]))
   return (owner) => {
     if (owner === MCP_HOST_LIST_RELAY_OWNER) {
-      return { host: mcpHostListFolder() }
+      return verifiedRelayFolders({ host: mcpHostListFolder() })
     }
     const bot = byId.get(owner)
     if (!bot) {
       return null
     }
-    return {
+    return verifiedRelayFolders({
       bot: botHomeFolder(bot),
       ...(bot.hostMcpServers ? { host: mcpHostListFolder() } : {})
-    }
+    })
   }
 }
 
 /** A daemon start keeps some agent's grants: every start's front is served, once per run. */
 export function serveKeptToolGrants(listed?: Iterable<{ toolGrants?: true }>): void {
-  if (!config || (listed && ![...listed].some((info) => info.toolGrants))) {
+  if (listed && ![...listed].some((info) => info.toolGrants)) {
+    return
+  }
+  needed = true
+  if (!config) {
     return
   }
   serving ??= import('./bot-tool-relay')
     .then(({ botToolRelay }) => botToolRelay.kept.serveFronts())
+    .then((ok) => {
+      if (!ok) {
+        serving = null
+      }
+      return ok
+    })
     .catch((error: unknown) => {
       serving = null
       console.warn('[bot-tool-relay] kept agents’ fronts could not be served', error)
+      return false
     })
+}
+
+/** True when no daemon relays needed kept grants, or every front finished serving cleanly. */
+export async function keptToolGrantsReady(): Promise<boolean> {
+  if (!needed) {
+    return true
+  }
+  if (!serving && config) {
+    serveKeptToolGrants()
+  }
+  return serving ? await serving : false
 }

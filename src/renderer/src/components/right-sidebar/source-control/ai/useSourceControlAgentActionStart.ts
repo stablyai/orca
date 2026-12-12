@@ -44,8 +44,6 @@ type UseSourceControlAgentActionStartArgs = {
   initialCwd?: string
   promptDelivery: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchPlatform?: NodeJS.Platform
-  /** SSH uses plain orca; omit the local Linux orca-ide rename in its preview. */
-  isRemote?: boolean
   launchSource: LaunchSource
   recoveryContext?: RuntimeGitContext | null
   connectionUnavailable: boolean
@@ -102,7 +100,6 @@ export function useSourceControlAgentActionStart({
   initialCwd,
   promptDelivery,
   launchPlatform,
-  isRemote,
   launchSource,
   recoveryContext,
   connectionUnavailable,
@@ -141,7 +138,6 @@ export function useSourceControlAgentActionStart({
       submitted: SelectedSourceControlActionRecipe
     ): SourceControlAgentActionDeliveryPlanState =>
       buildSourceControlAgentDeliveryPlan({
-        settings: useAppStore.getState().settings,
         agentLaunchPreferences,
         selectedAgent,
         commandInput,
@@ -155,8 +151,9 @@ export function useSourceControlAgentActionStart({
             : undefined,
         detectedAgents: currentDetectedAgents,
         connectionUnavailable,
-        launchPlatform,
-        isRemote
+        worktreeId,
+        repoId,
+        launchPlatform
       }),
     [
       agentLaunchPreferences,
@@ -164,8 +161,9 @@ export function useSourceControlAgentActionStart({
       commandInput,
       connectionUnavailable,
       selectedAgent,
-      launchPlatform,
-      isRemote
+      worktreeId,
+      repoId,
+      launchPlatform
     ]
   )
 

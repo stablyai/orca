@@ -1,4 +1,4 @@
-import React, { useContext, useId } from 'react'
+import React, { useContext, useId, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotConnectorSection } from './bot-connector-people'
@@ -53,6 +53,7 @@ export function BotConnectorRowFrame(props: BotConnectorRowFrameProps): React.JS
 function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Element {
   const [open, setOpen] = useBotRowOpen(props.defaultOpen ?? false)
   const panelId = useId()
+  const rowButton = useRef<HTMLButtonElement>(null)
   const { actions, name } = props
   return (
     <div
@@ -69,6 +70,7 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
         <div className="min-w-0 flex-1">
           {/* Stretched over the row, so a click anywhere but the fix opens it. */}
           <button
+            ref={rowButton}
             type="button"
             aria-expanded={open}
             aria-controls={panelId}
@@ -80,7 +82,7 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
           <p className="truncate text-xs text-muted-foreground">{props.description}</p>
         </div>
         {props.notice}
-        <RowFixOrStatus props={props} onOpen={() => setOpen(true)} />
+        <RowFixOrStatus props={props} onOpen={() => setOpen(true)} fallbackFocusRef={rowButton} />
         {props.trailing}
         {actions ? (
           <BotConnectorMenu

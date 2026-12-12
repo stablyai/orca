@@ -1,11 +1,13 @@
-import { FileCode2, Monitor, ZoomIn } from 'lucide-react'
+import { FileCode2, Monitor, MoveHorizontal, ZoomIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { browserPageZoomLevelToPercent } from '../../../../../../shared/browser/site-settings/browser-page-zoom'
+import { browserSiteDisplayKey } from '../../../../../../shared/browser/site-settings/browser-site-display'
 import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { getBrowserViewportPreset } from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
 import { publishBrowserPageSiteDisplay } from '../../host-guest/viewport/browser-page-zoom'
+import { useBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
 import { useBrowserPageSiteDisplay } from '../toolbar/use-browser-page-site-display'
 import type { BrowserPageSiteDisplaySource } from '../toolbar/browser-page-site-display-source'
 
@@ -41,7 +43,7 @@ function AddressChip({
   )
 }
 
-/** Zoom and viewport show only when they differ from the default; a click puts them back. */
+/** Zoom, fit-width and viewport show only when they differ from the default; a click puts them back. */
 export function BrowserPageStateChips({
   browserPageId,
   siteDisplaySource,
@@ -59,10 +61,14 @@ export function BrowserPageStateChips({
   isActive: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const display = useBrowserPageSiteDisplay(browserPageId, siteDisplaySource, url, isActive)
-  const preset = getBrowserViewportPreset(viewportPresetId)
-  const showZoom = Boolean(display?.site && display.siteHasZoom)
-  if (!showZoom && !preset) {
+  const read = useBrowserPageSiteDisplay(browserPageId, siteDisplaySource, url, isActive)
+  // Why: until the re-read lands after navigation, the last display belongs to the previous site.
+  const display = read?.site && read.site === browserSiteDisplayKey(url) ? read : null
+  const agentViewport = useBrowserPageAgentViewport(browserPageId)
+  const viewport = agentViewport ?? getBrowserViewportPreset(viewportPresetId)
+  const showZoom = Boolean(display?.siteHasZoom)
+  const setFitWidth = display?.fitWidth ? siteDisplaySource?.setFitWidth : undefined
+  if (!showZoom && !setFitWidth && !viewport) {
     return null
   }
   return (
@@ -81,11 +87,24 @@ export function BrowserPageStateChips({
           <ZoomIn className="size-3.5" />
         </AddressChip>
       ) : null}
-      {preset ? (
+      {setFitWidth ? (
         <AddressChip
-          label={`${preset.width} × ${preset.height}`}
+          label={t('auto.components.browser.pane.BrowserToolbarMenu.fitWidth', 'Fit to Width')}
+          tooltip={t('browser.toolbar.stopFitWidth', 'Stop fitting to width')}
+          onClick={() =>
+            void setFitWidth(false)
+              .then((next) => publishBrowserPageSiteDisplay({ browserPageId, display: next }))
+              .catch(() => undefined)
+          }
+        >
+          <MoveHorizontal className="size-3.5" />
+        </AddressChip>
+      ) : null}
+      {viewport ? (
+        <AddressChip
+          label={`${viewport.width} × ${viewport.height}`}
           tooltip={t('browser.toolbar.resetViewport', 'Reset viewport size')}
-          onClick={() => onApplyViewportPreset(null)}
+          onClick={() => onApplyViewportPreset(agentViewport ? viewportPresetId : null)}
         >
           <Monitor className="size-3.5" />
         </AddressChip>

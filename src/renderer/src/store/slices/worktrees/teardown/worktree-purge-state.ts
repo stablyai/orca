@@ -9,6 +9,7 @@ import { collectWorktreePurgeDoomedIds } from './worktree-purge-doomed-ids'
 import { createWorktreePurgeOmitters } from './worktree-purge-omitters'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import { removeDeleteStatesForWorktreeIds } from './worktree-delete-state'
+import { omitDirectPerWorktreeRecords } from './per-worktree-state-maps'
 import { omitRecordKeys } from './record-key-omission'
 import { removeWorktreeVisitEntriesForTargets } from '@/lib/workspace/activation/worktree-visit-recency'
 import { forgetAmbiguousOwnerWarnings } from '@/lib/workspace/ownership/ambiguous-owner-warning'
@@ -28,6 +29,12 @@ import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/h
 import type { AppState } from '../../../types'
 import type { WorktreePurgeTarget, WorktreePurgeTargets } from './worktree-purge-target'
 import { removeWorkspaceUnreadState } from '../../workspace-attention/workspace-unread-removal'
+import {
+  retireDroppedFolderStamps,
+  retireWorkspaceActivityStamps
+} from '../session/workspace-activity-stamps'
+import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 
 /**
  * Builds a bulk cleanup patch and clears auxiliary warning records without requiring individual
@@ -81,6 +88,7 @@ export function buildWorktreePurgeState(
   return {
     ...patch,
     ...removeWorkspaceUnreadState(next, hostKeys),
+    ...retireWorkspaceActivityStamps(next, hostKeys),
     lastVisitedAtByWorktreeId: removeWorktreeVisitEntriesForTargets(
       next.lastVisitedAtByWorktreeId,
       hostKeys
@@ -126,7 +134,6 @@ export function buildFullWorktreePurgeState(
   const editorBufferKeepRequest = noticeRemovedUnsavedFiles(s, doomed.removedFileIds)
   const omitters = createWorktreePurgeOmitters(s, worktreeIdSet, doomed)
   const {
-    omitByWorktree,
     omitWorkspaceLineageByWorktree,
     omitWorkspaceSessionKeyByWorktree,
     pruneRightSidebarTabByWorktree,
@@ -169,13 +176,17 @@ export function buildFullWorktreePurgeState(
       s,
       [...worktreeIdSet].map((id) => ({ id }))
     ),
+    ...retireWorkspaceActivityStamps(
+      s,
+      [...worktreeIdSet].map((id) => ({ id }))
+    ),
     ...removeWorktreeLayout(s, {
       worktreeIds: worktreeIdSet,
       tabIds: doomed.doomedTabIds,
       activeFileCleared
     }),
     ...buildWorktreePurgeSurfacePatch(s, omitters, nextSleeping, changedPaneKeys),
-    worktreeLineageById: omitByWorktree(s.worktreeLineageById),
+    ...omitDirectPerWorktreeRecords(s, worktreeIdSet),
     workspaceLineageByChildKey: omitWorkspaceLineageByWorktree(s.workspaceLineageByChildKey),
     contestedPrimaryHostBySessionKey: omitWorkspaceSessionKeyByWorktree(
       s.contestedPrimaryHostBySessionKey
@@ -184,47 +195,11 @@ export function buildFullWorktreePurgeState(
       s.deleteStateByWorktreeId,
       worktreeIdSet
     ),
-    baseStatusByWorktreeId: omitByWorktree(s.baseStatusByWorktreeId),
-    remoteBranchConflictByWorktreeId: omitByWorktree(s.remoteBranchConflictByWorktreeId),
-    fileSearchStateByWorktree: omitByWorktree(s.fileSearchStateByWorktree),
-    recentlyClosedBrowserTabsByWorktree: omitByWorktree(s.recentlyClosedBrowserTabsByWorktree),
-    pendingReconnectTabByWorktree: omitByWorktree(s.pendingReconnectTabByWorktree),
     rightSidebarTabByWorktree: pruneRightSidebarTabByWorktree(),
-    rightSidebarExplorerViewByWorktree: omitByWorktree(s.rightSidebarExplorerViewByWorktree ?? {}),
-    gitStatusByWorktree: omitByWorktree(s.gitStatusByWorktree),
-    remoteStatusesByWorktree: omitByWorktree(s.remoteStatusesByWorktree),
-    gitStatusHeadByWorktree: omitByWorktree(s.gitStatusHeadByWorktree),
-    gitRebaseIndexObservationByWorktree: omitByWorktree(
-      s.gitRebaseIndexObservationByWorktree ?? {}
-    ),
-    gitOperationRunIdentityByWorktree: omitByWorktree(s.gitOperationRunIdentityByWorktree ?? {}),
-    gitBranchLineTotalByWorktree: omitByWorktree(s.gitBranchLineTotalByWorktree),
-    gitIgnoredPathsByWorktree: omitByWorktree(s.gitIgnoredPathsByWorktree),
-    gitConflictOperationByWorktree: omitByWorktree(s.gitConflictOperationByWorktree),
-    trackedConflictPathsByWorktree: omitByWorktree(s.trackedConflictPathsByWorktree),
-    gitBranchChangesByWorktree: omitByWorktree(s.gitBranchChangesByWorktree),
-    gitBranchCompareSummaryByWorktree: omitByWorktree(s.gitBranchCompareSummaryByWorktree),
-    gitBranchCompareRequestKeyByWorktree: omitByWorktree(s.gitBranchCompareRequestKeyByWorktree),
-    gitBranchCompareRequestStatusHeadByWorktree: omitByWorktree(
-      s.gitBranchCompareRequestStatusHeadByWorktree
-    ),
-    gitStatusHugeByWorktree: omitByWorktree(s.gitStatusHugeByWorktree),
-    gitStatusReadErrorByWorktree: omitByWorktree(s.gitStatusReadErrorByWorktree),
-    explorerDisplayRootByWorktree: omitByWorktree(s.explorerDisplayRootByWorktree),
-    showDotfilesByWorktree: omitByWorktree(s.showDotfilesByWorktree),
-    gitGraphFiltersByWorktree: omitByWorktree(s.gitGraphFiltersByWorktree ?? {}),
-    notificationsMutedByWorktree: omitByWorktree(s.notificationsMutedByWorktree),
-    expandedDirs: omitByWorktree(s.expandedDirs),
-    recentlyClosedEditorTabsByWorktree: omitByWorktree(s.recentlyClosedEditorTabsByWorktree),
-    recentlyClosedTerminalTabsByWorktree: omitByWorktree(s.recentlyClosedTerminalTabsByWorktree),
-    recentlyClosedTabKindsByWorktree: omitByWorktree(s.recentlyClosedTabKindsByWorktree),
     everActivatedWorktreeIds: nextEverActivatedWorktreeIds,
     lastVisitedAtByWorktreeId: removeWorktreeVisitEntriesForTargets(
       s.lastVisitedAtByWorktreeId,
       normalizedTargets
-    ),
-    defaultTerminalTabsAppliedByWorktreeId: omitByWorktree(
-      s.defaultTerminalTabsAppliedByWorktreeId
     ),
     activeWorktreeId: removedActive ? null : s.activeWorktreeId,
     activeWorkspaceExecutionHostId: removedActive ? null : s.activeWorkspaceExecutionHostId,
@@ -240,4 +215,19 @@ export function buildFullWorktreePurgeState(
   }
   releasePurgedChatSendEchoes(s.unifiedTabsByWorktree, patch.unifiedTabsByWorktree, worktreeIdSet)
   return patch
+}
+
+/** A removed host's stamps: a copy whose id survives on another host skips the full purge, and dropped folders have none. */
+export function retireRemovedHostStamps(
+  s: AppState,
+  removedTargets: readonly WorktreePurgeTarget[],
+  survivingFolders: readonly FolderWorkspace[]
+): Partial<AppState> {
+  return {
+    ...retireWorkspaceActivityStamps(
+      s,
+      removedTargets.filter((target) => target.hostId)
+    ),
+    ...retireDroppedFolderStamps(s, selectFolderWorkspaces(s), survivingFolders)
+  }
 }

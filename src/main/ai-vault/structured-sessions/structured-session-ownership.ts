@@ -14,10 +14,13 @@ import { agentSessionOwnerObservationIsLive } from '../../../shared/agent-sessio
 import { defaultAgentChatLabel } from '../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { ownedRowLastTurnPreview } from './owned-history-row-content'
+import { mergeCodexPaginatedSessionRows } from '../listing/codex-paginated-session-rows'
 import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { historyRowFallsBackToChatLabel } from '../../../shared/agent-session/view/structured-chat-row-name'
 import type { AiVaultSearchResponse } from '../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+import { historyRowsOfChatsNamed } from './structured-chat-name-search'
 import {
   redactForTransport,
   type SessionSearchTransport
@@ -53,12 +56,19 @@ export function projectStructuredAiVaultSessions(
   // Older clients size Show more by row count alone, so they keep a row per conversation.
   listsChatOnce = true
 ): AiVaultListResult {
+  const listed = listsChatOnce ? mergeCodexPaginatedSessionRows(result.sessions) : result.sessions
   const owner = historyRowOwnershipLookup()
   const deleted = historyRowOfDeletedChat()
   if (!owner) {
-    return result
+    return listed === result.sessions
+      ? result
+      : {
+          ...result,
+          sessions: listed,
+          hiddenRowCount: (result.hiddenRowCount ?? 0) + result.sessions.length - listed.length
+        }
   }
-  const rows = result.sessions.flatMap(
+  const rows = listed.flatMap(
     (session): HistoryRowWithOwner<(typeof result.sessions)[number]>[] => {
       const local = session.executionHostId === LOCAL_EXECUTION_HOST_ID
       if (local && deleted?.(session)) {
@@ -95,54 +105,89 @@ export function projectStructuredAiVaultSessions(
     : { ...result, sessions, hiddenRowCount: (result.hiddenRowCount ?? 0) + hidden }
 }
 
+/** Drop unverified Orca journal hits and apply transport redaction when ownership projection cannot run. */
+export function finalizeUnprojectedSearchResponse(
+  response: AiVaultSearchResponse,
+  transport: SessionSearchTransport = 'ipc'
+): AiVaultSearchResponse {
+  if (response.kind !== 'results') {
+    return response
+  }
+  return {
+    ...response,
+    hits: response.hits
+      .filter((hit) => !(hit.source.filePath && isOrcaJournalSessionPath(hit.source.filePath)))
+      .map((hit) => redactForTransport(hit, transport))
+  }
+}
+
 /** Owned search hits open their chat and omit terminal resume commands, matching history rows. */
 export function projectStructuredAiVaultSearchResponse(
   response: AiVaultSearchResponse,
   opensChat: StructuredChatOpener,
   transport: SessionSearchTransport = 'ipc'
 ): AiVaultSearchResponse {
-  const owner = response.kind === 'results' ? historyRowOwnershipLookup() : null
-  const deleted = historyRowOfDeletedChat()
-  if (!owner || response.kind !== 'results') {
+  if (response.kind !== 'results') {
     return response
+  }
+  const owner = historyRowOwnershipLookup()
+  const deleted = historyRowOfDeletedChat()
+  if (!owner) {
+    return finalizeUnprojectedSearchResponse(response, transport)
+  }
+  const rows = response.hits.flatMap(
+    (hit): HistoryRowWithOwner<(typeof response.hits)[number]>[] => {
+      if (deleted?.(hit)) {
+        return []
+      }
+      const filePath = hit.source.filePath
+      const ownership = owner({ agent: hit.agent, sessionId: hit.sessionId, filePath })
+      if (!ownership) {
+        return filePath && isOrcaJournalSessionPath(filePath)
+          ? []
+          : [{ row: redactForTransport(hit, transport), ownership, filePath }]
+      }
+      if (!opensChat(ownership.provider)) {
+        return []
+      }
+      const { resumeCommand: _resumeCommand, ...owned } = hit
+      const row = redactForTransport({ ...owned, ...ownedRow(hit.agent, ownership) }, transport)
+      return [{ row, ownership, filePath }]
+    }
+  )
+  // A chat listed for its name keeps the snippet another of its conversations matched with.
+  const evidence = new Map<string, (typeof response.hits)[number]['evidence']>()
+  for (const { row, ownership } of rows) {
+    if (ownership && row.evidence && !evidence.has(ownership.sessionId)) {
+      evidence.set(ownership.sessionId, row.evidence)
+    }
   }
   return {
     ...response,
-    hits: oneRowPerChat(
-      response.hits.flatMap((hit): HistoryRowWithOwner<(typeof response.hits)[number]>[] => {
-        if (deleted?.(hit)) {
-          return []
-        }
-        const filePath = hit.source.filePath
-        const ownership = owner({ agent: hit.agent, sessionId: hit.sessionId, filePath })
-        if (!ownership) {
-          return filePath && isOrcaJournalSessionPath(filePath)
-            ? []
-            : [{ row: hit, ownership, filePath }]
-        }
-        if (!opensChat(ownership.provider)) {
-          return []
-        }
-        const { resumeCommand: _resumeCommand, ...owned } = hit
-        const row = redactForTransport({ ...owned, ...ownedRow(hit.agent, ownership) }, transport)
-        return [{ row, ownership, filePath }]
-      })
+    hits: oneRowPerChat(rows).map((hit) =>
+      hit.evidence === null && hit.structuredSession
+        ? { ...hit, evidence: evidence.get(hit.structuredSession.sessionId) ?? null }
+        : hit
     )
   }
 }
 
 /** Keep search available when the chat host cannot install; return hits without ownership metadata. */
 export async function searchWithStructuredOwners(
-  search: Promise<AiVaultSearchResponse>,
+  /** Given this host's chats whose name matches the query: the index cannot see chat names. */
+  search: (chatNamed: AiVaultSearchNamedSession[]) => Promise<AiVaultSearchResponse>,
   options: {
+    /** The query whose words chat names are matched against; absent when the caller matches names itself. */
+    query?: string
     ensureHost?: (() => Promise<unknown>) | undefined
     opensChat: StructuredChatOpener
     transport?: SessionSearchTransport
   }
 ): Promise<AiVaultSearchResponse> {
   const { ensureHost } = options
+  // Chat names are read from the host, so the search starts once it is known to be there.
   const hostReady = ensureHost
-    ? ensureStructuredAgentSessionHostUnlessRefused(ensureHost).then(
+    ? await ensureStructuredAgentSessionHostUnlessRefused(ensureHost).then(
         () => true,
         (error: unknown) => {
           console.warn('[ai-vault-search] returning hits without native chat owners', error)
@@ -150,10 +195,12 @@ export async function searchWithStructuredOwners(
         }
       )
     : true
-  const response = await search
-  return (await hostReady)
+  const response = await search(
+    hostReady && options.query ? historyRowsOfChatsNamed(options.query) : []
+  )
+  return hostReady
     ? projectStructuredAiVaultSearchResponse(response, options.opensChat, options.transport)
-    : response
+    : finalizeUnprojectedSearchResponse(response, options.transport)
 }
 
 function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {

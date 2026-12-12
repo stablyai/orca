@@ -13,6 +13,7 @@ import { registerRendererDocumentNavigation } from '../security/renderer-documen
 import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/lazy-renderer-recovery-reload-watchdog'
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
+import { setUnreadDockBadgeCount } from '../../dock/unread-badge'
 
 export type MainWindowFocusLifecycle = {
   dispose: () => void
@@ -62,6 +63,13 @@ export function installMainWindowFocusLifecycle(args: {
     terminalInputFocused = focused === true
   }
   ipcMain.on(terminalInputFocusChannel, onTerminalInputFocused)
+  // A titlebar drag never reaches the page, so tell it to release terminal focus (Cmd+= back to UI zoom).
+  const onWillMove = (): void => {
+    if (terminalInputFocused && !rendererWebContents.isDestroyed()) {
+      rendererWebContents.send('window:will-move')
+    }
+  }
+  mainWindow.on('will-move', onWillMove)
   const floatingFocusChannel = 'ui:setFloatingFocus'
   // Publish both focus bits atomically; terminal selects keybinding context and implies panel routing ownership.
   const onFloatingFocus = (event: Electron.IpcMainEvent, state: unknown): void => {
@@ -218,6 +226,8 @@ export function installMainWindowFocusLifecycle(args: {
     retireBrowserClientPageRenderer(rendererWebContents)
     browserRouteWebContentsRegistry.retireRenderer(rendererWebContentsId)
     resetAllFocus()
+    // Why: the dead renderer can no longer correct the count; the reload sends it again.
+    setUnreadDockBadgeCount(0)
     // macOS reports close teardown as renderer killed/SIGKILL; do not treat window-close noise as a crash.
     if (!isWindowClosing()) {
       // Let the recorder classify crashes so expected-teardown evidence remains reachable.
@@ -250,6 +260,7 @@ export function installMainWindowFocusLifecycle(args: {
     editableContextMenu.dispose()
     ipcMain.removeListener(markdownFocusChannel, onMarkdownEditorFocused)
     ipcMain.removeListener(terminalInputFocusChannel, onTerminalInputFocused)
+    mainWindow.removeListener('will-move', onWillMove)
     ipcMain.removeListener(floatingFocusChannel, onFloatingFocus)
     ipcMain.removeListener(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
   }

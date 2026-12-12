@@ -23,7 +23,7 @@ export type PreflightSlice = {
   preflightStatusError: string | null
   preflightStatusHost: PreflightStatusHost | null
 
-  /** `wakeWslDistro`: a user act (window focus, a click) that may start the focused workspace's stopped WSL distro. */
+  /** `wakeWslDistro`: a click meant to start the focused workspace's stopped WSL distro; focus is not one. */
   refreshPreflightStatus: (options?: { force?: boolean; wakeWslDistro?: boolean }) => Promise<void>
   invalidatePreflightStatus: () => void
 }
@@ -109,11 +109,14 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     const runtimeTarget = workspaceTarget ?? defaultScopeHost(get().settings)
     const statusHost = { target: runtimeTarget, followsWorkspace: workspaceTarget !== null }
     const preflightArgs = buildPreflightArgs(force, wake, context)
+    // A background re-ask keeps the shown answer; only a Re-check or a new context shows checking.
+    const revalidating =
+      !force && !contextChanged && get().preflightStatus !== null && !get().preflightStatusError
     set({
       preflightStatus: contextChanged ? null : get().preflightStatus,
       preflightStatusChecked: contextChanged ? false : get().preflightStatusChecked,
       preflightStatusHost: contextChanged ? null : get().preflightStatusHost,
-      preflightStatusLoading: true,
+      preflightStatusLoading: !revalidating,
       preflightStatusError: null
     })
 

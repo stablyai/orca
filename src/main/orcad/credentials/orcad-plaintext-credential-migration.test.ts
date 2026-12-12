@@ -51,7 +51,7 @@ describe('migratePlaintextCredentials', () => {
     })
     const raw = readFileSync(path)
     expect(raw.includes(Buffer.from('lin_api_plaintext'))).toBe(false)
-    expect(readStoredCredentialToken('Linear', raw)).toBe('lin_api_plaintext')
+    expect(await readStoredCredentialToken('Linear', raw)).toBe('lin_api_plaintext')
     if (process.platform !== 'win32') {
       expect(statSync(path).mode & 0o777).toBe(0o600)
     }

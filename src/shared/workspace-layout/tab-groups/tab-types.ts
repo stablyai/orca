@@ -22,6 +22,7 @@ export type TabContentType =
   | 'conflict-review'
   | 'check-details'
   | 'git-graph'
+  | 'pull-request'
   | 'agent-session'
   | 'browser'
   | 'simulator'
@@ -52,6 +53,7 @@ export const TAB_CONTENT_TRAITS: Record<
   'conflict-review': { renderableWithoutRecord: false, visibleType: 'editor' },
   'check-details': { renderableWithoutRecord: false, visibleType: 'editor' },
   'git-graph': { renderableWithoutRecord: false, visibleType: 'editor' },
+  'pull-request': { renderableWithoutRecord: true, visibleType: 'editor' },
   'agent-session': { renderableWithoutRecord: true, visibleType: 'agent-session' },
   browser: { renderableWithoutRecord: false, visibleType: 'browser' },
   simulator: { renderableWithoutRecord: true, visibleType: 'simulator' },

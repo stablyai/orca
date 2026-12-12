@@ -1,11 +1,13 @@
-import React, { useId, useState } from 'react'
+import React, { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Plus, Puzzle, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
+import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
 import { AddBotToolDialog } from '@/components/bots/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
+import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/BotToolKeyEntry'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/bot-tools-client'
 import { useBotToolSignInAction } from '@/components/bots/bot-tool-sign-in-action'
@@ -15,12 +17,15 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { toolsLine } from '@/components/bots/bot-settings-row-states'
 import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotInheritedTool,
-  BotOwnTool,
-  BotToolProblem,
-  BotTools
+import {
+  botToolProblemOwnWords,
+  botToolProblemText,
+  type BotInheritedTool,
+  type BotOwnTool,
+  type BotToolProblem,
+  type BotTools
 } from '../../../../../shared/bot-tools'
+import { cn } from '@/lib/class-names'
 import { BotHostMcpServersRow } from './BotHostMcpServersRow'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { ComposioToolRow } from '@/components/bots/composio/ComposioToolRow'
@@ -37,14 +42,51 @@ function OwnToolRow(props: {
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
   const signIn = useBotToolSignInAction(bot, tool, problem)
+  const keyFix = useBotToolKeyFix(tool, busy)
   const run = (action: () => Promise<void>) => {
     setBusy(true)
     void action()
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setBusy(false))
   }
+  const checking = !tool.signIn && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail
   // A problem the sign-in doesn't explain: the server won't start, or the check didn't finish.
-  const other = problem && problem.kind !== 'sign-in' ? problem : undefined
+  const other = !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
+  const otherText = botToolProblemText(other, t)
+  const editButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+  const hasCheckAgain = Boolean(other)
+  // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
+  const checkAgainRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) {
+      return
+    }
+    return () => {
+      restoreFocus.current = document.activeElement === node
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!hasCheckAgain && restoreFocus.current) {
+      restoreFocus.current = false
+      const active = document.activeElement
+      if (!active || active === document.body) {
+        editButtonRef.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [hasCheckAgain])
+  const signInPicker =
+    !keyFix && signIn.action?.choices ? (
+      <ConnectorPageBrowserPicker
+        bot={bot}
+        service={botToolTitle(tool.name)}
+        label={signIn.action.label}
+        choices={signIn.action.choices}
+        onChoose={signIn.action.run}
+        size="xs"
+        className="relative w-auto"
+        disabled={busy || signIn.action.busy}
+      />
+    ) : null
   return (
     <BotConnectorRowFrame
       icon={null}
@@ -62,22 +104,27 @@ function OwnToolRow(props: {
             }
           : null
       }
+      checking={checking}
       notice={
-        signIn.line && signIn.face !== 'signed-in' ? (
+        keyFix ? (
+          <ConnectorStatus label={keyFix.line} tone="attention" checking={false} />
+        ) : signIn.line && signIn.face !== 'signed-in' ? (
           <ConnectorStatus label={signIn.line} tone="attention" checking={false} />
         ) : null
       }
       fix={
-        signIn.action
-          ? {
-              label: signIn.action.label,
-              disabled: busy || signIn.action.busy,
-              onClick: signIn.action.run,
-              opensRow: true
-            }
-          : null
+        keyFix
+          ? keyFix.fix
+          : signIn.action && !signInPicker
+            ? {
+                label: signIn.action.label,
+                disabled: busy || signIn.action.busy,
+                onClick: () => signIn.action?.run(),
+                opensRow: true
+              }
+            : null
       }
-      trailing={null}
+      trailing={signInPicker}
       defaultOpen={signIn.started}
     >
       <div className="flex items-center gap-2 pt-4">
@@ -85,11 +132,23 @@ function OwnToolRow(props: {
           {tool.detail}
         </p>
         {other ? (
-          <Button variant="ghost" size="xs" disabled={busy} onClick={retryBotToolCheck}>
+          <Button
+            ref={checkAgainRef}
+            variant="ghost"
+            size="xs"
+            disabled={busy}
+            onClick={retryBotToolCheck}
+          >
             {t('settings.bots.tools.details.checkAgain', 'Check again')}
           </Button>
         ) : null}
-        <Button variant="ghost" size="xs" disabled={busy} onClick={() => setEditing(true)}>
+        <Button
+          ref={editButtonRef}
+          variant="ghost"
+          size="xs"
+          disabled={busy}
+          onClick={() => setEditing(true)}
+        >
           {t('settings.bots.edit', 'Edit')}
         </Button>
         <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
@@ -108,9 +167,19 @@ function OwnToolRow(props: {
           <TooltipContent side="left">{t('settings.bots.tools.remove', 'Remove')}</TooltipContent>
         </Tooltip>
       </div>
+      {keyFix?.entering ? (
+        <BotToolKeyEntry bot={bot} name={tool.name} onClose={keyFix.close} />
+      ) : null}
       {signIn.pasteBack ? <BotToolFinishSignIn bot={bot} name={tool.name} openAgain /> : null}
-      {other?.detail ? (
-        <p className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{other.detail}</p>
+      {otherText ? (
+        <p
+          className={cn(
+            'mt-2 text-xs leading-5 text-muted-foreground',
+            !botToolProblemOwnWords(other) && other?.kind !== 'unconfirmed' && 'font-mono'
+          )}
+        >
+          {otherText}
+        </p>
       ) : null}
     </BotConnectorRowFrame>
   )
@@ -238,7 +307,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         {/* Present only from a host that serves MCP servers. */}
         {tools?.hostMcpServers !== undefined ? (
-          <BotHostMcpServersRow bot={bot} enabled={tools.hostMcpServers} />
+          <BotHostMcpServersRow
+            bot={bot}
+            enabled={tools.hostMcpServers}
+            workspaceKey={tools.hostMcpWorkspaceKey ?? null}
+          />
         ) : null}
         <ComposioToolRow bot={bot} />
         {tools

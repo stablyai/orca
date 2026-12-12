@@ -1,0 +1,104 @@
+import { parseLineColumn } from '../../file-links/file-link-location'
+import type { ParsedTerminalFileLink } from './terminal-links'
+
+// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); Gradle prints
+// `Build file 'path' line: 6`; other tools print `"path":12:4`.
+// Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
+const QUOTED_LINE_SUFFIX_REGEX =
+  /["'](?:(?:, line | line: )(\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
+const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
+
+function withQuotedLineSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  QUOTED_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = QUOTED_LINE_SUFFIX_REGEX.exec(lineText)
+  if (!match) {
+    return link
+  }
+  const line = Number(match[1] ?? match[2]) || null
+  if (line === null) {
+    return link
+  }
+  const column = Number(match[3]) || null
+  // Why: spaced JSON (`{"src/a.ts":95, "dist/b.js":4}`) has a single `:number` after `{` or `,`, not a file line.
+  if (
+    match[2] !== undefined &&
+    column === null &&
+    JSON_KEY_OPEN_PREFIX_REGEX.test(lineText.slice(0, Math.max(0, link.startIndex - 1))) &&
+    JSON_VALUE_AFTER_NUMBER_REGEX.test(lineText.slice(QUOTED_LINE_SUFFIX_REGEX.lastIndex))
+  ) {
+    return link
+  }
+  return { ...link, line, column }
+}
+
+// .NET prints `Program.cs:line 12`, bash `a.sh: line 12`, Perl `a.pl line 12`, PHP `a.php on line 12`;
+// Maven's javac prints `Foo.java:[12,5]` (as VS Code reads).
+const TOOL_LINE_SUFFIX_REGEX = /(?:: ?| on | )line (\d+)(?!\w)|:\[(\d+)(?:,(\d+))?\]/y
+const LINE_WORD = ':line'
+
+function withToolLineSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  // Why: growing a spaced path (`C:\My App\a.cs:line 12`) takes `:line` into its last word.
+  const swallowed = link.pathText.endsWith(LINE_WORD) ? LINE_WORD.length : 0
+  TOOL_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
+  const match = TOOL_LINE_SUFFIX_REGEX.exec(lineText)
+  if (!match) {
+    return link
+  }
+  const line = Number(match[1] ?? match[2]) || null
+  if (line === null) {
+    return link
+  }
+  return { ...withoutPathSuffix(link, swallowed), line, column: Number(match[3]) || null }
+}
+
+function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): ParsedTerminalFileLink {
+  return {
+    ...link,
+    pathText: link.pathText.slice(0, link.pathText.length - length),
+    endIndex: link.endIndex - length,
+    displayText: link.displayText.slice(0, link.displayText.length - length)
+  }
+}
+
+// MSVC, MSBuild and dotnet build print `path(line,col):`. The path scanner may keep `(line` (it stops
+// before `,` or `)`), so read from the paren and require the `):` these tools always print.
+const PAREN_LINE_SWALLOWED_REGEX = /\(\d+$/
+const PAREN_LINE_SUFFIX_REGEX = /\((\d+)(?:,(\d+))?\):/y
+
+function withParenLineSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  const swallowed = PAREN_LINE_SWALLOWED_REGEX.exec(link.pathText)?.[0].length ?? 0
+  PAREN_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
+  const match = PAREN_LINE_SUFFIX_REGEX.exec(lineText)
+  const location = parseLineColumn(match?.[1], match?.[2])
+  return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
+}
+
+/** Read the line and column a tool prints right after a link path, when the path itself carried none. */
+export function withTerminalLineSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  return withToolLineSuffix(
+    withParenLineSuffix(withQuotedLineSuffix(link, lineText), lineText),
+    lineText
+  )
+}

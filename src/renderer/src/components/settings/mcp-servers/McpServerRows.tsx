@@ -18,6 +18,7 @@ import {
 } from '../../../../../shared/mcp-servers/mcp-servers'
 import type { McpRowStatus } from './mcp-server-words'
 import { mcpAgentLabel, mcpServerTitle } from './mcp-server-words'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 // The settings shell pads every row 9px; 42px inside makes the 60px row of a tool list.
 const ROW_BODY = 'flex min-h-[42px] w-full items-center gap-3'
@@ -41,19 +42,25 @@ export function McpStatusLine({
   const shownLine = status?.replacesLine ? null : line
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
-      {shownLine ? <span className="min-w-0 truncate">{shownLine}</span> : null}
+      {shownLine ? (
+        <span className="min-w-0 truncate" title={shownLine}>
+          {shownLine}
+        </span>
+      ) : null}
       {shownLine && status ? <span aria-hidden>·</span> : null}
       {status ? (
         <span className="flex min-w-0 shrink-0 items-center gap-1.5">
           {dot ? <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', dot)} /> : null}
-          <span className="truncate">{status.label}</span>
+          <span className="truncate" title={status.label}>
+            {status.label}
+          </span>
         </span>
       ) : null}
     </span>
   )
 }
 
-/** A server on the list: a click opens its page; one that needs a sign-in offers it instead. */
+/** A server on the list: a click opens its page; one needing auth or a lost key offers an action. */
 export function McpServerListRow({
   name,
   detail,
@@ -61,7 +68,8 @@ export function McpServerListRow({
   status,
   summary,
   onOpen,
-  onSignIn
+  onSignIn,
+  onEnterKey
 }: {
   name: string
   detail: string
@@ -70,18 +78,26 @@ export function McpServerListRow({
   summary: string
   onOpen: () => void
   onSignIn?: () => void
+  onEnterKey?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const title = mcpServerTitle(name)
+  const action = onSignIn
+    ? { label: t('settings.mcpServers.signIn', 'Sign in'), onClick: onSignIn }
+    : onEnterKey
+      ? { label: t('bots.toolApp.enterKey', 'Enter key'), onClick: onEnterKey }
+      : null
   return (
     <div data-settings-row="" className="relative flex items-center gap-3">
       <button type="button" onClick={onOpen} className={cn(ROW, 'min-w-0 flex-1')}>
         <BotToolLogo name={name} detail={detail} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm leading-5 font-medium">{title}</span>
+          <span className="block truncate text-sm leading-5 font-medium" title={title}>
+            {title}
+          </span>
           <McpStatusLine line={line} status={status} />
         </span>
-        {onSignIn ? null : (
+        {action ? null : (
           <span className="flex max-w-[45%] min-w-0 shrink-0 items-center gap-2 text-xs text-muted-foreground">
             <span className="truncate" title={summary}>
               {summary}
@@ -90,28 +106,84 @@ export function McpServerListRow({
           </span>
         )}
       </button>
-      {onSignIn ? (
-        <Button variant="secondary" size="pill" className="shrink-0" onClick={onSignIn}>
-          {t('settings.mcpServers.signIn', 'Sign in')}
-        </Button>
+      {action ? (
+        <span className="flex shrink-0 items-center gap-2">
+          <Button variant="secondary" size="pill" className="shrink-0" onClick={action.onClick}>
+            {action.label}
+          </Button>
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label={t('settings.mcpServers.openServer', 'Open {{name}}', { name: title })}
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <ChevronRight className="size-4 shrink-0" />
+          </button>
+        </span>
       ) : null}
     </div>
   )
 }
 
+export function McpLaunchField({
+  label,
+  children
+}: {
+  label: string
+  children: (id: string) => React.ReactNode
+}): React.JSX.Element {
+  const id = React.useId()
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-settings-detail text-muted-foreground">
+        {label}
+      </label>
+      {children(id)}
+    </div>
+  )
+}
+
+export function McpKeyMissingRow({ onEnterKey }: { onEnterKey?: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <SettingsGroup>
+      <div data-settings-row="" className="flex min-h-12 items-center gap-3 py-2">
+        <span className="min-w-0 flex-1 text-sm">
+          <McpStatusLine
+            line={null}
+            status={{
+              label: t('bots.toolApp.keyMissing', 'Saved key is missing'),
+              tone: 'attention',
+              replacesLine: false
+            }}
+          />
+        </span>
+        {onEnterKey ? (
+          <Button variant="secondary" size="pill" onClick={onEnterKey}>
+            {t('bots.toolApp.enterKey', 'Enter key')}
+          </Button>
+        ) : null}
+      </div>
+    </SettingsGroup>
+  )
+}
+
 export function McpAddServerRow({
   label,
+  disabled = false,
   onOpen
 }: {
   label: string
+  disabled?: boolean
   onOpen: () => void
 }): React.JSX.Element {
   return (
     <button
       type="button"
       data-settings-row=""
+      disabled={disabled}
       onClick={onOpen}
-      className="block w-full text-left outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="block w-full text-left outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
     >
       <span className={ROW_BODY}>
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/50 text-muted-foreground">
@@ -166,8 +238,12 @@ export function McpDiscoveredRow({
       <div className={ROW_BODY}>
         <BotToolLogo name={server.name} detail={server.detail} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm leading-5 font-medium">{title}</span>
-          <span className="block truncate text-xs leading-4 text-muted-foreground">{line}</span>
+          <span className="block truncate text-sm leading-5 font-medium" title={title}>
+            {title}
+          </span>
+          <span className="block truncate text-xs leading-4 text-muted-foreground" title={line}>
+            {line}
+          </span>
         </span>
         {server.movable ? (
           <Button variant="outline" size="sm" disabled={busy} onClick={moves ? onMove : onCopy}>
@@ -203,7 +279,7 @@ export function McpDiscoveredRow({
               {(onOpenFile ? server.files : []).map((file) => (
                 <DropdownMenuItem key={file} onSelect={() => onOpenFile?.(file)}>
                   <FileText />
-                  <span className="min-w-0 truncate">
+                  <span className="min-w-0 truncate" title={file}>
                     {t('settings.mcpServers.found.open', 'Open')}{' '}
                     <span className="font-mono">{shortPath(file)}</span>
                   </span>

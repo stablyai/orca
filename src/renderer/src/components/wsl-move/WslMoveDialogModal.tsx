@@ -1,5 +1,5 @@
 import React from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import {
@@ -32,6 +32,7 @@ import type {
   WslMoveRowRef
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveBlockerView } from './WslMoveBlockerList'
+import { repairWslMoveWorktrees } from './wsl-move-worktree-repair-action'
 
 function useMoveCatalog(): WslMoveCatalog {
   return useAppStore(
@@ -108,6 +109,7 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
           }
           preview={preview}
           notMoving={wslMoveNotMovingLines(dialog.distroPreview, nameOf, distro, t)}
+          onRepair={(repoId) => repairWslMoveWorktrees(distro, repoId)}
           blockers={
             preview?.outcome === 'ready' ? blockerViews(catalog, preview.blockers, selected) : []
           }

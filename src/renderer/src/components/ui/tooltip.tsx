@@ -1,9 +1,10 @@
 import * as React from 'react'
+import { useComposedRefs } from 'radix-ui/internal'
 import * as TooltipPrimitive from 'radix-ui/tooltip'
 
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/class-names'
-import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { isKeyboardOrVirtualFocus, lastPressWasTouch } from '@/lib/keyboard/keyboard-input-modality'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 
 function TooltipProvider({
@@ -24,22 +25,82 @@ function TooltipProvider({
   )
 }
 
+type TooltipInstanceState = {
+  open: boolean
+  trigger: Element | null
+}
+
+const TooltipInstanceContext = React.createContext<React.RefObject<TooltipInstanceState> | null>(
+  null
+)
+
 function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  const instanceRef = React.useRef<TooltipInstanceState>({ open: false, trigger: null })
+  return (
+    <TooltipInstanceContext value={instanceRef}>
+      <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+    </TooltipInstanceContext>
+  )
 }
 
 function TooltipTrigger({
+  ref,
   onFocus,
+  onClickCapture,
+  onClick,
+  onPointerDown,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  const instanceRef = React.use(TooltipInstanceContext)
+  const ariaDisabledAtClickCaptureRef = React.useRef<boolean | null>(null)
+  const trackTrigger = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      if (instanceRef) {
+        instanceRef.current.trigger = node
+      }
+    },
+    [instanceRef]
+  )
+  const composedRef = useComposedRefs(ref, trackTrigger)
+
   return (
     <TooltipPrimitive.Trigger
+      ref={composedRef}
       data-slot="tooltip-trigger"
       onFocus={(event) => {
         onFocus?.(event)
         // Why: focus restored to the trigger after a mouse-closed dialog/menu/panel must not pop the
         // label; preventDefault skips Radix's open-on-focus unless keyboard or assistive tech moved focus.
         if (!isKeyboardOrVirtualFocus()) {
+          event.preventDefault()
+        }
+      }}
+      onClickCapture={(event) => {
+        // Why: Radix Slot invokes asChild bubble onClick before this trigger's onClick, so snapshot in capture.
+        ariaDisabledAtClickCaptureRef.current =
+          event?.currentTarget?.getAttribute('aria-disabled') === 'true'
+        onClickCapture?.(event)
+      }}
+      onClick={(event) => {
+        const captured = ariaDisabledAtClickCaptureRef.current
+        ariaDisabledAtClickCaptureRef.current = null
+        const wasAriaDisabled =
+          captured ?? event?.currentTarget?.getAttribute('aria-disabled') === 'true'
+        onClick?.(event)
+        // Why: a disabled control's tooltip says why; pressing it must not cancel or hide that.
+        // Touch taps have no hover tooltip and may use onSelect to reveal an inline description.
+        if (!lastPressWasTouch() && wasAriaDisabled) {
+          event?.preventDefault?.()
+        }
+      }}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        if (
+          event?.pointerType !== 'touch' &&
+          !lastPressWasTouch() &&
+          event?.currentTarget?.getAttribute('aria-disabled') === 'true' &&
+          Boolean(instanceRef?.current.open)
+        ) {
           event.preventDefault()
         }
       }}
@@ -58,7 +119,10 @@ const tooltipContentVariants = cva('z-[90] rounded-md text-xs', {
         'pointer-events-none w-fit origin-(--radix-tooltip-content-transform-origin) animate-in bg-foreground px-3 py-1.5 text-balance text-background fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
       'tab-preview': ['pointer-events-none', TAB_PREVIEW_CLASSES],
       // Why: a preview with its own controls takes the pointer; pair it with hoverable content.
-      'tab-preview-interactive': TAB_PREVIEW_CLASSES
+      'tab-preview-interactive': TAB_PREVIEW_CLASSES,
+      // An interactive card that must stand out from a lifted surface such as the sidebar: the notice lift.
+      'notice-card':
+        'w-64 max-w-[calc(100vw-1rem)] border border-(--notice-border) bg-(--notice-surface) p-3 text-popover-foreground shadow-notice [--accent:var(--notice-accent)] [--muted-foreground:var(--notice-muted-foreground)] motion-safe:animate-in motion-safe:fade-in-0 data-[state=closed]:animate-none'
     },
     wrap: {
       default: '',
@@ -69,13 +133,32 @@ const tooltipContentVariants = cva('z-[90] rounded-md text-xs', {
   defaultVariants: { variant: 'default', wrap: 'default' }
 })
 
+const FILLED_ARROW_CLASSES =
+  'translate-y-[calc(-50%_-_2px)] rounded-[2px] bg-foreground fill-foreground'
+
+// The notice card's arrow carries the card border on its outer edges, so card and arrow read as one shape.
+const tooltipArrowVariants = cva('size-2.5 rotate-45', {
+  variants: {
+    variant: {
+      default: FILLED_ARROW_CLASSES,
+      'tab-preview': FILLED_ARROW_CLASSES,
+      'tab-preview-interactive': FILLED_ARROW_CLASSES,
+      'notice-card':
+        'translate-y-[calc(-50%_+_1px)] rounded-br-[2px] border-r border-b border-(--notice-border) bg-(--notice-surface) fill-transparent'
+    }
+  },
+  defaultVariants: { variant: 'default' }
+})
+
 function TooltipContent({
+  ref,
   className,
   sideOffset = 0,
   showArrow = true,
   portalContainer,
   variant,
   wrap,
+  onPointerDownOutside,
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content> &
@@ -85,19 +168,48 @@ function TooltipContent({
     portalContainer?: HTMLElement | null
   }) {
   const container = usePortalContainer(portalContainer)
+  const instanceRef = React.use(TooltipInstanceContext)
+  const trackContent = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      if (instanceRef) {
+        instanceRef.current.open = node !== null
+      }
+    },
+    [instanceRef]
+  )
+  const composedRef = useComposedRefs(ref, trackContent)
+
   return (
     <PortalContainerContext value={container}>
       <TooltipPrimitive.Portal container={container ?? undefined}>
         <TooltipPrimitive.Content
+          ref={composedRef}
           data-slot="tooltip-content"
           sideOffset={sideOffset}
+          onPointerDownOutside={(event) => {
+            onPointerDownOutside?.(event)
+            // Why: pressing this tooltip's open aria-disabled trigger counts as pointerdown outside content.
+            const trigger = instanceRef?.current.trigger
+            const target = event?.detail?.originalEvent?.target ?? event?.target
+            if (
+              !lastPressWasTouch() &&
+              trigger &&
+              target instanceof Node &&
+              trigger.contains(target) &&
+              trigger.getAttribute('aria-disabled') === 'true'
+            ) {
+              event.preventDefault()
+            }
+          }}
           // Tooltip portals must layer above the menus/popovers that trigger them.
           className={cn(tooltipContentVariants({ variant, wrap }), className)}
           {...props}
         >
           {children}
           {showArrow ? (
-            <TooltipPrimitive.Arrow className="size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground" />
+            <TooltipPrimitive.Arrow
+              className={tooltipArrowVariants({ variant: variant ?? 'default' })}
+            />
           ) : null}
         </TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>

@@ -38,7 +38,8 @@ export function BrowserPageChromeHeader({
   markupCancel,
   shareableArtifactFile,
   currentBrowserUrl,
-  onOpenExternal,
+  liveBrowserUrl,
+  resolveOpenExternal,
   isBlankTab,
   resourceNotice,
   setResourceNotice
@@ -65,10 +66,11 @@ export function BrowserPageChromeHeader({
   markupCancel: () => void
   shareableArtifactFile: ShareableBrowserArtifactFile | null
   currentBrowserUrl: string
-  onOpenExternal: (() => void) | null
+  liveBrowserUrl: string
+  resolveOpenExternal: (url: string) => (() => void) | null
   isBlankTab: boolean
   resourceNotice: BrowserResourceNotice | null
-  setResourceNotice: (notice: string | null) => void
+  setResourceNotice: (notice: string | BrowserResourceNotice | null) => void
 }): React.JSX.Element {
   return (
     <div ref={chromeHeaderRef} className="pointer-events-auto shrink-0">
@@ -109,7 +111,7 @@ export function BrowserPageChromeHeader({
         onOpenFind={onOpenFind}
         shareableArtifactFile={shareableArtifactFile}
         currentBrowserUrl={currentBrowserUrl}
-        onOpenExternal={onOpenExternal}
+        onOpenExternal={resolveOpenExternal(liveBrowserUrl)}
       />
       <BrowserPageDownloadList
         visibleDownloads={nav.visibleDownloads}
@@ -118,10 +120,22 @@ export function BrowserPageChromeHeader({
         onDismissDownload={nav.dismissBrowserDownload}
       />
       <BrowserPageChromeBanners
+        browserPageId={browserTab.id}
+        pageUrl={liveBrowserUrl}
+        resolveOpenExternal={resolveOpenExternal}
         showGrabBanner={false}
         resourceNotice={resourceNotice}
         setResourceNotice={setResourceNotice}
         onReloadPage={() => reload.reloadWebviewOrRecoverGuest(false)}
+        signInImport={{
+          profileId: sessionProfileId,
+          onImported: ({ site, browserLabel, summary }) =>
+            setResourceNotice({
+              kind: 'cookies-imported',
+              count: summary.importedCookies,
+              fromSignIn: { site, browserLabel }
+            })
+        }}
         tools={{ grab, grabAnnotations, annotationSend }}
         worktreeId={worktreeId}
       />

@@ -30,12 +30,17 @@ import {
   reportUnpastedClipboardEventFiles,
   requestNativePasteForUnreadWindowsClipboard
 } from './terminal-unread-clipboard-native-paste'
+import { translate } from '@/i18n/i18n'
 
 export type TerminalPanePasteExecution = ReturnType<typeof createTerminalPanePasteExecution>
 
 export function formatClipboardImagePasteError(error: unknown): string {
   const detail = error instanceof Error ? error.message : String(error)
-  return `Image paste failed: ${detail}`
+  return translate(
+    'auto.components.terminal.pane.pasteErrors.imagePasteFailed',
+    'Image paste failed: {{detail}}',
+    { detail }
+  )
 }
 
 export function createTerminalPanePasteExecution(
@@ -186,7 +191,7 @@ export function createTerminalPanePasteExecution(
       pasteText: (text, options) =>
         executePanePasteText(pane, source, activeElementAtDispatch, text, options),
       onTextPasteError: () =>
-        setTerminalError('Paste failed: clipboard text is too large for a safe terminal paste.'),
+        setTerminalError(formatTerminalPasteExecutionError('payload-too-large')),
       onImagePasteError: (error) => setTerminalError(formatClipboardImagePasteError(error))
     })
       .then((result) => {
@@ -202,7 +207,7 @@ export function createTerminalPanePasteExecution(
         }
       })
       .catch(() => {
-        setTerminalError('Paste failed.')
+        setTerminalError(formatTerminalPasteExecutionError(undefined))
       })
   }
 
