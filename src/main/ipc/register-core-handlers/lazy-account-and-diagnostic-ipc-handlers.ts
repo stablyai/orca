@@ -83,6 +83,10 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
     registerOpenCodeGoCredentialsHandlers(rateLimits, ipc)
   })
 
+  registerLazyIpcHandleGroup(['customGateway:get', 'customGateway:save'], async (ipc) => {
+    const { registerCustomGatewayHandlers } = await import('../accounts/custom-gateway')
+    registerCustomGatewayHandlers(ipc)
+  })
   registerLazyIpcHandleGroup(MINIMAX_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerMiniMaxCredentialsHandlers } = await import('../accounts/minimax-credentials')
     registerMiniMaxCredentialsHandlers(rateLimits, ipc)

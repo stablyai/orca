@@ -19,6 +19,7 @@ import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostSc
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { providerAccountMatchesView } from '../../provider-accounts/provider-account-visibility'
+import { CustomGatewaySection } from './providers/CustomGatewaySection'
 import { GrokAccountsSection } from './providers/GrokAccountsSection'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { AntigravityAccountsSection } from './providers/AntigravityAccountsSection'
@@ -362,6 +363,9 @@ export function AccountsPane({
       <ManagedDataAccountsSection key={accountOwnerKey} provider="opencode" target={accountOwner} />
     ) : null,
     matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
+    readsOwnerLocalAccounts && (!searchQuery || /custom|provider|gateway|litellm/i.test(searchQuery)) ? (
+      <CustomGatewaySection key="custom-gateway" settings={settings} updateSettings={updateSettings} />
+    ) : null,
     managedDataShown ? (
       <ManagedDataAccountsSection key={devinKey} provider="devin" target={accountOwner} />
     ) : null,

@@ -1,3 +1,4 @@
+import { applyCustomGatewayKey } from '../../../custom-gateway/custom-gateway-config'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -47,7 +48,7 @@ export function structuredAgentLaunchEnv(
 ): Record<string, string> {
   const agentEnv = isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings) : {}
   const scopedAccountEnv = scopeHostAccountLaunchEnv(agent, accountEnv)
-  return overlayEnvironmentVariables(
+  const env = overlayEnvironmentVariables(
     overlayEnvironmentVariables(
       configuredProxyEnvUnder(settings, [agentEnv, scopedAccountEnv]),
       agentEnv,
@@ -56,6 +57,8 @@ export function structuredAgentLaunchEnv(
     scopedAccountEnv,
     platform
   )
+  applyCustomGatewayKey(env, { agent })
+  return env
 }
 
 /** The same overlay for a launch that has no account binding yet. */

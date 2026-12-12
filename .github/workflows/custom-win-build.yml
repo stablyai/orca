@@ -1,0 +1,55 @@
+name: Custom Windows Build
+
+on:
+  push:
+    branches: [custom-provider]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-win-build
+  cancel-in-progress: true
+
+jobs:
+  build-win:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Typecheck
+        run: pnpm run typecheck
+      - name: Test the custom gateway
+        run: pnpm test src/shared/custom-gateway/custom-gateway.test.ts
+      - name: Build app
+        run: pnpm build:release
+        env:
+          ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev
+      - name: Package unsigned installer
+        shell: pwsh
+        run: |
+          pnpm run ensure:electron-runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+      - uses: actions/upload-artifact@v7
+        with:
+          name: orca-custom-windows
+          path: dist/orca-windows-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

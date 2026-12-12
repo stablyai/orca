@@ -10,6 +10,10 @@ import type {
   MinimaxCredentialsApi,
   ZcodePlanCredentialsApi
 } from './api/agent-accounts/agent-account-api'
+import type {
+  CustomGateway,
+  CustomGatewayUpdate
+} from '../shared/custom-gateway/custom-gateway'
 import type { HooksApi } from './api/agent-hooks/agent-hook-api'
 import type { SkillsApi } from './api/skills/agent-skill-api'
 import type { AgentAwakeApi, AgentStatusApi } from './api/agent-status/agent-status-api'
@@ -197,6 +201,10 @@ export type PreloadApi = {
     clearApiKey: () => Promise<{ apiKeyConfigured: boolean }>
   }
   minimaxCredentials: MinimaxCredentialsApi
+  customGateway: {
+    get: () => Promise<CustomGateway | null>
+    save: (update: CustomGatewayUpdate) => Promise<CustomGateway>
+  }
   zcodePlanCredentials: ZcodePlanCredentialsApi
   deepseekCredentials: DeepSeekCredentialsApi
   grokAccounts: GrokAccountsApi
