@@ -3,12 +3,14 @@
 // desktop and the phone both list these rows, each from what its own reads say of every service.
 import {
   botDiscordServers,
+  botLarkApps,
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
   botTelegramBots,
   type Bot,
   type BotDiscordServer,
+  type BotLarkApp,
   type BotLinear,
   type BotTelegramLink
 } from '../bot-types'
@@ -56,6 +58,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
   | { kind: 'linear'; linear: BotLinear }
   | { kind: 'discord'; discord: BotDiscordServer }
   | { kind: 'telegram'; telegram: BotTelegramLink }
+  | { kind: 'lark'; lark: BotLarkApp }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -85,6 +88,7 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
   linearNeedsOwner: (workspace: BotLinear) => boolean
   discordNeedsOwner?: (server: BotDiscordServer) => boolean
   telegramNeedsOwner?: (tg: BotTelegramLink) => boolean
+  larkNeedsOwner?: (app: BotLarkApp) => boolean
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]
@@ -115,6 +119,7 @@ type ConnectorBot = Pick<
   | 'linearWorkspaces'
   | 'discordServers'
   | 'telegramBots'
+  | 'larkApps'
   | 'members'
   | 'github'
   | 'google'
@@ -220,6 +225,21 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         needsOwner: facts.telegramNeedsOwner?.(tg) ?? false
       },
       { service: 'Telegram', place: `@${tg.botUsername.replace(/^@+/, '')}` }
+    )
+  }
+  for (const app of botLarkApps(bot)) {
+    add(
+      {
+        kind: 'lark',
+        key: `lark:${app.appId}`,
+        lark: app,
+        needsOwner: facts.larkNeedsOwner?.(app) ?? false
+      },
+      {
+        service: app.region === 'feishu' ? 'Feishu' : 'Lark',
+        place: app.tenantName ?? null,
+        hints: [app.botName, app.appId]
+      }
     )
   }
   if (bot.github) {

@@ -142,6 +142,23 @@ function HandToBotMount(): React.JSX.Element | null {
   ) : null
 }
 
+// Requests arrive through each dialog's own subscription, independently of page layout.
+const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Element {
+  return (
+    <>
+      <BotShareReceiveMount />
+      <BotTemplatesMount />
+      <HandToBotMount />
+      <SlackSetupMount />
+      <DiscordSetupMount />
+      <TelegramSetupMount />
+      <Suspense fallback={null}>
+        <GitHubInstallMount />
+      </Suspense>
+    </>
+  )
+})
+
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const { activeView, hasActiveWorktree, activePendingCreationId, creationLayoutActive } = layout
   return (
@@ -156,15 +173,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'fleet' ? <FleetPageGate /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
-      <BotShareReceiveMount />
-      <BotTemplatesMount />
-      <HandToBotMount />
-      <SlackSetupMount />
-      <DiscordSetupMount />
-      <TelegramSetupMount />
-      <Suspense fallback={null}>
-        <GitHubInstallMount />
-      </Suspense>
+      <BotDialogMounts />
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <PendingCreationSurface
           creationId={activePendingCreationId}

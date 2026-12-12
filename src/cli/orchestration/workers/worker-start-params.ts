@@ -2,6 +2,7 @@ import type { HandlerContext } from '../../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -34,10 +35,10 @@ export async function buildWorkerStartParams(
       )
     }
   }
-  const task = getOptionalStringFlag(flags, 'task')
+  const task = getPresentNonBlankStringFlag(flags, 'task')
   const spec = await readTextOrFileFlag(flags, cwd, 'spec', false)
   const taskTitle = getOptionalStringFlag(flags, 'task-title')
-  const deps = getOptionalStringFlag(flags, 'deps')
+  const deps = getPresentNonBlankStringFlag(flags, 'deps')
   // An empty --parent must fail: a dropped parent silently starts a root worker.
   const parent = getPresentStringFlag(flags, 'parent')
   const item = getOptionalStringFlag(flags, 'item')
@@ -51,7 +52,7 @@ export async function buildWorkerStartParams(
     // The host checks the caller is a bot's own chat and the item is open, then records it.
     ...(item ? { origin: `bot-item:${item}` } : {}),
     ...(forQuestion ? { forQuestion } : {}),
-    // An empty --on/--worktree must fail: a dropped selector silently places the worker here.
+    // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.
     on: getPresentStringFlag(flags, 'on'),
     with: getOptionalStringFlag(flags, 'with'),
     role: getOptionalStringFlag(flags, 'role'),
@@ -68,8 +69,8 @@ export async function buildWorkerStartParams(
     queueMs: getOptionalNonNegativeIntegerFlag(flags, 'queue-ms'),
     worktree: getPresentStringFlag(flags, 'worktree'),
     name: getOptionalStringFlag(flags, 'name'),
-    repo: getOptionalStringFlag(flags, 'repo'),
-    baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+    repo: getPresentStringFlag(flags, 'repo'),
+    baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
     displayName: getOptionalStringFlag(flags, 'display-name'),
     comment: getOptionalStringFlag(flags, 'comment'),
     setup: getOptionalStringFlag(flags, 'setup'),
@@ -80,7 +81,7 @@ export async function buildWorkerStartParams(
     retryOf: getOptionalStringFlag(flags, 'retry-of'),
     account: getOptionalStringFlag(flags, 'account'),
     timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
-    run: getOptionalStringFlag(flags, 'run'),
+    run: getPresentNonBlankStringFlag(flags, 'run'),
     from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
     devMode: isDevCliInvocation()
   }

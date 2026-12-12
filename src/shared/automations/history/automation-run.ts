@@ -124,6 +124,10 @@ export type AutomationPrecheckResult = {
   completedAt: number
 }
 
+export type AutomationRunStarter = {
+  sessionId: string
+}
+
 export type AutomationRun = {
   id: string
   automationId: string
@@ -171,6 +175,8 @@ export type AutomationRun = {
   event?: AutomationRunEvent
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
   triggeredBy?: AutomationTriggeredBy
+  /** The chat that manually started this run, notified once if it blocks or goes quiet. */
+  startedBy?: AutomationRunStarter
   /** Keys of the earlier events folded into it, oldest first, so a resend of any is known. */
   eventKeys?: readonly string[]
   /** Its event was a message the bot answered: the bot's conversation turn ran it, in that chat. */
@@ -252,4 +258,15 @@ export function runStartFailureFlags(
       ? { retryableStartFailure: true as const }
       : {})
   }
+}
+
+/** Launch evidence and placement are durable: the first launch time survives later rewrites, and a
+ *  re-placement after a lost worker replaces the host it ran on. */
+export function durableDispatchFields(
+  result: Pick<AutomationDispatchResult, 'launchedAt' | 'ranOn'>,
+  current: Pick<AutomationRun, 'launchedAt' | 'ranOn'>
+): Pick<AutomationRun, 'launchedAt' | 'ranOn'> {
+  const launchedAt = current.launchedAt ?? result.launchedAt
+  const ranOn = result.ranOn ?? current.ranOn
+  return { ...(launchedAt !== undefined ? { launchedAt } : {}), ...(ranOn ? { ranOn } : {}) }
 }

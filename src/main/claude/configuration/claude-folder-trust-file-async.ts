@@ -76,10 +76,13 @@ export function claudeGlobalConfigCandidates(args: {
   env: ClaudeConfigEnv
   homeDir: string
   style: ClaudeTrustPathStyle
+  /** Working directory Claude resolves a relative CLAUDE_CONFIG_DIR against. */
+  cwd?: string
 }): { legacyFile: string; primaryFile: string } {
-  const { join: joinPath } = pathApi(args.style)
+  const { join: joinPath, resolve: resolvePath } = pathApi(args.style)
   const platform = args.style === 'win32' ? 'win32' : 'linux'
-  const configDir = readEnvironmentVariable(args.env, 'CLAUDE_CONFIG_DIR', platform)
+  const rawConfigDir = readEnvironmentVariable(args.env, 'CLAUDE_CONFIG_DIR', platform)
+  const configDir = rawConfigDir && args.cwd ? resolvePath(args.cwd, rawConfigDir) : rawConfigDir
   const customOauth = readEnvironmentVariable(args.env, 'CLAUDE_CODE_CUSTOM_OAUTH_URL', platform)
   const legacyDir = (configDir ?? joinPath(args.homeDir, '.claude')).normalize('NFC')
   const suffix = customOauth ? '-custom-oauth' : ''
@@ -233,6 +236,7 @@ export async function resolveClaudeGlobalConfigFileAsync(args: {
   env: ClaudeConfigEnv
   homeDir: string
   style: ClaudeTrustPathStyle
+  cwd?: string
 }): Promise<string> {
   const { legacyFile, primaryFile } = claudeGlobalConfigCandidates(args)
   return (await preferLegacyClaudeConfigFileAsync(legacyFile, primaryFile, args.style))
@@ -281,7 +285,8 @@ export async function resolveLocalClaudeTrustConfigAsync(args: {
     configFile: await resolveClaudeGlobalConfigFileAsync({
       env: args.env,
       homeDir,
-      style
+      style,
+      cwd: args.workspacePath
     }),
     keyStyle: style
   }

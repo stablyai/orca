@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
+import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
 import type { InitializeResponse, SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpSessionModelDiscovery } from './acp-model-discovery-policy'
 import {
@@ -56,17 +57,44 @@ function devinConfigOptions(model: string): SessionConfigOption[] {
   ]
 }
 
-function createDevinListingConnection() {
+function kimiConfigOptions(model: string): SessionConfigOption[] {
+  return [
+    {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: model,
+      options: ['kimi-code/k3.1-pro-highspeed', 'kimi-code/k3.1-pro'].map((value) => ({
+        value,
+        name: value
+      }))
+    },
+    {
+      id: 'thinking',
+      name: 'Thinking',
+      category: 'thought_level',
+      type: 'select',
+      currentValue: 'max',
+      options: ['low', 'high', 'max'].map((value) => ({ value, name: value }))
+    }
+  ]
+}
+
+function createListingConnection(
+  configOptions: (model: string) => SessionConfigOption[],
+  initialModel: string
+) {
   const setConfigOption = vi.fn(async (configId: string, value: string) => {
     expect(configId).toBe('model')
-    return { configOptions: devinConfigOptions(value) }
+    return { configOptions: configOptions(value) }
   })
   const connection: AcpModelCatalogSessionConnection = {
     initialize: async () => DELETABLE_INITIALIZE,
     start: async () => ({
       kind: 'new' as const,
-      sessionId: 'devin-list-1',
-      response: { sessionId: 'devin-list-1', configOptions: devinConfigOptions('swe-2-1-medium') }
+      sessionId: 'list-1',
+      response: { sessionId: 'list-1', configOptions: configOptions(initialModel) }
     }),
     setConfigOption,
     deleteSession: async () => ({}),
@@ -77,13 +105,13 @@ function createDevinListingConnection() {
 
 describe('readSessionModels on-demand effort probing', () => {
   it('probes only demanded Devin models', async () => {
-    const initial = createDevinListingConnection()
+    const initial = createListingConnection(devinConfigOptions, 'swe-2-1-medium')
     const listed = await readSessionModels(DEVIN_LAUNCH_SPEC, LISTING, initial.connection, '/repo')
     expect(initial.setConfigOption).not.toHaveBeenCalled()
     expect(listed.attemptedModels).toEqual([])
     expect(listed.models.find((model) => model.id === 'kimi-k2-6')?.effortsKnown).toBe(false)
 
-    const thinking = createDevinListingConnection()
+    const thinking = createListingConnection(devinConfigOptions, 'swe-2-1-medium')
     const probedThinking = await readSessionModels(
       DEVIN_LAUNCH_SPEC,
       LISTING,
@@ -100,7 +128,7 @@ describe('readSessionModels on-demand effort probing', () => {
         ?.efforts.map((choice) => choice.value)
     ).toEqual(FIVE_EFFORTS.map((effort) => effort.value))
 
-    const nonThinking = createDevinListingConnection()
+    const nonThinking = createListingConnection(devinConfigOptions, 'swe-2-1-medium')
     const probedNonThinking = await readSessionModels(
       DEVIN_LAUNCH_SPEC,
       LISTING,
@@ -112,5 +140,32 @@ describe('readSessionModels on-demand effort probing', () => {
     const kimi = probedNonThinking.models.find((model) => model.id === 'kimi-k2-6')
     expect(kimi?.efforts).toEqual([])
     expect(kimi?.effortsKnown).toBeUndefined()
+  })
+
+  it('probes only demanded Kimi models', async () => {
+    const { connection, setConfigOption } = createListingConnection(
+      kimiConfigOptions,
+      'kimi-code/k3.1-pro-highspeed'
+    )
+    const listed = await readSessionModels(KIMI_LAUNCH_SPEC, LISTING, connection, '/repo')
+    expect(setConfigOption).not.toHaveBeenCalled()
+    expect(listed.models.find((model) => model.id === 'kimi-code/k3.1-pro')?.effortsKnown).toBe(
+      false
+    )
+
+    const probed = await readSessionModels(
+      KIMI_LAUNCH_SPEC,
+      LISTING,
+      connection,
+      '/repo',
+      undefined,
+      ['kimi-code/k3.1-pro']
+    )
+    expect(setConfigOption).toHaveBeenCalledWith('model', 'kimi-code/k3.1-pro')
+    expect(
+      probed.models
+        .find((model) => model.id === 'kimi-code/k3.1-pro')
+        ?.efforts.map((choice) => choice.value)
+    ).toEqual(['low', 'high', 'max'])
   })
 })

@@ -3,7 +3,7 @@ import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
-import { formatDroppedRetryLaunchWarning } from './worker-launch-preferences'
+import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
 import {
   prepareLocalWorkerStart,
   type prepareFederationAttachmentWorkerStart
@@ -16,6 +16,7 @@ import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { mergeLaunchEnv } from '../../../../../../orchestration/workers/attach/git-config-env'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 export async function probeWorkerOpenCodeModelLaunchSupport(
   runtime: OrcaRuntimeService,
@@ -34,6 +35,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   params: WorkerStartInput
   createsWorktree: boolean
   existingWorktree: string
+  reopensTerminal?: true
   targetLabel: WorkerStartSelectorLabel
   runtime: OrcaRuntimeService
   /** Who asked: a paired coordinator's grant launches only for that coordinator. */
@@ -46,7 +48,17 @@ export async function resolveLocalWorkerStartLaunch(args: {
   )
   let openCodeModelLaunchSupported = false
   let probeDropWarning: string | undefined
-  if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
+  if (
+    args.reopensTerminal &&
+    launchParams.agent === 'opencode' &&
+    (launchParams.model || launchParams.effort)
+  ) {
+    // A follow-up's model and effort are always inherited, so they drop rather than refuse.
+    probeDropWarning = formatDroppedInheritedLaunchWarning(
+      launchParams,
+      OPENCODE_RESUME_PREFERENCES_REFUSAL
+    )
+  } else if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
     try {
       openCodeModelLaunchSupported = await refuseUnmatchedWorkerSelector(targetLabel, () =>
         probeWorkerOpenCodeModelLaunchSupport(runtime, launchParams, { worktree: existingWorktree })
@@ -57,7 +69,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
         error instanceof OrchestrationError &&
         error.code === 'capability_unsupported'
       ) {
-        probeDropWarning = formatDroppedRetryLaunchWarning(launchParams, error.message)
+        probeDropWarning = formatDroppedInheritedLaunchWarning(launchParams, error.message)
       } else {
         throw error
       }

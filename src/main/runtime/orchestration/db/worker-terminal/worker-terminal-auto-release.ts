@@ -6,6 +6,7 @@ import {
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import type { OrchestrationDb } from '../orchestration-db'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 import { ARMED_OWNER_CLOSABLE_SQL, COORDINATOR_KEPT_SQL } from './worker-terminal-close-eligibility'
 import { claimWorkerTerminalsOverKeptLimit } from './worker-terminal-kept-limit'
@@ -165,10 +166,10 @@ export function claimDueWorkerTerminalAutoReleases(
   if (this.workerAutoReleaseEnabled?.() === false) {
     return 0
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table yields its row type.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
   const due = this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL} AND auto_release_at <= ?
           AND ${ARMED_OWNER_CLOSABLE_SQL}`
     )

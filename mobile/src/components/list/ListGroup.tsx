@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react-native'
 import { DisclosureChevron } from './DisclosureChevron'
 import { MiddleClippedText } from './MiddleClippedText'
 import { LIST_ROW_PADDING } from './ListRow'
-import { radii } from '../../theme/mobile-theme'
+import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { sectionHeaderStylesSheet } from './section-header-styles'
@@ -21,13 +21,31 @@ export {
 type ListGroupProps = {
   children: ReactNode
   separatorInset?: number
+  /** Each row on its own surface, spaced apart instead of split by hairlines. */
+  cards?: boolean
   style?: StyleProp<ViewStyle>
 }
 
 /** Rows on one rounded surface with hairlines between them; the group draws the separators, never the rows. */
-export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }: ListGroupProps) {
+export function ListGroup({
+  children,
+  separatorInset = LIST_ROW_PADDING,
+  cards = false,
+  style
+}: ListGroupProps) {
   const styles = useThemedStyles(stylesSheet)
   const rows = Children.toArray(children).filter(isValidElement)
+  if (cards) {
+    return (
+      <View style={[styles.cards, style]}>
+        {rows.map((row) => (
+          <View key={String(row.key)} style={styles.group}>
+            {row}
+          </View>
+        ))}
+      </View>
+    )
+  }
   return (
     <View style={[styles.group, style]}>
       {rows.map((row, index) => (
@@ -41,6 +59,7 @@ export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  cards: { gap: spacing.sm },
   group: {
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,

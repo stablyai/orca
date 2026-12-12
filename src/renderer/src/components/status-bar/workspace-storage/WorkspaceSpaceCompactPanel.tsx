@@ -14,6 +14,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { selectActiveUsageHostId } from '../host-usage/host-usage-active-host'
 import { openSpaceReclaim } from './reclaim/space-reclaim-open-store'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 
 export function WorkspaceSpaceCompactPanel({
   onOpenFullPage
@@ -26,8 +27,8 @@ export function WorkspaceSpaceCompactPanel({
   const progress = useAppStore((state) => state.workspaceSpaceScanProgress)
   const scanError = useAppStore((state) => state.workspaceSpaceScanError)
   const isScanning = useAppStore((state) => state.workspaceSpaceScanning)
-  const refreshWorkspaceSpace = useAppStore((state) => state.refreshWorkspaceSpace)
-  const cancelWorkspaceSpaceScan = useAppStore((state) => state.cancelWorkspaceSpaceScan)
+  const refreshWorkspaceSpace = appStoreActions.refreshWorkspaceSpace
+  const cancelWorkspaceSpaceScan = appStoreActions.cancelWorkspaceSpaceScan
   const progressLabel = getWorkspaceSpaceProgressLabel(progress, t)
   // Why: Free up follows the host of the focused workspace; Review stays this computer's full page.
   const activeHostId = useAppStore(selectActiveUsageHostId)

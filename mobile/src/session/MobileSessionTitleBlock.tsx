@@ -148,7 +148,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // Keeps web SVGs from shrinking before the title ellipsizes.
   leading: { flexShrink: 0 },
-  title: { flexShrink: 1, minWidth: 0, color: colors.textPrimary, fontSize: 16, fontWeight: '600' },
+  title: {
+    flexShrink: 1,
+    minWidth: 0,
+    color: colors.textPrimary,
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '600'
+  },
   pathTitle: { flexShrink: 1, minWidth: 0 },
   subtitleRow: {
     flexDirection: 'row',
@@ -157,5 +164,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     maxWidth: '100%'
   },
-  subtitle: { flexShrink: 1, color: colors.textSecondary, fontSize: 12 }
+  subtitle: { flexShrink: 1, color: colors.textSecondary, fontSize: 15, lineHeight: 18 }
 }))

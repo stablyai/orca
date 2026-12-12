@@ -122,7 +122,7 @@ async function placeWorkerAgentInWorktree(
     existing &&
     (args.params.archivedResume
       ? await reopenArchivedWorker(args.runtime, args.db, { ...args, worktreeId: existing.id })
-      : await args.followUp?.reopen?.(args.dispatchId))
+      : await args.followUp?.reopen?.(args.dispatchId, args.launch.preferences))
   const archivedSpec = archivedResumeSpec(args.params.archivedResume, Boolean(reopened))
   if (existing && reopened) {
     args.effects.push({
@@ -134,7 +134,7 @@ async function placeWorkerAgentInWorktree(
     })
     return {
       mode: args.mode,
-      launch: args.launch.receipt,
+      launch: reopened.chat ? chatWorkerReceipt(args, reopened.chatOptions) : args.launch.receipt,
       worktree: existing,
       terminalHandle: reopened.handle,
       structuredSession: null,
@@ -268,10 +268,15 @@ function launchedWorkerReceipt(
   args: WorkerAgentPlacementArgs,
   session: WorkerStructuredSession | null
 ): OrchestrationWorkerLaunchReceipt {
-  if (!session) {
-    return args.launch.receipt
-  }
-  const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, session.options)
+  return session ? chatWorkerReceipt(args, session.options) : args.launch.receipt
+}
+
+/** A chat runs on its session's saved options, whatever the start requested. */
+function chatWorkerReceipt(
+  args: WorkerAgentPlacementArgs,
+  options: Readonly<Record<string, string>> | undefined
+): OrchestrationWorkerLaunchReceipt {
+  const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, options)
   recordWorkerLaunchObservation(args.db, args.dispatchId, receipt)
   return receipt
 }
