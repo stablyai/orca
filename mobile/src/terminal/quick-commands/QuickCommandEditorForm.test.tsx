@@ -2,7 +2,11 @@ import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { QuickCommandEditorForm } from './QuickCommandEditorForm'
-import { createEmptyQuickCommandDraft, draftToQuickCommand } from './quick-command-draft'
+import {
+  createEmptyQuickCommandDraft,
+  draftToQuickCommand,
+  type QuickCommandDraft
+} from './quick-command-draft'
 
 vi.mock('react-native', () => ({
   View: 'View',
@@ -42,8 +46,8 @@ const LABEL_CAP = 80
 const COMMAND_CAP = 4000
 
 function renderEditor(
-  draft: ReturnType<typeof createEmptyQuickCommandDraft>,
-  onChange: (patch: unknown) => void
+  draft: QuickCommandDraft,
+  onChange: (patch: Partial<QuickCommandDraft>) => void
 ) {
   act(() => {
     tree = create(
@@ -67,9 +71,9 @@ function propsOf(renderer: ReactTestRenderer, name: string) {
 
 it('caps a pasted label in JS without splitting an emoji', () => {
   const draft = { ...createEmptyQuickCommandDraft({ type: 'global' }), command: 'npm run dev' }
-  let patch: Record<string, unknown> = {}
+  let patch: Partial<QuickCommandDraft> = {}
   const renderer = renderEditor(draft, (update) => {
-    patch = update as Record<string, unknown>
+    patch = update
   })
   const field = propsOf(renderer, 'TextField')
   // A native maxLength would cut by UTF-16 unit before JS ever sees the value.
@@ -80,9 +84,9 @@ it('caps a pasted label in JS without splitting an emoji', () => {
 
 it('caps command text in JS without splitting an emoji', () => {
   const draft = { ...createEmptyQuickCommandDraft({ type: 'global' }), label: 'Build' }
-  let patch: Record<string, unknown> = {}
+  let patch: Partial<QuickCommandDraft> = {}
   const renderer = renderEditor(draft, (update) => {
-    patch = update as Record<string, unknown>
+    patch = update
   })
   act(() => propsOf(renderer, 'MessageBox').onChangeText(`${'b'.repeat(COMMAND_CAP - 1)}🚀`))
   expect(patch).toEqual({ command: 'b'.repeat(COMMAND_CAP - 1) })
