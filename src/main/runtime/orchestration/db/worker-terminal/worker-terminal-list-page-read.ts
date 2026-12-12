@@ -23,6 +23,7 @@ export type WorkerTerminalListPageReadArgs =
       mode: 'unpaged'
       runId?: string
       terminalState?: WorkerTerminalListState
+      live?: boolean
       maxSnapshotRows: number
     }
   | {
@@ -33,6 +34,7 @@ export type WorkerTerminalListPageReadArgs =
       mode: 'paged'
       runId?: string
       terminalState?: WorkerTerminalListState
+      live?: boolean
       limit: number
       maxSnapshotRows: number
       legacyCursor?: string
@@ -74,6 +76,7 @@ export function readWorkerTerminalListPage(
     const rows = listWorkerTerminalResources.call(connection, {
       runId: args.runId,
       terminalState: args.terminalState,
+      live: args.live,
       limit: args.maxSnapshotRows + 1
     })
     if (rows.length > args.maxSnapshotRows) {
@@ -83,12 +86,13 @@ export function readWorkerTerminalListPage(
         message: `Legacy worker-list results support at most ${args.maxSnapshotRows} rows; update the client to use pagination.`
       }
     }
-    const inventory = args.terminalState
-      ? countWorkerTerminalInventory.call(connection, {
-          runId: args.runId,
-          terminalState: args.terminalState
-        })
-      : summarizeRowsInventory(rows)
+    const inventory =
+      args.terminalState && !args.live
+        ? countWorkerTerminalInventory.call(connection, {
+            runId: args.runId,
+            terminalState: args.terminalState
+          })
+        : summarizeRowsInventory(rows)
     return { kind: 'ok', rows, inventory }
   }
 
@@ -134,13 +138,14 @@ export function readWorkerTerminalListPage(
     snapshot = liveSnapshot
   }
 
-  const fetchLimit =
-    !args.hasCursor && args.terminalState ? args.maxSnapshotRows + 1 : args.limit + 1
+  const filterMembership = !args.hasCursor && Boolean(args.terminalState || args.live)
+  const fetchLimit = filterMembership ? args.maxSnapshotRows + 1 : args.limit + 1
   let rows: WorkerTerminalListRow[]
   try {
     rows = listWorkerTerminalResources.call(connection, {
       runId: args.runId,
       terminalState: args.terminalState,
+      live: args.live,
       snapshot,
       after,
       limit: fetchLimit
@@ -152,8 +157,7 @@ export function readWorkerTerminalListPage(
     throw error
   }
 
-  const isFilteredFirstPageSnapshot =
-    !args.hasCursor && Boolean(args.terminalState) && 'databaseId' in snapshot
+  const isFilteredFirstPageSnapshot = filterMembership && 'databaseId' in snapshot
   if (isFilteredFirstPageSnapshot && rows.length > args.maxSnapshotRows) {
     return {
       kind: 'error',
@@ -163,7 +167,9 @@ export function readWorkerTerminalListPage(
   }
   const willPinFilteredSnapshot = isFilteredFirstPageSnapshot && rows.length > args.limit
   let inventory: WorkerTerminalInventorySummary | undefined
-  if (args.needsInventory && !willPinFilteredSnapshot) {
+  if (args.live) {
+    inventory = summarizeRowsInventory(rows)
+  } else if (args.needsInventory && !willPinFilteredSnapshot) {
     inventory =
       !args.hasCursor && !args.terminalState && rows.length <= args.limit
         ? summarizeRowsInventory(rows)

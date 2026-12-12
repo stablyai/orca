@@ -3,6 +3,13 @@ import { BoundedMap } from '../../../../../../../shared/collections/bounded-map'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { WorkerTerminalListState } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import type { WorkerTerminalInventorySummary } from '../../../../../orchestration/db/worker-terminal/worker-terminal-list-page-read'
+
+type WorkerListFilters = {
+  runId?: string
+  terminalState?: WorkerTerminalListState
+  live?: boolean
+}
 
 export const ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ROWS = 5_000
 const ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ENTRIES = 32
@@ -11,9 +18,9 @@ const ORCHESTRATION_WORKER_LIST_SNAPSHOT_MAX_ENTRY_BYTES = 512 * 1024
 
 type WorkerListSnapshot = {
   runId: string | null
-  terminalState: WorkerTerminalListState
-  /** Reuse the selection watermark for counts so later pages never report rows the cursor cannot reach. */
-  databaseId: number
+  terminalState?: WorkerTerminalListState
+  live: boolean
+  inventory: WorkerTerminalInventorySummary
   dispatchIds: string[]
 }
 
@@ -26,18 +33,20 @@ const storesByRuntime = new WeakMap<OrcaRuntimeService, WorkerListSnapshotStore>
 
 export function createWorkerListSnapshot(
   runtime: OrcaRuntimeService,
-  params: {
-    runId?: string
-    terminalState: WorkerTerminalListState
-    databaseId: number
+  params: WorkerListFilters & {
     dispatchIds: string[]
+    inventory?: WorkerTerminalInventorySummary
   }
 ): string {
   const id = `wls_${randomUUID().replaceAll('-', '')}`
   const snapshot = {
     runId: params.runId ?? null,
     terminalState: params.terminalState,
-    databaseId: params.databaseId,
+    live: params.live === true,
+    inventory: params.inventory ?? {
+      total: params.dispatchIds.length,
+      counts: params.terminalState ? { [params.terminalState]: params.dispatchIds.length } : {}
+    },
     dispatchIds: params.dispatchIds
   }
   const store = storeFor(runtime)
@@ -56,7 +65,7 @@ export function createWorkerListSnapshot(
 export function readWorkerListSnapshot(
   runtime: OrcaRuntimeService,
   id: string,
-  params: { runId?: string; terminalState?: WorkerTerminalListState }
+  params: WorkerListFilters
 ): WorkerListSnapshot {
   const snapshot = storeFor(runtime).snapshots.get(id)
   if (!snapshot) {
@@ -67,11 +76,12 @@ export function readWorkerListSnapshot(
   }
   if (
     snapshot.runId !== (params.runId ?? null) ||
-    snapshot.terminalState !== params.terminalState
+    snapshot.terminalState !== params.terminalState ||
+    snapshot.live !== (params.live === true)
   ) {
     throw new OrchestrationError(
       'invalid_argument',
-      'A worker-list cursor must be reused with the same Run and terminal-state filter.'
+      'A worker-list cursor must be reused with the same Run and worker-list filters.'
     )
   }
   return snapshot
@@ -80,7 +90,7 @@ export function readWorkerListSnapshot(
 export function pinWorkerListSnapshot(
   runtime: OrcaRuntimeService,
   id: string,
-  params: { runId?: string; terminalState?: WorkerTerminalListState }
+  params: WorkerListFilters
 ): { snapshot: WorkerListSnapshot; release: () => void } {
   const snapshot = readWorkerListSnapshot(runtime, id, params)
   const store = storeFor(runtime)
@@ -148,7 +158,7 @@ function canRetainWithPinnedSnapshots(
 
 function retainedSnapshotBytes(snapshot: WorkerListSnapshot): number {
   let bytes =
-    Buffer.byteLength(snapshot.runId ?? '') + Buffer.byteLength(snapshot.terminalState) + 8
+    Buffer.byteLength(snapshot.runId ?? '') + Buffer.byteLength(snapshot.terminalState ?? '') + 128
   for (const dispatchId of snapshot.dispatchIds) {
     bytes += Buffer.byteLength(dispatchId) + 8
   }

@@ -60,7 +60,6 @@ describe('orchestration.workerList v3 snapshot pinning across the reader await',
     const runtime = makeRuntimeStub()
     const snapshotId = createWorkerListSnapshot(runtime, {
       terminalState: 'active',
-      databaseId: 10,
       dispatchIds: [d2, d1]
     })
     const cursor = encodeWorkerListCursor({
@@ -76,7 +75,6 @@ describe('orchestration.workerList v3 snapshot pinning across the reader await',
       for (let i = 0; i < 40; i += 1) {
         createWorkerListSnapshot(runtime, {
           terminalState: 'active',
-          databaseId: 100 + i,
           dispatchIds: [d1]
         })
       }
@@ -92,5 +90,67 @@ describe('orchestration.workerList v3 snapshot pinning across the reader await',
     expect(page.workers.map((w) => w.dispatchId)).toEqual([d2])
     expect(page.page.total).toBe(2)
     expect(page.page.hasMore).toBe(true)
+  })
+})
+
+describe('orchestration.workerList live membership', () => {
+  beforeEach(() => {
+    db = new OrchestrationDb(':memory:')
+  })
+
+  afterEach(() => {
+    db.close()
+  })
+
+  it('keeps only the live membership from the first page as Tasks settle and dispatches start', async () => {
+    const runtime = makeRuntimeStub()
+    const run = 'run_legacy_local'
+    const newer = 'disp_live_newer'
+    const older = 'disp_live_older'
+    const args = { run, live: true, limit: 1 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: use the same minimal runtime as the reader pinning fixture.
+    const context = { runtime } as Parameters<typeof ORCHESTRATION_WORKER_LIST_METHOD.handler>[1]
+    const list = (params: Parameters<typeof ORCHESTRATION_WORKER_LIST_METHOD.handler>[0]) =>
+      ORCHESTRATION_WORKER_LIST_METHOD.handler(params, context)
+    db.db.exec(`
+      INSERT INTO tasks (id, run_id, spec, status) VALUES
+        ('task_older', '${run}', 'older', 'dispatched'),
+        ('task_newer', '${run}', 'newer', 'dispatched'),
+        ('task_settled', '${run}', 'settled', 'completed');
+      INSERT INTO dispatch_contexts (id, task_id, run_id, status, assignee_handle) VALUES
+        ('${older}', 'task_older', '${run}', 'pending', NULL),
+        ('${newer}', 'task_newer', '${run}', 'dispatched', 'term_retained'),
+        ('disp_settled', 'task_settled', '${run}', 'completed', 'term_retained_settled'),
+        ('disp_retry_predecessor', 'task_newer', '${run}', 'failed', NULL);
+    `)
+
+    const first = await list(args)
+    expect(first).toMatchObject({
+      live: true,
+      workers: [{ dispatchId: newer, terminalState: 'retained' }],
+      page: { total: 2, hasMore: true },
+      counts: { retained: 1 }
+    })
+    const cursor = first.page.nextCursor!
+    db.updateTaskStatus('task_older', 'completed')
+    db.db.exec(`
+      INSERT INTO tasks (id, run_id, spec, status) VALUES
+        ('task_new', '${run}', 'new', 'dispatched');
+      INSERT INTO dispatch_contexts (id, task_id, run_id, status) VALUES
+        ('disp_live_new', 'task_new', '${run}', 'dispatched');
+    `)
+    const second = await list({ ...args, cursor })
+    expect(second).toMatchObject({
+      workers: [{ dispatchId: older, dispatchStatus: 'completed' }],
+      page: { total: 2, hasMore: false, nextCursor: null },
+      counts: { retained: 1 }
+    })
+    await expect(list({ run, cursor })).rejects.toMatchObject({ code: 'invalid_argument' })
+    await expect(list({ ...args, run: 'run_other', cursor })).rejects.toMatchObject({
+      code: 'invalid_argument'
+    })
+    await expect(list({ ...args, terminalState: 'retained', cursor })).rejects.toMatchObject({
+      code: 'invalid_argument'
+    })
   })
 })
