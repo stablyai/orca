@@ -2,8 +2,8 @@ import type {
   DelegatedPhoneServerOfferParams,
   DelegatedPhoneServerOfferResult
 } from '../../../shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
+import type { DeviceSelfRpcContext } from './device-self-rpc-context'
 import type { PairedDesktopMobileOffersRpcContext } from '../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
-import type { DeclareOrcaAccountParams } from '../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
 import type { RuntimeClientCapabilities } from './callers/runtime-client-capabilities'
 import type { ZodType } from 'zod'
 import type { AgentLaunchResult } from '../../../shared/agent-launch/contracts/agent-launch-intent'
@@ -43,39 +43,15 @@ import {
   type OrchestrationMethodAccessDeclaration
 } from './methods/orchestration/access/orchestration-method-access'
 import type {
-  RegisterDeviceKeyParams,
-  RegisterDeviceKeyResult
-} from '../../../shared/remote-runtime/pairing/device-key-registration-contract'
-import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
 } from '../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
-import type { MobileDeviceIdentity } from '../../../shared/remote-runtime/pairing/mobile-device-identity-contract'
 import type {
   PairingListDevicesResult,
   PairingRevokeDeviceResult
 } from '../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
-import type {
-  ExchangePairingTicketParams,
-  ExchangePairingTicketResult
-} from '../../../shared/remote-runtime/pairing/ticket-exchange-contract'
 
-// Bind key rotation to the authenticated socket so callers can re-key only themselves.
-export type DeviceSelfRpcContext = {
-  registerDeviceKey(params: RegisterDeviceKeyParams): RegisterDeviceKeyResult
-  exchangePairingTicket(params: ExchangePairingTicketParams): ExchangePairingTicketResult
-  /** A paired desktop's claimed Orca account; ignored for any other device. */
-  declareOrcaAccount(
-    account: DeclareOrcaAccountParams['account'],
-    clientInstanceId?: DeclareOrcaAccountParams['clientInstanceId']
-  ): void
-  /** A phone's claimed device and app; ignored for any other device. */
-  declareMobileIdentity(identity: MobileDeviceIdentity): void
-  /** What this connection declared, so desktops sharing one paired row each name their own. */
-  orcaAccount(): DeclareOrcaAccountParams['account']
-  /** The desktop installation this connection declared, if any. */
-  clientInstanceId(): string | undefined
-}
+export type { DeviceSelfRpcContext }
 
 export type PairingRpcContext = {
   getEndpoints(params: PairingGetEndpointsParams): Promise<PairingGetEndpointsResult>
