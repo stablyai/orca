@@ -1,7 +1,7 @@
 import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
-import { showStoppedWslHostFileRefusal } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
   isPathOutsideAllowedDirectoriesError,
   isUncHostAccessCancelledError
@@ -66,17 +66,16 @@ export function reportTerminalFileOpenError(
   fileContext: Parameters<typeof statUserOpenedPath>[0],
   filePath: string
 ): void {
-  if (!isCurrentRequest()) {
+  if (!isCurrentRequest() || !deps.onOpenFailure) {
     return
   }
+  const missing = isMissingRuntimePathError(error)
   // A distro that stopped during the ask is said so, with Start, not "couldn't check".
-  if (!showStoppedWslHostFileRefusal(fileContext, filePath) && deps.onOpenFailure) {
-    // Why: loss of contact with the host is not evidence the file is gone.
-    deps.onOpenFailure({
-      verdict: isMissingRuntimePathError(error) ? 'missing' : 'unverifiable',
-      error
-    })
+  if (!missing && refuseStoppedWslHostFile(fileContext, filePath, true)) {
+    return
   }
+  // Why: loss of contact with the host is not evidence the file is gone.
+  deps.onOpenFailure({ verdict: missing ? 'missing' : 'unverifiable', error })
 }
 
 /** Stat a confined path directly, refusing symlink escapes, out-of-root errors, and directories. */

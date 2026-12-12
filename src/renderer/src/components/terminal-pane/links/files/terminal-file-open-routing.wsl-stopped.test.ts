@@ -3,8 +3,17 @@ import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windo
 import { useAppStore } from '@/store'
 import type * as PathMapping from '../../host-files/terminal-file-path-mapping'
 
-const { resolveHostWorkspaceFile, toastError, startWslHost, openFailure } = vi.hoisted(() => ({
+const {
+  resolveHostWorkspaceFile,
+  toastError,
+  startWslHost,
+  openFailure,
+  worktreeRootLink,
+  activateAndRevealWorktree
+} = vi.hoisted(() => ({
   resolveHostWorkspaceFile: vi.fn(),
+  worktreeRootLink: vi.fn((): { id: string; executionHostId: string } | null => null),
+  activateAndRevealWorktree: vi.fn(),
   toastError: vi.fn(),
   startWslHost: vi.fn(async () => {}),
   openFailure: vi.fn()
@@ -28,8 +37,12 @@ vi.mock('../../host-files/terminal-file-path-mapping', async (importOriginal) =>
     sourceHostResolved: true
   })
 }))
+vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
+  activateAndRevealWorkspace: vi.fn(),
+  activateAndRevealWorktree
+}))
 vi.mock('./terminal-worktree-path-link', () => ({
-  resolveKnownWorktreeRootPathLink: () => null,
+  resolveKnownWorktreeRootPathLink: worktreeRootLink,
   terminalFileSourceHost: () => null
 }))
 
@@ -53,12 +66,16 @@ const STOPPED = {
 const COULD_NOT_CONNECT = new Error('Could not connect to the runtime environment')
 const openFilePath = vi.fn(async () => true)
 
-function clickLink(gesture: { openWithSystemDefault?: boolean } = {}): void {
-  openDetectedFilePath('/home/qa/outside/report.txt', null, null, {
+function clickLink(
+  gesture: { openWithSystemDefault?: boolean } = {},
+  path = '/home/qa/outside/report.txt',
+  reportsFailure = true
+): void {
+  openDetectedFilePath(path, null, null, {
     worktreeId: 'wt-1',
     worktreePath: '/home/qa/repo',
     runtimeEnvironmentId: 'wsl-g16',
-    onOpenFailure: openFailure,
+    ...(reportsFailure ? { onOpenFailure: openFailure } : {}),
     ...gesture
   })
 }
@@ -117,5 +134,26 @@ describe('a terminal link to a stopped distro’s file', () => {
     await vi.waitFor(() => expect(openFailure).toHaveBeenCalled())
     expect(openFailure).toHaveBeenCalledWith({ verdict: 'unverifiable', error: COULD_NOT_CONNECT })
     expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('a bare dotted word (no failure reporting) stays silent, and still never asks the host', () => {
+    useAppStore.setState({ wslHostStatuses: { 'wsl-g16': STOPPED } })
+    clickLink({}, '/home/qa/repo/console.log', false)
+    // The refusal runs before the first await, so the click has settled here.
+    expect(toastError).not.toHaveBeenCalled()
+    expect(resolveHostWorkspaceFile).not.toHaveBeenCalled()
+  })
+
+  it('a worktree-root link still switches workspace: that needs no host ask', async () => {
+    useAppStore.setState({ wslHostStatuses: { 'wsl-g16': STOPPED } })
+    worktreeRootLink.mockReturnValueOnce({ id: 'wt-2', executionHostId: 'runtime:wsl-g16' })
+    clickLink({}, '/home/qa/other-repo')
+    await vi.waitFor(() =>
+      expect(activateAndRevealWorktree).toHaveBeenCalledWith('wt-2', {
+        executionHostId: 'runtime:wsl-g16'
+      })
+    )
+    expect(toastError).not.toHaveBeenCalled()
+    expect(resolveHostWorkspaceFile).not.toHaveBeenCalled()
   })
 })

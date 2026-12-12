@@ -39,7 +39,7 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { httpLinkDirectClickDestination } from '@/lib/browser/navigation/http-link-destinations'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import { openDetectedFolder } from './terminal-folder-open'
-import { showStoppedWslHostFileRefusal } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
@@ -121,8 +121,9 @@ export function openDetectedFilePath(
       }
     }
 
-    // Every route below asks the link's host; a distro last seen stopped is not asked (E9).
-    if (showStoppedWslHostFileRefusal(fileContext, mappedFilePath)) {
+    // Every route below asks the link's host; a distro last seen stopped is not asked (E9). Only a
+    // click that reports failures says so: a bare dotted word (`console.log`) claims no file.
+    if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
       return
     }
     if (deps.confineToWorktree) {

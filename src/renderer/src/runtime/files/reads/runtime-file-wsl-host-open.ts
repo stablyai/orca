@@ -80,26 +80,27 @@ export function wslHostFileOpenToastAction(
 }
 
 /**
- * A link or file on a WSL host whose distro was last seen stopped: says so with Start and returns
- * true, so the caller never asks the host about it (the ask could boot it, E9).
+ * A link or file on a WSL host whose distro was last seen stopped: returns true, so the caller
+ * never asks the host about it (the ask could boot it, E9). With `say`, a toast says so with Start;
+ * without, the refusal is silent, as for a click that never claimed a file exists.
  */
-export function showStoppedWslHostFileRefusal(
+export function refuseStoppedWslHostFile(
   source: Pick<RuntimeFileReadArgs, 'target' | 'connectionId'>,
-  filePath: string
+  filePath: string,
+  say: boolean
 ): boolean {
   if (!wslHostFileOwner(source) || source.target.kind !== 'environment') {
     return false
   }
   const { environmentId } = source.target
   const distro = selectStoppedWslDistro(useAppStore.getState(), environmentId)
-  if (!distro) {
-    return false
+  if (distro && say) {
+    showWslHostFileOpenFailedToast(
+      new WslHostFileOpenStoppedError(environmentId, distro),
+      basename(filePath)
+    )
   }
-  showWslHostFileOpenFailedToast(
-    new WslHostFileOpenStoppedError(environmentId, distro),
-    basename(filePath)
-  )
-  return true
+  return distro !== null
 }
 
 function missingFileError(cause: unknown): Error {
