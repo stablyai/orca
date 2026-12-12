@@ -2,11 +2,32 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { selectFileListWorktree } from '@/store/workspaces/selection/known-worktree-selection'
 import { getFileExplorerOperationOwnerFromState } from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+import type { FileExplorerOperationOwner } from '../../right-sidebar/file-explorer/tree/file-explorer-types'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+
+function sameFileExplorerOperationOwner(
+  a: FileExplorerOperationOwner,
+  b: FileExplorerOperationOwner
+): boolean {
+  if (a.kind !== b.kind) {
+    return false
+  }
+  if (a.kind === 'ssh' && b.kind === 'ssh') {
+    return a.connectionId === b.connectionId
+  }
+  if (a.kind === 'runtime' && b.kind === 'runtime') {
+    return (
+      a.environmentId === b.environmentId &&
+      a.executionHostId === b.executionHostId &&
+      a.readOnly === b.readOnly
+    )
+  }
+  return true
+}
 
 export function useQuickOpenInteraction(worktreeId: string | null): {
   opening: boolean
@@ -37,8 +58,10 @@ export function useQuickOpenInteraction(worktreeId: string | null): {
             previous.restoredRuntimeHostIdByWorkspaceSessionKey ||
           selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
           state.projectGroups !== previous.projectGroups) &&
-          JSON.stringify(getFileExplorerOperationOwnerFromState(state, worktreeId)) !==
-            JSON.stringify(getFileExplorerOperationOwnerFromState(previous, worktreeId)))
+          !sameFileExplorerOperationOwner(
+            getFileExplorerOperationOwnerFromState(state, worktreeId),
+            getFileExplorerOperationOwnerFromState(previous, worktreeId)
+          ))
       ) {
         invalidate()
       }

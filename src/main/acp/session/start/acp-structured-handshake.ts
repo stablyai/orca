@@ -49,6 +49,7 @@ import { assertAcpStartingSession, type AcpStructuredChild } from '../children/a
 type AcpHandshakeInput = {
   acquire: StructuredAgentSessionAcquireInput
   signal: AbortSignal
+  allowAutoFallback?: boolean
   deps: AcpStructuredSessionAdapterDeps
   generation: string
   launch: AcpStructuredLaunch
@@ -246,17 +247,19 @@ export async function initializeAcpStructuredSession(
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
-  const deferredPermission = await applyAcpHandshakePermissionMode({
+  const permissionOutcome = await applyAcpHandshakePermissionMode({
     child,
     connection,
     options,
     agentName,
     reopen: started.kind !== 'new',
     wanted: acquire.permissionMode,
+    allowAutoFallback: input.allowAutoFallback,
     launchVersion: launch.version,
     agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
+  const deferredPermission = permissionOutcome.deferred
   const { link, resumeCursor } = await completeAcpHandshakeLink(input, started, takeover)
   assertStarting()
   const reading = liveLane
@@ -303,6 +306,7 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    catalogListing: options.startListing()
+    catalogListing: options.startListing(),
+    ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
   }
 }

@@ -34,15 +34,15 @@ import { Prose } from '../message-content/MobileNativeChatProse'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
 import { mobileNativeChatBotItemNoteStyles as stylesThemedSheet } from './mobile-native-chat-bot-item-note-styles'
-import { scaledType, stylesSheet } from './mobile-native-chat-message-styles'
+import { scaledType, stylesSheet, TEXT_SIZE } from './mobile-native-chat-message-styles'
 
 /** Chips a bulk line shows before "+N more", as on the desktop. */
 const CHIPS_SHOWN = 3
 /** Longer leads ("You moved 3 items to Planned:") take their own line so the chips keep their width. */
 const LEAD_BESIDE_CHIPS_MAX = 16
-const LINE_SIZE = 13
-const LINE_HEIGHT = 27
-const CHIP_SIZE = 12.5
+const LINE_SIZE = TEXT_SIZE
+const LINE_HEIGHT = 22
+const CHIP_SIZE = 15
 const CHIP_HEIGHT = 22
 
 function ItemChip({
@@ -185,11 +185,38 @@ function QuietLine({
   const glued = !line.tail && line.detail ? ':' : null
   const icon = (
     <View style={[styles.icon, { height: LINE_HEIGHT * fontScale }]}>
-      <ListTodo size={14 * fontScale} strokeWidth={2} color={colors.textMuted} />
+      <ListTodo size={18 * fontScale} strokeWidth={2} color={colors.textMuted} />
     </View>
   )
   if (line.items.length === 1) {
     const onlyItem = line.items[0]!
+    if (line.askPreview) {
+      return (
+        <View style={styles.ask}>
+          <View style={styles.line}>
+            {icon}
+            <View style={styles.flow}>
+              <Lead line={line} type={type} fontScale={fontScale} />
+              {end ? (
+                <>
+                  <ItemChip item={onlyItem} fontScale={fontScale} open={open} />
+                  <Text style={[styles.text, type]}>{end}</Text>
+                </>
+              ) : null}
+              {ownerBadge}
+            </View>
+          </View>
+          <MobileNativeChatBotItemAskPreview
+            item={onlyItem}
+            showTitle={!end}
+            preview={line.askPreview}
+            rowId={rowId}
+            fontScale={fontScale}
+            open={open}
+          />
+        </View>
+      )
+    }
     return (
       <View style={styles.line}>
         {icon}
@@ -203,15 +230,6 @@ function QuietLine({
             {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
             {ownerBadge}
           </View>
-          {line.askPreview ? (
-            <MobileNativeChatBotItemAskPreview
-              item={onlyItem}
-              preview={line.askPreview}
-              rowId={rowId}
-              fontScale={fontScale}
-              open={open}
-            />
-          ) : null}
         </View>
       </View>
     )
@@ -319,7 +337,9 @@ function OwnerBadge({ name, type }: { name: string; type: ReturnType<typeof scal
 }
 
 function noteLines(note: BotItemNoteView, t: Translate): BotItemNoteLine[] {
-  return note.run ? [botItemNoteRunLine(note.run, t)] : botItemNoteLines(note, t)
+  return note.run
+    ? [botItemNoteRunLine(note.run, t)]
+    : botItemNoteLines(note, t, { separateQuestions: true })
 }
 
 export function MobileNativeChatBotItemNoteRow({
@@ -350,7 +370,7 @@ export function MobileNativeChatBotItemNoteRow({
           />
         ) : (
           <QuietLine
-            key={`line:${line.items[0]!.uid}`}
+            key={`line:${line.items[0]!.uid}:${line.askPreview?.questionId ?? ''}`}
             line={line}
             rowId={rowId}
             fontScale={fontScale}

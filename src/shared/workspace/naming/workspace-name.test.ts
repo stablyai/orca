@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getWorkspaceIntentName, slugifyForWorkspaceName } from './workspace-name'
+import {
+  getLinkedWorkItemWorkspaceName,
+  getWorkspaceIntentName,
+  slugifyForWorkspaceName
+} from './workspace-name'
 
 function nameFor(number: number, title: string): string | undefined {
   return getWorkspaceIntentName({ workItem: { type: 'issue', number, title } })?.seedName
@@ -29,6 +33,20 @@ describe('getWorkspaceIntentName work item titles', () => {
       workItem: { type: 'issue', number: 18, title: 'Fix crash ENG-18', linearIdentifier: 'ENG-18' }
     })
     expect(name?.seedName).toBe('eng-18-fix-crash')
+  })
+})
+
+describe('getLinkedWorkItemWorkspaceName', () => {
+  it.each([
+    [12, 'Upgrade C#12 analyzer', 'Upgrade C#12 analyzer'],
+    [123, 'owner/repo#123 x', 'owner/repo#123 x'],
+    [12, 'Café#12 x', 'Café#12 x'],
+    [123, 'Revert #4500', 'Revert #4500'],
+    [123, 'Fix login crash (#123)', 'Fix login crash']
+  ])('#%i %s -> %s', (number, title, displayName) => {
+    expect(getLinkedWorkItemWorkspaceName({ type: 'issue', number, title })?.displayName).toBe(
+      displayName
+    )
   })
 })
 

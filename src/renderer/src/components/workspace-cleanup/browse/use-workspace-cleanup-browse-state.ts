@@ -6,6 +6,7 @@ import {
   type WorkspaceCleanupSortField,
   type WorkspaceCleanupSortState
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-filter-model'
+import { appStoreActions } from '@/store/actions'
 
 export type WorkspaceCleanupBrowseController = {
   filters: WorkspaceCleanupFilterState
@@ -23,7 +24,7 @@ export type WorkspaceCleanupBrowseController = {
 
 export function useWorkspaceCleanupBrowseState(): WorkspaceCleanupBrowseController {
   const browse = useAppStore((s) => s.workspaceCleanupBrowse)
-  const updateBrowse = useAppStore((s) => s.updateWorkspaceCleanupBrowseState)
+  const updateBrowse = appStoreActions.updateWorkspaceCleanupBrowseState
 
   // Functional updates merge same-tick patches instead of overwriting from a stale render snapshot.
   const patchFilters = useCallback<WorkspaceCleanupBrowseController['patchFilters']>(

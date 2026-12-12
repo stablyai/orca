@@ -8,8 +8,8 @@ import {
   type PluginHostCallScope
 } from '../../workers/host-api/plugin-host-call-scope'
 import type { Store } from '../../../persistence/loading-store/store'
-import type { createPluginConfirmationGate } from '../../consent/plugin-confirmation-gate'
 import { translateMain } from '../../../i18n/main-i18n'
+import { memoizeSuccessfulLoad } from '../../../../shared/concurrency/memoize-successful-load'
 import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
   type PluginOpenHttpLinkRequest
@@ -26,14 +26,11 @@ const DESKTOP_FRAME_RATE_LIMIT = {
 const hostWindows = new Set<BrowserWindow>()
 const budgets = new Map<string, PanelMessageBudget>()
 let services: PluginDesktopFrameServices | null = null
-let askOncePromise: Promise<ReturnType<typeof createPluginConfirmationGate>> | null = null
-
-function getAskOnce(): Promise<ReturnType<typeof createPluginConfirmationGate>> {
-  askOncePromise ??= import('../../consent/plugin-confirmation-gate').then(
-    ({ createPluginConfirmationGate: createGate }) => createGate()
+const getAskOnce = memoizeSuccessfulLoad(() =>
+  import('../../consent/plugin-confirmation-gate').then(({ createPluginConfirmationGate }) =>
+    createPluginConfirmationGate()
   )
-  return askOncePromise
-}
+)
 
 /** Null in headless serve and before a main window exists: the methods then fail. */
 export function getPluginDesktopFrameServices(): PluginDesktopFrameServices | null {

@@ -1,4 +1,4 @@
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   isKnownTimeZone,
@@ -10,7 +10,7 @@ export function getTimezoneFlags(flags: Map<string, string | boolean>): {
   timezone?: string
   timezoneExplicit?: true
 } {
-  const timezone = getOptionalStringFlag(flags, 'timezone')
+  const timezone = getPresentNonBlankStringFlag(flags, 'timezone')
   if (timezone === undefined) {
     return {}
   }
