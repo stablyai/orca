@@ -11,10 +11,12 @@ export type MobileStructuredSendSelection = Pick<
   'options' | 'selection' | 'optionsAgent' | 'targetSelection'
 >
 
-// Per chat, the agent the next composed message targets. The send that reaches the host with it
-// retires it (a queued card keeps its own target), so a pick never outlives its message to undo a
-// later switch made elsewhere, and a pick of the running agent still goes out to undo a queued switch.
+// Per chat, the agent the next composed message targets. The send the host takes with it retires
+// it (a queued card keeps its own target), so a pick never outlives its message to undo a later
+// switch made elsewhere, and a pick of the running agent still goes out to undo a queued switch.
 const picks = new Map<string, string>()
+// Picks retired by an unconfirmed send, by its message id, until its text returns to the composer.
+const parked = new Map<string, { sessionId: string; agent: string }>()
 const listeners = new Map<string, Set<() => void>>()
 
 export function readMobileStructuredAgentSwitchPick(sessionId: string): string | undefined {
@@ -33,6 +35,25 @@ export function setMobileStructuredAgentSwitchPick(sessionId: string, agent: str
 export function retireMobileStructuredAgentSwitchPick(sessionId: string, agent: string): void {
   if (picks.get(sessionId) === agent && picks.delete(sessionId)) {
     listeners.get(sessionId)?.forEach((listener) => listener())
+  }
+}
+
+/** An unconfirmed send's pick: retired, but brought back if its text returns to the composer. */
+export function parkMobileStructuredAgentSwitchPick(
+  sessionId: string,
+  agent: string,
+  clientMessageId: string
+): void {
+  retireMobileStructuredAgentSwitchPick(sessionId, agent)
+  parked.set(clientMessageId, { sessionId, agent })
+}
+
+/** The unconfirmed send never arrived: its resend switches as it would have, unless the user picked again. */
+export function restoreMobileStructuredAgentSwitchPick(clientMessageId: string): void {
+  const pick = parked.get(clientMessageId)
+  parked.delete(clientMessageId)
+  if (pick && !picks.has(pick.sessionId)) {
+    setMobileStructuredAgentSwitchPick(pick.sessionId, pick.agent)
   }
 }
 

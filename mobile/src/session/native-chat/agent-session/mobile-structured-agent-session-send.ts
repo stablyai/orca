@@ -18,7 +18,11 @@ import {
 import { mobileStructuredSendDelivery } from '../composer/delivery/mobile-structured-send-delivery'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
 import { translate } from '../../../i18n/mobile-i18n'
-import { retireMobileStructuredAgentSwitchPick } from './mobile-structured-agent-switch-picks'
+import {
+  parkMobileStructuredAgentSwitchPick,
+  retireMobileStructuredAgentSwitchPick
+} from './mobile-structured-agent-switch-picks'
+import type { AgentSessionWriteFailure } from '../../../../../src/shared/agent-session/failures/agent-session-write-failure'
 
 export async function sendMobileStructuredAgentSessionMessage(input: {
   client: RpcClient
@@ -89,10 +93,30 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   if (outcome.outcome === 'accepted' && result.status === 'accepted') {
     input.onAccepted?.(result.cursor)
   }
-  // Spent once it reached the host: a queued card carries its own target, and a refused pick would
-  // refuse every later message. Only a send that never arrived keeps it for the resend.
-  if (input.targetSelection && (outcome.outcome !== 'rejected' || result.status === 'refused')) {
-    retireMobileStructuredAgentSwitchPick(input.sessionId, input.targetSelection.agent)
+  const target = input.targetSelection?.agent
+  // Spent once the host takes it (a queued card carries its own target) or refuses the pick itself,
+  // which would refuse every later message. Any other refusal hands the draft back with it.
+  if (
+    target &&
+    (outcome.outcome === 'accepted' || outcome.outcome === 'queued' || refusesPick(result))
+  ) {
+    retireMobileStructuredAgentSwitchPick(input.sessionId, target)
+  } else if (target && outcome.outcome === 'unknown') {
+    parkMobileStructuredAgentSwitchPick(input.sessionId, target, input.clientMessageId)
   }
   return outcome.outcome
+}
+
+/** The host refused the send for its agent pick, not for anything the resend could fix. */
+function refusesPick(result: { status: string; failure?: AgentSessionWriteFailure }): boolean {
+  const failure = result.status === 'accepted' ? undefined : result.failure
+  if (failure?.kind !== 'refused') {
+    return false
+  }
+  return (
+    (failure.code === 'agent_session_operation_invalid' &&
+      failure.details?.reason === 'pickDropsApprovals') ||
+    (failure.code === 'structured_agent_session_unsupported' &&
+      failure.details?.reason === 'clientCapabilityMissing')
+  )
 }

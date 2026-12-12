@@ -3,7 +3,7 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { teammateAgentRefusal, withoutTeammateSwitchTarget } from './teammate-call-admission'
+import { teammateAgentRefusal } from './teammate-call-admission'
 
 /** A partial fake: only the fields the code under test reads. */
 function fake<T>(value: unknown): T {
@@ -34,8 +34,13 @@ describe('a teammate message and the chat agent', () => {
     expect(send()).toBeNull()
     expect(send({ agent: 'claude' })).toBeNull()
     expect(send({ agent: 'codex' })).toBe('method_not_found')
-    // Admitted, it still must not switch back a chat the owner's queued switch moves.
-    const admitted = { envelope, body, targetSelection: { agent: 'claude' } }
-    expect(withoutTeammateSwitchTarget('agentSession.send', admitted)).toEqual({ envelope, body })
+    // The owner's own view of a teammate's workspace still switches.
+    const owner = fake<BotShareCallerScope>({
+      kind: 'bot-share',
+      botId: 'bot-1',
+      viewedBy: 'owner'
+    })
+    const params = { envelope, body, targetSelection: { agent: 'codex' } }
+    expect(teammateAgentRefusal(context, owner, 'agentSession.send', params)).toBeNull()
   })
 })

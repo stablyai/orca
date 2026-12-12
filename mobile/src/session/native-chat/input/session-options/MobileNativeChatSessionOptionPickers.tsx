@@ -239,11 +239,11 @@ export function MobileNativeChatSessionOptionPickers({
     <View style={styles.pillSlot}>
       <ModelPill
         primary={primary}
-        warning={permissionColor !== undefined && !switchPending}
+        warning={permissionColor !== undefined}
         icon={permissionIcon}
         leading={controller.heldPick || switchPending ? Clock : undefined}
         accessibleName={
-          agentSwitchPillLabel(agentSwitch, !model && !fallback, primary, t) ??
+          agentSwitchPillLabel(agentSwitch, !model && !fallback, primary, t, !!permissionColor) ??
           (model
             ? permissionColor && !modelPermission
               ? t(

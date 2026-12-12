@@ -26,6 +26,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isOwnersView } from './teammate-view-caller'
 
 type Admitted = { method: RpcMethod | RpcStreamingMethod; params: unknown }
 
@@ -107,10 +108,10 @@ const SwitchTarget = lazyZodSchema(() =>
 )
 
 /** A teammate's message never moves a chat onto another of the owner's agents, which would run on
- *  the owner's other accounts; only the owner switches. Naming the agent the chat already runs, as
- *  every released client's send does, is no switch. */
-function switchesAgent(methodName: string, params: unknown): boolean {
-  if (methodName !== 'agentSession.send') {
+ *  the owner's other accounts; only the owner switches, his view of a teammate's workspace included.
+ *  Naming the agent the chat already runs, as every released client's send does, is no switch. */
+function switchesAgent(scope: BotShareCallerScope, methodName: string, params: unknown): boolean {
+  if (methodName !== 'agentSession.send' || isOwnersView(scope)) {
     return false
   }
   const parsed = SwitchTarget.safeParse(params).data
@@ -155,21 +156,10 @@ export function teammateAgentRefusal(
   params: unknown
 ): BotShareRefusal | null {
   return TEAMMATE_ACCOUNT_WIDE.has(methodName) ||
-    switchesAgent(methodName, params) ||
+    switchesAgent(scope, methodName, params) ||
     namesAnotherAgent(context, scope, methodName, params)
     ? 'method_not_found'
     : null
-}
-
-/** A teammate's admitted message drops the running agent it names: kept, it would switch the chat
- *  back if it ran after a switch the owner queued. */
-export function withoutTeammateSwitchTarget(methodName: string, params: unknown): unknown {
-  if (methodName !== 'agentSession.send' || !params || typeof params !== 'object') {
-    return params
-  }
-  return 'targetSelection' in params
-    ? Object.fromEntries(Object.entries(params).filter(([key]) => key !== 'targetSelection'))
-    : params
 }
 
 export async function admitTeammateCall<A extends Admitted>(

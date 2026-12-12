@@ -4745,6 +4745,7 @@
       "offline": "Connect to this computer to list its agents.",
       "noOthers": "No other agent on this computer can run this chat.",
       "pillLabel": "Agent, switching to {{agent}} on your next message",
+      "pillLabelFullAccess": "Agent, switching to {{agent}} on your next message, full access",
       "pillLabelIdle": "Agent, {{agent}}"
     }
   },

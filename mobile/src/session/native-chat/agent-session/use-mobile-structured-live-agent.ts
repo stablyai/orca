@@ -42,8 +42,9 @@ export function useMobileStructuredLiveAgent(args: {
   const switchSessionId =
     switches && args.hostSupport?.switchPicks !== false ? args.sessionId : null
   const switchFields = useCallback(
-    () => mobileStructuredSwitchSendFields(switches, agent, switchSessionId),
-    [switches, agent, switchSessionId]
+    // No pick goes out before the host reports the agent: the control that shows it waits too.
+    () => mobileStructuredSwitchSendFields(switches, agent, reported ? switchSessionId : null),
+    [switches, agent, reported, switchSessionId]
   )
   return { agent, switchFields, live: { liveAgent: agent, switchAgent: reported, switchSessionId } }
 }

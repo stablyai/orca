@@ -1,15 +1,20 @@
 import { useEffect, useRef } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
-import { useMobileAgentLaunchQueries } from '../../../agent-launch/mobile-agent-launch-queries'
+import {
+  reloadNewTabSettings,
+  useMobileAgentLaunchQueries
+} from '../../../agent-launch/mobile-agent-launch-queries'
 import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-agent-loader'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { SessionOptionCaption, SessionOptionSummaryRow } from './MobileNativeChatSessionOptionRows'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { spacing } from '../../../../theme/mobile-theme'
 
 /** A structured chat that can continue on another agent from its next send. */
 export type MobileNativeChatAgentSwitch = {
@@ -56,12 +61,20 @@ export function agentSwitchPillLabel(
   agentSwitch: MobileNativeChatAgentSwitch | null,
   agentOnly: boolean,
   primary: string,
-  t: Translate
+  t: Translate,
+  fullAccess = false
 ): string | undefined {
   if (agentSwitchPending(agentSwitch)) {
-    return t('chat.agentSwitch.pillLabel', 'Agent, switching to {{agent}} on your next message', {
-      agent: primary
-    })
+    // The warning stays: Own, or an agent without approval modes, can still act without asking.
+    return fullAccess
+      ? t(
+          'chat.agentSwitch.pillLabelFullAccess',
+          'Agent, switching to {{agent}} on your next message, full access',
+          { agent: primary }
+        )
+      : t('chat.agentSwitch.pillLabel', 'Agent, switching to {{agent}} on your next message', {
+          agent: primary
+        })
   }
   return agentSwitch && agentOnly
     ? t('chat.agentSwitch.pillLabelIdle', 'Agent, {{agent}}', { agent: primary })
@@ -157,7 +170,8 @@ function MobileNativeChatAgentSwitchList({
   const { loadAgents, chatAgents } = agentSwitch
   useEffect(() => loadAgents(), [loadAgents])
   // The cached lists, without the login-shell refresh an open "+" sheet runs.
-  const { detection, settings } = useMobileAgentLaunchQueries({
+  const queryClient = useQueryClient()
+  const { detection, settings, target, settingsSignalled } = useMobileAgentLaunchQueries({
     hostId: agentSwitch.hostId,
     client: agentSwitch.client,
     worktreeId: agentSwitch.worktreeId,
@@ -177,6 +191,16 @@ function MobileNativeChatAgentSwitchList({
       void refetch()
     }
   }, [agentSwitch.connected, rereads, refetch])
+  // As the "+" sheet: a host that never signals settings changes is reread once per visit, so an
+  // agent just disabled there is not offered.
+  const settingsReread = useRef(false)
+  const { exec } = target
+  useEffect(() => {
+    if (agentSwitch.connected && !settingsSignalled && !settingsReread.current) {
+      settingsReread.current = true
+      reloadNewTabSettings(queryClient, agentSwitch.hostId, exec)
+    }
+  }, [agentSwitch.connected, settingsSignalled, queryClient, agentSwitch.hostId, exec])
   const loadState =
     detected?.kind === 'other-runtime'
       ? 'other-runtime'
@@ -194,10 +218,11 @@ function MobileNativeChatAgentSwitchList({
   const listed = options
     .map((option): string => option.agent)
     .filter((agent) => runnable.has(agent))
-  // The running agent always lists, so the pick can return to it.
-  const rows = listed.includes(agentSwitch.activeAgent)
-    ? listed
-    : [agentSwitch.activeAgent, ...listed]
+  // The running agent and the pending pick always list, so the page shows the pick and can undo it.
+  const kept = [agentSwitch.activeAgent, agentSwitch.selectedAgent].filter(
+    (a) => !listed.includes(a)
+  )
+  const rows = [...new Set([...kept, ...listed])]
   const loading =
     agentSwitch.connected &&
     (loadState === 'loading' ||
@@ -211,7 +236,9 @@ function MobileNativeChatAgentSwitchList({
         )
       : !agentSwitch.connected
         ? t('chat.agentSwitch.offline', 'Connect to this computer to list its agents.')
-        : loadState === 'error' || agentSwitch.chatAgentsFailed
+        : loadState === 'error' ||
+            (detection.isError && !detection.isFetching) ||
+            agentSwitch.chatAgentsFailed
           ? t('chat.agentSwitch.loadFailed', 'Could not list the other agents on this computer.')
           : !loading && rows.length === 1
             ? t('chat.agentSwitch.noOthers', 'No other agent on this computer can run this chat.')
@@ -235,6 +262,8 @@ function MobileNativeChatAgentSwitchList({
       </ListGroup>
       {loading ? (
         <View
+          accessible
+          style={styles.loading}
           accessibilityRole="progressbar"
           accessibilityLabel={t('chat.agentSwitch.loading', 'Loading agents')}
         >
@@ -246,3 +275,7 @@ function MobileNativeChatAgentSwitchList({
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  loading: { paddingTop: spacing.sm }
+})
