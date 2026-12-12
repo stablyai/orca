@@ -195,6 +195,7 @@ export function HostWorkspaceList({
               repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
               repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
               hideRepo={groupBy === 'repo' && !view.showProjectName}
+              inPinnedSection={section.icon === 'pin'}
               cardDetails={cardDetails}
               agentActivityDisplayMode={agentActivityDisplayMode}
               onPress={openWorktreeSession}
