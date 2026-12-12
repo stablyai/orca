@@ -57,6 +57,8 @@ export type InflightProjectView = {
   promise: Promise<GetProjectViewTableResult>
   requestId: number
   force: boolean
+  /** Cleared when a foreground caller joins, so this snapshot is applied instead of discarded. */
+  background: boolean
 }
 
 export const inflightPRRequests = new Map<string, InflightPR>()

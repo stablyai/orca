@@ -18,9 +18,11 @@ import {
   githubProjectHost,
   githubProjectIdentityKey
 } from '../../../../../shared/github/projects/project-identity'
+import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
 import { listProjectViewsForRuntime } from '../picker/project-picker-runtime'
 import { filterProjectTableRowsBySelectedRepos } from './project-row-filtering'
+import { useProjectViewFocusRefetch } from './use-project-view-focus-refetch'
 import {
   getNextVisibleProjectTableCache,
   getSelectedRepoFingerprint,
@@ -53,10 +55,19 @@ export function useProjectViewTable(
   const fetchRunIdRef = useRef(0)
 
   const doFetch = useCallback(
-    async (selection: ResolvedProjectSelection, force = false, queryOverride?: string) => {
+    async (
+      selection: ResolvedProjectSelection,
+      force = false,
+      queryOverride?: string,
+      options?: { background?: boolean }
+    ) => {
       const runId = ++fetchRunIdRef.current
+      const background = options?.background === true
       setLoading(true)
-      setError(null)
+      // A background failure must leave an open board or item dialog mounted.
+      if (!background) {
+        setError(null)
+      }
       try {
         const result: GetProjectViewTableResult = await fetchProjectViewTable(
           sourceTarget,
@@ -68,13 +79,21 @@ export function useProjectViewTable(
             ...(selection.viewId ? { viewId: selection.viewId } : {}),
             ...(queryOverride !== undefined ? { queryOverride } : {})
           },
-          { force }
+          { force, ...(background ? { background: true } : {}) }
         )
         if (!mountedRef.current || fetchRunIdRef.current !== runId) {
           return
         }
         if (!result.ok) {
-          setError({ error: result.error, totalCount: result.totalCount })
+          if (background) {
+            toast.error(projectViewErrorMessage(result.error))
+          } else {
+            setError({ error: result.error, totalCount: result.totalCount })
+          }
+          return
+        }
+        if (background) {
+          setError(null)
         }
       } finally {
         if (mountedRef.current && fetchRunIdRef.current === runId) {
@@ -238,6 +257,15 @@ export function useProjectViewTable(
     },
     [activeProject, doFetch, viewId]
   )
+
+  useProjectViewFocusRefetch({
+    activeProject,
+    viewId,
+    sourceScope,
+    currentCacheKey,
+    currentAppliedOverride,
+    doFetch
+  })
 
   return {
     sourceTarget,
