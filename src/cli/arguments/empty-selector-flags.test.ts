@@ -319,6 +319,21 @@ describe('empty selector flags', () => {
       [],
       `gmail:thread:2${REPEATED_FLAG_SEPARATOR}`
     ],
+    // A blank repeated --ref or --link used to link or create the item with only the surviving refs.
+    [
+      'bot item link (blank among refs)',
+      'ref',
+      ['bot', 'item', 'link'],
+      [['id', '1']],
+      `https://github.com/acme/api/pull/1${REPEATED_FLAG_SEPARATOR}`
+    ],
+    [
+      'bot item add (blank among links)',
+      'link',
+      ['bot', 'item', 'add'],
+      [['title', 't']],
+      `dispatch:ctx_1${REPEATED_FLAG_SEPARATOR}`
+    ],
     // A blank repeated --skill used to share only the skills that survived the drop.
     ['skills share', 'skill', ['skills', 'share'], [['bundle-name', 'team-skills']]],
     [
