@@ -359,7 +359,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     measureVirtualRowElement,
     settings,
     projectActions,
-    newCardStyle,
     newCardStyleV2,
     projectGroups,
     session,

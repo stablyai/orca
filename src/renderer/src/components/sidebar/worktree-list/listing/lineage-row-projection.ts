@@ -9,8 +9,9 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import {
-  getFolderWorkspaceRowGeometry,
+  getProjectTreeCardDepth,
   getWorktreeCardContentIndentDirect,
   getWorktreeCardSurfaceInsetDirect,
   FLUSH_CARD_CONTENT_PULLBACK,
@@ -115,23 +116,20 @@ export function buildLineageRowProjection(
         // Why: v1 already carries pb-1.5 + border below its toggle; v2 starts the tree line below the card.
         const firstChildGap = !newCardStyle ? 6 : v2 ? 4 : 0
         before = compactLine ? 0 : parent === index - 1 ? firstChildGap : 4
-      } else if (row.type === 'folder-workspace') {
-        const geometry = getFolderWorkspaceRowGeometry({
-          experimentalNewWorktreeCardStyle: newCardStyle,
-          isFolderBackedWorkspaceChild:
-            groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
-          isGrouped,
-          groupDepth: row.groupDepth,
-          lineageDepth: row.depth
-        })
-        left = geometry.surfaceInset
-        contentIndent = Math.max(0, geometry.cardContentIndent)
       } else {
-        const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
+        // Folder workspaces already carry their group's depth + 1; Pinned is a flat icon-less section.
+        const cardDepth =
+          row.type === 'folder-workspace'
+            ? row.groupDepth
+            : getProjectTreeCardDepth(
+                groupBy === 'repo' && row.sectionKey !== PINNED_GROUP_KEY,
+                row.groupDepth
+              )
+        const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, cardDepth)
         left = surfaceInset
         contentIndent = Math.max(
           0,
-          getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
+          getWorktreeCardContentIndentDirect(isGrouped, cardDepth, row.depth) - surfaceInset
         )
       }
     }
