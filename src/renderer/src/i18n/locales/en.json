@@ -31575,7 +31575,12 @@
         "emptyBots": "No items from {{names}}",
         "emptyTitle": "No items from this group yet",
         "filterNamed": "Filter items, filtered by {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Show items from",
+        "filterEverywhere": "Everywhere",
+        "allClearInGroup": "Nothing needs you in {{group}}",
+        "showEverywhere": "Show everywhere",
+        "sourceBotSettings": "Bot settings"
       },
       "panel": {
         "membersMore": "Members: {{names}} and {{count}} more",

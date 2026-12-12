@@ -7503,7 +7503,12 @@
         "workingCount_other": "{{count}}개 작업 중",
         "filterBot": "봇",
         "needsYouCount": "확인 필요 {{count}}개",
-        "workingCount": "{{count}}개 작업 중"
+        "workingCount": "{{count}}개 작업 중",
+        "filterShow": "항목 표시 범위",
+        "filterEverywhere": "모든 곳",
+        "allClearInGroup": "{{group}}에 확인할 항목이 없습니다",
+        "showEverywhere": "모든 곳 표시",
+        "sourceBotSettings": "봇 설정"
       },
       "closeThread": "스레드 닫기",
       "closedThreads": "닫힌 스레드",

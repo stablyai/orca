@@ -32462,7 +32462,12 @@
         "emptyBots": "没有来自 {{names}} 的事项",
         "emptyTitle": "此群组还没有事项",
         "filterNamed": "筛选事项，当前筛选：{{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "显示来自以下位置的项目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暂无事项需要你",
+        "showEverywhere": "显示所有位置",
+        "sourceBotSettings": "Bot 设置"
       },
       "panel": {
         "membersMore": "成员：{{names}} 及另外 {{count}} 个",
