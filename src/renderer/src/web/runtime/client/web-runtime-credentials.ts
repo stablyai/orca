@@ -20,13 +20,15 @@ export function webRuntimeCredentialFor(
   callbacks: {
     forgetStoredToken: (deviceId: string) => void
     forgetPairing: () => void
-  }
+  },
+  options?: { cache?: boolean }
 ): WebRuntimeCredentialSource {
   const endpoint =
     environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??
     environment.endpoints[0]
   const cacheKey = `${environment.id}\0${environment.pairingRevision ?? environment.createdAt}\0${endpoint?.publicKeyB64}`
-  const existing = sources.get(cacheKey)
+  const cache = options?.cache !== false
+  const existing = cache ? sources.get(cacheKey) : undefined
   if (existing) {
     return existing
   }
@@ -57,6 +59,8 @@ export function webRuntimeCredentialFor(
     subtle: typeof crypto === 'undefined' ? null : crypto.subtle,
     ...callbacks
   })
-  sources.set(cacheKey, source)
+  if (cache) {
+    sources.set(cacheKey, source)
+  }
   return source
 }

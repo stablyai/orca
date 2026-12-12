@@ -6,6 +6,7 @@ import {
   announceWebHostUnreachableAtStartup,
   isWebHostUnreachableAtStartup
 } from './startup-web-host-unreachable'
+import { healUnreachableActiveEnvironment } from './startup-unreachable-host-heal'
 import {
   announceWebPairingRefusedAtStartup,
   isWebPairingRefusedAtStartup
@@ -87,6 +88,9 @@ export async function recoverFromDegradedStartup(args: DegradedStartupRecoveryAr
     return
   }
   if (hostUnreachable) {
+    // Why: a healed endpoint republishes ready through the announce subscription and
+    // reloads; a refused probe leaves the stored endpoint's reconnect running as before.
+    void healUnreachableActiveEnvironment({ isCancelled, abortSignal }).catch(() => {})
     // Still no-save until the reload: the host's catalog never loaded, so saving now would prune it.
     announceWebHostUnreachableAtStartup(abortSignal)
   } else if (isWebPairingRefusedAtStartup(error)) {
