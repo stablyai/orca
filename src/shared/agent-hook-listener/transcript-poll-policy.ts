@@ -72,6 +72,34 @@ export function hookTranscriptWatchPath(
     : undefined
 }
 
+function sameSubagentSnapshots(
+  a: AgentHookEventPayload['payload']['subagents'],
+  b: AgentHookEventPayload['payload']['subagents']
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b || a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]!
+    const right = b[i]!
+    if (
+      left !== right &&
+      (left.id !== right.id ||
+        left.state !== right.state ||
+        left.startedAt !== right.startedAt ||
+        left.agentType !== right.agentType ||
+        left.model !== right.model ||
+        left.description !== right.description)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 export function transcriptPollUpdate<T extends AgentHookEventPayload>(
   source: AgentHookSource,
   original: T,
@@ -89,8 +117,10 @@ export function transcriptPollUpdate<T extends AgentHookEventPayload>(
       ? { ...polled, hasExplicitPrompt: undefined, hookEventName: undefined }
       : undefined
   }
-  const subagentsChanged =
-    JSON.stringify(polled.payload.subagents) !== JSON.stringify(original.payload.subagents)
+  const subagentsChanged = !sameSubagentSnapshots(
+    polled.payload.subagents,
+    original.payload.subagents
+  )
   const leadChanged =
     polled.payload.mainAgent?.state !== original.payload.mainAgent?.state ||
     polled.payload.mainAgent?.outcome !== original.payload.mainAgent?.outcome

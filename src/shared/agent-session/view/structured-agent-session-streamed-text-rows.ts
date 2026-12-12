@@ -8,15 +8,50 @@ const textOnlyBases = new WeakMap<
   readonly AgentJournalRenderItem[]
 >()
 
-/** A reply or reasoning row minus its blocks and revision; streaming changes neither of these. */
-function rowBesideBlocks(item: AgentJournalRenderItem): string | null {
-  const { body } = item
-  if (body.kind !== 'message' || (body.role !== 'assistant' && body.role !== 'reasoning')) {
-    return null
+function sameJsonValue(a: unknown, b: unknown): boolean {
+  if (a === b) {
+    return true
   }
-  const { revision: _revision, body: _body, ...row } = item
-  const { blocks: _blocks, ...message } = body
-  return JSON.stringify({ row, message })
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
+    return false
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false
+    }
+    for (let i = 0; i < a.length; i++) {
+      if (!sameJsonValue(a[i], b[i])) {
+        return false
+      }
+    }
+    return true
+  }
+  return sameRecordExcept(a, b)
+}
+
+function sameRecordExcept(a: object, b: object, skip1?: string, skip2?: string): boolean {
+  let definedA = 0
+  for (const [key, av] of Object.entries(a)) {
+    if (key === skip1 || key === skip2 || av === undefined) {
+      continue
+    }
+    definedA += 1
+    if (!sameJsonValue(av, Reflect.get(b, key))) {
+      return false
+    }
+  }
+  let definedB = 0
+  for (const [key, bv] of Object.entries(b)) {
+    if (key !== skip1 && key !== skip2 && bv !== undefined) {
+      definedB += 1
+    }
+  }
+  return definedA === definedB
+}
+
+function isStreamableMessageRow(item: AgentJournalRenderItem): boolean {
+  const { body } = item
+  return body.kind === 'message' && (body.role === 'assistant' || body.role === 'reasoning')
 }
 
 /** Whether only the text of reply or reasoning blocks changed: every other block, such as a
@@ -25,27 +60,37 @@ export function onlyStreamedTextChanged(
   prior: AgentJournalRenderItem,
   next: AgentJournalRenderItem
 ): boolean {
-  const before = rowBesideBlocks(prior)
-  if (before === null || before !== rowBesideBlocks(next)) {
+  if (!isStreamableMessageRow(prior) || !isStreamableMessageRow(next)) {
+    return false
+  }
+  if (!sameRecordExcept(prior, next, 'revision', 'body')) {
+    return false
+  }
+  if (!sameRecordExcept(prior.body, next.body, 'blocks')) {
     return false
   }
   const priorBlocks = prior.body.kind === 'message' ? prior.body.blocks : []
   const nextBlocks = next.body.kind === 'message' ? next.body.blocks : []
-  return (
-    priorBlocks.length === nextBlocks.length &&
-    priorBlocks.every((block, index) => {
-      const other = nextBlocks[index]!
-      if (block === other) {
-        return true
+  if (priorBlocks.length !== nextBlocks.length) {
+    return false
+  }
+  for (let i = 0; i < priorBlocks.length; i++) {
+    const block = priorBlocks[i]!
+    const other = nextBlocks[i]!
+    if (block === other) {
+      continue
+    }
+    if (block.type === 'text' && other.type === 'text') {
+      if (!sameRecordExcept(block, other, 'text')) {
+        return false
       }
-      if (block.type === 'text' && other.type === 'text') {
-        const { text: _before, ...kept } = block
-        const { text: _after, ...next } = other
-        return JSON.stringify(kept) === JSON.stringify(next)
-      }
-      return JSON.stringify(block) === JSON.stringify(other)
-    })
-  )
+      continue
+    }
+    if (!sameJsonValue(block, other)) {
+      return false
+    }
+  }
+  return true
 }
 
 export function noteStreamedTextRevision(
