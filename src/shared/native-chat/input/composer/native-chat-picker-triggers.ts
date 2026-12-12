@@ -3,6 +3,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../quick-open/quick-open-path-search'
+import { nativeChatPromptMatchKey } from './native-chat-picker-ranking'
 
 // `/` is the composer's trigger for every agent. A draft-leading slash is the one
 // that can dispatch; elsewhere the token starts after whitespace and its query
@@ -43,20 +44,27 @@ export function applyPickerSuggestion(
     return { draft, caret, insertedToken: '', replacedEnd: caret }
   }
   const tokenStart = before.length - query.length - 1
-  // Absorb the rest of a typed name the picked name or alias contains, plus one space.
-  const names = [item.token.slice(1), ...(item.kind === 'command' ? (item.aliases ?? []) : [])]
-  const rest = draft.slice(caret).match(/^[\w:-]*/)?.[0] ?? ''
-  const typedName = toComposedSearchQuery(`${query}${rest}`)
+  // Absorb the rest of a typed name the picked name, alias or prompt label contains, plus one space.
+  const rest = draft.slice(caret).match(/^[\p{L}\p{M}\p{N}_:-]*/u)?.[0] ?? ''
+  const typedName = `${query}${rest}`
   // Composed too, so an item listed for its decomposed (NFD) name still absorbs the typed rest.
   const completesName =
-    query !== '' && names.some((name) => includesComposedSearchText(name.toLowerCase(), typedName))
+    query !== '' &&
+    (item.kind === 'prompt'
+      ? item.matchKey.includes(nativeChatPromptMatchKey(typedName))
+      : [item.token.slice(1), ...(item.kind === 'command' ? (item.aliases ?? []) : [])].some(
+          (name) => includesComposedSearchText(name.toLowerCase(), toComposedSearchQuery(typedName))
+        ))
   const nameEnd = caret + (completesName ? rest.length : 0)
   const replacedEnd = nameEnd + (draft[nameEnd] === ' ' ? 1 : 0)
-  const nextBefore = `${before.slice(0, tokenStart)}${item.token} `
+  const inserted = item.kind === 'prompt' ? item.text.trimEnd() : item.token
+  // Prompt text is prose, so punctuation typed after it stays attached.
+  const separator = item.kind === 'prompt' && /^[,.;:!?)\]}]/.test(draft.slice(nameEnd)) ? '' : ' '
+  const nextBefore = `${before.slice(0, tokenStart)}${inserted}${separator}`
   return {
     draft: nextBefore + draft.slice(replacedEnd),
     caret: nextBefore.length,
-    insertedToken: item.token,
+    insertedToken: inserted,
     replacedEnd
   }
 }

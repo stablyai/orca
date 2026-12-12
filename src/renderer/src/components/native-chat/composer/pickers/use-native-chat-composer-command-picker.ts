@@ -1,6 +1,7 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { prepareQueuedMessageEditText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-command'
 import { useNativeChatPickedAgentCommands } from './use-native-chat-picked-agent-commands'
+import { useNativeChatPickerPrompts } from './use-native-chat-picker-prompts'
 import { useNativeChatComposerCatalog } from './use-native-chat-composer-catalog'
 import {
   useNativeChatPickerState,
@@ -25,6 +26,8 @@ export function useNativeChatComposerCommandPicker(
     PickerArgs,
     | 'agentCommands'
     | 'sessionSkills'
+    | 'prompts'
+    | 'promptsHostRead'
     | 'onPickerOpened'
     | 'onPickerDemand'
     | 'skillsChecking'
@@ -88,6 +91,14 @@ export function useNativeChatComposerCommandPicker(
     [mode, acceptsText]
   )
   const onPickerDemand = pickedAgent ? pickedMenu.setOpen : structuredTransport?.setCommandsMenuOpen
+  const {
+    prompts,
+    refreshRemote: refreshPrompts,
+    remoteRead
+  } = useNativeChatPickerPrompts({
+    ...pickerArgs,
+    worktreeId: structuredTransport?.worktreeId
+  })
   const listed = useNativeChatPickerState({
     ...pickerArgs,
     agent: menuAgent,
@@ -96,6 +107,8 @@ export function useNativeChatComposerCommandPicker(
     agentCommands,
     commandAvailable,
     sessionSkills,
+    prompts,
+    promptsHostRead: remoteRead,
     mentionNameMatches: useNativeChatMentionNameMatches(room),
     onPickerDemand,
     onPickerOpened: onPickerDemand ? undefined : structuredTransport?.refreshCommands,
@@ -103,7 +116,14 @@ export function useNativeChatComposerCommandPicker(
       ? pickedMenu.checking
       : structuredTransport?.commandsChecking === true
   })
-  const { completeItem: complete } = listed
+  const { autocomplete, completeItem: complete } = listed
+  const slashMenuKey =
+    autocomplete.mode === 'slash' && autocomplete.prefix === '/' ? autocomplete.triggerKey : null
+  useEffect(() => {
+    if (slashMenuKey !== null) {
+      refreshPrompts()
+    }
+  }, [refreshPrompts, slashMenuKey])
   const { textareaRef } = editor
   // Tab, Enter or a click: a picked `/btw` reads as the pill, as a typed `/btw ` does.
   const completeItem = useCallback(

@@ -6,7 +6,10 @@ import {
 
 const NO_ALIASES: readonly string[] = []
 
-type RankedText = Pick<NativeChatPickerItem, 'name' | 'description'> & {
+type RankedText = Pick<
+  Exclude<NativeChatPickerItem, { kind: 'prompt' }>,
+  'name' | 'description'
+> & {
   aliases?: readonly string[]
 }
 

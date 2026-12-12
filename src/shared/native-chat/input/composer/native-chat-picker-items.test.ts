@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DiscoveredSkill } from '../../../skills/discovery/skills'
-import {
-  buildNativeChatPickerItems,
-  preferredNativeChatPickerIndex
-} from './native-chat-picker-items'
+import { buildNativeChatPickerItems, type NativeChatPickerItem } from './native-chat-picker-items'
+import { preferredNativeChatPickerIndex } from './native-chat-picker-ranking'
 
 function skill(name: string, folder: string, description: string | null = null): DiscoveredSkill {
   const directoryPath = `/Users/me/${folder}/${name}`
@@ -22,6 +20,10 @@ function skill(name: string, folder: string, description: string | null = null):
   }
 }
 
+function tokens(items: readonly NativeChatPickerItem[]): (string | undefined)[] {
+  return items.map((item) => ('token' in item ? item.token : undefined))
+}
+
 describe('buildNativeChatPickerItems', () => {
   it('ranks a skill named decomposed (NFD) by macOS in the same tiers as composed names', () => {
     const decomposed = '한글'.normalize('NFD')
@@ -31,7 +33,7 @@ describe('buildNativeChatPickerItems', () => {
       '한글',
       '/'
     )
-    expect(items.map((item) => item.token)).toEqual(['/한글', `/${decomposed}`, '/한글도구'])
+    expect(tokens(items)).toEqual(['/한글', `/${decomposed}`, '/한글도구'])
   })
 
   it('prefers an exact decomposed (NFD) name over a longer composed name in a $ list', () => {
@@ -46,12 +48,12 @@ describe('buildNativeChatPickerItems', () => {
       '$'
     )
     expect(preferredNativeChatPickerIndex(items, 'café')).toBe(0)
-    expect(items[0]?.token).toBe(`$${decomposed}`)
+    expect(tokens(items)[0]).toBe(`$${decomposed}`)
   })
 
   it('finds a custom command named decomposed (NFD) by typed composed text', () => {
     const decomposed = '한글'.normalize('NFD')
     const items = buildNativeChatPickerItems([{ name: decomposed }], [], '한글', '/')
-    expect(items.map((item) => item.token)).toEqual([`/${decomposed}`])
+    expect(tokens(items)).toEqual([`/${decomposed}`])
   })
 })
