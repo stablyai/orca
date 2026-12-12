@@ -16,8 +16,8 @@ import {
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
 import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { useChatBottomFit } from './composer/use-chat-bottom-fit'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import { stylesSheet } from './mobile-native-chat-view-styles'
@@ -33,7 +33,6 @@ import { useNativeChatTextSettings } from './preferences/native-chat-text-settin
 import { useMobileNativeChatTailFollow } from './transcript/viewport/use-mobile-native-chat-tail-follow'
 import { useMobileNativeChatTurnDisclosure } from './transcript/turn-state/use-mobile-native-chat-turn-disclosure'
 import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile-native-chat-input-lease'
-import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
 import { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import {
@@ -41,6 +40,7 @@ import {
   useMobileWorkerApprovalReceiptPlacement
 } from './transcript/messages/MobileNativeChatWorkerApprovalReceipts'
 import type { MobileNativeChatMicProps } from './composer/dictation/MobileNativeChatComposerMic'
+import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import {
   NO_COMPOSER_TRAY,
   type ComposerTrayProps
@@ -151,8 +151,7 @@ export function MobileNativeChatView({
 }: Props): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const insets = useSafeAreaInsets()
-  const bottomPad = keyboardInset > 0 ? keyboardInset + insets.bottom : insets.bottom
+  const { bottomPad, composerFit, transcriptInset } = useChatBottomFit(keyboardInset)
   const rootStyle = [styles.root, { paddingBottom: bottomPad }]
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const { font, lineSpacing } = useNativeChatTextSettings()
@@ -339,6 +338,7 @@ export function MobileNativeChatView({
       />
       <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
         <MobileNativeChatDraftComposer
+          {...composerFit}
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
           draftKey={draftKey}
@@ -379,7 +379,7 @@ export function MobileNativeChatView({
     ) : firstScreen ? (
       <MobileBotFirstScreen firstScreen={firstScreen} />
     ) : (
-      <View style={styles.listWrap}>
+      <View style={[styles.listWrap, transcriptInset]}>
         <MobileNativeChatDisclosureContext.Provider value={disclosures}>
           <MobileBotCardSendContext.Provider value={sendFromCard}>
             <MobileMarkdownBotCardContext.Provider value={drawReplyCard}>
