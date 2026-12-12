@@ -27,13 +27,17 @@ const { agentCliUpdateOfferKey: offerKey, agentCliUpdateCardWait: cardWait } = c
 export const cliFailureKey = (hk: string, a: Agent, at: number) => `${hk}\n${a}\nfailed\n${at}`
 
 let cachedMem: PillMem | null = null
+let cachedRev = -1
 export const resetPillMemoryCache = () => {
   cachedMem = null
+  cachedRev = -1
 }
 export function readPillMemory(): PillMem {
-  if (!cachedMem) {
+  const rev = cliCard.agentCliUpdateCardMemoryRev()
+  if (!cachedMem || cachedRev !== rev) {
     const memory = cliCard.readAgentCliUpdateCardMemory()
     cachedMem = { memory, seen: new Set(memory.seen) }
+    cachedRev = rev
   }
   return cachedMem
 }
@@ -49,6 +53,7 @@ export function dismissPillClis(rows: readonly Row[]): void {
   const memory: cliCard.AgentCliUpdateCardMemory = { closedAt: Date.now(), seen: [...seen] }
   cliCard.writeAgentCliUpdateCardMemory(memory)
   cachedMem = { memory, seen }
+  cachedRev = cliCard.agentCliUpdateCardMemoryRev()
 }
 
 const appVerOf = (s: UpdateStatus): string | null =>
@@ -90,7 +95,7 @@ export function classifyAppKind(st: PillState, isWeb: boolean) {
     return null
   }
   if (s.installBlock) {
-    return 'wait' as const
+    return hide ? null : ('wait' as const)
   }
   if ((s.installOnQuit && s.version) || s.recovery?.kind === 'linux-package-install') {
     return hide ? null : ('ready-man' as const)
@@ -172,14 +177,18 @@ export function deriveSidebarUpdatePillView(
   const cliGroups = groups
     .map((g) => ({
       ...g,
-      rows: g.rows.filter((r) => isBusy(r) || isFail(r) || (vis && Boolean(r.update)))
+      rows: g.rows.filter(
+        (r) => isBusy(r) || isFail(r) || (vis && Boolean(r.update) && r.run?.phase !== 'failed')
+      )
     }))
     .filter((g) => g.rows.length > 0)
+  const updateAllRows = cliGroups.flatMap((g) => g.rows).filter(isStartable)
   const dismissAppVer = appKind && !appUp && !s.requiredByTeam && !s.requiredByOrca ? appVer : null
-  const doneN =
-    session?.targets.filter((x) => !isBusy({ run: hosts.get(x.hostKey)?.runs[x.agent] ?? null }))
-      .length ?? 0
-  const sessionBusy = Boolean(session && doneN < session.targets.length)
+  const liveTargets = session?.targets.filter((x) => hosts.has(x.hostKey)) ?? []
+  const doneN = liveTargets.filter(
+    (x) => !isBusy({ run: hosts.get(x.hostKey)?.runs[x.agent] ?? null })
+  ).length
+  const sessionBusy = liveTargets.length > 0 && doneN < liveTargets.length
 
   let phase: 'updating' | 'failed' | 'offer' | 'done' | null = null
   let label = ''
@@ -188,7 +197,7 @@ export function deriveSidebarUpdatePillView(
 
   if (appUp || busy.length > 0) {
     phase = 'updating'
-    const n = Math.max(session?.targets.length ?? 0, busy.length)
+    const n = Math.max(liveTargets.length, busy.length)
     const p = s.state === 'downloading' ? Math.max(0, Math.min(100, Math.round(s.percent))) : 0
     label =
       !busy.length && appKind === 'dl'
@@ -202,14 +211,18 @@ export function deriveSidebarUpdatePillView(
     phase = 'failed'
     const count = (appKind === 'fail' ? 1 : 0) + failed.length
     label = failed.length
-      ? t('statusBar.attention.failed', '{{count}} failed', { count })
+      ? t('statusBar.attention.failed', '{{count}} failed', {
+          count,
+          defaultValue_one: '{{count}} failed'
+        })
       : t('sidebarPill.orcaFail', 'Orca failed')
     ak = 'retry'
   } else if (appKind || offers.length > 0) {
     phase = 'offer'
     if (appKind && offers.length > 0) {
       label = t('statusBar.attention.updatesCount', '{{count}} updates', {
-        count: 1 + offers.length
+        count: 1 + offers.length,
+        defaultValue_one: '{{count}} update'
       })
       ak = startable.length > 0 || appKind === 'avail' ? 'update' : null
     } else if (appKind === 'ready' || appKind === 'ready-man') {
@@ -229,21 +242,26 @@ export function deriveSidebarUpdatePillView(
         : t('sidebarPill.cliMan', '{{product}} update', { product: prod(offers[0].agent) })
       ak = ok ? 'update' : null
     } else {
-      label = t('agentCliUpdate.statusCount', '{{count}} CLI updates', { count: offers.length })
+      label = t('agentCliUpdate.statusCount', '{{count}} CLI updates', {
+        count: offers.length,
+        defaultValue_one: '{{count}} CLI update'
+      })
       ak = startable.length > 0 ? 'update' : null
     }
   } else if (
     session &&
-    hosts.size > 0 &&
-    session.targets.some(
+    liveTargets.some(
       (x) => !hosts.get(x.hostKey)?.runs[x.agent] && isDone(hosts.get(x.hostKey), x.agent)
     )
   ) {
     phase = 'done'
-    const one = session.targets.length === 1 ? session.targets[0] : null
+    const one = liveTargets.length === 1 ? liveTargets[0] : null
     label = one
       ? t('sidebarPill.cliDone', '{{product}} updated', { product: prod(one.agent) })
-      : t('agentCliUpdate.toastDone', '{{count}} CLIs updated', { count: session.targets.length })
+      : t('agentCliUpdate.toastDone', '{{count}} CLIs updated', {
+          count: liveTargets.length,
+          defaultValue_one: '{{count}} CLI updated'
+        })
   }
   if (!phase) {
     return null
@@ -270,7 +288,7 @@ export function deriveSidebarUpdatePillView(
     appVer,
     cliGroups,
     actionRows,
-    startable,
+    updateAllRows,
     localCliBusy,
     sessionBusy,
     dismissAppVer,
