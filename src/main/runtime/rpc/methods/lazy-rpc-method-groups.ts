@@ -118,6 +118,11 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     async () =>
       (await import('./paired-server-asks/paired-server-asks-methods')).PAIRED_SERVER_ASKS_METHODS
   ),
+  group(
+    ['secretRequests.'],
+    async () => (await import('./secret-requests/secret-request-methods')).SECRET_REQUEST_METHODS,
+    { streamingNames: ['secretRequests.subscribe'] }
+  ),
   group(['reference.'], async () => (await import('./reference/reference')).REFERENCE_METHODS),
   group(
     [],

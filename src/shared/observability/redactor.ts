@@ -1,4 +1,8 @@
-import { redactCredentialAssignments } from './credential-assignment-redaction'
+import {
+  findCredentialAssignmentSpans,
+  redactCredentialAssignments
+} from './credential-assignment-redaction'
+import { findKnownSecretSpans, replaceMergedSpans } from './known-secret-redaction'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
@@ -29,6 +33,13 @@ const PROVIDER_PATTERNS: { tag: string; re: RegExp }[] = [
     re: /-----BEGIN [A-Z ]+-----[\s\S]*?(?:-----END [A-Z ]+-----|(?![\s\S]))/g
   }
 ]
+
+const BUILT_IN_MASK_TAGS: ReadonlySet<string> = new Set([
+  'labeled-kv',
+  'env-value',
+  'path',
+  ...PROVIDER_PATTERNS.map(({ tag }) => tag)
+])
 
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
 const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
@@ -89,18 +100,46 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   return false
 }
 
+// Redaction tags are stable identifiers used by external NDJSON tools.
+function redactProviderAndKnownSecrets(input: string): string {
+  const known = findKnownSecretSpans(input, BUILT_IN_MASK_TAGS)
+  if (known.length === 0) {
+    let out = input
+    for (const { tag, re } of PROVIDER_PATTERNS) {
+      out = out.replace(re, `[redacted:${tag}]`)
+    }
+    return out
+  }
+  // Found in the original text and merged, so neither kind can leave part of the other visible.
+  const spans = [...known]
+  for (const { tag, re } of PROVIDER_PATTERNS) {
+    for (const match of input.matchAll(re)) {
+      spans.push({
+        start: match.index,
+        end: match.index + match[0].length,
+        mask: `[redacted:${tag}]`
+      })
+    }
+  }
+  // A known value can be a credential label, so assignment coverage comes from the original text.
+  spans.push(...findCredentialAssignmentSpans(input))
+  for (const match of input.matchAll(STANDALONE_BEARER)) {
+    spans.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      mask: '[redacted:labeled-kv]'
+    })
+  }
+  return replaceMergedSpans(input, spans)
+}
+
 /** Idempotent so sink, bundle and server passes can safely repeat. */
 export function redactString(input: string, mode: RedactorMode = 'client'): string {
   if (typeof input !== 'string' || input.length === 0) {
     return input
   }
-  let out = input
-
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.
-  // Redaction tags are stable identifiers used by external NDJSON tools.
-  for (const { tag, re } of PROVIDER_PATTERNS) {
-    out = out.replace(re, `[redacted:${tag}]`)
-  }
+  let out = redactProviderAndKnownSecrets(input)
 
   out = redactCredentialAssignments(out).replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
 

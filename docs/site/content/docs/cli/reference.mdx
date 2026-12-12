@@ -522,6 +522,37 @@ orca account rm --agent codex --account old@example.com         # forget a saved
 
 A selection applies to every agent of that provider launched on the host after it — the same switch as the status-bar account menu — not to a single workspace. An email shared by several accounts (one sign-in in two organizations) is refused; pass the id instead. Antigravity has no `system` default, and `account rm` never removes system credentials.
 
+## Secrets from the owner
+
+An agent that needs a token, password or key asks for it without the value entering its chat:
+
+```bash
+orca secret request --name NPM_TOKEN --why "Publish acme-web" -- npm publish
+orca secret request --name DEPLOY_KEY --why "One deploy to ci-pool" --scope once
+```
+
+- The owner gets a masked card in Orca on the desktop (bottom-right) and on the phone. The value goes to the Orca host the terminal runs on, never to the agent's transcript, logs or telemetry.
+- The command prints only `NAME provided`, `NAME declined` or `NAME expired` (exit code 1 for the last two).
+- With `-- <command>`, the command runs with `NAME` in its environment and the exact value is replaced with `[redacted:NAME]` in its output. Redaction matches only the value as typed, within stdout or within stderr: an encoded, escaped or transformed copy (base64, JSON-escaped, URL-encoded), or one split between the two streams, passes through. Don't rely on it for commands that print the value in another form.
+- Without `-- <command>`, `file:` names a private file holding the value, deleted after 10 minutes. If Orca stops before then, the file stays until Orca handles its next secret request on that host, which removes it.
+- `--scope project` (default) seals the value as a secret of the workspace's project on that host (**Project Settings → Secrets & environment**), so later terminals and agents in it get `NAME`. A secret of that project with the same name is replaced. A folder workspace outside any project uses `--project <id>` or `--scope once`. `--scope bot` keeps it as a secret of the asking bot's project, replacing one of the same name there, and records a grant for that bot; the bot's own later turns don't receive it, while the project's later terminals and agents do. `--scope once` keeps nothing.
+- Requests end after 30 minutes or `--timeout <seconds>`; Ctrl+C withdraws the card.
+
+### Verify only
+
+To check that the owner knows a value without the agent ever getting it, the value is first sealed once on the host, then the agent asks with `--verify`:
+
+```bash
+orca secret set --name BACKUP_PASSPHRASE              # the owner types it on a masked card; sealed on the host
+orca secret request --name BACKUP_PASSPHRASE --verify --why "Check you still know the backup passphrase"
+```
+
+- The owner gets the same masked card on the desktop and the phone. The host compares the answer with the sealed value in constant time; nothing new is stored, nothing is handed to the agent, and the value never enters the chat or the transcript.
+- The command prints only `NAME matched (tries: n)`, `NAME mismatched (tries: 3)`, `NAME declined` or `NAME expired` (exit code 1 for all but matched).
+- The owner gets up to 3 tries per request; a wrong one keeps the card open with the tries left. After the third wrong try the request ends as mismatched. An agent must treat mismatched like declined: stop and change nothing.
+- The comparison runs on the host that holds the sealed value, so `orca secret set` runs against the same host as the request. Its value is typed on the same masked card, never in a terminal, and replaces any value set before; it prints only `NAME set`, `NAME declined` or `NAME expired`.
+- One verify request per name is open at a time, and after 6 wrong answers for a name within 15 minutes new requests for it are refused until the window passes.
+
 ## Artifacts
 
 Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
