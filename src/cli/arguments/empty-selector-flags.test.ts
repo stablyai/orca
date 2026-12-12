@@ -260,6 +260,23 @@ describe('empty selector flags', () => {
         ['text', 'hi']
       ]
     ],
+    // computer --session acted on the caller's worktree, --query printed the whole tree and
+    // permissions --id opened every permission instead of the one named.
+    ['computer get-app-state', 'session', ['computer', 'get-app-state'], [['app', 'x']]],
+    ['computer get-app-state', 'session', ['computer', 'get-app-state'], [['app', 'x']], '   '],
+    [
+      'computer click',
+      'worktree',
+      ['computer', 'click'],
+      [
+        ['app', 'x'],
+        ['element-index', '1'],
+        ['session', 's1']
+      ],
+      '   '
+    ],
+    ['computer get-app-state', 'query', ['computer', 'get-app-state'], [['app', 'x']]],
+    ['computer permissions', 'id', ['computer', 'permissions'], []],
     ['snapshot', 'selector', ['snapshot'], [['page', 'page-1']]],
     [
       'wait',

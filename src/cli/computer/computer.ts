@@ -10,7 +10,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { queryComputerTreeText } from './computer-tree-query'
@@ -96,7 +96,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
   },
   'computer get-app-state': async ({ flags, client, cwd, json }) => {
     const observeFlags = getComputerObserveFlags(flags)
-    const query = getOptionalStringFlag(flags, 'query')
+    const query = getPresentStringFlag(flags, 'query')
     const maxElements = getOptionalPositiveIntegerFlag(flags, 'max-elements')
     const rootElementIndex = getOptionalNonNegativeIntegerFlag(flags, 'element-index')
     const target = await getComputerCommandTarget(flags, cwd, client)
@@ -268,7 +268,7 @@ function assertComputerAppFlag(flags: Map<string, string | boolean>): void {
 function getComputerPermissionSetupId(
   flags: Map<string, string | boolean>
 ): 'accessibility' | 'screenshots' | undefined {
-  const id = getOptionalStringFlag(flags, 'id')
+  const id = getPresentStringFlag(flags, 'id')
   if (id === undefined || id === 'accessibility' || id === 'screenshots') {
     return id
   }
