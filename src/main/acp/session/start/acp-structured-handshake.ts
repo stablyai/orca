@@ -44,11 +44,16 @@ import {
   deferAcpPermissionMode
 } from '../../options/acp-deferred-permission-mode'
 import { createAcpReadingControl } from '../acp-session-lane-slot'
-import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
+import {
+  acpKeepsSessionAfterLoss,
+  assertAcpStartingSession,
+  type AcpStructuredChild
+} from '../children/acp-structured-child'
 
 type AcpHandshakeInput = {
   acquire: StructuredAgentSessionAcquireInput
   signal: AbortSignal
+  allowAutoFallback?: boolean
   deps: AcpStructuredSessionAdapterDeps
   generation: string
   launch: AcpStructuredLaunch
@@ -246,17 +251,19 @@ export async function initializeAcpStructuredSession(
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
-  const deferredPermission = await applyAcpHandshakePermissionMode({
+  const permissionOutcome = await applyAcpHandshakePermissionMode({
     child,
     connection,
     options,
     agentName,
     reopen: started.kind !== 'new',
     wanted: acquire.permissionMode,
+    allowAutoFallback: input.allowAutoFallback,
     launchVersion: launch.version,
     agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
+  const deferredPermission = permissionOutcome.deferred
   const { link, resumeCursor } = await completeAcpHandshakeLink(input, started, takeover)
   assertStarting()
   const reading = liveLane
@@ -287,8 +294,7 @@ export async function initializeAcpStructuredSession(
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
-    keepSessionAfterLoss: (error) =>
-      !child.resumed && spec.dialect.sessionLossNeedsResume?.(error) === true,
+    keepSessionAfterLoss: (error) => acpKeepsSessionAfterLoss(child, error),
     cancelGraceMs: deps.stopGraceMs,
     onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
@@ -303,6 +309,7 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    catalogListing: options.startListing()
+    catalogListing: options.startListing(),
+    ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
   }
 }

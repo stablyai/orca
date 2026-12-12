@@ -73,10 +73,11 @@ function withoutPathSuffix(link: ParsedTerminalFileLink, length: number): Parsed
   }
 }
 
-// MSVC, MSBuild and dotnet build print `path(line,col):`. The path scanner may keep `(line` (it stops
-// before `,` or `)`), so read from the paren and require the `):` these tools always print.
+// MSVC, MSBuild and dotnet build print `path(line,col):`; Nim `path(line, col) Error:` and FreePascal
+// `path(line,col) Error:`. The path scanner may keep `(line` (it stops before `,` or `)`), so read from
+// the paren and require the `):` or `) Severity:` these tools always print.
 const PAREN_LINE_SWALLOWED_REGEX = /\(\d+$/
-const PAREN_LINE_SUFFIX_REGEX = /\((\d+)(?:,(\d+))?\):/y
+const PAREN_LINE_SUFFIX_REGEX = /\((\d+)(?:, ?(\d+))?\)(?::| (?=[A-Z][a-z]+:))/y
 
 function withParenLineSuffix(
   link: ParsedTerminalFileLink,

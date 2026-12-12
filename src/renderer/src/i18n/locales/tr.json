@@ -967,6 +967,8 @@
         "timedOut": "Dışa aktarma zaman aşımına uğradı"
       }
     },
+    "jsonSchemaProblems": "JSON sorunları",
+    "jsonSchemaProblemsTruncated": "Toplam {{total}} sorundan ilk {{shown}} tanesi gösteriliyor",
     "diffTooLarge": {
       "title": "Dosya, diff için çok büyük",
       "detail": "Dosyanın sürümlerinden biri 10 MB’tan büyük; bu nedenle Orca dosyayı metin diff’i için yüklemiyor.",
@@ -1240,7 +1242,8 @@
       },
       "tilingWindowMode": {
         "title": "Döşemeli pencere yöneticisi modu",
-        "description": "Simge durumuna küçültme ve ekranı kaplama düğmelerini gizler, çalışma alanı sekmelerini üst kenara taşır. Pencereyi pencere yöneticinizle taşıyıp yeniden boyutlandırın."
+        "description": "Simge durumuna küçültme ve ekranı kaplama düğmelerini gizler, çalışma alanı sekmelerini üst kenara taşır. Pencereyi pencere yöneticinizle taşıyıp yeniden boyutlandırın.",
+        "restartDescription": "Pencere çerçevesi değişikliğini uygulamak için Orca’yı yeniden başlatın."
       },
       "reduceVisualEffects": {
         "description": "Yeniden başlatınca iletişim kutularının ve menülerin arkasındaki bulanıklığı ve pencere saydamlığını kapatır. Uzak masaüstlerinde ve GPU’su olmayan cihazlarda yardımcı olur.",
@@ -1784,6 +1787,14 @@
         "tooLarge": "Repo simgesi görseli 256 KB veya daha küçük olmalıdır."
       }
     },
+    "editor": {
+      "remoteJsonSchemas": "JSON şemalarını indir",
+      "remoteJsonSchemasDescription": "JSON doğrulama ve tamamlama için web’den şemaları ve bilinen dosya adı eşlemelerini alır. Çevrimdışı kullanım için kapatın. Çalışma alanı şemaları çalışmaya devam eder.",
+      "remoteJsonSchemasKeywordSchema": "şema",
+      "remoteJsonSchemasKeywordValidation": "doğrulama",
+      "remoteJsonSchemasKeywordOffline": "çevrimdışı",
+      "remoteJsonSchemasKeywordPrivacy": "gizlilik"
+    },
     "editorFormatOnSave": {
       "description": "Elle ve otomatik kaydetmeden önce metni biçimlendirin. Biçimlendirici komutunu Ayarlar > Projeler bölümünde yapılandırın. Varsayılan olarak kapalıdır.",
       "keywords": "biçimlendirici kaydederken biçimlendir prettier biome gofmt",
@@ -2075,7 +2086,13 @@
         "otherTerminals": "Diğer terminallerde {{command}}",
         "title": "Komut satırı",
         "description": "Orca'nın kendi terminallerinde zaten kullanılabilir.",
-        "skillTitle": "Ajanlar için Orca becerisi"
+        "skillTitle": "Ajanlar için Orca becerisi",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows kullanıcı PATH kayıt defteri yalnızca Windows üzerinde kullanılabilir.",
+          "readKeyFailed": "Orca, Windows kullanıcı PATH kayıt defteri anahtarını okuyamadı.",
+          "unsupportedFormat": "Windows kullanıcı PATH kayıt defteri değeri desteklenmeyen bir biçime sahip.",
+          "readValueFailed": "Orca, Windows kullanıcı PATH kayıt defteri değerini okuyamadı."
+        }
       },
       "about": {
         "title": "Orca Güncellemeleri",
@@ -3117,7 +3134,8 @@
       "upgradeUnavailable": "Bu grupta yükseltilebilecek yerel repository yok.",
       "upgradeBannerTitle": "Çok Repolu Proje'ye Yükselt",
       "upgradeBannerDescription": "Bu klasör grubunu, koordineli worktree'ler ve birleşik Kaynak Denetimi sunan tek bir Çok Repolu Proje'ye dönüştürün. Özel kancalarınız ve çalışma alanlarınız korunur.",
-      "upgradeButton": "Çok Repolu Proje'ye Yükselt"
+      "upgradeButton": "Çok Repolu Proje'ye Yükselt",
+      "upgradedToMultiRepoSessionRekeyWarning": "“{{name}}” Çok Repolu Proje’ye yükseltildi, ancak mevcut sohbetler henüz yeniden bağlanamadı. Bağlamayı tamamlamak için Orca’yı yeniden başlatın."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -3563,6 +3581,9 @@
           "removeProjectFailed": "Proje kaldırılamadı",
           "wslFilesystemBoundaryTitle": "Bu proje bir Windows sürücüsünde saklanıyor",
           "wslFilesystemBoundaryDescription": "Bu proje için Git, Windows sürücülerine WSL dosya sistemi köprüsü üzerinden ulaşan {{distro}} içinde çalışır. Git'in, {{distro}} içinde saklanan bir kopyaya göre yaklaşık 20 kat daha yavaş olmasını bekleyin.",
+          "wslMappedDriveBoundaryTitle": "{{name}}, bir sürücü harfi üzerinden açılan {{distro}} dosyalarıdır",
+          "wslMappedDriveBoundaryDescription": "{{drive}}, bir ağ paylaşımı üzerinden {{distro}} dağıtımına eşlenir. Bu proje için Git, {{gitDistro}} içinde /mnt/{{letter}} üzerinden çalışır; bu yavaştır ve söz konusu sürücü oraya bağlı değilse başarısız olur.",
+          "wslMappedDriveBoundaryNoHost": "Git’i kendi yolunda çalıştırmak için bunun yerine \\\\wsl.localhost\\{{distro}} konumundan ekleyin.",
           "moveProjectFailed": "Proje taşınamadı",
           "moveToGroupOtherHost": "Proje gruba taşınamadı",
           "moveToGroupOtherHostDesc": "Bu projenin çalıştığı bilgisayarda bu grup bulunmuyor. Bir proje yalnızca kendi bilgisayarında kayıtlı gruplara katılabilir.",
@@ -4112,7 +4133,9 @@
         "chatOpenHideDetails": "Ayrıntıları gizle"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Sağlanmış kök tarifleri sparse checkout'u desteklemez."
+        "sparseCheckoutUnsupported": "Sağlanmış kök tarifleri sparse checkout'u desteklemez.",
+        "hostLocalProjectUnsupported": "Geçici VM’ler için GitHub gibi bir ağ Git uzak deposuna sahip bir proje gerekir. Bu depoya bir tane ekleyin, ardından Orca yeniden denetledikten sonra tekrar deneyin; bu işlem birkaç dakika sürebilir.",
+        "remoteIdentityPending": "Orca bu deponun Git uzak deposunu hâlâ denetliyor. Kısa süre içinde tekrar deneyin."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "Bu worktree, kenar çubuğu filtreleri tarafından gizleniyor. Çalışma alanı açıldı, ancak Alanlar'da gösterilmiyor."
@@ -5846,7 +5869,8 @@
               "def355ff38": "Merge edilebilir",
               "e42c5bae67": "GitHub bu PR'ın merge edilebileceğini ve kontrollerin başarıyla tamamlandığını söylüyor",
               "cbf0113af6": "GitHub bu PR'ın merge edilebileceğini söylüyor",
-              "autoMergeOn": "Otomatik merge açık"
+              "autoMergeOn": "Otomatik merge açık",
+              "viewerMergeDenied": "GitHub hesabınız bu repository'ye merge edemez"
             }
           }
         },
@@ -7500,7 +7524,8 @@
             "refreshing": "Yenileniyor…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API anahtarı · tahm.",
-            "apiSpendToday": "bugün {{value}}"
+            "apiSpendToday": "bugün {{value}}",
+            "showingMachine": "{{machine}} kullanımı gösteriliyor"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "{{value0}}/{{value1}} güncelleniyor",
@@ -7697,6 +7722,13 @@
             "logsHaveNoPrices": "Maliyet bilinmiyor: {{provider}} günlüklerinde fiyat yok",
             "partlyPriced": "API liste fiyatlarına göre tahmin edilmiştir. Bazı modellerin fiyatı olmadığından gerçek maliyet daha yüksektir.",
             "listPrices": "API liste fiyatlarına göre tahmin edilmiştir"
+          },
+          "UsageOptionsMenu": {
+            "title": "Kullanım seçenekleri",
+            "machine": "Makine",
+            "currentWorkspace": "Mevcut çalışma alanı",
+            "unreachable": "Ulaşılamıyor",
+            "show": "Göster"
           }
         }
       },
@@ -16460,7 +16492,8 @@
         },
         "PluginSettingsSection": {
           "reset": "Sıfırla",
-          "title": "Ayarlar"
+          "title": "Ayarlar",
+          "resetSetting": "{{title}} ayarını varsayılana sıfırla"
         },
         "TerminalConfigImportModal": {
           "kitty_title": "Kitty’den içe aktar",
@@ -23622,6 +23655,7 @@
           "unverifiableCount": "Durum bilgisi alınamıyor: {{value0}}",
           "workingCount": "{{value0}} çalışıyor"
         },
+        "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} token",
         "unnamed": "Alt ajan",
         "started_one": "{{count}} alt ajan başlatıldı",
@@ -25684,6 +25718,7 @@
         "models": {
           "retired": "Artık sunulmuyor. Yer açmak için silin.",
           "sendsToOpenAi": "Sesinizi OpenAI'ye gönderir.",
+          "openAiCompatibleLabel": "OpenAI uyumlu",
           "delete": "Sil",
           "inUse": "Kullanımda",
           "use": "Kullan",
@@ -26511,6 +26546,10 @@
       }
     },
     "sidebar": {
+      "agentRowMenu": {
+        "open": "Aç",
+        "copyId": "Kimliği kopyala"
+      },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}} Orca'dan kaldırılsın mı?",
         "ghostHostLine": "{{host}} artık kayıtlı bir ana makine değil. Dosyalar orada kalır.",
@@ -29201,6 +29240,13 @@
     "title": "Orca başlatılamadı",
     "finishFailed": "Orca'nın başlatılması tamamlanamadı: {{detail}}"
   },
+  "wslRuntimeRetired": {
+    "hint": "WSL içinde ajan çalıştırmak için projeyi bunun yerine WSL ana makinesine ekleyin.",
+    "addedTitle": "{{name}} Windows üzerinde çalışıyor",
+    "pinnedBody": "Orca artık Windows sürücülerinde depolanan projeleri WSL içinde çalıştırmadığından, bu projenin Git, terminal ve ajanları Windows üzerinde çalışır. Ajanları {{distro}} içinde de çalıştırmak için klasörü {{distro}} dağıtımına da ekleyin.",
+    "leaveProject": "WSL yeniden seçilemez; bunun yerine projeyi WSL ana makinesine ekleyebilirsiniz.",
+    "leaveDefault": "WSL yeniden seçilemez; bunun yerine projeleri WSL ana makinelerine ekleyebilirsiniz. Varsayılanı kullanan projeler de WSL’den ayrılır."
+  },
   "native": {
     "about": {
       "gpu": {
@@ -29694,6 +29740,7 @@
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Orca bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
+      "sessionBusy": "Oturum meşgul",
       "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "agentInterrupted": "Ajan bu çalıştırmayı tamamlayamadan kesintiye uğradı.",
@@ -33858,7 +33905,8 @@
         "tokenRejected": "Belirteç reddedildi",
         "privacyOn": "Grup gizliliği açık",
         "finishSetup": "Kurulumu tamamla",
-        "waitingForPairCode": "Eşleştirme kodu bekleniyor"
+        "waitingForPairCode": "Eşleştirme kodu bekleniyor",
+        "diagnosticsCopyFailed": "Tanılama verileri panoya kopyalanamadı"
       },
       "whoCanAsk": {
         "loadFailed": "Telegram kişileri yüklenemedi. Yeniden deneyin.",
@@ -34832,6 +34880,10 @@
     "runtime": {
       "pairServerFirst": "Önce bu web istemcisini bir Orca sunucusuyla eşleştirin."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Pull request’i aç",
+    "title": "Pull Request"
   },
   "relayedWsl": {
     "errors": {

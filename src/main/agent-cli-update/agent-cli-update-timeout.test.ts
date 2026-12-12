@@ -12,8 +12,14 @@ vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-input-stamp', ()
 vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-store', () => ({
   agentModelCatalogStore: { expireLaunchScopes: () => {} }
 }))
-vi.mock('./agent-cli-latest-release', () => ({ latestAgentCliRelease: async () => '2.0.0' }))
-vi.mock('./agent-cli-model-requirements', () => ({ readModelsNeedingCliUpdate: async () => [] }))
+vi.mock('./agent-cli-latest-release', () => ({
+  invalidateAgentCliReleaseCache: () => {},
+  latestAgentCliRelease: async () => '2.0.0'
+}))
+vi.mock('./agent-cli-model-requirements', () => ({
+  readSplitModelsNeedingCliUpdate: async () => ({ reachable: [], channelLagged: [] }),
+  refreshModelRequirementsOnDemand: async () => ({ list: { models: [] }, changed: false })
+}))
 
 import { runAgentCliUpdate } from './agent-cli-update-service'
 
