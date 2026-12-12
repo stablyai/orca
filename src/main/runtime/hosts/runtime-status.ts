@@ -13,7 +13,7 @@ import {
   BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
-import { PAGE_HOSTING_RUNTIME_CAPABILITIES } from './runtime-status-page-hosting-capabilities'
+import { PAGE_HOSTING_RUNTIME_CAPABILITIES } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
 import { isBrowserEngineSidecarLaunch } from '../rpc/callers/browser-engine-sidecar-launch'
 import {
   hasOrcaServerSignInInstalled,

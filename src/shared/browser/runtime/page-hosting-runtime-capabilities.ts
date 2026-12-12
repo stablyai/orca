@@ -8,15 +8,17 @@ import {
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
   BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
   BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
   BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY,
   BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY
-} from '../../../shared/browser/runtime/browser-runtime-capabilities'
+} from './browser-runtime-capabilities'
 
 /** Certificate proceed and the page controls belong to whichever process hosts the page, renderer or offscreen. */
 export const PAGE_HOSTING_RUNTIME_CAPABILITIES = [
   BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
   BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
   BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY,
   BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY,
@@ -28,3 +30,16 @@ export const PAGE_HOSTING_RUNTIME_CAPABILITIES = [
   BROWSER_DROP_FILES_RUNTIME_CAPABILITY,
   BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY
 ] as const
+
+/** A host's status as read through a desktop that renders its pages: that desktop serves their
+ *  screencast and page controls itself (hosted-browser-page-route), which a WSL host can't. */
+export function withRelayedHostedPageCapabilities<T>(
+  capabilities: readonly T[]
+): (T | string)[] | null {
+  const advertised = new Set<unknown>(capabilities)
+  const missing = [
+    BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+    ...PAGE_HOSTING_RUNTIME_CAPABILITIES
+  ].filter((capability) => !advertised.has(capability))
+  return missing.length > 0 ? [...capabilities, ...missing] : null
+}

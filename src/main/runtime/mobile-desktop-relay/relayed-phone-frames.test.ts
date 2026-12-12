@@ -14,7 +14,14 @@ import {
   encodeBrowserScreencastFrame
 } from '../../../shared/browser/screencast/browser-screencast-protocol'
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
-import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import {
+  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY,
+  BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
+  BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY
+} from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import {
   declareRelayedPhoneCapabilities,
@@ -27,6 +34,13 @@ import {
 import { GitGenerateCommitMessage } from '../../../shared/rpc-contract/source-control/git-params'
 import { getDefaultSourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings'
 
+const RENDERED_PAGE_CONTROLS = [
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
+  BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
+  BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY
+]
 const DESKTOP_TOKEN = 'a'.repeat(48)
 const HOST_TOKEN = 'b'.repeat(48)
 
@@ -143,6 +157,21 @@ describe('RelayedPhoneReplies', () => {
       image: new Uint8Array([1, 2, 3])
     })
     expect(relay.binary(screencast)).toBe(screencast)
+  })
+
+  // An orcad WSL host has no window or offscreen pages, so its status never offers page controls;
+  // the desktop that renders its pages serves them (mute, zoom, find, site display), so it says so.
+  it("offers the page controls this desktop serves on a WSL host's status, only while it renders its pages", () => {
+    const hostStatus = (id: string) =>
+      JSON.stringify({ id, ok: true, result: { capabilities: ['host.own'] }, _meta: {} })
+    const capabilitiesOf = (reply: { frame: string } | null): unknown =>
+      reply ? JSON.parse(reply.frame).result.capabilities : null
+    const relay = replies()
+    relay.noteForwarded('rendered', { method: 'status.get', browserScreencast: () => true })
+    relay.noteForwarded('elsewhere', { method: 'status.get', browserScreencast: () => false })
+    const rendered = capabilitiesOf(relay.text(hostStatus('rendered')))
+    expect(rendered).toEqual(expect.arrayContaining(['host.own', ...RENDERED_PAGE_CONTROLS]))
+    expect(capabilitiesOf(relay.text(hostStatus('elsewhere')))).toEqual(['host.own'])
   })
 
   it('passes non-stream replies through byte for byte and forgets a stream once it ends', () => {

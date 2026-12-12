@@ -9,14 +9,29 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
     return {}
   })
 }))
-vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
-  runtimeEnvironmentSupportsCapability: vi.fn(async () => true)
-}))
+// The status a relayed WSL host's page reads: the host's own, as the paired machine relays it.
+const status = vi.hoisted((): { capabilities: string[] } => ({ capabilities: [] }))
+vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', async () => {
+  const { createCompatibleRuntimeStatusResponse } =
+    await import('@/runtime/rpc/testing/runtime-compatibility-test-fixture')
+  return {
+    getRuntimeEnvironmentStatus: vi.fn(async (environmentId: string) => ({
+      ...createCompatibleRuntimeStatusResponse(environmentId).result,
+      capabilities: status.capabilities
+    }))
+  }
+})
 
 import { useAppStore } from '@/store/index'
 import { toRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { markHydratedBrowserPageHandles } from '../hosts/browser-initialization-presentation-ownership'
 import type { RemoteBrowserPageHandle } from '../browser-slice-contract'
+import { runtimeCompatibilityChecks } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { withRelayedHostedPageCapabilities } from '../../../../../../shared/browser/runtime/page-hosting-runtime-capabilities'
+import { BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
+
+// An orcad WSL host has no window or offscreen pages, so it never advertises page controls itself.
+const WSL_HOST_CAPABILITIES = ['session.tabs.v1']
 
 const RELAYED = toRelayedWslHostEnvironmentId({
   pairedEnvironmentId: '6847da7c-1d2e-4f50-9a61-0c3b5e7d8f90',
@@ -57,6 +72,8 @@ function openPage(handle: RemoteBrowserPageHandle): void {
 }
 
 beforeEach(() => {
+  runtimeCompatibilityChecks.clear()
+  status.capabilities = withRelayedHostedPageCapabilities(WSL_HOST_CAPABILITIES) ?? []
   runtime.calls = []
   setPageAudioMuted.mockReset()
   vi.stubGlobal('window', { ...globalThis.window, api: { browser: { setPageAudioMuted } } })
@@ -82,6 +99,18 @@ it('mutes a relayed WSL host page through the runtime, which the paired machine 
     { worktree: `id:${WT}`, page: 'host-page', muted: true }
   ])
   expect(setPageAudioMuted).not.toHaveBeenCalled()
+  expect(useAppStore.getState().browserAudioMutedTabIds[TAB]).toBe(true)
+})
+
+it("rolls back a relayed WSL host page's mute when its status doesn't offer one", async () => {
+  status.capabilities = WSL_HOST_CAPABILITIES
+  expect(status.capabilities).not.toContain(BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY)
+  openPage({ environmentId: RELAYED, remotePageId: 'host-page', placement })
+  useAppStore.getState().setBrowserTabAudioMuted(TAB, true)
+  await vi.waitFor(() =>
+    expect(useAppStore.getState().browserAudioMutedTabIds[TAB]).toBeUndefined()
+  )
+  expect(runtime.calls).toEqual([])
 })
 
 it("still mutes a page placed in this desktop's own window locally", async () => {
