@@ -224,7 +224,7 @@ export function TerminalConfigImportModal({
               )}
             </div>
           ) : preview.error ? (
-            <p className="text-xs text-red-500 [overflow-wrap:anywhere]">{preview.error}</p>
+            <p className="text-xs text-destructive [overflow-wrap:anywhere]">{preview.error}</p>
           ) : (
             <p className="text-xs text-muted-foreground">{copy.notFound}</p>
           )}
