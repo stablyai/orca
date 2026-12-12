@@ -157,3 +157,31 @@ describe('automations runs', () => {
     expect(call).not.toHaveBeenCalled()
   })
 })
+
+describe.each(['automations create', 'automations edit'] as const)(
+  '%s missed-run grace',
+  (name) => {
+    it.each(['-1e-324', '1e-324', '1.00000000000000001', '0.99999999999999999'])(
+      'rejects %s instead of sending a rounded integer',
+      async (grace) => {
+        const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+        const call = vi
+          .spyOn(client, 'call')
+          .mockRejectedValue(new Error('Unexpected runtime call'))
+        const flags = new Map([
+          ['id', 'automation'],
+          ['name', 'Daily review'],
+          ['trigger', 'daily'],
+          ['provider', 'codex'],
+          ['prompt', 'Review changes'],
+          ['missed-run-grace-minutes', grace]
+        ])
+
+        await expect(
+          AUTOMATION_HANDLERS[name]({ flags, client, cwd: '/unused', json: true })
+        ).rejects.toMatchObject({ code: 'invalid_argument' })
+        expect(call).not.toHaveBeenCalled()
+      }
+    )
+  }
+)

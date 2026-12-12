@@ -15,7 +15,6 @@ import { botAutomationSetup, chatRunAgentSetupRefusal } from '../../shared/bots/
 import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
-  getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentStringFlag,
@@ -26,6 +25,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
+import { getMissedRunGraceMinutesFlag } from './automation-missed-run-grace-flag'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
@@ -288,7 +288,7 @@ export async function createBotAutomation(
     workspaceMode: 'existing',
     ...getTimezoneFlags(flags),
     enabled: getEnabledFlag(flags),
-    missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
+    missedRunGraceMinutes: getMissedRunGraceMinutesFlag(flags),
     ...schedule,
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),
