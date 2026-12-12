@@ -239,6 +239,8 @@ export type AgentSessionStatusSummary = {
   model?: string
   /** Model the running child reports when no saved selection exists; display-only, never a saved pick. */
   reportedModel?: string
+  /** The chat's saved model pick, independent of the display `model`; moves clients' option stamps. Absent from older hosts. */
+  savedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */
   fallbackModel?: string
   /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
