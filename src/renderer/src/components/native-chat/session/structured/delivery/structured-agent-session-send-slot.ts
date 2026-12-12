@@ -25,6 +25,8 @@ import {
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 
+import { checkpointUnissuedStructuredUpload } from './structured-agent-session-upload-checkpoint'
+
 export type StructuredAgentSessionAttachmentPreparationControls = {
   onProgress?: () => void
   signal?: AbortSignal
@@ -140,6 +142,9 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.uploadState ? { uploadState: input.uploadState } : {}),
     phase: 'sending',
     issued: false
+  }
+  if (input.uploadState && !entry.callerKeepsText && !checkpointUnissuedStructuredUpload(entry)) {
+    return null
   }
   publishStructuredAgentSessionSends(input.sessionId, {
     entries: [...getStructuredAgentSessionPendingSends(input.sessionId), entry],

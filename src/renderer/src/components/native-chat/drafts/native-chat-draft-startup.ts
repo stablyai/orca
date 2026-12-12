@@ -7,6 +7,8 @@ import {
 import { setNativeChatComposerDraftOwnerResolver } from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
 import { recheckNativeChatComposerDraftImagesIn } from '@/components/native-chat/drafts/native-chat-composer-draft-image-check'
 
+import { recoverUnissuedStructuredUploadCheckpoints } from '../session/structured/delivery/structured-agent-session-upload-checkpoint'
+
 // Bound startup waiting; a late load still fills drafts the user has not edited.
 const DRAFT_LOAD_WAIT_MS = 1_500
 
@@ -19,7 +21,7 @@ export function startNativeChatDraftLoad(): (() => void) | undefined {
   const stopRechecks = window.api?.ui?.onAgentSessionUploadRemoved?.(
     recheckNativeChatComposerDraftImagesIn
   )
-  void hydrateNativeChatComposerDrafts()
+  void hydrateNativeChatComposerDrafts().then(recoverUnissuedStructuredUploadCheckpoints)
   return stopRechecks
 }
 

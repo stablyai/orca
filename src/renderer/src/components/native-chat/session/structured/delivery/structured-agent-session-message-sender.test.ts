@@ -368,7 +368,7 @@ describe('structured agent session message sender', () => {
     })
     mocks.call.mockResolvedValueOnce(refusedSend)
     const a = send('a')
-    expect(await a.outcome).toBe('returned')
+    expect(await a.outcome).toBe('dropped')
     expect(structuredAgentSessionSendOut(SESSION)).toBe(false)
     expect(phases()).toEqual([])
     expect(getStructuredAgentSessionSendNotice(SESSION)).toContain("Couldn't save your message.")
@@ -425,6 +425,11 @@ describe('structured agent session message sender', () => {
 // Unknown sends must release the chat at their deadline rather than waiting indefinitely for a decision.
 describe('a send whose fate is unknown never freezes the chat', () => {
   beforeEach(() => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      setItem: storage.set.bind(storage),
+      removeItem: storage.delete.bind(storage)
+    })
     vi.useFakeTimers()
     mocks.call.mockReset()
     mocks.handBack.mockClear()
@@ -434,6 +439,7 @@ describe('a send whose fate is unknown never freezes the chat', () => {
   })
   afterEach(() => {
     resetStructuredAgentSessionSendsForTests()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   })
 
