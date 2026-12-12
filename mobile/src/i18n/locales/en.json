@@ -805,6 +805,7 @@
       "deleteFailed": "Failed to delete model",
       "updateFailed": "Failed to update dictation settings",
       "cloudModelNeedsKey": "Needs an OpenAI key",
+      "openAiCompatibleLabel": "OpenAI-compatible",
       "inUseNeedsUpdate": "Dictation is already in use on another device. {{update}} to dictate from both.",
       "connectionTooSlow": "Connection is too slow for voice dictation. Try again when the connection improves."
     },
@@ -6559,7 +6560,12 @@
         "workingCount_other": "{{count}} working",
         "filterBot": "Bot",
         "needsYouCount": "{{count}} needs you",
-        "workingCount": "{{count}} working"
+        "workingCount": "{{count}} working",
+        "filterShow": "Show items from",
+        "filterEverywhere": "Everywhere",
+        "allClearInGroup": "Nothing needs you in {{group}}",
+        "showEverywhere": "Show everywhere",
+        "sourceBotSettings": "Bot settings"
       },
       "closeThread": "Close thread",
       "closedThreads": "Closed threads",

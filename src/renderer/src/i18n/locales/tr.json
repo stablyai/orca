@@ -2483,6 +2483,13 @@
       "windowsUnsupported": "Windows 11 22H2 veya daha yeni bir sürüm gerekir.",
       "fc2ba9b528": "Pencere malzemesi"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim modu",
+      "title": "Düzenleyici tuş atamaları",
+      "description": "Düzenlenebilir dosyalarda ve fark görünümlerinde Vim hareketlerini ve komutlarını kullanın.",
+      "default": "Varsayılan"
+    },
     "editorEndOfLine": {
       "title": "Satır sonu",
       "description": "Yeni dosyalar ve henüz satır sonu içermeyen dosyalar için kullanılır. Otomatik ayar, dosyanın çalışma alanını çalıştıran sisteme uyar: Linux, macOS ve WSL için LF, Windows için CRLF. Mevcut satır sonları korunur.",
@@ -2798,7 +2805,7 @@
         "hideDetails": "Ayrıntıları gizle",
         "showDetails": "Ayrıntıları göster",
         "hide": "Gizle",
-        "details": "Ayrıntılar",
+        "details": "Detay",
         "copyDetails": "Ayrıntıları kopyala",
         "copied": "Kopyalandı",
         "copyFailed": "Ayrıntılar kopyalanamadı.",
@@ -31763,7 +31770,12 @@
         "emptyBots": "{{names}} tarafından oluşturulmuş öğe yok",
         "emptyTitle": "Bu gruptan henüz öğe yok",
         "filterNamed": "Öğeleri filtrele · Geçerli filtre: {{filter}}",
-        "filterBot": "Bot"
+        "filterBot": "Bot",
+        "filterShow": "Öğeleri şuradan göster",
+        "filterEverywhere": "Her yerde",
+        "allClearInGroup": "{{group}} grubunda sizi bekleyen bir şey yok",
+        "showEverywhere": "Her yerde göster",
+        "sourceBotSettings": "Bot ayarları"
       },
       "panel": {
         "membersMore": "Üyeler: {{names}} ve {{count}} kişi daha",

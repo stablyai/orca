@@ -7242,7 +7242,12 @@
         "needsYouCount_few": "{{count}} ждут вас",
         "needsYouCount_many": "{{count}} ждут вас",
         "workingCount_few": "{{count}} в работе",
-        "workingCount_many": "{{count}} в работе"
+        "workingCount_many": "{{count}} в работе",
+        "filterShow": "Показывать элементы из",
+        "filterEverywhere": "Везде",
+        "allClearInGroup": "В {{group}} ничто не требует вашего внимания",
+        "showEverywhere": "Показать везде",
+        "sourceBotSettings": "Настройки бота"
       },
       "closeThread": "Закрыть ветку",
       "closedThreads": "Закрытые ветки",

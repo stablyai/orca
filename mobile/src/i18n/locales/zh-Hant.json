@@ -2446,6 +2446,7 @@
     "setup": {
       "alreadyActive": "電腦或另一支手機正在使用聽寫功能。請更新電腦上的 Orca，以便在多台裝置上同時聽寫。",
       "cloudModelNeedsKey": "需要 OpenAI 金鑰",
+      "openAiCompatibleLabel": "OpenAI 相容",
       "inUseNeedsUpdate": "另一台裝置已在使用聽寫功能。若要在兩台裝置上都能聽寫，{{update}}。",
       "deleteFailed": "無法刪除模型",
       "desktopUpdateRequired": "請更新已配對電腦上的 Orca 桌面版，以使用行動版語音設定。",
@@ -7028,7 +7029,12 @@
         "workingCount_other": "{{count}} 個執行中",
         "filterBot": "機器人",
         "needsYouCount": "{{count}} 個需要你",
-        "workingCount": "{{count}} 個執行中"
+        "workingCount": "{{count}} 個執行中",
+        "filterShow": "顯示來自以下位置的項目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暫無需要你的項目",
+        "showEverywhere": "顯示所有位置",
+        "sourceBotSettings": "機器人設定"
       },
       "closeThread": "關閉討論串",
       "closedThreads": "已關閉的討論串",

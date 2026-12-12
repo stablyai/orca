@@ -165,10 +165,33 @@ export const BOT_LARK_METHODS = [
         }
         const client =
           host.getRestClient(appId) ??
-          new LarkRestClient({ appId: cred.appId, appSecret: cred.appSecret, region: cred.region })
+          new LarkRestClient({
+            appId: cred.appId,
+            appSecret: cred.appSecret,
+            region: cred.region,
+            ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
+          })
         const probe = await client.probeAccess()
         if (probe.status !== 'auth_error') {
-          await host.credentialStore.updateApp(appId, { groupMsgStatus: probe.groupMsgStatus })
+          await host.updateAppMetadata(appId, {
+            groupMsgStatus: probe.groupMsgStatus,
+            ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
+            ...(probe.botName ? { botName: probe.botName } : {})
+          })
+          const savedEntry = ctx.runtime.bots
+            .list()
+            .find((b) => b.id === cred.botId)
+            ?.larkApps?.find((entry) => entry.appId === appId)
+          const nextBotName = probe.botName ?? cred.botName
+          if (nextBotName && nextBotName !== savedEntry?.botName) {
+            await ctx.runtime.bots
+              .update(cred.botId, (saved) => ({
+                larkApps: (saved.larkApps ?? []).map((entry) =>
+                  entry.appId === appId ? { ...entry, botName: nextBotName } : entry
+                )
+              }))
+              .catch(() => undefined)
+          }
         }
         return ok({ status: probe.status, groupMsgStatus: probe.groupMsgStatus })
       })

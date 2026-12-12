@@ -27,7 +27,7 @@ import {
 } from '../messages/events/native-chat-inline-chip'
 import { NativeChatUserBubble } from '../messages/rows/NativeChatUserBubble'
 import { NativeChatUserMessageBody } from '../messages/rows/NativeChatUserMessageBody'
-import { useBotItemChipPreview } from './bot-item-chip-preview'
+import { useBotItemChipPreview } from './bot-item-live-read'
 import {
   botItemNoteLines,
   botItemNoteRunLine,

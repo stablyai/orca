@@ -6983,7 +6983,12 @@
         "workingCount_other": "{{count}} 个进行中",
         "filterBot": "Bot",
         "needsYouCount": "{{count}} 项需要你",
-        "workingCount": "{{count}} 个进行中"
+        "workingCount": "{{count}} 个进行中",
+        "filterShow": "显示来自以下位置的项目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暂无事项需要你",
+        "showEverywhere": "显示所有位置",
+        "sourceBotSettings": "Bot 设置"
       },
       "closeThread": "关闭话题",
       "closedThreads": "已关闭的话题",

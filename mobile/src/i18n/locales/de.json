@@ -7020,7 +7020,12 @@
         "workingCount_other": "{{count}} arbeiten",
         "filterBot": "Bot",
         "needsYouCount": "{{count}} braucht dich",
-        "workingCount": "{{count}} arbeitet"
+        "workingCount": "{{count}} arbeitet",
+        "filterShow": "Elemente anzeigen aus",
+        "filterEverywhere": "Überall",
+        "allClearInGroup": "In {{group}} musst du gerade nichts tun",
+        "showEverywhere": "Überall anzeigen",
+        "sourceBotSettings": "Bot-Einstellungen"
       },
       "closeThread": "Thread schließen",
       "closedThreads": "Geschlossene Threads",

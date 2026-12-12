@@ -1799,6 +1799,13 @@
       "keywordEndOfFile": "檔案結尾",
       "62aa3336d9": "插入結尾換行符號"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim 模式",
+      "title": "編輯器快速鍵",
+      "description": "在可編輯的檔案和差異檢視中使用 Vim 移動鍵和指令。",
+      "default": "預設"
+    },
     "editorEndOfLine": {
       "title": "行尾",
       "description": "新檔案與尚無換行的檔案所使用的行尾字元。「自動」會依執行該檔案所屬工作區的系統決定：Linux、macOS 與 WSL 使用 LF，Windows 使用 CRLF。已有換行的檔案會保留原本的行尾。",
@@ -2657,7 +2664,13 @@
         "title": "命令列",
         "otherTerminals": "在其他終端機中使用 {{command}}",
         "skillTitle": "給代理程式用的 Orca 技能",
-        "description": "Orca 內建的終端機已經可以使用。"
+        "description": "Orca 內建的終端機已經可以使用。",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "Windows 使用者 PATH 登錄僅適用於 Windows。",
+          "readKeyFailed": "Orca 無法讀取 Windows 使用者 PATH 登錄機碼。",
+          "unsupportedFormat": "Windows 使用者 PATH 登錄值的格式不受支援。",
+          "readValueFailed": "Orca 無法讀取 Windows 使用者 PATH 登錄值。"
+        }
       },
       "previewTabs": {
         "title": "預覽分頁",
@@ -25654,6 +25667,7 @@
           "where": "模型執行位置",
           "local": "這台電腦",
           "sendsToCompatible": "會把你的音訊傳送到你設定的服務。",
+          "openAiCompatibleLabel": "OpenAI 相容",
           "downloadingProgress": "正在下載，{{done}} / {{total}} MB（{{percent}}%）",
           "needsUpdate": "需要為更快的引擎下載一次。",
           "recommended": "推薦",
@@ -32648,7 +32662,12 @@
         "emptyBots": "沒有來自 {{names}} 的項目",
         "emptyTitle": "此群組還沒有項目",
         "filterNamed": "篩選項目，目前篩選條件：{{filter}}",
-        "filterBot": "機器人"
+        "filterBot": "機器人",
+        "filterShow": "顯示來自以下位置的項目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暫無需要你的項目",
+        "showEverywhere": "顯示所有位置",
+        "sourceBotSettings": "機器人設定"
       },
       "panel": {
         "membersMore": "成員：{{names}}，另有 {{count}} 位",

@@ -1,35 +1,44 @@
-// A new manual app reads "pending admin approval" until its version is released, and nothing probed
-// again afterwards: an answered message is when the saved status is read once more.
-import type { LarkAppCredential, LarkCredentialStore } from './lark-credential-store'
+// A new manual app reads "pending admin approval" until its version is released; pairing and
+// answered messages probe again and refresh the cached state when approval clears.
+import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkRestClient } from './lark-rest-client'
 
 const RECHECK_EVERY_MS = 10 * 60_000
-const lastCheckedAt = new Map<string, number>()
-// The caller's credential is a cached copy, so a cleared status is remembered here.
-const cleared = new Set<string>()
 
 export async function recheckLarkApproval(
   host: {
-    credentialStore: LarkCredentialStore
     getRestClient: (appId: string) => LarkRestClient | null
+    updateAppMetadata: (
+      appId: string,
+      patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
+      expected?: (existing: LarkAppCredential) => boolean
+    ) => Promise<LarkAppCredential | null>
   },
   app: LarkAppCredential,
-  now: number = Date.now()
+  options: { lastCheckedAt: Map<string, number>; now?: number }
 ): Promise<void> {
   const { appId } = app
-  const last = lastCheckedAt.get(appId)
-  if (app.groupMsgStatus !== 'pending_admin' || cleared.has(appId)) {
+  if (app.groupMsgStatus !== 'pending_admin') {
     return
   }
+  const now = options.now ?? Date.now()
+  const last = options.lastCheckedAt.get(appId)
   if (last !== undefined && now - last < RECHECK_EVERY_MS) {
     return
   }
-  lastCheckedAt.set(appId, now)
+  options.lastCheckedAt.set(appId, now)
   try {
     const probe = await host.getRestClient(appId)?.probeAccess()
-    if (probe && probe.status !== 'auth_error' && probe.groupMsgStatus !== 'pending_admin') {
-      await host.credentialStore.updateApp(appId, { groupMsgStatus: probe.groupMsgStatus })
-      cleared.add(appId)
+    if (probe && probe.status !== 'auth_error' && probe.groupMsgStatus !== app.groupMsgStatus) {
+      await host.updateAppMetadata(
+        appId,
+        {
+          groupMsgStatus: probe.groupMsgStatus,
+          ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
+          ...(probe.botName ? { botName: probe.botName } : {})
+        },
+        (existing) => existing.installationId === app.installationId && existing.botId === app.botId
+      )
     }
   } catch {
     // Left as it was; the next answered message after the interval tries again.
