@@ -4,6 +4,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import type { BrowserWorkspace as BrowserWorkspaceState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
+import { webviewRegistry } from '../host-guest/webview-registry'
 import { useBrowserAutomationVisiblePageIds } from '../host-guest/retention/browser-automation-visibility'
 import { getBrowserPagesForWorkspace } from './browser-pane-page-selection'
 import { BrowserMobileDriverOverlay } from './feedback/BrowserMobileDriverOverlay'
@@ -90,6 +91,9 @@ export default function BrowserPane({
     }
     for (const page of browserPages) {
       if (getBrowserPageRuntimeEnvironmentId(page, activeRuntimeEnvironmentId)) {
+        if (webviewRegistry.has(page.id)) {
+          void window.api.browser.setViewportOverride({ browserPageId: page.id, override: null })
+        }
         void replacePersistentWebview(page.id)
       }
     }
