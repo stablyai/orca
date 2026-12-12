@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { scanMistralVibeUsage } from './scanner'
 import { vibeUsageHash } from './live-usage-index'
+import { rollupIntegrity } from './ledger-scan-recovery'
 import type { VibeSessionRollup } from './types'
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
@@ -89,6 +90,62 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       expect(repaired.scanWarning).toBeNull()
       expect(repaired.sessions).toEqual((await scan()).sessions)
     } finally {
+      await rm(profile, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each([true, false])(
+  'preserves price provenance when migrating denied v5 history with a path index: %s',
+  async (indexed) => {
+    const profile = await mkdtemp(join(tmpdir(), 'vibe-price-provenance-'))
+    const home = join(profile, 'H')
+    const store = join(home, 'logs', 'session')
+    const directory = join(store, 'session_20260101_000000_11111111')
+    const scan = (rows?: VibeSessionRollup[]) =>
+      scanMistralVibeUsage([], [home], undefined, rows, profile)
+    await mkdir(directory, { recursive: true })
+    try {
+      await writeFile(
+        join(directory, 'meta.json'),
+        JSON.stringify({
+          session_id: '11111111-1111-4111-8111-111111111111',
+          start_time: '2026-01-01T00:00:00Z',
+          end_time: '2026-01-01T01:00:00Z',
+          config: { active_model: 'm' },
+          stats: {
+            session_prompt_tokens: 3,
+            session_cached_tokens: 1,
+            session_completion_tokens: 2,
+            input_price_per_million: 3,
+            cached_input_price_per_million: 0
+          }
+        })
+      )
+      const config = join(home, 'config.toml')
+      await writeFile(config, '[models.m]\ninput_price=2\noutput_price=4\n')
+      const { readingSources, ...legacy } = (await scan()).processedFiles[0]
+      const { reading } = readingSources![0]
+      legacy.recoveryReading = {
+        ...reading,
+        event: { ...reading.event, rates: { input: 2, cached: 2, output: 4 } }
+      }
+      legacy.integrity = rollupIntegrity(legacy)
+      if (!indexed) {
+        await rm(join(profile, 'orca-mistral-vibe-native-sources.json'))
+      }
+      await chmod(store, 0)
+      await writeFile(config, '[models.m]\ninput_price=9\ncached_input_price=0\n')
+      const repriced = await scan([legacy])
+      expect(repriced.sessions[0].estimatedCostUsd).toBe(0.000026)
+      await rm(config)
+      const reopened = await scan(JSON.parse(JSON.stringify(repriced.processedFiles)))
+      expect(reopened.sessions[0]).toMatchObject({
+        estimatedCostUsd: indexed ? 0.000014 : 0.000026,
+        unpricedTokens: 0
+      })
+    } finally {
+      await chmod(store, 0o700)
       await rm(profile, { recursive: true, force: true })
     }
   }

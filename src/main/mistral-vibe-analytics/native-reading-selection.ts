@@ -178,11 +178,13 @@ export class NativeReadingSelection {
         if (order < 0) {
           continue
         }
-        // A price recorded with the session survives later changes to account configuration.
-        const rates = ratesWithFallback(
-          current,
-          ratesWithFallback(reading.event.rates, source.lastConfiguredRates)
-        )
+        // Pathless v5 rollups saved effective prices; only an indexed source proves a recorded rate.
+        const rates = source.path
+          ? ratesWithFallback(
+              current,
+              ratesWithFallback(reading.event.rates, source.lastConfiguredRates)
+            )
+          : ratesWithFallback(remembered, reading.event.rates)
         if (!winner || order > 0) {
           winner = { ...reading, event: { ...reading.event, rates } }
           winners.clear()
