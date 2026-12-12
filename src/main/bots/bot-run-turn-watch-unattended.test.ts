@@ -392,6 +392,56 @@ it('refuses permission prompts and fails questions for unattended bot runs while
     expect(ownChatRun.responses).toEqual([])
     ownChatRun.watch.dispose()
     await expect(ownChatRun.ended).rejects.toThrow(/stopped watching/)
+
+    // 4. Transient currentWork error does not kill a running unattended turn as unreadable.
+    const flakyJournal = chatJournal()
+    const flakyFingerprint = flakyJournal.startRunTurn()
+    let failCurrentWork = true
+    let flakyEmit: (event: Record<string, unknown>) => void = () => {}
+    const flakyRead = Promise.withResolvers<void>()
+    const flakyHost = {
+      subscribeTurnCompletions: () => () => {},
+      subscribe: async (listener: { emit: typeof flakyEmit }) => {
+        flakyEmit = listener.emit
+        return () => {}
+      },
+      currentWork: async () => {
+        if (failCurrentWork) {
+          failCurrentWork = false
+          throw new Error('transient work read error')
+        }
+        return { actionablePrompts: () => [] }
+      },
+      journalReads: async () => ({
+        queue: async () => ({ kind: 'get' as const, card: null }),
+        operationWindow: async (anchors: JournalOperationWindowAnchors) => {
+          flakyRead.resolve()
+          return flakyJournal.window(anchors)
+        }
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements the watch host surface for transient error testing.
+    const flakyEnded = watchBotTurnEnds(flakyHost as never, {
+      unattended: { runId: 'run-44', agent: 'Claude' }
+    }).next({ sessionId: 'chat', clientMessageId: 'run', fingerprint: flakyFingerprint })
+    await flakyRead.promise
+    await vi.advanceTimersByTimeAsync(0)
+    flakyJournal.writeTurnItem(codexEcho(2), {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: 'Recovered.' }]
+    })
+    flakyJournal.writeTurn('completed', 'success')
+    flakyEmit({
+      type: 'snapshot',
+      page: {
+        latestTurn: { turnId: 'turn-1', state: 'completed', outcome: 'success' },
+        actionablePromptIds: [],
+        working: false
+      }
+    })
+    await vi.advanceTimersByTimeAsync(350)
+    expect(await flakyEnded).toEqual({ outcome: 'success', message: 'Recovered.' })
   } finally {
     vi.useRealTimers()
   }

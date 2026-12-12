@@ -144,8 +144,8 @@ async function readRunTurn(
     (outcome === 'success' && (await observed.asking(sent.itemId)) !== null)
   ) {
     const blocked =
-      unattended && !shared
-        ? await settleUnattendedTurn(host, send.sessionId, sent.itemId, unattended)
+      unattended && !shared && !signal.aborted
+        ? await settleUnattendedTurn(host, send.sessionId, sent.itemId, unattended, signal)
         : null
     return blocked ? { outcome: 'failure', message: '', error: blocked } : null
   }
@@ -168,13 +168,21 @@ async function readRunTurn(
       : withRefusedPermissionsNote(observed.journal, sent.itemId, runId, resolved)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
-  return withRefusedPermissionsNote(observed.journal, sent.itemId, runId, {
+  const baseError =
+    outcome === 'failure' ? structuredAgentSessionTurnFailureLine(items, sent.itemId) : undefined
+  const result = {
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
-    ...(outcome === 'failure'
-      ? { error: structuredAgentSessionTurnFailureLine(items, sent.itemId) }
-      : {})
-  })
+    ...(baseError ? { error: baseError } : {})
+  }
+  const withNote = withRefusedPermissionsNote(observed.journal, sent.itemId, runId, result)
+  if (outcome !== 'success' && !baseError && withNote.error) {
+    return {
+      ...withNote,
+      error: `The bot's turn ended without finishing (${outcome}). ${withNote.error}`
+    }
+  }
+  return withNote
 }
 
 /** Started before the prompt is sent, so a turn that ends before its session id is known still

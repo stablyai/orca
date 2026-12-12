@@ -160,9 +160,6 @@ export function createBotAutomationDispatcher(
   threads?: BotRunThreads
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
-    const turns = await results.watch(
-      unattendedBotWatchOptions(run.id, target.runsIn, target.bot.agent)
-    )
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const onceDue = onceDueAt(automation)
     const text =
@@ -183,6 +180,9 @@ export function createBotAutomationDispatcher(
     const saved = automation.bot?.resultsTo ?? 'chat'
     const route: ThreadRoute =
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
+    const turns = await results.watch(
+      unattendedBotWatchOptions(run.id, runsIn, target.bot.agent, route.kind === 'take')
+    )
     let launch: AutomationLaunch | undefined
     let handedOff = false
     let completion: AutomationLaunch['completion']

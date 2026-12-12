@@ -90,8 +90,12 @@ export async function settleUnattendedRunPrompts(
   sessionId: string,
   runId: string,
   turnItemId: string,
-  pendingPrompts?: readonly AgentJournalRenderItem[]
+  pendingPrompts?: readonly AgentJournalRenderItem[],
+  signal?: AbortSignal
 ): Promise<SettleUnattendedRunPromptsResult> {
+  if (signal?.aborted) {
+    return { blocked: null }
+  }
   const prompts =
     pendingPrompts !== undefined
       ? pendingPrompts
@@ -100,6 +104,9 @@ export async function settleUnattendedRunPrompts(
   const approvalHost = fullChatApprovalHost(host)
   let awaitedAnswer = false
   for (const prompt of prompts) {
+    if (signal?.aborted) {
+      return { blocked: null }
+    }
     const { body } = prompt
     if (body.kind === 'question') {
       if (
@@ -175,10 +182,27 @@ export async function settleUnattendedTurn(
   host: UnattendedRunPromptHost,
   sessionId: string,
   turnItemId: string,
-  unattended: UnattendedRunContext
+  unattended: UnattendedRunContext,
+  signal?: AbortSignal
 ): Promise<string | null> {
-  const settled = await settleUnattendedRunPrompts(host, sessionId, unattended.runId, turnItemId)
-  return settled.blocked ? unattendedRunBlockedError(unattended.agent, settled.blocked) : null
+  if (signal?.aborted) {
+    return null
+  }
+  try {
+    const settled = await settleUnattendedRunPrompts(
+      host,
+      sessionId,
+      unattended.runId,
+      turnItemId,
+      undefined,
+      signal
+    )
+    return !signal?.aborted && settled.blocked
+      ? unattendedRunBlockedError(unattended.agent, settled.blocked)
+      : null
+  } catch {
+    return null
+  }
 }
 
 export function withRefusedPermissionsNote<T extends object>(
@@ -198,9 +222,29 @@ export function withRefusedPermissionsNote<T extends object>(
 export function unattendedBotWatchOptions(
   runId: string,
   runsIn: 'new' | 'chat',
-  agent: string
+  agent: string,
+  ownsConversation = true
 ): { unattended?: UnattendedRunContext } | undefined {
-  return runsIn === 'new'
+  return runsIn === 'new' && ownsConversation
     ? { unattended: { runId, agent: tuiAgentDisplayName(agent) ?? agent } }
     : undefined
+}
+
+export function isUnattendedChatRun(
+  sentByRun: boolean,
+  automation:
+    | { bot?: { botId?: string; runsIn?: 'new' | 'chat'; chat?: { sessionId?: string } } }
+    | undefined,
+  bots: readonly { id: string; chatSessionId?: string | null }[],
+  sessionId: string
+): boolean {
+  if (!sentByRun) {
+    return true
+  }
+  const bot = automation?.bot
+  if (bot?.runsIn !== 'new') {
+    return false
+  }
+  const homeChatId = bots.find((entry) => entry.id === bot.botId)?.chatSessionId
+  return sessionId !== homeChatId && sessionId !== bot.chat?.sessionId
 }
