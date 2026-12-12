@@ -66,9 +66,11 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   // A video in the message box opens as any file does; notes on its frames are made from a link in
   // a reply, and a click says so (with nothing else to open, the click says only that).
   const video = !pasted && isNativeChatVideoPath(path)
+  // A titled paste (an attached chat transcript) is saved under its title, so its name says more.
+  const titled = pasted && Boolean(path) && !isNativeChatPastedTextPath(path)
   const label = unsaved
     ? t('components.native-chat.composer.pasteNotSavedLabel', 'Paste not saved')
-    : pasted
+    : pasted && !titled
       ? nativeChatPastedTextLabel(t)
       : basename(path)
   const pill = (

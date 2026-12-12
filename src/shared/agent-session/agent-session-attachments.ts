@@ -201,3 +201,16 @@ export function agentSessionPastedImageName(
 export function agentSessionPastedTextName(now: number, unique: string): string {
   return `orca-paste-${now}-${unique}.txt`
 }
+
+/** A titled text file's name, e.g. an attached chat transcript, so its pill reads as the title; untitled text keeps the paste name. */
+export function agentSessionTextAttachmentName(
+  title: unknown,
+  now: number,
+  unique: string
+): string {
+  const trimmed = typeof title === 'string' ? title.trim() : ''
+  // A title is a name, not a path: its slashes stay in the name rather than picking a last part.
+  return trimmed
+    ? sanitizeAgentSessionAttachmentName(`${trimmed.replace(/[\\/]/g, '_')}.md`)
+    : agentSessionPastedTextName(now, unique)
+}

@@ -55,6 +55,9 @@ function nativeChatDraftTooLarge(scopeKey: string, text: string): boolean {
   return structuredAgentSessionBlocksTooLarge(body.blocks)
 }
 
+/** A `title` saves the text as a file named after it whatever its length, e.g. an attached chat transcript. */
+export type NativeChatTextFileOptions = { title?: string }
+
 export function useNativeChatPastedTextFile(args: {
   scopeKey: string
   /** Null: not a structured chat. Else the editor while it shows this scope. */
@@ -63,7 +66,7 @@ export function useNativeChatPastedTextFile(args: {
   insertTypedText: (text: string) => boolean
   setNotice: (notice: string | null, errorText?: string) => void
   longPasteThreshold?: number
-}): (text: string) => boolean {
+}): (text: string, options?: NativeChatTextFileOptions) => boolean {
   const {
     scopeKey,
     scopeEditor,
@@ -73,7 +76,7 @@ export function useNativeChatPastedTextFile(args: {
     longPasteThreshold
   } = args
   return useCallback(
-    (pasted: string): boolean => {
+    (pasted: string, options?: NativeChatTextFileOptions): boolean => {
       const input = scopeEditor?.()
       const { text, removed } = stripHiddenPromptCharacters(
         pasted,
@@ -97,7 +100,8 @@ export function useNativeChatPastedTextFile(args: {
         scopeKey,
         `${value.slice(0, selectionStart ?? 0)}${text}${value.slice(selectionEnd ?? 0)}`
       )
-      const long = isNativeChatLongPaste(text, longPasteThreshold)
+      const title = options?.title?.trim() || undefined
+      const long = title !== undefined || isNativeChatLongPaste(text, longPasteThreshold)
       const owner = resolveAttachmentOwner()
       const target =
         owner.kind === 'runtime-session' ? cachedNativeChatPasteUploadTarget(owner) : null
@@ -122,6 +126,7 @@ export function useNativeChatPastedTextFile(args: {
       void window.api.ui
         .savePastedTextAsFile({
           text,
+          ...(title ? { title } : {}),
           ...(target
             ? { runtimeEnvironmentId: target.environmentId, agentSessionAttachment: target }
             : {})
