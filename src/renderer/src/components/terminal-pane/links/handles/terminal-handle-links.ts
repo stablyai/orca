@@ -7,6 +7,10 @@ import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { terminalHandleTarget, type TerminalHandleTarget } from './terminal-handle-target'
 import {
   buildWrappedLogicalLine,
   rangeForParsedFileLink
@@ -30,12 +34,6 @@ export type ParsedTerminalHandleLink = {
   handle: string
   startIndex: number
   endIndex: number
-}
-
-export type TerminalHandleTarget = {
-  worktreeId: string
-  tabId: string
-  leafId: string | null
 }
 
 export type TerminalHandleFocusState = Pick<
@@ -116,17 +114,18 @@ export function findTerminalHandleTarget(
       const layout = state.terminalLayoutsByTabId[tab.id]
       for (const [leafId, ptyId] of Object.entries(layout?.ptyIdsByLeafId ?? {})) {
         if (ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)) {
-          return { worktreeId, tabId: tab.id, leafId }
+          return terminalHandleTarget(ptyId, worktreeId, tab.id, leafId)
         }
       }
 
       const tabPtyIds = [tab.ptyId, ...(state.ptyIdsByTabId[tab.id] ?? [])].filter(
         (ptyId): ptyId is string => Boolean(ptyId)
       )
-      if (
-        tabPtyIds.some((ptyId) => ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId))
-      ) {
-        return { worktreeId, tabId: tab.id, leafId: layout?.activeLeafId ?? null }
+      const matchedPtyId = tabPtyIds.find((ptyId) =>
+        ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)
+      )
+      if (matchedPtyId) {
+        return terminalHandleTarget(matchedPtyId, worktreeId, tab.id, layout?.activeLeafId ?? null)
       }
     }
   }
@@ -138,12 +137,28 @@ export function focusRendererTerminalHandle(
   runtimeEnvironmentId?: string | null
 ): boolean {
   const store = useAppStore.getState()
-  const target = findTerminalHandleTarget(handle, store, runtimeEnvironmentId)
+  // A handle printed on one host may point at a terminal on another paired host.
+  const target =
+    findTerminalHandleTarget(handle, store, runtimeEnvironmentId) ??
+    findTerminalHandleTarget(handle, store, undefined)
   if (!target) {
     return false
   }
 
-  revealWorkspaceSurface(store, target.worktreeId)
+  if (target.executionHostId) {
+    store.setActiveWorktree(target.worktreeId, target.executionHostId)
+  } else if (
+    findIndexedWorktreeOwnerForHost(
+      selectWorktreesByRepo(store),
+      target.worktreeId,
+      LOCAL_EXECUTION_HOST_ID
+    )
+  ) {
+    // A local PTY under a remote twin's selection must leave that twin, not reveal its host.
+    store.setActiveWorktree(target.worktreeId, LOCAL_EXECUTION_HOST_ID)
+  }
+  // Re-read after the host selection so reveal keeps it instead of clearing it.
+  revealWorkspaceSurface(useAppStore.getState(), target.worktreeId)
   store.setActiveTabType('terminal', target.worktreeId)
   if (target.leafId) {
     activateTabAndFocusPane(target.tabId, target.leafId)
