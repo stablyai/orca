@@ -2189,6 +2189,7 @@
       "notLoaded": "Open the chat once, then move it",
       "open": "Close the chat before moving it",
       "otherHost": "A chat can only move to a project on the same host",
+      "starting": "Wait for the chat to finish starting, then move it",
       "unsupported": "This agent's chats can't be moved yet",
       "workerOwed": "An orchestration still waits on this chat"
     }
