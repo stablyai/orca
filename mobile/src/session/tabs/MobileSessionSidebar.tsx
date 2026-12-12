@@ -147,7 +147,7 @@ export function MobileSessionSidebar({
       >
         <View ref={contentRef}>
           <View style={styles.title}>
-            <Text style={styles.titleText} numberOfLines={2} accessibilityRole="header">
+            <Text style={styles.titleText} accessibilityRole="header">
               {worktreeName || t('session.header.terminalTitle', 'Terminal')}
             </Text>
             <View style={styles.placeRow}>
