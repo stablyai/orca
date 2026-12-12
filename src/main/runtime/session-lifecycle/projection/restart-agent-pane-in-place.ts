@@ -26,8 +26,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
   ): Promise<{ busy: true } | { busy: false; historySeed?: PtyHistorySeed }>
 
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf; the spawn
-   *  applies whatever account is selected now, and `claudeResumeFolder` moves only the Claude
-   *  resume itself elsewhere. Refusals other than `stop_failed` and `create_failed` stop nothing.
+   *  applies whatever account is selected now, `claudeResumeFolder` moves only the Claude
+   *  resume itself elsewhere, and `extraLaunchEnv` is laid over the new terminal's env.
+   *  Refusals other than `stop_failed` and `create_failed` stop nothing.
    *  `stillCurrent` confirms, last before the stop, that the pane still runs `session` and should
    *  move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
@@ -40,6 +41,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       alreadyAtRest?: boolean
       useSelectedAccount?: true
       claudeResumeFolder?: ClaudeResumeFolder
+      extraLaunchEnv?: Record<string, string>
     },
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
@@ -206,7 +208,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           undefined,
           {
             command: resume.command,
-            env: resume.env,
+            env: session.extraLaunchEnv ? { ...resume.env, ...session.extraLaunchEnv } : resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(prompt &&
               followup && {

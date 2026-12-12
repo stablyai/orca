@@ -1,0 +1,328 @@
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  getFishClaudeShellFunction,
+  getPosixClaudeShellFunction
+} from '../../shell/launch/agents/claude-shell-function'
+import { getPowerShellAgentWrappers } from '../../shell/launch/agents/powershell-agent-wrappers'
+import {
+  CLAUDE_ACCOUNT_PIN_ENV,
+  applyClaudeAccountPinEnv,
+  decodeClaudeAccountPin,
+  encodeClaudeAccountPin,
+  type ClaudeAccountPin
+} from './claude-account-pin'
+
+const roots: string[] = []
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+function makeRoot(): string {
+  const root = mkdtempSync(join(tmpdir(), 'orca-claude-pin-'))
+  roots.push(root)
+  return root
+}
+
+/** The env a terminal gets while the host selects `selected`, with `pin` laid over it. */
+function pinnedEnv(
+  pointer: string,
+  selected: string,
+  pin: ClaudeAccountPin,
+  extra: Record<string, string> = {}
+): Record<string, string> {
+  return applyClaudeAccountPinEnv(
+    {
+      ...extra,
+      ORCA_CLAUDE_PROFILE_POINTER: pointer,
+      CLAUDE_CONFIG_DIR: selected,
+      ORCA_CLAUDE_INJECTED_CONFIG_DIR: selected,
+      CLAUDE_CODE_OAUTH_TOKEN: 'inherited-token',
+      [CLAUDE_ACCOUNT_PIN_ENV]: encodeClaudeAccountPin(pin)
+    },
+    true
+  ).env!
+}
+
+describe('applyClaudeAccountPinEnv', () => {
+  const selection = {
+    ORCA_CLAUDE_PROFILE_POINTER: '/data/claude-profiles/selected-host',
+    CLAUDE_CONFIG_DIR: '/data/claude-profiles/b',
+    ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/data/claude-profiles/b',
+    CLAUDE_CODE_OAUTH_TOKEN: 'inherited-token',
+    TERM: 'xterm-256color'
+  }
+
+  it('leaves an env without a pin as it is', () => {
+    expect(applyClaudeAccountPinEnv(selection, true)).toEqual({ env: selection, envToDelete: [] })
+    expect(applyClaudeAccountPinEnv(undefined, true)).toEqual({ env: undefined, envToDelete: [] })
+  })
+
+  it('runs a folder pin as the terminal’s own folder and drops an inherited login token', () => {
+    const pin = encodeClaudeAccountPin({ kind: 'config-dir', configDir: '/data/claude-profiles/a' })
+    expect(applyClaudeAccountPinEnv({ ...selection, [CLAUDE_ACCOUNT_PIN_ENV]: pin }, true)).toEqual(
+      {
+        env: {
+          ORCA_CLAUDE_PROFILE_POINTER: '/data/claude-profiles/selected-host',
+          CLAUDE_CONFIG_DIR: '/data/claude-profiles/a',
+          ORCA_CLAUDE_PINNED_CONFIG_DIR: '/data/claude-profiles/a',
+          TERM: 'xterm-256color'
+        },
+        envToDelete: ['ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN']
+      }
+    )
+  })
+
+  it('runs System default in the user’s own folder, or Claude’s default one', () => {
+    const pin = encodeClaudeAccountPin({ kind: 'system-default' })
+    expect(
+      applyClaudeAccountPinEnv(
+        {
+          ...selection,
+          ORCA_CLAUDE_USER_CONFIG_DIR: '/home/me/claude',
+          [CLAUDE_ACCOUNT_PIN_ENV]: pin
+        },
+        true
+      )
+    ).toEqual({
+      env: {
+        CLAUDE_CONFIG_DIR: '/home/me/claude',
+        ORCA_CLAUDE_USER_CONFIG_DIR: '/home/me/claude',
+        CLAUDE_CODE_OAUTH_TOKEN: 'inherited-token',
+        TERM: 'xterm-256color'
+      },
+      envToDelete: [
+        'ORCA_CLAUDE_INJECTED_CONFIG_DIR',
+        'ORCA_CLAUDE_PINNED_CONFIG_DIR',
+        'ORCA_CLAUDE_PROFILE_POINTER'
+      ]
+    })
+    expect(
+      applyClaudeAccountPinEnv({ ...selection, [CLAUDE_ACCOUNT_PIN_ENV]: pin }, true).envToDelete
+    ).toEqual([
+      'ORCA_CLAUDE_INJECTED_CONFIG_DIR',
+      'ORCA_CLAUDE_PINNED_CONFIG_DIR',
+      'ORCA_CLAUDE_PROFILE_POINTER',
+      'CLAUDE_CONFIG_DIR'
+    ])
+  })
+
+  it('only strips the marker from a terminal it cannot pin or a malformed pin', () => {
+    const pin = encodeClaudeAccountPin({ kind: 'config-dir', configDir: '/data/claude-profiles/a' })
+    expect(
+      applyClaudeAccountPinEnv({ ...selection, [CLAUDE_ACCOUNT_PIN_ENV]: pin }, false)
+    ).toEqual({ env: selection, envToDelete: [] })
+    expect(
+      applyClaudeAccountPinEnv(
+        { ...selection, [CLAUDE_ACCOUNT_PIN_ENV]: '{"kind":"config-dir"}' },
+        true
+      )
+    ).toEqual({ env: selection, envToDelete: [] })
+  })
+
+  it('round-trips both pins and rejects anything else', () => {
+    for (const pin of [
+      {
+        kind: 'config-dir',
+        configDir: 'C:\\Users\\me\\AppData\\Roaming\\orca\\claude-profiles\\a'
+      },
+      { kind: 'system-default' }
+    ] as const) {
+      expect(decodeClaudeAccountPin(encodeClaudeAccountPin(pin))).toEqual(pin)
+    }
+    for (const value of [
+      undefined,
+      '',
+      'not json',
+      'null',
+      '{"kind":"other"}',
+      '{"kind":"config-dir","configDir":" "}'
+    ]) {
+      expect(decodeClaudeAccountPin(value)).toBeNull()
+    }
+  })
+})
+
+function outputLines(stdout: string): string[] {
+  return stdout.split(/\r?\n/).filter((line) => line !== '')
+}
+
+/** The mock `claude` first, then the system tools the shell functions call, such as `env`. */
+function posixPath(bin: string): string {
+  return `${bin}:/usr/bin:/bin`
+}
+
+function resolvePosixTool(name: string): string | null {
+  if (process.platform === 'win32') {
+    return null
+  }
+  const result = spawnSync('/bin/sh', ['-c', 'command -v "$1"', 'sh', name], { encoding: 'utf8' })
+  const resolved = result.status === 0 ? result.stdout.trim() : ''
+  return resolved.startsWith('/') ? resolved : null
+}
+
+// Orca wraps `claude` in bash, zsh and fish; sh, dash and ksh run the binary on the spawn env.
+const posixShells = [
+  ...['bash', 'zsh'].map((name) => ({ name, fn: getPosixClaudeShellFunction() })),
+  { name: 'fish', fn: getFishClaudeShellFunction() },
+  ...['sh', 'dash', 'ksh'].map((name) => ({ name, fn: '' }))
+].map((shell) => ({ ...shell, path: resolvePosixTool(shell.name) }))
+
+describe('a pinned terminal in every POSIX shell', () => {
+  for (const { name, fn, path } of posixShells) {
+    it.skipIf(!path)(`${name} launches every claude in the pinned folder`, () => {
+      const root = makeRoot()
+      const bin = join(root, 'bin')
+      mkdirSync(bin)
+      writeFileSync(
+        join(bin, 'claude'),
+        '#!/bin/sh\nprintf "%s|%s|%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}" "${CLAUDE_CODE_OAUTH_TOKEN-<none>}" "$*"\n'
+      )
+      chmodSync(join(bin, 'claude'), 0o755)
+      const [homeA, homeB, homeC] = ['a', 'b', 'c'].map((home) => join(root, `claude-${home}`))
+      const pointer = join(root, 'selected-host')
+      const run = (pin: ClaudeAccountPin): string[] => {
+        writeFileSync(pointer, homeB)
+        const script = [
+          fn,
+          'claude --resume s',
+          `printf '%s' '${homeC}' > '${pointer}'`,
+          'claude'
+        ].join('\n')
+        const result = spawnSync(path!, ['-c', script], {
+          env: pinnedEnv(pointer, homeB, pin, { HOME: root, PATH: posixPath(bin) }),
+          encoding: 'utf8'
+        })
+        expect(result.stderr).toBe('')
+        return outputLines(result.stdout)
+      }
+      // The selection moving to C later changes nothing: the terminal stays where it was moved.
+      expect(run({ kind: 'config-dir', configDir: homeA })).toEqual([
+        `${homeA}|<none>|--resume s`,
+        `${homeA}|<none>|`
+      ])
+      expect(run({ kind: 'system-default' })).toEqual([
+        '<unset>|inherited-token|--resume s',
+        '<unset>|inherited-token|'
+      ])
+    })
+  }
+})
+
+describe('a pinned terminal whose startup files export the user’s own folder', () => {
+  for (const { name, fn, path } of posixShells.filter((shell) => shell.fn)) {
+    it.skipIf(!path)(`${name} still launches claude in the pinned folder`, () => {
+      const root = makeRoot()
+      const bin = join(root, 'bin')
+      mkdirSync(bin)
+      writeFileSync(
+        join(bin, 'claude'),
+        '#!/bin/sh\nprintf "%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}"\n'
+      )
+      chmodSync(join(bin, 'claude'), 0o755)
+      const [homeA, homeB, own] = ['a', 'b', 'own'].map((home) => join(root, `claude-${home}`))
+      const pointer = join(root, 'selected-host')
+      writeFileSync(pointer, homeB)
+      const exportOwn =
+        name === 'fish' ? `set -gx CLAUDE_CONFIG_DIR '${own}'` : `export CLAUDE_CONFIG_DIR='${own}'`
+      const result = spawnSync(path!, ['-c', [fn, exportOwn, 'claude'].join('\n')], {
+        env: pinnedEnv(
+          pointer,
+          homeB,
+          { kind: 'config-dir', configDir: homeA },
+          { HOME: root, PATH: posixPath(bin), ORCA_CLAUDE_USER_CONFIG_DIR: own }
+        ),
+        encoding: 'utf8'
+      })
+      expect(result.stderr).toBe('')
+      expect(outputLines(result.stdout)).toEqual([homeA])
+    })
+  }
+})
+
+describe('a pinned terminal in Windows shells', () => {
+  /** `profileExport`: the user's own folder, which a PowerShell profile sets before claude runs. */
+  function windowsRun(
+    shell: 'powershell' | 'cmd',
+    pin: ClaudeAccountPin,
+    profileExport?: string
+  ): string[] {
+    const root = makeRoot()
+    const bin = join(root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(
+      join(bin, 'claude.cmd'),
+      '@echo off\r\nif defined CLAUDE_CONFIG_DIR (echo %CLAUDE_CONFIG_DIR%^|%*) else (echo ^<unset^>^|%*)\r\n'
+    )
+    const [homeB, homeC] = ['b', 'c'].map((home) => join(root, `claude-${home}`))
+    const pointer = join(root, 'selected-host')
+    writeFileSync(pointer, homeB)
+    const ambient: Record<string, string> = {}
+    for (const [key, value] of Object.entries(process.env)) {
+      if (
+        value !== undefined &&
+        !/^(CLAUDE_|ORCA_CLAUDE_)/i.test(key) &&
+        key.toUpperCase() !== 'PATH'
+      ) {
+        ambient[key] = value
+      }
+    }
+    const system32 = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
+    const env = pinnedEnv(pointer, homeB, pin, {
+      ...ambient,
+      PATH: `${bin};${system32}`,
+      ...(profileExport ? { ORCA_CLAUDE_USER_CONFIG_DIR: profileExport } : {})
+    })
+    const script = [
+      getPowerShellAgentWrappers(),
+      ...(profileExport ? [`$env:CLAUDE_CONFIG_DIR = '${profileExport}'`] : []),
+      'claude --resume s',
+      `Set-Content -NoNewline -LiteralPath '${pointer}' -Value '${homeC}'`,
+      'claude'
+    ].join('\n')
+    const result =
+      shell === 'powershell'
+        ? spawnSync(
+            join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+            ['-NoProfile', '-NonInteractive', '-Command', script],
+            { env, encoding: 'utf8' }
+          )
+        : spawnSync('cmd.exe', ['/d', '/c', 'claude --resume s & claude'], {
+            env,
+            encoding: 'utf8'
+          })
+    expect(result.error).toBeUndefined()
+    expect(result.stderr).toBe('')
+    return outputLines(result.stdout)
+  }
+
+  const configDir = 'C:\\pinned\\claude-a'
+  const cases = [
+    { pin: { kind: 'config-dir', configDir }, folder: configDir },
+    { pin: { kind: 'system-default' }, folder: '<unset>' }
+  ] as const
+  for (const shell of ['powershell', 'cmd'] as const) {
+    for (const { pin, folder } of cases) {
+      it.skipIf(process.platform !== 'win32')(
+        `${shell} launches every claude on a ${pin.kind} pin`,
+        () => {
+          expect(windowsRun(shell, pin)).toEqual([`${folder}|--resume s`, `${folder}|`])
+        }
+      )
+    }
+  }
+
+  it.skipIf(process.platform !== 'win32')(
+    'powershell keeps the pinned folder after a profile sets the user’s own one',
+    () => {
+      expect(
+        windowsRun('powershell', { kind: 'config-dir', configDir }, 'C:\\Users\\me\\.claude')
+      ).toEqual([`${configDir}|--resume s`, `${configDir}|`])
+    }
+  )
+})

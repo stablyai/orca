@@ -2748,6 +2748,27 @@
     "browserTabActionSheet": {
       "hardReload": "Hard reload"
     },
+    "claudeAccountMove": {
+      "action": "Claude account",
+      "title": "Claude account",
+      "hint": "Restarts this terminal and resumes its conversation on the chosen account.",
+      "needsSignIn": "Sign in first",
+      "moved": "Terminal moved to {{account}}",
+      "working": "Claude is working in this terminal",
+      "workingDescription": "Moving it now stops the current turn.",
+      "stopAndMove": "Stop and move",
+      "notFound": "The terminal is no longer open.",
+      "notSupported": "SSH, WSL and Claude Agent Teams terminals keep their own login.",
+      "noSession": "Orca does not know which conversation this terminal runs.",
+      "alreadyThere": "The conversation already runs on that account.",
+      "accountUnavailable": "That account cannot run terminals on this computer.",
+      "signInFirst": "Sign in to that account first.",
+      "busy": "Another restart or terminal is using this conversation. Try again in a moment, or stop Claude in that other terminal first.",
+      "restartFailed": "The terminal could not restart. Start it again to resume the conversation.",
+      "historyElsewhere": "This conversation is saved in a Claude folder Orca does not manage, so another account cannot resume it.",
+      "otherOrganization": "That account is in another organization, so Claude cannot resume this conversation there.",
+      "otherOrganizationHint": "Other organization"
+    },
     "terminalLiveInputStatus": {
       "listening": "Listening",
       "processing": "Processing",

@@ -25435,6 +25435,31 @@
         "namesWithCount": "{{names}} +{{value0}}"
       }
     },
+    "agentSessionAccountMove": {
+      "trigger": "Claude-Konto",
+      "ownFolder": "Eigener Claude-Ordner",
+      "hint": "Startet dieses Terminal neu und setzt die Unterhaltung mit dem gewählten Konto fort.",
+      "loading": "Konten werden geladen…",
+      "needsSignIn": "Zuerst anmelden",
+      "moved": "Terminal zu {{account}} verschoben",
+      "working": "Claude arbeitet in diesem Terminal",
+      "workingDescription": "Ein Verschieben jetzt stoppt den laufenden Schritt.",
+      "stopAndMove": "Stoppen und verschieben",
+      "failed": "Terminal wurde nicht verschoben",
+      "notFound": "Das Terminal ist nicht mehr geöffnet.",
+      "notSupported": "Terminals über SSH, WSL und Claude Agent Teams behalten ihre eigene Anmeldung.",
+      "noSession": "Orca weiß nicht, welche Unterhaltung in diesem Terminal läuft.",
+      "alreadyThere": "Die Unterhaltung läuft bereits mit diesem Konto.",
+      "accountUnavailable": "Dieses Konto kann auf diesem Computer keine Terminals ausführen.",
+      "signInFirst": "Melde dich zuerst bei diesem Konto an.",
+      "busy": "Ein anderer Neustart oder ein anderes Terminal nutzt diese Unterhaltung. Versuche es gleich noch einmal oder beende zuerst Claude im anderen Terminal.",
+      "restartFailed": "Das Terminal konnte nicht neu starten. Starte es erneut, um die Unterhaltung fortzusetzen.",
+      "historyElsewhere": "Diese Unterhaltung liegt in einem Claude-Ordner, den Orca nicht verwaltet, daher kann ein anderes Konto sie nicht fortsetzen.",
+      "otherOrganization": "Dieses Konto gehört zu einer anderen Organisation, daher kann Claude diese Unterhaltung dort nicht fortsetzen.",
+      "otherOrganizationHint": "Andere Organisation",
+      "loadFailed": "Konten konnten nicht geladen werden.",
+      "retry": "Erneut versuchen"
+    },
     "agentSessionContinuation": {
       "preparingContext": "Gespeicherter Chat-Kontext wird vorbereitet…",
       "handOffToAnotherAgent": "An Agenten übergeben",

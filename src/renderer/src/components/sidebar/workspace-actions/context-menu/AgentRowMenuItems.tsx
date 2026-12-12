@@ -12,6 +12,9 @@ import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
 import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
+import { ClaudeAccountMoveSubmenu } from '@/components/agent-session-account-move/ClaudeAccountMoveSubmenu'
+import { agentRowTerminalPaneKey } from '@/components/dashboard/rows/agent-row-pane-key'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function AgentRowAwareMenuContent({
@@ -93,6 +96,8 @@ function AgentRowMenuItems({
   const [tab] = useState(() =>
     resolveAgentRowMenuTab(useAppStore.getState(), worktreeId, target.agent)
   )
+  const paneKey = agentRowTerminalPaneKey(target.agent)
+  const pane = paneKey ? parsePaneKey(paneKey) : null
   return (
     <>
       <DropdownMenuItem onSelect={() => target.open()}>
@@ -117,6 +122,14 @@ function AgentRowMenuItems({
               onClose()
             }
           }}
+        />
+      ) : null}
+      {pane ? (
+        <ClaudeAccountMoveSubmenu
+          menuKind="dropdown"
+          tabId={pane.tabId}
+          leafId={pane.leafId}
+          separator="before"
         />
       ) : null}
     </>

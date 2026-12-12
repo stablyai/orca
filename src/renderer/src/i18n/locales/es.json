@@ -24739,6 +24739,31 @@
         "namesWithCount": "{{names}} +{{value0}}"
       }
     },
+    "agentSessionAccountMove": {
+      "trigger": "Cuenta de Claude",
+      "ownFolder": "Carpeta propia de Claude",
+      "hint": "Reinicia este terminal y retoma su conversación en la cuenta elegida.",
+      "loading": "Cargando cuentas…",
+      "needsSignIn": "Inicia sesión primero",
+      "moved": "Terminal movido a {{account}}",
+      "working": "Claude está trabajando en este terminal",
+      "workingDescription": "Moverlo ahora detiene el turno actual.",
+      "stopAndMove": "Detener y mover",
+      "failed": "El terminal no se movió",
+      "notFound": "El terminal ya no está abierto.",
+      "notSupported": "Los terminales SSH, WSL y de Claude Agent Teams conservan su propio inicio de sesión.",
+      "noSession": "Orca no sabe qué conversación ejecuta este terminal.",
+      "alreadyThere": "La conversación ya se ejecuta en esa cuenta.",
+      "accountUnavailable": "Esa cuenta no puede ejecutar terminales en este equipo.",
+      "signInFirst": "Inicia sesión primero en esa cuenta.",
+      "busy": "Otro reinicio u otro terminal está usando esta conversación. Inténtalo de nuevo en un momento o detén primero Claude en ese otro terminal.",
+      "restartFailed": "El terminal no pudo reiniciarse. Vuelve a iniciarlo para retomar la conversación.",
+      "historyElsewhere": "Esta conversación está guardada en una carpeta de Claude que Orca no gestiona, así que otra cuenta no puede retomarla.",
+      "otherOrganization": "Esa cuenta pertenece a otra organización, así que Claude no puede retomar esta conversación allí.",
+      "otherOrganizationHint": "Otra organización",
+      "loadFailed": "No se pudieron cargar las cuentas.",
+      "retry": "Reintentar"
+    },
     "agentSessionContinuation": {
       "preparingContext": "Preparando el contexto guardado del chat…",
       "handOffToAnotherAgent": "Delegar a agente",

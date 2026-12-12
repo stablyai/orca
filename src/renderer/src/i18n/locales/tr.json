@@ -25438,6 +25438,31 @@
         "namesAndMore": "{{names}} ve daha fazlası"
       }
     },
+    "agentSessionAccountMove": {
+      "trigger": "Claude hesabı",
+      "ownFolder": "Kendi Claude klasörü",
+      "hint": "Bu terminali yeniden başlatır ve konuşmasını seçilen hesapta sürdürür.",
+      "loading": "Hesaplar yükleniyor…",
+      "needsSignIn": "Önce oturum açın",
+      "moved": "Terminal {{account}} hesabına taşındı",
+      "working": "Claude bu terminalde çalışıyor",
+      "workingDescription": "Şimdi taşımak geçerli turu durdurur.",
+      "stopAndMove": "Durdur ve taşı",
+      "failed": "Terminal taşınmadı",
+      "notFound": "Terminal artık açık değil.",
+      "notSupported": "SSH, WSL ve Claude Agent Teams terminalleri kendi oturumlarını korur.",
+      "noSession": "Orca bu terminalde hangi konuşmanın çalıştığını bilmiyor.",
+      "alreadyThere": "Konuşma zaten o hesapta çalışıyor.",
+      "accountUnavailable": "Bu hesap bu bilgisayarda terminal çalıştıramaz.",
+      "signInFirst": "Önce o hesapta oturum açın.",
+      "busy": "Bu konuşmayı başka bir yeniden başlatma veya terminal kullanıyor. Biraz sonra tekrar deneyin ya da önce o terminaldeki Claude'u durdurun.",
+      "restartFailed": "Terminal yeniden başlatılamadı. Konuşmayı sürdürmek için terminali tekrar başlatın.",
+      "historyElsewhere": "Bu konuşma Orca'nın yönetmediği bir Claude klasöründe kayıtlı, bu yüzden başka bir hesap onu sürdüremez.",
+      "otherOrganization": "Bu hesap başka bir kuruluşa ait, bu yüzden Claude bu konuşmayı orada sürdüremez.",
+      "otherOrganizationHint": "Başka kuruluş",
+      "loadFailed": "Hesaplar yüklenemedi.",
+      "retry": "Tekrar dene"
+    },
     "agentSessionContinuation": {
       "preparingContext": "Kayıtlı sohbet bağlamı hazırlanıyor…",
       "handOffToAnotherAgent": "Ajana devret",

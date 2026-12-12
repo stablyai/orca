@@ -1,0 +1,36 @@
+import type { ClaudePaneFolder } from './claude-pane-account-folder'
+
+/** Why `accounts.moveClaudeSession` left a terminal where it was. */
+export type ClaudeSessionMoveRefusal =
+  /** No live terminal of this host has that pane. */
+  | 'not_found'
+  /** An SSH, WSL or other server's terminal, a chat, or an Agent Teams lead keeps its own login. */
+  | 'not_supported'
+  /** The terminal names no Claude conversation to resume. */
+  | 'no_session'
+  /** Claude is mid-turn: a move stops that work, so the caller must ask with `stopWork`. */
+  | 'working'
+  /** The conversation already runs on that account. */
+  | 'already_there'
+  /** The conversation is in a Claude folder Orca does not manage, so no account can resume it. */
+  | 'history_elsewhere'
+  /** The account is in another organization, under which Claude cannot resume the conversation. */
+  | 'other_organization'
+  /** The account is unknown here, or belongs to a WSL distro. */
+  | 'account_unavailable'
+  | 'needs_sign_in'
+  /** Another restart holds the pane, or another terminal runs the conversation. */
+  | 'busy'
+  | 'restart_failed'
+
+export type ClaudeSessionMoveResult = { ok: true } | { ok: false; reason: ClaudeSessionMoveRefusal }
+
+/** `accounts.claudeSessionAccount`: the account a Claude terminal's conversation runs on, as its
+ *  host reads it, so every window and the phone see a move before Claude's next hook does. */
+export type ClaudeSessionAccount = {
+  /** Null when no live terminal of this host has that pane with a known conversation, or no
+   *  hook has named its folder yet. */
+  folder: ClaudePaneFolder | null
+  /** Accounts (null: System default) in another organization than the conversation's. */
+  otherOrganization: (string | null)[]
+}

@@ -3701,6 +3701,27 @@
       "titleOthers_one": "要關閉其他 {{count}} 個分頁嗎？",
       "confirm_one": "關閉 {{count}} 個分頁"
     },
+    "claudeAccountMove": {
+      "action": "Claude 帳戶",
+      "title": "Claude 帳戶",
+      "hint": "重新啟動此終端機，並在所選帳戶上繼續其對話。",
+      "needsSignIn": "請先登入",
+      "moved": "終端機已移至 {{account}}",
+      "working": "Claude 正在此終端機中工作",
+      "workingDescription": "現在移動會停止目前的回合。",
+      "stopAndMove": "停止並移動",
+      "notFound": "終端機已不再開啟。",
+      "notSupported": "SSH、WSL 和 Claude Agent Teams 終端機保留各自的登入。",
+      "noSession": "Orca 不知道此終端機執行的是哪個對話。",
+      "alreadyThere": "該對話已在此帳戶上執行。",
+      "accountUnavailable": "該帳戶無法在此電腦上執行終端機。",
+      "signInFirst": "請先登入該帳戶。",
+      "busy": "另一個重新啟動或終端機正在使用此對話。請稍後再試，或先停止那個終端機中的 Claude。",
+      "restartFailed": "終端機無法重新啟動。請重新啟動以繼續對話。",
+      "historyElsewhere": "此對話儲存在 Orca 未管理的 Claude 資料夾中，因此其他帳戶無法繼續該對話。",
+      "otherOrganization": "該帳戶屬於其他組織，因此 Claude 無法在該帳戶中繼續此對話。",
+      "otherOrganizationHint": "其他組織"
+    },
     "commandDock": {
       "liveInputHint": "輸入的文字會直接傳送至目前使用中的終端機",
       "typeIntoTerminal": "在終端機中輸入",

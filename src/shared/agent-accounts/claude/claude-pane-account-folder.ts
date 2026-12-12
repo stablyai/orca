@@ -105,3 +105,25 @@ export function isClaudePaneOnAccount(
     account.email.trim().toLowerCase() === host.systemDefaultEmail.trim().toLowerCase()
   )
 }
+
+/** Whether a move from `folder` to `toAccountId` (null: System default) crosses organizations.
+ *  Claude refuses to resume a conversation under another organization ("This session belongs to
+ *  another account"); an unknown organization on either side never blocks. */
+export function claudeMoveCrossesOrganization(
+  folder: ClaudePaneFolder | undefined,
+  toAccountId: string | null,
+  host: ClaudeHostFolders
+): boolean {
+  const organizationOf = (accountId: string | null): string | null | undefined =>
+    accountId === null
+      ? host.systemDefaultOrganizationUuid
+      : host.accounts.find((account) => account.id === accountId)?.organizationUuid
+  const from =
+    folder?.kind === 'account'
+      ? organizationOf(folder.accountId)
+      : folder?.kind === 'system-default'
+        ? organizationOf(null)
+        : undefined
+  const to = organizationOf(toAccountId)
+  return !!from && !!to && from !== to
+}

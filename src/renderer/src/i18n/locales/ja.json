@@ -24444,6 +24444,31 @@
         "namesAndMore": "{{names}} など"
       }
     },
+    "agentSessionAccountMove": {
+      "trigger": "Claude アカウント",
+      "ownFolder": "独自の Claude フォルダー",
+      "hint": "このターミナルを再起動し、選択したアカウントで会話を再開します。",
+      "loading": "アカウントを読み込み中…",
+      "needsSignIn": "先にサインイン",
+      "moved": "ターミナルを {{account}} に移動しました",
+      "working": "このターミナルで Claude が作業中です",
+      "workingDescription": "今移動すると現在のターンが停止します。",
+      "stopAndMove": "停止して移動",
+      "failed": "ターミナルは移動されませんでした",
+      "notFound": "ターミナルはもう開いていません。",
+      "notSupported": "SSH、WSL、Claude Agent Teams のターミナルは独自のログインを使い続けます。",
+      "noSession": "このターミナルで実行中の会話を Orca が特定できません。",
+      "alreadyThere": "この会話はすでにそのアカウントで実行されています。",
+      "accountUnavailable": "このアカウントはこのコンピューターでターミナルを実行できません。",
+      "signInFirst": "先にそのアカウントにサインインしてください。",
+      "busy": "別の再起動またはターミナルがこの会話を使用中です。少し待ってから再試行するか、先にそのターミナルの Claude を停止してください。",
+      "restartFailed": "ターミナルを再起動できませんでした。もう一度起動すると会話を再開できます。",
+      "historyElsewhere": "この会話は Orca が管理していない Claude フォルダーに保存されているため、別のアカウントでは再開できません。",
+      "otherOrganization": "そのアカウントは別の組織に属しているため、Claude はこの会話をそこで再開できません。",
+      "otherOrganizationHint": "別の組織",
+      "loadFailed": "アカウントを読み込めませんでした。",
+      "retry": "再試行"
+    },
     "agentSessionContinuation": {
       "preparingContext": "保存されたチャットのコンテキストを準備中…",
       "handOffToAnotherAgent": "Agent に引き継ぐ",

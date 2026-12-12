@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { ClaudeHostFolders } from './claude-pane-account-folder'
-import { resolveClaudePaneFolder } from './claude-pane-account-folder'
-import type { ClaudeManagedAccount } from '../managed-account-types'
+import {
+  claudeMoveCrossesOrganization,
+  resolveClaudePaneFolder
+} from './claude-pane-account-folder'
+import type { ClaudeManagedAccount, ClaudeManagedAccountSummary } from '../managed-account-types'
 
 function saved(id: string, paths: Partial<ClaudeManagedAccount>): ClaudeManagedAccount {
   return {
@@ -38,5 +41,52 @@ describe('resolveClaudePaneFolder', () => {
         'win32'
       )
     ).toEqual({ kind: 'account', accountId: 'win' })
+  })
+})
+
+describe('claudeMoveCrossesOrganization', () => {
+  const summary = (id: string, organizationUuid?: string): ClaudeManagedAccountSummary => ({
+    id,
+    email: `${id}@example.test`,
+    authMethod: 'subscription-oauth',
+    organizationUuid,
+    createdAt: 0,
+    updatedAt: 0,
+    lastAuthenticatedAt: 0
+  })
+  const host: ClaudeHostFolders = {
+    accounts: [
+      summary('work', 'org-work'),
+      summary('team', 'org-work'),
+      summary('home', 'org-home')
+    ],
+    systemDefaultOrganizationUuid: 'org-home'
+  }
+
+  it('blocks a move between two known organizations', () => {
+    expect(
+      claudeMoveCrossesOrganization({ kind: 'account', accountId: 'work' }, 'home', host)
+    ).toBe(true)
+    expect(claudeMoveCrossesOrganization({ kind: 'system-default' }, 'work', host)).toBe(true)
+    expect(claudeMoveCrossesOrganization({ kind: 'account', accountId: 'work' }, null, host)).toBe(
+      true
+    )
+  })
+
+  it('allows a move inside one organization', () => {
+    expect(
+      claudeMoveCrossesOrganization({ kind: 'account', accountId: 'work' }, 'team', host)
+    ).toBe(false)
+    expect(claudeMoveCrossesOrganization({ kind: 'system-default' }, 'home', host)).toBe(false)
+  })
+
+  it('never blocks on an unknown organization or folder', () => {
+    const unknown: ClaudeHostFolders = { accounts: [...host.accounts, summary('new')] }
+    expect(
+      claudeMoveCrossesOrganization({ kind: 'account', accountId: 'new' }, 'home', unknown)
+    ).toBe(false)
+    expect(claudeMoveCrossesOrganization({ kind: 'system-default' }, 'work', unknown)).toBe(false)
+    expect(claudeMoveCrossesOrganization({ kind: 'own-folder' }, 'home', host)).toBe(false)
+    expect(claudeMoveCrossesOrganization(undefined, 'home', host)).toBe(false)
   })
 })

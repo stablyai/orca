@@ -6,10 +6,12 @@ import {
   CLAUDE_HOOK_PLUGIN_DIR_ENV,
   CLAUDE_MANAGED_HOOK_COMMAND_PATTERN
 } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
+import { CLAUDE_PINNED_CONFIG_DIR_ENV } from '../../../agent-accounts/claude/claude-account-pin'
 
 /**
  * Re-read account selection on every launch in Orca-routed panes with a real claude binary.
- * Missing/empty pointer restores the user's config; another pane override wins.
+ * Missing/empty pointer restores the user's config; another pane override wins. A terminal moved
+ * to one account keeps it even when a startup file exports its own CLAUDE_CONFIG_DIR.
  * Create account homes without a login silently and unset CLAUDE_CODE_OAUTH_TOKEN on managed
  * profiles (via `env -u`, which clears readonly exports too) while preserving non-OAuth Anthropic
  * auth. Refuse nonabsolute pointers rather than run under the wrong account.
@@ -39,6 +41,11 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     local __orca_claude_home __orca_claude_pointer="\${ORCA_CLAUDE_PROFILE_POINTER:-}" __orca_claude_plugins
     if [[ "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' && -z "\${CLAUDE_CODE_FORCE_TERMINAL_IMAGES+x}" ]]; then
       local -x CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1
+    fi
+    if [ -n "\${${CLAUDE_PINNED_CONFIG_DIR_ENV}:-}" ]; then
+      __orca_claude_hook_plugin "$${CLAUDE_PINNED_CONFIG_DIR_ENV}"
+      ( unset -f env 2>/dev/null || :; [ -z "$__orca_claude_plugins" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"
+        exec env -u CLAUDE_CODE_OAUTH_TOKEN -u ORCA_CLAUDE_INJECTED_CONFIG_DIR CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" claude "$@" ); return
     fi
     if [ -z "$__orca_claude_pointer" ]; then
       __orca_claude_hook_plugin "\${CLAUDE_CONFIG_DIR:-}"
@@ -90,6 +97,12 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
   end
   function claude
     test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; and not set -q CLAUDE_CODE_FORCE_TERMINAL_IMAGES; and set -lx CLAUDE_CODE_FORCE_TERMINAL_IMAGES 1
+    if test -n "$${CLAUDE_PINNED_CONFIG_DIR_ENV}"
+      set -l plugins (__orca_claude_hook_plugin "$${CLAUDE_PINNED_CONFIG_DIR_ENV}")
+      test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
+      command env -u CLAUDE_CODE_OAUTH_TOKEN -u ORCA_CLAUDE_INJECTED_CONFIG_DIR CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" claude $argv
+      return $status
+    end
     if test -z "$ORCA_CLAUDE_PROFILE_POINTER"
       set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR")
       test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
@@ -149,7 +162,11 @@ function Global:claude {
             $orcaClaudeHome = [IO.File]::ReadAllText($env:ORCA_CLAUDE_PROFILE_POINTER).TrimEnd()
         }
         $own = ("$env:ORCA_CLAUDE_USER_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\')
-        if (-not $env:ORCA_CLAUDE_PROFILE_POINTER -or (
+        if ($env:${CLAUDE_PINNED_CONFIG_DIR_ENV}) {
+            Remove-Item Env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -ErrorAction SilentlyContinue
+            Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN -ErrorAction SilentlyContinue
+            $env:CLAUDE_CONFIG_DIR = $env:${CLAUDE_PINNED_CONFIG_DIR_ENV}
+        } elseif (-not $env:ORCA_CLAUDE_PROFILE_POINTER -or (
             $env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
             (-not $own -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $own))) {
         } elseif (-not $orcaClaudeHome) {
