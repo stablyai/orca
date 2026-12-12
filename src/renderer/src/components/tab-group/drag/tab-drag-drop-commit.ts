@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { useAppStore } from '../../../store/index'
+import { popOutTabById } from './tab-drag-popout'
 import { mirrorWebRuntimeTabMove } from '../../../runtime/web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import { resolveTabInsertion } from './tab-insertion'
 import { resolveSourceGroupRestoreOnDrop } from './tab-drag-preview-target'
@@ -96,6 +97,27 @@ export function commitTabDragDrop({
   }
 
   if (!event.over) {
+    const pointer = getDragPointer(event)
+    const outsideViewport =
+      pointer !== null &&
+      (pointer.x < 0 ||
+        pointer.y < 0 ||
+        pointer.x > window.innerWidth ||
+        pointer.y > window.innerHeight)
+    const entries = dragGeometryRef.current?.entries ?? []
+    const draggedFarOutside =
+      pointer !== null &&
+      entries.length > 0 &&
+      entries.every(
+        ({ panelRect }) =>
+          pointer.x < panelRect.left - 48 ||
+          pointer.x > panelRect.right + 48 ||
+          pointer.y < panelRect.top - 48 ||
+          pointer.y > panelRect.bottom + 48
+      )
+    if (outsideViewport || draggedFarOutside) {
+      popOutTabById(worktreeId, activeData.unifiedTabId)
+    }
     finishDrag(true)
     return
   }

@@ -1,4 +1,4 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { CopyX, ExternalLink, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/context-menu'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMenuSection'
@@ -51,6 +52,7 @@ type SortableTabContextMenuProps = {
   onToggleViewMode?: () => void
   canSplitTerminal?: boolean
   nativeChat?: NativeChatTabSession
+  onPopOut?: () => void
 }
 
 export function SortableTabContextMenu({
@@ -77,7 +79,8 @@ export function SortableTabContextMenu({
   isChatView = false,
   onToggleViewMode,
   canSplitTerminal = true,
-  nativeChat
+  nativeChat,
+  onPopOut
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((state) => state.keybindings)
@@ -149,6 +152,46 @@ export function SortableTabContextMenu({
         <ContextMenuItem onSelect={onAllowAutoClose}>
           <Timer className="size-3.5 shrink-0" />
           {t('components.tab.bar.SortableTabContextMenu.allowAutoClose', 'Allow Auto-Close')}
+        </ContextMenuItem>
+      ) : null}
+      {onPopOut || window.api?.tabPopout ? (
+        <ContextMenuItem
+          onSelect={() => {
+            if (onPopOut) {
+              onPopOut()
+              return
+            }
+            const state = useAppStore.getState()
+            const unified = state.unifiedTabsByWorktree[tab.worktreeId]?.find(
+              (candidate) => candidate.id === unifiedTabId
+            )
+            const executionHostId = unified
+              ? (structuredAgentSessionOwnerForTab(state, unified) ?? undefined)
+              : undefined
+            const termTab = !nativeChat
+              ? state.tabsByWorktree[tab.worktreeId]?.find(
+                  (candidate) => candidate.id === tab.id || candidate.id === unified?.entityId
+                )
+              : undefined
+            const ptyId = termTab?.ptyId ?? undefined
+            void window.api?.tabPopout?.open({
+              tabId: unifiedTabId,
+              worktreeId: tab.worktreeId,
+              title: unified?.label || (nativeChat ? 'Agent Chat' : 'Terminal'),
+              kind: nativeChat ? 'chat' : 'terminal',
+              ...(nativeChat?.agent
+                ? { agent: nativeChat.agent }
+                : unified?.agentSessionAgent
+                  ? { agent: unified.agentSessionAgent }
+                  : {}),
+              ...(executionHostId ? { executionHostId } : {}),
+              ...(nativeChat?.sessionId ? { sessionId: nativeChat.sessionId } : {}),
+              ...(ptyId ? { ptyId } : {})
+            })
+          }}
+        >
+          <ExternalLink className="size-3.5 shrink-0" />
+          {t('components.tab.bar.SortableTabContextMenu.popOutTab', 'Pop out tab')}
         </ContextMenuItem>
       ) : null}
       <CopyTabIdMenuItem
