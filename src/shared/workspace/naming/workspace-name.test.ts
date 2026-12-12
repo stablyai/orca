@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { getWorkspaceIntentName, slugifyForWorkspaceName } from './workspace-name'
+import {
+  getLinearIssueWorkspaceName,
+  getLinkedWorkItemSuggestedName,
+  getLinkedWorkItemWorkspaceName,
+  getWorkspaceIntentName,
+  slugifyForWorkspaceName
+} from './workspace-name'
 
 function nameFor(number: number, title: string): string | undefined {
   return getWorkspaceIntentName({ workItem: { type: 'issue', number, title } })?.seedName
@@ -29,6 +35,61 @@ describe('getWorkspaceIntentName work item titles', () => {
       workItem: { type: 'issue', number: 18, title: 'Fix crash ENG-18', linearIdentifier: 'ENG-18' }
     })
     expect(name?.seedName).toBe('eng-18-fix-crash')
+  })
+})
+
+describe('getLinkedWorkItemWorkspaceName', () => {
+  it('strips standalone #number references at the start, middle, or end of titles', () => {
+    expect(
+      getLinkedWorkItemWorkspaceName({ type: 'issue', number: 123, title: 'Fix #123 login crash' })
+    ).toEqual({
+      displayName: 'Fix login crash',
+      seedName: 'fix-login-crash'
+    })
+    expect(
+      getLinkedWorkItemWorkspaceName({ type: 'issue', number: 123, title: '#123 Fix login crash' })
+    ).toEqual({
+      displayName: 'Fix login crash',
+      seedName: 'fix-login-crash'
+    })
+    expect(
+      getLinkedWorkItemWorkspaceName({ type: 'issue', number: 123, title: 'Fix login crash #123' })
+    ).toEqual({
+      displayName: 'Fix login crash',
+      seedName: 'fix-login-crash'
+    })
+    expect(
+      getLinkedWorkItemWorkspaceName({
+        type: 'issue',
+        number: 123,
+        title: 'Fix (#123) login crash'
+      })
+    ).toEqual({
+      displayName: 'Fix login crash',
+      seedName: 'fix-login-crash'
+    })
+  })
+
+  it('preserves word-attached #number tokens such as C#12', () => {
+    expect(
+      getLinkedWorkItemWorkspaceName({
+        type: 'issue',
+        number: 12,
+        title: 'Upgrade C#12 analyzer'
+      })
+    ).toEqual({
+      displayName: 'Upgrade C#12 analyzer',
+      seedName: 'upgrade-c-12-analyzer'
+    })
+  })
+
+  it('strips standalone #number references in suggested and Linear workspace names', () => {
+    expect(getLinkedWorkItemSuggestedName({ title: 'Fix #123 login crash' })).toBe(
+      'fix-login-crash'
+    )
+    expect(
+      getLinearIssueWorkspaceName({ identifier: 'ENG-42', title: 'Fix #123 login crash' })
+    ).toBe('eng-42-fix-login-crash')
   })
 })
 
