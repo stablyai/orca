@@ -10,44 +10,40 @@ import {
   pushBurstSubject,
   type ExecutionHostPushCoverage
 } from './push-burst-slots'
+import {
+  buildMobilePushNotificationPayload,
+  redactedMobilePushNotificationId,
+  type MobilePushDeliveryMode
+} from './mobile-push-delivery-policy'
+import { captureNotificationReplyTarget } from './notification-reply-target'
+import { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
+import type { DesktopPushPrompt } from './desktop-push-prompt'
+import {
+  capturePushPrompt,
+  notificationForSound,
+  notificationWithAgentPrompt
+} from './push-dispatcher-prompt'
 import { PushOutcomeCounters } from './push-outcome-counters'
 import {
   NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS,
   type NotificationPushCoverageRequest
 } from '../../../shared/rpc-contract/notifications/notifications-params'
 import {
-  buildMobilePushNotificationPayload,
-  redactedMobilePushNotificationId,
-  type MobilePushDeliveryMode
-} from './mobile-push-delivery-policy'
-
-import {
-  dropDeadPushRegistrations,
-  livePushTargets,
-  type PushDispatcherRegistry,
-  type PushTarget
-} from './push-target-registry'
-
-export {
-  dropDeadPushRegistrations,
-  livePushTargets,
-  type PushDispatcherRegistry
-} from './push-target-registry'
+  notificationReplyFields,
+  type NotificationReplyTarget
+} from '../../../shared/notifications/notification-reply'
+import type {
+  PushDispatcherOptions,
+  PushDispatcherRegistry,
+  PushTarget
+} from './push-dispatch-contract'
+export type { PushDispatcherRegistry } from './push-dispatch-contract'
+export { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
 
 const PUSH_RETRY_DELAY_MS = 2_000
 // Split requests at the gateway's per-send limit so extra paired phones still receive notifications.
 export const MAX_REGISTRATIONS_PER_SEND = 20
-
-type PushDispatcherOptions = {
-  client: Pick<PushGatewayClient, 'send'>
-  registry: PushDispatcherRegistry
-  deliveryMode?: MobilePushDeliveryMode
-  /** Test seam: lets a suite drive the single retry without real time. */
-  scheduleRetry?: (run: () => void, delayMs: number) => void
-  coverage?: ExecutionHostPushCoverage
-  onRegistrationsDropped?: () => void
-}
 
 export type PushCoverageRequest = NotificationPushCoverageRequest
 
@@ -62,14 +58,20 @@ export class PushDispatcher {
   private readonly registry: PushDispatcherRegistry
   private readonly deliveryMode: MobilePushDeliveryMode
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
+  private readonly prompt: DesktopPushPrompt | undefined
   private readonly coverage: ExecutionHostPushCoverage | undefined
+  private readonly replyFor: PushDispatcherOptions['replyFor']
+  private readonly replyCategory: PushDispatcherOptions['replyCategory']
   private readonly onRegistrationsDropped: (() => void) | undefined
 
   constructor(options: PushDispatcherOptions) {
     this.coverage = options.coverage
+    this.replyFor = options.replyFor
+    this.replyCategory = options.replyCategory
     this.onRegistrationsDropped = options.onRegistrationsDropped
     this.client = options.client
     this.registry = options.registry
+    this.prompt = options.prompt
     this.deliveryMode = options.deliveryMode ?? 'full'
     this.scheduleRetry =
       options.scheduleRetry ??
@@ -81,6 +83,7 @@ export class PushDispatcher {
 
   start(): void {
     this.stopped = false
+    this.prompt?.gate.refresh()
   }
 
   stop(): void {
@@ -92,6 +95,9 @@ export class PushDispatcher {
     if (this.stopped || this.deliveryMode === 'disabled') {
       return
     }
+    // Before the coverage wait, so a newer prompt in this pane cannot replace the one that raised the alert.
+    capturePushPrompt(event, this.prompt)
+    const replyTarget = captureNotificationReplyTarget(event, this.replyFor)
     const executionHost = event.type === 'notification' ? event.executionHost : undefined
     const tokenDigests = executionHost
       ? livePushTargets(this.registry.listDevices(), Date.now()).flatMap(({ registration }) =>
@@ -101,7 +107,7 @@ export class PushDispatcher {
         )
       : []
     if (!this.coverage || event.type !== 'notification' || !executionHost || !tokenDigests.length) {
-      this.send(event, NO_COVERAGE)
+      this.send(event, NO_COVERAGE, replyTarget)
       return
     }
     // A mirrored session's own host may already have pushed the phones it has; this copy is for the rest.
@@ -117,7 +123,7 @@ export class PushDispatcher {
       })
       .then((covered) => {
         if (!this.stopped) {
-          this.send(event, covered)
+          this.send(event, covered, replyTarget)
         }
       })
   }
@@ -129,9 +135,13 @@ export class PushDispatcher {
       : []
   }
 
-  private send(event: MobileNotificationEvent, covered: ReadonlySet<string>): void {
+  private send(
+    event: MobileNotificationEvent,
+    covered: ReadonlySet<string>,
+    replyTarget: NotificationReplyTarget | null
+  ): void {
     try {
-      const plan = this.planSend(event, covered)
+      const plan = this.planSend(event, covered, replyTarget)
       if (!plan) {
         return
       }
@@ -141,11 +151,7 @@ export class PushDispatcher {
         )
         for (let start = 0; start < targets.length; start += MAX_REGISTRATIONS_PER_SEND) {
           const batch = targets.slice(start, start + MAX_REGISTRATIONS_PER_SEND)
-          const queued = this.deliver(
-            batch,
-            { ...plan.notification, ...(!sound ? { sound: false } : {}) },
-            0
-          )
+          const queued = this.deliver(batch, notificationForSound(plan.notification, sound), 0)
           for (const { slot, registration } of batch) {
             if (slot) {
               this.slots.recordDelivery(
@@ -165,7 +171,8 @@ export class PushDispatcher {
 
   private planSend(
     event: MobileNotificationEvent,
-    covered: ReadonlySet<string>
+    covered: ReadonlySet<string>,
+    capturedReplyTarget: NotificationReplyTarget | null
   ): { targets: PushTarget[]; notification: PushSendNotification } | null {
     if (event.type === 'dismiss') {
       const target = event.dismissedDelivery ?? event
@@ -213,9 +220,21 @@ export class PushDispatcher {
     if (targets.length === 0) {
       return null
     }
+    const notification = notificationWithAgentPrompt(
+      buildMobilePushNotificationPayload(this.deliveryMode, event, content),
+      event,
+      this.deliveryMode === 'full' ? this.prompt : undefined
+    )
+    if (notification.category || this.deliveryMode !== 'full') {
+      return { targets, notification }
+    }
+    this.replyCategory?.refresh()
+    const replyTarget = this.replyCategory?.allows()
+      ? captureNotificationReplyTarget(event, this.replyFor, capturedReplyTarget)
+      : null
     return {
       targets,
-      notification: buildMobilePushNotificationPayload(this.deliveryMode, event, content)
+      notification: { ...notification, ...notificationReplyFields(notification, replyTarget) }
     }
   }
 
@@ -264,6 +283,20 @@ export class PushDispatcher {
         )
       }
       this.outcomes.record(result.reason)
+      // An older gateway rejects unknown reply fields and drops the whole alert. Send it once more
+      // without those fields, and stop attaching them until the next capability probe.
+      if (
+        attempt === 0 &&
+        result.reason === 'rejected' &&
+        notificationHasReplyFields(notification)
+      ) {
+        this.replyCategory?.refuse()
+        return await this.deliver(
+          currentTargets,
+          notificationWithoutReplyFields(notification),
+          attempt + 1
+        )
+      }
       // Retry transport misses once; an identical refused payload will be refused again.
       if (attempt === 0 && result.reason === 'unreachable') {
         this.scheduleRetry(() => {
@@ -275,4 +308,16 @@ export class PushDispatcher {
     }
     return NOTHING_QUEUED
   }
+}
+
+function notificationHasReplyFields(notification: PushSendNotification): boolean {
+  return notification.replyTarget !== undefined || notification.category === 'orca.reply'
+}
+
+function notificationWithoutReplyFields(notification: PushSendNotification): PushSendNotification {
+  if (!notificationHasReplyFields(notification)) {
+    return notification
+  }
+  const { replyTarget: _replyTarget, category, ...rest } = notification
+  return category === 'orca.reply' ? rest : { ...rest, category }
 }
