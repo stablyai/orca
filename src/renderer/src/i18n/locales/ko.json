@@ -47,7 +47,7 @@
       "description": "채팅의 모양과 동작 방식을 선택하세요.",
       "names": {
         "title": "채팅 이름",
-        "description": "각 채팅의 에이전트가 첫 메시지로 이름을 만듭니다. 고급에서 다른 에이전트를 선택할 수 있습니다. 이름이 생성되기 전에는 첫 메시지가 표시됩니다.",
+        "description": "새 채팅은 첫 메시지를 제목으로 사용합니다. 이름을 자동으로 생성하려면 Antigravity 채팅의 경우 “Antigravity로 채팅 이름 생성”을 켜거나, 고급에서 사용자 지정 이름 생성 레시피를 설정하세요.",
         "enable": "채팅 이름 자동 지정",
         "recipe": "채팅 이름",
         "useChatAgent": "채팅 에이전트 사용",
@@ -1090,14 +1090,6 @@
         "replaced": "대체됨으로 표시: {{fact}}",
         "filed_other": "{{count}}줄을 memory/{{topic}}.md에 정리",
         "moved_other": "오래된 {{count}}줄을 memory/archive.md로 이동",
-        "reviewTitleNight": "어젯밤 정리",
-        "reviewTitle": "마지막 정리",
-        "learned": "채팅에서 배운 것",
-        "tidied": "정리한 내용",
-        "undone": "실행 취소됨: MEMORY.md가 이 정리 전 상태로 돌아갔습니다.",
-        "undoNote": "실행 취소하면 MEMORY.md가 한 번에 이 정리 전 상태로 돌아갑니다. 주제 파일과 보관 파일에 있는 사본은 그대로 남습니다.",
-        "undoAll": "정리 실행 취소",
-        "openHistory": "기록 열기",
         "done": "완료",
         "nowRunning": "이미 정리하는 중입니다.",
         "nowBusy": "채팅이 아직 작업 중입니다. 끝나면 다시 시도하세요.",
@@ -1126,7 +1118,19 @@
         "merged_one": "중복된 {{count}}줄 병합됨",
         "filed_one": "{{count}}줄을 memory/{{topic}}.md에 정리함",
         "moved_one": "오래된 {{count}}줄을 memory/archive.md로 이동함",
-        "changes_one": "변경 사항 {{count}}개"
+        "changes_one": "변경 사항 {{count}}개",
+        "learnedCount_one": "{{count}}가지 배움",
+        "learnedCount_other": "{{count}}가지 배움",
+        "nothingLearned": "새로 배운 내용 없음",
+        "undoneMeta": "실행 취소됨 · MEMORY.md가 원래대로 돌아갔습니다",
+        "fromChatsAt_one": "채팅 {{count}}개에서 · {{at}}",
+        "fromChatsAt_other": "채팅 {{count}}개에서 · {{at}}",
+        "alsoTidied_one": "{{count}}줄도 정리함",
+        "alsoTidied_other": "{{count}}줄도 정리함",
+        "undoConfirmLead": "MEMORY.md가 원래대로 돌아갑니다.",
+        "undoTip": "MEMORY.md를 이 정리 전 상태로 되돌립니다. 주제 파일과 보관 파일의 사본은 그대로 남습니다.",
+        "undoAction": "실행 취소",
+        "showAll": "모두 표시 ({{count}})"
       },
       "notifyCouldNotFinishOnHostDescription": "자동화 실행이나 워커가 실패할 때. {{host}}에 페어링된 휴대폰만 알림을 받습니다.",
       "group": {
@@ -1337,6 +1341,7 @@
       "keywordShare": "공유"
     },
     "breadcrumb": {
+      "back": "{{label}}(으)로 돌아가기",
       "settings": "설정",
       "label": "설정 이동 경로",
       "close": "설정 닫기",
@@ -1399,6 +1404,9 @@
       "hostUnsupported": "{{host}}에서는 아티팩트를 게시할 수 없습니다."
     },
     "navigation": {
+      "preferences": "환경설정",
+      "browse": "설정 둘러보기",
+      "skip": "설정 내용으로 건너뛰기",
       "accounts": {
         "description": "Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, Grok의 선택적 계정 전환과 사용량 설정입니다."
       }
@@ -1514,6 +1522,7 @@
         "description": "워크스페이스의 '열기' 메뉴에 있는 앱"
       },
       "tabs": {
+        "orderHelp": "최근 사용 순서 또는 위치 순서로 탭을 전환합니다.",
         "title": "탭"
       },
       "about": {
@@ -3572,7 +3581,6 @@
         "b35e92364b": "컴퓨터 사용",
         "cd50cec5d7": "Orca를 통해 여러 코딩 에이전트를 조율합니다.",
         "58a868e8e4": "오케스트레이션",
-        "7c79d3b7bf": "선택 사항",
         "f70ac54d38": "AI 공급자 계정",
         "4121f7a0a2": "AI 에이전트를 관리하고, 기본값을 설정하고, 명령을 사용자 지정하세요.",
         "b49abbd2f7": "에이전트",
@@ -6436,7 +6444,7 @@
                 "message": "Codex 사용량은 다음에 Codex를 실행할 때 업데이트됩니다."
               }
             },
-            "remoteOwnerNotConfigured": "{{server}}에 구성되지 않음",
+            "remoteOwnerNotConfigured": "구성되지 않음",
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "claudeNoUsageFromHost": "{{server}}에서 사용량 없음",
             "claudeUnknownOnHost": "{{server}}에서 Claude 사용량을 가져올 수 없습니다. 그곳에서 로그인하지 않았거나 API 키 결제를 사용 중일 수 있습니다.",
@@ -7561,7 +7569,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "저장소를 스캔하는 중입니다. 중지하려면 클릭하세요.",
-          "a32bef9516": "스캔 중지",
           "2f8298f3c3": "스캔 중지",
           "8db50afe1a": "폴더에서 저장소 가져오기",
           "aa0247680d": "별도로 가져오기",
@@ -7613,9 +7620,6 @@
         "AddRepoStartSteps": {
           "acf895cb42": "Orca를 시작하려면 프로젝트를 추가하세요.",
           "d13757911c": "프로젝트 추가",
-          "d301db1c9a": "저장소를 스캔하는 중입니다. 중지하려면 클릭하세요.",
-          "69ea7f8dc4": "스캔 중지",
-          "9906cae183": "스캔 중지",
           "87596c1446": "다른 추가 방법"
         },
         "AddRepoStepIndicator": {
@@ -10260,7 +10264,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "탭 스트립 순서",
           "6e6a3fcc61": "가장 최근",
-          "a867a0889f": "최근 또는 탭 표시줄.",
           "b5cfdc0198": "탭 순서"
         },
         "RepositoryHooksSection": {
@@ -10617,7 +10620,6 @@
           "cfa34f4465": "브랜치 이름 지정, 기준 참조 및 Git AI Author.",
           "b07041697f": "GitHub, GitLab, Linear 및 소스 호스팅 서비스를 연결하세요.",
           "c9ca101a3b": "연동",
-          "f9b77539fd": "워크스페이스 기본값, 앱 설정 및 유지 관리.",
           "7807c11c4d": "일반",
           "6855b0f77d": "Orca를 병렬 에이전트 작업에 유용하게 만드는 핵심 워크플로를 완료합니다.",
           "6d119427ef": "온보딩 체크리스트",
@@ -10634,7 +10636,6 @@
           "17bdee4ff1": "저장하지 않은 AI 설정을 버리시겠습니까?",
           "084d8fac5b": "개인 정보 보호 및 보안",
           "23931df7e8": "원격 호스트",
-          "8bd117d669": "인터페이스",
           "e1578cd4bc": "워크플로",
           "9abb9be3bc": "설정 시작",
           "23c6874fdf": "AI 기능",
@@ -33897,8 +33898,6 @@
         "tryItGroupExample": "@{{name}} 스테이징 로그 확인해 줘",
         "connectBotTitle": "{{name}}을(를) {{service}}에 연결",
         "scanLead": "{{service}} 앱으로 스캔하거나 브라우저에서 여세요.",
-        "linkExpiredLead": "링크가 만료되었습니다.",
-        "getNewLink": "새 링크 받기",
         "waitingShort": "스캔 대기 중…",
         "copyLink": "링크 복사"
       },

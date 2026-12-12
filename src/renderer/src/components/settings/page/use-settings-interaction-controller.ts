@@ -1,6 +1,7 @@
 import { isAgentSettingsRowId } from '../agents/agent-settings-navigation'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAppStore } from '../../../store/index'
 import { translate } from '@/i18n/i18n'
 import { mergeFontSuggestions } from '../appearance/fonts/font-suggestions'
@@ -74,6 +75,13 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     settings,
     updateSettingsOrThrow
   } = model
+  const rootRef = useRef<HTMLDivElement>(null)
+  const compact = useIsNarrowerThan(rootRef, 816)
+  const [navigationOpen, setNavigationOpen] = useState(false)
+  const browseButtonRef = useRef<HTMLButtonElement>(null)
+  if (navigationOpen && !compact) {
+    setNavigationOpen(false)
+  }
   const contentScrollRef = useRef<HTMLDivElement | null>(null)
   // Windowed lists need a render when the scroller attaches.
   const [contentScrollElement, setContentScrollElement] = useState<HTMLDivElement | null>(null)
@@ -128,6 +136,7 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
 
   const setSettingsRootNode = useCallback(
     (node: HTMLDivElement | null): void => {
+      rootRef.current = node
       if (node) {
         return
       }
@@ -286,6 +295,10 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   }, [closeSettingsPage, confirmDiscardSourceControlAiPromptChanges])
 
   return {
+    compact,
+    navigationOpen,
+    setNavigationOpen,
+    browseButtonRef,
     contentScrollRef,
     contentScrollElement,
     searchInputRef,

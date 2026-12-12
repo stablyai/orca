@@ -1,5 +1,6 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
+import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { VoiceSettings } from '../speech/speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
@@ -23,7 +24,6 @@ import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '../source-control/listing/so
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../terminal/replay/terminal-scrollback-policy'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import { getDefaultWorkspaceCleanupRules } from '../workspace-cleanup/workspace-cleanup-policy'
-import { buildDefaultLinkOpenSettings } from './default-link-open-settings'
 
 export function buildDefaultSettings(args: {
   workspaceDir: string
@@ -151,7 +151,8 @@ export function buildDefaultSettings(args: {
     httpProxyBypassRules: '',
     nodeDistMirrorUrl: '',
     electronHttp1CompatibilityMode: false,
-    ...buildDefaultLinkOpenSettings(),
+    ...DEFAULT_LINK_OPENING_SETTINGS,
+    browserExtensionsEnabled: true,
     agentDefaultSurface: 'terminal',
     nativeChatResumeWorkOnRestart: true,
     nativeChatAutoContinueAfterUsageLimit: true,

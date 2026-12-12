@@ -1,5 +1,4 @@
 import { BrowserError } from '../../browser/browser-error'
-import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
 import {
@@ -24,10 +23,6 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
   let startupError: unknown
   let stopping: Promise<void> | undefined
   const engineAvailable = (): boolean => !controller.signal.aborted && !!provider?.isAvailable()
-  const engineCanStream = (): boolean =>
-    engineAvailable() &&
-    provider?.supportsEngineCapability?.(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY) ===
-      true
   setRuntimeBrowserCommandsFactory(
     (host) => {
       let commands: RuntimeBrowserCommands | undefined
@@ -45,7 +40,7 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
             return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
           }
           return (
-            orcadClientPageCommand(host, property, forward, engineAvailable, engineCanStream) ??
+            orcadClientPageCommand(host, property, forward, engineAvailable) ??
             ((...args: unknown[]) => forward(args))
           )
         }

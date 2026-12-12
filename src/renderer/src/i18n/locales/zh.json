@@ -1106,6 +1106,7 @@
         "description": "工作区“打开方式”菜单中的应用"
       },
       "tabs": {
+        "orderHelp": "按最近使用顺序或位置切换标签页。",
         "title": "标签页"
       },
       "about": {
@@ -1173,6 +1174,7 @@
       "teamManaged": "由你的团队设置"
     },
     "breadcrumb": {
+      "back": "返回{{label}}",
       "settings": "设置",
       "label": "设置导航路径",
       "close": "关闭设置",
@@ -1200,14 +1202,6 @@
         "replaced": "标记为已替换：{{fact}}",
         "filed_other": "已将 {{count}} 行归入 memory/{{topic}}.md",
         "moved_other": "已将 {{count}} 行旧内容移至 memory/archive.md",
-        "reviewTitleNight": "昨晚的整理",
-        "reviewTitle": "上次整理",
-        "learned": "从聊天中学到的",
-        "tidied": "已整理",
-        "undone": "已撤销：MEMORY.md 已恢复到此次整理之前的状态",
-        "undoNote": "撤销会一次性将 MEMORY.md 恢复到此次整理之前的状态。主题文件和归档中的副本会保留",
-        "undoAll": "撤销整理",
-        "openHistory": "打开历史记录",
         "done": "完成",
         "nowRunning": "已在整理中",
         "nowBusy": "仍有聊天在进行中。请在其完成后重试",
@@ -1233,7 +1227,19 @@
         "merged_one": "合并了 {{count}} 行重复内容",
         "filed_one": "已将 {{count}} 行归入 memory/{{topic}}.md",
         "moved_one": "已将 {{count}} 行旧内容移至 memory/archive.md",
-        "changes_one": "{{count}} 项更改"
+        "changes_one": "{{count}} 项更改",
+        "learnedCount_one": "学到了 {{count}} 条内容",
+        "learnedCount_other": "学到了 {{count}} 条内容",
+        "nothingLearned": "没有学到新内容",
+        "undoneMeta": "已撤销 · MEMORY.md 已恢复原状",
+        "fromChatsAt_one": "来自 {{count}} 个聊天 · {{at}}",
+        "fromChatsAt_other": "来自 {{count}} 个聊天 · {{at}}",
+        "alsoTidied_one": "另整理了 {{count}} 行",
+        "alsoTidied_other": "另整理了 {{count}} 行",
+        "undoConfirmLead": "MEMORY.md 将恢复原状",
+        "undoTip": "将 MEMORY.md 恢复到此次整理之前的状态。主题文件和归档中的副本会保留",
+        "undoAction": "撤销",
+        "showAll": "显示全部（{{count}} 项）"
       },
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
@@ -1778,6 +1784,9 @@
       }
     },
     "navigation": {
+      "preferences": "偏好设置",
+      "browse": "浏览设置",
+      "skip": "跳到设置内容",
       "accounts": {
         "description": "可以选择为 Claude、Codex、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
       }
@@ -3572,7 +3581,6 @@
         "b35e92364b": "计算机控制",
         "cd50cec5d7": "通过 Orca 协调多个编码智能体",
         "58a868e8e4": "编排",
-        "7c79d3b7bf": "可选",
         "f70ac54d38": "AI 提供商账户",
         "4121f7a0a2": "管理智能体、默认项与命令",
         "b49abbd2f7": "智能体",
@@ -6428,7 +6436,7 @@
                 "message": "Codex 用量将在下次运行 Codex 时更新"
               }
             },
-            "remoteOwnerNotConfigured": "未在 {{server}} 上配置",
+            "remoteOwnerNotConfigured": "未配置",
             "remoteOwnerSignInSavedHere": "其登录信息仅保存在此电脑上",
             "claudeNoUsageFromHost": "{{server}} 无用量数据",
             "claudeUnknownOnHost": "无法从 {{server}} 获取 Claude 用量，可能未在那里登录，或使用的是 API 密钥计费",
@@ -7561,7 +7569,6 @@
         },
         "AddRepoNestedImportStep": {
           "496f68cf8c": "扫描存储库，单击停止",
-          "a32bef9516": "停止扫描",
           "2f8298f3c3": "停止扫描",
           "8db50afe1a": "从文件夹导入存储库",
           "aa0247680d": "单独导入",
@@ -7613,9 +7620,6 @@
         "AddRepoStartSteps": {
           "acf895cb42": "添加一个项目以开始使用 Orca",
           "d13757911c": "添加项目",
-          "d301db1c9a": "扫描存储库，单击停止",
-          "69ea7f8dc4": "停止扫描",
-          "9906cae183": "停止扫描",
           "87596c1446": "其他添加方式"
         },
         "AddRepoStepIndicator": {
@@ -10260,7 +10264,6 @@
         "RecentTabOrderControl": {
           "3b17c81ede": "标签条顺序",
           "6e6a3fcc61": "最近使用",
-          "a867a0889f": "最近或标签栏",
           "b5cfdc0198": "标签页顺序"
         },
         "RepositoryHooksSection": {
@@ -10617,7 +10620,6 @@
           "cfa34f4465": "分支命名、基础引用和 Git AI Author",
           "b07041697f": "连接 GitHub、GitLab、Linear 和代码托管服务",
           "c9ca101a3b": "集成",
-          "f9b77539fd": "工作区默认值、应用设置与维护",
           "7807c11c4d": "通用",
           "6855b0f77d": "完成 Orca 并行智能体工作流所需的核心步骤",
           "6d119427ef": "入门清单",
@@ -10634,7 +10636,6 @@
           "17bdee4ff1": "放弃未保存的 AI 设置？",
           "084d8fac5b": "隐私与安全",
           "23931df7e8": "远程主机",
-          "8bd117d669": "界面",
           "e1578cd4bc": "工作流程",
           "9abb9be3bc": "初始设置",
           "23c6874fdf": "AI 能力",
@@ -33818,8 +33819,6 @@
         "tryItGroupExample": "@{{name}} 检查预发环境日志",
         "connectBotTitle": "将 {{name}} 连接到 {{service}}",
         "scanLead": "使用 {{service}} 应用扫码，或在浏览器中打开。",
-        "linkExpiredLead": "链接已过期，",
-        "getNewLink": "获取新链接",
         "waitingShort": "正在等待扫码…",
         "copyLink": "复制链接"
       },

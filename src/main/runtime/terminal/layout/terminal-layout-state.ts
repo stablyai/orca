@@ -31,17 +31,3 @@ export type LayoutQueueEntry = {
     waiters: ((r: ApplyLayoutResult) => void)[]
   }[]
 }
-
-export type PendingSoftLeaverEntry = {
-  clientId: string
-  timer: ReturnType<typeof setTimeout>
-  record: {
-    clientId: string
-    viewport: { cols: number; rows: number } | null
-    wasResizedToPhone: boolean
-    previousCols: number | null
-    previousRows: number | null
-    subscribedAt: number
-    lastActedAt: number
-  }
-}

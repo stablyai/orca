@@ -23,7 +23,7 @@ import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
-import { formatLarkPairingCommand, larkAppSettingsUrl } from './lark-setup-step'
+import { formatLarkPairingCommand, larkAppDisplayName, larkAppSettingsUrl } from './lark-setup-step'
 
 const LARK = { id: 'lark', Icon: LarkIcon } as const
 
@@ -62,7 +62,6 @@ export function BotLarkCard({
       ? t('bots.lark.service.feishu', 'Feishu')
       : t('bots.lark.service.lark', 'Lark')
   const place = face.live?.tenantName || app.tenantName || service
-  const appName = face.live?.botName || app.botName || bot.name
 
   const people = useMemo((): BotWhoCanAskService => {
     const ownerId = face.live?.ownerOpenId ?? app.ownerOpenId ?? null
@@ -198,6 +197,7 @@ export function BotLarkCard({
     }
   }
 
+  const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
   const howToAsk = t(
     'bots.lark.connection.howToAsk',
     'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',

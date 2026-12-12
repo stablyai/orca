@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -26,6 +26,7 @@ import { BrowserUserAgentSetting } from './BrowserUserAgentSetting'
 import { BrowserSitePermissionsSetting } from './BrowserSitePermissionsSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { BrowserSessionCookiesSection } from './profiles/BrowserSessionCookiesSection'
+import { cancelBrowserSessionCookieScrollFrames } from './profiles/browser-session-cookie-scroll-frames'
 import { BrowserNewProfileDialog } from './profiles/BrowserNewProfileDialog'
 import { BrowserExtensionsSection } from './extensions/BrowserExtensionsSection'
 import { getBrowserExtensionsSearchEntry } from './extensions/browser-extensions-search'
@@ -61,13 +62,6 @@ type BrowserPaneProps = {
   onOpenComputerUse?: () => void
 }
 
-function cancelBrowserSessionCookieScrollFrames(frameIds: MutableRefObject<number[]>): void {
-  for (const frameId of frameIds.current) {
-    cancelAnimationFrame(frameId)
-  }
-  frameIds.current = []
-}
-
 export function BrowserPane({
   settings,
   updateSettings,
@@ -77,10 +71,11 @@ export function BrowserPane({
   const languageRevision = useUiLanguageRevision()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const browserDefaultUrl = useAppStore((s) => s.browserDefaultUrl)
+  const setBrowserDefaultUrl = appStoreActions.setBrowserDefaultUrl
   const browserDefaultSearchEngine = useAppStore((s) => s.browserDefaultSearchEngine)
+  const setBrowserDefaultSearchEngine = appStoreActions.setBrowserDefaultSearchEngine
   const browserDefaultZoomLevel = useAppStore((s) => s.browserDefaultZoomLevel)
-  const { setBrowserDefaultUrl, setBrowserDefaultSearchEngine, setBrowserDefaultZoomLevel } =
-    appStoreActions
+  const setBrowserDefaultZoomLevel = appStoreActions.setBrowserDefaultZoomLevel
   const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
   const repos = useUserManagedRepos()
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
