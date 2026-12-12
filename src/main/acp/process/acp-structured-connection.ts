@@ -42,6 +42,7 @@ export type AcpStructuredConnection = Pick<
   | 'prompt'
   | 'cancel'
   | 'setConfigOption'
+  | 'setMode'
   | 'setModel'
   | 'requestExtension'
   | 'closeSession'
