@@ -18,7 +18,7 @@ export async function ownerViews(
   const views = await context.runtime.botItems.views(
     records,
     summary,
-    false,
+    true,
     itemsViewerOf(context)
   )
   const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
