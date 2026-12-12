@@ -1,4 +1,7 @@
 // Snapshot schema, parser and small helpers for the Feishu/Lark local state file.
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
@@ -17,6 +20,14 @@ export type LarkSeenPerson = {
   openId: string
   name: string
   lastSeenAt: number
+}
+
+export type LarkPendingStatusCard = {
+  appId: string
+  externalId: string
+  messageId: string
+  deliveryIds: string[]
+  createdAt: number
 }
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
@@ -48,12 +59,23 @@ const LarkSeenMessageSchema = lazyZodSchema(() =>
   })
 )
 
+const LarkPendingStatusCardSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string(),
+    externalId: z.string(),
+    messageId: z.string(),
+    deliveryIds: z.array(z.string()),
+    createdAt: z.number()
+  })
+)
+
 const LarkStateSnapshotSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
     threads: z.array(LarkThreadRecordSchema),
     seenPeople: z.array(LarkSeenPersonSchema),
-    seenMessages: z.array(LarkSeenMessageSchema)
+    seenMessages: z.array(LarkSeenMessageSchema),
+    pendingStatusCards: z.array(z.unknown()).optional()
   })
 )
 
@@ -82,7 +104,12 @@ export function capForApp<T extends { appId: string }>(
   }
 }
 
-export type LarkStateSnapshot = z.infer<typeof LarkStateSnapshotSchema>
+export type LarkStateSnapshot = Omit<
+  z.infer<typeof LarkStateSnapshotSchema>,
+  'pendingStatusCards'
+> & {
+  pendingStatusCards?: LarkPendingStatusCard[]
+}
 
 export function parseSnapshot(raw: string): LarkStateSnapshot | 'corrupt' | 'newer' {
   let json: unknown
@@ -93,7 +120,19 @@ export function parseSnapshot(raw: string): LarkStateSnapshot | 'corrupt' | 'new
   }
   const parsed = LarkStateSnapshotSchema.safeParse(json)
   if (parsed.success) {
-    return parsed.data
+    const { pendingStatusCards: rawCards, ...rest } = parsed.data
+    const validCards = rawCards?.flatMap((entry) => {
+      const checked = LarkPendingStatusCardSchema.safeParse(entry)
+      if (!checked.success) {
+        console.warn('[lark] Skipping malformed pendingStatusCard entry in state snapshot')
+        return []
+      }
+      return [checked.data]
+    })
+    return {
+      ...rest,
+      ...(validCards !== undefined ? { pendingStatusCards: validCards } : {})
+    }
   }
   const version = typeof json === 'object' && json !== null && 'version' in json ? json.version : 0
   return typeof version === 'number' && version > 1 ? 'newer' : 'corrupt'
@@ -108,4 +147,40 @@ export function deleteForApp(map: Map<string, { appId: string }>, appId: string)
     }
   }
   return changed
+}
+
+export async function readSnapshotFile(
+  filePath: string
+): Promise<
+  { status: 'ok'; snapshot: LarkStateSnapshot } | { status: 'missing' | 'backup' | 'error' }
+> {
+  let raw: string
+  try {
+    raw = await readFile(filePath, 'utf8')
+  } catch (error) {
+    if (isEnoent(error)) {
+      return { status: 'missing' }
+    }
+    console.warn('[lark] Failed to read state file; keeping it untouched:', error)
+    return { status: 'error' }
+  }
+  const snapshot = parseSnapshot(raw)
+  if (typeof snapshot === 'string') {
+    // Preserve unreadable or newer-version state files instead of overwriting them.
+    await rename(filePath, `${filePath}.${snapshot}.bak`)
+    return { status: 'backup' }
+  }
+  return { status: 'ok', snapshot }
+}
+
+export async function writeSnapshotFile(filePath: string, payload: string): Promise<void> {
+  await mkdir(dirname(filePath), { recursive: true, mode: 0o700 })
+  const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    await writeFile(tmpPath, payload, { encoding: 'utf8', mode: 0o600 })
+    await rename(tmpPath, filePath)
+  } catch (error) {
+    await rm(tmpPath, { force: true }).catch(() => undefined)
+    throw error
+  }
 }

@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { useStickyFilterScroll } from './filter-results-scroll'
 import { useGitCommitActionsSupport } from '@/runtime/source-control/git/git-commit-actions-capability'
 import { shouldShowSourceControlCompareUnavailableCard } from './header-toolbar'
@@ -6,6 +6,7 @@ import { shouldRenderCommitArea } from '../commit/component-gates'
 import { SourceControlBranchSection, branchSectionCountTitle } from '../listing/branch-section'
 import { SourceControlContentStatus, SourceControlFilterFeedback } from '../listing/content-status'
 import { SourceControlUncommittedSections } from '../listing/uncommitted-sections'
+import { getWorkingTreeAbsentPaths } from '../listing/working-tree-absent-paths'
 import { CompareUnavailable } from '../sync/compare-summary'
 import { SourceControlCommitSurface } from './commit-surface'
 import { SourceControlForkPushNotice } from './fork-push-notice'
@@ -38,6 +39,7 @@ export function SourceControlPanelContent({
     conflictOperation,
     diffCommentCountByPath,
     displaySections,
+    entries,
     expandedSubmoduleKeys,
     fileFilterState,
     fileListScrollElement,
@@ -93,6 +95,7 @@ export function SourceControlPanelContent({
   const recovery = useGitCommitActionsSupport(
     conflictOperation === 'revert' ? model.activeRepoTarget : null
   )
+  const workingTreeAbsentPaths = useMemo(() => getWorkingTreeAbsentPaths(entries), [entries])
   const hasFilteredUncommittedEntries = displaySections.length > 0
   const hasFilteredBranchEntries = filteredBranchEntries.length > 0
   const scopeKind = changeScope.kind
@@ -237,6 +240,7 @@ export function SourceControlPanelContent({
           handleUnstage={handleUnstage}
           requestDiscardEntry={requestDiscardEntry}
           diffCommentCountByPath={diffCommentCountByPath}
+          workingTreeAbsentPaths={workingTreeAbsentPaths}
         />
       )}
 
@@ -293,6 +297,7 @@ export function SourceControlPanelContent({
           activeConnectionId={activeConnectionId}
           openEntry={openCommittedDiff}
           diffCommentCountByPath={diffCommentCountByPath}
+          workingTreeAbsentPaths={workingTreeAbsentPaths}
         />
       )}
 
@@ -323,6 +328,7 @@ export function SourceControlPanelContent({
           openEntry={(entry, event) => openCommitFile(changeScope.commit, entry, event)}
           // Review notes belong to working-tree diffs, not to a past commit's rows.
           diffCommentCountByPath={NO_COMMENT_COUNTS}
+          workingTreeAbsentPaths={workingTreeAbsentPaths}
         >
           {commitFilesPending || (!hasFilteredBranchEntries && !normalizedFilter) ? (
             <CommitScopeFilesStatus

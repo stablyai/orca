@@ -17,7 +17,7 @@ import {
   browserPasswordProtectionFailure,
   changeBrowserPasswordVaultEntry,
   type BrowserPasswordEntryChange,
-  browserPasswordsUnavailable,
+  browserPasswordVaultDeleted,
   readBrowserPasswordVault,
   removeBrowserPasswordVaultFile,
   sealBrowserVaultValue,
@@ -53,7 +53,7 @@ export class BrowserPasswordStore {
 
   private load(): BrowserPasswordStoreResult<BrowserPasswordVaultState> {
     if (this.retired) {
-      return browserPasswordsUnavailable('This password vault was deleted.')
+      return browserPasswordVaultDeleted()
     }
     // Checked every call: protection can be lost after the cache was filled.
     const failure = browserPasswordProtectionFailure()
@@ -322,7 +322,7 @@ export class BrowserPasswordStore {
   /** For profile deletion: removes the vault whatever state it is in. */
   deleteFile(): BrowserPasswordStoreResult<true> {
     if (this.retired) {
-      return browserPasswordsUnavailable('This password vault was deleted.')
+      return browserPasswordVaultDeleted()
     }
     const removed = removeBrowserPasswordVaultFile(this.filePath)
     if (removed.ok) {

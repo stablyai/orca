@@ -233,8 +233,10 @@ describe('useWorkspaceCleanupRemoval Browse failures', () => {
       act(() => submit(newer))
       await act(() => vi.advanceTimersByTimeAsync(0))
       expect(result.current.rowFailures[identity]).toEqual(newerFailure)
-      expect(toast.error).toHaveBeenCalledWith('Workspaces not removed: 1', {
-        description: newerFailure.message
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      const [errorTitle] = vi.mocked(toast.error).mock.calls[0]
+      expect(errorTitle).toMatchObject({
+        props: { text: `Couldn't remove "\u2068${row.displayName}\u2069"` }
       })
       vi.mocked(toast.error).mockClear()
       act(() => useWorkspaceCleanupRunStore.getState().dismissRun())
