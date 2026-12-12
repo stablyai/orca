@@ -166,6 +166,7 @@ import {
   createWorktreeSharedPaths
 } from './linked-paths/worktree-symlinks'
 import { formatWorktreeIncludeCopyWarning } from './linked-paths/worktree-include-copy-budget'
+import { copyWorktreeEnvFiles, projectCopiesEnvFiles } from './linked-paths/worktree-env-file-copy'
 import { resolveWorktreeIncludePaths } from '../../git/worktrees/content-paths/worktree-include-file'
 import { resolveWorktreeSharedDirectories } from '../../git/worktrees/content-paths/worktree-shared-directories'
 import { normalizeSparseDirectories } from '../repos/sparse-checkout-directories'
@@ -1949,6 +1950,14 @@ async function performLocalWorktreeCreate(
     })
   }
 
+  // Project config can request .env* copies at any depth; like include copies, failure degrades to a warning.
+  let envFileCopyWarning: string | undefined
+  if (projectCopiesEnvFiles(store, repo.id)) {
+    await timing.time('copy_env_files', async () => {
+      envFileCopyWarning = await copyWorktreeEnvFiles(repo.path, created.path)
+    })
+  }
+
   // Created branch hooks are authoritative; benign divergence from primary must not disable setup (#1280).
   let setup: CreateWorktreeResult['setup']
   let defaultTabs: CreateWorktreeResult['defaultTabs']
@@ -2067,6 +2076,7 @@ async function performLocalWorktreeCreate(
   const createWarning = [
     staleBaseWarning,
     includeCopyWarning,
+    envFileCopyWarning,
     addResult.upstreamWarning,
     stagedStartup.warning
   ]

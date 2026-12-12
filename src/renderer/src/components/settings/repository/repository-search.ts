@@ -288,6 +288,7 @@ export function getRepositoryPaneSearchMetadata(
     projectRuntime: parts.projectRuntime ? [parts.projectRuntime] : [],
     sparsePresets: worktrees?.sparsePresets ?? [],
     sharedPaths: worktrees?.sharedPaths ?? [],
+    envFiles: worktrees?.envFiles ?? [],
     sourceControlAi: parts.sourceControlAi ?? [],
     mcp: parts.mcp ?? [],
     hooks: parts.hooks ?? [],

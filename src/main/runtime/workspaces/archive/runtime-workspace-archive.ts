@@ -169,7 +169,7 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
     }
     // The create fence keeps the project from being removed while its checkout comes back.
     const warning = await withProjectWorktreeCreate(repo, async () => {
-      const { includeCopyWarning } = await recreateArchivedCheckout(
+      const { contentCopyWarning } = await recreateArchivedCheckout(
         store,
         repo,
         worktreeId,
@@ -190,7 +190,7 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
         settings: store.getSettings(),
         runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
         shouldUseSetupRunner: false,
-        warning: includeCopyWarning
+        warning: contentCopyWarning
       })
       return setup.warning
     })
