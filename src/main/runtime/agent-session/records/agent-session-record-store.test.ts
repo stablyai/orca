@@ -793,6 +793,15 @@ describe('workspace location rekey', () => {
       { session_id: 'session-moved', workspace_id: 'folder:ws-2' },
       { session_id: 'session-stays', workspace_id: NATIVE.workspaceId }
     ])
+    const movedMarks = await withTestAgentSessionDatabase(directory, (sqlite) =>
+      sqlite
+        .prepare(
+          "SELECT key, value FROM agent_session_store_meta WHERE key LIKE 'journal.moved-chat:%'"
+        )
+        .all()
+    )
+    // Session History keeps the moved chat's journal row by this mark.
+    expect(movedMarks).toEqual([{ key: 'journal.moved-chat:session-moved', value: String(at) }])
     const reopened = await open()
     const moved = reopened.getRecord('session-moved')
     expect(moved?.location).toEqual(target)
