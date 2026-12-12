@@ -20,6 +20,10 @@ import { formatLocalTime } from '../output/local-time'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { formatAutomationResultsTo } from './automation-results-to'
 import {
+  formatAutomationRunPrecheck,
+  formatAutomationRunTimestamps
+} from './automation-run-detail-format'
+import {
   formatAutomationRunWaiting,
   formatAutomationRunWaitingDetail
 } from './automation-run-waiting-format'
@@ -291,6 +295,7 @@ export function formatAutomationRun(
       : []),
     `trigger: ${result.run.trigger}`,
     `scheduledFor: ${new Date(result.run.scheduledFor).toISOString()}`,
+    ...formatAutomationRunTimestamps(result.run),
     ...(result.run.workspaceId ? [`workspaceId: ${result.run.workspaceId}`] : []),
     ...(result.run.terminalSessionId ? [`terminalSessionId: ${result.run.terminalSessionId}`] : []),
     ...(result.run.terminalPaneKey ? [`terminalPaneKey: ${result.run.terminalPaneKey}`] : []),
@@ -299,20 +304,6 @@ export function formatAutomationRun(
     ...(result.run.error ? [`error: ${result.run.error}`] : []),
     formatAutomationRunFollowUp(result.run.automationId, target)
   ].join('\n')
-}
-
-function formatAutomationRunPrecheck(run: AutomationRun): string {
-  const result = run.precheckResult
-  if (!result) {
-    return 'none'
-  }
-  const outcome = result.timedOut
-    ? 'timed out'
-    : result.error
-      ? 'error'
-      : `exit ${result.exitCode ?? 'unknown'}`
-  const output = result.stderr.trim() || result.stdout.trim()
-  return output ? `${outcome}; ${output}` : outcome
 }
 
 export function formatAutomationRunsPage(result: {
@@ -328,9 +319,15 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
     return 'No automation runs found.'
   }
   return result.runs
-    .map(
-      (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+    .map((run) =>
+      [
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}`,
+        columnField(run.title),
+        ...(run.waiting ? [formatAutomationRunWaiting(run.status, run.waiting)] : []),
+        ...formatAutomationRunTimestamps(run),
+        ...(run.precheckResult ? [`precheck: ${formatAutomationRunPrecheck(run)}`] : []),
+        ...(run.error ? [`error: ${run.error}`] : [])
+      ].join('\n')
     )
     .join('\n\n')
 }
