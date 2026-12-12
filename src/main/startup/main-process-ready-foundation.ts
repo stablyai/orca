@@ -35,7 +35,7 @@ import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
   initializeBrowserSessionsForApp,
-  whenBrowserSessionsReadyForRestoredTabs
+  startBrowserSessionsReadyForRestoredTabs
 } from '../browser/sessions/browser-session-startup'
 import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
@@ -324,5 +324,6 @@ export async function initializeReadyFoundation(): Promise<void> {
   })
   browserSiteDisplayController.followZoomSettings(nativeSettings)
   browserManager.setSiteDisplayController(browserSiteDisplayController)
-  await whenBrowserSessionsReadyForRestoredTabs()
+  // Run cookie restore and proxy setup in the background; first browser tab load awaits completion.
+  void startBrowserSessionsReadyForRestoredTabs()
 }

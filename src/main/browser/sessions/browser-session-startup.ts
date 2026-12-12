@@ -18,9 +18,11 @@ import { browserManager } from '../guest-lifecycle/manager/browser-manager'
 import { listenForBrowserSystemDialogs } from '../guest-lifecycle/prompts/browser-system-dialogs'
 import { listenForBrowserGuestPageVisibility } from '../guest-lifecycle/visibility/browser-guest-page-visibility'
 import { ensureLocalBrowserWebRtcGuard } from '../network/egress/local-browser-webrtc-policy'
+import { setPendingBrowserSessionsReadyForRestoredTabs } from './browser-session-restore-gate'
 
 let initialized = false
 let profilesRead = false
+let restoredTabsReadyPromise: Promise<void> | null = null
 
 export async function initializeBrowserSessionsForApp(
   activeProfile?: BrowserSessionRegistryProfileOptions & {
@@ -83,8 +85,7 @@ export function browserSessionProfilesReadAtStartup(): boolean {
   return profilesRead
 }
 
-/** Restored tabs must load through their proxy and signed in. Extensions start with each profile's first page. */
-export async function whenBrowserSessionsReadyForRestoredTabs(): Promise<void> {
+async function runBrowserSessionsReadyForRestoredTabs(): Promise<void> {
   const profiles = browserSessionRegistry.listProfiles()
   const [{ restoreBrowserSessionCookies }, { awaitBrowserSessionProxies }] = await Promise.all([
     import('../cookies/session-restore/browser-session-cookie-restore'),
@@ -99,4 +100,18 @@ export async function whenBrowserSessionsReadyForRestoredTabs(): Promise<void> {
     console.warn('[proxy] Failed to apply network proxy settings to browser sessions')
   }
   await cookiesRestored
+}
+
+/** Starts cookie restore + proxy setup in the background so window creation does not wait on them. */
+export function startBrowserSessionsReadyForRestoredTabs(): Promise<void> {
+  if (!restoredTabsReadyPromise) {
+    restoredTabsReadyPromise = runBrowserSessionsReadyForRestoredTabs()
+    setPendingBrowserSessionsReadyForRestoredTabs(restoredTabsReadyPromise)
+  }
+  return restoredTabsReadyPromise
+}
+
+/** Restored tabs must load through their proxy and signed in. Extensions start with each profile's first page. */
+export function whenBrowserSessionsReadyForRestoredTabs(): Promise<void> {
+  return startBrowserSessionsReadyForRestoredTabs()
 }

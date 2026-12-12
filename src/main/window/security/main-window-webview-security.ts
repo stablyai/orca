@@ -13,6 +13,7 @@ import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-l
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
+import { getPendingBrowserSessionsReadyForRestoredTabs } from '../../browser/sessions/browser-session-restore-gate'
 import {
   enforceLocalSshWebRtcPolicyForGuest,
   isLocalSshBrowserPartition
@@ -225,7 +226,12 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     // A profile starts its extensions with its first tab, not at launch.
     if (extensionProfileId) {
       browserSessionRegistry.attachExtensions(extensionProfileId)
-      holdWebviewFirstLoadForExtensions(mainWindow.webContents, extensionProfileId, params)
+      holdWebviewFirstLoadForExtensions(
+        mainWindow.webContents,
+        extensionProfileId,
+        params,
+        isProfilePartition ? getPendingBrowserSessionsReadyForRestoredTabs() : null
+      )
     }
   })
 

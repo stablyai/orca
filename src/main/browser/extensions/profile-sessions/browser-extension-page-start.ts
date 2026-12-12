@@ -132,19 +132,24 @@ export function loadPageWhenReady(
   })
 }
 
-/** will-attach-webview for a tab that runs extensions: its first load waits for its profile's extensions. */
+/** will-attach-webview for a tab that runs extensions: its first load waits for its profile's extensions (and any startup session restore). */
 export function holdWebviewFirstLoadForExtensions(
   embedder: Electron.WebContents,
   profileId: string,
-  params: Record<string, string>
+  params: Record<string, string>,
+  extraReady?: Promise<void> | null
 ): void {
   const src = params.src
   const starting = src ? whileExtensionsStart(profileId) : null
-  if (!src || !starting) {
+  if (!src || (!starting && !extraReady)) {
     return
   }
+  const combined: Promise<void> =
+    starting && extraReady
+      ? Promise.all([starting, extraReady]).then(() => undefined)
+      : (starting ?? extraReady!)
   // A blank bootstrap (This-device pages) keeps main's bound to fit their 5 s mount deadline.
-  const ready = src === 'about:blank' ? withinFirstLoadWait(starting) : starting
+  const ready = src === 'about:blank' ? withinFirstLoadWait(combined) : combined
   // Electron loads params.src when the guest attaches; without it the guest waits blank.
   delete params.src
   // Why: Electron creates the guest synchronously right after will-attach-webview.

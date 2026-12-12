@@ -1,5 +1,6 @@
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
 import { randomUUID } from 'node:crypto'
+import { getPendingBrowserSessionsReadyForRestoredTabs } from '../sessions/browser-session-restore-gate'
 import { BrowserError } from '../browser-error'
 import { waitForBrowserGuestLoad } from './browser-guest-load'
 import { browserNavigationError } from './browser-navigation-error'
@@ -235,16 +236,23 @@ export function startBrowserPageAttach(guest: Electron.WebContents, url?: string
   }
   const restore = (): Promise<void> =>
     guest.navigationHistory.restore({ entries: snapshot!.entries, index: snapshot!.index })
+  const pendingSessionsReady = getPendingBrowserSessionsReadyForRestoredTabs()
   const firstLoad = (): Promise<void> => {
-    if (!snapshot) {
-      return guest.loadURL(url ?? navigationUrl)
+    const start = (): Promise<void> => {
+      if (guest.isDestroyed()) {
+        return Promise.resolve()
+      }
+      if (!snapshot) {
+        return guest.loadURL(url ?? navigationUrl)
+      }
+      if (!attach.requested) {
+        return restore()
+      }
+      // The back list comes back, then the entered address loads after it, as a new navigation would.
+      void restore().catch(() => {})
+      return guest.loadURL(navigationUrl)
     }
-    if (!attach.requested) {
-      return restore()
-    }
-    // The back list comes back, then the entered address loads after it, as a new navigation would.
-    void restore().catch(() => {})
-    return guest.loadURL(navigationUrl)
+    return pendingSessionsReady ? pendingSessionsReady.then(start) : start()
   }
   const promise = waitForBrowserGuestLoad(guest, firstLoad)
     .catch((error: unknown) => {
