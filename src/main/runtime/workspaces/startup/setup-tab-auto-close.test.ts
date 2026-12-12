@@ -155,6 +155,26 @@ describe('SetupTabAutoClose', () => {
     expect(closed).toEqual(['started'])
   })
 
+  it('closes a fast expected Setup whose marker arrived before spawn commit, while ignoring reattached output', () => {
+    const facts = new TerminalRunFactsRegister()
+    const { owner, closed } = fixture({
+      readRecentOutput: () => `done${done(0)}`,
+      isFreshProcess: (ptyId) => facts.read(ptyId, undefined).freshSpawn
+    })
+    owner.expect('wt', TOKEN)
+    // Reattached terminal already holds an old marker before its spawn commit arrives.
+    owner.adoptRegisteredPty('reattached', 'wt')
+    facts.recordSpawnCommit({ id: 'reattached', incarnationId: 'i1', isReattach: true })
+    owner.noteSpawnCommitted('reattached')
+    expect(closed).toEqual([])
+    // Fast local Setup prints its marker before publishCommittedPtySpawn records freshSpawn.
+    owner.adoptRegisteredPty('fast-setup', 'wt')
+    expect(closed).toEqual([])
+    facts.recordSpawnCommit({ id: 'fast-setup', incarnationId: 'i2' })
+    owner.noteSpawnCommitted('fast-setup')
+    expect(closed).toEqual(['fast-setup'])
+  })
+
   it('closes a PTY watched twice only once', () => {
     const { owner, listeners, closed } = fixture()
     owner.expect('wt', TOKEN)

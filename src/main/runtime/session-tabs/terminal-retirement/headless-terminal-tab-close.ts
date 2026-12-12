@@ -17,6 +17,7 @@ import { appendRetiredTerminalSurfaceProofs } from '../../../../shared/workspace
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { RuntimeTerminalRename } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { MobileSessionTabCloseOptions } from '../../session-lifecycle/close/mobile-session-tab-close-outcome'
 import { windowOwns } from '../person/person-workspace-target'
 
 export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends OrcaRuntimeWithMainLayoutTabMoves {
@@ -50,6 +51,7 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
       authorizedPty?: RuntimePtyWorktreeRecord
       force?: boolean
       reason?: RuntimeSessionTabCloseReason
+      autoCloseSetup?: MobileSessionTabCloseOptions['autoCloseSetup']
     } = {}
   ): Promise<void> {
     const closedParentTabId = tab.parentTabId
@@ -72,7 +74,18 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
       {
         allowMissing: options.allowMissingPersistedTab,
         force: options.force,
-        reason: options.reason
+        reason: options.reason,
+        ...(options.autoCloseSetup
+          ? {
+              autoCloseSetup: {
+                ...options.autoCloseSetup,
+                hasOtherNonTerminalSurface: () =>
+                  (this.mobileSessionTabsByWorktree.get(worktreeId)?.tabs ?? []).some(
+                    (row) => row.type !== 'terminal' && row.id !== closedParentTabId
+                  )
+              }
+            }
+          : {})
       }
     )
     if (!acknowledgeRetirement().matches) {

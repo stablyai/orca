@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { terminalSurfaceCloseMutation } from '../../terminal/surface/terminal-surface-close'
 import { assertSetupTabMayClose } from './mobile-session-setup-close-guard'
 
 const guard = (overrides: { pinned?: boolean; leafId?: string } = {}) => ({
@@ -18,6 +20,46 @@ const pane = (parentTabId: string, leafId: string, ptyId: string | null = null) 
 const shell = pane('tab-shell', 'leaf-shell', 'pty-shell')
 const closes = (options: ReturnType<typeof guard>, rows: ReturnType<typeof pane>[]) =>
   (() => assertSetupTabMayClose(options, rows, 'tab-setup')) satisfies () => void
+
+function persistedSession(
+  tabIds: string[],
+  setupLeaves: string[] = ['leaf-setup']
+): WorkspaceSessionState {
+  return {
+    activeRepoId: null,
+    activeWorktreeId: 'wt',
+    activeTabId: tabIds[0] ?? null,
+    tabsByWorktree: {
+      wt: tabIds.map((id, index) => ({
+        id,
+        ptyId: id === 'tab-setup' ? 'pty-setup' : `pty-${id}`,
+        worktreeId: 'wt',
+        title: id,
+        customTitle: null,
+        color: null,
+        sortOrder: index,
+        createdAt: 1
+      }))
+    },
+    terminalLayoutsByTabId: {
+      'tab-setup': {
+        root:
+          setupLeaves.length === 1
+            ? { type: 'leaf', leafId: setupLeaves[0] }
+            : {
+                type: 'split',
+                direction: 'horizontal',
+                ratio: 0.5,
+                first: { type: 'leaf', leafId: setupLeaves[0] },
+                second: { type: 'leaf', leafId: setupLeaves[1] }
+              },
+        activeLeafId: setupLeaves[0],
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [setupLeaves[0]]: 'pty-setup' }
+      }
+    }
+  }
+}
 
 describe('assertSetupTabMayClose', () => {
   it('lets a lone Setup pane with another tab close', () => {
@@ -44,5 +86,90 @@ describe('assertSetupTabMayClose', () => {
 
   it('ignores a close that is not an auto-close', () => {
     expect(() => assertSetupTabMayClose({}, [], 'tab-setup')).not.toThrow()
+  })
+})
+
+describe('durable headless Setup auto-close guard', () => {
+  it('refuses to commit when an earlier queued durable close removed the only other tab', () => {
+    let session = persistedSession(['tab-setup', 'tab-shell'])
+    const closeShell = terminalSurfaceCloseMutation({
+      worktreeId: 'wt',
+      target: { kind: 'tab', tabId: 'tab-shell' },
+      options: { reason: 'user' },
+      requestedSession: session,
+      ownerMatches: () => true,
+      hostIds: () => ['local'],
+      getSession: () => session,
+      setSession: (next) => {
+        session = next
+      },
+      onClosed: () => {}
+    })
+    const closeSetup = terminalSurfaceCloseMutation({
+      worktreeId: 'wt',
+      target: { kind: 'tab', tabId: 'tab-setup' },
+      options: {
+        reason: 'user',
+        autoCloseSetup: { leafId: 'leaf-setup', ptyId: 'pty-setup' }
+      },
+      requestedSession: session,
+      ownerMatches: () => true,
+      hostIds: () => ['local'],
+      getSession: () => session,
+      setSession: (next) => {
+        session = next
+      },
+      onClosed: () => {}
+    })
+    expect(closeShell().value).toBeUndefined()
+    const outcome = closeSetup()
+    expect(outcome.value?.message).toBe('setup_tab_kept')
+    expect(outcome.persist).toBe(false)
+    expect(session.tabsByWorktree.wt?.map((tab) => tab.id)).toEqual(['tab-setup'])
+  })
+
+  it('refuses to commit when the Setup tab was concurrently split in durable state', () => {
+    let session = persistedSession(['tab-setup', 'tab-shell'], ['leaf-setup', 'leaf-2'])
+    const outcome = terminalSurfaceCloseMutation({
+      worktreeId: 'wt',
+      target: { kind: 'tab', tabId: 'tab-setup' },
+      options: {
+        reason: 'user',
+        autoCloseSetup: { leafId: 'leaf-setup', ptyId: 'pty-setup' }
+      },
+      requestedSession: session,
+      ownerMatches: () => true,
+      hostIds: () => ['local'],
+      getSession: () => session,
+      setSession: (next) => {
+        session = next
+      },
+      onClosed: () => {}
+    })()
+    expect(outcome.value?.message).toBe('setup_tab_kept')
+    expect(outcome.persist).toBe(false)
+    expect(session.tabsByWorktree.wt?.map((tab) => tab.id)).toEqual(['tab-setup', 'tab-shell'])
+  })
+
+  it('commits when another tab still remains and the Setup pane is unchanged', () => {
+    let session = persistedSession(['tab-setup', 'tab-shell'])
+    const outcome = terminalSurfaceCloseMutation({
+      worktreeId: 'wt',
+      target: { kind: 'tab', tabId: 'tab-setup' },
+      options: {
+        reason: 'user',
+        autoCloseSetup: { leafId: 'leaf-setup', ptyId: 'pty-setup' }
+      },
+      requestedSession: session,
+      ownerMatches: () => true,
+      hostIds: () => ['local'],
+      getSession: () => session,
+      setSession: (next) => {
+        session = next
+      },
+      onClosed: () => {}
+    })()
+    expect(outcome.value).toBeUndefined()
+    expect(session.tabsByWorktree.wt?.map((tab) => tab.id)).toEqual(['tab-shell'])
   })
 })

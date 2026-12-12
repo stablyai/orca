@@ -6,6 +6,11 @@ import '../../../../../../orchestration/db/contract-constants'
 import '../../../../../../orchestration/db/messages/mailbox-routing-page'
 import '../../../../../../orchestration/db/dispatch-row-writer'
 import '../../../../../../orchestration/db/attempt-outcome-projection'
+import {
+  appendFederationSetupEffect,
+  appendFederationTerminalEffects,
+  type FederationEffect
+} from '../../../../../../orchestration/legacy-remote/federation-effects'
 import { monitorFederatedSetup } from '../../../../../../orchestration/legacy-remote/federation-setup'
 import { createOrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
 import { monitorWorkerSetup, type WorkerSetupReceipt } from './worker-placement-topology'
@@ -138,5 +143,45 @@ describe('setup completion mail', () => {
     expect(relayed.map((item) => JSON.parse(item.payload))).toMatchObject([
       { subject: `Setup failed for worker ${failed}`, priority: 'high' }
     ])
+  })
+
+  it('preserves the receipt setup handle on federated setup effects after an early auto-close', async () => {
+    db = new OrchestrationDb(':memory:')
+    const dispatchId = 'ctx_remote_early_close'
+    db.createRemoteDispatchAttachment({
+      runId: 'run-home',
+      dispatchId,
+      taskId: 'task_remote_early_close',
+      homePeerFingerprint: 'home_peer',
+      protocolVersion: 1,
+      runtimeEpoch: 'worker_epoch',
+      mutationReceipt: {
+        callerFingerprint: 'home_peer',
+        requestId: 'attach_remote_early_close',
+        method: 'orchestration.federationAttachStart',
+        payloadHash: 'attach_hash_early'
+      }
+    })
+    const fedEffects: FederationEffect[] = []
+    appendFederationTerminalEffects(
+      fedEffects,
+      [{ handle: 'term_agent', title: 'worker' }],
+      'term_agent',
+      'term_setup'
+    )
+    appendFederationSetupEffect(fedEffects, setup(), 'term_setup')
+    expect(fedEffects.find((effect) => effect.kind === 'setup')?.terminalId).toBe('term_setup')
+    monitorFederatedSetup({
+      runtime: runtime(0),
+      db,
+      dispatchId,
+      worktreeId: 'repo::/worktrees/child',
+      terminalHandle: 'term_agent',
+      setup: setup(),
+      effects: fedEffects
+    })
+    await vi.waitFor(() =>
+      expect(db.getRemoteDispatchAttachment(dispatchId)?.setup_state).toBe('succeeded')
+    )
   })
 })

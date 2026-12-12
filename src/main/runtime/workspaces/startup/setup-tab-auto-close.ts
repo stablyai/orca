@@ -24,6 +24,12 @@ type ArmOptions = {
   requireFresh?: boolean
 }
 
+type PendingFreshSettlement = {
+  exitCode: number | null
+  options: ArmOptions
+  onMatched?: () => void
+}
+
 const MAX_EXPECTED_WORKTREES = 32
 const MAX_EXPECTED_PER_WORKTREE = 8
 
@@ -35,6 +41,8 @@ export class SetupTabAutoClose {
   private readonly armed = new Map<string, (() => void)[]>()
   // Tokens a host handed a renderer that will spawn the Setup itself, by workspace.
   private readonly expected = new Map<string, Set<string>>()
+  // Markers seen between PTY registration and its spawn commit, held until `freshSpawn` is known.
+  private readonly pendingFresh = new Map<string, PendingFreshSettlement>()
 
   constructor(private readonly host: SetupTabAutoCloseHost) {
     host.onUserInput((ptyId) => this.forget(ptyId))
@@ -84,7 +92,22 @@ export class SetupTabAutoClose {
     }
   }
 
+  /** Resolves a completion line that arrived between PTY registration and its spawn commit. */
+  noteSpawnCommitted(ptyId: string): void {
+    const pending = this.pendingFresh.get(ptyId)
+    if (!pending) {
+      return
+    }
+    this.pendingFresh.delete(ptyId)
+    if (!this.host.isFreshProcess(ptyId)) {
+      return
+    }
+    pending.onMatched?.()
+    this.settle(ptyId, pending.exitCode, pending.options)
+  }
+
   forget(ptyId: string): void {
+    this.pendingFresh.delete(ptyId)
     for (const release of this.armed.get(ptyId) ?? []) {
       release()
     }
@@ -107,6 +130,9 @@ export class SetupTabAutoClose {
   ): void {
     const scanner = createSetupCompletionScanner(completionToken, (exitCode) => {
       if (options.requireFresh && !this.host.isFreshProcess(ptyId)) {
+        if (!this.pendingFresh.has(ptyId)) {
+          this.pendingFresh.set(ptyId, { exitCode, options, onMatched })
+        }
         return
       }
       onMatched?.()

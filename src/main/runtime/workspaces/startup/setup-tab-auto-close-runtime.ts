@@ -28,6 +28,13 @@ export abstract class OrcaRuntimeWithSetupTabAutoClose extends OrcaRuntimeWithCl
     this.setupTabAutoClose.adoptRegisteredPty(args[0], args[1])
   }
 
+  override noteTerminalSpawnCommit(
+    ...args: Parameters<OrcaRuntimeWithClosedTabReopen['noteTerminalSpawnCommit']>
+  ): void {
+    super.noteTerminalSpawnCommit(...args)
+    this.setupTabAutoClose.noteSpawnCommitted(args[0].id)
+  }
+
   override onPtyExit(
     ...args: Parameters<OrcaRuntimeWithClosedTabReopen['onPtyExit']>
   ): ReturnType<OrcaRuntimeWithClosedTabReopen['onPtyExit']> {

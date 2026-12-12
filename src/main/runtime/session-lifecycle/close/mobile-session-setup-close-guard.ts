@@ -1,3 +1,5 @@
+import { collectTerminalLayoutPaneLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { MobileSessionTabCloseOptions } from './mobile-session-tab-close-outcome'
 
 type SnapshotRow = {
@@ -6,6 +8,13 @@ type SnapshotRow = {
   parentTabId?: string
   leafId?: string
   ptyId?: string | null
+}
+
+export type PersistedSetupAutoCloseGuard = {
+  leafId: string
+  ptyId: string
+  isPinned?: (parentTabId: string) => boolean
+  hasOtherNonTerminalSurface?: () => boolean
 }
 
 /**
@@ -32,4 +41,49 @@ export function assertSetupTabMayClose(
   if (!stillItsOnlyPane || guard.isPinned(parentTabId) || surfaces.size < 1) {
     throw new Error('setup_tab_kept')
   }
+}
+
+/**
+ * Re-checks the Setup auto-close invariants inside the serialized durable write so a concurrently
+ * queued close of the only other tab or a split of the Setup tab cannot slip past the snapshot check.
+ */
+export function refusePersistedSetupAutoClose(
+  guard: PersistedSetupAutoCloseGuard,
+  holders: readonly { before: WorkspaceSessionState; after: WorkspaceSessionState }[],
+  worktreeId: string,
+  tabId: string
+): Error | undefined {
+  if (guard.isPinned?.(tabId)) {
+    return new Error('setup_tab_kept')
+  }
+  let hasOtherSurface = guard.hasOtherNonTerminalSurface?.() === true
+  for (const { before, after } of holders) {
+    const layout = before.terminalLayoutsByTabId[tabId]
+    if (layout) {
+      const leafIds = collectTerminalLayoutPaneLeafIds(layout)
+      if (leafIds.length > 0 && (leafIds.length !== 1 || leafIds[0] !== guard.leafId)) {
+        return new Error('setup_tab_kept')
+      }
+      const boundPtyId = layout.ptyIdsByLeafId?.[guard.leafId]
+      if (boundPtyId != null && boundPtyId !== guard.ptyId) {
+        return new Error('setup_tab_kept')
+      }
+    }
+    const row = before.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
+    if (row?.ptyId != null && row.ptyId !== guard.ptyId) {
+      return new Error('setup_tab_kept')
+    }
+    if (
+      !hasOtherSurface &&
+      ((after.tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id !== tabId) ||
+        (after.unifiedTabs?.[worktreeId] ?? []).some(
+          (tab) => !(tab.contentType === 'terminal' && (tab.entityId === tabId || tab.id === tabId))
+        ) ||
+        (after.browserTabsByWorktree?.[worktreeId]?.length ?? 0) > 0 ||
+        (after.openFilesByWorktree?.[worktreeId]?.length ?? 0) > 0)
+    ) {
+      hasOtherSurface = true
+    }
+  }
+  return hasOtherSurface ? undefined : new Error('setup_tab_kept')
 }
