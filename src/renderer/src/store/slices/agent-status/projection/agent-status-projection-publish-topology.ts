@@ -1,4 +1,3 @@
-import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 import type { AgentStatusProjectionInputs } from './agent-status-projection-inputs'
 import type { ProjectionTopology } from './agent-status-projection-topology'
@@ -7,16 +6,17 @@ import type { ProjectionRows } from './agent-status-projection-rows'
 export function publishProjectionTopology(
   data: AgentStatusProjectionState,
   capturedInputs: AgentStatusProjectionInputs,
-  changes: readonly AgentStatusChange[],
+  changedPaneKeys: readonly string[],
   topology: ProjectionTopology,
   rows: ProjectionRows
 ): void {
   const { nextTabs, nextTabOwners, represented, nextUnsupported, nextFallback, nextFallbackTabs } =
     topology
   const { nextSuppressions, suppressionDeltas } = rows
-  for (const change of changes) {
-    data.changedKeys.add(change.paneKey)
-    data.notices.add(`status\0${change.paneKey}`)
+  for (let i = 0; i < changedPaneKeys.length; i += 1) {
+    const paneKey = changedPaneKeys[i]
+    data.changedKeys.add(paneKey)
+    data.notices.add(`status\0${paneKey}`)
   }
   for (const tabId of topology.bindingTabs) {
     for (const key of data.acceptedByTab.get(tabId) ?? []) {

@@ -12,8 +12,8 @@ export type StagedAgentStatusDraft = {
   readonly statuses: AcceptedAgentStatuses
   readonly projectionChanged: boolean
   readonly isFresh: () => boolean
-  /** Returns false without mutating if a wrapped prepared commit detects stale draft state before applying. */
-  readonly commit: () => boolean
+  /** Returns false without mutating if a wrapped or re-entrant prepared commit detects stale draft or root state before applying. */
+  readonly commit: (isRootFresh: () => boolean) => boolean
 }
 
 function normalizeAgentStatuses(
@@ -74,7 +74,8 @@ export function createAgentStatusTransactionOwner() {
         statuses,
         projectionChanged: preparedProjection !== NOOP_AGENT_PROJECTION_COMMIT,
         isFresh: () => (isIncomingFresh ? isIncomingFresh() : true) && isPreparedFresh(),
-        commit: () => runCheckedStatusCommit(preparedStatuses, preparedProjection)
+        commit: (isRootFresh) =>
+          runCheckedStatusCommit(preparedStatuses, preparedProjection, isRootFresh)
       }
     },
     notify(statuses: AcceptedAgentStatuses): void {

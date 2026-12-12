@@ -237,7 +237,7 @@ describe('withStatusTransaction proxied status handles', () => {
       )
       expect(useAppStore.getState().agentStatusByPaneKey.has(foreignIterKey)).toBe(true)
 
-      // Same-owner Proxy wrapping prepare()'s returned commit in new Proxy(commit, {}) must still enforce freshness
+      // Same-owner Proxy wrapping prepare()'s returned commit (.bind) must still enforce freshness even when preparing twice and caching changes
       const wrapCommitKey1 = 'tab-wrap-commit:19191919-1919-4191-8191-191919191919'
       const wrapCommitKey2 = 'tab-wrap-commit:20202020-2020-4202-8202-202020202020'
       let wrapCommitAppended = false
@@ -563,6 +563,85 @@ describe('withStatusTransaction proxied status handles', () => {
         'tab-aa',
         'tab-bb'
       ])
+
+      // Re-entrant commit wrapper performing a nested store write before invoking commit() must retry staging so projection and hasActiveAgents() include both panes; changes() Proxy rejecting post-commit reads must not break projection publication
+      useAppStore.setState(initialAppState, true)
+      const reentTabId = 'tab-reent-commit'
+      const reentPane1 = `${reentTabId}:32323232-3232-4323-8323-323232323232`
+      const reentPane2 = `${reentTabId}:33333333-3333-4333-8333-333333333333`
+      useAppStore.setState((s) => ({
+        tabsByWorktree: {
+          ...s.tabsByWorktree,
+          'wt-reent': [
+            {
+              id: reentTabId,
+              ptyId: 'pty-reent',
+              worktreeId: 'wt-reent',
+              title: 'Reent',
+              customTitle: null,
+              color: null,
+              defaultTitle: 'Terminal 1',
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ]
+        }
+      }))
+      let didNestedCommitWrite = false
+      const rawReentDraft = useAppStore
+        .getState()
+        .agentStatusByPaneKey.replace([
+          [reentPane1, { ...entry, paneKey: reentPane1, state: 'done', worktreeId: 'wt-reent' }]
+        ])
+      const reentCommitProxy = wrapStringForwardingProxy(rawReentDraft, (key) => {
+        if (key === 'changes') {
+          return () => {
+            const actual = rawReentDraft.changes()
+            return new Proxy(actual, {
+              get(t, prop) {
+                if (!rawReentDraft.hasPendingChanges()) {
+                  throw new Error('post-commit changes read must never occur')
+                }
+                const value = Reflect.get(t, prop, t)
+                return typeof value === 'function' ? value.bind(t) : value
+              }
+            })
+          }
+        }
+        if (key !== 'prepare') {
+          return undefined
+        }
+        return (base?: AppState['agentStatusByPaneKey']) => {
+          const commit = rawReentDraft.prepare(base)
+          return () => {
+            if (!didNestedCommitWrite) {
+              didNestedCommitWrite = true
+              useAppStore.setState({
+                agentStatusByPaneKey: useAppStore
+                  .getState()
+                  .agentStatusByPaneKey.replace([
+                    [
+                      reentPane2,
+                      { ...entry, paneKey: reentPane2, state: 'working', worktreeId: 'wt-reent' }
+                    ]
+                  ])
+              })
+            }
+            commit()
+          }
+        }
+      })
+      useAppStore.setState({ agentStatusByPaneKey: reentCommitProxy })
+      const finalStatuses = useAppStore.getState().agentStatusByPaneKey
+      expect(didNestedCommitWrite).toBe(true)
+      expect([finalStatuses.has(reentPane1), finalStatuses.has(reentPane2)]).toEqual([true, true])
+      expect(
+        finalStatuses.projection
+          .list('wt-reent')
+          .map((row) => row.paneKey)
+          .sort()
+      ).toEqual([reentPane1, reentPane2].sort())
+      expect(finalStatuses.projection.hasActiveAgents()).toBe(true)
     } finally {
       unsubProxyA()
       unsubProxyB()

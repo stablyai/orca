@@ -47,6 +47,7 @@ import { notifyProjectionListeners } from './agent-status-projection-notify'
 import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
+const EMPTY_CHANGES: readonly AgentStatusChange[] = []
 export const NOOP_AGENT_PROJECTION_COMMIT = (): void => {}
 
 /** Live keyed derivatives; historical views capture explicitly. */
@@ -218,23 +219,34 @@ export class AgentStatusProjection {
   ): () => void {
     const data = this.data
     const ownedRefreshKeys = refreshKeys.length > 0 ? Array.from(refreshKeys) : EMPTY_KEYS
-    if (isAgentStatusProjectionNoop(data, state, changes, ownedRefreshKeys, fullResync)) {
+    // Materialize caller-provided changes into plain records during staging so commit never invokes caller getters.
+    const ownedChanges: readonly AgentStatusChange[] =
+      changes.length > 0
+        ? Array.from(changes, ({ paneKey, previous, current }) => ({
+            paneKey,
+            previous,
+            current
+          }))
+        : EMPTY_CHANGES
+    if (isAgentStatusProjectionNoop(data, state, ownedChanges, ownedRefreshKeys, fullResync)) {
       return NOOP_AGENT_PROJECTION_COMMIT
     }
     const capturedInputs = captureAgentStatusProjectionInputs(state)
-    const topology = stageProjectionTopology(data, state, changes, ownedRefreshKeys)
+    const topology = stageProjectionTopology(data, state, ownedChanges, ownedRefreshKeys)
     const publishTerminalTypes = stageTerminalLeafAgentTypes(data, state, topology.changedKeys)
-    const publishTransitions = stageAcceptedAgentTransitions(data, state, changes)
+    const publishTransitions = stageAcceptedAgentTransitions(data, state, ownedChanges)
     const rows = stageProjectionRows(data, state, topology)
     const { senderLocationsChanged, movedSenders } = detectProjectionSenderChanges(
       data,
       topology.previous,
       state,
-      changes
+      ownedChanges
     )
     const publishCounts = stageProjectionCounts(data, state, rows.prepared)
     const stagedRows = stageProjectionRowsPublish(data, state, topology, rows)
     const stagedArrangement = stageProjectionArrangement(data, state, topology, rows, stagedRows)
+    const changedPaneKeys = ownedChanges.map((change) => change.paneKey)
+    const hasMembershipChange = ownedChanges.some(({ previous, current }) => !previous || !current)
     return () => {
       const changed = new Set(topology.changedKeys)
       for (const [key, next] of rows.prepared) {
@@ -262,15 +274,11 @@ export class AgentStatusProjection {
       publishCounts()
       publishTerminalTypes()
       publishTransitions()
-      publishProjectionTopology(data, capturedInputs, changes, topology, rows)
+      publishProjectionTopology(data, capturedInputs, changedPaneKeys, topology, rows)
       publishProjectionRows(data, topology, stagedRows)
       publishProjectionArrangement(data, stagedRows, stagedArrangement)
       this.changes.publish(
-        fullResync ||
-          topology.moved.size > 0 ||
-          changes.some(({ previous, current }) => !previous || !current)
-          ? null
-          : changed
+        fullResync || topology.moved.size > 0 || hasMembershipChange ? null : changed
       )
       if (fullResync || data.touchedWorktrees.size) {
         this.worktreeJournal.publish(fullResync ? null : new Set(data.touchedWorktrees))

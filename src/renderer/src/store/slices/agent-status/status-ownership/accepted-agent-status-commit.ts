@@ -40,7 +40,7 @@ const registeredHandles = new WeakMap<object, RegisteredStatusHandle>()
 const directFreshnessChecks = new WeakMap<object, () => boolean>()
 const trustedFreshnessTokens = new WeakMap<object, () => boolean>()
 const FRESHNESS_TOKEN = Symbol('agent-status-freshness')
-let staleCommitCheckDepth = 0
+const commitGuardStack: { readonly isRootFresh: () => boolean; didCommitStatus: boolean }[] = []
 
 export function attachIteratorFreshness(iterator: object, isFresh: () => boolean): void {
   const token = {}
@@ -95,12 +95,14 @@ export function getDirectCommitFreshness(commit: () => void): () => boolean {
   return directFreshnessChecks.get(commit) ?? ALWAYS_FRESH
 }
 
-/** Runs status commit first with an atomic pre-mutation version guard so even opaque wrappers (.bind, () => commit()) retry cleanly before any mutation if stale. */
+/** Runs status commit first with an atomic pre-mutation version + root-base guard so even re-entrant or opaque wrappers retry cleanly before any mutation if stale. */
 export function runCheckedStatusCommit(
   commitStatuses: () => void,
-  commitProjection: () => void
+  commitProjection: () => void,
+  isRootFresh: () => boolean
 ): boolean {
-  staleCommitCheckDepth += 1
+  const guard = { isRootFresh, didCommitStatus: false }
+  commitGuardStack.push(guard)
   try {
     commitStatuses()
   } catch (error) {
@@ -109,7 +111,10 @@ export function runCheckedStatusCommit(
     }
     throw error
   } finally {
-    staleCommitCheckDepth -= 1
+    commitGuardStack.pop()
+  }
+  if (!guard.didCommitStatus && !isRootFresh()) {
+    return false
   }
   commitProjection()
   return true
@@ -209,10 +214,19 @@ export function prepareAcceptedAgentStatusCommit(args: {
   const sessionRevision =
     Math.max(currentSessionRev, ownerHead.sessionRevision, baseSessionRev) +
     Number(revisionDelta.sessionChanged)
+  const preparedOwnerCommitSeq = ownerHead.commitSeq
   const changedSessionTabs = revisionDelta.changedTabs
   const commit = (): void => {
-    if (staleCommitCheckDepth > 0 && internal.draftVersion !== preparedVersion) {
-      throw STALE_STATUS_COMMIT
+    const activeGuard = commitGuardStack.at(-1)
+    if (activeGuard) {
+      if (
+        internal.draftVersion !== preparedVersion ||
+        ownerHead.commitSeq !== preparedOwnerCommitSeq ||
+        !activeGuard.isRootFresh()
+      ) {
+        throw STALE_STATUS_COMMIT
+      }
+      activeGuard.didCommitStatus = true
     }
     for (let i = 0; i < operations.length; i += 1) {
       const [key, value] = operations[i]
