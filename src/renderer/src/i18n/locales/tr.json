@@ -2020,7 +2020,10 @@
           "wrap": "kaydırma",
           "markdown": "Markdown",
           "long_lines": "uzun satırlar",
-          "auto_save": "otomatik kaydetme"
+          "auto_save": "otomatik kaydetme",
+          "lineNumbers": "satır numaraları",
+          "gutter": "kenar boşluğu",
+          "codeBlock": "kod bloğu"
         }
       },
       "folder": {
@@ -2118,7 +2121,15 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "markdownSourceLineNumbers": {
+        "title": "Kaynak satır numaraları",
+        "description": "Markdown önizlemesinde ve zengin düzenleyicide her bloğun kaynak dosyadaki satırını gösterir."
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "Kod bloğu satır numaraları",
+        "description": "Markdown önizlemesinde ve zengin düzenleyicide kod bloklarının satırlarını numaralandırır."
+      }
     },
     "updateDelay": {
       "keywordDelay": "gecikme",
