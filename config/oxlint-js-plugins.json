@@ -33,6 +33,7 @@
     "app-store-performance/no-identity-selector": "error",
     "app-store-performance/no-fresh-selector-result": "error",
     "app-store-performance/no-zustand-shallow": "error",
+    "app-store-performance/no-action-selector": "error",
     "quadratic-buffer-concat/no-loop-carried-concat": "error"
   },
   "overrides": [
