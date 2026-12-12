@@ -25,9 +25,14 @@ type TerminalOverlayAssignment = {
   isActiveInGroup: boolean
 }
 
-const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
+const EMPTY_OVERLAY = {
+  terminalTabs: [] as readonly TerminalTab[],
+  unifiedTabs: EMPTY_UNIFIED_TABS,
+  groups: EMPTY_GROUPS,
+  activeGroupId: undefined
+}
 const EMPTY_ACTIVITY_PORTALS: ActivityTerminalPortalTarget[] = []
 
 const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
@@ -61,12 +66,18 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   ownsNativeChatToggleShortcut?: boolean
 }): React.JSX.Element | null {
   const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStore(
-    useShallow((state) => ({
-      terminalTabs: state.tabsByWorktree[worktreeId] ?? EMPTY_TERMINAL_TABS,
-      unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
-      groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
-      activeGroupId: state.activeGroupIdByWorktree[worktreeId]
-    }))
+    useShallow((state) => {
+      const terminalTabs = state.tabsByWorktree[worktreeId]
+      if (!terminalTabs?.length) {
+        return EMPTY_OVERLAY
+      }
+      return {
+        terminalTabs,
+        unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
+        groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
+        activeGroupId: state.activeGroupIdByWorktree[worktreeId]
+      }
+    })
   )
   const focusGroup = useAppStore((state) => state.focusGroup)
   const consumeSuppressedPtyExit = useAppStore((state) => state.consumeSuppressedPtyExit)
