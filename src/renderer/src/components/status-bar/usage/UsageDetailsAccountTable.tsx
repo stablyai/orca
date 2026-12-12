@@ -162,11 +162,11 @@ export function UsageDetailsAccountTable({
   return (
     <div
       data-usage-account-table={section.provider}
-      className="mx-auto mt-1 w-full overflow-hidden rounded-lg border border-border/80 bg-background/25"
+      className="-mx-3 mt-1 border-t border-border/80"
     >
       {visiblePools.length === 2 ? (
         <div
-          className="grid items-center gap-x-2 border-b border-border/70 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground"
+          className="grid items-center gap-x-2 border-b border-border/70 px-3 py-1.5 text-[11px] font-medium text-muted-foreground"
           style={{ gridTemplateColumns: 'minmax(0, 1fr) repeat(2, 98px)' }}
         >
           <span />
@@ -242,8 +242,8 @@ export function UsageDetailsAccountTable({
                 data-usage-details-row={rowKey}
                 className={cn(
                   stackedWindows
-                    ? 'min-h-[44px] px-2.5 py-1.5 hover:bg-accent/60'
-                    : 'grid min-h-[44px] items-center gap-x-2 px-2.5 py-1.5 hover:bg-accent/60',
+                    ? 'min-h-[44px] px-3 py-1.5 hover:bg-accent/60'
+                    : 'grid min-h-[44px] items-center gap-x-2 px-3 py-1.5 hover:bg-accent/60',
                   accountIdx > 0 && 'border-t border-border/60',
                   highlightedAccountId === account.id && 'bg-accent/60'
                 )}

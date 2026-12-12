@@ -3,6 +3,9 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 
+// The card's surface and border classes, shared so other grouped cards match Settings.
+export const SETTINGS_GROUP_CARD_CLASS =
+  'overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs'
 // The card's side inset. Content that must span to the card edges cancels it with the bleed
 // class; a bleeding row restores the inset on its own content with the row bleed class.
 const SETTINGS_GROUP_INSET_CLASS = 'px-5'
@@ -55,7 +58,8 @@ export function SettingsGroup({
       data-settings-group-card=""
       className={cn(
         // Search can filter out every row; hide the empty card but keep the header and its action.
-        'overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs has-[>[data-settings-group-body]:empty]:hidden',
+        SETTINGS_GROUP_CARD_CLASS,
+        'has-[>[data-settings-group-body]:empty]:hidden',
         SETTINGS_GROUP_INSET_CLASS,
         bodyClassName
       )}

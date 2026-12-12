@@ -1,6 +1,8 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
 
 export const USAGE_DETAILS_MIN_WIDTH = 460
+export const USAGE_DETAILS_RAIL_WIDTH = 52
+export const USAGE_DETAILS_MIN_WIDTH_WITH_RAIL = USAGE_DETAILS_MIN_WIDTH + USAGE_DETAILS_RAIL_WIDTH
 export const USAGE_DETAILS_EDGE_PADDING = 8
 
 export type UsageDetailsSubmenuLayout = {
@@ -42,7 +44,8 @@ export function computeUsageDetailsSubmenuLayout(
 /** Measure trigger bounds on open and window resize so the submenu shifts instead of clipping. */
 export function useUsageDetailsSubmenuLayout(
   open: boolean,
-  triggerRef: RefObject<HTMLElement | null>
+  triggerRef: RefObject<HTMLElement | null>,
+  minWidth = USAGE_DETAILS_MIN_WIDTH
 ): UsageDetailsSubmenuLayout | null {
   const [layout, setLayout] = useState<UsageDetailsSubmenuLayout | null>(null)
   useLayoutEffect(() => {
@@ -54,11 +57,11 @@ export function useUsageDetailsSubmenuLayout(
       if (!rect) {
         return
       }
-      setLayout(computeUsageDetailsSubmenuLayout(rect, window.innerWidth))
+      setLayout(computeUsageDetailsSubmenuLayout(rect, window.innerWidth, minWidth))
     }
     update()
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [open, triggerRef])
+  }, [minWidth, open, triggerRef])
   return open ? layout : null
 }

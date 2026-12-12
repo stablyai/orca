@@ -7135,6 +7135,7 @@
             "viewPace": "Pace",
             "agentViewPickerAria": "{{agent}} chart view",
             "windowSwitcherAria": "{{agent}} windows",
+            "agentsRailAria": "Agents",
             "nextRefill": "Next reset in {{time}} · +{{percent}}% back",
             "leftSuffix": "left",
             "usedSuffix": "used",

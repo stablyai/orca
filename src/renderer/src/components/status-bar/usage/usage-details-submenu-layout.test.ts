@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   computeUsageDetailsSubmenuLayout,
   USAGE_DETAILS_EDGE_PADDING,
-  USAGE_DETAILS_MIN_WIDTH
+  USAGE_DETAILS_MIN_WIDTH,
+  USAGE_DETAILS_MIN_WIDTH_WITH_RAIL
 } from './usage-details-submenu-layout'
 
 describe('computeUsageDetailsSubmenuLayout', () => {
@@ -55,5 +56,18 @@ describe('computeUsageDetailsSubmenuLayout', () => {
     expect(leftEdge).toBeGreaterThanOrEqual(USAGE_DETAILS_EDGE_PADDING)
     expect(rightEdge).toBeLessThanOrEqual(800 - USAGE_DETAILS_EDGE_PADDING)
     expect(layout.maxWidth).toBe(USAGE_DETAILS_MIN_WIDTH)
+  })
+
+  it('accommodates the 52 px side rail width without clipping on narrow windows', () => {
+    const layout = computeUsageDetailsSubmenuLayout(
+      parentTrigger,
+      560,
+      USAGE_DETAILS_MIN_WIDTH_WITH_RAIL
+    )
+    const left = parentTrigger.right + layout.sideOffset
+    const right = left + layout.maxWidth
+    expect(left).toBeGreaterThanOrEqual(USAGE_DETAILS_EDGE_PADDING)
+    expect(right).toBeLessThanOrEqual(560 - USAGE_DETAILS_EDGE_PADDING)
+    expect(layout.maxWidth).toBe(USAGE_DETAILS_MIN_WIDTH_WITH_RAIL)
   })
 })
