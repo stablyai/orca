@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { piRpcUsageSchema } from './rpc-protocol'
 import type { PiRpcModel } from './options/rpc-model-schema'
+import { extractPiStatsCost } from './rpc-session-metrics'
 
 const statsSchema = lazyZodSchema(() =>
   z.object({
@@ -19,6 +20,16 @@ const statsSchema = lazyZodSchema(() =>
 export class PiRpcContextUsage {
   private model?: PiRpcModel
   private compactedTokens?: number
+  private sessionStartedAt?: number
+
+  setSessionStartedAt(at: number): void {
+    if (
+      Number.isFinite(at) &&
+      (this.sessionStartedAt === undefined || at < this.sessionStartedAt)
+    ) {
+      this.sessionStartedAt = at
+    }
+  }
 
   compacting(): ProviderTimelineEvent[] {
     this.compactedTokens = undefined
@@ -77,11 +88,15 @@ export class PiRpcContextUsage {
     if (!context) {
       return []
     }
+    const sessionCost = extractPiStatsCost(value, at)
+    const sessionStartedAt = this.sessionStartedAt
     return [
       {
         type: 'context.usage',
         usage: {
           window: { tokens: context.contextWindow, capturedAt: at },
+          ...(sessionCost ? { sessionCost } : {}),
+          ...(sessionStartedAt !== undefined ? { sessionStartedAt } : {}),
           used:
             context.tokens == null
               ? this.compactedTokens === undefined
