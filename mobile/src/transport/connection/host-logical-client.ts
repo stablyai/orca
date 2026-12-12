@@ -12,11 +12,7 @@ import type { HostProfile } from '../../host-catalog/host-profile'
 import { directPathForEndpoint } from '../relay/mobile-direct-endpoint-probe'
 import { startMobileEndpointLifecycle } from './mobile-endpoint-lifecycle'
 import { watchHostRevocation } from './host-revocation-watch'
-import {
-  setHostPairingRefused,
-  setHostReachesOffLan
-} from '../../host-descriptors/direct-pairing-installations'
-import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { setHostPairingRefused } from '../../host-descriptors/direct-pairing-installations'
 import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-direct-endpoint'
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
 import { watchHostDeviceKeyMigration } from '../../pairing/mobile-host-device-key-migration'
@@ -70,7 +66,6 @@ export function openHostLogicalClient(
   }
 
   routes?.bind(logical)
-  setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(endpoint))
   const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog, routes)
   let wasBackgrounded = AppState.currentState === 'background'
   endpointLifecycle.setForeground(AppState.currentState === 'active', false)

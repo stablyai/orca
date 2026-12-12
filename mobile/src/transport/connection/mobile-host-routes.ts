@@ -1,4 +1,5 @@
 import { runRouteCommand } from '../../../../src/shared/remote-runtime/routes/route-commands'
+import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { DirectRouteController } from '../../../../src/shared/remote-runtime/routes/direct-route-controller'
 import {
   firstVerifiedRoute,
@@ -214,6 +215,16 @@ export class MobileHostRoutes implements HostDirectEndpointFollower {
 
   directEndpoint(): string {
     return this.controller.endpoint()
+  }
+
+  /** An unverified Tailscale suggestion must not hide the relayed copy of a LAN host. */
+  reachesOffLan(hasRelay: boolean): boolean {
+    const { prefs, paired, activeId } = this.controller
+    if (!prefs.pinnedId && (hasRelay || isTailscaleEndpoint(paired))) {
+      return true
+    }
+    const selected = prefs.routes.find((r) => r.id === (prefs.pinnedId ?? activeId))
+    return !!selected && isTailscaleEndpoint(selected.url ?? paired)
   }
 
   onConnected(): void {

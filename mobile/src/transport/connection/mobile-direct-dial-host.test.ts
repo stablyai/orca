@@ -102,6 +102,7 @@ it('authenticates the next direct address without Relay, then returns to priorit
     const open = (endpoint: string, routes: MobileDirectDial) =>
       connect(endpoint, host.deviceToken, host.publicKeyB64, { routes })
     const manager = new MobileHostRoutes(host, open)
+    expect(manager.reachesOffLan(false)).toBe(false)
     const logical = createStableLogicalRpcClient(
       open(lan, new MobileDirectDial(manager.controller)),
       'lan'
@@ -124,6 +125,7 @@ it('authenticates the next direct address without Relay, then returns to priorit
     expect(logical.getState()).toBe('connected')
     expect(logical.getActivePath?.()).toBe('tailscale')
     expect(logical.getDirectEndpoint?.()).toBe(vpn)
+    expect(manager.reachesOffLan(false)).toBe(true)
     // This host has no discovery RPC. The saved routes and live session must survive.
     const routes = logical.directRoutes!
     expect(await routes.run({ kind: 'refreshRoutes' })).toMatchObject({
@@ -139,6 +141,7 @@ it('authenticates the next direct address without Relay, then returns to priorit
     expect(logical.getDirectEndpoint?.()).toBe(lan)
     expect(logical.getState()).toBe('connected')
     expect(logical.getActivePath?.()).toBe('lan')
+    expect(manager.reachesOffLan(true)).toBe(true)
     expect(await logical.sendRequest('status.get', {})).toMatchObject({ ok: true })
     expect(await routes.run({ kind: 'connectVia', id: 'r1-0' })).toMatchObject({ ok: false })
     expect(logical.getDirectEndpoint?.()).toBe(lan)
@@ -168,6 +171,7 @@ it('authenticates the next direct address without Relay, then returns to priorit
     })
     expect(JSON.stringify(saved)).not.toContain(host.deviceToken)
     expect(logical.getDirectEndpoint?.()).toBe(lan)
+    expect(manager.reachesOffLan(true)).toBe(false)
   } finally {
     release?.()
     globalThis.WebSocket = WebSocket

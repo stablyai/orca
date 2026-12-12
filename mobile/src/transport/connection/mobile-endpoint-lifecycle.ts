@@ -1,4 +1,5 @@
 import * as ExpoCrypto from 'expo-crypto'
+import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import type { MobileHostRoutes } from './mobile-host-routes'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { ForegroundNudgeReason } from './connection-state'
@@ -55,6 +56,14 @@ export function startMobileEndpointLifecycle(
   let held = true
   let owner: EndpointOwner
   let supervised = !!initialHost.relay
+  const updateReachability = (): void => {
+    setHostReachesOffLan(
+      initialHost.id,
+      routes?.reachesOffLan(supervised) ?? (supervised || isTailscaleEndpoint(initialHost.endpoint))
+    )
+  }
+  updateReachability()
+  const unsubscribeReachability = logical.directRoutes?.subscribe(updateReachability)
   let currentNetwork: string | null | undefined
   let read = 0
   const checkNetwork = (): void => {
@@ -102,8 +111,7 @@ export function startMobileEndpointLifecycle(
     const supervisor = createSupervisor(logical, initialHost, directEndpoints, relay, onLog, routes)
     owner.stop()
     owner = supervisor
-    // Upgraded to Relay in place: this host now reaches off its network.
-    setHostReachesOffLan(initialHost.id, true)
+    updateReachability()
     supervisor.setForeground(foreground)
     supervisor.setHeld(held)
     await supervisor.start()
@@ -162,6 +170,7 @@ export function startMobileEndpointLifecycle(
     },
     stop() {
       stopped = true
+      unsubscribeReachability?.()
       unsubscribeDirectEndpoints()
       directEndpoints.stop()
       owner.stop()
