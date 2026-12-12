@@ -46,6 +46,8 @@ export type ResolveDirectImportParams = {
 }
 
 const MAX_MULTI_CANDIDATE_FILES = 8
+// Plain hover sends one existence batch of at most this many paths.
+const MAX_PASSIVE_PROBES = 16
 
 /** Resolves a symbol directly via local imports, barrel re-exports, Rust/PHP modules, or Go package siblings (no workspace ripgrep). */
 export async function resolveDirectImportDefinitions(
@@ -98,7 +100,7 @@ export async function resolveDirectImportDefinitions(
       if (fileData && !fileData.isBinary && fileData.content.length <= MAX_PARSE_BYTES) {
         if (family === 'ecmascript' && targetGrammar.family === 'ecmascript') {
           const moduleHits = await resolveThroughBarrelReexports({
-            maxReads: params.passive ? 2 : undefined,
+            maxHops: params.passive ? 0 : undefined,
             startFilePath: resolvedImport.filePath,
             startRelativePath: resolvedImport.relativePath,
             startContent: fileData.content,
@@ -217,14 +219,15 @@ async function resolveLanguageImportCandidates(
   const { worktreePath, family, signal, host } = params
   const fallbackGrammarId: TreeSitterGrammarId | null =
     family === 'php' || family === 'cpp' ? family : null
+  const candidates = langImport.candidates.slice(0, params.passive ? MAX_PASSIVE_PROBES : undefined)
 
   if (langImport.searchAllExisting) {
-    const absList = langImport.candidates.map((rel) => joinWorktreePath(worktreePath, rel))
+    const absList = candidates.map((rel) => joinWorktreePath(worktreePath, rel))
     const flags = await host.pathsExist(absList).catch(() => [])
     if (signal?.aborted) {
       return []
     }
-    const limit = Math.min(flags.length, langImport.candidates.length)
+    const limit = Math.min(flags.length, candidates.length)
     const maxReads = params.passive ? 1 : MAX_MULTI_CANDIDATE_FILES
     let checked = 0
     let pythonModuleFallback: SymbolDefinitionTarget | null = null
@@ -236,7 +239,7 @@ async function resolveLanguageImportCandidates(
         continue
       }
       const filePath = absList[i]
-      const relPath = langImport.candidates[i]
+      const relPath = candidates[i]
       const grammarId = resolveGrammarForFile(relPath)?.id ?? fallbackGrammarId
       if (!grammarId) {
         continue
@@ -276,7 +279,7 @@ async function resolveLanguageImportCandidates(
 
   const resolved = await resolveFirstExistingCandidatePaths(
     worktreePath,
-    langImport.candidates,
+    candidates,
     host.pathsExist,
     host.readFile
   )

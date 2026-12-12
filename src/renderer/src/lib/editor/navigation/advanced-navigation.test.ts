@@ -164,11 +164,13 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
 
     const definitions = await resolveSymbolDefinitions(request, host)
     const hover = await resolveSymbolHoverPreview(request, host, () => 'javascript')
+    // Plain hover reads only the imported module; following a re-export needs explicit navigation.
+    const hoverTarget = target.startsWith('index.js') ? target : undefined
     expect({
       definitions: definitions.map((definition) => `${definition.relativePath}:${definition.line}`),
       hover: hover?.locationLabel,
       signature: hover?.signature
-    }).toEqual({ definitions: [target], hover: target, signature })
+    }).toEqual({ definitions: [target], hover: hoverTarget, signature: hoverTarget && signature })
   })
 
   it.each([
@@ -236,27 +238,23 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     }
 
     const caller = `import { publicFormat, DefaultWidget } from './index'\npublicFormat('hi')\nDefaultWidget()\n`
-    const hover = await resolveSymbolHoverPreview(
-      {
-        worktreePath: '/repo',
-        filePath: '/repo/src/app.ts',
-        relativePath: 'src/app.ts',
-        languageId: 'typescript',
-        sourceText: caller,
-        lineText: `publicFormat('hi')`,
-        lineNumber: 2,
-        column: 3,
-        symbolName: 'publicFormat'
-      },
-      host,
-      () => 'typescript'
-    )
-    expect(hover).toEqual({
-      signature: 'export function internalFormat(x: string): string { return x }',
-      docComment: 'Formats public payloads.',
-      locationLabel: 'src/sub/impl.ts:2',
-      fenceLanguage: 'typescript'
-    })
+    const publicFormatRequest = {
+      worktreePath: '/repo',
+      filePath: '/repo/src/app.ts',
+      relativePath: 'src/app.ts',
+      languageId: 'typescript',
+      sourceText: caller,
+      lineText: `publicFormat('hi')`,
+      lineNumber: 2,
+      column: 3,
+      symbolName: 'publicFormat'
+    }
+    const aliased = await resolveSymbolDefinitions(publicFormatRequest, host)
+    expect(aliased.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/sub/impl.ts:2'])
+    // Plain hover does not walk barrels.
+    expect(
+      await resolveSymbolHoverPreview(publicFormatRequest, host, () => 'typescript')
+    ).toBeNull()
 
     const defaultReexport = await resolveSymbolDefinitions(
       {

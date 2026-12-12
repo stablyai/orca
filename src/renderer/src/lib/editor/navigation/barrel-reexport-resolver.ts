@@ -16,7 +16,6 @@ export type ResolveBarrelReexportParams = {
   resolveSpecifier: (fromRelativePath: string, specifier: string) => Promise<ModuleTarget | null>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
   signal?: AbortSignal
-  maxReads?: number
   maxHops?: number
 }
 
@@ -27,7 +26,6 @@ export type ResolveBarrelReexportParams = {
 export async function resolveThroughBarrelReexports(
   params: ResolveBarrelReexportParams
 ): Promise<(ModuleTarget & SymbolDefinitionSite)[]> {
-  const maxReads = params.maxReads ?? MAX_TOTAL_VISITED_FILES
   const maxHops = params.maxHops ?? MAX_REEXPORT_HOPS
   const visitedMaxHops = new Map<string, number>([
     [`${params.startFilePath}\0${params.symbolName}`, maxHops]
@@ -66,7 +64,7 @@ export async function resolveThroughBarrelReexports(
     }
 
     for (const link of explicitLinks.length > 0 ? explicitLinks : links) {
-      if (hopsLeft <= 0 || totalReads >= maxReads || params.signal?.aborted) {
+      if (hopsLeft <= 0 || totalReads >= MAX_TOTAL_VISITED_FILES || params.signal?.aborted) {
         break
       }
       const nextTarget = await params.resolveSpecifier(currentTarget.relativePath, link.specifier)
