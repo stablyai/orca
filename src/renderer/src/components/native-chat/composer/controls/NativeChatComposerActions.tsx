@@ -71,6 +71,8 @@ export type NativeChatComposerActionsProps = {
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
   contextUsage?: NativeChatContextUsageSummary | null
+  /** Present only where the chat can compact; the context card offers it. */
+  onCompactContext?: () => void
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
   /** A launch prompt: Attach and dictation are its only controls; launching is the panel's. */
@@ -108,6 +110,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   harnessSwitch,
   onExitGoalMode,
   contextUsage,
+  onCompactContext,
   focusComposer,
   agent,
   launchPrompt = false
@@ -293,7 +296,20 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           {
             id: 'context',
             priority: 0,
-            content: <NativeChatContextUsageRing usage={contextUsage} />
+            content: (
+              <NativeChatContextUsageRing
+                usage={contextUsage}
+                onCompact={
+                  onCompactContext
+                    ? () => {
+                        onCompactContext()
+                        // The card closes without restoring focus, so the draft would otherwise lose typing.
+                        focusComposer?.()
+                      }
+                    : undefined
+                }
+              />
+            )
           }
         ]
       : []),
