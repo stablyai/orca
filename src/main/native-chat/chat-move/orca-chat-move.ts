@@ -153,7 +153,10 @@ async function stopIdleChat(
     admitClose: (work) => {
       // 'busy' is a turn, delivery work, a start in flight or queued input; 'unknown' is none of
       // those, so it admits only when the chat is proven at rest: no agent alive, only its tab.
-      if (work.state === 'idle' || (work.state === 'unknown' && atRest)) {
+      if (
+        work.state === 'idle' ||
+        (work.state === 'unknown' && atRest && work.pendingIngress !== true)
+      ) {
         return true
       }
       refusal = work.state === 'busy' ? 'busy' : 'starting'
