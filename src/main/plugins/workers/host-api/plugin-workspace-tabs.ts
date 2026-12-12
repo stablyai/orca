@@ -113,11 +113,46 @@ function terminalIdForRow(terminals: readonly TerminalMatch[], row: PluginTabRow
 }
 
 // A browser tab with no page title is named by its URL, and a page title can embed one, so a URL
-// anywhere in the title clears it: frames must not learn it.
-const URL_SHAPED_TITLE =
-  /(?:[a-z][a-z0-9+.-]*:\/\/|\b(?:about|data|blob|javascript|view-source|mailto|file):)/i
+// anywhere in the title clears it: frames must not learn it. Scan `://` linearly so long titles
+// without a URL never backtrack quadratically.
+const OPAQUE_URL_SCHEME = /\b(?:about|data|blob|javascript|view-source|mailto|file):/i
 // Editor tabs are keyed by their file path; a path, `file:` URL or drive letter names the file.
 const PATH_SHAPED_ID = /[\\/]|^[a-z]:|^file:/i
+
+function isSchemeChar(code: number): boolean {
+  return (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    (code >= 48 && code <= 57) ||
+    code === 43 ||
+    code === 45 ||
+    code === 46
+  )
+}
+
+function isAsciiLetter(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+}
+
+function containsUrlScheme(title: string): boolean {
+  if (OPAQUE_URL_SCHEME.test(title)) {
+    return true
+  }
+  for (let from = 0; ;) {
+    const idx = title.indexOf('://', from)
+    if (idx === -1) {
+      return false
+    }
+    let start = idx
+    while (start > 0 && isSchemeChar(title.charCodeAt(start - 1))) {
+      start -= 1
+    }
+    if (start < idx && isAsciiLetter(title.charCodeAt(start))) {
+      return true
+    }
+    from = idx + 3
+  }
+}
 
 function publicTabId(row: PluginTabRow): string {
   return row.kind === 'editor' && PATH_SHAPED_ID.test(row.id)
@@ -127,7 +162,7 @@ function publicTabId(row: PluginTabRow): string {
 
 function publicTabTitle(row: PluginTabRow): string {
   const title = typeof row.title === 'string' ? row.title.trim() : ''
-  return row.kind === 'browser' && URL_SHAPED_TITLE.test(title)
+  return row.kind === 'browser' && containsUrlScheme(title)
     ? ''
     : sliceAtCodeUnitLimit(title, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH)
 }
