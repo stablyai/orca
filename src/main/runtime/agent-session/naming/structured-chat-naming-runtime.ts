@@ -197,6 +197,11 @@ export function structuredChatNamingDeps(
         ? record.options?.model?.trim() ||
           normalizeAgentModelOptionChoices(current.agentLaunchChoices?.codex)?.model
         : undefined
+      const savedEffort = model
+        ? (source.modelOverridesByOperation?.conversationName?.selectedThinkingByModel?.[model] ??
+          source.selectedThinkingByModel[model] ??
+          current.commitMessageAi?.selectedThinkingByModel?.[model])
+        : undefined
       const result = await generateConversationNameFromContext(
         { firstPrompt },
         followCodexChat
@@ -205,7 +210,10 @@ export function structuredChatNamingDeps(
               model: model ?? params.model,
               usesOrcaDefaultModel: undefined,
               useConfiguredCodexModel: model === undefined,
-              thinkingLevel: undefined
+              thinkingLevel:
+                model === params.model && savedEffort === params.thinkingLevel
+                  ? savedEffort
+                  : undefined
             }
           : params,
         target,
