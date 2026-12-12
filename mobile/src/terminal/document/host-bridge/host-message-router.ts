@@ -21,6 +21,7 @@ import {
 import { init, resize, write } from '../engine/terminal-init'
 import { applyTerminalFontStyle, applyTextScale } from '../viewport/text-scaling'
 import { afterQueuedWrites, resetWriteQueue } from '../engine/write-queue'
+import { clearTerminalFind, findInTerminal } from '../engine/terminal-find'
 
 export type TerminalHostMessage = {
   active?: boolean
@@ -44,6 +45,10 @@ export type TerminalHostMessage = {
   ackId?: number
   frame?: { width: number; height: number } | null
   chrome?: unknown
+  query?: unknown
+  direction?: unknown
+  incremental?: unknown
+  search?: unknown
   mode?: unknown
   style?: unknown
   seq?: number
@@ -192,6 +197,16 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     applyChromeColors(scope, msg.chrome)
   } else if (msg.type === 'set-host-settings') {
     applyTerminalHostSettings(scope, msg.scrollbackRows, msg.wordSeparator)
+  } else if (msg.type === 'find') {
+    findInTerminal(
+      scope,
+      typeof msg.query === 'string' ? msg.query : '',
+      msg.direction === 'previous' ? 'previous' : 'next',
+      msg.incremental === true,
+      typeof msg.search === 'number' ? msg.search : 0
+    )
+  } else if (msg.type === 'clear-find') {
+    clearTerminalFind(scope, typeof msg.search === 'number' ? msg.search : 0)
   } else if (msg.type === 'cancel-select') {
     if (scope.selMode === 'select') {
       cancelSelect(scope)

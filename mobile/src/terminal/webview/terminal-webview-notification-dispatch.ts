@@ -92,6 +92,15 @@ export function dispatchTerminalWebViewNotification(
     }
   } else if (msg.type === 'scrolled-up') {
     handlers.onScrolledUpChange?.(msg.scrolledUp === true)
+  } else if (msg.type === 'find-results') {
+    const { resultIndex, resultCount, search } = msg
+    if (typeof resultIndex === 'number' && typeof resultCount === 'number') {
+      handlers.onFindResults?.({
+        resultIndex,
+        resultCount,
+        ...(typeof search === 'number' ? { search } : {})
+      })
+    }
   } else if (msg.type === 'mobile-clip-cancel-by-pinch') {
     console.warn('[mobile-clip] selection cancelled by pinch')
   }
