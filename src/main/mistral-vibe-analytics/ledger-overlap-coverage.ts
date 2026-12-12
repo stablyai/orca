@@ -1,14 +1,17 @@
 import type { MistralVibeUsageParsedEvent } from './types'
+import type { VibeReconciliationRow } from './ledger-baseline'
 
 type Counts = NonNullable<MistralVibeUsageParsedEvent['previousCounts']>
-type Row = MistralVibeUsageParsedEvent & { previousCounts: Counts }
 const metrics = ['inputTokens', 'outputTokens', 'cachedInputTokens'] as const
 const empty = (): Counts => ({ inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 })
 type Coverage = { counts: Counts; full: boolean; left?: Coverage; right?: Coverage }
 type Range = { group: string; start: number; end: number }
 
 /** Only overlapping turns need range unions; ordinary ledger chains retain scalar accounting. */
-export function createVibeOverlapCoverage(rows: Row[], observed: ReadonlyMap<string, Counts>) {
+export function createVibeOverlapCoverage(
+  rows: VibeReconciliationRow[],
+  observed: ReadonlyMap<string, Counts>
+) {
   const groups = new Map<string, { metric: keyof Counts; points: Set<number> }>()
   const ranges = new Map<string, Range[]>()
   for (const row of rows) {
@@ -18,7 +21,7 @@ export function createVibeOverlapCoverage(rows: Row[], observed: ReadonlyMap<str
     }
     const entries: Range[] = []
     for (const metric of metrics) {
-      if (!original[metric]) {
+      if (!original[metric] || (metric === 'cachedInputTokens' && !row.cachedPriorKnown)) {
         continue
       }
       const key = JSON.stringify([row.turnId, metric])

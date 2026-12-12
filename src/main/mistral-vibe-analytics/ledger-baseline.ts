@@ -2,8 +2,9 @@ import { vibeUsageHash } from './live-usage-index'
 import { createVibeOverlapCoverage } from './ledger-overlap-coverage'
 import type { MistralVibeUsageParsedEvent } from './types'
 
-type Row = MistralVibeUsageParsedEvent & {
+export type VibeReconciliationRow = MistralVibeUsageParsedEvent & {
   previousCounts: NonNullable<MistralVibeUsageParsedEvent['previousCounts']>
+  cachedPriorKnown: boolean
 }
 const metrics = ['inputTokens', 'outputTokens', 'cachedInputTokens'] as const
 const empty = () => ({ inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 })
@@ -11,8 +12,8 @@ const empty = () => ({ inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 })
 /** Lower bound on spending outside the ledger, including across counter resets. */
 export function reconcileVibeProjection(
   projection: MistralVibeUsageParsedEvent,
-  rows: Row[],
-  observed: ReadonlyMap<string, Row['previousCounts']> = new Map()
+  rows: VibeReconciliationRow[],
+  observed: ReadonlyMap<string, VibeReconciliationRow['previousCounts']> = new Map()
 ): void {
   const total = empty()
   const baseline = empty()
@@ -42,7 +43,10 @@ export function reconcileVibeProjection(
     const { row, later } = node
     const predecessor = byHash.get(row.previousEventHash ?? '')
     for (const key of metrics) {
-      const own = observed.has(row.eventKey) ? 0 : row[key]
+      const own =
+        observed.has(row.eventKey) && (key !== 'cachedInputTokens' || row.cachedPriorKnown)
+          ? 0
+          : row[key]
       const possiblyEarlier = Math.max(
         0,
         total[key] - own - later[key] - (node.covered?.counts[key] ?? 0)

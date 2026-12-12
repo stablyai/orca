@@ -17,7 +17,7 @@ import { vibeUsageHash } from './live-usage-index'
 import type SyncDatabase from '../sqlite/sync-database'
 import type { VibeSessionRollup, MistralVibeUsageParsedEvent } from './types'
 
-const VIBE_ROLLUP_VERSION = 3
+const VIBE_ROLLUP_VERSION = 4
 
 export async function scanMistralVibeUsage(
   worktrees: UsageScanWorktreeRef[],
@@ -166,10 +166,34 @@ async function scanReadableHomes(
         Array.isArray(cached.sessions) &&
         Array.isArray(cached.dailyAggregates)
       ) {
-        if (cached.ledgerHomes && cached.readingRoster === ownership.readingRoster) {
+        const recoverySources = { ...cached.recoverySources }
+        let recoveryChanged = false
+        if (ownership.ledgerHomes.length > 1) {
+          for (const { home, homeKey, db, revision } of entries) {
+            if (recoverySources[homeKey] === revision) {
+              continue
+            }
+            const rows = [...ledgerEventRows(home, db, id)].map(
+              (row) => JSON.parse(String(row.body)) as MistralVibeUsageParsedEvent
+            )
+            try {
+              await saveVibeRecoveryCopy(userData, home, id, revision, rows)
+              recoverySources[homeKey] = revision
+              recoveryChanged = true
+            } catch {
+              issues.set(home, 'shared-session recovery copy could not be saved')
+            }
+          }
+        }
+        if (
+          !recoveryChanged &&
+          cached.ledgerHomes &&
+          cached.readingRoster === ownership.readingRoster &&
+          JSON.stringify(cached.readingHomes) === JSON.stringify(ownership.readingHomes)
+        ) {
           processedFiles.push(cached)
         } else {
-          const row = { ...cached, ...ownership }
+          const row = { ...cached, ...ownership, ...(recoveryChanged ? { recoverySources } : {}) }
           processedFiles.push({ ...row, integrity: rollupIntegrity(row) })
         }
         continue

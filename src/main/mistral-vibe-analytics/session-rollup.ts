@@ -10,7 +10,7 @@ import type {
   VibeSessionRollup
 } from './types'
 import type { VibeSessionReading } from './session-reader'
-import { reconcileVibeProjection } from './ledger-baseline'
+import { reconcileVibeProjection, type VibeReconciliationRow } from './ledger-baseline'
 import { estimateVibeCost } from './model-pricing'
 export const aggregation = createUsageEventAggregation<
   MistralVibeUsageAttributedEvent,
@@ -49,9 +49,9 @@ function priorCounts(event: MistralVibeUsageParsedEvent) {
 }
 
 // Independent connections can observe intersecting cumulative ranges for the same provider turn.
-function removeOverlaps(events: MistralVibeUsageParsedEvent[]) {
+function removeOverlaps(events: VibeReconciliationRow[]) {
   const observed = new Map<string, NonNullable<MistralVibeUsageParsedEvent['previousCounts']>>()
-  const turns = new Map<string, MistralVibeUsageParsedEvent[]>()
+  const turns = new Map<string, VibeReconciliationRow[]>()
   for (const event of events) {
     if (!event.turnId || !event.previousCounts) {
       continue
@@ -72,11 +72,13 @@ function removeOverlaps(events: MistralVibeUsageParsedEvent[]) {
     }))
     for (const key of ['inputTokens', 'outputTokens', 'cachedInputTokens'] as const) {
       const covered: { start: number; end: number }[] = []
-      const ranges = turn.map((event) => ({
-        event,
-        start: event.previousCounts![key],
-        end: event.previousCounts![key] + event[key]
-      }))
+      const ranges = turn
+        .filter((event) => key !== 'cachedInputTokens' || event.cachedPriorKnown)
+        .map((event) => ({
+          event,
+          start: event.previousCounts![key],
+          end: event.previousCounts![key] + event[key]
+        }))
       ranges.sort((a, b) => a.end - b.end || b.start - a.start)
       for (const { event, start, end } of ranges) {
         if (start === end) {
@@ -126,7 +128,11 @@ export function aggregateVibeSession(
 ) {
   const sessions: MistralVibeUsageSession[] = []
   const dailyAggregates: MistralVibeUsageDailyAggregate[] = []
-  const chronological = events.map((event) => ({ ...event, previousCounts: priorCounts(event) }))
+  const chronological = events.map((event) => ({
+    ...event,
+    previousCounts: priorCounts(event),
+    cachedPriorKnown: event.previousCounts !== undefined
+  }))
   const observed = removeOverlaps(chronological)
   chronological.sort(
     (a, b) =>

@@ -6,6 +6,65 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import { RateLimitService } from './rate-limit-service'
 
+it('does not restart a joined explicit refresh after service shutdown', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-vibe-stop-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  vi.stubEnv('GROK_HOME', root)
+  const service = new RateLimitService()
+  const reading = {
+    provider: 'mistral-vibe' as const,
+    status: 'ok' as const,
+    session: null,
+    weekly: null,
+    error: null,
+    updatedAt: 1
+  }
+  const held = Promise.withResolvers<void>()
+  let aborted = false
+  let restarted = false
+  try {
+    service.setMistralVibeUsageSource({ accountId: () => null, read: async () => reading })
+    await service.refreshMistralVibe()
+    service.setMistralVibeUsageSource({
+      accountId: () => null,
+      read: async (signal) => {
+        await held.promise
+        aborted = signal.aborted
+        signal.throwIfAborted()
+        return reading
+      }
+    })
+    const pending = service.refreshMistralVibe()
+    const joined = service.refreshMistralVibe()
+    service.stop()
+    service.setMistralVibeUsageSource({
+      accountId: () => null,
+      read: async () => {
+        restarted = true
+        return { ...reading, updatedAt: 2 }
+      }
+    })
+    held.resolve()
+    await pending
+    expect((await joined).mistralVibe?.updatedAt).toBe(1)
+    expect(aborted).toBe(true)
+    expect(restarted).toBe(false)
+    await service.refreshMistralVibe()
+    expect(restarted).toBe(false)
+    service.setProviderUsagePolicyResolver((provider) =>
+      provider === 'mistral-vibe' ? 'enabled' : 'disabled'
+    )
+    service.start({ fetchImmediately: false })
+    expect((await service.refreshMistralVibe()).mistralVibe?.updatedAt).toBe(2)
+    expect(restarted).toBe(true)
+  } finally {
+    held.resolve()
+    service.stop()
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 it('retries an explicit refresh that joined a read cancelled by disabling the provider', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-vibe-refresh-'))
   installFakeAppEnvironment({ getPath: () => root })

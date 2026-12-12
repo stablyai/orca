@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { appendVibeLedgerBatch } from './ledger-append'
-import { vibeLedgerPath } from './ledger-database'
+import { openVibeLedger, vibeLedgerPath } from './ledger-database'
 import { vibeLiveUsageRoot, vibeUsageHash } from './live-usage-index'
 import { scanMistralVibeUsage } from './scanner'
 import { rollupIntegrity } from './ledger-scan-recovery'
@@ -57,6 +57,126 @@ const report = (result: Awaited<ReturnType<typeof scan>>) => ({
   sessions: result.sessions,
   dailyAggregates: result.dailyAggregates
 })
+
+it('refreshes unchanged projection ownership before retaining a corrupt ledger', async () => {
+  const store = join(a, 'logs', 'session', 'unified', 's')
+  const generation = '0000000000000001'
+  await mkdir(join(store, 'generations', generation), { recursive: true })
+  await writeFile(
+    join(store, 'CURRENT'),
+    JSON.stringify({
+      store_format: 'mistral.vibe.unified-session-store/v1',
+      session_id: 's',
+      generation
+    })
+  )
+  await writeFile(
+    join(store, 'generations', generation, 'projection-state.json'),
+    JSON.stringify({
+      session_id: 's',
+      session_api: { agent_config: { workdir: null } },
+      snapshot: {
+        session: {
+          id: 's',
+          createdAt: 1000,
+          updatedAt: 2000,
+          tokenUsage: { inputTokens: 5, outputTokens: 0 }
+        }
+      }
+    })
+  )
+  await append(a, event('one', 5, 8))
+  const cold = await scan()
+  expect(cold.processedFiles[0].readingHomes).toEqual([vibeUsageHash(a)])
+  await mkdir(join(b, 'logs', 'session', 'unified'), { recursive: true })
+  await rename(store, join(b, 'logs', 'session', 'unified', 's'))
+  const moved = await scan(cold.processedFiles)
+  expect(report(moved)).toEqual(report(cold))
+  expect(moved.processedFiles[0].readingHomes).toEqual([vibeUsageHash(b)])
+  expect(moved.processedFiles[0].integrity).toBe(rollupIntegrity(moved.processedFiles[0]))
+  const durable = JSON.parse(JSON.stringify(moved.processedFiles))
+  await writeFile(vibeLedgerPath(root, a), 'broken SQLite')
+  expect((await scan(durable, [a])).sessions).toEqual([])
+})
+
+it('retries incomplete durable recovery evidence while unchanged healthy copies stay valid', async () => {
+  await append(a, event('one', 0, 3))
+  const head = await append(b, event('one', 0, 3))
+  const path = `${vibeLedgerPath(root, a)}.recovery`
+  await mkdir(path)
+  const first = await scan()
+  expect(first.scanWarning).toContain('shared-session recovery copy could not be saved')
+  expect(first.processedFiles[0].recoverySources?.[vibeUsageHash(a)]).toBeUndefined()
+  const durable = JSON.parse(JSON.stringify(first.processedFiles))
+  const stillBlocked = await scan(durable)
+  expect(stillBlocked.scanWarning).toContain('shared-session recovery copy could not be saved')
+  expect(report(stillBlocked)).toEqual(report(first))
+  await rm(path, { recursive: true })
+  const repaired = await scan(JSON.parse(JSON.stringify(stillBlocked.processedFiles)))
+  expect(repaired.scanWarning).toBeNull()
+  const revision = repaired.processedFiles[0].recoverySources?.[vibeUsageHash(a)]
+  expect(revision).toBeTypeOf('string')
+  const db = (await openVibeLedger(root, a, false, true))!
+  try {
+    expect(db.prepare('SELECT revision FROM sessions WHERE id=?').get('s')?.revision).toBe(revision)
+    expect(db.prepare('SELECT count(*) AS n FROM legacy').get()?.n).toBe(1)
+  } finally {
+    db.close()
+  }
+  expect((await scan(repaired.processedFiles)).ledgerChanged).toBe(false)
+  const original = await readFile(vibeLedgerPath(root, a))
+  await writeFile(vibeLedgerPath(root, a), 'broken SQLite')
+  await append(b, event('two', 3, 5), head)
+  const recovered = await scan(repaired.processedFiles)
+  expect(recovered.sessions[0]).toMatchObject({ totalTokens: 5, eventCount: 2 })
+  await writeFile(vibeLedgerPath(root, a), original)
+  expect(report(await scan())).toEqual(report(recovered))
+})
+
+it.each(['unknown', 'adjacent', 'zero'] as const)(
+  'preserves adjacent input deltas with %s cached priors',
+  async (prior) => {
+    await mkdir(vibeLiveUsageRoot(a), { recursive: true })
+    for (const [before, after, priorCache, cached] of [
+      [0, 3, 0, 2],
+      [3, 5, 2, 1]
+    ]) {
+      const row = { ...event('one', before, after), cachedInputTokens: cached }
+      const { previousCounts: _prior, ...withoutPrior } = row
+      await writeFile(
+        join(vibeLiveUsageRoot(a), `${vibeUsageHash(row.eventKey)}.json`),
+        JSON.stringify(
+          prior === 'unknown'
+            ? withoutPrior
+            : {
+                ...row,
+                previousCounts: {
+                  ...row.previousCounts,
+                  cachedInputTokens: prior === 'zero' ? 0 : priorCache
+                }
+              }
+        )
+      )
+    }
+    const cold = await scan()
+    expect(cold.sessions[0]).toMatchObject({
+      totalTokens: 5,
+      totalCachedInputTokens: prior === 'zero' ? 2 : 3,
+      eventCount: 1
+    })
+    expect(cold.sessions[0].estimatedCostUsd).toBeCloseTo(
+      prior === 'zero' ? 0.000008 : 0.000007,
+      12
+    )
+    expect(cold.dailyAggregates[0]).toMatchObject({
+      day: '2026-01-02',
+      model: 'model',
+      totalTokens: 5,
+      cachedInputTokens: prior === 'zero' ? 2 : 3
+    })
+    expect(report(await scan(cold.processedFiles))).toEqual(report(cold))
+  }
+)
 
 it('reconciles an older observation without priors with a later overlapping native observation', async () => {
   const { previousCounts: _prior, ...legacy } = event('one', 0, 3)

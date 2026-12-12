@@ -72,10 +72,14 @@ export abstract class RateLimitServiceMistralVibeUsage extends RateLimitServiceF
   }
 
   protected async fetchMistralVibeUsage(signal?: AbortSignal): Promise<void> {
+    if (this.publicationStopped) {
+      return
+    }
     if (this.mistralUsagePending) {
       const generation = this.mistralUsageGeneration
       await this.mistralUsagePending
       if (
+        !this.publicationStopped &&
         !signal?.aborted &&
         this.isProviderUsageEnabled('mistral-vibe') &&
         (this.mistralUsageCancelled ||
