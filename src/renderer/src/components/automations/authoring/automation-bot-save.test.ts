@@ -54,6 +54,7 @@ const DRAFT: AutomationDraft = {
   scheduleWarning: null
 }
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot save path reads only id, bot and precheck from the saved row
 const SAVED = {
   id: 'auto-1',
   bot: BOT,
@@ -64,6 +65,7 @@ function context(
   draft: AutomationDraft,
   draftAtOpen: AutomationDraft | null
 ): AutomationSaveContext {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: saveBotAutomation touches only the fields stubbed here
   return {
     local: {
       draft,
