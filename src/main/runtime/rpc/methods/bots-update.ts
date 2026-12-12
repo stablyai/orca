@@ -24,19 +24,30 @@ import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-cont
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
-  if (params.updates.slackMirror !== undefined) {
-    ownerOnly(context, 'Only the owner can change what posts to Slack')
-  }
-  if (params.updates.telegramMirror !== undefined) {
-    ownerOnly(context, 'Only the owner can change what posts to Telegram')
-  }
   const u = params.updates
+  const isTeammate = Boolean(botShareScopeOf(context))
+  if (u.slackMirror !== undefined) {
+    const refusal = 'Only the owner can change what posts to Slack'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
+  if (u.telegramMirror !== undefined) {
+    const refusal = 'Only the owner can change what posts to Telegram'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
   if ((u.telegramBots !== undefined || u.telegramMirror !== undefined) && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
   if (
     u.members !== undefined ||
     u.addMembers !== undefined ||
+    u.removeMember !== undefined ||
+    u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined
@@ -44,9 +55,24 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
     ownerOnly(context, refusal)
     // A teammate's Orca may rename the shared agent, not change who reaches it or its permission.
-    if (botShareScopeOf(context)) {
+    if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }
+  }
+  if (
+    isTeammate &&
+    (u.slack !== undefined ||
+      u.slackApps !== undefined ||
+      u.linear !== undefined ||
+      u.linearWorkspaces !== undefined ||
+      u.github !== undefined ||
+      u.discordServers !== undefined ||
+      u.telegramBots !== undefined ||
+      u.larkApps !== undefined)
+  ) {
+    throw new InvalidArgumentError(
+      'Only the owner can change connector bindings through bots.update.'
+    )
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }

@@ -27,6 +27,8 @@ import {
 import { mainProcessState as state, gpuFallbackEnvironment } from '../main-process-state'
 import { noteGpuInfoUpdate } from '../../diagnostics/gpu-process-activity'
 import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'
+import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
+import { isWindowReadyForRecoveredPrompt } from './gpu-fallback-recovered-launch-gate'
 
 export type LazyGpuCrashDiagnosticsRecorder = Pick<GpuCrashDiagnosticsRecorder, 'warm' | 'record'>
 
@@ -158,7 +160,12 @@ export async function presentGpuFallbackRecoveredLaunchPrompt(
   window: BrowserWindow
 ): Promise<void> {
   const marker = state.activeGpuFallbackMarker
-  if (!marker || marker.userConfirmed || window.isDestroyed() || state.isQuitting) {
+  if (
+    !marker ||
+    marker.userConfirmed ||
+    state.isQuitting ||
+    !isWindowReadyForRecoveredPrompt(window)
+  ) {
     return
   }
   // One prompt per process; failures leave the disk marker unconfirmed for next launch.
@@ -281,7 +288,7 @@ export async function handleGpuChildCrash(
       clearMarker: () => clearGpuFallbackMarker(userDataPath),
       promptForRestart: () =>
         promptForGpuFallbackRestart(
-          state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : undefined
+          isWindowShownAndVisible(state.mainWindow) ? state.mainWindow : undefined
         ),
       onPromptFailed: (error) =>
         console.warn('[gpu-fallback] failed to show restart prompt:', error),

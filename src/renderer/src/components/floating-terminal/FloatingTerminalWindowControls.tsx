@@ -19,6 +19,7 @@ import {
   useFloatingWorkspaceShortcutLabel,
   withShortcutHint
 } from '@/lib/keyboard/with-shortcut-hint'
+import { appStoreActions } from '@/store/actions'
 
 type FloatingTerminalWindowControlsProps = {
   maximized: boolean
@@ -36,8 +37,8 @@ export function FloatingTerminalWindowControls({
 }: FloatingTerminalWindowControlsProps): React.JSX.Element {
   const t = useTranslate()
   const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
-  const setActiveTabForWorktree = useAppStore((s) => s.setActiveTabForWorktree)
-  const activateTab = useAppStore((s) => s.activateTab)
+  const setActiveTabForWorktree = appStoreActions.setActiveTabForWorktree
+  const activateTab = appStoreActions.activateTab
   const maximizeShortcutLabel = useFloatingWorkspaceShortcutLabel('floatingWorkspace.maximize')
   const minimizeShortcutLabel = useFloatingWorkspaceShortcutLabel('floatingWorkspace.minimize')
 

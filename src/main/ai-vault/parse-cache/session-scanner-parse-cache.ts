@@ -266,6 +266,9 @@ async function reuseCachedSession(
     session = await waitForAiVaultScan(refreshCachedCodexTitle(candidate, session), signal)
   }
   throwIfAiVaultScanCancelled(signal)
-  storeSessionParseCacheEntry(key, { ...entry, session })
+  // An unchanged row needs no store: a row the hot tier evicted meanwhile would look new and be rewritten.
+  if (session !== entry.session) {
+    storeSessionParseCacheEntry(key, { ...entry, session })
+  }
   return session
 }
