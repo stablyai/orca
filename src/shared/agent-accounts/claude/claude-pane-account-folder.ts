@@ -55,6 +55,18 @@ export function claudeTranscriptConfigDir(transcriptPath: string | undefined): s
   return projectsIndex > 0 ? transcriptPath?.slice(0, projectsIndex) : undefined
 }
 
+/** The same transcript as another Claude config folder holds it, or undefined when the path
+ *  names no config folder. Its project folder comes from the cwd, which a resume keeps. */
+export function claudeTranscriptPathIn(
+  transcriptPath: string | undefined,
+  configDir: string
+): string | undefined {
+  const transcriptConfigDir = claudeTranscriptConfigDir(transcriptPath)
+  return transcriptPath && transcriptConfigDir
+    ? configDir.replace(/[\\/]+$/, '') + transcriptPath.slice(transcriptConfigDir.length)
+    : undefined
+}
+
 /** Undefined means no hook evidence; without the host's default home every unmanaged folder is System default.
  *  `platform` is the machine whose paths these are. */
 export function resolveClaudePaneFolder(

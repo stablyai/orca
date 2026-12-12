@@ -102,13 +102,18 @@ const managedAccount = (id: string): ClaudeManagedAccount => ({
   lastAuthenticatedAt: 1
 })
 
+let systemDefaultHome = ''
+beforeEach(() => {
+  systemDefaultHome = tempDir('claude-session-move-system-default-')
+})
+
 const accountsState = (accounts: ClaudeManagedAccount[]): ClaudeRateLimitAccountsState => ({
   accounts: accounts.map(({ managedAuthPath, ...account }) => ({
     ...account,
     home: managedAuthPath
   })),
   activeAccountId: accounts[0]?.id ?? null,
-  systemDefaultHome: tempDir('claude-session-move-system-default-')
+  systemDefaultHome
 })
 
 const transcriptIn = (configDir: string, sessionId: string): string => {
@@ -118,6 +123,10 @@ const transcriptIn = (configDir: string, sessionId: string): string => {
   writeFileSync(path, '{}\n')
   return path
 }
+
+/** The conversation in the first folder, its history shared with the others as Orca links it. */
+const sharedTranscript = (sessionId: string, ...configDirs: string[]): string =>
+  configDirs.map((configDir) => transcriptIn(configDir, sessionId))[0]
 
 function setupRuntime(args: {
   accounts: ClaudeManagedAccount[]
@@ -229,7 +238,7 @@ describe('moveClaudeSessionToAccount', () => {
         providerSession: {
           key: 'session_id',
           id: 's-a',
-          transcriptPath: transcriptIn(a.managedAuthPath, 's-a')
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
         }
       }
     })
@@ -252,7 +261,7 @@ describe('moveClaudeSessionToAccount', () => {
         providerSession: {
           key: 'session_id',
           id: 's-a',
-          transcriptPath: transcriptIn(a.managedAuthPath, 's-a')
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
         }
       }
     })
@@ -273,7 +282,7 @@ describe('moveClaudeSessionToAccount', () => {
         providerSession: {
           key: 'session_id',
           id: 's-a',
-          transcriptPath: transcriptIn(a.managedAuthPath, 's-a')
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
         }
       }
     })
@@ -293,7 +302,7 @@ describe('moveClaudeSessionToAccount', () => {
         providerSession: {
           key: 'session_id',
           id: 's-a',
-          transcriptPath: transcriptIn(a.managedAuthPath, 's-a')
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
         }
       }
     })
@@ -321,7 +330,7 @@ describe('moveClaudeSessionToAccount', () => {
         providerSession: {
           key: 'session_id',
           id: 's-a',
-          transcriptPath: transcriptIn(a.managedAuthPath, 's-a')
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
         }
       }
     })
@@ -344,6 +353,29 @@ describe('moveClaudeSessionToAccount', () => {
       folder: null,
       otherOrganization: []
     })
+  })
+
+  it('refuses an account whose folder cannot see the conversation, before the stop', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    const { runtime, stopped } = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: transcriptIn(a.managedAuthPath, 's-a')
+        }
+      }
+    })
+    mockRouter({ prepared: b.managedAuthPath })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'history_unreachable' })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+    ).toEqual({ ok: false, reason: 'history_unreachable' })
+    expect(stopped).toEqual([])
   })
 
   it('keeps a conversation inside its organization', async () => {

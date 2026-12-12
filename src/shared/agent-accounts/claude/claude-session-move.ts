@@ -14,6 +14,8 @@ export type ClaudeSessionMoveRefusal =
   | 'already_there'
   /** The conversation is in a Claude folder Orca does not manage, so no account can resume it. */
   | 'history_elsewhere'
+  /** The account's folder cannot see the conversation's transcript, so `--resume` would fail. */
+  | 'history_unreachable'
   /** The account is in another organization, under which Claude cannot resume the conversation. */
   | 'other_organization'
   /** The account is unknown here, or belongs to a WSL distro. */

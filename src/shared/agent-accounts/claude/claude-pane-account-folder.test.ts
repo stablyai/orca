@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ClaudeHostFolders } from './claude-pane-account-folder'
 import {
   claudeMoveCrossesOrganization,
+  claudeTranscriptPathIn,
   resolveClaudePaneFolder
 } from './claude-pane-account-folder'
 import type { ClaudeManagedAccount, ClaudeManagedAccountSummary } from '../managed-account-types'
@@ -111,5 +112,18 @@ describe('claudeMoveCrossesOrganization', () => {
     expect(claudeMoveCrossesOrganization({ kind: 'system-default' }, 'work', unknown)).toBe(false)
     expect(claudeMoveCrossesOrganization({ kind: 'own-folder' }, 'home', host)).toBe(false)
     expect(claudeMoveCrossesOrganization(undefined, 'home', host)).toBe(false)
+  })
+})
+
+describe('claudeTranscriptPathIn', () => {
+  it('names the same transcript under another config folder', () => {
+    expect(
+      claudeTranscriptPathIn('/home/me/.orca/claude/a/projects/ws/s.jsonl', '/home/me/.claude/')
+    ).toBe('/home/me/.claude/projects/ws/s.jsonl')
+    expect(
+      claudeTranscriptPathIn('C:\\Users\\Me\\a\\projects\\ws\\s.jsonl', 'C:\\Users\\Me\\b')
+    ).toBe('C:\\Users\\Me\\b\\projects\\ws\\s.jsonl')
+    expect(claudeTranscriptPathIn('/tmp/s.jsonl', '/home/me/.claude')).toBeUndefined()
+    expect(claudeTranscriptPathIn(undefined, '/home/me/.claude')).toBeUndefined()
   })
 })

@@ -1,9 +1,11 @@
+import { access } from 'node:fs/promises'
 import { OrcaRuntimeWithClaudeRunningPaneAccountMove } from './claude-running-pane-account-move'
 import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
 import { isBusyAgentStatusRow } from './mcp-stale-terminal-pane-state'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   claudeMoveCrossesOrganization,
+  claudeTranscriptPathIn,
   isClaudePaneOnAccount,
   type ClaudeHostFolders,
   type ClaudePaneFolder
@@ -38,6 +40,12 @@ const refused = (reason: ClaudeSessionMoveRefusal): ClaudeSessionMoveResult => (
   ok: false,
   reason
 })
+
+const isReadable = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false
+  )
 
 /** Moves one Claude terminal to another account without touching the host's selection. */
 export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntimeWithClaudeRunningPaneAccountMove {
@@ -83,6 +91,15 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     const choice = await this.claudeAccountPinFor(args.accountId)
     if ('refusal' in choice) {
       return refused(choice.refusal)
+    }
+    // A folder whose `projects` leads elsewhere cannot resume it; check before the stop.
+    const targetDir =
+      choice.pin.kind === 'config-dir' ? choice.pin.configDir : host.systemDefaultHome
+    const targetTranscript = targetDir
+      ? claudeTranscriptPathIn(session.transcriptPath, targetDir)
+      : undefined
+    if (targetTranscript && !(await isReadable(targetTranscript))) {
+      return refused('history_unreachable')
     }
     const result = await this.restartAgentPaneInPlace(
       pty.ptyId,
