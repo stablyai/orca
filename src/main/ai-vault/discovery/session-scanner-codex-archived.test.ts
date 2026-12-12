@@ -85,15 +85,11 @@ describe('scanAiVaultSessions — Codex archived rollouts', () => {
     ).toEqual([LIVE_ID, ARCHIVED_ID].sort())
   })
 
-  it('counts a resumed archived rollout once, not once per Codex folder', async () => {
-    // Resuming a chat leaves the compressed archive behind and restores the plain file beside it.
+  it.each(['.zst', ''])('prefers the resumed rollout to its .jsonl%s archive', async (suffix) => {
     const { roots, sessionsDir, archivedDir } = await codexRoots()
-    const archived = join(archivedDir, `${archivedRolloutName(RESUMED_ID)}.zst`)
-    await writeFile(
-      archived,
-      zstdCompressSync(Buffer.from(rolloutRecords(RESUMED_ID, 'resumed question', '/repo/app')))
-    )
-    // Only the restored file is canonical: the archive alone is a copy needing session-ID proof.
+    const archived = join(archivedDir, archivedRolloutName(RESUMED_ID) + suffix)
+    const original = Buffer.from(rolloutRecords(RESUMED_ID, 'old question', '/repo/app'))
+    await writeFile(archived, suffix ? zstdCompressSync(original) : original)
     await mkdir(join(sessionsDir, '2026', '05', '01'), { recursive: true })
     await writeFile(
       liveRolloutPath(sessionsDir, RESUMED_ID),
@@ -104,9 +100,7 @@ describe('scanAiVaultSessions — Codex archived rollouts', () => {
 
     const rows = result.sessions.filter((session) => session.sessionId === RESUMED_ID)
     expect(rows).toHaveLength(1)
-    expect(rows[0].filePath.endsWith('.jsonl')).toBe(true)
-    // The archived copy folds into the restored row instead of being listed again.
-    expect(result.sessions.map((session) => session.filePath)).not.toContain(archived)
+    expect(rows[0].filePath).toBe(liveRolloutPath(sessionsDir, RESUMED_ID))
   })
 
   it('reports no issues for a Codex home that never archived anything', async () => {

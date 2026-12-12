@@ -60,6 +60,7 @@ export abstract class CliInstallLocation {
   protected readonly userPathCacheInvalidator: () => void
   protected readonly windowsEnvironment: NodeJS.ProcessEnv
   protected readonly appImagePath: string | null
+  protected readonly hasExplicitAppImagePath: boolean
   protected readonly hasUnverifiedAppImageRuntime: boolean
   protected readonly appImageCacheRootPath: string
   protected readonly appImageExtractRunner?: (appImagePath: string, cwd: string) => Promise<void>
@@ -82,8 +83,7 @@ export abstract class CliInstallLocation {
     this.appPathValue = options.appPath ?? getAppEnvironment().getAppPath()
     this.homePath = options.homePath ?? homedir()
     this.localAppDataPath =
-      options.localAppDataPath ??
-      process.env.LOCALAPPDATA ??
+      (options.localAppDataPath ?? process.env.LOCALAPPDATA)?.trim() ||
       join(this.homePath, 'AppData', 'Local')
     this.processPathEnv = options.processPathEnv ?? process.env.PATH ?? process.env.Path ?? null
     this.commandPathOverride =
@@ -102,6 +102,7 @@ export abstract class CliInstallLocation {
       options.userPathCacheInvalidator ?? invalidateWindowsUserPathRegistryCache
     this.windowsEnvironment = options.windowsEnvironment ?? process.env
     const hasExplicitAppImagePath = Object.hasOwn(options, 'appImagePath')
+    this.hasExplicitAppImagePath = hasExplicitAppImagePath
     const runtimeAppImageIdentity = resolveAppImageRuntimeIdentity({
       platform: this.platform,
       execPath: this.execPathValue,
@@ -286,6 +287,15 @@ export abstract class CliInstallLocation {
     return this.appImagePath
       ? {
           appImagePath: this.appImagePath,
+          ...(!this.hasExplicitAppImagePath
+            ? {
+                runtimeIdentity: {
+                  platform: this.platform,
+                  execPath: this.execPathValue,
+                  resourcesPath: this.resourcesPath
+                }
+              }
+            : {}),
           cacheRootPath: this.appImageCacheRootPath,
           runExtract: this.appImageExtractRunner,
           deadlineAt: this.appImageDeadlineAt

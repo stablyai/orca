@@ -20,10 +20,15 @@ function codexRolloutAliasName(fileName: string): string {
   return fileName.endsWith('.zst') ? fileName.slice(0, -'.zst'.length) : fileName
 }
 
-/** Returns null when both or neither alias is archived; otherwise whether `filePath` is the live one. */
-function codexLiveAliasBeats(filePath: string, bestPath: string): boolean | null {
-  const archived = filePath.endsWith('.zst')
-  return archived === bestPath.endsWith('.zst') ? null : !archived
+// A resumed rollout can leave an uncompressed copy in the flat archive.
+export function codexRolloutArchiveRank(filePath: string): number {
+  const inArchive = filePath.split(/[\\/]/).at(-2) === 'archived_sessions'
+  return Number(filePath.endsWith('.zst')) * 2 + Number(inArchive)
+}
+
+function aliasWins(filePath: string, bestPath: string): boolean {
+  const rank = codexRolloutArchiveRank(filePath) - codexRolloutArchiveRank(bestPath)
+  return rank === 0 ? filePath < bestPath : rank < 0
 }
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
@@ -145,7 +150,7 @@ export function dedupeCodexRolloutFileAliases<T>(
     bestByAlias ??= new Map()
     const best = bestByAlias.get(aliasKey)
     aliased ||= best !== undefined
-    if (!best || rank < best.rank || (rank === best.rank && filePath < best.filePath)) {
+    if (!best || rank < best.rank || (rank === best.rank && aliasWins(filePath, best.filePath))) {
       bestByAlias.set(aliasKey, { candidate, rank, filePath })
     }
   }
@@ -257,12 +262,7 @@ export async function groupCodexRolloutCopyAliases<T>(
       const filePath = accessors.getFilePath(candidate)
       const rank = codexSessionRootRank(accessors.getCodexHome(candidate))
       const best = bestById.get(id)
-      if (
-        !best ||
-        rank < best.rank ||
-        (rank === best.rank &&
-          (codexLiveAliasBeats(filePath, best.filePath) ?? filePath < best.filePath))
-      ) {
+      if (!best || rank < best.rank || (rank === best.rank && aliasWins(filePath, best.filePath))) {
         bestById.set(id, { candidate, rank, filePath })
       }
     }
@@ -321,9 +321,10 @@ export function codexSessionAliasBeats(candidate: AiVaultSession, best: AiVaultS
   if (candidateRank !== bestRank) {
     return candidateRank < bestRank
   }
-  const live = codexLiveAliasBeats(candidate.filePath, best.filePath)
-  if (live !== null) {
-    return live
+  const archiveRank =
+    codexRolloutArchiveRank(candidate.filePath) - codexRolloutArchiveRank(best.filePath)
+  if (archiveRank !== 0) {
+    return archiveRank < 0
   }
   const candidateTime = sessionSortTime(candidate)
   const bestTime = sessionSortTime(best)
