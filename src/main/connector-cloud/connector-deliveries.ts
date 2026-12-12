@@ -223,14 +223,16 @@ export function dispatchDelivery(
   switch (delivery.kind) {
     case 'start': {
       const target = startTarget!
-      const { agent, prompt, asker } = delivery
-      const inTurn = knownRequest ? null : prepareAutomations(delivery)
+      const isItemAskChoice = parseBotItemAskChoice(delivery.choice) !== null
+      const { agent, prompt, asker, choice } = delivery
+      const inTurn = knownRequest || isItemAskChoice ? null : prepareAutomations(delivery)
       const thread = asker ? connectorThreadNote(key.source, asker) : null
       const input = {
         agent,
         target,
         prompt,
         ...(asker ? { asker } : {}),
+        ...(choice ? { choice } : {}),
         ...deliveryNote(delivery, later, inTurn, thread),
         ...sentTiming(delivery, msLeft),
         ...together,
@@ -241,7 +243,7 @@ export function dispatchDelivery(
         key,
         settle(async () => (await seam.start(host, key, deliveryId, input)).initial),
         // An admitted receipt may have committed before the automation history was recorded.
-        () => (knownRequest ? prepareAutomations(delivery) : inTurn)
+        () => (isItemAskChoice ? null : knownRequest ? prepareAutomations(delivery) : inTurn)
       )
       break
     }

@@ -64,7 +64,7 @@ export function connectorDeliveryUnits(
     const batch = open.get(key)
     // A resume or item-ask choice press runs alone: neither joins nor carries a chat turn's sends.
     const eligible =
-      (delivery.kind === 'start' ||
+      ((delivery.kind === 'start' && !parseBotItemAskChoice(delivery.choice)) ||
         (delivery.kind === 'send' &&
           !delivery.resume &&
           !parseBotItemAskChoice(delivery.choice))) &&

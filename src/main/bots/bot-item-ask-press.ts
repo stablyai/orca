@@ -1,9 +1,10 @@
 // Deterministic recording of a pressed choice button on an item's Needs-you Slack card.
 import { createHash } from 'node:crypto'
-import type { Bot } from '../../shared/bot-types'
+import { slackMembersOf, type Bot } from '../../shared/bot-types'
 import { BOT_TEAMMATE_FALLBACK_NAME, botShareGivenName } from '../../shared/bots/bot-home-of'
 import { botItemQuestionShape, botItemQuickReplyText } from '../../shared/bots/bot-item-ask'
 import { formatBotItemNumber } from '../../shared/bots/bot-items'
+import { botShareUsable } from '../../shared/bots/bot-team-shares'
 import {
   cloudConversation,
   type ConnectorAsker,
@@ -23,7 +24,10 @@ import {
   type SlackChannelThreadPlace
 } from './bot-item-question-origin-card'
 import type { BotItemQuestionOriginDeps } from './bot-item-question-origin-post'
-import { runtimeBotItemQuestionOrigin } from './bot-item-question-origin-runtime'
+import {
+  markBotItemOriginAskPressed,
+  runtimeBotItemQuestionOrigin
+} from './bot-item-question-origin-runtime'
 import type { BotItemOwnerActor } from './bot-items-input'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
@@ -35,7 +39,7 @@ const MAX_POST_ID_CHARS = 123
 
 export type BotItemAskPressInput = {
   botId: string
-  link: ExternalConversationLink
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot'>
   deliveryId: string
   choice: ConnectorChoiceRef
   asker?: ConnectorAsker
@@ -43,14 +47,14 @@ export type BotItemAskPressInput = {
 
 export type BotItemAskPressDeps = Pick<
   BotItemQuestionOriginDeps,
-  'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
+  'linkOfChat' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
 > & {
   viewRows: BotItemsRemote['viewRows']
   ownerCommentByRequest: BotItemsRemote['ownerCommentByRequest']
   ownerComment: BotItemsRemote['ownerComment']
-  bot: (botId: string) => Pick<Bot, 'shares'> | undefined
+  bot: (botId: string) => Pick<Bot, 'members' | 'shares' | 'slack' | 'slackApps'> | undefined
   hostAccountId: () => string | null
-  forgetPosted: (uid: string, askEventId: number) => void
+  markPressed: (uid: string, askEventId: number) => void
   changed: (items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'chatId'>[]) => void
   sendOwedMail: () => void
 }
@@ -68,34 +72,48 @@ export function botItemAskStaleText(number: number): string {
   return `${formatBotItemNumber(number)} already moved on; that choice wasn't recorded. [Open in Orca](item:${number})`
 }
 
-/** Resolves the presser to an item owner-comment actor, matching how thread askers are stamped. */
+/** Resolves an authorized presser (bot owner, usable account share, or Slack Who can ask member) to
+ *  an item owner-comment actor; null when `asker` is missing, a Slack app, or not authorized. */
 export function resolveBotItemAskPressActor(
   asker: ConnectorAsker | undefined,
-  bot: Pick<Bot, 'shares'> | undefined,
+  bot: Pick<Bot, 'members' | 'shares' | 'slack' | 'slackApps'> | undefined,
+  teamId: string,
   hostAccountId: string | null
-): BotItemOwnerActor {
-  if (!asker || (!asker.app && asker.role === 'owner')) {
+): BotItemOwnerActor | null {
+  if (!asker || asker.app) {
+    return null
+  }
+  if (asker.role === 'owner') {
     return { kind: 'owner' }
   }
-  if (!asker.app && asker.viaAccount) {
+  if (asker.viaAccount) {
     if (hostAccountId && asker.viaAccount === hostAccountId) {
       return { kind: 'owner' }
     }
-    return {
-      kind: 'owner',
-      person: {
-        accountId: asker.viaAccount,
-        name: asker.name?.trim() || botShareGivenName(bot ?? {}, asker.viaAccount)
+    const share = bot?.shares?.find(
+      (entry) =>
+        entry.kind === 'account' && entry.accountId === asker.viaAccount && botShareUsable(entry)
+    )
+    if (share) {
+      return {
+        kind: 'owner',
+        person: {
+          accountId: asker.viaAccount,
+          name: asker.name?.trim() || botShareGivenName(bot ?? {}, asker.viaAccount)
+        }
       }
     }
   }
-  return {
-    kind: 'owner',
-    person: {
-      accountId: `slack:${asker.userId}`,
-      name: asker.name?.trim() || BOT_TEAMMATE_FALLBACK_NAME
+  if (bot && slackMembersOf(bot, teamId).some((member) => member.id === asker.userId)) {
+    return {
+      kind: 'owner',
+      person: {
+        accountId: `slack:${asker.userId}`,
+        name: asker.name?.trim() || BOT_TEAMMATE_FALLBACK_NAME
+      }
     }
   }
+  return null
 }
 
 async function postStaleNotice(
@@ -104,7 +122,7 @@ async function postStaleNotice(
     'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
   >,
   botId: string,
-  link: ExternalConversationLink,
+  link: BotItemAskPressInput['link'],
   place: SlackChannelThreadPlace,
   itemNumber: number,
   deliveryId: string
@@ -170,15 +188,33 @@ export async function handleBotItemAskPress(
   if (!place) {
     return null
   }
+  const actor = resolveBotItemAskPressActor(
+    input.asker,
+    deps.bot(input.botId),
+    place.teamId,
+    deps.hostAccountId()
+  )
+  if (!actor) {
+    return { outcome: 'accepted' }
+  }
   const rows = await deps.viewRows([parsed.uid])
   const item = rows.items[0]
   if (!item || item.ownerBotId !== input.botId) {
     return { outcome: 'accepted' }
   }
+  // Only the Slack thread linked to the item's own chat may answer or receive a stale notice for it.
+  const originLink = await deps.linkOfChat(input.botId, item.chatId)
+  if (
+    !originLink ||
+    originLink.source !== input.link.source ||
+    originLink.externalId !== input.link.externalId
+  ) {
+    return { outcome: 'accepted' }
+  }
   // Check idempotency before status so a crash-redelivered press never posts a false stale notice.
   const recorded = await deps.ownerCommentByRequest(item.uid, input.deliveryId)
   if (recorded !== null) {
-    deps.forgetPosted(item.uid, parsed.askEventId)
+    deps.markPressed(item.uid, parsed.askEventId)
     deps.sendOwedMail()
     return { outcome: 'accepted' }
   }
@@ -194,11 +230,6 @@ export async function handleBotItemAskPress(
     shape && shape.decisions.length === 1 && !shape.decisions[0]!.multi ? shape.decisions[0]! : null
   const reply = decision?.replies[parsed.index]
   if (shape && decision && reply) {
-    const actor = resolveBotItemAskPressActor(
-      input.asker,
-      deps.bot(input.botId),
-      deps.hostAccountId()
-    )
     try {
       await deps.ownerComment(
         item.uid,
@@ -209,7 +240,7 @@ export async function handleBotItemAskPress(
         input.deliveryId,
         parsed.askEventId
       )
-      deps.forgetPosted(item.uid, parsed.askEventId)
+      deps.markPressed(item.uid, parsed.askEventId)
       deps.changed([item])
       deps.sendOwedMail()
       return { outcome: 'accepted' }
@@ -230,6 +261,7 @@ export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskP
   const origin = runtimeBotItemQuestionOrigin(runtime)
   const store = runtime.botItems.store()
   return {
+    linkOfChat: origin.linkOfChat,
     act: origin.act,
     reply: origin.reply,
     cloudFeatures: origin.cloudFeatures,
@@ -240,11 +272,7 @@ export function runtimeBotItemAskPress(runtime: OrcaRuntimeService): BotItemAskP
     ownerComment: (...args) => store.ownerComment(...args),
     bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
     hostAccountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
-    forgetPosted: (uid, askEventId) => {
-      if (origin.posted.get(uid)?.askEventId === askEventId) {
-        origin.posted.delete(uid)
-      }
-    },
+    markPressed: (uid, askEventId) => markBotItemOriginAskPressed(runtime, uid, askEventId),
     changed: (items) => runtime.botItems.changed(items),
     sendOwedMail: () => {
       void runtime.botItems

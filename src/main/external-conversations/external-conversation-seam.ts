@@ -12,7 +12,7 @@ import {
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
 import { chatPromptFacts } from './external-conversation-chat-prompts'
-import { botChatFor, pressBotItemAsk } from './external-conversation-bots'
+import { botChatFor } from './external-conversation-bots'
 import {
   ChatDeliveries,
   linkedChat,
@@ -205,10 +205,9 @@ export class ExternalConversationSeam {
           if (!isBotAgent(agent)) {
             return refused('unsupported_agent')
           }
-          const chat = await botChatFor(this.deps.store, host.bots, key, target, message)
-          return 'outcome' in chat
-            ? chat
-            : this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal)
+          const delivered = { ...message, text: prompt, deliveryId }
+          const chat = await botChatFor(this.deps.store, host.bots, key, target, delivered, signal)
+          return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, delivered, signal)
         })
     )
     return { conversation: key, initial }
@@ -332,12 +331,8 @@ export class ExternalConversationSeam {
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery> {
-    const pressed = await pressBotItemAsk(host.bots, link, message, signal)
-    if (pressed) {
-      return pressed
-    }
     const chat = link.bot
-      ? await botChatFor(this.deps.store, host.bots, key, link.bot, message)
+      ? await botChatFor(this.deps.store, host.bots, key, link.bot, message, signal)
       : linkedChat(workspace.worktreeId, link)
     return 'outcome' in chat
       ? chat

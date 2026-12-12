@@ -82,15 +82,19 @@ function makeFixture(botId = 'b1') {
     return store.get(uid)!.questionEvent!
   }
   const acts: ConnectorActionRequest[] = []
-  const forgotten: { uid: string; askEventId: number }[] = []
+  const markedPressed: { uid: string; askEventId: number }[] = []
   const changed = vi.fn()
   const sendOwedMail = vi.fn()
   const deps: BotItemAskPressDeps = {
+    linkOfChat: async (linkBotId, chatId) =>
+      linkBotId === botId && chatId === 'chat-1' ? THREAD_LINK : null,
     viewRows: async (uids) => store.viewRows(uids),
     ownerCommentByRequest: async (itemUid, requestId) =>
       store.ownerCommentByRequest(itemUid, requestId),
     ownerComment: async (...args) => store.ownerComment(...args),
     bot: () => ({
+      slack: null,
+      members: [{ source: 'slack', id: 'U_MEMBER', name: 'Sam', workspaceId: 'T1' }],
       shares: [
         {
           kind: 'account',
@@ -104,7 +108,7 @@ function makeFixture(botId = 'b1') {
       ]
     }),
     hostAccountId: () => 'acct-owner',
-    forgetPosted: (itemUid, askEventId) => forgotten.push({ uid: itemUid, askEventId }),
+    markPressed: (itemUid, askEventId) => markedPressed.push({ uid: itemUid, askEventId }),
     changed,
     sendOwedMail,
     act: async (request) => {
@@ -117,7 +121,7 @@ function makeFixture(botId = 'b1') {
     runningTurn: () => null,
     now: () => NOW + 1_000
   }
-  return { store, uid, ask, acts, forgotten, changed, sendOwedMail, deps }
+  return { store, uid, ask, acts, markedPressed, changed, sendOwedMail, deps }
 }
 
 describe('parseBotItemAskChoice', () => {
@@ -140,7 +144,7 @@ describe('parseBotItemAskChoice', () => {
 
 describe('handleBotItemAskPress', () => {
   it('records one answer via ownerComment, moves item to working, and is idempotent on deliveryId redelivery', async () => {
-    const { store, uid, ask, acts, forgotten, changed, sendOwedMail, deps } = makeFixture()
+    const { store, uid, ask, acts, markedPressed, changed, sendOwedMail, deps } = makeFixture()
     const askEventId = ask()
     const input = {
       botId: 'b1',
@@ -168,7 +172,7 @@ describe('handleBotItemAskPress', () => {
       person: { accountId: 'acct-alice', name: 'Alice' }
     })
     expect(acts).toHaveLength(0)
-    expect(forgotten).toEqual([{ uid, askEventId }])
+    expect(markedPressed).toEqual([{ uid, askEventId }])
     expect(changed).toHaveBeenCalledTimes(1)
     expect(sendOwedMail).toHaveBeenCalledTimes(1)
 
@@ -266,6 +270,51 @@ describe('handleBotItemAskPress', () => {
     expect(store.get(uid)?.status).toBe('needs_you')
     expect(acts).toHaveLength(0)
   })
+
+  it('rejects missing asker, Slack apps, unauthorized users, and presses from another thread of the same bot', async () => {
+    const { store, uid, ask, acts, deps } = makeFixture('b1')
+    const askEventId = ask()
+    const choice = { postId: botItemQuestionPostId(uid, askEventId), index: 0 }
+
+    // Missing asker, Slack app, unshared/unlisted guest, and another thread of the same bot
+    for (const [deliveryId, link, asker] of [
+      ['del-no-asker', THREAD_LINK, undefined],
+      ['del-app', THREAD_LINK, askerOf({ userId: 'U_APP', role: 'owner', app: true })],
+      ['del-guest', THREAD_LINK, askerOf({ userId: 'U_GUEST', name: 'Guest', role: 'member' })],
+      [
+        'del-other-thread',
+        { ...THREAD_LINK, externalId: 'T1:C99:9999.1:U5', sessionId: 'chat-other' },
+        askerOf()
+      ]
+    ] as const) {
+      const res = await handleBotItemAskPress(deps, {
+        botId: 'b1',
+        link,
+        deliveryId,
+        choice,
+        ...(asker ? { asker } : {})
+      })
+      expect(res).toEqual({ outcome: 'accepted' })
+    }
+    expect(store.get(uid)?.status).toBe('needs_you')
+    expect(acts).toHaveLength(0)
+
+    // Authorized Who-can-ask Slack member (no viaAccount) succeeds with slack:<userId> attribution
+    const memberRes = await handleBotItemAskPress(deps, {
+      botId: 'b1',
+      link: THREAD_LINK,
+      deliveryId: 'del-member',
+      choice,
+      asker: askerOf({ userId: 'U_MEMBER', name: 'Sam', role: 'member' })
+    })
+    expect(memberRes).toEqual({ outcome: 'accepted' })
+    expect(store.get(uid)?.status).toBe('working')
+    const comments = store.events(uid, 0, 50).filter((e) => e.kind === 'commented')
+    expect(comments[1]!.actor).toEqual({
+      kind: 'owner',
+      person: { accountId: 'slack:U_MEMBER', name: 'Sam' }
+    })
+  })
 })
 
 describe('ExternalConversationSeam + batching + mute integration', () => {
@@ -326,6 +375,19 @@ describe('ExternalConversationSeam + batching + mute integration', () => {
       asker: askerOf(),
       choice: { postId: 'reply-999', index: 0 }
     })
+    expect(chatEnsure).toHaveBeenCalledTimes(1)
+
+    // Unlinked start delivery carrying an item-ask choice never opens a new chat turn.
+    const unlinkedKey = { source: 'slack' as const, externalId: 'T1:C9:8888.8:U5' }
+    const startResult = await seam.start(host, unlinkedKey, 'del-start-item', {
+      agent: 'claude',
+      target: { kind: 'bot', botId: 'b1' },
+      prompt: 'Merge now',
+      asker: askerOf(),
+      choice: { postId: botItemQuestionPostId(uid, askEventId), index: 0 }
+    })
+    expect(startResult.initial).toEqual({ outcome: 'accepted' })
+    expect(host.bots.open).not.toHaveBeenCalled()
     expect(chatEnsure).toHaveBeenCalledTimes(1)
   })
 

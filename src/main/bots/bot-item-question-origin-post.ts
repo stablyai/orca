@@ -77,6 +77,7 @@ export type BotItemQuestionOriginDeps = {
   signInServer?: () => OrcaSignInServer
   note: (botId: string, chatId: string, noteId: string, text: string) => Promise<unknown>
   posted: Map<string, PostedOriginAsk>
+  wasPressed?: (uid: string, askEventId: number) => boolean
   now?: () => number
 }
 
@@ -300,11 +301,18 @@ async function post(
     after &&
     (after.item.status !== 'needs_you' || after.item.questionEvent !== record.questionEvent)
   ) {
+    // A Slack button press already settled the card in place; never overwrite it with Answered in Orca.
+    if (deps.wasPressed?.(record.uid, askEventId)) {
+      return
+    }
     const resolution: BotItemQuestionOriginResolution =
       after.item.status === 'working' && after.item.questionEvent === null
         ? 'answered'
         : botItemStatusResolution(after.item.status)
     await editPostedOriginAsk(deps, entry, resolution)
+    return
+  }
+  if (deps.wasPressed?.(record.uid, askEventId)) {
     return
   }
   if (!rememberPosted(deps.posted, entry)) {
