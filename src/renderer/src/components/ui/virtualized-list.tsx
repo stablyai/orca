@@ -158,27 +158,12 @@ export function VirtualizedList<TRow>({
     return observeVirtualizedListScrollMargin(container, scrollElement, updateMargin)
   }, [scrollElement, virtualize])
 
-  // Keep getRowKey in a ref so callers passing inline key extractors do not bust TanStack's measurement cache on every scroll frame.
-  const getRowKeyRef = useRef(getRowKey)
-  useLayoutEffect(() => {
-    getRowKeyRef.current = getRowKey
-  }, [getRowKey])
-  const getScrollElement = useCallback(() => scrollElement, [scrollElement])
-  const estimateSize = useCallback(() => estimateRowHeightPx, [estimateRowHeightPx])
-  const getItemKey = useCallback(
-    (index: number) => {
-      const row = rows[index]
-      return row === undefined ? index : getRowKeyRef.current(row)
-    },
-    [rows]
-  )
-
   const virtualizer = useVirtualizer({
     count: rows.length,
     // Why the null half: disabled nulls scrollOffset, so initialOffset() cannot latch 0 pre-attach.
     enabled: virtualize && scrollElement !== null,
-    getScrollElement,
-    estimateSize,
+    getScrollElement: () => scrollElement,
+    estimateSize: () => estimateRowHeightPx,
     overscan: VIRTUALIZED_LIST_OVERSCAN,
     rangeExtractor,
     scrollMargin,
@@ -186,7 +171,10 @@ export function VirtualizedList<TRow>({
     // Threshold crossing first attaches the virtualizer; preserve current scroll position instead of its initial zero.
     initialOffset: () => scrollElement?.scrollTop ?? 0,
     // Stable keys preserve item identity across status polls instead of remounting rows.
-    getItemKey
+    getItemKey: (index) => {
+      const row = rows[index]
+      return row === undefined ? index : getRowKey(row)
+    }
   })
 
   useLayoutEffect(() => {
