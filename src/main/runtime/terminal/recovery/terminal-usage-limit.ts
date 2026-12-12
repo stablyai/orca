@@ -226,12 +226,11 @@ export class TerminalUsageLimit {
     try {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const after = adapter.after()
+      // A pane that never moves still learns why it stays after another limit moved the host.
+      const stillOnAccount = () =>
+        terminal.staysOnLaunchProfile === true || terminal.hostAccount() === account
       let result: AutomaticAccountSwitchResult | undefined
-      for (
-        let attempt = 0;
-        attempt < 2 && result === undefined && terminal.hostAccount() === account;
-        attempt++
-      ) {
+      for (let attempt = 0; attempt < 2 && result === undefined && stillOnAccount(); attempt++) {
         const inFlight = this.inFlightSwitchByProvider.get(adapter.provider)
         if (inFlight) {
           result = await inFlight
@@ -295,7 +294,6 @@ export class TerminalUsageLimit {
       }
       if (result && 'reasons' in result) {
         const skip = result.reasons[0]
-        // Only a terminal worker's stop report carries this text.
         const reasonText =
           skip &&
           automaticAccountSwitchReasonText(skip.reason, adapter.label, skip.profiles, 'worker')

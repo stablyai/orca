@@ -86,6 +86,8 @@ export type AutomaticSwitchTerminalAdapter = {
     now: number
   ): boolean
   resumes: boolean
+  /** Panes never move: a limit on a profile the host already left still asks the switch why it stays. */
+  staysOnLaunchProfile?: true
   continueBeforePaste?(
     pane: AutomaticSwitchTerminalPane,
     ptyId: string

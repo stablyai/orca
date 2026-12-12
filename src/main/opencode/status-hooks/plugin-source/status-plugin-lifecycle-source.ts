@@ -123,7 +123,7 @@ export function getStatusPluginLifecycleSource(): string[] {
     '      root_state: "done",',
     '      root_turn_error_name: name,',
     '      ...(Number.isFinite(status) ? { root_turn_error_status: status } : {}),',
-    '      ...(Number.isFinite(retryAfterMs) ? { root_turn_error_resets_at: Date.now() + retryAfterMs } : {}),',
+    '      ...(retryAfterMs > 0 ? { root_turn_error_resets_at: Date.now() + retryAfterMs } : {}),',
     '    });',
     '    if (turnErrorBySessionID.size > 32) turnErrorBySessionID.delete(turnErrorBySessionID.keys().next().value);',
     '    return;',

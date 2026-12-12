@@ -20,7 +20,12 @@ export function noteManagedDataLaunchProfile(
   profile: ManagedDataLaunchProfile | null
 ): void {
   if (profile) {
+    preparedByPtyId.delete(ptyId)
     preparedByPtyId.set(ptyId, profile)
+    // A spawn that fails before commit or cleanup leaves its entry; keep only recent ones.
+    if (preparedByPtyId.size > 64) {
+      preparedByPtyId.delete(preparedByPtyId.keys().next().value!)
+    }
   } else {
     preparedByPtyId.delete(ptyId)
   }

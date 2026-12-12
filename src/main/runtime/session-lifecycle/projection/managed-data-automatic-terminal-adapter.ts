@@ -67,6 +67,7 @@ export function createManagedDataAutomaticTerminalAdapter(
   return {
     agents,
     resumes: false,
+    staysOnLaunchProfile: true,
     limit,
     hostAccount,
     isAccountSpent: () => false,

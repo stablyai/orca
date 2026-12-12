@@ -16,7 +16,7 @@ function createTurnVerdictHold(running) {
         if (awaiting.size > TUI_VERDICT_ROOTS_MAX) awaiting.delete(awaiting.keys().next().value);
       } else if (type === "session.execution.failed" && wait) {
         wait.failed = (typeof error?.type === "string" && error.type) || "UnknownError";
-      } else {
+      } else if (type === "session.execution.succeeded" || type === "session.execution.interrupted") {
         awaiting.delete(root);
       }
     },

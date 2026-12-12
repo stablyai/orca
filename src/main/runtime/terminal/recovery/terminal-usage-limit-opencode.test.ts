@@ -169,6 +169,13 @@ it.each([
         outcome: 'unmoved',
         reasonText: 'This worker stays on Work. New workers use Personal.'
       })
+    } else if (launchedOn === B) {
+      // A pane left on a profile the selection already moved off stays there and says so.
+      expect(result).toMatchObject({ selects: 0, active: A, cooldownA: undefined })
+      expect(result.outcome).toEqual({
+        outcome: 'unmoved',
+        reasonText: 'This worker stays on Personal. New workers use Work.'
+      })
     } else {
       expect(result).toMatchObject({ selects: 0, active: A, cooldownA: undefined })
     }

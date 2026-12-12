@@ -238,7 +238,7 @@ async function setupOpenCode2Tui(ctx) {
             const failure = event.type === "session.execution.failed" ? properties.error : undefined;
             const endedAt = event.created ?? data.get?.(root)?.time?.idle;
             // Typed limits carry a relative wait; the turn's end dates it.
-            const resetsAt = Number.isFinite(failure?.retryAfterMs) ? (Number.isFinite(endedAt) ? endedAt : Date.now()) + failure.retryAfterMs : undefined;
+            const resetsAt = failure?.retryAfterMs > 0 ? (Number.isFinite(endedAt) ? endedAt : Date.now()) + failure.retryAfterMs : undefined;
             if (errorName) draft.endings = [...draft.endings, [root, errorName, endedAt, resetsAt, failure?.status]].slice(-TUI_EARLY_ROOTS_MAX);
           });
         }
