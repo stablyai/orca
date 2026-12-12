@@ -406,15 +406,29 @@ const skipCases: {
   cooldowns?: Record<string, number>
   missingTranscript?: boolean
   expected: string
+  skipped?: { id: string; reason: string }[]
 }[] = [
   { label: 'no-other-account', ids: ['a'], expected: 'no-other-account' },
-  { label: 'all-paused', ids: ['a', 'b'], paused: ['b'], expected: 'all-paused' },
-  { label: 'not-signed-in', ids: ['a', 'b'], removeCreds: 'b', expected: 'not-signed-in' },
+  {
+    label: 'all-paused',
+    ids: ['a', 'b'],
+    paused: ['b'],
+    expected: 'all-paused',
+    skipped: [{ id: 'b', reason: 'paused' }]
+  },
+  {
+    label: 'not-signed-in',
+    ids: ['a', 'b'],
+    removeCreds: 'b',
+    expected: 'not-signed-in',
+    skipped: [{ id: 'b', reason: 'notSignedIn' }]
+  },
   {
     label: 'all-cooling-down',
     ids: ['a', 'b'],
     cooldowns: { b: NOW + HOUR },
-    expected: 'all-cooling-down'
+    expected: 'all-cooling-down',
+    skipped: [{ id: 'b', reason: 'coolingDown' }]
   },
   {
     label: 'history-cannot-move',
@@ -427,20 +441,28 @@ const skipCases: {
     ids: ['a', 'b', 'c'],
     paused: ['b'],
     cooldowns: { c: NOW + HOUR },
-    expected: 'all-cooling-down'
+    expected: 'all-cooling-down',
+    skipped: [
+      { id: 'b', reason: 'paused' },
+      { id: 'c', reason: 'coolingDown' }
+    ]
   },
   {
     label: 'precedence paused over not-signed-in',
     ids: ['a', 'b', 'c'],
     paused: ['b'],
     removeCreds: 'c',
-    expected: 'all-paused'
+    expected: 'all-paused',
+    skipped: [
+      { id: 'b', reason: 'paused' },
+      { id: 'c', reason: 'notSignedIn' }
+    ]
   }
 ]
 
 it.each(skipCases)(
   'resolveNextHostAccount returns skip reason: $label',
-  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected }) => {
+  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected, skipped }) => {
     await withClaudeAccounts(ids, ids, async ({ homeOf, transcriptPath, settings }) => {
       if (removeCreds) {
         await rm(join(homeOf(removeCreds), '.credentials.json'), { force: true })
@@ -463,7 +485,7 @@ it.each(skipCases)(
         ],
         now: NOW
       })
-      expect(result).toEqual({ reason: expected })
+      expect(result).toEqual({ reason: expected, ...(skipped ? { skipped } : {}) })
     })
   }
 )

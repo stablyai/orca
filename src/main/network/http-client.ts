@@ -1,13 +1,19 @@
 import type { Session } from 'electron'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import {
+  buildConfiguredProxyEnv,
+  normalizeProxyUrl,
+  type NetworkProxySettings
+} from '../../shared/network/network-proxy'
 import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
 
-/** Desktop uses Chromium session/proxy state and user agent; headless hosts use Node/environment defaults.
+/** Desktop uses Chromium proxy/TLS state without ambient session cookies (use fetchFromPartition for isolated cookie jars); headless hosts use Node/environment defaults.
  * Callers must consume or cancel response bodies: unread undici bodies can crash the process. */
 
 export type MainHttpClient = {
   fetch(url: string, init?: RequestInit): Promise<Response>
-  /** Desktop only: route one request through `proxy` instead of the app-wide proxy policy. */
+  /** True when `fetch()` applies app-configured `networkProxySettings` (desktop Chromium session). */
+  appliesConfiguredProxy?: boolean
+  /** Route one request through `proxy` instead of the app-wide/environment proxy policy. */
   fetchThroughProxy?(
     proxy: NetworkProxySettings,
     url: string,
@@ -24,8 +30,31 @@ export type MainHttpClient = {
   partitionSession?(partition: string): Session
 }
 
+async function fetchThroughNodeProxy(
+  proxy: NetworkProxySettings,
+  url: string,
+  init?: RequestInit
+): Promise<Response> {
+  const normalized = normalizeProxyUrl(proxy.httpProxyUrl)
+  if (!normalized.ok || !normalized.value) {
+    throw new Error('Proxy settings are invalid')
+  }
+  const proxyUrl = new URL(normalized.value)
+  // Fail closed: node env proxy fetch only tunnels HTTP/HTTPS proxies; never fall back to direct fetch for SOCKS etc.
+  if (proxyUrl.protocol !== 'http:' && proxyUrl.protocol !== 'https:') {
+    throw new Error(`Unsupported proxy protocol for headless fetch: ${proxyUrl.protocol}`)
+  }
+  const port = proxyUrl.port ? Number(proxyUrl.port) : proxyUrl.protocol === 'https:' ? 443 : 80
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Proxy settings are invalid')
+  }
+  return fetchWithNodeEnvProxy(url, init, buildConfiguredProxyEnv(proxy))
+}
+
 const nodeHttpClient: MainHttpClient = {
   fetch: (url, init) => fetchWithNodeEnvProxy(url, init),
+  appliesConfiguredProxy: false,
+  fetchThroughProxy: fetchThroughNodeProxy,
   proxySession: () => null
 }
 

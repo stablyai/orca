@@ -47,6 +47,7 @@ export function MobileNativeChatPromptCardTitle({
             accessibilityRole="button"
             accessibilityLabel={t('chat.promptCard.collapse', 'Collapse')}
             accessibilityState={{ expanded: true, disabled: foldDisabled }}
+            aria-expanded={true}
             disabled={foldDisabled}
             onPress={onFold}
             style={({ pressed }) => [

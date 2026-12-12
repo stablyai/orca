@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/mobile-i18n'
 import { markRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import type { BridgeRefusal } from '../protocol/bridge-caps'
 
@@ -52,7 +53,12 @@ export class BridgeRequestOversizedError extends Error {
   readonly code = 'bridge_request_oversized'
 
   constructor() {
-    super('This action sends too much at once to reach Orca. Try it on fewer files.')
+    super(
+      translate(
+        'mobileWebShell.bridge.requestOversized',
+        'This action sends too much at once to reach Orca. Try it on fewer files.'
+      )
+    )
     this.name = 'BridgeRequestOversizedError'
   }
 }
@@ -72,7 +78,12 @@ export class BridgeRpcEnvelopeUngrantedError extends Error {
   readonly code = 'bridge_rpc_envelope_ungranted'
 
   constructor() {
-    super('this app version cannot send extra request fields; update the Orca app')
+    super(
+      translate(
+        'mobileWebShell.bridge.envelopeUngranted',
+        'this app version cannot send extra request fields; update the Orca app'
+      )
+    )
     this.name = 'BridgeRpcEnvelopeUngrantedError'
   }
 }

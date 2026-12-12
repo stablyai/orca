@@ -1,0 +1,149 @@
+// Pure formatting and gating for an item's Needs-you Slack origin card: post id, 2-line card text,
+// button eligibility, settled text, and origin Slack channel thread matching.
+import { createHash } from 'node:crypto'
+import { BOT_ITEM_ASK_LIMITS, botItemQuestionLine } from '../../shared/bots/bot-item-ask'
+import { formatBotItemNumber, type BotItem } from '../../shared/bots/bot-items'
+import {
+  CONNECTOR_REPLY_CHOICE_MAX_CHARS,
+  CONNECTOR_REPLY_MAX_CHOICES
+} from '../../shared/connector-action-contract'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
+import { slackPlaceOf, slackThreadRefOfLink } from '../../shared/connectors/slack-mirror-state'
+
+const MAX_QUESTION_LINE_CHARS = 140
+const MAX_BUTTON_CHOICES = Math.min(BOT_ITEM_ASK_LIMITS.options, CONNECTOR_REPLY_MAX_CHOICES)
+// `post-${postId}` must fit connector ref messageId's 128-char cap.
+const MAX_POST_ID_CHARS = 123
+
+export type SlackChannelThreadPlace = NonNullable<ReturnType<typeof slackPlaceOf>> & {
+  threadTs: string
+}
+
+export type OriginThread = Pick<
+  ExternalConversationLink,
+  'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'muted'
+>
+
+export type AskedItem = Pick<BotItem, 'number' | 'title' | 'question'>
+
+export type BotItemQuestionOriginResolution = 'answered' | 'done' | 'canceled' | 'moved_on'
+
+const singleLine = (text: string): string => text.trim().replace(/\s*\r?\n\s*/g, ' ')
+
+function cutChars(text: string, max: number): string {
+  const chars = Array.from(text)
+  if (chars.length <= max) {
+    return text
+  }
+  return `${chars
+    .slice(0, max - 1)
+    .join('')
+    .trimEnd()}…`
+}
+
+/** One post id per item and ask (`item-ask:<uid>:<askEventId>`), carrying the target for presses and edits. */
+export function botItemQuestionPostId(itemUid: string, askEventId: number): string {
+  const id = `item-ask:${itemUid}:${askEventId}`
+  if (id.length <= MAX_POST_ID_CHARS) {
+    return id
+  }
+  return `item-ask-${createHash('sha256').update(id).digest('base64url')}`
+}
+
+/** Button labels for a single-pick decision with 1–8 unique labels within Slack's 75-char cap. */
+export function botItemQuestionChoices(item: Pick<AskedItem, 'question'>): string[] | undefined {
+  const decisions = item.question?.decisions ?? []
+  if (decisions.length !== 1) {
+    return undefined
+  }
+  const decision = decisions[0]!
+  if (
+    decision.multi ||
+    decision.replies.length === 0 ||
+    decision.replies.length > MAX_BUTTON_CHOICES
+  ) {
+    return undefined
+  }
+  const labels = decision.replies.map((reply) => redactLocalPaths(reply.label).trim())
+  if (
+    labels.some((label) => label.length === 0 || label.length > CONNECTOR_REPLY_CHOICE_MAX_CHARS)
+  ) {
+    return undefined
+  }
+  if (new Set(labels).size !== labels.length) {
+    return undefined
+  }
+  return labels
+}
+
+/** The 2-line Slack card body plus Open in Orca link; `--comment` context and option details stay in Orca. */
+export function botItemQuestionCardText(item: AskedItem): string {
+  const head = `❓ ${formatBotItemNumber(item.number)} ${singleLine(item.title)}`
+  const decisions = item.question?.decisions ?? []
+  const firstQuestion = decisions.length > 0 ? botItemQuestionLine(decisions[0]!.question) : ''
+  const questionLine = firstQuestion
+    ? `${cutChars(firstQuestion, MAX_QUESTION_LINE_CHARS)}${decisions.length > 1 ? ` (+${decisions.length - 1} more)` : ''}`
+    : ''
+  const link = `[Open in Orca](item:${item.number})`
+  return questionLine ? `${head}\n${questionLine}\n${link}` : `${head}\n${link}`
+}
+
+/** Replacement line when an open ask is settled in Orca before a Slack button press. */
+export function botItemQuestionSettledText(
+  item: Pick<BotItem, 'number' | 'title'>,
+  resolution: BotItemQuestionOriginResolution
+): string {
+  const head = `❓ ${formatBotItemNumber(item.number)} ${singleLine(item.title)}`
+  switch (resolution) {
+    case 'answered':
+      return `${head} · ✓ Answered in Orca`
+    case 'done':
+      return `${head} · ✓ Done`
+    case 'canceled':
+      return `${head} · Canceled`
+    case 'moved_on':
+      return `${head} · Moved on`
+  }
+}
+
+export function slackActionRef(place: SlackChannelThreadPlace, messageId?: string): string {
+  const parts = [place.teamId, place.channelId, place.threadTs]
+  if (messageId !== undefined) {
+    parts.push(messageId)
+  }
+  return ['slack', ...parts.map((part) => encodeURIComponent(part))].join(':')
+}
+
+/** The Slack channel thread place a link answers; null for a DM or another source. */
+export function slackChannelThreadPlace(
+  link: Pick<ExternalConversationLink, 'source' | 'externalId'>
+): SlackChannelThreadPlace | null {
+  const place = link.source === 'slack' ? slackPlaceOf(link.externalId) : null
+  return place?.threadTs && !place.channelId.startsWith('D')
+    ? { ...place, threadTs: place.threadTs }
+    : null
+}
+
+/** The Slack thread the item's own chat answers for the item's bot; null posts nothing. A
+ *  `startedIn` naming any other place (another thread, an issue, a DM) wins: nothing is posted. */
+export function botItemQuestionThread(
+  link: OriginThread | null,
+  ownerBotId: string,
+  startedIn: string | null
+): OriginThread | null {
+  if (!link || link.muted || link.bot?.kind !== 'bot' || link.bot.botId !== ownerBotId) {
+    return null
+  }
+  const place = slackChannelThreadPlace(link)
+  if (!place) {
+    return null
+  }
+  const ref = `slack:${place.teamId}:${place.channelId}:${place.threadTs}`
+  const started = startedIn ? slackThreadRefOfLink(startedIn) : null
+  return !startedIn || started === ref ? link : null
+}
+
+export function botItemStatusResolution(status: string): BotItemQuestionOriginResolution {
+  return status === 'done' ? 'done' : status === 'canceled' ? 'canceled' : 'moved_on'
+}
