@@ -1,8 +1,9 @@
 // A bot chat row's menu, the same from its ⋯ and a right-click, in the Chats tab and the sidebar:
-// Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
+// Open, Rename (inline, in the row), then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
 // Home, where the agent's mail and connectors land, has no Delete.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
+import { useRef } from 'react'
+import { ArrowUpRight, Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -30,16 +31,38 @@ import { botChatOffersDelete, type BotChatTreeChat } from '../../../../shared/bo
 
 type MenuKind = 'dropdown' | 'context'
 
+/** Rename starts once the menu has closed, so its focus return doesn't end the edit at once. */
+function useRenameAfterClose(onRename?: () => void): {
+  request: () => void
+  onCloseAutoFocus: (event: Event) => void
+} {
+  const requested = useRef(false)
+  return {
+    request: () => {
+      requested.current = true
+    },
+    onCloseAutoFocus: (event) => {
+      if (requested.current) {
+        requested.current = false
+        event.preventDefault()
+        onRename?.()
+      }
+    }
+  }
+}
+
 function BotChatMenuItems({
   bot,
   chat,
   kind,
-  onOpen
+  onOpen,
+  onRenameRequest
 }: {
   bot: Bot
   chat: BotChatTreeChat
   kind: MenuKind
   onOpen: () => void
+  onRenameRequest?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteChat = useDeleteOrcaChat()
@@ -53,6 +76,12 @@ function BotChatMenuItems({
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {onRenameRequest ? (
+        <Item onSelect={onRenameRequest}>
+          <Pencil className="size-3.5" />
+          {t('bots.chats.rename', 'Rename')}
+        </Item>
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
@@ -105,21 +134,30 @@ export function BotChatContextMenu({
   bot,
   chat,
   onOpen,
+  onRename,
   children
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
+  onRename?: () => void
   children: React.ReactElement
 }): React.JSX.Element {
+  const rename = useRenameAfterClose(onRename)
   if (!botChatHasMenu(chat)) {
     return children
   }
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-44">
-        <BotChatMenuItems bot={bot} chat={chat} kind="context" onOpen={onOpen} />
+      <ContextMenuContent className="w-44" onCloseAutoFocus={rename.onCloseAutoFocus}>
+        <BotChatMenuItems
+          bot={bot}
+          chat={chat}
+          kind="context"
+          onOpen={onOpen}
+          onRenameRequest={onRename ? rename.request : undefined}
+        />
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -130,14 +168,17 @@ export function BotChatMoreButton({
   bot,
   chat,
   onOpen,
+  onRename,
   className
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
+  onRename?: () => void
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const rename = useRenameAfterClose(onRename)
   if (!botChatHasMenu(chat)) {
     return null
   }
@@ -169,10 +210,17 @@ export function BotChatMoreButton({
       <DropdownMenuContent
         align="end"
         className="w-44"
+        onCloseAutoFocus={rename.onCloseAutoFocus}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       >
-        <BotChatMenuItems bot={bot} chat={chat} kind="dropdown" onOpen={onOpen} />
+        <BotChatMenuItems
+          bot={bot}
+          chat={chat}
+          kind="dropdown"
+          onOpen={onOpen}
+          onRenameRequest={onRename ? rename.request : undefined}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   )
