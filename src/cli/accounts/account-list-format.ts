@@ -12,6 +12,8 @@ type AccountsBlock = {
     email: string
     displayName?: string
     needsSignIn?: true
+    loginChangedFromEmail?: string
+    duplicateOfAccountId?: string
     organizationName?: string | null
     organizationUuid?: string | null
   }[]
@@ -52,8 +54,12 @@ export function formatAccountsBlock(label: string, block: AccountsBlock): string
     return `  ${account.id}  ${getManagedAccountInlineLabel(account)}${
       organization ? `  ${organization}` : ''
     }${activeAccountIds.has(account.id) ? ' (active)' : ''}${
-      account.needsSignIn ? ' (sign in again in Orca Settings > AI Provider Accounts)' : ''
-    }`
+      account.loginChangedFromEmail ? ` (changed from ${account.loginChangedFromEmail})` : ''
+    }${
+      account.duplicateOfAccountId
+        ? ` (same login as ${account.duplicateOfAccountId}; remove one)`
+        : ''
+    }${account.needsSignIn ? ' (sign in again in Orca Settings > AI Provider Accounts)' : ''}`
   })
   return `Managed ${label} accounts (${block.accounts.length}):\n${system}\n${lines.join('\n')}`
 }

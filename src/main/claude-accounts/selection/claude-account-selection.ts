@@ -30,8 +30,10 @@ import {
   claudeSelectionApplier,
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
+import { ClaudeLoginVerifier } from './claude-login-verifier'
 import {
-  observedClaudeManagedLogin,
+  markDuplicateClaudeLogin,
+  observedClaudeFolderLogin,
   savedClaudeManagedAccountSummary
 } from './observed-claude-managed-login'
 
@@ -79,6 +81,8 @@ export type ClaudeAccountUsage = Pick<
   Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
 
 export class ClaudeAccountSelection {
+  /** Read-only checks of "signed out" accounts' stored logins, so only a dead login asks to sign in again. */
+  readonly logins = new ClaudeLoginVerifier()
   constructor(
     private readonly store: ClaudeAccountStore,
     private readonly rateLimits: ClaudeAccountUsage,
@@ -101,13 +105,15 @@ export class ClaudeAccountSelection {
     const accounts = settings.claudeManagedAccounts
       .map((account): ClaudeManagedAccountSummary => {
         try {
-          return this.summarize(account)
+          return this.logins.apply(this.summarize(account))
         } catch (error) {
           console.warn('[claude-accounts] Could not read account folder:', error)
           return { ...this.savedSummary(account), needsSignIn: true }
         }
       })
       .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map(markDuplicateClaudeLogin)
+    this.logins.kick(accounts)
     const userConfigDir = this.runtimeAuth.router.userConfigDir()
     const systemDefault =
       accounts.length > 0 ? readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000) : null
@@ -129,29 +135,19 @@ export class ClaudeAccountSelection {
   }
 
   private summarize(account: ClaudeManagedAccount): ClaudeManagedAccountSummary {
-    let summary = this.savedSummary(account)
+    const summary = this.savedSummary(account)
     if (account.managedAuthRuntime === 'wsl') {
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
     }
     const home = this.runtimeAuth.router.accountHome(account.id)
-    const login = readClaudeFolderLogin(claudeStateFile(home))
-    if (login) {
-      const settings = this.store.getSettings()
-      const observed = observedClaudeManagedLogin(settings.claudeManagedAccounts, account, login)
-      if (observed) {
-        try {
-          this.saveSettings({ claudeManagedAccounts: observed })
-        } catch (error) {
-          console.warn('[claude-accounts] Could not save the observed login:', error)
-        }
-        // Settings can commit before a listener throws.
-        const saved = this.findAccount(account.id) ?? account
-        if (saved.email !== account.email || saved.organizationUuid !== account.organizationUuid) {
-          this.rateLimits.evictInactiveClaudeCache(account.id)
-        }
-        summary = this.savedSummary(saved)
-      }
-      return { ...summary, ...login, home }
+    const read = observedClaudeFolderLogin(account, readClaudeFolderLogin(claudeStateFile(home)), {
+      accounts: () => this.store.getSettings().claudeManagedAccounts,
+      save: (claudeManagedAccounts) => this.saveSettings({ claudeManagedAccounts }),
+      saved: () => this.findAccount(account.id),
+      evict: () => this.rateLimits.evictInactiveClaudeCache(account.id)
+    })
+    if (read) {
+      return { ...this.savedSummary(read.saved), ...read.login, home }
     }
     return this.runtimeAuth.router.coveredBySystemDefault(account.id)
       ? { ...summary, home, runsOnSystemDefault: true }
@@ -241,8 +237,12 @@ export class ClaudeAccountSelection {
       ) {
         throw new Error('That Claude account belongs to a different runtime.')
       }
-      const { needsSignIn, home, runsOnSystemDefault } = this.summarize(account)
-      if (needsSignIn || (home && !runsOnSystemDefault && (await accountHoldsNoLogin(home)))) {
+      const summary = this.summarize(account)
+      const { home, runsOnSystemDefault } = summary
+      if (
+        (await this.logins.mustSignIn(summary)) ||
+        (home && !runsOnSystemDefault && (await accountHoldsNoLogin(home)))
+      ) {
         throw new Error(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
       }
       effectiveTarget = accountTarget

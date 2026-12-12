@@ -27983,7 +27983,9 @@
         "about": "About Claude usage polling"
       },
       "organizationSuffix": "Organization ···{{suffix}}",
-      "personalOrganization": "Personal"
+      "personalOrganization": "Personal",
+      "loginChangedFrom": "Changed from {{value0}}",
+      "duplicateLogin": "Same login as another account; remove one"
     },
     "codex": {
       "signInAgain": "Sign in again",

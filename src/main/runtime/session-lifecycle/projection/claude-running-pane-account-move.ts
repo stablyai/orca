@@ -17,20 +17,15 @@ import {
   claudeHostAccountSwitch,
   countClaudeSessionHolders,
   resolveHostClaudePaneFolder,
-  type AskedClaudeMove
+  type AskedClaudeMove,
+  type ClaudePane,
+  type ClaudePaneRestart
 } from './claude-host-account-switch'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-
-type ClaudePane = {
-  pty: RuntimePtyWorktreeRecord
-  paneKey: string
-  session: AgentProviderSessionMetadata | null
-}
-type ClaudePaneRestart = ClaudePane & { session: AgentProviderSessionMetadata }
 
 /** The host moves its own running Claude terminals when its account switches: all of them on a host
  *  with no window (serve, orcad), and on a desktop the ones its window doesn't hold. */
@@ -117,9 +112,11 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     | undefined
   > {
     const settings = this.store?.getSettings()
-    const { fromAccountId, movesHost } = claudeHostAccountSwitch(change)
+    const { fromAccountId, movesHost, crossesOrganization } = claudeHostAccountSwitch(change)
     // The switching client's choice wins: this host's own setting is one no paired desktop edits.
     const policy = change.runningSessions ?? settings?.claudeAccountSwitchRunningSessions ?? 'ask'
+    // No choice sent means the CLI or a phone, where no one can answer Ask; a window restarts for those too.
+    const nobodyAsked = policy === 'ask' && change.runningSessions === undefined
     if (!movesHost || policy === 'keep') {
       return undefined
     }
@@ -158,6 +155,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         running !== true ||
         !pane.session ||
         !folder ||
+        crossesOrganization(folder) ||
         (handle !== undefined && this.claudeAgentTeams.holdsHandle(handle)) ||
         (holders.get(pane.session.id) ?? 0) > 1 ||
         // A restart would refuse it: counted here, so the switch's toast says it stayed behind.
@@ -167,13 +165,13 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         continue
       }
       // Nobody here can answer Ask, and a restart stops a turn mid-work: only an explicit choice does that.
-      if (policy !== 'restart') {
+      if (policy !== 'restart' && !(nobodyAsked && pane.idle)) {
         notMoved += 1
         canRestart += 1
         canRestartPtyIds.add(pane.pty.ptyId)
         continue
       }
-      restart.push({ ...pane, session: pane.session })
+      restart.push({ ...pane, session: pane.session, onlyIdle: policy !== 'restart' })
       this.restartingClaudePanes.add(pane.paneKey)
     }
     let askId: string | undefined
@@ -228,14 +226,15 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     if (!row && !session && pty.launchAgent !== 'claude' && pty.foregroundAgent !== 'claude') {
       return null
     }
-    return { pty, paneKey: `${pty.worktreeId}\0${recorded}`, session: session ?? null }
+    const idle = row?.state === 'done'
+    return { pty, paneKey: `${pty.worktreeId}\0${recorded}`, session: session ?? null, idle }
   }
 
   private async restartClaudePanes(panes: readonly ClaudePaneRestart[]): Promise<void> {
-    for (const { pty, paneKey, session } of panes) {
+    for (const { pty, paneKey, session, onlyIdle } of panes) {
       let requeued = false
       try {
-        requeued = await this.restartClaudePaneOnSelectedAccount(pty, paneKey, session)
+        requeued = await this.restartClaudePaneOnSelectedAccount(pty, paneKey, session, onlyIdle)
       } catch (error) {
         console.warn('[runtime] could not move a running Claude terminal', {
           ptyId: pty.ptyId,
@@ -255,7 +254,8 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   private async claudePaneStillMoves(
     ptyId: string,
     session: AgentProviderSessionMetadata,
-    justRestarted: boolean
+    justRestarted: boolean,
+    onlyIdle: boolean
   ): Promise<boolean> {
     const pty = this.ptysById.get(ptyId)
     const pane = pty?.connected ? this.claudePaneOf(pty) : null
@@ -263,6 +263,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     if (
       !pane ||
       pane.session?.id !== session.id ||
+      (onlyIdle && !justRestarted && !pane.idle) ||
       (handle !== undefined && this.claudeAgentTeams.holdsHandle(handle))
     ) {
       return false
@@ -294,7 +295,8 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   private async restartClaudePaneOnSelectedAccount(
     pty: RuntimePtyWorktreeRecord,
     paneKey: string,
-    session: AgentProviderSessionMetadata
+    session: AgentProviderSessionMetadata,
+    onlyIdle: boolean
   ): Promise<boolean> {
     let ptyId = pty.ptyId
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -302,8 +304,8 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const restarting = ptyId
       const result = await this.restartAgentPaneInPlace(
         restarting,
-        { agent: 'claude', providerSession: session },
-        () => this.claudePaneStillMoves(restarting, session, attempt > 0)
+        { agent: 'claude', providerSession: session, useSelectedAccount: true },
+        () => this.claudePaneStillMoves(restarting, session, attempt > 0, onlyIdle)
       )
       if (!result.ok) {
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.
@@ -331,7 +333,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       return false
     }
     this.claudePaneRestarts = this.claudePaneRestarts.then(() =>
-      this.restartClaudePanes([{ pty: replaced, paneKey, session }])
+      this.restartClaudePanes([{ pty: replaced, paneKey, session, idle: false, onlyIdle: false }])
     )
     return true
   }
