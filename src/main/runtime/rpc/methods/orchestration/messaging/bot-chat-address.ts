@@ -1,6 +1,7 @@
 // `--to bot:<name> --chat <id>`: mail to one of a bot's chats, which then routes as that chat's
 // session address does; `--chat new` starts a new chat for it.
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
+import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../../shared/shell/launch/shell-argument-quoting'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import {
@@ -70,34 +71,43 @@ export async function routeBotMail(
       '--file cannot ride a --chat new send: the chat does not exist yet, so pass --item <n> or --chat <id>. Nothing was sent.'
     )
   }
-  const mail = await withItemMailFiles(
+  const admitted = await withItemMailFiles(
     context.runtime,
     input,
     chat,
     await groupRoomClaimSession(context.runtime, callerSessionId, input.to)
   )
-  const newChat = chat === BOT_NEW_CHAT
-  let to = mail.to
-  if (newChat) {
-    assertNewChatAddress(to, mail.params.type)
-  } else if (chat) {
-    to = await botChatAddress(context.runtime, to, chat)
+  try {
+    const mail = admitted.mail
+    const newChat = chat === BOT_NEW_CHAT
+    let to = mail.to
+    if (newChat) {
+      assertNewChatAddress(to, mail.params.type)
+    } else if (chat) {
+      to = await botChatAddress(context.runtime, to, chat)
+    }
+    // Checked first so other mail keeps sending without a pause before it is stored.
+    const toBot =
+      mayReachBot(context.runtime, to, mail.sender) &&
+      (await sendToBot(context, {
+        ...mail,
+        to,
+        newChat,
+        chatPicked: mail.params.item !== undefined,
+        pairedDevice: !!context.pairedDeviceId
+      }))
+    if (toBot) {
+      if (toBot.sent === false) {
+        await admitted.discard()
+      }
+      return { receipt: toBot.receipt }
+    }
+    // Ordinary mail takes no image blocks: its admitted files all go in its body.
+    return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
+  } catch (error) {
+    await admitted.discard()
+    throw error
   }
-  // Checked first so other mail keeps sending without a pause before it is stored.
-  const toBot =
-    mayReachBot(context.runtime, to, mail.sender) &&
-    (await sendToBot(context, {
-      ...mail,
-      to,
-      newChat,
-      chatPicked: mail.params.item !== undefined,
-      pairedDevice: !!context.pairedDeviceId
-    }))
-  if (toBot) {
-    return { receipt: toBot.receipt }
-  }
-  // Ordinary mail takes no image blocks: its admitted files all go in its body.
-  return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
 }
 
 /** Drops a named chat to Home Chat only when that chat is confirmed closed, never on transient
@@ -198,6 +208,15 @@ async function groupRoomClaimSession(
 export function botChatRecordId(chat: string): OrcaSessionId | null {
   const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
   return parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+}
+
+/** Mail-file claims use the chat's stable /clear root; reach lookup then finds its live successor. */
+export function botChatTakingMailRecordId(
+  chat: string,
+  store?: Parameters<typeof canonicalOrcaSessionId>[1]
+): OrcaSessionId | null {
+  const id = botChatRecordId(chat)
+  return id === null ? null : canonicalOrcaSessionId(id, store)
 }
 
 /** `--to bot:<name> --chat <id>`: the address of that chat, refused unless it is one of that bot's. */

@@ -46,6 +46,7 @@ export type BotItemCommentAttached = {
   images: BotItemCommentImage[]
   /** The uploads claimed for the item's chat, when the comment names any. */
   claimed?: AdmittedCommentClaim
+  insertedUploadIds?: readonly string[]
 }
 
 /** The comment's text and images, named and sized on this host, once each upload it names is claimed
@@ -55,7 +56,8 @@ export async function admitBotItemCommentAttachments(
   deps: BotItemCommentAttachmentDeps,
   commentText: string,
   paths: readonly string[],
-  files: readonly string[] = []
+  files: readonly string[] = [],
+  onStored?: (path: string) => void
 ): Promise<BotItemCommentAttached> {
   const { store } = deps
   if (!store) {
@@ -79,9 +81,13 @@ export async function admitBotItemCommentAttachments(
   }
   const [stored, storedFiles] = await Promise.all([
     deps.local
-      ? Promise.all(local.map((path) => copyLocalAttachmentToStore(store, path, refused)))
+      ? Promise.all(
+          local.map((path) => copyLocalAttachmentToStore(store, path, refused, false, onStored))
+        )
       : local,
-    Promise.all(others.map((path) => copyLocalAttachmentToStore(store, path, refused, true)))
+    Promise.all(
+      others.map((path) => copyLocalAttachmentToStore(store, path, refused, true, onStored))
+    )
   ])
   const images = await admitStoredAttachmentImages(store, stored, COMMENT_IMAGE_LABELS, refused)
   const references = storedFiles.map(formatNativeChatFileReference).join('\n')
@@ -99,19 +105,24 @@ export async function admitBotItemCommentAttachments(
   if (!chat) {
     throw refused(botFailure('commentChatDeleted'))
   }
-  await claimBotItemCommentAttachments(deps.claim, chat.sessionId, body)
-  return { text, images, claimed: { sessionId: chat.sessionId, uploadIds } }
+  const insertedUploadIds = await claimBotItemCommentAttachments(deps.claim, chat.sessionId, body)
+  return {
+    text,
+    images,
+    claimed: { sessionId: chat.sessionId, uploadIds },
+    ...(insertedUploadIds.length > 0 ? { insertedUploadIds } : {})
+  }
 }
 
 async function claimBotItemCommentAttachments(
   claim: AgentSessionAttachmentClaimer | null,
   sessionId: string,
   body: AgentJournalMessageItem
-): Promise<void> {
+): Promise<readonly string[]> {
   if (!claim) {
     throw refused(botFailure('commentAttachFailed'))
   }
-  await claimAttachmentBody(claim, [sessionId], body, {
+  return claimAttachmentBody(claim, [sessionId], body, {
     logPrefix: '[bots] items: claiming comment attachments failed',
     retry: botFailure('commentAttachFailed'),
     refused

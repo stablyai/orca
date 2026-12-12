@@ -50,6 +50,8 @@ import { groupRequestChat } from './bot-group-request-chat'
 import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
+type BotRequestOutcome = { receipt: unknown; sent: boolean }
+
 export async function sendToBot(
   context: RpcContext,
   mail: ActingMail & {
@@ -67,7 +69,7 @@ export async function sendToBot(
       SendBotRequestArgs,
       'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
     >
-): Promise<{ receipt: unknown; nudge: () => void } | null> {
+): Promise<{ receipt: unknown; nudge: () => void; sent?: boolean } | null> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
   const reach = botAddressReach(runtime, db, mail.to, mail.sender)
@@ -91,7 +93,7 @@ export async function sendToBot(
     return note
   }
   const held: (() => void)[] = []
-  const receipt = await sendBotRequest({
+  const outcome = await sendBotRequest({
     runtime,
     db,
     ...mail,
@@ -102,11 +104,11 @@ export async function sendToBot(
     recordMutationReceipt: context.recordMutationReceipt,
     ...(mail.holdNudge ? { held } : {})
   })
-  return { receipt, nudge: () => held.splice(0).forEach((nudge) => nudge()) }
+  return { ...outcome, nudge: () => held.splice(0).forEach((nudge) => nudge()) }
 }
 
 /** Every refusal, from the first check to a blocked admission, leaves the owner's card. */
-async function sendBotRequest(args: SendBotRequestArgs): Promise<unknown> {
+async function sendBotRequest(args: SendBotRequestArgs): Promise<BotRequestOutcome> {
   const asked = askedInConversation(args.runtime, args.acting)
   const card = ownerChatCard(args.acting, args.receiving, args.params, asked)
   try {
@@ -121,10 +123,9 @@ async function admitBotRequestMail(
   args: SendBotRequestArgs,
   card: ReturnType<typeof ownerChatCard>,
   asked: Pick<BotRequestRecord, 'askedInConversation'>
-): Promise<unknown> {
+): Promise<BotRequestOutcome> {
   const { runtime, db, params, receiving, acting, teammate } = args
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
-  const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
@@ -136,7 +137,7 @@ async function admitBotRequestMail(
           toOtherChat: landsInOtherChat,
           type: params.type,
           fromWorker: acting.worker !== undefined,
-          inGroup
+          inGroup: isBotGroupMemberSession(acting.sessionId)
         })
       : botNotFound(receiving.bot.name, runtime.bots.list())
     if (refusal || !bot || !isBotRequestPurpose(params.type)) {
@@ -220,7 +221,7 @@ async function admitBotRequestMail(
   // Checked before a conversation is made for it; the store checks again as it stores.
   const blocked = db.botRequestBlocked(key)
   if (blocked) {
-    return blockedReceipt(blocked).receipt
+    return blockedReceipt(blocked)
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
   const questionLinked =
@@ -307,11 +308,11 @@ async function admitBotRequestMail(
     })
   }
   if (groupScope) {
-    return admit(sessionAddress(groupScope.target.sessionId)).receipt
+    return admit(sessionAddress(groupScope.target.sessionId))
   }
   // Whoever the sending turn acts for, the request lands where it was addressed; its record says who asked.
   if (receiving.newChat) {
-    return inNewChat()
+    return inNewChat().then((receipt) => ({ receipt, sent: true }))
   }
   // A chat whose last turn failed queues it like its owner's own follow-ups; the sender is told.
   if (receiving.via === 'address') {
@@ -322,12 +323,12 @@ async function admitBotRequestMail(
       receiving.chat !== null &&
       botChatMailReachNow(runtime, target, receiving.chat).kind === 'closed'
     if (!closedToHome) {
-      return admit(args.to, false, held).receipt
+      return admit(args.to, false, held)
     }
   }
   // Held through the store, so a new Chat can't retire it before mailing; a teammate's goes to their Home.
   return runtimeBotChats(runtime).withChat(target.id, teammate ?? 'owner', async (sessionId) => {
     const held = await failureHeldChat(runtime, sessionId, true)
-    return admit(sessionAddress(sessionId), false, held).receipt
+    return admit(sessionAddress(sessionId), false, held)
   })
 }

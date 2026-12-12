@@ -21,6 +21,7 @@ import type { AgentSessionRuntimeFacts } from '../../runtime/agent-session/recor
 import { applyJournalWriterStoreEffect } from './journal-writer-store-effect'
 import {
   claimAgentSessionAttachmentsInTransaction,
+  releaseAgentSessionAttachmentClaims,
   finishUploadSweep,
   markUnclaimedUploadForSweep,
   pruneAgentSessionAttachmentClaims,
@@ -64,6 +65,7 @@ export type JournalWriterEffect =
       row?: JournalReceiptRowBinding
     }
   | { kind: 'claim'; claim: Omit<AgentSessionAttachmentClaim, 'stateDirectory'> }
+  | { kind: 'release-claims'; sessionId: string; uploadIds: readonly string[] }
   | { kind: 'queue-delete'; sessionId: string; messageIds: readonly string[] }
   | {
       kind: 'sweep'
@@ -128,6 +130,8 @@ export function applyJournalWriterEffect(
     }
     case 'claim':
       return claimAgentSessionAttachmentsInTransaction(db, { ...effect.claim, stateDirectory })
+    case 'release-claims':
+      return releaseAgentSessionAttachmentClaims(db, effect.sessionId, effect.uploadIds)
     case 'queue-delete': {
       const remove = db.prepare('DELETE FROM queued_messages WHERE session_id=? AND message_id=?')
       for (const messageId of effect.messageIds) {

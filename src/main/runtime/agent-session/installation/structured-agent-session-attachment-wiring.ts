@@ -50,14 +50,24 @@ export function installAgentSessionAttachments(deps: {
       return read.kind === 'attachment-sessions' ? read.sessionIds : []
     }
   })
-  setAgentSessionAttachmentStore(attachments, async (sessionId, body) => {
-    if (deps.journalDatabase.readOnly || deps.journalDatabase.isClosed) {
-      throw new Error('Chat attachments cannot be claimed on this host now')
+  setAgentSessionAttachmentStore(
+    attachments,
+    async (sessionId, body) => {
+      if (deps.journalDatabase.readOnly || deps.journalDatabase.isClosed) {
+        throw new Error('Chat attachments cannot be claimed on this host now')
+      }
+      const [result] = await deps.journalDatabase.effects([
+        { kind: 'claim', claim: { sessionId, body, required: true, now: Date.now() } }
+      ])
+      return result && typeof result === 'object' && 'inserted' in result ? result.inserted : []
+    },
+    async (sessionId, uploadIds) => {
+      if (deps.journalDatabase.readOnly || deps.journalDatabase.isClosed) {
+        throw new Error('Chat attachments cannot be released on this host now')
+      }
+      await deps.journalDatabase.effects([{ kind: 'release-claims', sessionId, uploadIds }])
     }
-    await deps.journalDatabase.effects([
-      { kind: 'claim', claim: { sessionId, body, required: true, now: Date.now() } }
-    ])
-  })
+  )
   const retainedUploadIds = deps.retainedUploadIds
   sweeper = startAgentSessionAttachmentSweeps(
     attachments,

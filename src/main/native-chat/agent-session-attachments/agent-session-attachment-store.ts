@@ -261,6 +261,15 @@ export class AgentSessionAttachmentStore {
     await (uploadId ? this.contentWrites.get(uploadId) : undefined)
   }
 
+  /** Removes a committed upload created by a caller that later refused to send it. */
+  async discardCommittedUpload(filePath: string): Promise<void> {
+    const uploadId = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)?.uploadId
+    if (!uploadId || this.isUploadInFlight(uploadId)) {
+      return
+    }
+    await rm(join(this.rootDir, uploadId), { recursive: true, force: true }).catch(() => {})
+  }
+
   async abortUpload(args: OwnedUpload): Promise<{ aborted: true }> {
     const upload = this.uploads.peek(args.uploadId)
     if (upload) {

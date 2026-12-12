@@ -8,17 +8,25 @@ import type { AgentSessionAttachmentStore } from './agent-session-attachment-sto
 export type AgentSessionAttachmentClaimer = (
   sessionId: string,
   body: AgentJournalMessageItem
+) => Promise<void | readonly string[]>
+
+export type AgentSessionAttachmentClaimReleaser = (
+  sessionId: string,
+  uploadIds: readonly string[]
 ) => Promise<void>
 
 let installedStore: AgentSessionAttachmentStore | null = null
 let installedClaimer: AgentSessionAttachmentClaimer | null = null
+let installedClaimReleaser: AgentSessionAttachmentClaimReleaser | null = null
 
 export function setAgentSessionAttachmentStore(
   store: AgentSessionAttachmentStore | null,
-  claimer: AgentSessionAttachmentClaimer | null = null
+  claimer: AgentSessionAttachmentClaimer | null = null,
+  releaser: AgentSessionAttachmentClaimReleaser | null = null
 ): void {
   installedStore = store
   installedClaimer = store ? claimer : null
+  installedClaimReleaser = store ? releaser : null
 }
 
 export function getAgentSessionAttachmentStore(): AgentSessionAttachmentStore | null {
@@ -27,6 +35,10 @@ export function getAgentSessionAttachmentStore(): AgentSessionAttachmentStore | 
 
 export function getAgentSessionAttachmentClaimer(): AgentSessionAttachmentClaimer | null {
   return installedClaimer
+}
+
+export function getAgentSessionAttachmentClaimReleaser(): AgentSessionAttachmentClaimReleaser | null {
+  return installedClaimReleaser
 }
 
 const uploadRemovalListeners = new Set<(uploadDir: string) => void>()
