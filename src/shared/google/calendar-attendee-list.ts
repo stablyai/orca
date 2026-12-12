@@ -8,6 +8,10 @@ export function isCalendarMailbox(value: string): boolean {
   return !/[<>\s\p{Cc}]/u.test(value) && EMAIL.test(value)
 }
 
+function ambiguousContactLabel(label: string): boolean {
+  return label.includes('@') && (/[,;<>]/.test(label) || /\S@\S/.test(label))
+}
+
 // Old contact rows put unescaped labels around the addresses. Accept only a single unambiguous field.
 function legacyContactAddress(row: string): string | null {
   const end = row.indexOf('> · ')
@@ -17,14 +21,12 @@ function legacyContactAddress(row: string): string | null {
   }
   const name = row.slice(0, start)
   const email = row.slice(start + 2, end)
+  const suffix = row.slice(end + 1)
   // Older clients clipped at 120 UTF-16 units, or 119 before a surrogate pair, without a marker.
   if (email.length >= 119) {
     return null
   }
-  // A preceding list could be other recipients or part of the contact's display name.
-  const ambiguousName =
-    name.includes('@') && (/[,;<>]/.test(name) || name.split(/\s+/).some(isCalendarMailbox))
-  if (ambiguousName || !isCalendarMailbox(email)) {
+  if (ambiguousContactLabel(name) || ambiguousContactLabel(suffix) || !isCalendarMailbox(email)) {
     return null
   }
   return email.toLowerCase()
