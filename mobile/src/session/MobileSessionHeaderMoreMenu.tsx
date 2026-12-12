@@ -18,6 +18,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileBrowserProfiles } from '../browser/tab-navigation/use-mobile-browser-profiles'
 import { browserSessionProfileLabel } from '../../../src/shared/browser/profiles/browser-session-profile-label'
 import type { MobileSessionController } from './use-mobile-session-controller'
+import { mobileWorktreeForkAction } from './native-chat/history/mobile-native-chat-worktree-fork-action'
 import { getMobileNativeChatCliForkActions } from './native-chat/history/mobile-native-chat-cli-fork'
 import {
   getMobileTerminalChatContinuationActions,
@@ -159,7 +160,11 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
       return []
     }
     // Continue in terminal for a chat, in chat for a terminal: [] for any other tab.
+    const worktreeFork = mobileWorktreeForkAction(controller, tab, t)
+    const subagentFork = mobileWorktreeForkAction(controller, tab, t, undefined, 'subagent')
     const continueIn: ActionSheetAction[] = [
+      ...(worktreeFork ? [worktreeFork] : []),
+      ...(subagentFork ? [subagentFork] : []),
       ...getMobileNativeChatCliForkActions({
         controller,
         tab: tab.type === 'agent-session' ? tab : null,

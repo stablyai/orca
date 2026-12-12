@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState, useSyncExternalStore } from 'react'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '../../../../i18n/mobile-i18n'
-import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
+import { MobileNativeChatForkContext } from '../../history/mobile-native-chat-fork-contract'
 import { MobileNativeChatAccountUsageSheet } from '../../usage/MobileNativeChatAccountUsageSheet'
 import {
   forgetMobileNativeChatSkillOrigin,
