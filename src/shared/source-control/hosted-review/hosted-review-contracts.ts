@@ -9,19 +9,22 @@ import type {
 } from '../../github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity } from '../../github/repositories/repository-identity'
 
+import type { PRCheckDetail } from '../../github/checks/check-types'
+
 export type HostedReviewProvider =
   | 'github'
   | 'gitlab'
   | 'bitbucket'
   | 'azure-devops'
   | 'gitea'
+  | 'cnb'
   | 'unsupported'
 
 export type HostedReviewState = 'open' | 'closed' | 'merged' | 'draft'
 
-// Bitbucket Cloud has no draft API; offering the toggle would publish live or fail.
+// Bitbucket Cloud and CNB do not accept a draft flag on creation.
 export function hostedReviewProviderSupportsDraft(provider: string): boolean {
-  return provider !== 'bitbucket'
+  return provider !== 'bitbucket' && provider !== 'cnb'
 }
 
 /** A linked review is identified by a positive integer PR/MR number. */
@@ -37,6 +40,7 @@ export type HostedReviewInfo = {
   url: string
   status: CheckStatus
   checksSummary?: ProviderCheckSummary
+  cnbChecks?: PRCheckDetail[]
   updatedAt: string
   mergeable: PRMergeableState
   reviewDecision?: PRReviewDecision | null

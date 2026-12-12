@@ -16,6 +16,9 @@ export function authRequiredDetail(
   copy: LocalizedHostedReviewCopy,
   t: Translate = translate
 ): string {
+  if (provider === 'cnb') {
+    return t('cnbReview.settings.reviewSignIn', 'Connect CNB in Settings > Integrations')
+  }
   if (provider === 'bitbucket') {
     return t(
       'sourceControl.createReviewFailure.authRequiredBitbucket',
@@ -49,6 +52,9 @@ export function hostedReviewSignInHint(
   t: Translate = translate
 ): string {
   const supported = resolveSupportedHostedReviewCopyProvider(provider)
+  if (supported === 'cnb') {
+    return t('cnbReview.settings.reviewSignIn', 'Connect CNB in Settings > Integrations')
+  }
   if (supported === 'bitbucket') {
     return t(
       'sourceControl.createReviewFailure.signInHintBitbucket',

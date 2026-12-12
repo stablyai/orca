@@ -8,6 +8,7 @@ import {
 
 // Provider rows carry these ids so search results can scroll to and highlight them.
 export const INTEGRATION_SETTING_TARGET_IDS = {
+  cnb: 'integrations-cnb',
   github: 'integrations-github',
   gitlab: 'integrations-gitlab',
   bitbucket: 'integrations-bitbucket',
@@ -176,6 +177,19 @@ export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   },
+  ...(window.api?.cnbReview
+    ? [
+        {
+          targetSectionId: INTEGRATION_SETTING_TARGET_IDS.cnb,
+          title: translate('cnbReview.settings.configure', 'Configure CNB'),
+          description: translate(
+            'cnbReview.settings.reviewProvider',
+            'Pull requests, checks, and review status for CNB repositories.'
+          ),
+          keywords: translateSearchKeyword('cnbReview.settings.provider', 'CNB')
+        }
+      ]
+    : []),
   {
     targetSectionId: INTEGRATION_SETTING_TARGET_IDS.jira,
     title: translate('auto.components.settings.integrations.search.d8906d60a9', 'Jira integration'),
