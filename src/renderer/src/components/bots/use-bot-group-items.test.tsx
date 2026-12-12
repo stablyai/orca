@@ -8,6 +8,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotActivityRead } from '../../../../shared/bots/bot-activity-schema'
 import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
+import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import { botItemsByBot, setBotItemsStatus } from './items/bot-item-bulk-writes'
 import { useBotGroupItems, type BotGroupItems } from './use-bot-group-items'
@@ -114,13 +115,15 @@ const FILTER: BotItemFilter = { chatIds: null, botIds: null, needsYou: false }
 function GroupItemsHarness({
   members,
   filter = FILTER,
+  now = 10_000,
   onResult
 }: {
   members: readonly Bot[]
   filter?: BotItemFilter
+  now?: number
   onResult: (value: BotGroupItems) => void
 }): React.JSX.Element {
-  const result = useBotGroupItems(members, filter, 10_000)
+  const result = useBotGroupItems(members, filter, now)
   const publishResult = useEffectEvent(onResult)
   useLayoutEffect(() => {
     publishResult(result)
@@ -360,8 +363,21 @@ it('routes Done and Cancel for a local item to the local host when a paired memb
     )
   })
 
+  const firstClosedPage = Array.from({ length: BOT_ITEM_LIMITS.listPage }, (_, i) =>
+    makeTestBotItem(100 + i, {
+      uid: `item-local-closed-${i}`,
+      status: 'done',
+      owner: { botId: 'shared-bot', name: 'Kestrel' },
+      lastActivityAt: 1000 - i
+    })
+  )
   for (const resolve of rpcResolvers.items.get('shared-bot')?.splice(0) ?? []) {
-    resolve({ items: [localItem], counts: { working: 1 }, seenEventId: 'e1' })
+    resolve({
+      items: [localItem, ...firstClosedPage],
+      counts: { working: 1, done: BOT_ITEM_LIMITS.listPage + 1 },
+      seenEventId: 'e1',
+      nextClosedCursor: '500:1'
+    })
   }
   for (const resolve of rpcResolvers.items.get('runtime:env-1:shared-bot')?.splice(0) ?? []) {
     resolve({ items: [pairedItem], counts: { working: 1 }, seenEventId: 'e1' })
@@ -411,4 +427,97 @@ it('routes Done and Cancel for a local item to the local host when a paired memb
       })
     })
   ])
+
+  // N2(a): a newly paged Closed item resolves to its read's host, not the later paired twin in botById.
+  const localPagedClosed = makeTestBotItem(3, {
+    uid: 'item-local-closed',
+    status: 'done',
+    owner: { botId: 'shared-bot', name: 'Kestrel' },
+    title: 'Closed local work',
+    lastActivityAt: 400
+  })
+  const pagePromise = current.list.loadMoreClosed!()
+  await waitFor(() => {
+    expect(rpcResolvers.items.get('shared-bot')?.length ?? 0).toBeGreaterThanOrEqual(1)
+  })
+  for (const resolve of rpcResolvers.items.get('shared-bot')?.splice(0) ?? []) {
+    resolve({ items: [localPagedClosed], counts: { working: 1, done: 1 }, seenEventId: 'e1' })
+  }
+  await pagePromise
+  expect(current.botOfUid('item-local-closed')?.hostId).toBe('local')
+})
+
+it('produces no new member report on an idle member refresh or a 60 s clock tick', async () => {
+  const idleBot: Bot = { ...largeBots[0], id: 'idle-bot', name: 'Idle' }
+  const idleMembers: readonly Bot[] = [idleBot]
+  const idleActivity: { activity: BotActivityRead } = {
+    activity: { workers: [], inProgress: [], completed: [], automations: [], waits: [] }
+  }
+  let latest: BotGroupItems | null = null
+  const readLatest = (): BotGroupItems | null => latest
+  const view = render(
+    <GroupItemsHarness
+      members={idleMembers}
+      now={10_000}
+      onResult={(value) => {
+        latest = value
+      }}
+    />
+  )
+
+  await waitFor(() => {
+    expect(rpcResolvers.items.get('idle-bot')?.length ?? 0).toBeGreaterThanOrEqual(1)
+    expect(rpcResolvers.chatTree.get('idle-bot')?.length ?? 0).toBeGreaterThanOrEqual(1)
+    expect(rpcResolvers.activity.get('idle-bot')?.length ?? 0).toBeGreaterThanOrEqual(1)
+  })
+  for (const resolve of rpcResolvers.items.get('idle-bot')?.splice(0) ?? []) {
+    resolve({ items: [], counts: {}, seenEventId: 'e1' })
+  }
+  for (const resolve of rpcResolvers.chatTree.get('idle-bot')?.splice(0) ?? []) {
+    resolve({ chats: [], workspaceChats: {} })
+  }
+  for (const resolve of rpcResolvers.activity.get('idle-bot')?.splice(0) ?? []) {
+    resolve(idleActivity)
+  }
+
+  await waitFor(() => {
+    expect(readLatest()?.ready).toBe(true)
+  })
+  const settledRead = readLatest()!.reads[0]
+
+  // Idle activity + chatTree refresh produces fresh objects with empty results: no new MemberRead.
+  act(() =>
+    emitBotsChangedWindowEvent('local', { botIds: ['idle-bot'], kinds: ['automations', 'chats'] })
+  )
+  await waitFor(() => {
+    expect(rpcResolvers.activity.get('idle-bot')?.length ?? 0).toBeGreaterThanOrEqual(1)
+    expect(rpcResolvers.chatTree.get('idle-bot')?.length ?? 0).toBeGreaterThanOrEqual(1)
+  })
+  for (const resolve of rpcResolvers.activity.get('idle-bot')?.splice(0) ?? []) {
+    resolve({
+      activity: { workers: [], inProgress: [], completed: [], automations: [], waits: [] }
+    })
+  }
+  for (const resolve of rpcResolvers.chatTree.get('idle-bot')?.splice(0) ?? []) {
+    resolve({ chats: [], workspaceChats: {} })
+  }
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(readLatest()!.reads[0]).toBe(settledRead)
+
+  // 60 s clock tick produces no new MemberRead either.
+  view.rerender(
+    <GroupItemsHarness
+      members={idleMembers}
+      now={70_000}
+      onResult={(value) => {
+        latest = value
+      }}
+    />
+  )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(readLatest()!.reads[0]).toBe(settledRead)
 })

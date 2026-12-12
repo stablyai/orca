@@ -13,11 +13,16 @@ import { botActivityRowWaitsOnOwner, botNeedsYouCount } from '../../../../shared
 import { scopeBotActivityForStatus } from '../../../../shared/bots/bot-others-work'
 import { botAutomationCardRows, botNextRun } from './bot-automation-card'
 import type { BotItemsShownList } from './items/use-bot-items-shown-list'
+import type { StoppedForSignIn } from './BotNeedRow'
 import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'
 import { useBotNeedsYouCount, useBotNow, type BotNeedView } from './use-bot-now'
 
 export type ResolvedNeedChat = { chatId: string | null; chat: BotChatTreeChat | null }
+
+const NO_NEEDS: readonly BotNeedView[] = []
+const NO_NEED_CHATS: ReadonlyMap<string, ResolvedNeedChat> = new Map()
+const NO_STOPPED: readonly StoppedForSignIn[] = []
 
 export function useScopedMemberNow(
   bot: Bot,
@@ -33,7 +38,7 @@ export function useScopedMemberNow(
   const others = useBotOthersWorkScope(bot)
   const { chats } = useBotChatTree(bot)
   const nextAt = botNextRun(botAutomationCardRows(bot, activity, now))?.nextAt ?? null
-  return useMemo(() => {
+  const computed = useMemo(() => {
     const byDispatch = botItemsByDispatch(readItems ?? [])
     const workers = botWorkerChatMap(chats)
     const chatById = new Map(chats.map((c) => [c.chatId, c]))
@@ -54,18 +59,19 @@ export function useScopedMemberNow(
         needChats.set(key, { chatId, chat: chatId ? (chatById.get(chatId) ?? null) : null })
       }
     }
-    const stoppedForSignIn = chatIds
-      ? []
-      : botNow.stoppedForSignIn.map((r) => ({
-          ...r,
-          key: `${memberKey}:${r.key}`,
-          hostId: bot.hostId
-        }))
+    const stoppedForSignIn =
+      chatIds || botNow.stoppedForSignIn.length === 0
+        ? NO_STOPPED
+        : botNow.stoppedForSignIn.map((r) => ({
+            ...r,
+            key: `${memberKey}:${r.key}`,
+            hostId: bot.hostId
+          }))
     const scoped = Boolean(chatIds && chatIds.length > 0)
     const own = scoped ? scopeBotActivityForStatus(activity, others, bot.hostId) : null
     return {
-      needs,
-      needChats,
+      needs: needs.length === 0 ? NO_NEEDS : needs,
+      needChats: needChats.size === 0 ? NO_NEED_CHATS : needChats,
       stoppedForSignIn,
       needsYou: own
         ? botNeedsYouCount(
@@ -99,4 +105,9 @@ export function useScopedMemberNow(
     chats,
     nextAt
   ])
+  const { needs, needChats, stoppedForSignIn, needsYou, working, nextAt: nextRunAt } = computed
+  return useMemo(
+    () => ({ needs, needChats, stoppedForSignIn, needsYou, working, nextAt: nextRunAt }),
+    [needs, needChats, stoppedForSignIn, needsYou, working, nextRunAt]
+  )
 }

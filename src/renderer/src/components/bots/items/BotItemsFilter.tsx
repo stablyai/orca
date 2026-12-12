@@ -149,6 +149,7 @@ export function BotItemsFilterButton({
                   {t('bots.groups.items.filterShow', 'Show items from')}
                 </DropdownMenuLabel>
                 <DropdownMenuRadioGroup
+                  aria-label={t('bots.groups.items.filterShow', 'Show items from')}
                   value={group.scope.value}
                   onValueChange={(value) =>
                     group.scope!.onChange(value === 'all' ? 'all' : 'group')
