@@ -1,6 +1,10 @@
 import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import type { Translate } from '@/i18n/use-translate'
 
 export function getSettingsCheckoutFolderName(setup: ProjectHostSetup): string {
   return getRuntimePathBasename(setup.path) || setup.displayName
@@ -65,4 +69,63 @@ export function groupSettingsCheckoutsByHost(
     }
   }
   return [...groups.values()]
+}
+
+export type SettingsCheckoutMachineKind = 'local' | 'remote'
+export type SettingsCheckoutMachineCounts = {
+  kind: SettingsCheckoutMachineKind
+  count: number
+  machines: { label: string; count: number }[]
+}
+
+export function getSettingsCheckoutMachineKind(
+  setup: ProjectHostSetup
+): SettingsCheckoutMachineKind {
+  return parseExecutionHostId(getSettingsCheckoutHostId(setup))?.kind === 'local'
+    ? 'local'
+    : 'remote'
+}
+
+/** One entry per machine kind present (this computer, then remote), each listing its machines by label. */
+export function countSettingsCheckoutMachines(
+  hostGroups: readonly (readonly ProjectHostSetup[])[],
+  labels: readonly string[]
+): SettingsCheckoutMachineCounts[] {
+  return (['local', 'remote'] as const).flatMap((kind) => {
+    const machines = hostGroups
+      .map((group, index) => ({ group, label: labels[index] ?? '' }))
+      .filter(({ group }) => getSettingsCheckoutMachineKind(group[0]) === kind)
+      .map(({ group, label }) => ({ label, count: group.length }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+    const count = machines.reduce((total, machine) => total + machine.count, 0)
+    return count > 0 ? [{ kind, count, machines }] : []
+  })
+}
+
+/** Machines by label with their checkout counts, capped, led by the kind's total when it spans several machines. */
+export function formatSettingsCheckoutMachineList(
+  { count, machines }: Pick<SettingsCheckoutMachineCounts, 'count' | 'machines'>,
+  t: Translate,
+  limit = 5
+): string {
+  const withCount = (name: string, value: number): string =>
+    t('settings.projects.machineCheckoutCount', '{{name}} ({{count}})', { name, count: value })
+  const shown = machines
+    .slice(0, limit)
+    .map(({ label, count: machineCount }) =>
+      machineCount > 1 ? withCount(label, machineCount) : label
+    )
+  const hidden = machines.length - shown.length
+  const list = [
+    ...shown,
+    ...(hidden > 0
+      ? [t('settings.projects.moreMachines', '+{{count}} more', { count: hidden })]
+      : [])
+  ].join(', ')
+  return machines.length > 1
+    ? t('settings.projects.checkoutsOnMachines', '{{count}} checkouts: {{machines}}', {
+        count,
+        machines: list
+      })
+    : list
 }

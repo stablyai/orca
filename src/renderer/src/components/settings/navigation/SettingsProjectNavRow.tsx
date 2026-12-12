@@ -1,15 +1,12 @@
 import { useState } from 'react'
-import { ChevronRight, Laptop, Server, Terminal } from 'lucide-react'
+import { ChevronRight, Server } from 'lucide-react'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useTranslate } from '@/i18n/use-translate'
 import { RepoForkIndicator } from '../../repo/repo-fork-indicator'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { Button } from '../../ui/button'
@@ -28,34 +25,23 @@ import {
   getSettingsProjectNavPaddingStart,
   SETTINGS_CHECKOUT_EXTRA_INDENT
 } from './settings-project-tree'
+import {
+  CHECKOUT_HOST_KIND_ICONS,
+  getCheckoutHostKind,
+  hasMultipleSettingsCheckouts,
+  selectSettingsCheckoutHostLabel,
+  SettingsCheckoutHostCounts
+} from './SettingsCheckoutHostCounts'
 
 export function SettingsCheckoutHostIcon({
   setup
 }: {
   setup: ProjectHostSetup
 }): React.JSX.Element {
-  const kind = parseExecutionHostId(getSettingsCheckoutHostId(setup))?.kind
-  const Icon = kind === 'local' ? Laptop : kind === 'ssh' ? Terminal : Server
+  const Icon = CHECKOUT_HOST_KIND_ICONS[getCheckoutHostKind(setup)]
   return <Icon className="size-4 shrink-0" aria-hidden />
 }
 
-export function selectSettingsCheckoutHostLabel(
-  state: AppState,
-  setup: ProjectHostSetup,
-  t: Translate
-): string {
-  const hostId = getSettingsCheckoutHostId(setup)
-  const label = selectExecutionHostDisplayLabel(state, hostId, {
-    sshEnvironmentId: setup.runtimeOwnerEnvironmentId,
-    t
-  })
-  return parseExecutionHostId(hostId)?.kind === 'ssh' && hostId !== setup.hostId
-    ? t('auto.components.settings.RepositoryPane.nestedHostLabel', '{{value0}} via {{value1}}', {
-        value0: label,
-        value1: selectExecutionHostDisplayLabel(state, setup.hostId, { t })
-      })
-    : label
-}
 export type SettingsProjectNavSection = {
   id: string
   title: string
@@ -118,8 +104,10 @@ export function SettingsProjectNavRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const project = section.project
-  const expandable = project && !isFolderRepo(project.project) && project.setups.length > 1
+  const expandable = project && hasMultipleSettingsCheckouts(project)
   const [open, setOpen] = useState(false)
+  // Counts replace the suffix, which names only one of a multi-checkout project's machines.
+  const rowSuffix = expandable ? undefined : suffix
   const parentActive = active && !(expandable && open)
   const rowPaddingStart = getSettingsProjectNavPaddingStart(depth)
   const checkoutPaddingStart = getSettingsProjectNavPaddingStart(
@@ -136,7 +124,7 @@ export function SettingsProjectNavRow({
           onClick={() => onSelectSection(section.id)}
           style={{ paddingInlineStart: rowPaddingStart }}
           className={cn(navItemClassName(parentActive), 'min-w-0 flex-1')}
-          title={suffix ? `${section.title} · ${suffix}` : section.title}
+          title={rowSuffix ? `${section.title} · ${rowSuffix}` : section.title}
         >
           <RepoIconGlyph
             repoIcon={section.repoIcon}
@@ -146,9 +134,12 @@ export function SettingsProjectNavRow({
           />
           <span className="min-w-0 truncate">
             {section.title}
-            {suffix ? <span className="text-muted-foreground"> {suffix}</span> : null}
+            {rowSuffix ? <span className="text-muted-foreground"> {rowSuffix}</span> : null}
           </span>
           <RepoForkIndicator upstream={section.upstream} />
+          {expandable ? (
+            <SettingsCheckoutHostCounts setups={project.setups} className="ms-auto" />
+          ) : null}
           {!expandable &&
           project &&
           parseExecutionHostId(getSettingsCheckoutHostId(project.setups[0]))?.kind === 'ssh' ? (

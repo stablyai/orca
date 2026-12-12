@@ -4,12 +4,14 @@ import { ChevronRight } from 'lucide-react'
 export function SettingsNavigationRow({
   icon,
   title,
+  titleAccessory,
   description,
   value,
   onClick
 }: {
   icon?: React.ReactNode
   title: string
+  titleAccessory?: React.ReactNode
   description?: string
   value?: string
   onClick: () => void
@@ -30,7 +32,16 @@ export function SettingsNavigationRow({
         </span>
       ) : null}
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium text-foreground">{title}</span>
+        {titleAccessory ? (
+          <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+            <span className="min-w-0 truncate" title={title}>
+              {title}
+            </span>
+            {titleAccessory}
+          </span>
+        ) : (
+          <span className="block text-sm font-medium text-foreground">{title}</span>
+        )}
         {description ? (
           <span className="mt-0.5 block text-settings-detail text-muted-foreground">
             {description}
