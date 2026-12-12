@@ -128,11 +128,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveClaudeAccountsGeneration += 1
     this.inactiveClaudeCache.clear()
     this.inactiveClaudeFetching.clear()
-    for (const key of this.switchAccountChecks.keys()) {
-      if (key.startsWith('claude:')) {
-        this.switchAccountChecks.delete(key)
-      }
-    }
+    this.clearSwitchAccountChecks('claude:')
     this.lastInactiveClaudeFetchAt = 0
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
@@ -174,7 +170,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private stopAntigravityReading(discard: boolean): void {
     void (this.lastGoodBlocked.add('antigravity'), this.abortAntigravityUsageFetch())
     void ((this.antigravityFetchGeneration += 1), (this.antigravitySnapshotGeneration += 1))
-    void ((this.antigravityAccounts = []), (this.activeFailureStreakByProvider.antigravity = 0))
+    void ((this.antigravityAccounts = []), (this.activeFailureStreakByProvider.antigravity = 0), this.clearSwitchAccountChecks('antigravity:'))
     this.providerUsageGate.clearSuspendedReading('antigravity')
     const next = antigravityStopReading(discard, this.isProviderUsageEnabled('antigravity'))
     if (this.state.antigravity !== next) {
@@ -328,7 +324,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
           this.inactiveCodexFetching
         ),
         antigravityAccounts: this.antigravityAccounts,
-        usageHistory: this.usageHistory?.snapshot()
+        usageHistory: this.usageHistory?.snapshot(),
+        inactiveAntigravityReads: this.publishedInactiveAntigravityReads()
       }
     }
   }

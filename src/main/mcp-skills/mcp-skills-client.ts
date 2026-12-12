@@ -7,6 +7,7 @@ import {
 } from '../../shared/concurrency/abort-signal-reason'
 import { logChildStderr } from '../mcp-servers/shared-process/child-stdio-mcp-transport'
 import { prepareMcpCommandLaunch } from '../mcp-servers/shared-process/shared-mcp-processes'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { MAX_SKILL_MD_BYTES, MCP_SKILLS_EXTENSION, record } from './mcp-skill-entries'
 import { isAnswerTo, parsedMessage, sseAnswer } from './mcp-skills-sse'
 
@@ -69,7 +70,9 @@ function settle(message: Record<string, unknown>, httpStatus: number | null = nu
   if (error) {
     throw new McpSkillsRequestError(
       typeof error.code === 'number' ? error.code : null,
-      typeof error.message === 'string' ? error.message.slice(0, 300) : 'request failed',
+      typeof error.message === 'string'
+        ? sliceAtCodeUnitLimit(error.message, 300)
+        : 'request failed',
       httpStatus
     )
   }
