@@ -15,7 +15,7 @@ import {
   automationCreateHostStableKey,
   resolveAutomationCreateDestination
 } from './automation-create-destination'
-import { buildDraftSchedule, draftEdits } from './automation-draft-model'
+import { buildDraftPrecheck, buildDraftSchedule, draftEdits } from './automation-draft-model'
 import {
   createAutomationOnDestination,
   saveExistingAutomation
@@ -111,6 +111,9 @@ export async function saveBotAutomation(
     const updates: AutomationUpdateInput = {
       ...(edited('name') ? { name: draft.name } : {}),
       ...(edited('prompt') ? { prompt: draft.prompt } : {}),
+      ...(edited('precheckCommand') || edited('precheckTimeoutSeconds')
+        ? { precheck: buildDraftPrecheck(draft) }
+        : {}),
       // Unchanged, it is left out, so an automation whose bot was deleted can still be renamed.
       ...(botEdited && !isSameBotTarget(current?.bot, bot) ? { bot } : {}),
       ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {}),
@@ -151,9 +154,11 @@ export async function saveBotAutomation(
     local.setEditorNotice(botHostUnavailableNotice(botHost))
     return
   }
+  const precheck = buildDraftPrecheck(draft)
   const input: AutomationCreateInput = {
     name: draft.name,
     prompt: draft.prompt,
+    ...(precheck ? { precheck } : {}),
     // The host records the agent runs start on; the draft holds the bot's.
     agentId: isBotAgent(draft.agentId)
       ? botAutomationSetup(bot, { agent: draft.agentId }).agent
