@@ -21,9 +21,8 @@ import {
 } from './claude-usage-result'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { withUsageReadingAccount } from '../usage-reading-account'
-import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
-import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
+import { detectClaudeSystemAuthOverride } from './claude-non-subscription-auth'
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
@@ -57,42 +56,29 @@ async function readActiveClaudeRateLimits(
     credentialSource: credentials.source,
     authProvenance: options?.authPreparation?.provenance ?? 'system'
   }
-  // System Default without login may be an API-key/non-Claude user, not a signed-out account.
-  if (
-    !credentials.token &&
-    !credentials.unavailable &&
-    !credentials.hasRefreshableCredentials &&
-    !credentials.hasSubscriptionRecord &&
-    metadata.authProvenance === 'system'
-  ) {
-    if (options?.authPreparation?.runtime !== 'wsl') {
-      const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
-      if (
-        loginEnv?.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
-        process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()
-      ) {
-        return makeClaudeUsageResult('error', 'Claude usage updates the next time Claude runs.', {
-          ...metadata,
-          failureKind: 'missing-scope',
-          attemptedSources: []
-        })
-      }
-      if (await claudeUsesNonSubscriptionAuth(options?.authPreparation?.configDir)) {
-        return makeClaudeUsageResult('error', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
-          ...metadata,
-          failureKind: 'usage-unavailable',
-          attemptedSources: [],
-          apiKeyBilling: true
-        })
+  if (!credentials.token) {
+    if (metadata.authProvenance === 'system' && options?.authPreparation?.runtime !== 'wsl') {
+      const override = await readSystemAuthOverrideResult(
+        options?.authPreparation?.configDir,
+        metadata
+      )
+      if (override) {
+        return override
       }
     }
-    return makeClaudeUsageResult('unavailable', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
-      ...metadata,
-      failureKind: 'missing-credentials',
-      attemptedSources: []
-    })
-  }
-  if (!credentials.token) {
+    // System Default without login may be an API-key/non-Claude user, not a signed-out account.
+    if (
+      !credentials.unavailable &&
+      !credentials.hasRefreshableCredentials &&
+      !credentials.hasSubscriptionRecord &&
+      metadata.authProvenance === 'system'
+    ) {
+      return makeClaudeUsageResult('unavailable', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
+        ...metadata,
+        failureKind: 'missing-credentials',
+        attemptedSources: []
+      })
+    }
     return makeClaudeUsageResult(
       'error',
       credentials.unavailable
@@ -138,7 +124,7 @@ async function readActiveClaudeRateLimits(
     rejection?.fingerprint === hold.fingerprint &&
     Date.now() - rejection.rejectedAt < REJECTED_TOKEN_RETRY_MS
   ) {
-    return usageErrorResult(rejection.error, credentials, metadata)
+    return usageErrorResult(rejection.error, credentials, metadata, options)
   }
   try {
     const authPreparation = options?.authPreparation
@@ -181,17 +167,50 @@ async function readActiveClaudeRateLimits(
     ) {
       hold.byHome.set(hold.home, { fingerprint: hold.fingerprint, error, rejectedAt: Date.now() })
     }
-    return usageErrorResult(error, credentials, metadata)
+    return usageErrorResult(error, credentials, metadata, options)
   }
 }
 
-function usageErrorResult(
+async function readSystemAuthOverrideResult(
+  configDir: string | undefined,
+  metadata: UsageRateLimitMetadata
+): Promise<ProviderRateLimits | null> {
+  const override = await detectClaudeSystemAuthOverride(configDir)
+  if (override === 'oauth-token') {
+    return makeClaudeUsageResult('error', 'Claude usage updates the next time Claude runs.', {
+      ...metadata,
+      failureKind: 'missing-scope',
+      attemptedSources: []
+    })
+  }
+  if (override === 'non-subscription') {
+    return makeClaudeUsageResult('error', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
+      ...metadata,
+      failureKind: 'usage-unavailable',
+      attemptedSources: [],
+      apiKeyBilling: true
+    })
+  }
+  return null
+}
+
+async function usageErrorResult(
   error: unknown,
   credentials: ClaudeOAuthCredentialReadResult,
-  metadata: UsageRateLimitMetadata
-): ProviderRateLimits {
+  metadata: UsageRateLimitMetadata,
+  options?: ClaudeRateLimitFetchOptions
+): Promise<ProviderRateLimits> {
   const { failureKind } = classifyClaudeOAuthUsageError(error)
   if (failureKind === 'stale-token' && !canClaudeRenewLogin(credentials, error)) {
+    if (metadata.authProvenance === 'system' && options?.authPreparation?.runtime !== 'wsl') {
+      const override = await readSystemAuthOverrideResult(
+        options?.authPreparation?.configDir,
+        metadata
+      )
+      if (override) {
+        return override
+      }
+    }
     return makeClaudeUsageResult('error', 'Sign in again to use this account.', {
       ...metadata,
       failureKind: 'missing-credentials',

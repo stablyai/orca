@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
-import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
+import {
+  claudeUsesNonSubscriptionAuth,
+  detectClaudeSystemAuthOverride
+} from './claude-non-subscription-auth'
 
 const host = vi.hoisted(() => {
   const state: {
@@ -44,10 +47,10 @@ type Files = {
   shellConfigDirGlobalConfig?: unknown
 }
 
-async function detects(
+async function setupFiles(
   files: Files,
   env: { shell?: Record<string, string>; process?: Record<string, string> } = {}
-): Promise<boolean> {
+): Promise<string> {
   const home = mkdtempSync(join(tmpdir(), 'orca-claude-billing-'))
   homes.push(home)
   const configDir = join(home, '.claude')
@@ -73,7 +76,14 @@ async function detects(
   for (const name of [...CLAUDE_NON_SUBSCRIPTION_ENV, 'CLAUDE_CODE_USE_FOUNDRY']) {
     vi.stubEnv(name, env.process?.[name] ?? '')
   }
-  return claudeUsesNonSubscriptionAuth(configDir)
+  return configDir
+}
+
+async function detects(
+  files: Files,
+  env: { shell?: Record<string, string>; process?: Record<string, string> } = {}
+): Promise<boolean> {
+  return claudeUsesNonSubscriptionAuth(await setupFiles(files, env))
 }
 
 it('detects API-key or endpoint billing only from a positive setup signal', async () => {
@@ -123,4 +133,32 @@ it('detects API-key or endpoint billing only from a positive setup signal', asyn
   expect(await detects({ shellConfigDirGlobalConfig: { primaryApiKey: 'sk-test' } })).toBe(true)
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
   expect(await detects({}, { shell: { anthropic_api_key: 'sk-test' } })).toBe(true)
+})
+
+it('detects env and settings CLAUDE_CODE_OAUTH_TOKEN separately from non-subscription billing', async () => {
+  expect(
+    await detectClaudeSystemAuthOverride(
+      await setupFiles({ settings: { env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test' } } })
+    )
+  ).toBe('oauth-token')
+  expect(
+    await detectClaudeSystemAuthOverride(
+      await setupFiles(
+        { managed: { env: { CLAUDE_CODE_OAUTH_TOKEN: '' } } },
+        { shell: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test' } }
+      )
+    )
+  ).toBeNull()
+  expect(
+    await detectClaudeSystemAuthOverride(
+      await setupFiles({
+        settings: {
+          env: {
+            ANTHROPIC_AUTH_TOKEN: 'sk-proxy-token',
+            ANTHROPIC_BASE_URL: 'https://gw.example'
+          }
+        }
+      })
+    )
+  ).toBe('non-subscription')
 })

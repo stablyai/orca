@@ -5,16 +5,28 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../../network/http-client'
 import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
+import { CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE } from './claude-usage-result'
+import type { ClaudeOAuthCredentialReadResult } from './claude-oauth-credentials'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 
+const mockState = vi.hoisted(() => ({
+  credentials: {
+    token: 'token',
+    hasRefreshableCredentials: false,
+    source: 'credentials-file'
+  } as ClaudeOAuthCredentialReadResult,
+  managedFile: ''
+}))
 vi.mock('./claude-oauth-credentials', () => ({
-  readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
+  readClaudeOAuthCredentials: async () => mockState.credentials,
   resolveClaudeOAuthCredentialReadOptions: () => undefined
 }))
 
-const managed = vi.hoisted(() => ({ file: '' }))
 vi.mock('../../../claude/configuration/claude-managed-settings-file', () => ({
-  claudeManagedSettingsFile: () => managed.file
+  claudeManagedSettingsFile: () => mockState.managedFile
+}))
+vi.mock('../../../runtime/agent-session/environment/structured-agent-shell-environment', () => ({
+  hostShellEnvironment: async () => ({})
 }))
 
 let configDir: string
@@ -32,8 +44,13 @@ beforeEach(() => {
   for (const key of PROXY_ENVIRONMENT_KEYS) {
     vi.stubEnv(key, '')
   }
+  mockState.credentials = {
+    token: 'token',
+    hasRefreshableCredentials: false,
+    source: 'credentials-file'
+  }
   configDir = mkdtempSync(join(tmpdir(), 'orca-claude-usage-proxy-'))
-  managed.file = join(configDir, 'managed-settings.json')
+  mockState.managedFile = join(configDir, 'managed-settings.json')
   writeSettings(join(configDir, 'settings.json'), {
     HTTPS_PROXY: 'http://127.0.0.1:7890',
     NO_PROXY: 'localhost,.internal'
@@ -100,7 +117,7 @@ it('reads a settings.json saved with a UTF-8 BOM', async () => {
 })
 
 it('lets the managed settings proxy win, as it does for Claude', async () => {
-  writeSettings(managed.file, { HTTPS_PROXY: 'http://10.0.0.1:3128' })
+  writeSettings(mockState.managedFile, { HTTPS_PROXY: 'http://10.0.0.1:3128' })
   expect(await routedProxies()).toEqual([
     { httpProxyUrl: 'http://10.0.0.1:3128', httpProxyBypassRules: 'localhost;.internal' }
   ])
@@ -180,4 +197,110 @@ it('fails closed without calling the app-wide route when the settings proxy is d
 
 it('keeps WSL accounts on the app-wide path', async () => {
   expect(await routedProxies({}, { runtime: 'wsl' })).toEqual([])
+})
+
+it('reports non-subscription or env OAuth auth instead of sign-in required when a stale Keychain record remains', async () => {
+  writeSettings(join(configDir, 'settings.json'), {
+    ANTHROPIC_AUTH_TOKEN: 'sk-proxy-token',
+    ANTHROPIC_BASE_URL: 'https://gw.example'
+  })
+  for (const credentials of [
+    {
+      token: null,
+      hasRefreshableCredentials: false,
+      hasSubscriptionRecord: true,
+      source: 'legacy-keychain'
+    },
+    {
+      token: null,
+      hasRefreshableCredentials: true,
+      source: 'legacy-keychain'
+    },
+    {
+      token: null,
+      hasRefreshableCredentials: false,
+      unavailable: true,
+      source: 'none'
+    }
+  ] as ClaudeOAuthCredentialReadResult[]) {
+    mockState.credentials = credentials
+    const reading = await fetchActiveClaudeRateLimits({
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+    expect(reading).toMatchObject({
+      status: 'error',
+      error: CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE,
+      usageMetadata: { failureKind: 'usage-unavailable', apiKeyBilling: true }
+    })
+  }
+
+  // Managed accounts stay isolated from System default settings.json auth.
+  mockState.credentials = {
+    token: null,
+    hasRefreshableCredentials: false,
+    hasSubscriptionRecord: true,
+    source: 'scoped-keychain'
+  }
+  expect(
+    await fetchActiveClaudeRateLimits({
+      authPreparation: { configDir, envPatch: {}, provenance: 'managed' }
+    })
+  ).toMatchObject({
+    status: 'error',
+    error: 'Sign in again to use this account.',
+    usageMetadata: { failureKind: 'missing-credentials' }
+  })
+
+  // Stale non-refreshable Keychain token rejected with 401 still defers to settings.json billing.
+  mockState.credentials = {
+    token: 'stale-token',
+    hasRefreshableCredentials: false,
+    source: 'legacy-keychain'
+  }
+  setMainHttpClient({
+    fetch: async () => new Response('unauthorized', { status: 401 }),
+    proxySession: () => null
+  })
+  expect(
+    await fetchActiveClaudeRateLimits({
+      includeResetGrants: false,
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+  ).toMatchObject({
+    status: 'error',
+    error: CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE,
+    usageMetadata: { failureKind: 'usage-unavailable', apiKeyBilling: true }
+  })
+
+  // Settings-level CLAUDE_CODE_OAUTH_TOKEN also avoids a false sign-out.
+  writeSettings(join(configDir, 'settings.json'), {
+    CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test'
+  })
+  mockState.credentials = {
+    token: null,
+    hasRefreshableCredentials: false,
+    hasSubscriptionRecord: true,
+    source: 'legacy-keychain'
+  }
+  expect(
+    await fetchActiveClaudeRateLimits({
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+  ).toMatchObject({
+    status: 'error',
+    error: 'Claude usage updates the next time Claude runs.',
+    usageMetadata: { failureKind: 'missing-scope' }
+  })
+
+  // Without any settings/env override, a cleared Keychain subscription still reports sign-in required.
+  writeSettings(join(configDir, 'settings.json'), {})
+  expect(
+    await fetchActiveClaudeRateLimits({
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+  ).toMatchObject({
+    status: 'error',
+    error: 'Sign in again to use this account.',
+    usageMetadata: { failureKind: 'missing-credentials' }
+  })
 })

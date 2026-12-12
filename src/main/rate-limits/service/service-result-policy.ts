@@ -79,14 +79,14 @@ export function withoutResetWindows(limits: ProviderRateLimits, now: number): Pr
   }
 }
 
-/** Only an ok reading or a new sign-out replaces a login's sign-out; a later network error keeps it. */
+/** Only an ok or settled non-subscription reading clears a login's sign-out; a later network error keeps it. */
 export function withSignOutVerdict(
   result: ProviderRateLimits,
   fresh: ProviderRateLimits,
   previous: ProviderRateLimits | null
 ): ProviderRateLimits {
   const signedOutAt =
-    fresh.status === 'ok'
+    fresh.status === 'ok' || isClaudeNonSubscriptionUsage(fresh)
       ? undefined
       : (usageSignedOutAt(fresh) ??
         (previous && !hasKnownProvenanceChange(previous, fresh)
