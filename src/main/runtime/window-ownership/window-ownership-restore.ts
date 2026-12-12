@@ -67,9 +67,7 @@ async function refreshRestoreMembershipToState(
         state.applied.set(change.workspace, change.toWindowKey)
       }
     }
-    state.syncHasClaims()
-
-    ports.windows.broadcastChanged(state.claimsSnapshot())
+    state.publishStateChanged(ports)
 
     return
   }

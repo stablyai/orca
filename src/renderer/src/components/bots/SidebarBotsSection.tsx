@@ -177,7 +177,6 @@ export function SidebarBotsSection({
     poppedOutEntryKeys,
     { ignoreFilters: tabScoped }
   )
-  useBotWindowShortcutTargetsSync(windowScoped, entries, homeWorkersByHostIdentity)
   const selectionForEntry = useBotSidebarSelection({
     entries,
     activeWorkspaceId: activeBotMatchWorkspaceId,
@@ -199,6 +198,7 @@ export function SidebarBotsSection({
   // Folds even while empty, so the onboarding card can be put away. A fold landing mid-search
   // (another writer) still leaves the results showing until the search ends.
   const collapsed = showSectionBar ? savedCollapsed && !searchOpen : false
+  const onShortcutWorkersChange = useBotWindowShortcutTargetsSync(windowScoped, entries, collapsed)
   // The + menu unmounts with the folded header's controls; a fold it didn't see must not reopen it on unfold.
   if (collapsed && newMenuOpen) {
     setNewMenuOpen(false)
@@ -362,6 +362,7 @@ export function SidebarBotsSection({
                           drag={entryDrag}
                           alwaysExpanded={singleBotExpanded}
                           ignoreSleepingWorkers={tabScoped}
+                          onShortcutWorkersChange={onShortcutWorkersChange}
                           beginRename={pendingRenameKey === entry.id}
                           onBeginRenameConsumed={() =>
                             setPendingRenameKey((c) => (c === entry.id ? null : c))

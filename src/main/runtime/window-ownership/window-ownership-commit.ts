@@ -242,7 +242,6 @@ export function commitOwnershipTransferSync(params: {
       state.windowNumberByKey = prevWindowNumbers
       state.parentWindowKeyByWindow = prevParentWindows
       state.runtimeRehydration.restore(prevRuntimeRehydration)
-      state.syncHasClaims()
       deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
       const failureTarget = params.requiredLiveTargetWindowKey ?? to
       const affectedWorkspaces = [...applicableChanges.map((c) => c.workspace), ...groupChanged]
@@ -306,8 +305,8 @@ export function commitOwnershipTransferSync(params: {
     ports.windows.closeWindow(closingKey)
   }
 
-  // 6. Broadcast updated snapshot and send moved notices.
-  ports.windows.broadcastChanged(state.claimsSnapshot())
+  // 6. Broadcast updated snapshot, notify listeners, and send moved notices.
+  state.publishStateChanged(ports)
   sendOwnershipMovedNotices({
     ports,
     batches: applicableBatches,

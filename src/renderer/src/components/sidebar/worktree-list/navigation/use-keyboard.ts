@@ -13,6 +13,7 @@ import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sideb
 import type { LastActiveCycleWorkspace, SidebarWorkspacePreview } from './worktree-keyboard-cycle'
 import { resolveCycledWorkspaceRowOrFocusProjectWindow } from './sidebar-window-cycle-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { registerWorktreeViewportKeyboardHandler } from '../listing/visible-worktrees'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { focusActiveWorkspaceSurfaceFromSidebar, focusProjects } from './focus-workspace-surface'
 import type { WorktreeContextMenuDeleteIntent } from '../../workspace-actions/context-menu/worktree-context-menu-delete-intent'
@@ -244,12 +245,14 @@ export function useWorktreeListKeyboardNavigation(args: {
       resetDeleteGesture()
     }
 
+    const unregisterViewportHandler = registerWorktreeViewportKeyboardHandler()
     addAppKeyListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp, { capture: true })
     window.addEventListener('pointerdown', handlePointerDown, { capture: true })
     window.addEventListener('focusout', handleFocusOut, { capture: true })
     window.addEventListener('blur', handleBlur)
     return () => {
+      unregisterViewportHandler()
       removeAppKeyListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp, { capture: true })
       window.removeEventListener('pointerdown', handlePointerDown, { capture: true })

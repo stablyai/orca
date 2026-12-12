@@ -36,6 +36,7 @@ import {
   useBotSidebarOlderChats,
   useListHold
 } from './use-bot-sidebar-older-chats'
+import type { BotWindowEntryWorkersHandler } from './bot-window-scope'
 
 /** Not a chat id: chat ids are session ids. */
 const OLDER_TOGGLE_KEY = '\u0000older-toggle'
@@ -53,7 +54,8 @@ export function BotSidebarChats({
   onStep,
   showOlder,
   onToggleOlder,
-  onOpen
+  onOpen,
+  onShortcutWorkersChange
 }: {
   bot: Bot
   tree: BotChatTree
@@ -68,6 +70,7 @@ export function BotSidebarChats({
   showOlder: boolean
   onToggleOlder: () => void
   onOpen: () => void
+  onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element {
   const t = useTranslate()
   const { chats, workspaceChats } = tree
@@ -185,6 +188,20 @@ export function BotSidebarChats({
       rows.at(-1)?.focus()
     }
   }, [older.length, holdRef])
+  const entryKey = botSidebarEntryKey(bot)
+  const visibleWorkers = useMemo(
+    () =>
+      onShortcutWorkersChange
+        ? [...recent.flatMap((chatView) => (chatView.open ? chatView.lines : [])), ...view.stray]
+        : null,
+    [onShortcutWorkersChange, recent, view.stray]
+  )
+  useEffect(() => {
+    if (onShortcutWorkersChange && visibleWorkers) {
+      onShortcutWorkersChange(entryKey, visibleWorkers)
+    }
+  }, [onShortcutWorkersChange, entryKey, visibleWorkers])
+
   const notes = useMemo(() => {
     const labels = new Map<string, string>()
     for (const [worktreeId, note] of view.notes) {
