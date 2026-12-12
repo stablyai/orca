@@ -116,28 +116,21 @@ function claimed(folders: readonly string[]): Promise<string[]> {
 // Folders whose marker a publish holds claimed and may yet put back.
 const claiming = new Set<string>()
 
-/** Publishes the newest login agy stranded in `folders` to its own token file when its keychain
- *  item and that file are both gone; with either there, the logins stop counting as stranded.
- *  Call before removing a slot's login. Never throws. */
-export async function publishStrandedAgyLogin(
+const agyLoginFile = (userHome: string): string =>
+  join(userHome, '.gemini', 'antigravity-cli', TOKEN_FILE)
+
+// One queue for a home's recoveries, whole-slot scans included, so each finds what the one before
+// it did: a check that saw the keychain item always ends before a later look for a login to publish.
+const inTurn = <T>(userHome: string, run: () => Promise<T>): Promise<T> =>
+  inCredentialFileOrder(`${agyLoginFile(userHome)}.stranded`, run)
+
+async function publishInTurn(
   folders: readonly string[],
   userHome: string,
-  keychainItem: () => Promise<KeychainItem> = () => readAntigravityMacOSCredentialPresence()
+  keychainItem: () => Promise<KeychainItem>
 ): Promise<Outcome> {
-  if (!strandsLoginsHere()) {
-    return 'none'
-  }
-  // Unqueued when nothing is stranded, as at nearly every chat start. A folder mid-publish waits
-  // its turn, so Orca never copies a login in just before the marker is put back.
-  if (
-    !folders.some((folder) => claiming.has(folder)) &&
-    (await strandedLogins(folders)).length === 0
-  ) {
-    return 'none'
-  }
-  const target = join(userHome, '.gemini', 'antigravity-cli', TOKEN_FILE)
-  // One at a time, so a second check finds the first one's publish instead of racing it.
-  return inCredentialFileOrder(`${target}.stranded`, async (): Promise<Outcome> => {
+  const target = agyLoginFile(userHome)
+  try {
     const stranded = await strandedLogins(folders)
     if (stranded.length === 0) {
       return 'none'
@@ -178,10 +171,32 @@ export async function publishStrandedAgyLogin(
     } finally {
       mine.forEach((folder) => claiming.delete(folder))
     }
-  }).catch((error: unknown): Outcome => {
+  } catch (error) {
     console.warn("[antigravity] agy's stranded login not published:", error)
     return 'unpublished'
-  })
+  }
+}
+
+/** Publishes the newest login agy stranded in `folders` to its own token file when its keychain
+ *  item and that file are both gone; with either there, the logins stop counting as stranded.
+ *  Call before removing a slot's login. Never throws. */
+export async function publishStrandedAgyLogin(
+  folders: readonly string[],
+  userHome: string,
+  keychainItem: () => Promise<KeychainItem> = () => readAntigravityMacOSCredentialPresence()
+): Promise<Outcome> {
+  if (!strandsLoginsHere()) {
+    return 'none'
+  }
+  // Unqueued when nothing is stranded, as at nearly every chat start. A folder mid-publish waits
+  // its turn, so Orca never copies a login in just before the marker is put back.
+  if (
+    !folders.some((folder) => claiming.has(folder)) &&
+    (await strandedLogins(folders)).length === 0
+  ) {
+    return 'none'
+  }
+  return inTurn(userHome, () => publishInTurn(folders, userHome, keychainItem))
 }
 
 export const antigravitySessionSlotsRoot = (dataDirectory: string): string =>
@@ -198,15 +213,13 @@ export async function publishStrandedAgyLoginFromSlots(
     return false
   }
   const slotsRoot = antigravitySessionSlotsRoot(dataDirectory)
-  // Every check scans, in the order the checks came: one that saw the keychain item finishes
-  // before a later one that found it gone, as after a sign-out, looks for a login to publish.
-  const outcome = await inCredentialFileOrder(`${slotsRoot}.scan`, async () => {
+  const outcome = await inTurn(userHome, async () => {
     const entries = await readdir(slotsRoot, { withFileTypes: true }).catch((): Dirent[] => [])
     const folders = entries
       // Dirents read the entry itself, so a linked folder is never followed.
       .filter((entry) => entry.isDirectory() && isNativeChatScratchFolderName(entry.name))
       .map((entry) => join(slotsRoot, entry.name))
-    const found = await publishStrandedAgyLogin(folders, userHome, async () => keychainItem)
+    const found = await publishInTurn(folders, userHome, async () => keychainItem)
     // Signed out with nothing to recover: a login a chat still running keeps in memory and
     // strands here later is one the person signed out of.
     if (keychainItem === 'absent' && found === 'none') {
