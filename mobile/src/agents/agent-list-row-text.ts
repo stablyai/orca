@@ -4,7 +4,8 @@ import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentat
 import { withoutNativeChatVisualDirectiveLines } from '../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import {
   type ComposedSearchQuery,
-  includesComposedSearchText
+  includesComposedSearchText,
+  toComposedSearchQuery
 } from '../../../src/shared/quick-open/quick-open-path-search'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
@@ -58,17 +59,33 @@ export function agentListPreview(
   return prompt === title ? '' : prompt
 }
 
+/** Each word of `query` must appear in one of the fields, so "orca main" finds both. */
+export function fieldsMatchQueryWords(
+  fields: readonly (string | null | undefined)[],
+  query: string
+): boolean {
+  const lowered = fields.flatMap((field) => (field ? [field.toLowerCase()] : []))
+  return query
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(toComposedSearchQuery)
+    .every((word) => lowered.some((field) => includesComposedSearchText(field, word)))
+}
+
 /** Search covers what the row shows plus the prompt. */
 export function agentListEntryMatches(entry: HomeAgentEntry, query: ComposedSearchQuery): boolean {
   const { agent } = entry
-  return [
-    agentListTitle(agent),
-    agent.activity?.listed === true ? agent.activity.title : null,
-    entry.workspaceName,
-    entry.branch,
-    entry.repo,
-    formatAgentTypeLabel(agent.agentType),
-    agent.prompt,
-    agent.lastAssistantMessage
-  ].some((field) => field != null && includesComposedSearchText(field.toLowerCase(), query))
+  return fieldsMatchQueryWords(
+    [
+      agentListTitle(agent),
+      agent.activity?.listed === true ? agent.activity.title : null,
+      entry.workspaceName,
+      entry.branch,
+      entry.repo,
+      formatAgentTypeLabel(agent.agentType),
+      agent.prompt,
+      agent.lastAssistantMessage
+    ],
+    query.lower
+  )
 }
