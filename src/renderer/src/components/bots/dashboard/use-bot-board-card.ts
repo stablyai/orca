@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'

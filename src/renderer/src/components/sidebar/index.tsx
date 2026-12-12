@@ -214,6 +214,13 @@ function Sidebar({
     workspaceBoardRenderedOpen ||
     (showAgentDashboard && agentDashboardDrawerOpen) ||
     (botsShown && botDashboardDrawerOpen)
+  const boardHostProps = {
+    sidebarOpen,
+    workspaceBoardOpen,
+    closeWorkspaceBoard,
+    leftSidebarStyle,
+    statusBarVisible
+  }
   // Projects folds only when Bots is shown, so turning bots off always brings the list back.
   const projectsCollapsed = useAppStore(
     (s) => botsShown && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
@@ -409,25 +416,12 @@ function Sidebar({
       ) : null}
       {showAgentDashboard ? (
         <React.Suspense fallback={null}>
-          <AgentDashboardSidebarHost
-            sidebarOpen={sidebarOpen}
-            workspaceBoardOpen={workspaceBoardOpen}
-            closeWorkspaceBoard={closeWorkspaceBoard}
-            leftSidebarStyle={leftSidebarStyle}
-            statusBarVisible={statusBarVisible}
-          />
+          <AgentDashboardSidebarHost {...boardHostProps} />
         </React.Suspense>
       ) : null}
       {botsEnabled ? (
         <React.Suspense fallback={null}>
-          <BotDashboardSidebarHost
-            boardShown={botsShown}
-            sidebarOpen={sidebarOpen}
-            workspaceBoardOpen={workspaceBoardOpen}
-            closeWorkspaceBoard={closeWorkspaceBoard}
-            leftSidebarStyle={leftSidebarStyle}
-            statusBarVisible={statusBarVisible}
-          />
+          <BotDashboardSidebarHost boardShown={botsShown} {...boardHostProps} />
         </React.Suspense>
       ) : null}
     </TooltipProvider>
