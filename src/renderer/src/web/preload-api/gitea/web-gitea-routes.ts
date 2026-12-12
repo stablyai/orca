@@ -5,6 +5,7 @@ export const GITEA_WEB_RPC_METHODS = {
   connect: 'gitea.connect',
   disconnect: 'gitea.disconnect',
   status: 'gitea.status',
+  listAccountRepositories: 'gitea.listAccountRepositories',
   testConnection: 'gitea.testConnection',
   listWorkItems: 'gitea.listWorkItems',
   issue: 'gitea.issue',

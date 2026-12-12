@@ -2024,6 +2024,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitea.issue': GiteaIssueByNumber,
   'gitea.issueComments': GiteaIssueByNumber,
   'gitea.labels': GiteaRepoSelector,
+  'gitea.listAccountRepositories': null,
   'gitea.listWorkItems': GiteaWorkItemsList,
   'gitea.matchReferenceUrl': GiteaReferenceUrlParams,
   'gitea.prAddReviewComment': GiteaAddPullRequestReviewComment,

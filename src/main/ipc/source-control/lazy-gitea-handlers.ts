@@ -17,6 +17,7 @@ const GITEA_IPC_CHANNELS = [
   'gitea:connect',
   'gitea:disconnect',
   'gitea:status',
+  'gitea:listAccountRepositories',
   'gitea:testConnection',
   'gitea:listWorkItems',
   'gitea:issue',

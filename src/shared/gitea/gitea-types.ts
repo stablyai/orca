@@ -18,6 +18,14 @@ export type GiteaViewer = {
   avatarUrl?: string
 }
 
+/** A repository an account on a connected Gitea/Forgejo server can clone. */
+export type GiteaAccountRepository = {
+  fullName: string
+  cloneUrl: string
+  description: string | null
+  isPrivate: boolean
+}
+
 export type GiteaConnectionStatus = {
   connected: boolean
   servers?: GiteaServer[]

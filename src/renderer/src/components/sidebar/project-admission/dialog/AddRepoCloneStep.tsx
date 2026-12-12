@@ -8,6 +8,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import type { CloneFolderOverride } from '../clone-folder/use-clone-folder-override'
 import { CloneFolderNameField } from '../clone-folder/CloneFolderNameField'
+import { GiteaAccountRepositoryList } from '../clone-folder/GiteaAccountRepositoryList'
+import { useGiteaAccountRepositories } from '../clone-folder/use-gitea-account-repositories'
 
 type CloneStepProps = {
   cloneUrl: string
@@ -49,6 +51,7 @@ export function CloneStep({
   const urlFieldId = useId()
   const destinationFieldId = useId()
   const [browsingDestination, setBrowsingDestination] = useState(false)
+  const giteaAccountRepositories = useGiteaAccountRepositories(runtimeEnvironmentId)
   const canBrowseRemoteDestination = Boolean(runtimeEnvironmentId)
   const [attempted, setAttempted] = useSubmitAttempt()
   const urlError = useFieldError(attempted && !cloneUrl.trim())
@@ -119,6 +122,15 @@ export function CloneStep({
       </DialogHeader>
 
       <div className="space-y-3 pt-1">
+        {giteaAccountRepositories.length > 0 && (
+          <GiteaAccountRepositoryList
+            repositories={giteaAccountRepositories}
+            selectedCloneUrl={cloneUrl.trim()}
+            disabled={isCloning}
+            onSelect={onUrlChange}
+          />
+        )}
+
         <div className="space-y-1">
           <label htmlFor={urlFieldId} className="text-[11px] font-medium text-muted-foreground">
             {t('auto.components.sidebar.AddRepoSteps.3d4acbe693', 'Git URL')}
