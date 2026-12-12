@@ -15,6 +15,32 @@ const CURSOR_SESSION_HISTORY: StructuredAgentSessionHistory = {
   parseResumeArgs: () => null
 }
 
+// Mirrors cursor-agent's /git.*bash\.exe$/i rule for picking Git Bash from SHELL.
+function isGitBashShell(shell: string): boolean {
+  const lower = shell.toLowerCase()
+  return lower.endsWith('bash.exe') && lower.slice(0, -'bash.exe'.length).includes('git')
+}
+
+// Mitigates a Cursor CLI bug (#50797): with MSYSTEM or a Git SHELL set, cursor-agent runs
+// its hooks in Git Bash but still emits the PowerShell prelude, so every tool call fails.
+// Any other SHELL is a deliberate choice and stays.
+function scrubGitBashEnvironment(
+  env: Record<string, string>,
+  inherited: NodeJS.ProcessEnv
+): string[] {
+  if (process.platform !== 'win32') {
+    return []
+  }
+  const keys = ['MSYSTEM', 'EXEPATH']
+  if (isGitBashShell(env.SHELL ?? inherited.SHELL ?? '')) {
+    keys.push('SHELL')
+  }
+  for (const key of keys) {
+    delete env[key]
+  }
+  return keys
+}
+
 // The config folder holds Cursor's allowlist and sessions; its login lives elsewhere per platform.
 function cursorConfigDirectory(homePath: string, env: NodeJS.ProcessEnv): string {
   const xdg = env.XDG_CONFIG_HOME?.trim()
@@ -27,6 +53,7 @@ export const CURSOR_LAUNCH_SPEC: AcpLaunchSpec = {
   // No bypass flag; full access approves permission requests individually.
   args: () => ['--disable-auto-update', 'acp'],
   env: {},
+  scrubEnvironment: scrubGitBashEnvironment,
   dialect: CURSOR_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('cursor')?.loginCommand ?? [],
   // No authMethod: `authenticate` while signed out opens a browser and waits.
