@@ -1,9 +1,5 @@
 import { structuredAgentSessionSendBlock } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
-import {
-  canResumeEvictedIdleChat,
-  restoredMailNeedsRunningAgent,
-  wakeStructuredMailQueue
-} from './restored-mail-admission'
+import { mailMayStartChat, wakeStructuredMailQueue } from './restored-mail-admission'
 import type {
   ChatMailAdmitFacts,
   UsageLimitContinueOff
@@ -155,6 +151,12 @@ export function createStructuredMailboxPointerHost(
   return {
     narrowBatch: owner?.narrowBatch,
     mailHeld: owner?.mailHeld,
+    chatGone(sessionId) {
+      const host = getStructuredAgentSessionHost()
+      return (
+        !!host && !host.agentRunning(sessionId) && !mailMayStartChat(host, sessionId, undefined)
+      )
+    },
     async observeMail(attempt) {
       const host = getStructuredAgentSessionHost()
       try {
@@ -293,12 +295,7 @@ export function createStructuredMailboxPointerHost(
             beforeRun: () => {
               const running =
                 host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
-              if (
-                input.mailboxHandle &&
-                restoredMailNeedsRunningAgent(input.mailboxHandle) &&
-                !running &&
-                !canResumeEvictedIdleChat(host, input.sessionId, input.mailboxHandle)
-              ) {
+              if (!running && !mailMayStartChat(host, input.sessionId, input.mailboxHandle)) {
                 throw new StructuredMailNoRunningAgentError()
               }
               if (!input.stillOwed()) {

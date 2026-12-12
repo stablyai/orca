@@ -67,8 +67,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       ? input.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
       : [...input]
   ).toSorted((a, b) => a.sequence - b.sequence)
-  if (members.length === 0) {
-    return 'next'
+  // Before any send: a refusal would only retry, or keep re-offering escalations, for nothing.
+  if (members.length === 0 || ctx.deps.host.chatGone?.(sessionId)) {
+    return members.length === 0 ? 'next' : 'park'
   }
   const retryRefusal = () =>
     !again && !restoredMailNeedsRunningAgent(mailboxHandle)

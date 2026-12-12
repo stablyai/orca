@@ -28,7 +28,8 @@ export function allowBotChatRestartWake(outsideCut: ((sessionId: string) => bool
   botChatOutsideLastRunCut = outsideCut
 }
 
-/** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake. */
+/** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake
+ *  and still exists: a removed workspace's chat can never start again. */
 function releasedOpenAwakeRecord(
   host: Pick<StructuredAgentSessionHost, 'deps'>,
   sessionId: string
@@ -39,7 +40,8 @@ function releasedOpenAwakeRecord(
     !host.deps.usageLimitAutoContinue?.isWorkspaceAsleep(
       rec.location.workspaceId,
       rec.location.executionHostId
-    )
+    ) &&
+    !host.deps.isWorkspaceGone?.(rec.location.workspaceId, rec.location.executionHostId)
     ? rec
     : null
 }
@@ -54,6 +56,24 @@ export function canResumeEvictedIdleChat(
     return false
   }
   return releasedOpenAwakeRecord(host, sessionId)?.lease.deathEvidence?.evictedIdle === true
+}
+
+/** Whether mail may start this chat's agent: never in a workspace Orca removed (any delivery, restored
+ *  or not, would only fail there), and restored mail only into a cleanly idle-evicted chat. */
+export function mailMayStartChat(
+  host: Pick<StructuredAgentSessionHost, 'deps'>,
+  sessionId: string,
+  mailboxHandle: string | undefined
+): boolean {
+  const rec = host.deps.store.getRecord(sessionId)
+  if (rec && host.deps.isWorkspaceGone?.(rec.location.workspaceId, rec.location.executionHostId)) {
+    return false
+  }
+  return (
+    !mailboxHandle ||
+    !restoredMailNeedsRunningAgent(mailboxHandle) ||
+    canResumeEvictedIdleChat(host, sessionId, mailboxHandle)
+  )
 }
 
 /** An open, awake bot chat the last run did not cut may be started for the agent mail a restart
