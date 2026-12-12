@@ -38,6 +38,8 @@ import { buildWorktreeVirtualRowContext } from './virtual-row-context'
 import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
+import { getProjectGroupColors } from './project-group-colors'
+import { ProjectGroupBackgrounds } from './ProjectGroupBackgrounds'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 
 const EMPTY_HOST_OPTIONS: NonNullable<VirtualizedWorktreeViewportProps['hostOptions']> = []
@@ -128,6 +130,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   )
 
   const renderRows = rows
+  const groupColors = useMemo(() => getProjectGroupColors(rows, groupBy), [rows, groupBy])
   const { projection, activeFamilyRoots, firstHeaderIndex } = useLineageRowProjection({
     ...rowProps,
     newCardStyle,
@@ -345,6 +348,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const draggingWorktreeId = runtime.worktreeDragState.draggingWorktreeId
   const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
   const rowContext = buildWorktreeVirtualRowContext({
+    projectGroupColors: groupColors,
     dragUnitsByRow:
       runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0
         ? rowGeometry.getRanges(draggingWorktreeId).byRow
@@ -416,6 +420,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
           className="relative w-full"
           style={{ height: `${virtualization.virtualizer.getTotalSize()}px` }}
         >
+          <ProjectGroupBackgrounds colors={groupColors} virtualItems={virtualItems} />
           {renderWorktreeSidebarDropIndicators({
             headerDrag,
             worktreeDragState: runtime.worktreeDragState
