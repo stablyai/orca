@@ -160,10 +160,16 @@ function Sidebar({
   const sectionsVisible = sidebarSectionVisibility(settings, botsEnabled)
   const mainList = !setScoped && sidebarBody !== 'agents'
   const botsShown = mainList && sectionsVisible.bots
+  const botDrawerOpen = botsShown && botDashboardDrawerOpen
   const drawerCoversSeam =
-    workspaceBoardRenderedOpen ||
-    (showAgentDashboard && agentDashboardDrawerOpen) ||
-    (botsShown && botDashboardDrawerOpen)
+    workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen) || botDrawerOpen
+  const boardHostProps = {
+    sidebarOpen,
+    workspaceBoardOpen,
+    closeWorkspaceBoard,
+    leftSidebarStyle,
+    statusBarVisible
+  }
   const threadsEnabled = !setScoped && sectionsVisible.threads
   const threadsShown = mainList && sectionsVisible.threads
   const projectsHidden = mainList && !sectionsVisible.projects
@@ -410,25 +416,11 @@ function Sidebar({
         />
       ) : null}
       {showAgentDashboard ? (
-        <AgentDashboardSidebarHost.WithFallback
-          fallback={null}
-          sidebarOpen={sidebarOpen}
-          workspaceBoardOpen={workspaceBoardOpen}
-          closeWorkspaceBoard={closeWorkspaceBoard}
-          leftSidebarStyle={leftSidebarStyle}
-          statusBarVisible={statusBarVisible}
-        />
+        <AgentDashboardSidebarHost.WithFallback fallback={null} {...boardHostProps} />
       ) : null}
       {botsEnabled ? (
         <React.Suspense fallback={null}>
-          <BotDashboardSidebarHost
-            boardShown={botsShown}
-            sidebarOpen={sidebarOpen}
-            workspaceBoardOpen={workspaceBoardOpen}
-            closeWorkspaceBoard={closeWorkspaceBoard}
-            leftSidebarStyle={leftSidebarStyle}
-            statusBarVisible={statusBarVisible}
-          />
+          <BotDashboardSidebarHost boardShown={botsShown} {...boardHostProps} />
         </React.Suspense>
       ) : null}
     </TooltipProvider>

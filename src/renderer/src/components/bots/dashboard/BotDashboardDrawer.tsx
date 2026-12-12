@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useBots } from '@/lib/bot-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -91,7 +92,7 @@ export default function BotDashboardSidebarHost({
 }: BotDashboardSidebarHostProps): React.JSX.Element | null {
   const t = useTranslate()
   const open = useAppStore((s) => s.botDashboardDrawerOpen)
-  const setOpen = useAppStore((s) => s.setBotDashboardDrawerOpen)
+  const setOpen = appStoreActions.setBotDashboardDrawerOpen
   // Turning bots off unmounts this host: the sheet and the pop-out go with it.
   useEffect(
     () => () => {

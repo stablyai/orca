@@ -1,5 +1,6 @@
 import { Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -22,7 +23,7 @@ export function BotDashboardSettingsMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const mode = useAppStore((s) => s.settings?.botDashboardMode ?? 'in-window')
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const handleModeChange = (next: AgentDashboardMode): void => {
     if (next === mode) {
       return
