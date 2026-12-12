@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { SecretRequestRegistry } from './secret-request-registry'
 
 const target = { scope: 'project', projectId: 'acme-web', keptIn: 'acme-web' } as const
+const noVerify = { matches: async () => false, seal: async () => {} }
 
 describe('SecretRequestRegistry', () => {
   it('keeps one answer when the desktop and the phone provide at once', async () => {
     let finish: (file: string) => void = () => {}
     const deliver = vi.fn(() => new Promise<string>((resolve) => (finish = resolve)))
-    const registry = new SecretRequestRegistry(deliver)
+    const registry = new SecretRequestRegistry(deliver, noVerify)
     const { requestId, claim } = registry.create({
       name: 'NPM_TOKEN',
       why: 'Publish acme-web',
@@ -29,7 +30,7 @@ describe('SecretRequestRegistry', () => {
   })
 
   it('refuses a wait without the claim it gave the requester', async () => {
-    const registry = new SecretRequestRegistry(async () => '/private/sr-file')
+    const registry = new SecretRequestRegistry(async () => '/private/sr-file', noVerify)
     const { requestId } = registry.create({
       name: 'DEPLOY_KEY',
       why: 'Deploy to ci-pool',
@@ -40,5 +41,42 @@ describe('SecretRequestRegistry', () => {
     await expect(registry.wait(requestId, 'not-the-claim', 1_000)).rejects.toThrow(
       'secret_request_not_found'
     )
+  })
+
+  it('keeps a verify card open after a wrong answer and ends mismatched after the third', async () => {
+    const registry = new SecretRequestRegistry(async () => '/private/sr-file', {
+      matches: async (_name, answer) => answer === 'right-passphrase',
+      seal: async () => {}
+    })
+    const ask = () =>
+      registry.create({
+        name: 'BACKUP_PASSPHRASE',
+        why: 'Check you know it',
+        target: { scope: 'verify' },
+        ttlMs: 60_000
+      })
+    const first = ask()
+    await expect(
+      registry.respond(first.requestId, { decision: 'provide', value: 'nope' })
+    ).resolves.toBe('retry')
+    expect(registry.list()[0]?.verify).toEqual({ triesLeft: 2 })
+    await registry.respond(first.requestId, { decision: 'provide', value: 'nope' })
+    await expect(
+      registry.respond(first.requestId, { decision: 'provide', value: 'right-passphrase' })
+    ).resolves.toBe('matched')
+    await expect(registry.wait(first.requestId, first.claim, 1_000)).resolves.toEqual({
+      state: 'matched',
+      tries: 3
+    })
+
+    const second = ask()
+    for (const value of ['a', 'b', 'c']) {
+      await registry.respond(second.requestId, { decision: 'provide', value })
+    }
+    await expect(registry.wait(second.requestId, second.claim, 1_000)).resolves.toEqual({
+      state: 'mismatched',
+      tries: 3
+    })
+    expect(registry.list()).toEqual([])
   })
 })

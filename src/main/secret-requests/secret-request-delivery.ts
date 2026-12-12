@@ -39,7 +39,7 @@ async function keep(
   name: string,
   value: string
 ): Promise<void> {
-  if (target.scope === 'once') {
+  if (target.scope !== 'project' && target.scope !== 'bot') {
     return
   }
   const project = keepers.listProjects().find((entry) => entry.id === target.projectId)

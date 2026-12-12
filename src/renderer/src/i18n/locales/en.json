@@ -34758,7 +34758,13 @@
       "valueLabel": "Value for {{name}}",
       "privacy": "The value stays out of the agent's chat and is masked in its command output, but the agent can still use it.",
       "decline": "Decline",
-      "provide": "Provide"
+      "provide": "Provide",
+      "verify": "Only checked against the value set on this host. Nothing is kept or handed to the agent; it learns only whether it matched.",
+      "verifyTitle": "An agent asks you to confirm {{name}}",
+      "tryAgain": "That didn't match. Try again ({{left}} of {{total}} left).",
+      "check": "Check",
+      "setsVerifyValue": "Sealed on this host for agents to check your answers against later. They never receive it.",
+      "setTitle": "Set {{name}} to check later"
     }
   },
   "orcaProfiles": {

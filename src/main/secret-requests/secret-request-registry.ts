@@ -1,10 +1,12 @@
-// Values never live here: only the outcome (a private file's path) is kept for the requester.
+// Values never live here: only the outcome (a private file's path, or a match) is kept for the requester.
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import type {
-  SecretRequestCard,
-  SecretRequestOutcome,
-  SecretRequestScope,
-  SecretRequestWaitResult
+import {
+  SECRET_VERIFY_TRIES,
+  type SecretRequestCard,
+  type SecretRequestOutcome,
+  type SecretRequestRespondState,
+  type SecretRequestScope,
+  type SecretRequestWaitResult
 } from '../../shared/secret-requests/secret-request-contract'
 
 /** Where a provided value goes; resolved at request time so a bad scope fails before anyone types. */
@@ -12,6 +14,10 @@ export type SecretRequestTarget =
   | { scope: 'project'; projectId: string; keptIn: string }
   | { scope: 'bot'; botId: string; projectId: string; keptIn: string }
   | { scope: 'once' }
+  /** Compared with the value `orca secret set` sealed on this host; nothing is kept. */
+  | { scope: 'verify' }
+  /** Seals the answer as the value later verify requests for the name compare with. */
+  | { scope: 'set' }
 
 type Entry = {
   card: SecretRequestCard
@@ -29,8 +35,18 @@ export type SecretRequestDeliver = (
   value: string
 ) => Promise<string>
 
+/** The values verify requests compare with, sealed on this host. */
+export type SecretRequestVerifyValues = {
+  /** Whether `answer` equals the value sealed for `name`. */
+  matches: (name: string, answer: string) => Promise<boolean>
+  seal: (name: string, value: string) => Promise<void>
+}
+
 // A requester that comes back a little late still reads how its request ended.
 const SETTLED_KEEP_MS = 2 * 60_000
+// Wrong verify answers per name, across requests, before new ones for it are refused.
+const VERIFY_WRONG_LIMIT = 6
+const VERIFY_WRONG_WINDOW_MS = 15 * 60_000
 
 const sameClaim = (a: string, b: string): boolean => {
   const left = Buffer.from(a)
@@ -41,9 +57,11 @@ const sameClaim = (a: string, b: string): boolean => {
 export class SecretRequestRegistry {
   private readonly entries = new Map<string, Entry>()
   private readonly listeners = new Set<(cards: SecretRequestCard[]) => void>()
+  private readonly wrongAnswers = new Map<string, number[]>()
 
   constructor(
     private readonly deliver: SecretRequestDeliver,
+    private readonly verifyValues: SecretRequestVerifyValues,
     private readonly now: () => number = Date.now
   ) {}
 
@@ -56,14 +74,24 @@ export class SecretRequestRegistry {
     const claim = randomBytes(24).toString('hex')
     const createdAt = this.now()
     const expiresAt = createdAt + input.ttlMs
-    const scope: SecretRequestScope = input.target.scope
+    const verify = input.target.scope === 'verify'
+    if (verify) {
+      this.admitVerify(input.name)
+    }
+    const scope: SecretRequestScope =
+      input.target.scope === 'verify' || input.target.scope === 'set' ? 'once' : input.target.scope
     const entry: Entry = {
       card: {
         id: requestId,
         name: input.name,
         why: input.why,
         scope,
-        keptIn: input.target.scope === 'once' ? null : input.target.keptIn,
+        keptIn:
+          input.target.scope === 'project' || input.target.scope === 'bot'
+            ? input.target.keptIn
+            : null,
+        ...(verify ? { verify: { triesLeft: SECRET_VERIFY_TRIES } } : {}),
+        ...(input.target.scope === 'set' ? { setsVerifyValue: true as const } : {}),
         createdAt,
         expiresAt
       },
@@ -82,10 +110,13 @@ export class SecretRequestRegistry {
 
   /** Open requests, oldest first. */
   list(): SecretRequestCard[] {
-    return [...this.entries.values()]
-      .filter((entry) => entry.outcome === null && !entry.answering)
-      .map((entry) => entry.card)
-      .sort((a, b) => a.createdAt - b.createdAt)
+    return (
+      [...this.entries.values()]
+        // A verify card stays up while its answer is compared, so a wrong one can be retried in place.
+        .filter((entry) => entry.outcome === null && (!entry.answering || entry.card.verify))
+        .map((entry) => entry.card)
+        .sort((a, b) => a.createdAt - b.createdAt)
+    )
   }
 
   subscribe(listener: (cards: SecretRequestCard[]) => void): () => void {
@@ -121,7 +152,9 @@ export class SecretRequestRegistry {
   }
 
   cancel(requestId: string, claim: string): void {
-    if (this.claimed(requestId, claim).answering) {
+    const entry = this.claimed(requestId, claim)
+    // A comparison reads its outcome after the await, so a verify request can end meanwhile.
+    if (entry.answering && !entry.card.verify) {
       return
     }
     this.settle(requestId, { state: 'cancelled' })
@@ -130,8 +163,11 @@ export class SecretRequestRegistry {
   async respond(
     requestId: string,
     response: { decision: 'provide'; value: string } | { decision: 'decline' }
-  ): Promise<SecretRequestOutcome['state']> {
+  ): Promise<SecretRequestRespondState> {
     const entry = this.entries.get(requestId)
+    if (entry?.answering && entry.card.verify && !entry.outcome) {
+      throw new Error('secret_verify_busy')
+    }
     if (!entry || entry.outcome || entry.answering) {
       throw new Error('secret_request_closed')
     }
@@ -139,11 +175,20 @@ export class SecretRequestRegistry {
       this.settle(requestId, { state: 'declined' })
       return 'declined'
     }
+    if (entry.card.verify) {
+      return this.compare(requestId, entry, entry.card.verify.triesLeft, response.value)
+    }
     // Claimed before the await, so a second answer, a cancel or the expiry can't run beside it.
     entry.answering = true
     clearTimeout(entry.expiry)
     this.publish()
     try {
+      if (entry.target.scope === 'set') {
+        await this.verifyValues.seal(entry.card.name, response.value)
+        entry.answering = false
+        this.settle(requestId, { state: 'set' })
+        return 'set'
+      }
       const file = await this.deliver(entry.card, entry.target, response.value)
       entry.answering = false
       this.settle(requestId, { state: 'provided', file })
@@ -158,6 +203,57 @@ export class SecretRequestRegistry {
       entry.expiry.unref?.()
       this.publish()
       throw error
+    }
+  }
+
+  private async compare(
+    requestId: string,
+    entry: Entry,
+    triesLeft: number,
+    answer: string
+  ): Promise<SecretRequestRespondState> {
+    entry.answering = true
+    let matched: boolean
+    try {
+      matched = await this.verifyValues.matches(entry.card.name, answer)
+    } finally {
+      entry.answering = false
+    }
+    if (entry.outcome) {
+      return entry.outcome.state
+    }
+    const tries = SECRET_VERIFY_TRIES - triesLeft + 1
+    if (matched) {
+      this.settle(requestId, { state: 'matched', tries })
+      return 'matched'
+    }
+    this.wrongAnswers.set(entry.card.name, [...this.recentWrong(entry.card.name), this.now()])
+    if (triesLeft <= 1) {
+      this.settle(requestId, { state: 'mismatched', tries })
+      return 'mismatched'
+    }
+    entry.card = { ...entry.card, verify: { triesLeft: triesLeft - 1 } }
+    this.publish()
+    return 'retry'
+  }
+
+  private recentWrong(name: string): number[] {
+    const since = this.now() - VERIFY_WRONG_WINDOW_MS
+    return (this.wrongAnswers.get(name) ?? []).filter((at) => at > since)
+  }
+
+  /** One open verify request per name, and none after too many wrong answers for it. */
+  private admitVerify(name: string): void {
+    const open = [...this.entries.values()].some(
+      (entry) => entry.outcome === null && entry.card.verify && entry.card.name === name
+    )
+    if (open) {
+      throw new Error('secret_verify_open')
+    }
+    const recent = this.recentWrong(name)
+    this.wrongAnswers.set(name, recent)
+    if (recent.length >= VERIFY_WRONG_LIMIT) {
+      throw new Error('secret_verify_rate_limited')
     }
   }
 

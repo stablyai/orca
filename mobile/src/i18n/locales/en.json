@@ -9611,7 +9611,13 @@
     "decline": "Decline",
     "provide": "Provide",
     "valueLabel": "Value for {{name}}",
-    "privacy": "The value stays out of the agent's chat and is masked in its command output, but the agent can still use it."
+    "privacy": "The value stays out of the agent's chat and is masked in its command output, but the agent can still use it.",
+    "verifySubtitle": "An agent asks you to confirm a secret",
+    "verify": "Only checked against the value set on the host. Nothing is kept or handed to the agent; it learns only whether it matched.",
+    "tryAgain": "That didn't match. Try again ({{left}} of {{total}} left).",
+    "check": "Check",
+    "setsVerifyValue": "Sealed on the host for agents to check your answers against later. They never receive it.",
+    "setSubtitle": "Set a secret to check later"
   },
   "hosts": {
     "endpointLabel": {

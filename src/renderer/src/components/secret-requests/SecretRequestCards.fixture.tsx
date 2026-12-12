@@ -46,3 +46,26 @@ export const onceScope = defineFixture({
     />
   )
 })
+
+export const verifyAfterWrongTry = defineFixture({
+  width: 380,
+  render: () => (
+    <SecretRequestCard
+      request={{
+        card: {
+          id: 'sr_fixture_verify',
+          name: 'BACKUP_PASSPHRASE',
+          why: 'Check you still know the backup passphrase',
+          scope: 'once',
+          keptIn: null,
+          verify: { triesLeft: 2 },
+          createdAt: now,
+          expiresAt: now + 30 * 60_000
+        },
+        target: { kind: 'local' },
+        hostName: null
+      }}
+      onRespond={async () => undefined}
+    />
+  )
+})

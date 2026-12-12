@@ -225,7 +225,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   ...BOT_HANDLER_GROUPS,
   {
     name: 'secret',
-    keys: ['secret request'],
+    keys: ['secret request', 'secret set'],
     load: async () => (await import('../secrets/secret-request.js')).SECRET_HANDLERS
   },
   {

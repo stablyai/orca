@@ -10,6 +10,7 @@ import { namedOrCallerBot } from '../bots-caller-bot'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import {
   SECRET_REQUEST_WAIT_DEFAULT_MS,
+  SECRET_VERIFY_TRIES,
   SecretRequestCancelParams,
   SecretRequestCreateParams,
   SecretRequestRespondParams,
@@ -27,10 +28,19 @@ import {
   createSecretRequestDelivery,
   sweepSecretRequestFiles
 } from '../../../../secret-requests/secret-request-delivery'
+import { rememberKnownSecret } from '../../../../../shared/observability/known-secret-redaction'
+import { createSecretVerifyStore } from '../../../../secret-requests/secret-verify-store'
 
 const SECRET_REQUEST_TTL_MS = 30 * 60_000
 
 let registry: SecretRequestRegistry | null = null
+const verifyStore = createSecretVerifyStore()
+
+function notSet(name: string): InvalidArgumentError {
+  return new InvalidArgumentError(
+    `No value is set for ${name} on this host. Set one first with \`orca secret set --name ${name}\`; its owner types it on a card.`
+  )
+}
 let subscriptionSeq = 0
 
 function registryFor(runtime: RpcContext['runtime']): SecretRequestRegistry {
@@ -55,7 +65,21 @@ function registryFor(runtime: RpcContext['runtime']): SecretRequestRegistry {
             : { projectSecretGrants: [...(bot.projectSecretGrants ?? []), name] }
         })
       }
-    })
+    }),
+    {
+      matches: async (name, answer) => {
+        rememberKnownSecret(name, answer)
+        const matched = await verifyStore.matches(name, answer)
+        if (matched === null) {
+          throw notSet(name)
+        }
+        return matched
+      },
+      seal: async (name, value) => {
+        rememberKnownSecret(name, value)
+        await verifyStore.set(name, value)
+      }
+    }
   )
   return registry
 }
@@ -94,8 +118,8 @@ function projectOf(
 }
 
 function targetOf(params: SecretRequestCreateParams, ctx: RpcContext): SecretRequestTarget {
-  if (params.scope === 'once') {
-    return { scope: 'once' }
+  if (params.scope === 'verify' || params.scope === 'set' || params.scope === 'once') {
+    return { scope: params.scope }
   }
   if (!isAllowedProjectSecretEnvName(params.name)) {
     throw new InvalidArgumentError(
@@ -126,6 +150,17 @@ function friendly(error: unknown): never {
   if (message === 'secret_request_closed') {
     throw new InvalidArgumentError('This secret request was already answered or has ended.')
   }
+  if (message === 'secret_verify_open') {
+    throw new InvalidArgumentError('A verify request for this name is already open on this host.')
+  }
+  if (message === 'secret_verify_busy') {
+    throw new InvalidArgumentError('Another answer to this request is being checked. Try again.')
+  }
+  if (message === 'secret_verify_rate_limited') {
+    throw new InvalidArgumentError(
+      'Too many wrong answers for this name lately. Try again in 15 minutes.'
+    )
+  }
   throw error
 }
 
@@ -135,13 +170,22 @@ export const SECRET_REQUEST_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: SecretRequestCreateParams,
-    handler: (params, ctx): SecretRequestCreateResult =>
-      registryFor(ctx.runtime).create({
-        name: params.name,
-        why: params.why,
-        target: targetOf(params, ctx),
-        ttlMs: params.timeoutMs ?? SECRET_REQUEST_TTL_MS
-      })
+    handler: async (params, ctx): Promise<SecretRequestCreateResult> => {
+      const target = targetOf(params, ctx)
+      if (target.scope === 'verify' && !(await verifyStore.has(params.name))) {
+        throw notSet(params.name)
+      }
+      try {
+        return registryFor(ctx.runtime).create({
+          name: params.name,
+          why: params.why,
+          target,
+          ttlMs: params.timeoutMs ?? SECRET_REQUEST_TTL_MS
+        })
+      } catch (error) {
+        friendly(error)
+      }
+    }
   }),
   defineMethod({
     name: 'secretRequests.wait',
@@ -179,7 +223,8 @@ export const SECRET_REQUEST_METHODS = [
     params: SecretRequestRespondParams,
     handler: async (params, ctx) => {
       requirePerson(ctx)
-      const state = await registryFor(ctx.runtime)
+      const registry = registryFor(ctx.runtime)
+      const state = await registry
         .respond(
           params.requestId,
           params.decision === 'provide'
@@ -187,6 +232,13 @@ export const SECRET_REQUEST_METHODS = [
             : { decision: 'decline' }
         )
         .catch(friendly)
+      if (state === 'retry') {
+        // An error, so any phone or window, however old, keeps the card open and says why.
+        const left = registry.list().find((card) => card.id === params.requestId)?.verify?.triesLeft
+        throw new InvalidArgumentError(
+          `That didn't match. Try again (${left ?? 0} of ${SECRET_VERIFY_TRIES} left).`
+        )
+      }
       return { state }
     }
   }),
