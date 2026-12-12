@@ -41,6 +41,9 @@ export const AGENT_LAUNCH_CHOICES_CAPABILITY = 'settings.agent-launch.choices.v1
 
 export const AGENT_LAUNCH_SETTINGS_CAPABILITY = 'settings.agent-launch.v1' as const
 
+// Host-advertised: a phone may call settings.mutateAgentLaunch; older hosts refuse phones the method.
+export const AGENT_LAUNCH_SETTINGS_MOBILE_CAPABILITY = 'settings.agent-launch.mobile.v1' as const
+
 // Host applies `chatOptions` to whichever surface it opens: seeded on a chat, flags on a terminal.
 export const AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY = 'agent.launch.chat-options.v1' as const
 
@@ -87,6 +90,7 @@ export const AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY = 'agent.launch.draft-
 export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETTINGS_CAPABILITY,
+  AGENT_LAUNCH_SETTINGS_MOBILE_CAPABILITY,
   AGENT_LAUNCH_CHOICES_CAPABILITY,
   AGENT_LAUNCH_AUTO_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_NATIVE_CHAT_PERMISSIONS_CAPABILITY,
