@@ -44,7 +44,6 @@ import { createRuntimeDetectedAgentsSlice } from './slices/agent-inventory/runti
 import { createWorktreeNavHistorySlice } from './slices/ui/workspace-navigation-history'
 import { createDictationSlice } from './slices/dictation/dictation'
 import { createWorkspaceCleanupSlice } from './slices/workspace-cleanup/create-workspace-cleanup-slice'
-import { createWorkspaceCleanupBrowseSlice } from './slices/workspace-cleanup/workspace-cleanup-browse'
 import { createRuntimeStatusSlice } from './slices/runtime-status/create-runtime-status-slice'
 import { createPullRequestGenerationSlice } from './slices/hosted-review/generation/pull-request-generation'
 import { createCommitMessageGenerationSlice } from './slices/hosted-review/generation/commit-message-generation'
@@ -148,7 +147,6 @@ export const useAppStore = create<AppState>()(
               ...createWorktreeNavHistorySlice(...a),
               ...createDictationSlice(...a),
               ...createWorkspaceCleanupSlice(...a),
-              ...createWorkspaceCleanupBrowseSlice(...a),
               ...createRuntimeStatusSlice(...a),
               ...createPullRequestGenerationSlice(...a),
               ...createCommitMessageGenerationSlice(...a),

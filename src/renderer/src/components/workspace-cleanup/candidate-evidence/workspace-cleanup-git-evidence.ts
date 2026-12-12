@@ -6,18 +6,11 @@ import {
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT as WORKSPACE_CLEANUP_GIT_EVIDENCE_MAX_TARGETS
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import type {
-  WorkspaceCleanupFilterState,
-  WorkspaceCleanupSortField,
-  WorkspaceCleanupSortState
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-filter-model'
 
 /** Broad scans may defer Git reads; resolve unknown rows on demand before trusting Git-based filtering or sorting. */
 export function hasWorkspaceCleanupGitEvidence(candidate: WorkspaceCleanupCandidate): boolean {
   return candidate.git.checkedAt !== null
 }
-
-const GIT_SORT_FIELDS: ReadonlySet<WorkspaceCleanupSortField> = new Set(['git', 'ahead', 'behind'])
 
 const GIT_DERIVED_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'dirty-files',
@@ -42,19 +35,6 @@ const GIT_DERIVED_REASONS: ReadonlySet<WorkspaceCleanupReason> = new Set([
   'unchanged',
   'orchestration-worker'
 ])
-
-export function needsWorkspaceCleanupGitEvidence(
-  filters: WorkspaceCleanupFilterState,
-  sort: WorkspaceCleanupSortState
-): boolean {
-  return (
-    filters.git.states.length > 0 ||
-    filters.git.minAhead !== null ||
-    filters.git.minBehind !== null ||
-    filters.safety.blockers.some((blocker) => GIT_DERIVED_BLOCKERS.has(blocker)) ||
-    GIT_SORT_FIELDS.has(sort.field)
-  )
-}
 
 /** Cap missing-evidence IDs in list order so visible rows resolve first. */
 export function selectWorkspaceCleanupGitEvidenceTargets(
