@@ -22,6 +22,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   /** Like titleRevision, but over every agent's session identity (the saved terminal names read it). */
   sessionRevision = 0
   commitSeq = 0
+  private draftVersion = 0
   private sessionTabCursor: number
   private pending: Map<string, AgentStatusEntry | null> | null = null
   private operations: AgentStatusReplacement[] = []
@@ -30,8 +31,10 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   get refreshKeys(): readonly string[] {
     return this.refreshes
   }
+  get version(): number {
+    return this.draftVersion
+  }
   private count: number
-
   constructor(
     private readonly rows = new Map<string, AgentStatusEntry>(),
     readonly projection = new AgentStatusProjection(),
@@ -41,18 +44,15 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
     this.count = rows.size
     this.sessionTabCursor = sessionTabIndex.journal.cursor()
   }
-
   subscribe(key: string, listener: () => void): () => void {
     return this.projection.subscribe(`status\0${key}`, listener)
   }
   subscribeChanges(listener: (keys: ReadonlySet<string> | null) => void): () => void {
     return this.projection.subscribeChanges(listener)
   }
-
   sharesOwner(other: AcceptedAgentStatuses): boolean {
     return this.rows === other.rows
   }
-
   get size(): number {
     return this.pending ? this.count : this.rows.size
   }
@@ -100,6 +100,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       }
       draft.pending!.set(key, value)
       draft.operations.push([key, value])
+      draft.draftVersion += 1
     }
     return draft.operations.length ? draft : this
   }
@@ -107,6 +108,7 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
   refresh(keys: readonly string[]): AcceptedAgentStatuses {
     const draft = this.forkDraft()
     draft.refreshes = keys
+    draft.draftVersion += 1
     return draft
   }
 
@@ -202,17 +204,16 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       return NOOP_COMMIT
     }
     const changes = this.changes()
-    const opTabIds = this.operations.map(([, v]) =>
-      v?.providerSession?.id ? sessionTabIdOf(v) : null
-    )
+    const operations = this.operations.slice()
+    const opTabIds = operations.map(([, v]) => (v?.providerSession?.id ? sessionTabIdOf(v) : null))
     const revisionDelta =
       changes.length > 0
         ? collectSessionRevisionChanges(changes, this.moved)
         : { titleChanged: false, sessionChanged: false, changedTabs: null }
     const changedSessionTabs = revisionDelta.changedTabs
     return () => {
-      for (let i = 0; i < this.operations.length; i += 1) {
-        const [key, value] = this.operations[i]
+      for (let i = 0; i < operations.length; i += 1) {
+        const [key, value] = operations[i]
         this.sessionTabIndex.applyOperation(key, value, opTabIds[i])
         if (value === null) {
           this.rows.delete(key)

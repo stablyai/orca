@@ -8,8 +8,12 @@ import {
   type DisplayIndexTransferState
 } from './agent-row-display-owner-transfer'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
+import {
+  buildAgentRowLineageTree,
+  type AgentRowLineageTree
+} from '@/components/dashboard/rows/agent-row-lineage-model'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { SUMMARY_STATE_ORDER } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-summary'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 
@@ -95,13 +99,14 @@ export class AgentRowDisplayIndex {
     return output
   }
   update(key: string, row: DashboardAgentRow | undefined): string[] {
-    const previous = this.placements.get(key)
-    if (!previous || !row) {
+    if (!row) {
       return []
     }
-    const state = agentRowDisplayDotState(row),
-      agentType = row.agentType
-    if (state === previous.state && agentType === previous.agentType) {
+    return this.updateFacts(key, agentRowDisplayDotState(row), row.agentType)
+  }
+  updateFacts(key: string, state: AgentDotState, agentType: AgentType): string[] {
+    const previous = this.placements.get(key)
+    if (!previous || (state === previous.state && agentType === previous.agentType)) {
       return []
     }
     if (!previous.parent) {
@@ -130,6 +135,21 @@ export class AgentRowDisplayIndex {
   }
   arrange(owner: string, rows: readonly DashboardAgentRow[]): readonly string[] {
     const uniqueRows = dedupeDisplayRows(rows)
+    return this.arrangePrecomputed(
+      owner,
+      uniqueRows,
+      buildAgentRowLineageTree(uniqueRows),
+      uniqueRows.map(agentRowDisplayDotState),
+      uniqueRows.map((row) => row.agentType)
+    )
+  }
+  arrangePrecomputed(
+    owner: string,
+    uniqueRows: readonly DashboardAgentRow[],
+    tree: AgentRowLineageTree<DashboardAgentRow>,
+    dotStates: readonly AgentDotState[],
+    agentTypes: readonly AgentType[]
+  ): readonly string[] {
     const previousKeys = this.ownerKeys.get(owner) ?? EMPTY_KEYS
     const previousChildren = new Map(previousKeys.map((key) => [key, this.children(key)]))
     const affectedOtherKeys = detachStolenDisplayKeys(
@@ -139,7 +159,6 @@ export class AgentRowDisplayIndex {
       previousChildren
     )
     const previousRoots = this.roots(owner)
-    const tree = buildAgentRowLineageTree(uniqueRows)
     for (const key of previousKeys) {
       if (this.placements.get(key)?.owner === owner) {
         this.placements.delete(key)
@@ -177,8 +196,8 @@ export class AgentRowDisplayIndex {
         owner,
         rank,
         parent: parents.get(row.paneKey),
-        state: agentRowDisplayDotState(row),
-        agentType: row.agentType
+        state: dotStates[rank],
+        agentType: agentTypes[rank]
       })
     )
     const countsFor = (key: string, visiting: Set<string>): Map<AgentDotState, number> => {

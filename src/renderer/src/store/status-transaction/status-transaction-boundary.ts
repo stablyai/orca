@@ -119,8 +119,6 @@ export function withStatusTransaction(
     }
     const transaction = createStatusTransaction()
     const agentStatuses = createAgentStatusTransactionOwner()
-    let commitDepth = 0
-    let completedWrites = 0
     const wrap = (write: typeof set): typeof set => {
       const wrapped = (partial: StorePartial, replace?: boolean): void => {
         const current = get()
@@ -132,7 +130,6 @@ export function withStatusTransaction(
         transaction.hostStatuses = undefined
         let replaceNext: AppState | null = null
         let mergePatch: Record<string | symbol, unknown> | null = null
-        let committedBase: AppState = current
         let agentDraft!: StagedAgentStatusDraft
         try {
           let requested: AppState | Partial<AppState>
@@ -158,8 +155,7 @@ export function withStatusTransaction(
               stageHostStatusDraft(transaction, current, stagedView)
               stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
-              if (get() === stagingBase) {
-                committedBase = stagingBase
+              if (get() === stagingBase && agentDraft.isFresh()) {
                 replaceNext = hasChangedEntry(rawReplace, replacePatch)
                   ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging replacePatch onto rawReplace yields a complete AppState.
                     ({ ...rawReplace, ...replacePatch } as AppState)
@@ -195,8 +191,7 @@ export function withStatusTransaction(
               stageHostStatusDraft(transaction, current, stagedView)
               stagePairedDeviceIds(stagingBase, stagedView, incrementalStatuses)
               agentDraft = agentStatuses.stage(stagingBase, stagedView)
-              if (get() === stagingBase) {
-                committedBase = stagingBase
+              if (get() === stagingBase && agentDraft.isFresh()) {
                 mergePatch = patch
                 break
               }
@@ -208,67 +203,8 @@ export function withStatusTransaction(
         } finally {
           transaction.hostStatuses = outerHostStatuses
         }
-        const writesBeforeCommit = completedWrites
-        let finalized = false
-        commitDepth += 1
-        try {
-          agentDraft.commitProjection()
-          let postCommitBase = get()
-          if (postCommitBase === committedBase) {
-            agentDraft.commitFinalize()
-            finalized = true
-          } else {
-            // Re-entry interrupted projection publication before status rows committed; reconcile and commit atomically once settled.
-            for (let reconcile = 0; ; reconcile += 1) {
-              if (reconcile >= MAX_STAGING_RETRIES) {
-                throw new Error(
-                  'Status transaction reconciliation exceeded maximum re-entrant retries'
-                )
-              }
-              committedBase = postCommitBase
-              const reconcilePatch = clonePatch(replaceNext !== null ? null : mergePatch)
-              const reconcileView = createDraftOverlay(
-                replaceNext ?? postCommitBase,
-                reconcilePatch
-              )
-              stagePairedDeviceIds(postCommitBase, reconcileView, undefined)
-              const reconciledAgent = agentStatuses.reconcile(postCommitBase, reconcileView)
-              if (get() === postCommitBase) {
-                reconciledAgent.commitProjection()
-                reconciledAgent.commitFinalize()
-                agentDraft = reconciledAgent
-                if (replaceNext !== null && hasChangedEntry(replaceNext, reconcilePatch)) {
-                  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merging reconciled fields onto replaceNext yields a complete AppState.
-                  replaceNext = { ...replaceNext, ...reconcilePatch } as AppState
-                } else if (replaceNext === null) {
-                  mergePatch = reconcilePatch
-                }
-                finalized = true
-                break
-              }
-              postCommitBase = get()
-            }
-          }
-        } catch (error) {
-          if (!finalized) {
-            try {
-              const latest = get()
-              agentStatuses.reconcile(latest, latest).commitProjection()
-            } catch {
-              // Preserve the original commit/reconciliation error.
-            }
-          }
-          throw error
-        } finally {
-          commitDepth -= 1
-          if (commitDepth === 0 && !finalized && completedWrites > writesBeforeCommit) {
-            try {
-              agentStatuses.notify(get().agentStatusByPaneKey)
-            } catch {
-              // Preserve the original commit/reconciliation error.
-            }
-          }
-        }
+        // Staging evaluated all getters while projection and status rows were untouched; commit is now getter-free.
+        agentDraft.commit()
         const commitRootWrite = (): void => {
           if (replaceNext !== null) {
             write(replaceNext, true)
@@ -283,10 +219,8 @@ export function withStatusTransaction(
         } else {
           commitRootWrite()
         }
-        completedWrites += 1
-        if (commitDepth === 0) {
-          agentStatuses.notify(agentDraft.statuses)
-        }
+        // Host status listeners wake from the root write itself.
+        agentStatuses.notify(agentDraft.statuses)
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: named parameters implement both Zustand setState overloads without rest-args allocation.
       return wrapped as typeof set

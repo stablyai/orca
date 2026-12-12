@@ -515,7 +515,7 @@ describe('createChunkedStore invariants', () => {
       .agentStatusByPaneKey.replace([[retryPaneKey, retryEntry]])
     expect(() => {
       useAppStore.setState({ agentStatusByPaneKey: retryDraft })
-    }).toThrow(/reconciliation exceeded maximum re-entrant retries/)
+    }).toThrow(/staging exceeded maximum re-entrant retries/)
     expect(retryWrites).toBeGreaterThanOrEqual(9)
     expect(useAppStore.getState().agentStatusByPaneKey.has(retryPaneKey)).toBe(false)
     expect(useAppStore.getState().runtimeEnvironments[0]?.pairedDeviceId).toBe(
@@ -525,12 +525,19 @@ describe('createChunkedStore invariants', () => {
       `device-${retryWrites}`
     )
 
-    // Throwing outer commit after a nested status commit restores projection and delivers nested notifications
+    // Throwing outer staging after a nested status commit never exposes uncommitted outer projection to root subscribers
     const nestedKey = 'tab-throw-nested:66666666-6666-4666-8666-666666666666'
     const rejectedKey = 'tab-throw-outer:77777777-7777-4777-8777-777777777777'
     let nestedNotifies = 0
+    const rootObservedRejectedDuringNested: boolean[] = []
     const unsubNested = useAppStore.getState().agentStatusByPaneKey.subscribe(nestedKey, () => {
       nestedNotifies += 1
+    })
+    const unsubRootCheck = useAppStore.subscribe((state) => {
+      rootObservedRejectedDuringNested.push(
+        Object.keys(state.agentStatusByPaneKey.projection.terminalLeafAgentTypes('tab-throw-outer'))
+          .length > 0
+      )
     })
     try {
       let throwReads = 0
@@ -559,14 +566,78 @@ describe('createChunkedStore invariants', () => {
       expect(useAppStore.getState().agentStatusByPaneKey.has(nestedKey)).toBe(true)
       expect(useAppStore.getState().agentStatusByPaneKey.has(rejectedKey)).toBe(false)
       expect(nestedNotifies).toBeGreaterThanOrEqual(1)
+      expect(rootObservedRejectedDuringNested.every((seen) => !seen)).toBe(true)
       expect(
         useAppStore
           .getState()
           .agentStatusByPaneKey.projection.terminalLeafAgentTypes('tab-throw-outer')
       ).toEqual({})
     } finally {
+      unsubRootCheck()
       unsubNested()
     }
+
+    // Foreign-owner replace=true keeps full-replacement semantics when a getter inserts another pane during staging
+    const foreignKeyA = 'tab-foreign:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const foreignKeyB = 'tab-foreign:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    let foreignInsertedB = false
+    const foreignEntryA = {
+      ...entry,
+      paneKey: foreignKeyA,
+      get agentType(): 'claude' {
+        if (!foreignInsertedB) {
+          foreignInsertedB = true
+          useAppStore.getState().setAgentStatus(foreignKeyB, {
+            state: 'working',
+            prompt: 'b-during-stage',
+            agentType: 'codex'
+          })
+        }
+        return 'claude'
+      }
+    }
+    const foreignReplacement = acceptedAgentStatuses([[foreignKeyA, foreignEntryA]])
+    useAppStore.setState(
+      { ...useAppStore.getState(), agentStatusByPaneKey: foreignReplacement },
+      true
+    )
+    expect(foreignInsertedB).toBe(true)
+    expect(Array.from(useAppStore.getState().agentStatusByPaneKey.keys())).toEqual([foreignKeyA])
+
+    // Mutating a pending draft inside a staging getter restages cleanly so finalization never invokes throwing getters
+    const mutateKey1 = 'tab-mutate-draft:dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    const mutateKey2 = 'tab-mutate-draft:eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+    useAppStore.getState().agentStatusByPaneKey.hasSessionTab('tab-mutate-draft')
+    let appendedSecond = false
+    let mutateDraft!: ReturnType<AppState['agentStatusByPaneKey']['replace']>
+    const mutateEntry1 = {
+      ...entry,
+      paneKey: mutateKey1,
+      get agentType(): 'claude' {
+        if (!appendedSecond) {
+          appendedSecond = true
+          mutateDraft.replace([
+            [
+              mutateKey2,
+              {
+                ...entry,
+                paneKey: mutateKey2,
+                get providerSession(): undefined {
+                  throw new Error('late draft providerSession boom')
+                }
+              }
+            ]
+          ])
+        }
+        return 'claude'
+      }
+    }
+    mutateDraft = useAppStore.getState().agentStatusByPaneKey.replace([[mutateKey1, mutateEntry1]])
+    expect(() => {
+      useAppStore.setState({ agentStatusByPaneKey: mutateDraft })
+    }).toThrow('late draft providerSession boom')
+    expect(useAppStore.getState().agentStatusByPaneKey.has(mutateKey1)).toBe(false)
+    expect(useAppStore.getState().agentStatusByPaneKey.has(mutateKey2)).toBe(false)
 
     // Rebuilding projection preserves nextRowRevision monotonicity, notification delivery after listener reconciliation, same-pane session removal, and accepted tab fallback order
     const orderTabId = 'tab-order-preserve'
@@ -614,6 +685,7 @@ describe('createChunkedStore invariants', () => {
     // Trigger reconciliation from inside a pane listener and verify notifications do not wedge and list() updates on subsequent prompt writes
     let listenerReconciled = false
     let listenerCalls = 0
+    let samePaneDelta = 0
     const unsubR6 = useAppStore.getState().agentStatusByPaneKey.subscribe(orderKeyA, () => {
       listenerCalls += 1
       if (!listenerReconciled) {
@@ -646,8 +718,7 @@ describe('createChunkedStore invariants', () => {
           .getState()
           .agentStatusByPaneKey.replace([[samePaneKey, samePaneOuter]])
         useAppStore.setState({ agentStatusByPaneKey: samePaneDraft })
-        // Inner added session (+1), outer removed it (+1) -> revision must advance by 2.
-        expect(useAppStore.getState().agentStatusByPaneKey.sessionRevision).toBe(beforeInnerRev + 2)
+        samePaneDelta = useAppStore.getState().agentStatusByPaneKey.sessionRevision - beforeInnerRev
       }
     })
     try {
@@ -657,6 +728,8 @@ describe('createChunkedStore invariants', () => {
         agentType: 'claude'
       })
       expect(listenerReconciled).toBe(true)
+      // Inner added session (+1), outer removed it (+1) -> revision must advance by 2.
+      expect(samePaneDelta).toBe(2)
       const callsAfterReconcile = listenerCalls
       // Tab fallback order on layout-less tab must still prefer claude (first accepted key) over codex (foreground-only key).
       expect(

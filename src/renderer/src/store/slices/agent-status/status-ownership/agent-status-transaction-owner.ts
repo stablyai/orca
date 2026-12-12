@@ -5,8 +5,8 @@ import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 export type StagedAgentStatusDraft = {
   readonly statuses: AcceptedAgentStatuses
   readonly projectionChanged: boolean
-  readonly commitProjection: () => void
-  readonly commitFinalize: () => void
+  readonly isFresh: () => boolean
+  readonly commit: () => void
 }
 
 function normalizeAgentStatuses(
@@ -25,7 +25,7 @@ function normalizeAgentStatuses(
     !next.agentStatusByPaneKey.hasPendingChanges() &&
     next.agentStatusByPaneKey.commitSeq < current.agentStatusByPaneKey.commitSeq
   ) {
-    // Normalize strictly older committed same-owner handles so revisions never move backwards, while preserving freshly committed handles.
+    // Normalize strictly older committed same-owner handles so revisions never move backwards.
     next.agentStatusByPaneKey = current.agentStatusByPaneKey
   }
   return { statuses: next.agentStatusByPaneKey, fullResync }
@@ -35,15 +35,14 @@ function normalizeAgentStatuses(
 export function createAgentStatusTransactionOwner() {
   return {
     initialize(state: AppState): AppState {
-      const staged = state.agentStatusByPaneKey.projection.prepareStaged(state, [])
-      staged.commitProjection()
-      staged.commitTransitions()
+      state.agentStatusByPaneKey.projection.prepare(state, [])()
       return captureAgentStatusView(state)
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
       const { statuses, fullResync } = normalizeAgentStatuses(current, next)
       const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
-      const preparedProjection = statuses.projection.prepareStaged(
+      const preparedVersion = statuses.version
+      const preparedProjection = statuses.projection.prepare(
         next,
         statuses.changes(),
         statuses.refreshKeys,
@@ -51,25 +50,12 @@ export function createAgentStatusTransactionOwner() {
       )
       return {
         statuses,
-        projectionChanged: preparedProjection.commitProjection !== NOOP_AGENT_PROJECTION_COMMIT,
-        commitProjection: preparedProjection.commitProjection,
-        commitFinalize: () => {
-          preparedProjection.commitTransitions()
+        projectionChanged: preparedProjection !== NOOP_AGENT_PROJECTION_COMMIT,
+        isFresh: () => statuses.version === preparedVersion,
+        commit: () => {
+          preparedProjection()
           preparedStatuses()
         }
-      }
-    },
-    /** Rebuild all projection tables cleanly after a re-entrant write interrupted an outer commit. */
-    reconcile(current: AppState, next: AppState): StagedAgentStatusDraft {
-      const { statuses } = normalizeAgentStatuses(current, next)
-      const liveChanges = statuses.changes()
-      const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
-      const commitProjection = statuses.projection.reconcile(next, liveChanges)
-      return {
-        statuses,
-        projectionChanged: true,
-        commitProjection,
-        commitFinalize: preparedStatuses
       }
     },
     notify(statuses: AcceptedAgentStatuses): void {

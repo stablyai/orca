@@ -19,10 +19,8 @@ import {
   EMPTY_SUMMARY,
   type DashboardCounts
 } from './agent-status-projection-types'
-import {
-  AgentStatusProjectionState,
-  adoptReconciledProjectionState
-} from './agent-status-projection-state'
+import { AgentStatusProjectionState } from './agent-status-projection-state'
+import { captureAgentStatusProjectionInputs } from './agent-status-projection-inputs'
 import {
   readProjectionAttention,
   readProjectionMobileSnapshots
@@ -33,32 +31,27 @@ import { captureProjectionState } from './agent-status-projection-capture'
 import { stageProjectionTopology } from './agent-status-projection-topology'
 import { stageProjectionRows } from './agent-status-projection-rows'
 import { stageProjectionCounts } from './agent-status-projection-counts'
+import { stageProjectionRowsPublish } from './agent-status-projection-stage-rows'
 import {
   detectProjectionSenderChanges,
   isAgentStatusProjectionNoop
 } from './agent-status-projection-noop'
 import { publishProjectionTopology } from './agent-status-projection-publish-topology'
 import { publishProjectionRows } from './agent-status-projection-publish-rows'
-import { publishProjectionArrangement } from './agent-status-projection-publish-arrangement'
+import {
+  publishProjectionArrangement,
+  stageProjectionArrangement
+} from './agent-status-projection-publish-arrangement'
 import { notifyProjectionListeners } from './agent-status-projection-notify'
 
 import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
 export const NOOP_AGENT_PROJECTION_COMMIT = (): void => {}
-export type StagedAgentProjectionCommit = {
-  readonly commitProjection: () => void
-  readonly commitTransitions: () => void
-}
-const NOOP_STAGED_PROJECTION: StagedAgentProjectionCommit = {
-  commitProjection: NOOP_AGENT_PROJECTION_COMMIT,
-  commitTransitions: NOOP_AGENT_PROJECTION_COMMIT
-}
 
 /** Live keyed derivatives; historical views capture explicitly. */
 export class AgentStatusProjection {
   private data = new AgentStatusProjectionState()
-  private notifying = false
   private changes = new KeyedChangeJournal()
   private worktreeJournal = new KeyedChangeJournal()
   /** Workspaces whose rows, arrangement or summary moved, by commit; null when any may have. */
@@ -91,7 +84,7 @@ export class AgentStatusProjection {
   }
   /** Accepted keys published but not yet delivered to change listeners; null while unknown. */
   pendingChangedKeys(): ReadonlySet<string> | null {
-    return this.data.fullResync || this.notifying ? null : this.data.changedKeys
+    return this.data.fullResync || this.data.notifying ? null : this.data.changedKeys
   }
   subscribe(channel: string, listener: () => void): () => void {
     const listeners = this.data.listeners.get(channel) ?? new Set()
@@ -105,17 +98,7 @@ export class AgentStatusProjection {
     }
   }
   notify(): void {
-    if (this.notifying) {
-      return
-    }
-    this.notifying = true
-    try {
-      while (notifyProjectionListeners(this.data)) {
-        // Re-read this.data each pass so reconciliation inside a listener drains cleanly.
-      }
-    } finally {
-      this.notifying = false
-    }
+    notifyProjectionListeners(this.data)
   }
   mobileSource(key: string, tabId: string) {
     const worktreeId = this.data.mobileOwners.get(key)
@@ -227,28 +210,17 @@ export class AgentStatusProjection {
     captured.data = captureProjectionState(this.data)
     return captured
   }
-  reconcile(state: AppState, changes: readonly AgentStatusChange[] = []): () => void {
-    const rebuilt = new AgentStatusProjection()
-    const staged = rebuilt.prepareStaged(state, [], [], true)
-    staged.commitProjection()
-    staged.commitTransitions()
-    return () => {
-      adoptReconciledProjectionState(this.data, rebuilt.data, changes)
-      this.data = rebuilt.data
-      this.changes.publish(null)
-      this.worktreeJournal.publish(null)
-    }
-  }
-  prepareStaged(
+  prepare(
     state: AppState,
     changes: readonly AgentStatusChange[],
     refreshKeys: readonly string[] = [],
     fullResync = false
-  ): StagedAgentProjectionCommit {
+  ): () => void {
     const data = this.data
     if (isAgentStatusProjectionNoop(data, state, changes, refreshKeys, fullResync)) {
-      return NOOP_STAGED_PROJECTION
+      return NOOP_AGENT_PROJECTION_COMMIT
     }
+    const capturedInputs = captureAgentStatusProjectionInputs(state)
     const topology = stageProjectionTopology(data, state, changes, refreshKeys)
     const publishTerminalTypes = stageTerminalLeafAgentTypes(data, state, topology.changedKeys)
     const publishTransitions = stageAcceptedAgentTransitions(data, state, changes)
@@ -260,38 +232,38 @@ export class AgentStatusProjection {
       changes
     )
     const publishCounts = stageProjectionCounts(data, state, rows.prepared)
-    return {
-      commitProjection: () => {
-        const changed = new Set(topology.changedKeys)
-        for (const [key, next] of rows.prepared) {
-          changed.add(key)
-          data.rowsForSource.get(key)?.forEach((rowKey) => changed.add(rowKey))
-          next.rows.forEach((row) => changed.add(row.paneKey))
-        }
-        data.fullResync ||= fullResync
-        refreshKeys.forEach((key) => data.notices.add(`status\0${key}`))
-        if (senderLocationsChanged) {
-          data.notices.add('sender-locations')
-        }
-        movedSenders.forEach((channel) => data.notices.add(channel))
-        publishCounts()
-        publishTerminalTypes()
-        publishProjectionTopology(data, state, changes, topology, rows)
-        const rowUpdates = publishProjectionRows(data, state, topology, rows)
-        publishProjectionArrangement(data, state, topology, rows, rowUpdates)
-        this.changes.publish(
-          fullResync ||
-            topology.moved.size > 0 ||
-            changes.some(({ previous, current }) => !previous || !current)
-            ? null
-            : changed
-        )
-        if (fullResync || data.touchedWorktrees.size) {
-          this.worktreeJournal.publish(fullResync ? null : new Set(data.touchedWorktrees))
-          data.touchedWorktrees.clear()
-        }
-      },
-      commitTransitions: publishTransitions
+    const stagedRows = stageProjectionRowsPublish(data, state, topology, rows)
+    const stagedArrangement = stageProjectionArrangement(data, state, topology, rows, stagedRows)
+    return () => {
+      const changed = new Set(topology.changedKeys)
+      for (const [key, next] of rows.prepared) {
+        changed.add(key)
+        data.rowsForSource.get(key)?.forEach((rowKey) => changed.add(rowKey))
+        next.rows.forEach((row) => changed.add(row.paneKey))
+      }
+      data.fullResync ||= fullResync
+      refreshKeys.forEach((key) => data.notices.add(`status\0${key}`))
+      if (senderLocationsChanged) {
+        data.notices.add('sender-locations')
+      }
+      movedSenders.forEach((channel) => data.notices.add(channel))
+      publishCounts()
+      publishTerminalTypes()
+      publishTransitions()
+      publishProjectionTopology(data, capturedInputs, changes, topology, rows)
+      publishProjectionRows(data, topology, stagedRows)
+      publishProjectionArrangement(data, stagedRows, stagedArrangement)
+      this.changes.publish(
+        fullResync ||
+          topology.moved.size > 0 ||
+          changes.some(({ previous, current }) => !previous || !current)
+          ? null
+          : changed
+      )
+      if (fullResync || data.touchedWorktrees.size) {
+        this.worktreeJournal.publish(fullResync ? null : new Set(data.touchedWorktrees))
+        data.touchedWorktrees.clear()
+      }
     }
   }
 }
