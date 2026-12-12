@@ -42,7 +42,8 @@ export function MobileClaudeAccountMoveSheet({
   const t = useMobileTranslation()
   const [loaded, setLoaded] = useState<LoadedAccounts | null>(null)
   const [stopFor, setStopFor] = useState<StopRequest | null>(null)
-  // iOS refuses a second sheet while the picker's is still closing, so the confirm waits for it.
+  // The confirm waits until the picker is gone, closing included: iOS refuses a second sheet over
+  // it, and a picker reopened (or still loading) during a slow move must come first.
   const [pickerClosing, setPickerClosing] = useState(false)
   useEffect(() => {
     setLoaded(null)
@@ -126,15 +127,17 @@ export function MobileClaudeAccountMoveSheet({
         onSelect={(value) => {
           const choice = loaded?.choices.find((candidate) => candidate.value === value)
           if (move && client && choice && value !== loaded?.current) {
-            setPickerClosing(true)
             void runMove({ client, move, choice }, false)
           }
         }}
-        onClose={onClose}
+        onClose={() => {
+          setPickerClosing(true)
+          onClose()
+        }}
         onAfterClose={() => setPickerClosing(false)}
       />
       <ConfirmModal
-        visible={stopFor !== null && !pickerClosing}
+        visible={stopFor !== null && move === null && !pickerClosing}
         title={t('session.claudeAccountMove.working', 'Claude is working in this terminal')}
         message={t(
           'session.claudeAccountMove.workingDescription',
