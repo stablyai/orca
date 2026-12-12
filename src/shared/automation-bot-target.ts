@@ -38,6 +38,8 @@ export type AutomationBotTarget = {
   /** Its own agent and launch for runs in a new conversation; absent, the bot's. Kept when the bot
    *  switches agents, since a launch belongs to its agent. Older hosts drop it. */
   agentSetup?: BotAgentSetup
+  /** Optional backup for a fresh run when the selected account has spent its quota. */
+  fallbackSetup?: BotAgentSetup
   /** Whose Home Chat its "chat" runs and results use, and whom its runs act for: a teammate's account
    *  id; absent is the owner. Host-set only. Older hosts drop it. */
   home?: string

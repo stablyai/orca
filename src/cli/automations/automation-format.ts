@@ -1,3 +1,4 @@
+import { describeAgent } from './automation-fallback'
 // Use authority-projected owners: stored target fields survive host removal and re-registration.
 
 import type { Automation } from '../../shared/automations/automation-definition'
@@ -79,14 +80,10 @@ function formatBotAgent(target: NonNullable<Automation['bot']>): string {
     return "agent: the chat's (a run continues the chat on its agent)"
   }
   const setup = target.agentSetup
-  if (!setup) {
-    return "agent: the bot's"
-  }
-  const choices = [
-    setup.launch?.model,
-    ...Object.entries(setup.launch?.options ?? {}).map(([key, value]) => `${key} ${value}`)
-  ].filter(Boolean)
-  return `agent: ${[setup.agent, ...choices].join(' · ')} (own)`
+  const primary = setup ? `agent: ${describeAgent(setup)} (own)` : "agent: the bot's"
+  return target.fallbackSetup
+    ? `${primary} · fallback ${describeAgent(target.fallbackSetup)}`
+    : primary
 }
 
 // An event-only automation keeps a schedule no Orca reaches; show what starts it instead.

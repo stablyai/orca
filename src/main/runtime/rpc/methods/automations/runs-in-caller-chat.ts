@@ -87,7 +87,10 @@ export async function targetInCallerChat(
   // A recurring thread answer or own agent needs a new conversation; a wait runs in the chat that made it.
   const movable = once
     ? target.runsIn === 'chat'
-    : target.runsIn === 'new' && target.resultsTo !== 'thread' && !target.agentSetup
+    : target.runsIn === 'new' &&
+      target.resultsTo !== 'thread' &&
+      !target.agentSetup &&
+      !target.fallbackSetup
   if (!caller || target.chat || !movable) {
     return target
   }

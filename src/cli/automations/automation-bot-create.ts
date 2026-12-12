@@ -1,3 +1,4 @@
+import { fallbackEdit } from './automation-fallback'
 import {
   EVENT_ONLY_SCHEDULE,
   isConnectorTrigger,
@@ -106,6 +107,9 @@ function withAgentSetup(
       delete next.agentSetup
     }
   }
+  if (next.fallbackSetup && next.runsIn !== 'new') {
+    throw new RuntimeClientError('invalid_argument', '--fallback-agent requires --runs-in new.')
+  }
   if (next.agentSetup && next.runsIn !== 'new') {
     throw new RuntimeClientError('invalid_argument', chatRunAgentSetupRefusal())
   }
@@ -171,7 +175,11 @@ export async function getBotTargetFlags(
 ): Promise<{ bot: Bot; target: AutomationBotTarget } | null> {
   const selector = getPresentStringFlag(flags, 'bot')
   const agentEdit = getBotAgentSetupEdit(flags)
+  const fallback = fallbackEdit(flags)
   if (!selector) {
+    if ('fallbackSetup' in fallback) {
+      throw new RuntimeClientError('invalid_argument', '--fallback-agent needs --bot.')
+    }
     // Only a bot's automations start on events.
     if (flags.has('runs-in') || flags.has('results-to') || flags.has('on') || once) {
       throw new RuntimeClientError(
@@ -217,15 +225,20 @@ export async function getBotTargetFlags(
     asked ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
   return {
     bot,
-    target: withAgentSetup({ botId: bot.id, ...runsInChoice, resultsTo }, agentEdit, bot)
+    target: withAgentSetup(
+      { botId: bot.id, ...runsInChoice, resultsTo, ...fallback },
+      agentEdit,
+      bot
+    )
   }
 }
 
 /** What an edit's --runs-in and --results-to change; parsed before any host call, so a bad one fails first. */
 export function getBotTargetEditFlags(
   flags: Map<string, string | boolean>
-): Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>> {
+): Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'fallbackSetup'>> {
   return {
+    ...fallbackEdit(flags),
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
     ...(flags.has('runs-in')
       ? { chat: undefined, ...parseRunsIn(getRequiredStringFlag(flags, 'runs-in'), 'new') }
@@ -247,11 +260,16 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>>,
+  edits: Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'fallbackSetup'>>,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {
-  if (edits.runsIn === undefined && edits.resultsTo === undefined && !agentEdit) {
+  if (
+    edits.runsIn === undefined &&
+    edits.resultsTo === undefined &&
+    !('fallbackSetup' in edits) &&
+    !agentEdit
+  ) {
     return undefined
   }
   if (!automation.bot) {
