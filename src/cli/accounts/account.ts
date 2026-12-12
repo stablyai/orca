@@ -48,6 +48,7 @@ import {
 } from './account-list-format'
 import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
+import { normalizeAccountProvider } from './account-provider'
 import { readAntigravityAccountsForList } from './antigravity-account-commands'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 
@@ -248,10 +249,10 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     if (agentFlag !== undefined && typeof agentFlag !== 'string') {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, `--agent devin`, or `--agent mistral-vibe`.'
+        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, `--agent devin`, or `--agent mistral-vibe` (`mistral` is an alias).'
       )
     }
-    const agent = agentFlag ?? 'claude'
+    const agent = normalizeAccountProvider(agentFlag ?? 'claude')
     if (
       agent !== 'claude' &&
       agent !== 'codex' &&
@@ -261,7 +262,7 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", "devin", or "mistral-vibe".`
+        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", "devin", or "mistral-vibe" ("mistral" is an alias).`
       )
     }
     rejectAccountRemoteSelectionFlags(ctx, 'orca account add')

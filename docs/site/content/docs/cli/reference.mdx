@@ -506,11 +506,14 @@ On a headless host running Orca (`orca serve` or the desktop app), add managed C
 orca account list
 orca account add                 # Claude by default
 orca account add --agent codex
+orca account add --agent mistral --label Personal
 ```
 
 `account add` runs `claude login` / `codex login` in **this** terminal on the host, then registers the captured credentials with the local runtime. Codex uses device authorization so the browser can finish on another machine. Run these on the machine that owns the accounts — not through a client-only remote session.
 
-Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Antigravity):
+Mistral Vibe runs `vibe-acp --setup` in a private home and registers the resulting credentials. For `account add`, `list`, `select`, and `rm` (`remove`), `--agent mistral` is an alias for `--agent mistral-vibe`. Both names use the same canonical `mistral-vibe` accounts and active selection. This alias applies only to account commands; agent launches still use `mistral-vibe`.
+
+Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Mistral Vibe, Antigravity):
 
 ```bash
 orca account list                                               # ids, emails/labels, and the active one
@@ -518,6 +521,8 @@ orca account select --agent claude --account you@example.com    # id, email or l
 orca worktree create --name task --agent claude --prompt "..."
 orca account select --agent claude --account system             # back to your own sign-in
 orca account rm --agent codex --account old@example.com         # forget a saved account
+orca account list --agent mistral
+orca account select --agent mistral --account Personal          # Vibe account label or id
 ```
 
 A selection applies to every agent of that provider launched on the host after it — the same switch as the status-bar account menu — not to a single workspace. An email shared by several accounts (one sign-in in two organizations) is refused; pass the id instead. Antigravity has no `system` default, and `account rm` never removes system credentials.

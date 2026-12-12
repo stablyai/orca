@@ -115,8 +115,10 @@ On Windows, install uv first, then run `uv tool install --python 3.14 mistral-vi
 
 Native chats offer Ask, Accept edits, and Full access, with model and thinking choices read from
 Vibe. System default uses the host's Vibe configuration and sign-in (`VIBE_HOME`, or `~/.vibe`).
-To save another account, run `orca account add --agent mistral-vibe --label Personal` on the
-Orca host, then select it in Settings → AI Provider Accounts. Saved accounts use private Vibe folders
+To save another account, run `orca account add --agent mistral --label Personal` on the
+Orca host, then select it in Settings → AI Provider Accounts. In account commands, `mistral` is
+an alias for `mistral-vibe`; both names use the same saved accounts and selection. Agent launches
+continue to use `mistral-vibe`. Saved accounts use private Vibe folders
 and credential files; selection applies to new chats and terminal launches. Existing native
 chats retain their original account. Direct SSH relay and Windows-hosted WSL launches use
 their own credentials. Orca

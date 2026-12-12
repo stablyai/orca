@@ -12,6 +12,7 @@ import { getManagedAccountLookupNames } from '../../shared/agent-accounts/manage
 import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
 import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
+import { normalizeAccountProvider } from './account-provider'
 
 const ACCOUNT_AGENTS = [
   'claude',
@@ -23,7 +24,8 @@ const ACCOUNT_AGENTS = [
 ] as const
 type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
 
-const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|mistral-vibe|antigravity.'
+const AGENT_FLAG_HINT =
+  'Use --agent claude|codex|opencode|devin|mistral-vibe|antigravity (mistral is an alias for mistral-vibe).'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
 
 /** One saved account and the names `--account` may call it by (email, label, subject). */
@@ -163,10 +165,11 @@ function isAccountAgent(value: string): value is AccountAgent {
 // Why required: switching or removing an account decides which subscription is billed,
 // so the provider is never guessed.
 function readAgentFlag(ctx: HandlerContext): AccountAgent {
-  const agent = ctx.flags.get('agent')
-  if (typeof agent !== 'string') {
+  const agentFlag = ctx.flags.get('agent')
+  if (typeof agentFlag !== 'string') {
     throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
   }
+  const agent = normalizeAccountProvider(agentFlag)
   if (!isAccountAgent(agent)) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -270,8 +273,9 @@ export async function removeAgentAccount(ctx: HandlerContext): Promise<void> {
 
 /** `orca account list --agent <id>`: one provider's saved accounts. */
 export async function listAgentAccounts(ctx: HandlerContext, agentFlag: unknown): Promise<void> {
-  if (typeof agentFlag !== 'string' || !isAccountAgent(agentFlag)) {
+  const agent = typeof agentFlag === 'string' ? normalizeAccountProvider(agentFlag) : undefined
+  if (agent === undefined || !isAccountAgent(agent)) {
     throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
   }
-  await providerAccounts(ctx, agentFlag).list()
+  await providerAccounts(ctx, agent).list()
 }
