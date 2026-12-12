@@ -11,6 +11,7 @@ import { isRepairableWithAccessLink } from '../../../../../shared/remote-runtime
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '../../../store/index'
+import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
 import type {
   RuntimeEnvironmentStoreSyncState,
@@ -107,6 +108,8 @@ export function createRelayedStreamFollower(
         return
       }
       stream.admitted = true
+      // The reads below are this window's own, not a person's: tagged background (E9).
+      noteRelayedHostCatchUp(environmentId)
       if (everAdmitted.has(environmentId)) {
         catchUp(environmentId)
       } else {

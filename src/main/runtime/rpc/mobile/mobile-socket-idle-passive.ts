@@ -6,6 +6,10 @@ import {
 } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { ORCAD_DECLARE_CLIENT_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
 import { DECLARE_ORCA_ACCOUNT_METHOD } from '../../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
+import {
+  BinaryChannelOpcode,
+  decodeBinaryChannelFrame
+} from '../../../../shared/remote-runtime/protocol/runtime-binary-channel'
 
 type CapabilityHolder = Pick<AuthenticatedMobileSocket, 'clientCapabilities'>
 
@@ -75,5 +79,18 @@ export function isIdleExemptControlMessage(
     ('idlePassive' in request && request.idlePassive === true) ||
     DESKTOP_BOOKKEEPING_METHODS.has(method) ||
     (isStreamingMethod(method) && !IDLE_HOLDING_BROWSER_STREAMS.has(method))
+  )
+}
+
+/** Whether a binary frame on this socket is not use: on a passive socket, a channel's Close is the
+ *  client ending a stream it opened, and as that stream's opening wasn't use, neither is its end.
+ *  Channel data (terminal input, uploads) always is. */
+export function isIdleExemptBinaryFrame(
+  socket: CapabilityHolder | undefined,
+  bytes: Uint8Array<ArrayBufferLike>
+): boolean {
+  return (
+    (isIdlePassiveSocket(socket) || isIdlePassiveControlSocket(socket)) &&
+    decodeBinaryChannelFrame(bytes)?.opcode === BinaryChannelOpcode.Close
   )
 }
