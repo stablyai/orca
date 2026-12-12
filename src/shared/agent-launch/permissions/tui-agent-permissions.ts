@@ -47,7 +47,7 @@ export const YOLO_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   ante: '--yolo',
   trae: '--yolo',
   droid: '--auto high',
-  doubao: '-y'
+  doubao: '--dangerously-bypass-approvals-and-sandbox'
 }
 
 export const YOLO_TUI_AGENT_ENV: Partial<Record<TuiAgent, Record<string, string>>> = {
