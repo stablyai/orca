@@ -12,7 +12,7 @@ import {
   replaceWorkspaceSurfaces,
   type AssembledSurfaces
 } from './terminal-surface-splice'
-import { replaceWorkspaceSurfacesStructural } from './terminal-surface-assembled'
+import { replaceWorkspaceSurfacesBatchStructural } from './terminal-surface-assembled'
 
 export function shareMatchesHeldTabOrPty(
   share: WorkspaceSurfaces,
@@ -119,21 +119,9 @@ export function buildNextAssembledShares(args: {
     const worktreeIds = sameWorktrees
       ? current.worktreeIds
       : new Set(nextShares.map((share) => share.worktreeId))
-    let structural: AssembledSurfaces | null = current
-    for (const { slot, oldShare, newShare } of replaced) {
-      structural = replaceWorkspaceSurfacesStructural(
-        structural,
-        nextShares,
-        slot,
-        oldShare,
-        newShare,
-        worktreeIds
-      )
-      if (!structural) {
-        break
-      }
-    }
-    const nextCurrent = structural ?? assembleWorkspaceSurfaces(nextShares)
+    const nextCurrent =
+      replaceWorkspaceSurfacesBatchStructural(current, nextShares, replaced, worktreeIds) ??
+      assembleWorkspaceSurfaces(nextShares)
     const removedTabs: RuntimeSyncedTab[] = []
     const addedTabs: RuntimeSyncedTab[] = []
     const removedLeaves: RuntimeSyncedLeaf[] = []

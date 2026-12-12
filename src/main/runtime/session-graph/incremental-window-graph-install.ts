@@ -32,7 +32,8 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
     removedLeafKeySet,
     host.leafRecordReuse,
     host.getLeafKey,
-    host.dirtyPtyIds
+    host.dirtyPtyIds,
+    host.provisionalRetainedLeafKeys
   )
   if (!candidateLeaves) {
     return null
@@ -154,6 +155,13 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
     upsertedRecords.set(leafKey, nextLeaf)
     if (nextLeaf.ptyId) {
       nextPtyIds.add(nextLeaf.ptyId)
+      if (leaf.ptyId === null) {
+        host.provisionalRetainedLeafKeys.add(leafKey)
+      } else if (host.provisionalRetainedLeafKeys.size > 0) {
+        host.provisionalRetainedLeafKeys.delete(leafKey)
+      }
+    } else if (host.provisionalRetainedLeafKeys.size > 0) {
+      host.provisionalRetainedLeafKeys.delete(leafKey)
     }
     if (leaf.ptyId && connected && !owns(leaf.worktreeId)) {
       host.recordNonMainLeafPtyWorktree(leaf, existing, existingPty)
@@ -184,6 +192,9 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
       }
       previousLeafSnapshots.set(oldLeafKey, oldLeaf)
       actuallyRemovedKeys.push(oldLeafKey)
+      if (host.provisionalRetainedLeafKeys.size > 0) {
+        host.provisionalRetainedLeafKeys.delete(oldLeafKey)
+      }
       host.reconcileRemovedLeaf(oldLeafKey, oldLeaf, nextPtyIds, upsertedRecords, removedLeafKeySet)
     }
   }
@@ -198,12 +209,15 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
   const leavesAfter = host.getLeaves()
   host.leafRecordReuse.settle(upsertedRecords, leavesAfter)
   host.pruneSleptLeafHandles()
+  let leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]> = host.leavesByPtyId
   if (leavesChanged) {
     if (host.dirtyPtyIds === null) {
       const ptyKeys = graphDelta.leavesOrderChanged
         ? orderUpsertedPtyKeys(upsertedRecords, leavesAfter, graphDelta, host.getLeafKey)
         : upsertedRecords.keys()
-      host.setLeavesByPtyId(buildLeafPtyIndexForKeys(ptyKeys, leavesAfter))
+      const rebuiltLeavesByPtyId = buildLeafPtyIndexForKeys(ptyKeys, leavesAfter)
+      leavesByPtyId = rebuiltLeavesByPtyId
+      host.setLeavesByPtyId(rebuiltLeavesByPtyId)
     } else {
       patchLeafPtyIndex({
         leavesByPtyId: host.leavesByPtyId,
@@ -218,7 +232,6 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
   }
   if (
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-    host.dirtyPtyIds !== null &&
     leavesAfter.size <= 256 &&
     isMainLayoutCacheOracleEnabled()
   ) {
@@ -227,7 +240,7 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
       candidateLeaves,
       removedLeafKeySet,
       leavesAfter,
-      actualLeavesByPtyId: host.leavesByPtyId,
+      actualLeavesByPtyId: leavesByPtyId,
       ptysById: host.ptysById,
       owns,
       graphLeafConnected: host.graphLeafConnected,

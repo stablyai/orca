@@ -59,6 +59,8 @@ export type IncrementalWindowGraphHost = {
   leavesByPtyId: Map<string, readonly RuntimeLeafRecord[]>
   /** PTY ids dirtied since the last install; `null` walks all bound leaves. */
   dirtyPtyIds: ReadonlySet<string> | null
+  /** Leaf keys whose installed PTY was provisionally retained while composed `ptyId` is null. */
+  provisionalRetainedLeafKeys: Set<string>
   /** True when post-install settling must visit every bound leaf (e.g. dispatch contexts just appeared). */
   settleAllBoundLeaves: boolean
   ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>

@@ -26,6 +26,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
   protected lastInstalledGraphStructureVersion = -1
   protected lastInstallActivityDelta: InstalledWindowGraphActivityDelta | null = null
   private readonly dirtyInstallPtys = new DirtyPtyTracker(true)
+  protected readonly provisionalRetainedLeafKeys = new Set<string>()
   private dirtyInstallPtySubscribed = false
   private lastInstalledAuthoritativeWindowId: number | null = null
   private hadDispatchContextsOnLastInstall = false
@@ -43,6 +44,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
   protected beginFullWindowGraphInstall(): void {
     this.ensureDirtyInstallPtySubscription()
     this.dirtyInstallPtys.reset()
+    this.provisionalRetainedLeafKeys.clear()
     this.lastInstalledAuthoritativeWindowId = this.authoritativeWindowId
     this.hadDispatchContextsOnLastInstall = Boolean(this._orchestrationDb?.hasAnyDispatchContexts())
   }
@@ -166,6 +168,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       getLeaves: () => this.leaves,
       leavesByPtyId: this.leavesByPtyId,
       dirtyPtyIds,
+      provisionalRetainedLeafKeys: this.provisionalRetainedLeafKeys,
       settleAllBoundLeaves: hasDispatchContexts && !this.hadDispatchContextsOnLastInstall,
       ptysById: this.ptysById,
       leafRecordReuse: this.leafRecordReuse,

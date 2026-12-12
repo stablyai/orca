@@ -106,6 +106,7 @@ export type StaleWindowGraphLeavesContext = {
   onProcesslessLeafDropped: (leafKey: string) => void
   unbindLeaf: (leafKey: string) => void
   carrySleptLeafHandle: (leafKey: string, nextLeaves: Map<string, RuntimeLeafRecord>) => boolean
+  onReloadPreservedLeaf?: (leafKey: string) => void
   invalidateLeafHandle: (leafKey: string) => void
 }
 
@@ -135,6 +136,7 @@ export function reconcileStaleWindowGraphLeaves(ctx: StaleWindowGraphLeavesConte
       // CLI agents retain their exported handles while the reloaded renderer rebinds panes.
       ctx.nextLeaves.set(oldLeafKey, oldLeaf)
       ctx.nextPtyIds.add(oldLeaf.ptyId)
+      ctx.onReloadPreservedLeaf?.(oldLeafKey)
     } else if (oldLeaf.ptyId && ctx.nextPtyIds.has(oldLeaf.ptyId)) {
       // The new live leaf owns this PTY; drop the stale alias to avoid duplicate handles/React keys.
       // Preserve any shared PTY handle; invalidate leaf-unique handles so old waiters fail instead of hanging.

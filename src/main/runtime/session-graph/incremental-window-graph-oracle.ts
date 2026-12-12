@@ -81,6 +81,9 @@ export function verifyIncrementalInstallAgainstFullWalk(args: {
       ...diffJsonValues(`skipped[${JSON.stringify(leafKey)}]`, installed, rebuilt)
     )
   }
+  for (const leafKey of leavesAfter.keys()) {
+    checkSkipped(leafKey)
+  }
   for (const leafKey of graphDelta.boundComposedLeaves.keys()) {
     checkSkipped(leafKey)
   }

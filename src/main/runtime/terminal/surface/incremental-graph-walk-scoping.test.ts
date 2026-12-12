@@ -8,8 +8,13 @@ import {
   getDefaultWorkspaceSession
 } from '../../../../shared/orca-profiles/constants'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import {
+  LAYOUT_CACHE_ORACLE_ENV,
+  LayoutCacheOracleError
+} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import * as incrementalWindowGraphLeaves from '../../session-graph/incremental-window-graph-leaves'
+import * as incrementalWindowGraphOracle from '../../session-graph/incremental-window-graph-oracle'
 import { setupLayoutOwnerRuntime } from '../layout/orca-runtime-layout-owner-start-fixture'
 import { composedGraphDeltaOf } from './incremental-main-surface-composer'
 import { MainSurfacePublisher } from './main-terminal-surface-publisher'
@@ -17,6 +22,7 @@ import type { BoundTerminal } from './terminal-surface-index'
 import { WorkspaceLayoutStream } from './workspace-layout-stream'
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
 
@@ -413,7 +419,8 @@ describe('incremental graph compose and install walk scoping', () => {
     expect(runtime.leafRecord(tabOf(1), leafOf(1))?.ptyId).toBeUndefined()
     expect(boundLeafCount()).toBe(12)
 
-    // Remount into window 2 and promote window 2 authority (full bound-leaf check on authority change).
+    // Remount into window 2 while window 1 is still authoritative, then close window 1 so authority moves to window 2.
+    expect(runtime.getStatus().authoritativeWindowId).toBe(1)
     await runtime.syncWindowGraph(2, {
       tabs: [],
       leaves: [],
@@ -422,7 +429,184 @@ describe('incremental graph compose and install walk scoping', () => {
         { tabId: tabOf(0), leafId: leafOf(0), paneRuntimeId: 99, paneTitle: 'remounted' }
       ]
     })
+    expect(runtime.getStatus().authoritativeWindowId).toBe(1)
+
+    const collectSpy = vi.spyOn(incrementalWindowGraphLeaves, 'collectIncrementalCandidateLeaves')
+    const oracleSpy = vi.spyOn(
+      incrementalWindowGraphOracle,
+      'verifyIncrementalInstallAgainstFullWalk'
+    )
+    runtime.markGraphUnavailable(1)
+    expect(runtime.getStatus().authoritativeWindowId).toBe(2)
+    expect(collectSpy).toHaveBeenCalled()
+    expect(collectSpy.mock.calls.some((call) => call[5] === null)).toBe(true)
+    expect(oracleSpy).toHaveBeenCalled()
     expect(runtime.leafRecord(tabOf(0), leafOf(0))?.paneRuntimeId).toBe(99)
     expect(boundLeafCount()).toBe(12)
+  })
+
+  it('clears provisionally retained PTYs when live controller or reload retention ends, and catches skipped drift in the oracle', async () => {
+    vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+    const { session, worktreeOf, tabOf, leafOf, ptyOf } = seedBoundSession(8)
+    const { runtime, store } = setupLayoutOwnerRuntime()
+    Object.assign(store, { getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID] })
+    const livePtys = new Set<string>([ptyOf(0)])
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null,
+      hasPty: (ptyId) => livePtys.has(ptyId)
+    })
+    runtime.attachWindow(1)
+    let currentSession = session
+    store.setWorkspaceSession(currentSession)
+
+    const replaceSavedBinding = (index: number, nextPtyId: string): void => {
+      const tabId = tabOf(index)
+      const leafId = leafOf(index)
+      const prevLayout = currentSession.terminalLayoutsByTabId[tabId]!
+      currentSession = {
+        ...currentSession,
+        terminalLayoutsByTabId: {
+          ...currentSession.terminalLayoutsByTabId,
+          [tabId]: {
+            ...prevLayout,
+            ptyIdsByLeafId: { ...prevLayout.ptyIdsByLeafId, [leafId]: nextPtyId }
+          }
+        }
+      }
+      store.setWorkspaceSession(currentSession)
+    }
+
+    const baseMounts = [
+      { tabId: tabOf(0), leafId: leafOf(0), paneRuntimeId: 10, paneTitle: 'p0' },
+      { tabId: tabOf(1), leafId: leafOf(1), paneRuntimeId: 11, paneTitle: 'p1' }
+    ]
+
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1',
+      mountedLeaves: baseMounts
+    })
+    runtime.registerPty(ptyOf(0), worktreeOf(0), null, {
+      tabId: tabOf(0),
+      leafId: leafOf(0),
+      incarnationId: 'inc-0'
+    })
+    runtime.registerPty(ptyOf(1), worktreeOf(1), null, {
+      tabId: tabOf(1),
+      leafId: leafOf(1),
+      incarnationId: 'inc-1'
+    })
+    expect(runtime.leafRecord(tabOf(0), leafOf(0))).toMatchObject({
+      ptyId: ptyOf(0),
+      connected: true,
+      writable: true
+    })
+
+    // Case 1: replace saved binding A with unregistered B while hasPty(A) is true -> provisionally retains A.
+    replaceSavedBinding(0, 'pty-local-unregistered-b')
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1',
+      mountedLeaves: baseMounts
+    })
+    const retainedLeaf = runtime.leafRecord(tabOf(0), leafOf(0))!
+    expect(retainedLeaf).toMatchObject({
+      ptyId: ptyOf(0),
+      connected: true,
+      writable: true
+    })
+
+    // Prove the install oracle would catch this exact leaf if incremental install skipped it after hasPty(A) became false.
+    livePtys.delete(ptyOf(0))
+    const key0 = `${tabOf(0)}::${leafOf(0)}`
+    const composedNullLeaf = {
+      worktreeId: worktreeOf(0),
+      tabId: tabOf(0),
+      leafId: leafOf(0),
+      paneRuntimeId: 10,
+      ptyId: null,
+      paneTitle: 'p0'
+    }
+    const staleLeaves = new Map([[key0, retainedLeaf]])
+    const staleByPty = new Map([[ptyOf(0), [retainedLeaf]]])
+    expect(() =>
+      incrementalWindowGraphOracle.verifyIncrementalInstallAgainstFullWalk({
+        graphDelta: {
+          fromToken: null,
+          toToken: Symbol('tok'),
+          incremental: true,
+          mainWorktreeIds: new Set([worktreeOf(0)]),
+          upsertTabs: [],
+          removedTabIds: [],
+          tabsOrderChanged: false,
+          singleWorkspaceTabScope: undefined,
+          canonicalTabs: [],
+          getCanonicalTabs: () => [],
+          upsertLeaves: [],
+          removedLeafKeys: [],
+          leavesOrderChanged: false,
+          singleWorkspaceLeafScope: undefined,
+          canonicalLeaves: [],
+          getCanonicalLeaves: () => [],
+          boundComposedLeaves: new Map(),
+          getComposedLeaf: (k) => (k === key0 ? composedNullLeaf : undefined)
+        },
+        candidateLeaves: new Map(),
+        removedLeafKeySet: new Set(),
+        leavesAfter: staleLeaves,
+        actualLeavesByPtyId: staleByPty,
+        ptysById: new Map(),
+        owns: () => true,
+        graphLeafConnected: (ptyId) => ptyId !== null,
+        isLeafRemountingLivePty: () => false,
+        getIncomingPtyIds: () => new Set(),
+        getLeafKey: (t, l) => `${t}::${l}`,
+        graphSyncedAt: 999
+      })
+    ).toThrow(LayoutCacheOracleError)
+
+    // Now sync with hasPty(A) false and identical mounts three times: A must clear immediately.
+    for (let i = 0; i < 3; i++) {
+      await runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        rendererGeneration: 'gen-1',
+        mountedLeaves: baseMounts
+      })
+      expect(runtime.leafRecord(tabOf(0), leafOf(0))).toMatchObject({
+        ptyId: null,
+        connected: false,
+        writable: false
+      })
+    }
+
+    // Case 2: replace saved binding A2 with unregistered B2 during renderer reload -> retained during reload, cleared on subsequent syncs.
+    runtime.markRendererReloading(1)
+    replaceSavedBinding(1, 'pty-local-unregistered-b2')
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-2',
+      mountedLeaves: baseMounts
+    })
+    expect(runtime.leafRecord(tabOf(1), leafOf(1))?.ptyId).toBe(ptyOf(1))
+
+    for (let i = 0; i < 3; i++) {
+      await runtime.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        rendererGeneration: 'gen-2',
+        mountedLeaves: baseMounts
+      })
+      expect(runtime.leafRecord(tabOf(1), leafOf(1))).toMatchObject({
+        ptyId: null,
+        connected: false,
+        writable: false
+      })
+    }
   })
 })

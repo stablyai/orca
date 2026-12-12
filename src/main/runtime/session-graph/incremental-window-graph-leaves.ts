@@ -6,14 +6,17 @@ import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-sta
 import type { ComposedGraphDelta } from '../terminal/surface/incremental-main-surface-composer'
 import type { LeafRecordReuse } from './unchanged-leaf-record'
 
-/** Collects candidate leaves for incremental install (touched + dirty-PTY leaves, or all bound leaves when `dirtyPtyIds` is null). */
+const EMPTY_LEAF_KEY_SET: ReadonlySet<string> = new Set()
+
+/** Collects candidate leaves for incremental install (touched + dirty-PTY + provisionally retained leaves, or all bound leaves when `dirtyPtyIds` is null). */
 export function collectIncrementalCandidateLeaves(
   graphDelta: ComposedGraphDelta,
   leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]>,
   removedLeafKeySet: ReadonlySet<string>,
   leafRecordReuse: LeafRecordReuse,
   getLeafKey: (tabId: string, leafId: string) => string,
-  dirtyPtyIds: ReadonlySet<string> | null = null
+  dirtyPtyIds: ReadonlySet<string> | null = null,
+  provisionalRetainedLeafKeys: ReadonlySet<string> = EMPTY_LEAF_KEY_SET
 ): Map<string, RuntimeSyncedLeaf> | null {
   const candidateLeaves = new Map<string, RuntimeSyncedLeaf>()
   for (const leaf of graphDelta.upsertLeaves) {
@@ -47,6 +50,18 @@ export function collectIncrementalCandidateLeaves(
     }
     for (const existingLeaf of group) {
       const leafKey = getLeafKey(existingLeaf.tabId, existingLeaf.leafId)
+      if (removedLeafKeySet.has(leafKey) || candidateLeaves.has(leafKey)) {
+        continue
+      }
+      const composed = graphDelta.getComposedLeaf(leafKey)
+      if (!composed) {
+        return null
+      }
+      candidateLeaves.set(leafKey, composed)
+    }
+  }
+  if (provisionalRetainedLeafKeys.size > 0) {
+    for (const leafKey of provisionalRetainedLeafKeys) {
       if (removedLeafKeySet.has(leafKey) || candidateLeaves.has(leafKey)) {
         continue
       }
