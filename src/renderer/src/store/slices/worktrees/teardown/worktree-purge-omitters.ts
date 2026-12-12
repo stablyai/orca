@@ -47,18 +47,16 @@ export function createWorktreePurgeOmitters(
       )
     )
   const pruneRightSidebarTabByWorktree = (): AppState['rightSidebarTabByWorktree'] => {
-    const omitted = omitByWorktree(s.rightSidebarTabByWorktree)
-    let changed = omitted !== s.rightSidebarTabByWorktree
-    const out: AppState['rightSidebarTabByWorktree'] = {}
-    for (const [id, tab] of Object.entries(omitted)) {
+    const tabs = s.rightSidebarTabByWorktree ?? {}
+    const draft = recordDraft(tabs)
+    for (const id of Object.keys(tabs)) {
+      const tab = tabs[id]
       // Reuse the route validator so newer tabs (pr-checks, plugin panels) aren't silently dropped.
-      if (normalizeRightSidebarRoute(tab).rightSidebarTab === tab) {
-        out[id] = tab
-      } else {
-        changed = true
+      if (worktreeIdSet.has(id) || normalizeRightSidebarRoute(tab).rightSidebarTab !== tab) {
+        draft.delete(id)
       }
     }
-    return changed ? out : omitted
+    return draft.finish()
   }
   const omitByTabId = <T>(obj: Record<string, T>): Record<string, T> =>
     omitRecordKeys(obj, doomedTabIds)
