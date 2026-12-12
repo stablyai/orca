@@ -170,13 +170,13 @@ export function buildHydratedEditorSessionState(
   const filteredActiveFileIdByWorktree = { ...resolvedActiveFileIdByWorktree }
   for (const [worktreeId, placedIds] of placedPrTabIdsByWorkspace) {
     const persisted = persistedActiveFileIdByWorktree[worktreeId]
-    if (persisted && placedIds.has(persisted) && !filteredActiveFileIdByWorktree[worktreeId]) {
+    if (persisted && placedIds.has(persisted)) {
       filteredActiveFileIdByWorktree[worktreeId] = persisted
     }
   }
   const nextActiveFileId =
-    resolvedActiveFileId ??
-    (activeWorktreeId ? (filteredActiveFileIdByWorktree[activeWorktreeId] ?? null) : null)
+    (activeWorktreeId ? filteredActiveFileIdByWorktree[activeWorktreeId] : undefined) ??
+    resolvedActiveFileId
   const activeTabType: WorkspaceVisibleTabType =
     activeWorktreeId && persistedActiveTabTypeByWorktree[activeWorktreeId]
       ? persistedActiveTabTypeByWorktree[activeWorktreeId]

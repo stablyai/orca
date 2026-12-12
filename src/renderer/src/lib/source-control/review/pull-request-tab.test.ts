@@ -103,6 +103,47 @@ describe('pull-request tab persistence and visibility gate', () => {
     expect(hydratedEditor.state.activeFileId).toBe(id)
     expect(hydratedEditor.state.activeTabType).toBe('editor')
 
+    // Folder workspace with a regular open file alongside an active placed PR tab keeps the PR tab active.
+    const folderSession: WorkspaceSessionState = {
+      ...session,
+      activeWorktreeId: folderId,
+      openFilesByWorktree: {
+        [folderId]: [
+          {
+            filePath: '/tmp/folder/README.md',
+            relativePath: 'README.md',
+            worktreeId: folderId,
+            language: 'markdown'
+          }
+        ]
+      },
+      unifiedTabs: {
+        ...session.unifiedTabs,
+        [folderId]: [
+          {
+            id,
+            entityId: id,
+            groupId: 'group-folder',
+            worktreeId: folderId,
+            contentType: 'pull-request',
+            label: 'PR #482',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 100
+          }
+        ]
+      }
+    }
+    const folderHydrated = buildHydratedEditorSessionState(
+      folderSession,
+      new Set([folderId]),
+      folderId
+    )
+    expect(folderHydrated.state.activeFileId).toBe(id)
+    expect(folderHydrated.state.activeFileIdByWorktree[folderId]).toBe(id)
+    expect(folderHydrated.state.activeTabType).toBe('editor')
+
     const hydratedTabs = buildHydratedTabState(session, validWorktrees)
     expect(hydratedTabs.unifiedTabsByWorktree[WORKTREE_ID]).toHaveLength(1)
     expect(hydratedTabs.unifiedTabsByWorktree[WORKTREE_ID]?.[0]?.contentType).toBe('pull-request')
