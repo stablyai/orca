@@ -161,8 +161,13 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
   'qoder-cn': null,
-  // Command Code reports its skills as commands once a session runs; Orca knows no skill folders of its own.
-  'command-code': null
+  // Command Code reads the shared `.agents/skills` root and reports skills as `skill:<name>`
+  // commands once a session runs, so idle chats scan the shared root until those rows arrive.
+  'command-code': {
+    skillPrefix: '/',
+    skillSourceOwner: 'command-code',
+    skillNamePrefix: 'skill:'
+  }
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

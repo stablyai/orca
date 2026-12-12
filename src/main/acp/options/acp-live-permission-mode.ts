@@ -25,6 +25,8 @@ export type AcpDeferredPermissionHooks = {
   onFailed?: (mode: AgentChatPermissionMode, error: unknown) => void
 }
 
+const ACP_HANDSHAKE_MODE_TIMEOUT_MS = 30_000
+
 // Mode writes per running chat, in pick order, so an earlier pick never lands after a later one.
 const modeWrites = new WeakMap<LivePermissionSession, Promise<void>>()
 // Monotonic pick sequence per session so stale retries cannot overwrite a newer choice.
@@ -131,7 +133,7 @@ export async function applyAcpHandshakePermissionMode(input: {
   try {
     if (usesSessionModes) {
       assertStarting()
-      await connection.setMode(requested, undefined, null, () => {
+      await connection.setMode(requested, undefined, ACP_HANDSHAKE_MODE_TIMEOUT_MS, () => {
         options.adoptCurrentMode(requested)
       })
       assertStarting()

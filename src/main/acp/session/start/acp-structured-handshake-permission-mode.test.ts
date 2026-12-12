@@ -58,6 +58,7 @@ async function openChat(
 ) {
   const writes: { configId: string; value: string }[] = []
   const modeWrites: string[] = []
+  const modeTimeouts: (number | null | undefined)[] = []
   const permissionCategory = spec.dialect.permissionConfig?.category ?? 'mode'
   const permissionId =
     spec.dialect.permissionConfig?.defaultId ??
@@ -126,10 +127,11 @@ async function openChat(
     setMode: async (
       modeId: string,
       _meta?: unknown,
-      _timeoutMs?: number | null,
+      timeoutMs?: number | null,
       received?: (response: object) => void
     ) => {
       modeWrites.push(modeId)
+      modeTimeouts.push(timeoutMs)
       if (failure) {
         throw failure
       }
@@ -191,6 +193,7 @@ async function openChat(
   return {
     writes: writes.map((entry) => entry.value),
     modeWrites,
+    modeTimeouts,
     ...(spec.dialect.permissionConfig
       ? { writeConfigIds: writes.map((entry) => entry.configId) }
       : {}),
@@ -274,6 +277,7 @@ describe('a chat open while the agent runs a turn', () => {
     ).toMatchObject({
       writes: [],
       modeWrites: ['default'],
+      modeTimeouts: [30_000],
       error: OPENED,
       reported: 'ask',
       childPermission: 'ask'
@@ -298,6 +302,7 @@ describe('a chat open while the agent runs a turn', () => {
     ).toMatchObject({
       writes: [],
       modeWrites: [],
+      modeTimeouts: [],
       error: OPENED,
       reported: 'ask',
       childPermission: 'ask'

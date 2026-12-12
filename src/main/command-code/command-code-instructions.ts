@@ -1,15 +1,49 @@
-import { readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import type { AcpInstructionsDelivery } from '../acp/launch/acp-instructions'
 
+const MAX_PROJECT_ROOT_DEPTH = 50
+
 /** Command Code settings files whose `mods.disableAll` stops explicit `--mod` files from loading. */
-function modSettingsPaths(env: Readonly<Record<string, string>>, cwd: string): string[] {
-  const home = env.HOME ?? env.USERPROFILE
+function modSettingsPaths(home: string, projectRoot: string | null): string[] {
   return [
-    ...(home ? [join(home, '.commandcode', 'settings.json')] : []),
-    join(cwd, '.commandcode', 'settings.json'),
-    join(cwd, '.commandcode', 'settings.local.json')
+    join(home, '.commandcode', 'settings.json'),
+    ...(projectRoot
+      ? [
+          join(projectRoot, '.commandcode', 'settings.json'),
+          join(projectRoot, '.commandcode', 'settings.local.json')
+        ]
+      : [])
   ]
+}
+
+async function hasEntry(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => true,
+    () => false
+  )
+}
+
+/** Command Code walks up from `cwd` to the home directory looking for this name. */
+async function findUp(start: string, name: string, home: string): Promise<string | null> {
+  let dir = start
+  for (let depth = 0; depth < MAX_PROJECT_ROOT_DEPTH && dir !== home; depth += 1) {
+    if (await hasEntry(join(dir, name))) {
+      return dir
+    }
+    const parent = dirname(dir)
+    if (parent === dir) {
+      return null
+    }
+    dir = parent
+  }
+  return null
+}
+
+/** The git root, else the nearest `.commandcode` folder, as Command Code resolves project settings. */
+async function resolveProjectRoot(cwd: string, home: string): Promise<string | null> {
+  return (await findUp(cwd, '.git', home)) ?? (await findUp(cwd, '.commandcode', home))
 }
 
 function disablesAllMods(settings: unknown): boolean {
@@ -23,7 +57,8 @@ function disablesAllMods(settings: unknown): boolean {
 }
 
 async function modsDisabled(env: Readonly<Record<string, string>>, cwd: string): Promise<boolean> {
-  for (const path of modSettingsPaths(env, cwd)) {
+  const home = env.HOME ?? env.USERPROFILE ?? homedir()
+  for (const path of modSettingsPaths(home, await resolveProjectRoot(cwd, home))) {
     try {
       if (disablesAllMods(JSON.parse(await readFile(path, 'utf8')))) {
         return true

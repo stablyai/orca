@@ -50,4 +50,59 @@ describe('Command Code standing instructions', () => {
       await rm(folder, { recursive: true, force: true })
     }
   })
+
+  it('reads project settings from the git root, not the nested launch folder', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-command-code-git-root-'))
+    try {
+      const app = join(root, 'app')
+      await mkdir(join(root, '.git'))
+      await mkdir(app)
+      await mkdir(join(root, '.commandcode'))
+      await writeFile(
+        join(root, '.commandcode', 'settings.json'),
+        JSON.stringify({ mods: { disableAll: true } })
+      )
+      const launch = await deliverCommandCodeInstructions.launch({
+        text: 'Instructions',
+        env: { HOME: join(root, 'home') },
+        cwd: app,
+        file: async () => '',
+        folder: async () => '',
+        emptyFolder: async () => join(root, 'mods'),
+        version: null
+      })
+      expect(launch).toBeNull()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('ignores a nested settings file when the git root has no mod disableAll', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-command-code-nested-settings-'))
+    try {
+      const app = join(root, 'app')
+      await mkdir(join(root, '.git'))
+      await mkdir(app)
+      await mkdir(join(app, '.commandcode'))
+      await writeFile(
+        join(app, '.commandcode', 'settings.json'),
+        JSON.stringify({ mods: { disableAll: true } })
+      )
+      const mods = join(root, 'mods')
+      await mkdir(mods)
+      const launch = await deliverCommandCodeInstructions.launch({
+        text: 'Instructions',
+        env: { HOME: join(root, 'home') },
+        cwd: app,
+        file: async () => '',
+        folder: async () => '',
+        emptyFolder: async () => mods,
+        version: null
+      })
+      expect(launch?.args).toEqual(['--mod', join(mods, 'orca-instructions.ts')])
+      await launch?.release?.()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })
