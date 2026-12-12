@@ -57,7 +57,8 @@ export class AntigravityLoginReader {
     private readonly store: AntigravityAccountStore,
     private readonly matches: (
       account: StoredAntigravityAccount,
-      current: AntigravityNativeCredential
+      current: AntigravityNativeCredential,
+      accounts?: readonly StoredAntigravityAccount[]
     ) => boolean,
     private readonly accountSwitchingEnabled = () => false,
     private readonly withVaultWrite = <T>(operation: () => Promise<T>) => operation(),

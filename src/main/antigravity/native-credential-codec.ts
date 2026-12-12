@@ -181,6 +181,14 @@ function isDisplayEmail(email: string): boolean {
   return atIndex > 0 && atIndex < email.length - 1
 }
 
+function readCaseInsensitiveField(record: Record<string, unknown>, key: string): unknown {
+  if (key in record) {
+    return record[key]
+  }
+  const match = Object.keys(record).find((entry) => entry.toLowerCase() === key)
+  return match ? record[match] : undefined
+}
+
 // Display-only fallback for credentials whose id_token was omitted or stripped on refresh.
 export function readAgyCredentialEmail(contents: string): string | null {
   if (Buffer.byteLength(contents) > MAX_CREDENTIAL_BYTES) {
@@ -195,8 +203,10 @@ export function readAgyCredentialEmail(contents: string): string | null {
   if (!isRecord(value)) {
     return null
   }
+  const token = readCaseInsensitiveField(value, 'token')
   const rawEmail =
-    value.id_token_email ?? (isRecord(value.token) ? value.token.id_token_email : undefined)
+    readCaseInsensitiveField(value, 'id_token_email') ??
+    (isRecord(token) ? readCaseInsensitiveField(token, 'id_token_email') : undefined)
   if (typeof rawEmail !== 'string') {
     return null
   }

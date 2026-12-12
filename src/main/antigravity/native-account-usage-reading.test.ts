@@ -155,7 +155,7 @@ it('uses id_token_email in usage snapshots only when identity is absent and pres
     email: 'a@example.invalid'
   })
   const keptId = (await h.service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
-  expect(h.getVault().accounts[0]?.email).toBeNull()
+  expect(h.getVault().accounts[0]?.email).toBe('a@example.invalid')
   expect(await snap()).toMatchObject({
     login: { kind: 'credential', accountId: keptId, email: 'a@example.invalid' },
     accounts: [{ accountId: keptId, email: 'a@example.invalid' }]

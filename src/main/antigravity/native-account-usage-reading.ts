@@ -70,7 +70,11 @@ export type AntigravityUsageReadDeps = {
   logins: AntigravityLoginReader
   accountSwitchingEnabled: () => boolean
   parseCredential: (contents: string) => AntigravityNativeCredential
-  matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean
+  matches: (
+    account: StoredAntigravityAccount,
+    current: AntigravityNativeCredential,
+    accounts?: readonly StoredAntigravityAccount[]
+  ) => boolean
 }
 
 type PromptFreeLoginResult = {
@@ -95,7 +99,9 @@ export async function resolvePromptFreeLogin(
     if (!credential) {
       return { login: null, activeAccountId: null }
     }
-    const matched = vault.accounts.find((account) => deps.matches(account, credential))
+    const matched = vault.accounts.find((account) =>
+      deps.matches(account, credential, vault.accounts)
+    )
     return {
       login: {
         kind: 'credential',

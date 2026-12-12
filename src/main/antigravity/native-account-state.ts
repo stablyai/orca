@@ -2,6 +2,7 @@ import { orderedAntigravityVault } from './native-account-order'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   parseAntigravityNativeCredential,
+  readAgyCredentialEmail,
   resolveAntigravityLoginEmail,
   resolveStoredAntigravityEmail,
   type AntigravityNativeCredential
@@ -52,8 +53,7 @@ export function sameVerifiedLogin(
   )
 }
 
-/** Whether `current` is `account`'s login, refreshed or not. */
-export function antigravityLoginMatches(
+function antigravityStrongLoginMatches(
   account: StoredAntigravityAccount,
   current: AntigravityNativeCredential,
   parseCredential = parseAntigravityNativeCredential
@@ -72,6 +72,34 @@ export function antigravityLoginMatches(
   return account.credentials === current.contents
 }
 
+/** Whether `current` is `account`'s login, refreshed or not. */
+export function antigravityLoginMatches(
+  account: StoredAntigravityAccount,
+  current: AntigravityNativeCredential,
+  parseCredential = parseAntigravityNativeCredential,
+  accounts?: readonly StoredAntigravityAccount[]
+): boolean {
+  if (antigravityStrongLoginMatches(account, current, parseCredential)) {
+    return true
+  }
+  if (current.identity && account.subject) {
+    return false
+  }
+  if (accounts?.some((other) => antigravityStrongLoginMatches(other, current, parseCredential))) {
+    return false
+  }
+  const currentEmail = current.identity
+    ? current.identity.email
+    : readAgyCredentialEmail(current.contents)
+  const accountEmail = resolveStoredAntigravityEmail(account)
+  return Boolean(
+    currentEmail &&
+    accountEmail &&
+    account.authMethod === current.authMethod &&
+    accountEmail.toLowerCase() === currentEmail.toLowerCase()
+  )
+}
+
 /** Keeps the saved copy of the account agy holds current with agy's refreshed login; true when it
  *  changed. */
 export function refreshSavedAntigravityLogin(
@@ -80,8 +108,14 @@ export function refreshSavedAntigravityLogin(
   matches: (account: StoredAntigravityAccount) => boolean,
   now: number
 ): boolean {
-  const account = vault.accounts.find(matches)
+  const matched = vault.accounts.filter(matches)
   const subject = current.identity?.subject ?? null
+  const account =
+    matched.length === 1
+      ? matched[0]
+      : subject !== null
+        ? matched.find((entry) => entry.subject === null)
+        : undefined
   // An unchanged login still names a saved account Google hadn't named when it was saved.
   const named = account?.subject === null && subject !== null
   if (!account || (account.credentials === current.contents && !named)) {
@@ -142,10 +176,20 @@ export function refreshedInPlaceLogin(
 export function antigravityLoginView(
   vault: AntigravityAccountVault,
   current: AntigravityNativeCredential,
-  matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean,
+  matches: (
+    account: StoredAntigravityAccount,
+    current: AntigravityNativeCredential,
+    accounts?: readonly StoredAntigravityAccount[]
+  ) => boolean,
   accountSwitchingEnabled: boolean
 ): AntigravityLoginView {
-  const active = vault.accounts.find((entry) => matches(entry, current))
+  const matched = vault.accounts.filter((entry) => matches(entry, current, vault.accounts))
+  const active =
+    matched.length === 1
+      ? matched[0]
+      : current.identity?.subject
+        ? matched.find((entry) => entry.subject === current.identity?.subject)
+        : undefined
   return {
     email: resolveAntigravityLoginEmail(current, active),
     subject: current.identity?.subject ?? active?.subject ?? null,
