@@ -18,6 +18,10 @@ import { projectHydratedBrowserSession } from '../../slices/browser/hydration/br
 import { buildHydratedEditorSessionState } from '../../slices/editor/hydration/hydrated-editor-session-state'
 import { editorPlacementIndex } from '../../slices/editor/tabs/workspace-editor-files'
 import { openFileOfLayoutEditorView } from '../../slices/editor/tabs/open-file-layout-view'
+import {
+  buildRestoredPullRequestOpenFile,
+  pullRequestTabWorktreeId
+} from '@/lib/source-control/review/pull-request-tab'
 import type { OpenFile } from '../../slices/editor/types/open-file'
 import { editorTabLabelOf } from '../../slices/editor/tabs/editor-tab-label'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
@@ -147,18 +151,30 @@ const fileKey = (worktreeId: string, fileId: string): string => `${worktreeId}\0
 type FramedViewFile = { view: EditorTabView; file: OpenFile }
 
 /** Each editor tab's open file as its frame's view rebuilds it, by workspace and file id. */
-function framedViewFiles(layouts: WorkspaceLayoutCache): Map<string, FramedViewFile> {
+function framedViewFiles(
+  layouts: WorkspaceLayoutCache,
+  tabLabels: LayoutContentFacts['tabLabels']
+): Map<string, FramedViewFile> {
   const files = new Map<string, FramedViewFile>()
   for (const [key, layout] of Object.entries(layouts)) {
     for (const tab of layout.tabs) {
-      if (
-        tab.editorView &&
-        !files.has(fileKey(tab.editorView.file.worktreeId ?? key, tab.entityId))
-      ) {
-        files.set(fileKey(tab.editorView.file.worktreeId ?? key, tab.entityId), {
-          view: tab.editorView.view,
-          file: openFileOfLayoutEditorView(tab.editorView, { ...tab, worktreeId: key })
-        })
+      if (tab.editorView) {
+        const k = fileKey(tab.editorView.file.worktreeId ?? key, tab.entityId)
+        if (!files.has(k)) {
+          files.set(k, {
+            view: tab.editorView.view,
+            file: openFileOfLayoutEditorView(tab.editorView, { ...tab, worktreeId: key })
+          })
+        }
+      } else if (tab.kind === 'pull-request') {
+        const owner = pullRequestTabWorktreeId(tab.entityId, key)
+        const k = fileKey(owner, tab.entityId)
+        if (!files.has(k)) {
+          files.set(k, {
+            view: { mode: 'pull-request' },
+            file: buildRestoredPullRequestOpenFile(tab.entityId, owner, tabLabels[key]?.[tab.id])
+          })
+        }
       }
     }
   }
@@ -266,7 +282,7 @@ export function buildLayoutFrameSlices({
       view.activeTabId && rows.validTabIds.has(view.activeTabId) ? view.activeTabId : null
   })
 
-  const framed = framedViewFiles(layouts)
+  const framed = framedViewFiles(layouts, facts.tabLabels)
   const viewEntities = new Set([...framed.values()].map(({ file }) => file.id))
   const placementIndex = editorPlacementIndex(session.unifiedTabs ?? {})
   // A diff, conflict or check tab is drawn from its view: every window open sends one.

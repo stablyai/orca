@@ -18,6 +18,10 @@ import {
   LegacyHydratedEditorFileIndex,
   shouldHydrateWithOwnedEditorFileId
 } from '../file-ids/hydrated-editor-file-ids'
+import {
+  buildRestoredPullRequestOpenFile,
+  pullRequestTabWorktreeId
+} from '@/lib/source-control/review/pull-request-tab'
 
 export type HydratedEditorSessionState = Pick<
   AppState,
@@ -129,6 +133,23 @@ export function buildHydratedEditorSessionState(
         lastKnownDiskSignature: isReadOnly ? undefined : pf.lastKnownDiskSignature,
         mode: 'edit'
       })
+    }
+  }
+
+  for (const [worktreeId, tabs] of Object.entries(session.unifiedTabs ?? {})) {
+    if (!validWorktreeIds.has(worktreeId)) {
+      continue
+    }
+    for (const tab of tabs) {
+      if (tab.contentType !== 'pull-request' || usedOpenFileIds.has(tab.entityId)) {
+        continue
+      }
+      const ownerWorktreeId = pullRequestTabWorktreeId(tab.entityId, worktreeId)
+      if (!validWorktreeIds.has(ownerWorktreeId)) {
+        continue
+      }
+      usedOpenFileIds.add(tab.entityId)
+      openFiles.push(buildRestoredPullRequestOpenFile(tab.entityId, ownerWorktreeId, tab.label))
     }
   }
 

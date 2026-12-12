@@ -1,5 +1,8 @@
 import React from 'react'
-import { useChecksPanelControllerState } from './panel/use-checks-panel-controller-state'
+import {
+  useChecksPanelControllerState,
+  type ChecksPanelHostOptions
+} from './panel/use-checks-panel-controller-state'
 import { useChecksPanelContextState } from './review-state/use-checks-panel-context-state'
 import { useChecksPanelReviewState } from './review-state/use-checks-panel-review-state'
 import { useChecksPanelGeneration } from './review-actions/use-checks-panel-generation'
@@ -24,9 +27,8 @@ import { ChecksPanelLoadingAnnouncement } from './presentation/checks-panel-load
 import { getChecksPanelRefreshErrorBannerLine } from '../hosted-review/provider-actions/github-refresh-error-copy'
 import { useTranslate } from '@/i18n/use-translate'
 
-export default function ChecksPanel(): React.JSX.Element {
-  const t = useTranslate()
-  const baseModel = useChecksPanelControllerState()
+export function useChecksPanelModel(host?: ChecksPanelHostOptions) {
+  const baseModel = useChecksPanelControllerState(host)
   const contextModel = Object.assign(baseModel, useChecksPanelContextState(baseModel))
   const reviewModel = Object.assign(contextModel, useChecksPanelReviewState(contextModel))
   const generationModel = Object.assign(reviewModel, useChecksPanelGeneration(reviewModel))
@@ -62,8 +64,13 @@ export default function ChecksPanel(): React.JSX.Element {
     reviewActionsModel,
     useChecksPanelBranchActions(reviewActionsModel)
   )
-  const model = Object.assign(branchActionsModel, useChecksPanelCreateReview(branchActionsModel))
+  return Object.assign(branchActionsModel, useChecksPanelCreateReview(branchActionsModel))
+}
 
+export type ChecksPanelModel = ReturnType<typeof useChecksPanelModel>
+
+export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.JSX.Element {
+  const t = useTranslate()
   const showActive = Boolean(model.activeWorktree && !model.isFolder && model.activeReview)
   // A classified GitHub failure says more than a manual one, so it wins; one banner either way.
   const refreshError =
@@ -104,4 +111,9 @@ export default function ChecksPanel(): React.JSX.Element {
       )}
     </>
   )
+}
+
+export default function ChecksPanel(): React.JSX.Element {
+  const model = useChecksPanelModel()
+  return <ChecksPanelBody model={model} />
 }

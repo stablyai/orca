@@ -171,9 +171,16 @@ export function buildEditorSessionData(
     ids.add(f.id)
   }
 
+  const restorablePrFiles = new Set(
+    openFiles.filter((f) => f.mode === 'pull-request').map((f) => `${f.worktreeId}\0${f.id}`)
+  )
   const activeFileEntries: [string, string][] = []
   for (const [worktreeId, fileId] of Object.entries(activeFileIdByWorktree)) {
-    if (fileId && editFileIdsByWorktree[worktreeId]?.has(fileId)) {
+    if (
+      fileId &&
+      (editFileIdsByWorktree[worktreeId]?.has(fileId) ||
+        restorablePrFiles.has(`${worktreeId}\0${fileId}`))
+    ) {
       activeFileEntries.push([worktreeId, fileId])
     }
   }

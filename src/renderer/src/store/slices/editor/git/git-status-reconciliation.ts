@@ -149,7 +149,8 @@ export function reconcileOpenFilesForStatus(
     if (
       file.mode === 'conflict-review' ||
       file.mode === 'check-details' ||
-      file.mode === 'git-graph'
+      file.mode === 'git-graph' ||
+      file.mode === 'pull-request'
     ) {
       return [file]
     }
