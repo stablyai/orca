@@ -107,6 +107,48 @@ describe('a fence left by this desktop failed activation', () => {
     expect(await busyReason(slot)).not.toContain('last activation')
   })
 
+  it('forgets the failure once this desktop releases its fence, even after failing again', async () => {
+    const slot = slotFor('Fedora')
+    const fail = (error: Error) =>
+      withOrcadActivationLock(
+        slot,
+        async () => {
+          throw error
+        },
+        () => 'held'
+      )
+    await expect(fail(lostConnection('awk: command not found'))).rejects.toThrow()
+    remote.fenceFree = true
+    // A confirmed failure releases the fence; a busy fence afterwards is another desktop's run.
+    await expect(fail(new Error('readiness timed out'))).rejects.toThrow()
+    expect(remote.fenceFree).toBe(true)
+    remote.fenceFree = false
+    expect(await busyReason(slot)).not.toContain('last activation')
+  })
+
+  it('forgets the failure once a run succeeds, even with its fence retained', async () => {
+    const slot = slotFor('Fedora')
+    await expect(
+      withOrcadActivationLock(
+        slot,
+        async () => {
+          throw lostConnection('awk: command not found')
+        },
+        () => 'held'
+      )
+    ).rejects.toThrow()
+    remote.fenceFree = true
+    await withOrcadActivationLock(
+      slot,
+      async (control) => {
+        control.retain()
+        return 'served'
+      },
+      () => 'held'
+    )
+    expect(await busyReason(slot)).not.toContain('last activation')
+  })
+
   it('keeps only a short, redacted first line', () => {
     const token = `ghp_${'a'.repeat(36)}`
     const reason = shortOrcadActivationFailureReason(

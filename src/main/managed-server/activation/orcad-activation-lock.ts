@@ -113,9 +113,8 @@ export async function withOrcadActivationLock<T>(
       })
     )
     await (retain ? orphanRetainedFence(options, fence) : releaseActivationFence(options, fence))
-    if (!retain) {
-      clearOrcadActivationFailure(options)
-    }
+    // This run settled; an older failure no longer explains a busy fence.
+    clearOrcadActivationFailure(options)
     return result
   } catch (error) {
     // A fence this leaves behind reads as busy until it ages; recovery names this cause then.
@@ -123,7 +122,10 @@ export async function withOrcadActivationLock<T>(
     // Unconfirmed host work may still mutate state, so do not age its fence.
     if (!isUnconfirmedSshCommandTermination(error)) {
       await (
-        retainOnError ? orphanRetainedFence(options, fence) : releaseActivationFence(options, fence)
+        retainOnError
+          ? orphanRetainedFence(options, fence)
+          : // Released: a fence still busy later is another run's, which this failure doesn't explain.
+            releaseActivationFence(options, fence).then(() => clearOrcadActivationFailure(options))
       ).catch((releaseError: unknown) => {
         console.warn(
           `[orcad] Failed to release activation lock after an error: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`

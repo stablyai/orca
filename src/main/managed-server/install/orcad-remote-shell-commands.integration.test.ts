@@ -509,7 +509,13 @@ describeOnPosix('commands on a distro without awk or ps (#65477)', () => {
     writeFileSync(join(proc, 'sys', 'kernel', 'random', 'boot_id'), 'boot-7\n')
     const identity = (stat: string): string => {
       writeFileSync(join(proc, '1', 'stat'), stat)
-      return both(`${posixCurrentBootIdentityAssignment(host, 'boot', proc)} printf %s "$boot"`)
+      const identity = both(
+        `${posixCurrentBootIdentityAssignment(host, 'boot', proc)} printf %s "$boot"`
+      )
+      // Golden: the sed and awk read this replaced.
+      const ticks = sh(`sed 's/^.*) //' '${join(proc, '1', 'stat')}' | awk '{ print $20 }'`).trim()
+      expect(identity).toBe(ticks ? `linux:boot-7:${ticks}` : '')
+      return identity
     }
     const fields = 'S 0 1 1 0 -1 4194560 100 0 0 0 0 0 0 0 20 0 1 0 4242 1000 50\n'
     expect(identity(`1 (systemd) ${fields}`)).toBe('linux:boot-7:4242')
