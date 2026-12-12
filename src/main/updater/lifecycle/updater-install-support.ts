@@ -2,7 +2,10 @@ import { hasAutomaticInstallBlockingWork } from './automatic-install-blocking-wo
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
 import { app } from 'electron'
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import {
+  updaterCodedMessage,
+  type UpdaterCodedMessage
+} from '../../../shared/updater/updater-failure-copy'
 import {
   isWindowsSignatureCheckUnavailableFailure,
   isWindowsSignatureMismatchFailure
@@ -136,10 +139,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
         }
       )
     }
-    this.sendErrorStatus(
-      'This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.',
-      true
-    )
+    this.sendErrorStatus(updaterCodedMessage('serveNotSupervised'), true)
     return true
   }
 
@@ -231,10 +231,13 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   }
 
   /** macOS quitting re-stages a Squirrel-rejected update; elsewhere restart is not known to help. */
-  protected getPreCommitInstallFailureMessage(): string {
-    return process.platform === 'darwin'
-      ? 'Could not restart to install the update. Quit and reopen Orca, then try again.'
-      : 'Could not start the update installer. Orca remains open.'
+  protected getPreCommitInstallFailure(error: unknown): UpdaterCodedMessage {
+    const base = updaterCodedMessage(
+      process.platform === 'darwin' ? 'restartToInstallFailedMac' : 'installerStartFailed'
+    )
+    const message = this.withInstallFailureCause(base.message, error)
+    // An appended native cause is no longer the coded sentence, so it stays the host's English.
+    return message === base.message ? base : { message }
   }
 
   /** Force repeated failures through the preload abort relay or identical retries leave the renderer stuck at its restart checkpoint. */
