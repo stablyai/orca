@@ -102,6 +102,15 @@ function inexactFork(): AgentConversationCopyError {
   )
 }
 
+export function vibeForkTarget(reply: unknown, original: string, parent: string): string {
+  const fork = vibeObject(reply)
+  const target = vibeString(vibeObject(vibeObject(fork.state).session).id)
+  if (!target || target === original || target === parent || fork.sourceSessionId !== parent) {
+    throw new Error('Vibe returned an invalid fork identity')
+  }
+  return target
+}
+
 export async function forkVibeConversation(
   request: VibeRequest,
   sessionId: string,
@@ -139,19 +148,13 @@ export async function forkVibeConversation(
     : -1
   const expected = next < 0 ? source : source.slice(0, next)
   const makeFork = async (parent: string, anchor: { entryId?: string; afterTurnId?: string }) => {
-    const fork = vibeObject(
-      await request('session/fork', {
-        sourceSessionId: parent,
-        attach: false,
-        agentConfig: { cwd },
-        ...anchor
-      })
-    )
-    const target = vibeString(vibeObject(vibeObject(fork.state).session).id)
-    if (!target || target === sessionId || target === parent || fork.sourceSessionId !== parent) {
-      throw new Error('Vibe returned an invalid fork identity')
-    }
-    return target
+    const fork = await request('session/fork', {
+      sourceSessionId: parent,
+      attach: false,
+      agentConfig: { cwd },
+      ...anchor
+    })
+    return vibeForkTarget(fork, sessionId, parent)
   }
 
   let target: string | undefined

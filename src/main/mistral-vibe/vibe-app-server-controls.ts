@@ -15,7 +15,12 @@ export class VibeAppServerControls {
   constructor(
     private readonly state: VibeAppServerState,
     private readonly request: VibeRequest,
-    private readonly initialize: () => Promise<unknown>
+    private readonly initialize: () => Promise<unknown>,
+    private readonly requestFork: (
+      params: unknown,
+      original: string,
+      signal: AbortSignal
+    ) => Promise<unknown>
   ) {}
   async requestExtension(method: string, value: unknown, timeoutMs = 30_000): Promise<unknown> {
     const params = vibeObject(value)
@@ -139,9 +144,8 @@ export class VibeAppServerControls {
         return this.request(method, params, { timeoutMs: 30_000 })
       }
       signal?.throwIfAborted()
-      // Keep the fork reply addressable after caller cancellation so its target can be deleted.
       if (method === 'session/fork' && signal) {
-        return this.request(method, params, { timeoutMs: null })
+        return this.requestFork(params, sessionId, signal)
       }
       return waitForPromiseWithSignal(this.request(method, params, { timeoutMs: 30_000 }), signal)
     }

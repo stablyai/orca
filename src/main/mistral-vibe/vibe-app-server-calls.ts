@@ -134,12 +134,14 @@ export class VibeAppServerCalls {
         })
       )
       return {
-        sessions: vibeObjects(reply.sessions).map((s) => ({
-          sessionId: s.id,
-          cwd: s.cwd,
-          title: s.title,
-          updatedAt: new Date(vibeNumber(s.updatedAt)).toISOString()
-        })),
+        sessions: vibeObjects(reply.items)
+          .filter((s) => typeof s.cwd === 'string')
+          .map((s) => ({
+            sessionId: s.id,
+            cwd: s.cwd,
+            title: s.title,
+            updatedAt: new Date(vibeNumber(s.updatedAt)).toISOString()
+          })),
         nextCursor: reply.nextCursor
       }
     }
@@ -199,8 +201,12 @@ export class VibeAppServerCalls {
           }),
           stopped.promise
         ])
-        if (compaction.stop) {
-          await compaction.stop
+        if (
+          await compaction.stop?.then(
+            () => true,
+            () => false
+          )
+        ) {
           return { stopReason: 'cancelled' }
         }
         const reply = vibeObject(result)

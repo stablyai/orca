@@ -157,33 +157,38 @@ export class VibeAppServerState {
     this.notify(method, params)
   }
   child(child: VibeObject): void {
-    if (
-      !this.childSessions.has(vibeString(child.id)) &&
-      !this.childSummaries.has(vibeString(child.id))
-    ) {
+    const id = vibeString(child.id)
+    const previous = this.childSummaries.get(id)
+    if (!this.childSessions.has(id) && !previous) {
       this.seedUsage(child)
     }
-    this.childSummaries.set(vibeString(child.id), child)
+    this.childSummaries.set(id, {
+      ...previous,
+      ...child,
+      // Child summaries describe the agent type's model. Preserve the running session's alias.
+      ...(typeof previous?.model === 'string' && typeof child.model !== 'string'
+        ? { model: previous.model }
+        : {})
+    })
     const status = vibeObject(child.status)
     const started =
-      typeof status.activeTurnId === 'string' &&
-      this.activeTurns.get(vibeString(child.id)) !== status.activeTurnId
+      typeof status.activeTurnId === 'string' && this.activeTurns.get(id) !== status.activeTurnId
+    if (started) {
+      this.endedChildren.delete(id)
+    }
     if (typeof status.activeTurnId === 'string') {
-      this.activeTurns.set(vibeString(child.id), status.activeTurnId)
-      this.lastTurns.set(vibeString(child.id), status.activeTurnId)
+      this.activeTurns.set(id, status.activeTurnId)
+      this.lastTurns.set(id, status.activeTurnId)
     } else if (status.type === 'idle') {
-      this.activeTurns.delete(vibeString(child.id))
+      this.activeTurns.delete(id)
     }
     this.emit('_vibe/child', {
       rootSessionId: this.session.id,
-      agentId: child.id,
+      agentId: id,
       parentAgentId: child.parentSessionId,
       label: child.name,
       ...(started ? { started: true } : {}),
-      state:
-        status.type === 'idle'
-          ? (this.endedChildren.get(vibeString(child.id)) ?? 'idle')
-          : status.type,
+      state: status.type === 'idle' ? (this.endedChildren.get(id) ?? 'idle') : status.type,
       tokens: vibeObject(child.tokenUsage ?? {}).totalTokens
     })
   }

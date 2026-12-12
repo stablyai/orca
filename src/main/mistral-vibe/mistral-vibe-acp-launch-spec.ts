@@ -1,4 +1,5 @@
-import { join } from 'node:path'
+import { realpath, stat } from 'node:fs/promises'
+import { dirname, join, relative, resolve } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { mistralVibeAccountBinding } from './mistral-vibe-account-binding'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -9,6 +10,12 @@ import { vibeObject } from './vibe-wire-values'
 import { VibeStructuredSessionAdapter } from './vibe-structured-session-adapter'
 import { VIBE_TRANSCRIPT_IMPORT } from './vibe-transcript'
 import { resumeInvocationFromOptions } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { expandLeadingHomePath } from '../filesystem/home-path-expansion'
+
+async function catalogDirectory(directory: string, home: string): Promise<string> {
+  const absolute = resolve(home, expandLeadingHomePath(directory, home))
+  return realpath(absolute).catch(() => absolute)
+}
 
 export const MISTRAL_VIBE_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'mistral-vibe',
@@ -47,11 +54,30 @@ export const MISTRAL_VIBE_LAUNCH_SPEC: AcpLaunchSpec = {
       return vibeListedModels(vibeObject(response.config))
     }
   },
-  modelConfigFiles: ({ env, homePath }) => {
-    const home = env.VIBE_HOME || join(homePath, '.vibe')
-    return ['config.toml', '.env', 'oidc_tokens.json', 'model_catalog_cache.json'].map((name) =>
-      join(home, name)
-    )
+  modelConfigFiles: async ({ env, homePath, directory }) => {
+    const [home, project] = await Promise.all([
+      catalogDirectory(env.VIBE_HOME || join(homePath, '.vibe'), homePath),
+      catalogDirectory(directory, homePath)
+    ])
+    const files = [
+      'config.toml',
+      '.env',
+      'oidc_tokens.json',
+      'model_catalog_cache.json',
+      'trusted_folders.toml'
+    ].map((name) => join(home, name))
+    const stop = dirname(home)
+    for (let folder = project; relative(stop, folder); folder = dirname(folder)) {
+      const file = join(folder, '.vibe', 'config.toml')
+      if ((await stat(file).catch(() => undefined))?.isFile()) {
+        files.push(file)
+        break
+      }
+      if (dirname(folder) === folder) {
+        break
+      }
+    }
+    return files
   },
   instructions: {
     eachStart: true,

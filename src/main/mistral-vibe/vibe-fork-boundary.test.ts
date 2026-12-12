@@ -27,6 +27,7 @@ it('discards a fork that preserves the messages but changes the tool result', as
   }
   const parent = [user, effect, assistant]
   const stores = new Map([['parent', parent]])
+  let attempt = 0
   await expect(
     forkVibeConversation(
       async (method, value) => {
@@ -36,13 +37,15 @@ it('discards a fork that preserves the messages but changes the tool result', as
             return { items: stores.get(String(params.sessionId)) }
           case 'session/read':
             return { state: { session: { status: {} } } }
-          case 'session/fork':
-            stores.set('copy', [
+          case 'session/fork': {
+            const id = `copy-${++attempt}`
+            stores.set(id, [
               user,
               { ...effect, state: { ...effect.state, outputText: 'different' } },
               assistant
             ])
-            return { sourceSessionId: 'parent', state: { session: { id: 'copy' } } }
+            return { sourceSessionId: 'parent', state: { session: { id } } }
+          }
           case 'session/delete':
             return stores.delete(String(params.sessionId))
           default:

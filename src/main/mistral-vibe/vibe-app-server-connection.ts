@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import { homedir } from 'node:os'
+import { setTimeout as delay } from 'node:timers/promises'
 import { join } from 'node:path'
 import {
   AcpAgentConnection,
@@ -14,6 +15,7 @@ import {
   AcpConnectionClosedError,
   AcpInvalidResponseError
 } from '../acp/transport/acp-errors'
+import { AcpPendingRequestCapacityError } from '../acp/transport/acp-pending-calls'
 import type { AcpRequestContext } from '../acp/transport/acp-json-rpc-peer'
 import { vibeObject, vibeString, type VibeRequest } from './vibe-wire-values'
 import { answerVibeCallback } from './vibe-callbacks'
@@ -21,6 +23,8 @@ import { VibeLiveUsage } from '../mistral-vibe-analytics/live-usage'
 import { VibeAppServerState } from './vibe-app-server-state'
 import { VibeAppServerCalls } from './vibe-app-server-calls'
 import { VibeAppServerControls } from './vibe-app-server-controls'
+import { vibeForkTarget } from './vibe-fork-boundary'
+import { abortSignalReason } from '../../shared/concurrency/abort-signal-reason'
 import { handleVibeNotification } from './vibe-app-server-events'
 
 export class VibeAppServerConnection extends AcpAgentConnection {
@@ -69,7 +73,12 @@ export class VibeAppServerConnection extends AcpAgentConnection {
       () => this.peer.notify('initialized', {}),
       (method, params) => this.handleNotification(method, params)
     )
-    this.controls = new VibeAppServerControls(this.state, request, () => this.initialize())
+    this.controls = new VibeAppServerControls(
+      this.state,
+      request,
+      () => this.initialize(),
+      (params, original, signal) => this.requestFork(params, original, signal)
+    )
   }
   protected override async call<T>(
     method: string,
@@ -135,10 +144,61 @@ export class VibeAppServerConnection extends AcpAgentConnection {
   ): Promise<unknown> {
     return this.controls.requestSessionFreeExtension(method, value, timeoutMs)
   }
+  private async requestFork(params: unknown, original: string, signal: AbortSignal) {
+    signal.throwIfAborted()
+    if (this.peer.calls.lateResultCount) {
+      throw new Error('Vibe has not answered the previous cancelled fork. Retry once it settles.')
+    }
+    const parent = vibeString(vibeObject(params).sourceSessionId)
+    let id: number | undefined
+    const abandon = () => {
+      if (id === undefined) {
+        return
+      }
+      this.peer.calls.abandon(id, abortSignalReason(signal), (reply, hasResult) => {
+        if (hasResult) {
+          void this.deleteLateFork(reply, original, parent).catch((error: unknown) =>
+            this.options.onDiagnostic?.(
+              `Vibe could not delete the cancelled fork: ${String(error)}`
+            )
+          )
+        }
+      })
+    }
+    signal.addEventListener('abort', abandon, { once: true })
+    try {
+      return await this.requestVibe('session/fork', params, {
+        timeoutMs: null,
+        onId: (assigned) => {
+          id = assigned
+        }
+      })
+    } finally {
+      signal.removeEventListener('abort', abandon)
+    }
+  }
+
+  private async deleteLateFork(reply: unknown, original: string, parent: string): Promise<void> {
+    const sessionId = vibeForkTarget(reply, original, parent)
+    const deadline = AbortSignal.timeout(30_000)
+    // An unrelated call can already own the slot released by the cancelled fork.
+    for (;;) {
+      try {
+        await this.requestVibe('session/delete', { sessionId }, { timeoutMs: 30_000 })
+        return
+      } catch (error) {
+        if (!(error instanceof AcpPendingRequestCapacityError)) {
+          throw error
+        }
+        await delay(100, undefined, { signal: deadline, ref: false })
+      }
+    }
+  }
+
   private async requestVibe(
     method: string,
     params: unknown,
-    options?: { timeoutMs?: number | null }
+    options?: { timeoutMs?: number | null; onId?: (id: number) => void }
   ): Promise<unknown> {
     try {
       const unconfirmed = method === 'runtime/read' ? this.state.unconfirmedModel : undefined

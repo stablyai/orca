@@ -1,4 +1,10 @@
-import { vibeObject, vibeString, vibeNumber, type VibeObject } from './vibe-wire-values'
+import {
+  vibeObject,
+  vibeObjects,
+  vibeString,
+  vibeNumber,
+  type VibeObject
+} from './vibe-wire-values'
 import { applyVibePatch } from './vibe-state-patch'
 import { vibeEntryUpdates } from './vibe-history-updates'
 import { AcpAgentError } from '../acp/transport/acp-errors'
@@ -68,8 +74,8 @@ export function handleVibeNotification(
       } else {
         const child = vibeObject(snapshot.session)
         owner.childSessions.set(sessionId, child)
-        owner.seedSnapshot(snapshot, child)
         owner.child(child)
+        owner.seedSnapshot(snapshot, child)
       }
       const activeTurn = owner.activeTurns.get(sessionId)
       for (const [id, entry] of owner.sessionEntries(sessionId)) {
@@ -196,8 +202,23 @@ export function handleVibeNotification(
         owner.emitGoal(owner.session.goal ?? null)
       } else {
         const child = owner.childSessions.get(sessionId)
+        const summary = owner.childSummaries.get(sessionId)
         if (child) {
           owner.childSessions.set(sessionId, applyVibePatch(child, params.patch))
+        } else if (summary) {
+          // A full-session patch may also address fields the summary never contained.
+          const metadata = vibeObjects(params.patch).filter((patch) =>
+            ['/model', '/cwd', '/parentSessionId'].includes(String(patch.path))
+          )
+          if (metadata.length) {
+            owner.childSummaries.set(
+              sessionId,
+              applyVibePatch(
+                { model: null, cwd: null, parentSessionId: null, ...summary },
+                metadata
+              )
+            )
+          }
         }
       }
     } else if (method === 'session/statsUpdated') {

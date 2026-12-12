@@ -7,6 +7,10 @@ import {
   type VibeObject
 } from './vibe-wire-values'
 
+export function failedVibeEffect(status: unknown): boolean {
+  return status === 'failed' || status === 'cancelled' || status === 'skipped'
+}
+
 /** Replay keeps user attachments in source order. Live agent output uses text snapshots. */
 export function replayVibeUserUpdates(entry: VibeObject): SessionUpdate[] {
   const blocks = vibeObjects(entry.content)
@@ -114,7 +118,7 @@ export function vibeEntryUpdates(entry: VibeObject, previous?: VibeObject): Sess
   const status =
     state.status === 'completed'
       ? 'completed'
-      : ['failed', 'cancelled', 'skipped'].includes(String(state.status))
+      : failedVibeEffect(state.status)
         ? 'failed'
         : state.status === 'pending'
           ? 'pending'

@@ -1,3 +1,4 @@
+import { failedVibeEffect } from './vibe-history-updates'
 import type { NativeChatMessage, NativeChatBlock } from '../../shared/native-chat/native-chat-types'
 import {
   vibeNumber,
@@ -87,7 +88,8 @@ export function vibeHistoryMessages(entries: VibeObject[]): NativeChatMessage[] 
             : state.output != null
               ? JSON.stringify(state.output)
               : ''
-      if (output) {
+      const isError = failedVibeEffect(state.status)
+      if (output || isError) {
         messages.push({
           ...base,
           id: `${base.id}:result`,
@@ -97,7 +99,7 @@ export function vibeHistoryMessages(entries: VibeObject[]): NativeChatMessage[] 
               type: 'tool-result',
               callId: base.id,
               output,
-              isError: state.status === 'failed'
+              isError
             }
           ]
         })

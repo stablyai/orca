@@ -11,7 +11,7 @@ export type AcpModelConfigInput = {
   /** Bytes already read while stamping inputs; absent keys did not exist or exceeded the cap. */
   configFiles?: ReadonlyMap<string, Buffer>
 }
-export type AcpModelConfigFiles = (input: AcpModelConfigInput) => string[]
+export type AcpModelConfigFiles = (input: AcpModelConfigInput) => string[] | Promise<string[]>
 export type AcpModelConfigEfforts = (
   input: AcpModelConfigInput
 ) => Promise<ReadonlyMap<string, AgentSessionOptionChoice[]>>
