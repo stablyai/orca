@@ -19380,6 +19380,9 @@
           "1f9f4def45": "Copy code"
         },
         "CombinedDiffFileTree": {
+          "copyFilteredPaths": "Copy filtered file paths",
+          "filteredPathsCopied": "File paths copied",
+          "filteredPathsCopyFailed": "Could not copy file paths",
           "f984289373": "No files match the current filters.",
           "eafe1aeb53": "Reset filters",
           "be119cb9d1": "Viewed files",
