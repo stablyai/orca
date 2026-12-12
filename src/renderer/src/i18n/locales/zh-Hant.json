@@ -6481,6 +6481,7 @@
             "cff67afad1": "複製上下文",
             "15dd899676": "新增至 {{value0}}…"
           },
+          "sshConnectFailedDetail": "SSH 連線失敗：{{message}}",
           "TerminalErrorToast": {
             "title": "終端機問題",
             "errorTitle": "終端機錯誤",

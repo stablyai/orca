@@ -6822,7 +6822,8 @@
             "targetDisconnected": "Paste cancelled: terminal disconnected before paste completed."
           },
           "startFailedWithReason": "The terminal could not start: {{reason}}",
-          "unknownStartError": "unknown error"
+          "unknownStartError": "unknown error",
+          "sshConnectFailedDetail": "SSH connection failed: {{message}}"
         }
       },
       "tab": {
