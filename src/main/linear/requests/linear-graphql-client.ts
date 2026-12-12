@@ -2,13 +2,14 @@ import { mainSessionFetch } from '../../network/main-session-fetch'
 import {
   AuthenticationLinearError,
   LinearError,
+  ResponseUnreadableLinearError,
   isAuthFailurePayload,
   isRecord,
   normalizeGraphQLErrors,
   parseLinearError
 } from './linear-graphql-errors'
 
-export { AuthenticationLinearError, LinearError, parseLinearError }
+export { AuthenticationLinearError, LinearError, ResponseUnreadableLinearError, parseLinearError }
 
 const DEFAULT_LINEAR_API_URL = 'https://api.linear.app/graphql'
 
@@ -126,7 +127,7 @@ export class LinearGraphQLClient {
     } catch (parseError) {
       if (response.ok) {
         const message = parseError instanceof Error ? parseError.message : String(parseError)
-        throw new LinearError(`Linear API response parse failed: ${message}`, {
+        throw new ResponseUnreadableLinearError(`Linear API response parse failed: ${message}`, {
           status: response.status,
           cause: parseError
         })
