@@ -55,15 +55,17 @@ const payloadOf = (...events: FsChangedPayload['events']): FsChangedPayload => (
 })
 
 async function openLinkedTabs(): Promise<SymlinkedTabFiles> {
-  for (const relativePath of ['link.md', 'plain.md']) {
-    useAppStore.getState().openFile({
+  useAppStore.setState({
+    openFiles: ['link.md', 'plain.md'].map((relativePath) => ({
+      id: `/repo/${relativePath}`,
       filePath: `/repo/${relativePath}`,
       relativePath,
       worktreeId: 'wt',
       language: 'markdown',
+      isDirty: false,
       mode: 'edit'
-    })
-  }
+    }))
+  })
   const files = new SymlinkedTabFiles()
   files.sync(useAppStore.getState().openFiles, [target])
   await settleResolves(2)
@@ -185,7 +187,9 @@ it('checks only newly opened tabs and forgets closed ones', async () => {
   files.sync(useAppStore.getState().openFiles, [target])
   expect(resolveSymlinkedFile).toHaveBeenCalledTimes(2)
 
-  useAppStore.getState().closeFile('/repo/link.md')
+  useAppStore.setState((state) => ({
+    openFiles: state.openFiles.filter((file) => file.id !== '/repo/link.md')
+  }))
   expect(useAppStore.getState().openFiles.map((file) => file.relativePath)).toEqual(['plain.md'])
   files.sync(useAppStore.getState().openFiles, [target])
   const update = payloadOf({ kind: 'update', absolutePath: '/repo/target.md' })
