@@ -36,11 +36,21 @@ describe('useMobileNativeChatOfflineQueue', () => {
 
   let prepare: PrepareOfflineQueuedImages | undefined
 
-  function Harness({ lock, send }: { lock: MobileNativeChatInputLockReason | null; send: Send }) {
+  function Harness({
+    lock,
+    send,
+    scope = SCOPE,
+    held = false
+  }: {
+    lock: MobileNativeChatInputLockReason | null
+    send: Send
+    scope?: string
+    held?: boolean
+  }) {
     queue = useMobileNativeChatOfflineQueue({
-      scope: SCOPE,
+      scope,
       inputLockReason: lock,
-      held: false,
+      held,
       send,
       prepareQueuedImages: prepare
     })
@@ -330,6 +340,58 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(back?.paused).toBe('failed')
     expect(back?.images.map((image) => image.path)).toEqual(['/host/a.png', '/host/b.png'])
   })
+
+  // Uploads every image once `release` is called, saving each path as the real step does.
+  function prepareAfterRelease() {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const fn = vi.fn<PrepareOfflineQueuedImages>(async (scope, queued) => {
+      await gate
+      updateMobileNativeChatOfflineSendImages(
+        scope,
+        queued.id,
+        queued.images.map((i) => ({ ...i, path: `/host/${i.id}.png`, uploadState: 'uploaded' }))
+      )
+      return 'ready'
+    })
+    return { fn, release: () => release() }
+  }
+
+  it.each([
+    ['another tab shows', { scope: 'host\0worktree\0other' }],
+    ['a prompt holds the chat', { held: true }]
+  ])(
+    'keeps a queued message queued, with its uploaded paths, when %s once its images are up',
+    async (_case, change) => {
+      const send = vi.fn<Send>().mockResolvedValue(true)
+      const prep = prepareAfterRelease()
+      prepare = prep.fn
+      await mount('disconnected', send)
+      await queueWithCachedImages('for this tab')
+      await reconnect(send)
+      expect(prep.fn).toHaveBeenCalledTimes(1)
+
+      await act(async () =>
+        renderer?.update(createElement(Harness, { lock: null, send, ...change }))
+      )
+      await act(async () => prep.release())
+
+      expect(send).not.toHaveBeenCalled()
+      const [kept] = readMobileNativeChatOfflineSends(SCOPE)
+      expect(kept?.sending).toBeUndefined()
+      expect(kept?.paused).toBeUndefined()
+      expect(kept?.images.map((image) => image.path)).toEqual(['/host/a.png', '/host/b.png'])
+
+      // Back on its chat, ready: it goes on its own, without uploading again.
+      await reconnect(send)
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(send.mock.calls[0]?.[0]).toBe('for this tab')
+      expect(prep.fn).toHaveBeenCalledTimes(1)
+      expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
+    }
+  )
 
   it('brings a late-unconfirmed message back no longer sending, with its uploaded paths, and sends it again on Resume', async () => {
     let handBack: (() => void) | undefined

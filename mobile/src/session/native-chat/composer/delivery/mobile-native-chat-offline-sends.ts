@@ -206,11 +206,11 @@ export function beginMobileNativeChatOfflineSend(scope: string, id: string): boo
   return started
 }
 
-/** A sent message leaves; one that didn't go stays in its place, paused. */
+/** A sent message leaves; one that didn't go stays in its place, paused, or just queued when `kept`. */
 export function settleMobileNativeChatOfflineSend(
   scope: string,
   id: string,
-  outcome: MobileNativeChatOfflineSendOutcome
+  outcome: MobileNativeChatOfflineSendOutcome | 'kept'
 ): void {
   const sent =
     outcome === 'sent' ? readMobileNativeChatOfflineSends(scope).filter((s) => s.id === id) : []
@@ -218,7 +218,7 @@ export function settleMobileNativeChatOfflineSend(
     outcome === 'sent'
       ? current.filter((send) => send.id !== id)
       : current.map(({ sending: _sending, ...send }) =>
-          send.id === id ? { ...send, paused: outcome } : send
+          send.id !== id ? send : outcome === 'kept' ? send : { ...send, paused: outcome }
         )
   )
   discardCachedImages(scope, imagesOf(sent))

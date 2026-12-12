@@ -52,13 +52,14 @@ export async function writeDurableLocalImage(
   },
   context: {
     readonly budget: LocalImageCacheBudget
-    readonly active: ReadonlySet<string>
+    /** Read once the index is in, so a chip referenced while it loaded is never evicted. */
+    readonly readActiveIds: () => ReadonlySet<string>
     readonly ownerLoaded: boolean
     readonly now: number
   }
 ): Promise<'written' | 'over-budget' | 'unavailable'> {
   const { cacheId, base64, manifest } = image
-  const { budget, active, ownerLoaded, now } = context
+  const { budget, readActiveIds, ownerLoaded, now } = context
   const entries = await readLocalImageCacheIndex(store, manifest.ownerKey)
   if (entries === null) {
     return 'unavailable'
@@ -67,6 +68,7 @@ export async function writeDurableLocalImage(
     list.length + 1 <= budget.maxImages && bytesOf(list) + manifest.byteLength <= budget.maxBytes
   let kept = entries.filter((entry) => now - entry.createdAt <= budget.ttlMs)
   if (ownerLoaded) {
+    const active = readActiveIds()
     const evictable = kept
       .filter((entry) => !active.has(entry.id))
       .sort((a, b) => a.createdAt - b.createdAt)

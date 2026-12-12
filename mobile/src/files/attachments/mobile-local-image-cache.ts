@@ -137,7 +137,7 @@ export function createLocalImageCache(options: LocalImageCacheOptions = {}) {
         { cacheId, base64, manifest },
         {
           budget,
-          active: hooks.getActiveCacheIds(input.ownerKey),
+          readActiveIds: () => hooks.getActiveCacheIds(input.ownerKey),
           ownerLoaded: hooks.isOwnerLoaded(input.ownerKey),
           now: manifest.createdAt
         }

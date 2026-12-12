@@ -98,7 +98,14 @@ export function createCachedImageStore(args: {
     inHand.delete(cacheId)
     return base64
   }
-  return { storeImage, takeInHand }
+  // A pick cancelled, or left without a slot, after it was kept: nothing references the copy.
+  const discardStored = ({ cacheId }: Omit<PendingNativeChatImage, 'id'>): void => {
+    if (cacheId) {
+      inHand.delete(cacheId)
+      void mobileLocalImageCache.remove(cacheId, args.ownerKey)
+    }
+  }
+  return { storeImage, takeInHand, discardStored }
 }
 
 function patchChip(

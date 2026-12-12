@@ -92,6 +92,8 @@ export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   readonly onImageUploaded?: (image: Omit<PendingNativeChatImage, 'id'>) => boolean | void
   /** Replaces the direct host upload (and its connection lookup) with the caller's own store step. */
   readonly storeImage?: (image: PickedMobileImage) => Promise<Omit<PendingNativeChatImage, 'id'>>
+  /** Drops what `storeImage` kept for an image that then never reached the draft. */
+  readonly discardStored?: (image: Omit<PendingNativeChatImage, 'id'>) => void
 }
 
 // Upload without pasting: chat holds composer chips until submit so visible attachments cannot diverge from agent input.
@@ -108,7 +110,8 @@ export async function uploadMobileNativeChatImages<S>(
     remainingImageSlots,
     reserveImageSlots,
     onImageUploaded,
-    storeImage
+    storeImage,
+    discardStored
   }: UploadNativeChatImagesDeps<S>
 ): Promise<Omit<PendingNativeChatImage, 'id'>[]> {
   const uploaded: Omit<PendingNativeChatImage, 'id'>[] = []
@@ -181,10 +184,12 @@ export async function uploadMobileNativeChatImages<S>(
         }
         const result = await store(image)
         if (canContinue?.() === false) {
+          discardStored?.(result)
           return uploaded
         }
         // Another picker or destination redirect can fill the last slot while saving; recheck before publishing.
         if (hold ? !hold.confirmTile() : slots() < 1) {
+          discardStored?.(result)
           throw new MobileImageCountError()
         }
         uploaded.push(result)
@@ -247,6 +252,10 @@ export async function uploadCachedNativeChatImage(
   for (let attempt = 0; ; attempt += 1) {
     try {
       const connectionId = await deps.getConnectionId()
+      // Nothing failed: the chat it was for went away while the connection was looked up.
+      if (deps.canContinue?.() === false) {
+        return { status: 'waiting' }
+      }
       return {
         status: 'uploaded',
         path: await saveMobileClipboardImageAsTempFile(deps.client, base64, { connectionId })

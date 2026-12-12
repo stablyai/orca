@@ -78,10 +78,13 @@ export function useMobileNativeChatOfflineQueue(args: {
   const sends = useMobileNativeChatOfflineSends(scope)
   const sendRef = useRef(send)
   const prepareRef = useRef(prepareQueuedImages)
+  // What the chat shows now, read again once a queued message's images are up.
+  const shownRef = useRef({ scope, ready })
   useLayoutEffect(() => {
     sendRef.current = send
     prepareRef.current = prepareQueuedImages
-  }, [prepareQueuedImages, send])
+    shownRef.current = { scope, ready }
+  }, [prepareQueuedImages, ready, scope, send])
   const [draining, setDraining] = useState(false)
   const drainingRef = useRef(false)
 
@@ -96,13 +99,19 @@ export function useMobileNativeChatOfflineQueue(args: {
       const destination = mobileNativeChatDraftDestination(target)
       const live = () => readMobileNativeChatOfflineSends(target).find((e) => e.id === queued.id)
       let handedBack = false
-      let outcome: MobileNativeChatOfflineSendOutcome = 'failed'
+      let outcome: MobileNativeChatOfflineSendOutcome | 'kept' = 'failed'
       try {
         // Phone-only images go up first, inside the send's own lock so nothing else drains it.
         if (queued.images.some((image) => !image.path) && prepareRef.current) {
           const prepared = await prepareRef.current(target, queued)
           if (prepared !== 'ready') {
             outcome = prepared
+            return false
+          }
+          // The uploads took a while: another tab may show now, or a prompt opened that the text
+          // would answer. It stays queued, with its paths, and goes when its chat is ready again.
+          if (shownRef.current.scope !== target || !shownRef.current.ready) {
+            outcome = 'kept'
             return false
           }
         }

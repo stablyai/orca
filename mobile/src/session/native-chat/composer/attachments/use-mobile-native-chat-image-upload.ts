@@ -211,7 +211,7 @@ export function useMobileNativeChatImageUpload(args: {
           },
           fitImages: (image, maxImages, canContinue) =>
             fitMobileAgentImages(image, maxImages, canContinue, { includeThumbnail: !!cached }),
-          ...(cached ? { storeImage: cached.storeImage } : {})
+          ...(cached ? { storeImage: cached.storeImage, discardStored: cached.discardStored } : {})
         })
       } catch (error) {
         uploadError = error

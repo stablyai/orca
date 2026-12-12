@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MobileImageViewer } from '../../../files/media/presentation/MobileImageViewer'
 import { mobileLocalImageCache } from '../../../files/attachments/mobile-local-image-cache'
 import { MobileImageViewerActions } from './MobileImageViewerActions'
@@ -16,14 +16,24 @@ export function MobileCachedImageViewer({
   onClose: () => void
 }): React.JSX.Element {
   const [full, setFull] = useState<string | null>(null)
+  // A failed read closes the viewer only when there is no thumbnail to keep showing.
+  const closeIfBlank = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    closeIfBlank.current = uri ? null : onClose
+  }, [onClose, uri])
   useEffect(() => {
     if (!cacheId) {
       return
     }
     let live = true
     void mobileLocalImageCache.read(cacheId).then((read) => {
-      if (live && read.status === 'ok') {
+      if (!live) {
+        return
+      }
+      if (read.status === 'ok') {
         setFull(`data:${read.mime};base64,${read.base64}`)
+      } else {
+        closeIfBlank.current?.()
       }
     })
     return () => {
