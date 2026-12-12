@@ -43,19 +43,34 @@
 
 /* Chat keeps a readable canvas over either backdrop: a lone or zoomed chat clears the root's terminal paint,
    a split one its own pane's (neighboring terminal panes keep theirs). */
-:root:is([data-theme-background], [data-window-material])
+:root:is(
+    [data-theme-background],
+    [data-window-material],
+    [data-workspace-background],
+    [data-window-background]
+  )
   [data-terminal-chat-pane]:not([data-pane-zoomed])
   .pane:has(> .native-chat-pane-shell) {
   background: transparent;
 }
 
-:root:is([data-theme-background], [data-window-material])
+:root:is(
+    [data-theme-background],
+    [data-window-material],
+    [data-workspace-background],
+    [data-window-background]
+  )
   [data-terminal-chat-pane]:is([data-pane-zoomed], :not(.has-multiple-panes)) {
   /* Beats the pane root's terminal surface paint (.terminal-pane-root in terminal.css). */
   background: transparent;
 }
 
-:root:is([data-theme-background], [data-window-material])
+:root:is(
+    [data-theme-background],
+    [data-window-material],
+    [data-workspace-background],
+    [data-window-background]
+  )
   [data-terminal-chat-pane]
   .native-chat-pane-shell {
   background-color: transparent;
@@ -63,14 +78,24 @@
 
 /* The opaque cover used to hide the terminal and its banners (layers below its z-10); overlays
    above it stay. Opacity, not visibility, so the covered terminal can still take focus handoffs. */
-:root:is([data-theme-background], [data-window-material])
+:root:is(
+    [data-theme-background],
+    [data-window-material],
+    [data-workspace-background],
+    [data-window-background]
+  )
   [data-terminal-chat-pane]
   .pane:has(> .native-chat-pane-shell)
   > :is(.xterm-container, .session-restored-banner, .pane-top-banner) {
   opacity: 0;
 }
 
-:root:is([data-theme-background], [data-window-material])
+:root:is(
+    [data-theme-background],
+    [data-window-material],
+    [data-workspace-background],
+    [data-window-background]
+  )
   :is(
     [data-terminal-chat-pane],
     [data-structured-agent-session-overlay-tab-id],
@@ -106,6 +131,22 @@
           ) *
           100%
       ),
+    transparent
+  );
+}
+
+/* A user background image follows Background Opacity exactly, like terminal panes; the 0.8 chat floor
+   would make the same image look fainter in chats than in terminals. */
+:root:is([data-workspace-background], [data-window-background])
+  :is(
+    [data-terminal-chat-pane],
+    [data-structured-agent-session-overlay-tab-id],
+    [data-room-overlay-tab-id]
+  )
+  [data-native-chat-root] {
+  background-color: color-mix(
+    in srgb,
+    var(--chat-canvas) calc(var(--orca-window-surface-opacity, 1) * 100%),
     transparent
   );
 }

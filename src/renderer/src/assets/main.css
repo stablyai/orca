@@ -1761,6 +1761,54 @@ body[data-modal-overlay-open]
   opacity: var(--orca-theme-background-opacity);
 }
 
+/* One user image per area (app-shell/appearance/use-document-appearance.ts). The veil uses the
+   same Background Opacity as terminals and chats, so all three areas show the image equally. */
+:root[data-sidebar-background] [data-sidebar-content-shell] {
+  background-image:
+    linear-gradient(
+      color-mix(
+          in srgb,
+          var(--worktree-sidebar) calc(var(--orca-window-surface-opacity, 1) * 100%),
+          transparent
+        )
+        0 0
+    ),
+    var(--orca-sidebar-background-image);
+  background-size: auto, cover;
+}
+
+:root[data-right-sidebar-background] [data-right-sidebar-panel-card] {
+  background-image:
+    linear-gradient(
+      color-mix(
+          in srgb,
+          var(--sidebar) calc(var(--orca-window-surface-opacity, 1) * 100%),
+          transparent
+        )
+        0 0
+    ),
+    var(--orca-right-sidebar-background-image);
+  background-size: auto, cover;
+}
+
+/* The central image sits behind the pane cards; auto translucency (Background Opacity) lets it
+   show through terminals and chats. The tab body carries it too so an empty group is not opaque. */
+:root[data-workspace-background] :is([data-workspace-shell-content], [data-tab-group-body-id]) {
+  background-image: var(--orca-workspace-background-image);
+  background-size: cover;
+}
+
+:root:is([data-sidebar-background], [data-right-sidebar-background], [data-workspace-background])
+  :is(
+    [data-sidebar-content-shell],
+    [data-right-sidebar-panel-card],
+    [data-workspace-shell-content],
+    [data-tab-group-body-id]
+  ) {
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
 /* The window material (window-material-options.ts) is the backdrop; an opaque body would cover it.
    A theme image keeps its opaque base so its letterbox and veil never expose the desktop. */
 :root[data-window-material]:not([data-theme-background]) body {
@@ -2056,6 +2104,116 @@ body[data-modal-overlay-open]
   box-shadow: inset calc(-1 * var(--shell-card-inset)) 0 0 var(--shell-frame);
 }
 
+/* A user image already replaces the desktop backdrop; keep these opaque so an idle or focus-change
+   repaint cannot flash the OS material black through a dropped frame. */
+:root[data-window-material][data-workspace-background] body {
+  background-color: var(--background);
+}
+
+:root[data-window-material][data-workspace-background] .app-shell-frame[data-shell-card] {
+  background-color: var(--shell-frame);
+}
+
+/* Shared image mode: one window-sized image behind everything; sidebars and chrome reveal the
+   same continuous crop through one shared-opacity veil. */
+:root[data-window-background] {
+  --orca-chrome-veil: color-mix(
+    in srgb,
+    var(--shell-frame) calc(var(--orca-window-surface-opacity, 1) * 100%),
+    transparent
+  );
+  --orca-left-veil: color-mix(
+    in srgb,
+    var(--worktree-sidebar) calc(var(--orca-window-surface-opacity, 1) * 100%),
+    transparent
+  );
+  --orca-right-veil: color-mix(
+    in srgb,
+    var(--sidebar) calc(var(--orca-window-surface-opacity, 1) * 100%),
+    transparent
+  );
+}
+
+:root[data-window-background] body,
+:root[data-window-background][data-window-material] body {
+  background-color: var(--background);
+  background-image: var(--orca-window-background-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+:root[data-window-background] .app-shell-frame[data-shell-card] {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-window-background] [data-workspace-shell-content] {
+  background-color: transparent;
+}
+
+/* The pane canvas is the last opaque layer over the body image when window material is off. */
+:root[data-window-background] .tab-group-canvas {
+  background-color: transparent;
+}
+
+/* A docked rail with a collapsed sidebar paints this card fill; it would cover the shared image. */
+:root[data-window-background]
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]::before {
+  background-color: transparent;
+}
+
+:root[data-window-background] :is([data-sidebar-content-shell], [data-app-rail]) {
+  background-color: transparent;
+  background-image: linear-gradient(var(--orca-left-veil) 0 0);
+}
+
+/* The shell's fade-in would expose the window image for 180ms; open Settings instantly instead. */
+:root[data-window-background] .settings-view-shell {
+  animation: none;
+}
+
+/* Persistent sidebar cards and the sticky section header share the sidebar's image instead of an
+   opaque fill. */
+:root[data-window-background] [data-bots-onboarding-card],
+:root[data-window-background] [data-worktree-sticky-header] {
+  background-color: transparent;
+}
+
+/* A pinned header covers rows scrolling beneath it; reuse the window image crop instead of an opaque fill. */
+:root[data-window-background] [data-worktree-sticky-header][data-worktree-sticky-header-active] {
+  background-color: var(--worktree-sidebar);
+  background-image: linear-gradient(var(--orca-left-veil) 0 0), var(--orca-window-background-image);
+  background-attachment: scroll, fixed;
+  background-position:
+    0 0,
+    center;
+  background-size: auto, cover;
+  background-repeat: no-repeat;
+}
+
+:root[data-window-background] [data-right-sidebar-panel-card] {
+  background-color: transparent;
+  background-image: linear-gradient(var(--orca-right-veil) 0 0);
+}
+
+:root[data-window-background]
+  [data-shell-card]
+  [data-right-sidebar-open]
+  :is([data-right-sidebar-panel-column], .side-activity-bar-windows-inset) {
+  background-color: transparent;
+}
+
+/* Chrome follows the image through the same veil. */
+:root[data-window-background] [data-shell-card] [data-app-left-column] .titlebar-left,
+:root[data-window-background] [data-shell-card] [data-tab-group-strip-id][data-shell-top-strip],
+:root[data-window-background] [data-right-sidebar-open] .right-sidebar-header-drag,
+:root[data-window-background] [data-orca-status-bar] {
+  background-color: transparent;
+  background-image: linear-gradient(var(--orca-chrome-veil) 0 0);
+}
+
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
   [data-workspace-shell-content],
@@ -2091,6 +2249,14 @@ body[data-modal-overlay-open]
     [data-teammate-viewing-row]
   ) {
   background-color: var(--shell-frame);
+}
+
+/* A collapsed sidebar uses the rule above; keep the shared image visible in its top strip. */
+:root[data-window-background]
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  [data-tab-group-strip-id][data-shell-top-strip] {
+  background-color: transparent;
 }
 
 /* A short divider sits between two unselected, unhovered tabs only. It is the left tab's ::after, because the active slot's

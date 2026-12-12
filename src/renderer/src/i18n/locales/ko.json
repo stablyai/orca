@@ -9398,6 +9398,19 @@
           "5f5142a62a": "이전 아이콘"
         },
         "AppearancePane": {
+          "sidebarBackgroundImage": {
+            "change": "이미지 변경",
+            "choose": "이미지 선택",
+            "remove": "제거",
+            "mode": "이미지 모드",
+            "autoTranslucency": "터미널과 채팅이 반투명해져 이미지가 비칩니다. 모양 → 터미널 → 고급 → 창 → 배경 불투명도에서 조정할 수 있습니다.",
+            "modeDescription": "모든 영역에 하나의 이미지를 사용하거나 영역별로 선택합니다.",
+            "shared": "같은 이미지",
+            "separate": "개별 이미지",
+            "left": "왼쪽 사이드바 이미지",
+            "right": "오른쪽 사이드바 이미지",
+            "center": "채팅 및 터미널 이미지"
+          },
           "b707773a0d": "활성화하면 창을 닫아도 Orca가 종료되지 않고 시스템 트레이에서 계속 실행됩니다. Linux에서 시스템 트레이 호스트를 확인할 수 없으면 대신 창을 최소화합니다.",
           "0cd9b8228f": "Dock 및 창 전환기에 표시된 앱 아이콘을 선택합니다.",
           "61d842eca0": "사이드바에 Orca Mobile 바로가기를 표시합니다. 도구 상자에서는 계속 사용할 수 있습니다.",
@@ -11436,6 +11449,10 @@
         },
         "appearance": {
           "search": {
+            "sidebarBackgroundImage": {
+              "backgroundImageTitle": "배경 이미지",
+              "backgroundImageDescription": "사이드바와 채팅 또는 터미널 영역 뒤에 이미지를 표시합니다."
+            },
             "468448bba4": "수채화",
             "f586abfa35": "파란색",
             "651f35b2c6": "스위처",

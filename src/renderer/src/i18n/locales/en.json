@@ -10465,7 +10465,20 @@
           "d2b4ddbea0": "Show Orca Mobile button",
           "657a7230a2": "IDE font",
           "95a5581f66": "Minimize to tray on close",
-          "e90c5d745a": "Window & sidebar"
+          "e90c5d745a": "Window & sidebar",
+          "sidebarBackgroundImage": {
+            "change": "Change image",
+            "choose": "Choose image",
+            "remove": "Remove",
+            "mode": "Image mode",
+            "autoTranslucency": "Terminals and chats turn translucent so the image shows through. Adjust it in Appearance → Terminal → Advanced → Window → Background opacity.",
+            "modeDescription": "Use one image everywhere, or choose one for each area.",
+            "shared": "Same image",
+            "separate": "Separate images",
+            "left": "Left sidebar image",
+            "right": "Right sidebar image",
+            "center": "Chat & terminal image"
+          }
         },
         "AutoRenameBranchFromWorkSetting": {
           "1626524572": "Nautilus",
@@ -12711,6 +12724,10 @@
                 "github": "github",
                 "aic": "ai credits"
               }
+            },
+            "sidebarBackgroundImage": {
+              "backgroundImageTitle": "Background image",
+              "backgroundImageDescription": "Show an image behind the sidebars and the chat or terminal area."
             }
           }
         },

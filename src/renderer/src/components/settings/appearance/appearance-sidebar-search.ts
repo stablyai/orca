@@ -29,6 +29,17 @@ export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): Settings
   ]
 }))
 
+export const getSidebarBackgroundImageEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate(
+    'auto.components.settings.appearance.search.sidebarBackgroundImage.backgroundImageTitle',
+    'Background image'
+  ),
+  description: translate(
+    'auto.components.settings.appearance.search.sidebarBackgroundImage.backgroundImageDescription',
+    'Show an image behind the sidebars and the chat or terminal area.'
+  )
+}))
+
 export const getWorkspaceCardLayoutEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
     'auto.components.settings.appearance.search.workspaceCardLayout.fc7c945fd9',

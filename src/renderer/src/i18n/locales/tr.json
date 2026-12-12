@@ -10414,6 +10414,19 @@
           "5f5142a62a": "Önceki simge"
         },
         "AppearancePane": {
+          "sidebarBackgroundImage": {
+            "change": "Resmi değiştir",
+            "choose": "Resim seç",
+            "remove": "Kaldır",
+            "mode": "Resim modu",
+            "autoTranslucency": "Terminaller ve sohbetler görselin görünmesi için yarı saydam olur. Görünüm → Terminal → Gelişmiş → Pencere → Arka Plan Opaklığı bölümünden ayarlayın.",
+            "modeDescription": "Her yerde tek bir görsel kullanın veya her alan için ayrı bir görsel seçin.",
+            "shared": "Aynı görsel",
+            "separate": "Ayrı görseller",
+            "left": "Sol kenar çubuğu görseli",
+            "right": "Sağ kenar çubuğu görseli",
+            "center": "Sohbet ve terminal görseli"
+          },
           "b707773a0d": "Etkinleştirildiğinde, pencereyi kapatmak Orca'dan çıkmak yerine onu sistem tepsisinde çalışır durumda tutar. Linux’ta sistem tepsisi sunucusu doğrulanamazsa pencere bunun yerine simge durumuna küçültülür.",
           "0cd9b8228f": "Dock ve pencere değiştiricide gösterilen uygulama simgesini seçin.",
           "61d842eca0": "Orca Mobile kısayolunu kenar çubuğunda gösterin. Araç kutusundan erişilebilir olmaya devam eder.",
@@ -12501,6 +12514,10 @@
         },
         "appearance": {
           "search": {
+            "sidebarBackgroundImage": {
+              "backgroundImageTitle": "Arka plan görseli",
+              "backgroundImageDescription": "Kenar çubuklarının ve sohbet veya terminal alanının arkasında bir görsel gösterir."
+            },
             "4d5b9427b5": "Etkinleştirildiğinde, pencereyi kapatmak Orca'nın çıkmak yerine sistem tepsisinde çalışmaya devam etmesini sağlar. Linux’ta sistem tepsisi sunucusu doğrulanamazsa pencere bunun yerine simge durumuna küçültülür.",
             "468448bba4": "suluboya",
             "f586abfa35": "mavi",

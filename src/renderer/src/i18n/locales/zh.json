@@ -9417,6 +9417,19 @@
             "ba1d9a0607": "边栏色调",
             "tintOpacityRange": "0 到 {{max}}"
           },
+          "sidebarBackgroundImage": {
+            "change": "更换图片",
+            "choose": "选择图片",
+            "remove": "移除",
+            "mode": "图片模式",
+            "autoTranslucency": "终端和聊天会半透明，让图片透出来。可在 外观 → 终端 → 高级 → 窗户 → 背景不透明度 中调整。",
+            "modeDescription": "所有区域共用一张图片，或为每个区域分别选择。",
+            "shared": "同一张图片",
+            "separate": "分别设置",
+            "left": "左侧边栏图片",
+            "right": "右侧边栏图片",
+            "center": "聊天和终端图片"
+          },
           "b707773a0d": "启用后，关闭窗口会让 Orca 继续在系统托盘中运行，而不是退出。在 Linux 上，若无法确认系统托盘服务可用，则改为普通的窗口最小化。",
           "interfaceTitle": "界面",
           "terminalTitle": "终端",
@@ -11436,6 +11449,10 @@
         },
         "appearance": {
           "search": {
+            "sidebarBackgroundImage": {
+              "backgroundImageTitle": "背景图片",
+              "backgroundImageDescription": "在侧边栏以及聊天或终端区域后方显示图片。"
+            },
             "468448bba4": "水彩",
             "f586abfa35": "蓝色",
             "651f35b2c6": "切换器",
