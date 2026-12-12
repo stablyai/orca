@@ -9,10 +9,12 @@ import {
 import type { ExplicitFileOpenDestination } from '@/components/terminal-pane/links/files/terminal-file-open-failure'
 import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
+import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import type { AppState } from '@/store/types'
 import { isTerminalLinkActionActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { useAppStore } from '../../../../store/index'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { resolveNativeChatFileLink } from './native-chat-file-link'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { nativeChatPlainLinkClickBehavior } from './native-chat-link-click-behavior'
@@ -183,6 +185,11 @@ export function useNativeChatFileLinkClick(
         showFileLinkUnresolvedToast(route.pathText)
         return
       }
+      const editorOwner = getOpenFileRevealOwner(state, context)
+      const editorPath =
+        editorOwner === LOCAL_EXECUTION_HOST_ID
+          ? mapTerminalFilePath(target.absolutePath, context.worktreePath)
+          : target.absolutePath
       // A keyboard-activated link has no pointer position; anchor under the link instead.
       const keyboardAnchor = event.detail === 0 ? anchor.getBoundingClientRect() : null
       request({
@@ -190,6 +197,14 @@ export function useNativeChatFileLinkClick(
         anchorY: keyboardAnchor?.bottom ?? event.clientY,
         restoreFocus: () =>
           (anchor.isConnected ? anchor : rootRef?.current)?.focus({ preventScroll: true }),
+        openIn: {
+          path: editorPath,
+          workspaceId: context.worktreeId,
+          position:
+            !target.isDirectoryHint && target.line !== null
+              ? { line: target.line, column: target.column ?? undefined }
+              : undefined
+        },
         ...withVideoPrimary(nativeChatFileLinkActions(target, context), videoRoute, openVideo)
       })
     },

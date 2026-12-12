@@ -1,8 +1,10 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { BuiltInEditorId } from '../../editor/launch/open-in-applications'
+import type { RuntimeFileOpenPosition } from '../../file-access/runtime-editor-file-open'
 
 export type ShellOpenExternalEditorRequest = {
   path: string
+  position?: RuntimeFileOpenPosition
   /** Id of a persisted Open In application; main launches its saved command. */
   openInApplicationId?: string
   builtInEditorId?: BuiltInEditorId

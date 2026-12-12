@@ -10,6 +10,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { useAppStore } from '@/store/index'
 import type { LinkAction, LinkActionRequest } from './link-action-request'
+import { LinkOpenInActions } from './LinkOpenInActions'
 
 type LinkActionPopoverProps<TRequest extends LinkActionRequest> = {
   request: TRequest | null
@@ -243,6 +244,15 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
               onRun={() => runAction(action)}
             />
           ))}
+          {request.openIn ? (
+            <LinkOpenInActions
+              target={request.openIn}
+              onSelect={() => {
+                onClose()
+                request.restoreFocus()
+              }}
+            />
+          ) : null}
         </PopoverContent>
       ) : null}
     </Popover>
