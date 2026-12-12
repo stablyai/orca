@@ -54,6 +54,7 @@ export type KeybindingActionId =
   | 'sidebar.childWorkspaces.toggle'
   | 'sidebar.projects.toggleCollapse'
   | 'sidebar.focusWorktreeList'
+  | 'sidebar.revealCurrent'
   | 'floatingTerminal.toggle'
   | 'floatingWorkspace.maximize'
   | 'floatingWorkspace.minimize'
