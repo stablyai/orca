@@ -25685,6 +25685,7 @@
           "retired": "No longer offered. Delete it to free up space.",
           "sendsToOpenAi": "Sends your audio to OpenAI.",
           "sendsToCompatible": "Sends your audio to the service you set up.",
+          "openAiCompatibleLabel": "OpenAI-compatible",
           "delete": "Delete",
           "inUse": "In use",
           "use": "Use",
