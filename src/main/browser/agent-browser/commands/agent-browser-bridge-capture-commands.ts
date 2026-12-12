@@ -21,6 +21,10 @@ import { AgentBrowserBridgePageMenuCommands } from './agent-browser-bridge-page-
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import { captureRemoteCliBrowserWorkBound } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
+  captureUnlessBrowserPasswordAgentFilled,
+  claimBrowserPasswordAgentScript
+} from '../../../browser-passwords/browser-password-agent-page-guard'
+import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
@@ -31,18 +35,20 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserScreenshotResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      const wc = this.requireTargetWebContents(target)
-      const raw = await this.execAgentBrowser(
-        sessionName,
-        agentBrowserScreenshotArgs(options, { outputDir: app.getPath('temp') }),
-        { cliArgv: true }
-      )
-      const format = options.format ?? 'png'
-      return readAgentBrowserScreenshot(raw, format, (bytes) =>
-        encodeInCssPixels(bytes, format, wc)
-      )
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName, target) =>
+      captureUnlessBrowserPasswordAgentFilled(target.webContentsId, '`screenshot`', async () => {
+        const wc = this.requireTargetWebContents(target)
+        const raw = await this.execAgentBrowser(
+          sessionName,
+          agentBrowserScreenshotArgs(options, { outputDir: app.getPath('temp') }),
+          { cliArgv: true }
+        )
+        const format = options.format ?? 'png'
+        return readAgentBrowserScreenshot(raw, format, (bytes) =>
+          encodeInCssPixels(bytes, format, wc)
+        )
+      })
+    )
   }
 
   async fullPageScreenshot(
@@ -50,16 +56,22 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserScreenshotResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
-      const wc = this.requireTargetWebContents(target)
-      try {
-        return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
-          this.browserManager.holdPaintForCapture(target.webContentsId)
-        )
-      } catch (error) {
-        throw new BrowserError('browser_error', (error as Error).message)
-      }
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (_sessionName, target) =>
+      captureUnlessBrowserPasswordAgentFilled(
+        target.webContentsId,
+        '`full screenshot`',
+        async () => {
+          const wc = this.requireTargetWebContents(target)
+          try {
+            return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
+              this.browserManager.holdPaintForCapture(target.webContentsId)
+            )
+          } catch (error) {
+            throw new BrowserError('browser_error', (error as Error).message)
+          }
+        }
+      )
+    )
   }
 
   async evaluate(
@@ -76,6 +88,8 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
       async (_sessionName, target) => {
         throwIfSignalAborted(signal)
         const wc = this.requireTargetWebContents(target)
+        // Same tick as the CDP send: a saved-password fill and agent script never both pass.
+        claimBrowserPasswordAgentScript(target.webContentsId, 'eval')
         let releaseDebugger = (): void => {}
         try {
           releaseDebugger = acquireElectronDebugger(wc).release

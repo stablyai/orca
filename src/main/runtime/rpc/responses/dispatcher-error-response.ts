@@ -17,6 +17,7 @@ import {
   FILE_WRITE_REFUSED_CODE,
   FileWriteRefusedError
 } from '../../../../shared/file-write/file-write-disk-precondition'
+import { scrubBrowserPasswordRpcResponse } from './browser-password-reply-response'
 
 export function invalidArgumentResponse(
   request: RpcRequest,
@@ -39,7 +40,11 @@ export function mapDispatcherError(
   meta: RpcEnvelopeMeta,
   error: unknown
 ): RpcResponse {
-  return withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+  // The scrub runs last, so nothing the refusal mapping adds can carry a filled password out.
+  return scrubBrowserPasswordRpcResponse(
+    request.method,
+    withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+  )
 }
 
 function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unknown): RpcResponse {

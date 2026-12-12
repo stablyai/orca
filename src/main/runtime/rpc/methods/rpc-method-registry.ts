@@ -15,6 +15,7 @@ import { GOOGLE_READ_METHODS } from './google-read'
 import { GOOGLE_FILES_METHODS } from './google-files'
 import { GOOGLE_WRITE_METHODS } from './google-write'
 import { SPEECH_METHODS } from './speech/speech'
+import { API_KEYS_METHODS } from './api-keys/api-keys-rpc-methods'
 import { EMULATOR_METHODS } from './emulator/emulator'
 import { GITLAB_METHODS } from './source-control/gitlab/gitlab'
 import { BITBUCKET_METHODS } from './source-control/bitbucket/bitbucket'
@@ -54,6 +55,7 @@ import { PAIRED_SERVER_ASKS_METHODS } from './paired-server-asks/paired-server-a
 import { REFERENCE_METHODS } from './reference/reference'
 import { BROWSER_CORE_METHODS } from './browser/browser-core'
 import { BROWSER_IDENTITY_METHODS } from './browser/browser-identity-rpc'
+import { BROWSER_PASSWORD_LOGIN_METHODS } from './browser/browser-password-login-rpc-methods'
 import { BROWSER_EXTRA_METHODS } from './browser/browser-extras'
 import { BROWSER_SCREENCAST_METHODS } from './browser/browser-screencast'
 import { BROWSER_GRAB_METHODS } from './browser/browser-grab'
@@ -137,6 +139,7 @@ const SERVICE_RPC_METHODS = [
   ...GOOGLE_FILES_METHODS,
   ...GOOGLE_WRITE_METHODS,
   ...SPEECH_METHODS,
+  ...API_KEYS_METHODS,
   ...EMULATOR_METHODS,
   ...GITLAB_METHODS,
   ...BITBUCKET_METHODS,
@@ -169,6 +172,7 @@ const SERVICE_RPC_METHODS = [
   ...ORCHESTRATION_METHODS,
   ...BROWSER_CORE_METHODS,
   ...BROWSER_IDENTITY_METHODS,
+  ...BROWSER_PASSWORD_LOGIN_METHODS,
   ...BROWSER_SCREENCAST_METHODS,
   ...BROWSER_GRAB_METHODS,
   ...BROWSER_EXTRA_METHODS,
