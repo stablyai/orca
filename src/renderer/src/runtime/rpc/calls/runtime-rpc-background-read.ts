@@ -32,9 +32,22 @@ export function isBackgroundRuntimeCall(tagged: boolean | undefined, params: unk
 export const RELAYED_CATCH_UP_READ_MS = 15_000
 const catchUpUntil = new Map<string, number>()
 
-// The reads a reopened stream's catch-up sends (QA's 18-request burst: workspaces, bots, settings).
+// The reads a reopened stream's catch-up sends (QA's 18-request burst: workspaces, bots, settings),
+// and the reads every bot view makes again when its host's stream comes back or a timer re-reads it.
 // Named rather than inferred, so a write in the window, or a new read, is never mistaken for one.
 const RELAYED_CATCH_UP_METHODS: ReadonlySet<string> = new Set([
+  'bots.activity',
+  'bots.chatTree',
+  'bots.chats',
+  'bots.chats.own',
+  'bots.composio.connections',
+  'bots.composio.status',
+  'bots.groups.list',
+  'bots.items.owner.list',
+  'bots.items.owner.show',
+  'bots.tools.list',
+  'bots.upNext.unseen',
+  'pairedServerAsks.list',
   'bots.access.list',
   'bots.composio.key',
   'bots.list',
