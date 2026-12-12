@@ -9,8 +9,6 @@ import { reportNativeChatHiddenCharacters } from '../composer/controls/native-ch
 import { useNativeChatHiddenCharactersNotice } from '../composer/controls/use-native-chat-composer-notice'
 import { NativeChatComposerNotices } from '../composer/controls/NativeChatComposerNotices'
 
-const LINE_BREAKS = /[\r\n\u2028\u2029]/g
-
 /** The typed answer, filled like the option tiles; focus never changes its height, so the card holds still. */
 export function NativeChatQuestionAnswerField({
   step,
@@ -47,19 +45,31 @@ export function NativeChatQuestionAnswerField({
 }): React.JSX.Element {
   const scopeKey = `${useId()}:${step}`
   const notice = useNativeChatHiddenCharactersNotice(scopeKey, value)
-  // Pasted or dropped text loses hidden characters as the composer's does; Enter submits, so a
-  // one-line field turns line breaks into spaces. Edits in place so a mid-draft paste keeps the caret.
-  const take = (field: HTMLTextAreaElement, oneLine: boolean): void => {
+  // Preserve line breaks while keeping hidden-character cleanup and caret adjustment.
+  const take = (field: HTMLTextAreaElement): void => {
     const raw = field.value
-    const { text, removed } = stripHiddenCharactersFromEdit(value, raw)
+    const { text: next, removed } = stripHiddenCharactersFromEdit(value, raw)
     reportNativeChatHiddenCharacters(scopeKey, removed)
-    const next = oneLine ? text.replace(LINE_BREAKS, ' ') : text
     if (next !== raw) {
       const caret = Math.max(0, field.selectionEnd - (raw.length - next.length))
       field.value = next
       field.setSelectionRange(caret, caret)
     }
     onChange(next)
+  }
+  const confirmOnEnter = (event: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.key !== 'Enter' || event.defaultPrevented) {
+      return
+    }
+    event.stopPropagation()
+    if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) {
+      return
+    }
+    event.preventDefault()
+    // A held Enter must not answer successive questions.
+    if (!event.repeat) {
+      onEnter()
+    }
   }
   return (
     <>
@@ -92,7 +102,8 @@ export function NativeChatQuestionAnswerField({
             data-native-chat-prompt-card-focus-target={takesFocus || undefined}
             disabled={disabled}
             value={value}
-            onChange={(e) => take(e.target, false)}
+            onChange={(e) => take(e.target)}
+            onKeyDown={confirmOnEnter}
             onClick={onPointerChoose}
             onPaste={attach?.paste}
             placeholder={placeholder}
@@ -108,19 +119,11 @@ export function NativeChatQuestionAnswerField({
             data-native-chat-prompt-card-focus-target={takesFocus || undefined}
             disabled={disabled}
             value={value}
-            onChange={(e) => take(e.target, true)}
+            onChange={(e) => take(e.target)}
             // Select typed text on click; tabbing toward Submit must not replace a picked option.
             onClick={onPointerChoose}
             onPaste={attach?.paste}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                // A held Enter would answer each following no-option step in turn.
-                if (!e.repeat) {
-                  onEnter()
-                }
-              }
-            }}
+            onKeyDown={confirmOnEnter}
             placeholder={placeholder}
             className={cn(
               'scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50',
