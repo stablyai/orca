@@ -1,4 +1,9 @@
 import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
+import {
+  allocates,
+  expandThroughNamedHelper,
+  nestedFreshValues
+} from './app-store-freshness-analysis.mjs'
 import { createNoFullStateSpreadInSetRule } from './app-store-full-spread-rule.mjs'
 import { inspectWholeHotMapSelector } from './app-store-hot-map-rule.mjs'
 import {
@@ -14,24 +19,6 @@ import {
   ZUSTAND_SHALLOW_SOURCES
 } from './app-store-shallow-rule.mjs'
 
-const ALLOCATING_METHODS = new Set([
-  'filter',
-  'flat',
-  'flatMap',
-  'map',
-  'toReversed',
-  'toSorted',
-  'toSpliced',
-  'with'
-])
-const ALLOCATING_OBJECT_STATICS = new Set([
-  'assign',
-  'create',
-  'entries',
-  'fromEntries',
-  'keys',
-  'values'
-])
 const FUNCTION_NODES = new Set([
   'ArrowFunctionExpression',
   'FunctionDeclaration',
@@ -40,18 +27,6 @@ const FUNCTION_NODES = new Set([
 
 function identifierName(node) {
   return node?.type === 'Identifier' ? node.name : null
-}
-
-function propertyName(node) {
-  if (node?.type !== 'MemberExpression') {
-    return null
-  }
-  if (!node.computed) {
-    return identifierName(node.property)
-  }
-  return node.property?.type === 'Literal' && typeof node.property.value === 'string'
-    ? node.property.value
-    : null
 }
 
 function functionNode(node) {
@@ -94,7 +69,8 @@ function returnedExpressions(selector) {
   return expressions
 }
 
-function unwrapShallowSelector(selector, state) {
+function unwrapShallowSelector(rawSelector, state) {
+  const selector = unwrapExpression(rawSelector)
   if (
     selector?.type === 'CallExpression' &&
     selector.callee.type === 'Identifier' &&
@@ -104,6 +80,26 @@ function unwrapShallowSelector(selector, state) {
     return { selector: selector.arguments[0], shallow: true }
   }
   return { selector, shallow: false }
+}
+
+function unwrapCallback(rawNode, state) {
+  let node = unwrapExpression(rawNode)
+  while (node?.type === 'CallExpression' && node.arguments.length >= 1) {
+    const callee = unwrapExpression(node.callee)
+    const isUseCallback =
+      (callee?.type === 'Identifier' &&
+        callee.name === 'useCallback' &&
+        state.callbackHooks.has(variableFor(callee, state))) ||
+      (callee?.type === 'MemberExpression' &&
+        !callee.computed &&
+        identifierName(callee.property) === 'useCallback' &&
+        identifierName(unwrapExpression(callee.object)) === 'React')
+    if (!isUseCallback) {
+      break
+    }
+    node = unwrapExpression(node.arguments[0])
+  }
+  return node
 }
 
 function unwrapParam(param) {
@@ -119,43 +115,6 @@ function isIdentitySelector(selector) {
     const expression = unwrapExpression(raw)
     return expression?.type === 'Identifier' && expression.name === parameter.name
   })
-}
-
-// Inline selectors flag ANY allocating branch; delegated helpers require EVERY branch so cache.get(k) ?? build(state) remains valid.
-function allocates(rawExpression, everyBranch) {
-  const expression = unwrapExpression(rawExpression)
-  const branches =
-    expression?.type === 'ConditionalExpression'
-      ? [expression.consequent, expression.alternate]
-      : expression?.type === 'LogicalExpression'
-        ? [expression.left, expression.right]
-        : null
-  if (branches) {
-    return everyBranch
-      ? branches.every((branch) => allocates(branch, true))
-      : branches.some((branch) => allocates(branch, false))
-  }
-  if (
-    expression?.type === 'ArrayExpression' ||
-    expression?.type === 'ObjectExpression' ||
-    expression?.type === 'NewExpression'
-  ) {
-    return true
-  }
-  if (expression?.type !== 'CallExpression') {
-    return false
-  }
-  const callee = unwrapExpression(expression.callee)
-  const method = propertyName(callee)
-  return (
-    ALLOCATING_METHODS.has(method) ||
-    (identifierName(unwrapExpression(callee?.object)) === 'Object' &&
-      ALLOCATING_OBJECT_STATICS.has(method))
-  )
-}
-
-function isAllocatingExpression(expression) {
-  return allocates(expression, false)
 }
 
 // Project-local zustand hooks follow the use<Name>Store convention; React's
@@ -188,8 +147,9 @@ function variableFor(node, state) {
   return null
 }
 
-/** Inline function, or a module-scope selector referenced by its lexical binding. */
-function resolveSelector(argument, state) {
+/** Inline function (incl. casts/useCallback), or a module-scope selector referenced by its lexical binding. */
+function resolveSelector(rawArgument, state) {
+  const argument = unwrapCallback(rawArgument, state)
   if (functionNode(argument)) {
     return argument
   }
@@ -205,26 +165,18 @@ function resolveSelector(argument, state) {
   return definition?.type === 'Variable' &&
     declaration.type === 'VariableDeclarator' &&
     isModuleScope(declaration.parent)
-    ? functionNode(declaration.init)
+    ? functionNode(unwrapExpression(declaration.init))
     : null
 }
 
-// Inspect one delegated module helper hop to catch hidden allocations; leave unresolved helpers alone.
-function expandThroughNamedHelper(rawExpression, state) {
-  const expression = unwrapExpression(rawExpression)
-  const callee = expression?.type === 'CallExpression' ? unwrapExpression(expression.callee) : null
-  const helper = callee?.type === 'Identifier' ? resolveSelector(callee, state) : undefined
-  const returned = helper ? returnedExpressions(helper) : []
-  return returned.length > 0 && returned.every((entry) => allocates(entry, true))
-    ? returned
-    : [expression]
-}
+const ANALYSIS_HELPERS = { resolveSelector, returnedExpressions, variableFor }
 
 function createRuleState(sourceCode, filename) {
   return {
     appStoreHooks: new Set(),
     shallowHooks: new Set(),
     shallowFns: new Set(),
+    callbackHooks: new Set(),
     keyHookSpecsByVar: new Map(),
     hookNames: new Set(),
     sourceCode,
@@ -243,6 +195,7 @@ function recordImports(node, state) {
     const isShallowSource = ZUSTAND_SHALLOW_SOURCES.has(source) || isLocalShallowSource(source)
     const shallow = imported === 'useShallow' && isShallowSource
     const shallowFn = imported === 'shallow' && isShallowSource
+    const isCallback = imported === 'useCallback' && source === 'react'
     const keyHookSpec =
       imported &&
       Object.hasOwn(STORE_KEY_HOOK_SPECS, imported) &&
@@ -257,7 +210,9 @@ function recordImports(node, state) {
       (imported === 'useAppStore' || isLocalModuleSource(source))
     // Why: getScope builds the whole scope tree, so only resolve bindings this rule tracks.
     const variable =
-      shallow || shallowFn || keyHookSpec || store ? variableFor(specifier.local, state) : null
+      shallow || shallowFn || isCallback || keyHookSpec || store
+        ? variableFor(specifier.local, state)
+        : null
     if (!variable) {
       continue
     }
@@ -266,6 +221,8 @@ function recordImports(node, state) {
       state.shallowHooks.add(variable)
     } else if (shallowFn) {
       state.shallowFns.add(variable)
+    } else if (isCallback) {
+      state.callbackHooks.add(variable)
     } else if (keyHookSpec) {
       state.keyHookSpecsByVar.set(variable, keyHookSpec)
     } else {
@@ -301,6 +258,36 @@ function isShallowFnArg(rawArg, state) {
     state.hookNames.has(arg.name) &&
     state.shallowFns.has(variableFor(arg, state))
   )
+}
+
+function classifyEqualityArg(rawArg, state) {
+  const arg = unwrapExpression(rawArg)
+  if (!arg || isObjectIsExpression(arg, state.sourceCode)) {
+    return { canBeObjectIs: true, canBeShallow: false }
+  }
+  if (arg.type === 'ConditionalExpression') {
+    const a = classifyEqualityArg(arg.consequent, state)
+    const b = classifyEqualityArg(arg.alternate, state)
+    return {
+      canBeObjectIs: a.canBeObjectIs || b.canBeObjectIs,
+      canBeShallow: a.canBeShallow || b.canBeShallow
+    }
+  }
+  if (arg.type === 'LogicalExpression') {
+    const right = classifyEqualityArg(arg.right, state)
+    if (arg.operator === '&&') {
+      return { canBeObjectIs: true, canBeShallow: right.canBeShallow }
+    }
+    const left = classifyEqualityArg(arg.left, state)
+    return {
+      canBeObjectIs: left.canBeObjectIs || right.canBeObjectIs,
+      canBeShallow: left.canBeShallow || right.canBeShallow
+    }
+  }
+  if (isShallowFnArg(arg, state)) {
+    return { canBeObjectIs: false, canBeShallow: true }
+  }
+  return { canBeObjectIs: false, canBeShallow: false }
 }
 
 function requireSelectorRule(sourceCode, filename) {
@@ -345,7 +332,7 @@ function deferredSelectorRule(sourceCode, filename, inspect) {
               keyHookSpec,
               selector: null,
               shallow: false,
-              hasCustomEquality: false,
+              canBeObjectIs: true,
               state
             }
           } else if (keyHookSpec.equalityIndex === null) {
@@ -355,19 +342,18 @@ function deferredSelectorRule(sourceCode, filename, inspect) {
               keyHookSpec,
               selector: resolveSelector(unwrapped, state),
               shallow,
-              hasCustomEquality: shallow,
+              canBeObjectIs: !shallow,
               state
             }
           } else {
             const eqArg = node.arguments[keyHookSpec.equalityIndex]
-            const shallow = isShallowFnArg(eqArg, state)
-            const hasCustomEquality = shallow || !isObjectIsExpression(eqArg, state.sourceCode)
+            const { canBeObjectIs, canBeShallow } = classifyEqualityArg(eqArg, state)
             entry = {
               node,
               keyHookSpec,
               selector: resolveSelector(selectorArg, state),
-              shallow,
-              hasCustomEquality,
+              shallow: canBeShallow,
+              canBeObjectIs,
               state
             }
           }
@@ -378,7 +364,7 @@ function deferredSelectorRule(sourceCode, filename, inspect) {
             keyHookSpec: null,
             selector: resolveSelector(argument, state),
             shallow,
-            hasCustomEquality: shallow,
+            canBeObjectIs: !shallow,
             state
           }
         }
@@ -405,17 +391,44 @@ function noIdentitySelectorRule(sourceCode, filename) {
   )
 }
 
+function isModuleLevelSelector(selector) {
+  if (!selector) {
+    return false
+  }
+  if (isModuleScope(selector)) {
+    return true
+  }
+  return (
+    selector.parent?.type === 'VariableDeclarator' &&
+    selector.parent.parent &&
+    isModuleScope(selector.parent.parent)
+  )
+}
+
 function noFreshSelectorResultRule(sourceCode, filename) {
   return deferredSelectorRule(
     sourceCode,
     filename,
-    ({ keyHookSpec, selector, shallow, hasCustomEquality, state }) => {
-      if (shallow || hasCustomEquality || !selector) {
+    ({ keyHookSpec, selector, canBeObjectIs, state }) => {
+      if (!canBeObjectIs || !selector) {
         return null
       }
-      const freshResult = returnedExpressions(selector)
-        .flatMap((expression) => expandThroughNamedHelper(expression, state))
-        .find(isAllocatingExpression)
+      const returns = returnedExpressions(selector).flatMap((expression) =>
+        expandThroughNamedHelper(expression, state, ANALYSIS_HELPERS)
+      )
+      // Module-scope selectors may hold a module-level memo cache (`if (hit) return cached; ... return next`),
+      // so require every return branch to allocate; inline selectors flag any allocating branch.
+      const moduleScoped = isModuleLevelSelector(selector)
+      const freshResult = moduleScoped
+        ? returns.length > 0 &&
+          returns.every((expression) =>
+            allocates(expression, true, selector, state, ANALYSIS_HELPERS)
+          )
+          ? returns[0]
+          : null
+        : returns.find((expression) =>
+            allocates(expression, false, selector, state, ANALYSIS_HELPERS)
+          )
       if (!freshResult) {
         return null
       }
@@ -436,59 +449,16 @@ function noWholeHotMapSelectorRule(sourceCode, filename) {
   )
 }
 
-/** useShallow compares one level deep, so a fresh reference nested inside its result never matches. */
-function nestedFreshValues(rawExpression, state) {
-  const expression = unwrapExpression(rawExpression)
-  if (!expression) {
-    return []
-  }
-  if (expression.type === 'ConditionalExpression') {
-    return [
-      ...nestedFreshValues(expression.consequent, state),
-      ...nestedFreshValues(expression.alternate, state)
-    ]
-  }
-  if (expression.type === 'LogicalExpression') {
-    return [
-      ...nestedFreshValues(expression.left, state),
-      ...nestedFreshValues(expression.right, state)
-    ]
-  }
-  if (expression.type === 'ObjectExpression') {
-    return expression.properties
-      .map((property) => (property.type === 'Property' ? property.value : null))
-      .filter(Boolean)
-  }
-  if (expression.type === 'ArrayExpression') {
-    return expression.elements.filter(Boolean)
-  }
-  if (expression.type === 'CallExpression') {
-    const callee = unwrapExpression(expression.callee)
-    const method = propertyName(callee)
-    if (method === 'map' || method === 'flatMap') {
-      const mapper = resolveSelector(unwrapExpression(expression.arguments[0]), state)
-      if (mapper) {
-        const mapped = returnedExpressions(mapper)
-        // flatMap flattens one array level: `flatMap(x => [x.id])` yields flat elements, while `flatMap(x => [{ id: x.id }])` still allocates per element.
-        return method === 'flatMap'
-          ? mapped.flatMap((expr) => nestedFreshValues(expr, state))
-          : mapped
-      }
-    }
-  }
-  return []
-}
-
 function noNestedFreshUnderShallowRule(sourceCode, filename) {
   return deferredSelectorRule(sourceCode, filename, ({ selector, shallow, state }) => {
     if (!shallow || !selector) {
       return null
     }
     const nestedFresh = returnedExpressions(selector)
-      .flatMap((expression) => expandThroughNamedHelper(expression, state))
-      .flatMap((expression) => nestedFreshValues(expression, state))
-      .flatMap((expression) => expandThroughNamedHelper(expression, state))
-      .find(isAllocatingExpression)
+      .flatMap((expression) => expandThroughNamedHelper(expression, state, ANALYSIS_HELPERS))
+      .flatMap((expression) => nestedFreshValues(expression, selector, state, ANALYSIS_HELPERS))
+      .flatMap((expression) => expandThroughNamedHelper(expression, state, ANALYSIS_HELPERS))
+      .find((expression) => allocates(expression, false, selector, state, ANALYSIS_HELPERS))
     return nestedFresh
       ? {
           node: nestedFresh,

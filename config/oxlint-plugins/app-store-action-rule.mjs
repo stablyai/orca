@@ -1,5 +1,9 @@
 import { APP_STORE_ACTION_KEYS } from './app-store-action-keys.mjs'
-import { isStoreKeyHooksSource, STORE_KEY_HOOK_SPECS } from './app-store-key-hooks-rules.mjs'
+import {
+  isStoreKeyHooksSource,
+  resolveStaticStringValue,
+  STORE_KEY_HOOK_SPECS
+} from './app-store-key-hooks-rules.mjs'
 import { isLocalShallowSource } from './app-store-shallow-rule.mjs'
 
 const FUNCTION_NODES = new Set([
@@ -260,7 +264,7 @@ export function createNoActionSelectorRule(context) {
         if (keyHookSpec) {
           for (const keyIndex of keyHookSpec.keyIndices) {
             const keyArg = node.arguments[keyIndex]
-            const key = staticStringValue(keyArg)
+            const key = resolveStaticStringValue(keyArg, sourceCode)
             if (key && APP_STORE_ACTION_KEYS.has(key)) {
               context.report({ node: keyArg, message: NO_ACTION_SELECTOR_MESSAGE })
             }

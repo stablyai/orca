@@ -286,4 +286,121 @@ export function reactHelper(setState: Dispatch<SetStateAction<{ flag: boolean }>
       'app-store-performance(no-full-state-spread-in-set)'
     ])
   })
+
+  it('guards against recursive flatMap cycles, non-array flatMap objects, chained/Object.entries/aliased allocations, useCallback/casts, conditional equality, key aliases, SliceSet/captured snapshots, and destructured React dispatchers', () => {
+    // 1) Recursive flatMap does not stack-overflow; mixed action+state selector is not narrowed
+    const safeEdge = lintSnippet(
+      'src/renderer/src/components/sidebar/workspace-card/safe-edge.tsx',
+      `
+import type React from 'react'
+import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+
+function parts(id: string): string[] {
+  return id.includes('/') ? id.split('/').flatMap(parts) : [id]
+}
+
+export function Safe({ id }: { id: string }) {
+  const a = useAppStoreKey('repos', useShallow((repos) => repos.flatMap((r) => parts(r.id))))
+  const b = useAppStore((s) => (s.activeWorktreeId ? s.getKnownWorktreeById(s.activeWorktreeId) : null))
+  return [a, b]
+}
+
+export function destructuredReact({
+  setState,
+  get
+}: {
+  setState: React.Dispatch<React.SetStateAction<{ flag: boolean }>>
+  get: () => { flag: boolean }
+}) {
+  setState((prev) => ({ ...prev, flag: !get().flag }))
+}
+`
+    )
+    expect(safeEdge).toEqual([])
+
+    // 2) All Codex R2 bypasses are caught
+    const badEdge = lintSnippet(
+      'src/renderer/src/components/bad-edge-r2.tsx',
+      `
+import { useCallback } from 'react'
+import { shallow, useShallow } from '@/store/shallow'
+import { useAppStoreKey, useAppStoreKeys2 } from '@/store/use-app-store-keys'
+
+const ACTION_KEY = 'openModal' as const
+const HOT_KEY = 'tabsByWorktree' as const
+
+export function BadR2({ enabled }: { enabled: boolean }) {
+  const a = useAppStoreKeys2('repos', 'settings', (repos) => repos.flatMap((r) => ({ id: r.id })), shallow)
+  const b = useAppStoreKeys2('repos', 'settings', (repos) => repos.map((r) => ({ id: r.id })).filter(Boolean), shallow)
+  const c = useAppStoreKey('repos', useShallow((repos) => Object.entries(repos)))
+  const d = useAppStoreKey('repos', (repos) => {
+    const ids = repos.map((r) => r.id)
+    return ids
+  })
+  const e = useAppStoreKey('repos', useShallow((repos) => {
+    const ids = repos.map((r) => r.id)
+    return { ids }
+  }))
+  const f = useAppStoreKey('repos', useCallback((r) => r.map((x) => x.id), []))
+  const g = useAppStoreKeys2('settings', 'activeModal', (s, m) => [s, m], enabled ? shallow : Object.is)
+  const h = useAppStoreKeys2('tabsByWorktree', 'settings', (map, s) => [map, s] as const, shallow)
+  const i = useAppStoreKey(ACTION_KEY)
+  const j = useAppStoreKey(HOT_KEY)
+  return [a, b, c, d, e, f, g, h, i, j]
+}
+`
+    )
+    expect(badEdge.map((d) => d.code).toSorted()).toEqual(
+      [
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-nested-fresh-under-shallow)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-fresh-selector-result)',
+        'app-store-performance(no-whole-hot-map-selector)',
+        'app-store-performance(no-action-selector)',
+        'app-store-performance(no-whole-hot-map-selector)'
+      ].toSorted()
+    )
+
+    // 3) JiraSliceSet and captured snapshot from enclosing scope are caught; destructured React Dispatch in store/ is allowed
+    const storeR2 = lintSnippet(
+      'src/renderer/src/store/slices/r2-spread.ts',
+      `
+import type React from 'react'
+type JiraSliceSet = (partial: any) => void
+
+export function update(set: JiraSliceSet) {
+  set((s: any) => ({ ...s, sortEpoch: 1 }))
+}
+
+export function createSlice(set: any, get: any) {
+  return {
+    run: () => {
+      const snapshot = get()
+      set((s: any) => ({ ...snapshot, sortEpoch: s.sortEpoch + 1 }))
+    }
+  }
+}
+
+export function uiHelper({
+  setState,
+  get
+}: {
+  setState: React.Dispatch<React.SetStateAction<{ flag: boolean }>>
+  get: () => { flag: boolean }
+}) {
+  setState((prev) => ({ ...prev, flag: !get().flag }))
+}
+`
+    )
+    expect(storeR2.map((d) => d.code)).toEqual([
+      'app-store-performance(no-full-state-spread-in-set)',
+      'app-store-performance(no-full-state-spread-in-set)'
+    ])
+  })
 })

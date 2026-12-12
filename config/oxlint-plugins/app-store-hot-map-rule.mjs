@@ -1,4 +1,4 @@
-import { staticStringValue, unwrapExpression } from './app-store-key-hooks-rules.mjs'
+import { resolveStaticStringValue, unwrapExpression } from './app-store-key-hooks-rules.mjs'
 
 // Fleet-keyed maps that get a new reference whenever any one host, pane, tab or worktree changes,
 // so a whole-map selector re-renders its owner for every other entry's update.
@@ -61,13 +61,16 @@ function unwrapParam(param) {
 
 function isUndefinedLiteral(rawNode, state, variableFor) {
   const node = unwrapExpression(rawNode)
-  return (
-    node?.type === 'Identifier' && node.name === 'undefined' && variableFor(node, state) === null
-  )
+  if (node?.type !== 'Identifier' || node.name !== 'undefined') {
+    return false
+  }
+  const variable = variableFor(node, state)
+  return !variable || variable.defs.length === 0
 }
 
 // Resolve only the selector parameter and its local const aliases, never a same-named outer value.
-function selectorValue(expression, selector, state, variableFor, seen = new Set()) {
+function selectorValue(rawExpression, selector, state, variableFor, seen = new Set()) {
+  const expression = unwrapExpression(rawExpression)
   if (expression?.type === 'MemberExpression') {
     const field = propertyName(expression)
     return HOT_STORE_FIELDS.has(field) &&
@@ -105,7 +108,8 @@ function selectorValue(expression, selector, state, variableFor, seen = new Set(
 }
 
 /** Fallbacks, branches, local const aliases and one level under useShallow: values reaching the subscriber unchanged. */
-function wholeValueCandidates(expression, shallow, localInit, seen = [new Set(), new Set()]) {
+function wholeValueCandidates(rawExpression, shallow, localInit, seen = [new Set(), new Set()]) {
+  const expression = unwrapExpression(rawExpression)
   const expand = (node, nested = shallow) => wholeValueCandidates(node, nested, localInit, seen)
   if (expression?.type === 'LogicalExpression') {
     // A truthy map on the left of `&&` never reaches the subscriber.
@@ -138,13 +142,15 @@ function propertyKey(property) {
 }
 
 /** A useShallow result's top-level values after local spreads, where a later key overrides an earlier one. */
-function shallowValues(literal, localInit) {
+function shallowValues(rawLiteral, localInit) {
+  const literal = unwrapExpression(rawLiteral)
   const byKey = new Map()
   const expanded = new Set()
-  const resolve = (node) => {
+  const resolve = (rawNode) => {
+    let node = unwrapExpression(rawNode)
     for (const chain = new Set(); node?.type === 'Identifier' && !chain.has(node);) {
       chain.add(node)
-      node = localInit(node)
+      node = unwrapExpression(localInit(node))
     }
     return node?.type === 'ObjectExpression' || node?.type === 'ArrayExpression' ? node : null
   }
@@ -221,7 +227,7 @@ export function inspectWholeHotMapSelector(
     const selectorOmitted = !selectorArg || isUndefinedLiteral(selectorArg, state, variableFor)
     if (keyHookSpec.optionalSelector && selectorOmitted) {
       const keyArg = node.arguments[keyHookSpec.keyIndices[0]]
-      const field = staticStringValue(keyArg)
+      const field = resolveStaticStringValue(keyArg, state.sourceCode)
       if (field && HOT_STORE_FIELDS.has(field)) {
         return { node: keyArg, message: hotMapMessage(field) }
       }
@@ -239,7 +245,10 @@ export function inspectWholeHotMapSelector(
   if (keyHookSpec) {
     const hotFieldByParamVar = new Map()
     for (let i = 0; i < keyHookSpec.keyIndices.length; i += 1) {
-      const field = staticStringValue(node.arguments[keyHookSpec.keyIndices[i]])
+      const field = resolveStaticStringValue(
+        node.arguments[keyHookSpec.keyIndices[i]],
+        state.sourceCode
+      )
       const param = unwrapParam(selector.params[i])
       if (field && HOT_STORE_FIELDS.has(field) && param?.type === 'Identifier') {
         const paramVar = variableFor(param, state)

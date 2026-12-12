@@ -155,13 +155,44 @@ function variableFor(node, sourceCode) {
   return null
 }
 
+export function resolveStaticStringValue(rawNode, sourceCode, seen = new Set()) {
+  const literal = staticStringValue(rawNode)
+  if (literal !== null) {
+    return literal
+  }
+  const node = unwrapExpression(rawNode)
+  if (!node || node.type !== 'Identifier' || !sourceCode || seen.has(node)) {
+    return null
+  }
+  seen.add(node)
+  const variable = variableFor(node, sourceCode)
+  if (!variable || variable.defs.length !== 1) {
+    return null
+  }
+  const def = variable.defs[0]
+  if (
+    def.type !== 'Variable' ||
+    def.node.id?.type !== 'Identifier' ||
+    def.node.parent?.kind !== 'const' ||
+    !def.node.init
+  ) {
+    return null
+  }
+  return resolveStaticStringValue(def.node.init, sourceCode, seen)
+}
+
+function isUnshadowedGlobal(node, sourceCode) {
+  const variable = variableFor(node, sourceCode)
+  return !variable || variable.defs.length === 0
+}
+
 export function isObjectIsExpression(rawNode, sourceCode) {
   const node = unwrapExpression(rawNode)
   if (!node) {
     return true
   }
   if (node.type === 'Identifier' && node.name === 'undefined') {
-    return variableFor(node, sourceCode) === null
+    return isUnshadowedGlobal(node, sourceCode)
   }
   if (node.type !== 'MemberExpression' || node.optional) {
     return false
@@ -171,7 +202,7 @@ export function isObjectIsExpression(rawNode, sourceCode) {
   return (
     obj?.type === 'Identifier' &&
     obj.name === 'Object' &&
-    variableFor(obj, sourceCode) === null &&
+    isUnshadowedGlobal(obj, sourceCode) &&
     prop === 'is'
   )
 }
@@ -183,14 +214,25 @@ function staticPropertyKey(member) {
   return staticStringValue(member.property)
 }
 
-function isMutatedMember(member) {
+function isMutatedOrCalledMember(member) {
   let current = member
-  while (current.parent?.type === 'ChainExpression') {
+  while (
+    current.parent &&
+    (current.parent.type === 'ChainExpression' ||
+      current.parent.type === 'ParenthesizedExpression' ||
+      current.parent.type === 'TSNonNullExpression' ||
+      current.parent.type === 'TSAsExpression' ||
+      current.parent.type === 'TSSatisfiesExpression')
+  ) {
     current = current.parent
   }
   const parent = current.parent
   if (!parent) {
     return false
+  }
+  // Calling a store method (e.g. `s.getKnownWorktreeById(...)`) reads arbitrary extra keys via `get()`.
+  if (parent.type === 'CallExpression' && parent.callee === current) {
+    return true
   }
   if (parent.type === 'AssignmentExpression' && parent.left === current) {
     return true
@@ -252,7 +294,7 @@ function collectSimpleTopLevelKeys(selector, sourceCode) {
     if (!parent || parent.type !== 'MemberExpression' || parent.object !== current) {
       return null
     }
-    if (isMutatedMember(parent)) {
+    if (isMutatedOrCalledMember(parent)) {
       return null
     }
     const key = staticPropertyKey(parent)
@@ -347,7 +389,8 @@ export function createPreferKeyScopedSelectorRule(context) {
           continue
         }
         const keyList = [...keys]
-        if (keyList.every((key) => APP_STORE_ACTION_KEYS.has(key))) {
+        // Store actions/methods can read arbitrary keys via `get()`, so never narrow mixed action+state selectors.
+        if (keyList.some((key) => APP_STORE_ACTION_KEYS.has(key))) {
           continue
         }
         if (keyList.some((key) => RENDERER_LAYOUT_FIELDS.has(key))) {

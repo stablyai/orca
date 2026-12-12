@@ -190,7 +190,7 @@ function findFullStateSpread(objects, matchers, boundaryNode, sourceCode) {
 }
 
 const REACT_DISPATCH_TYPE = /\b(?:Dispatch|SetStateAction)\b/
-const STORE_SETTER_TYPE = /\b(?:StateCreator|StoreApi|AppState|SliceSet|SetState)\b/
+const STORE_SETTER_TYPE = /SliceSet\b|\b(?:StateCreator|StoreApi|AppState|SetState)\b/
 
 function unwrapParam(param) {
   return param?.type === 'AssignmentPattern' ? param.left : param
@@ -198,6 +198,57 @@ function unwrapParam(param) {
 
 function typeAnnotationText(node, sourceCode) {
   return node?.typeAnnotation ? sourceCode.getText(node.typeAnnotation) : ''
+}
+
+function propertyTypeTextInAnnotation(typeAnnotation, propName, sourceCode) {
+  const tsType = typeAnnotation?.typeAnnotation
+  if (!tsType) {
+    return ''
+  }
+  if (tsType.type === 'TSTypeLiteral') {
+    for (const member of tsType.members) {
+      if (
+        member.type === 'TSPropertySignature' &&
+        !member.computed &&
+        identifierName(member.key) === propName
+      ) {
+        return sourceCode.getText(member)
+      }
+    }
+    return ''
+  }
+  if (tsType.type === 'TSIntersectionType') {
+    for (const part of tsType.types) {
+      const hit = propertyTypeTextInAnnotation({ typeAnnotation: part }, propName, sourceCode)
+      if (hit) {
+        return hit
+      }
+    }
+  }
+  return ''
+}
+
+function isReactDispatchProperty(pattern, propName, initNode, sourceCode) {
+  const propText = propertyTypeTextInAnnotation(pattern.typeAnnotation, propName, sourceCode)
+  if (REACT_DISPATCH_TYPE.test(propText)) {
+    return true
+  }
+  const unwrappedInit = unwrapExpression(initNode)
+  if (unwrappedInit?.type === 'Identifier') {
+    const initVar = variableFor(unwrappedInit, sourceCode)
+    const initDef = initVar?.defs.length === 1 ? initVar.defs[0] : null
+    if (initDef?.type === 'Parameter') {
+      const initPropText = propertyTypeTextInAnnotation(
+        initDef.name.typeAnnotation,
+        propName,
+        sourceCode
+      )
+      if (REACT_DISPATCH_TYPE.test(initPropText)) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 function findSiblingGetInPattern(pattern, sourceCode) {
@@ -242,8 +293,13 @@ function findEnclosingSliceSetter(callee, sourceCode) {
     }
     // Destructured parameter: `({ set, get }) => ...`
     if (def.name.parent?.type === 'Property' && def.name.parent.parent?.type === 'ObjectPattern') {
-      const getParamVar = findSiblingGetInPattern(def.name.parent.parent, sourceCode)
-      const patternText = typeAnnotationText(def.name.parent.parent, sourceCode)
+      const pattern = def.name.parent.parent
+      const keyName = identifierName(def.name.parent.key)
+      if (keyName && isReactDispatchProperty(pattern, keyName, null, sourceCode)) {
+        return null
+      }
+      const getParamVar = findSiblingGetInPattern(pattern, sourceCode)
+      const patternText = typeAnnotationText(pattern, sourceCode)
       if (getParamVar || STORE_SETTER_TYPE.test(patternText)) {
         return { fn, getParamVar }
       }
@@ -272,6 +328,9 @@ function findEnclosingSliceSetter(callee, sourceCode) {
   ) {
     const keyName = identifierName(def.name.parent.key)
     if (keyName !== 'set' && keyName !== 'setState') {
+      return null
+    }
+    if (isReactDispatchProperty(def.node.id, keyName, def.node.init, sourceCode)) {
       return null
     }
     const getParamVar = findSiblingGetInPattern(def.node.id, sourceCode)
@@ -378,10 +437,11 @@ export function createNoFullStateSpreadInSetRule(context) {
           const objects = collectReturnedExpressions(firstArg).flatMap((expr) =>
             collectObjectExpressions(expr, firstArg, sourceCode)
           )
+          // Allow resolving captured full-state snapshots from the enclosing slice/function scope as well.
           const spread = findFullStateSpread(
             objects,
             { stateParamVar, getParamVar, appStoreVars },
-            firstArg,
+            outerBoundary,
             sourceCode
           )
           if (spread) {
