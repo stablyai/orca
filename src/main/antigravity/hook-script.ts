@@ -12,7 +12,7 @@ import {
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../agent-hooks/installation/commands/windows-native-hook-executable'
 
-// Matches ANTIGRAVITY_HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
+// Matches HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
 const ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE = 17
 
 export function getManagedScript(
