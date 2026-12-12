@@ -5,6 +5,7 @@ import {
 } from '../../shared/connector-action-contract'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { BOT_AVATAR_READ_SPEC } from './bot-avatar-read'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
@@ -44,10 +45,11 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'list'],
     summary: 'List the bots you can reach, what each is for, and the address that reaches it',
-    usage: 'orca bot list [--json]',
+    usage: 'orca bot list [--environment <server>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       ...BOT_NOTES,
+      '--json includes avatar (mascot, emoji, upload:<version>, or null), avatarColor, avatarOutfit, avatarRevision and avatarRevisionEpoch when provided by the host. Older hosts may omit these fields.',
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
     ]
@@ -62,6 +64,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },
+  BOT_AVATAR_READ_SPEC,
   {
     path: ['bot', 'chats'],
     summary:
