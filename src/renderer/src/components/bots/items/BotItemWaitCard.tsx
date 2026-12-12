@@ -6,7 +6,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
-import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
+import {
+  botItemActorName,
+  showsBotItemSenderHeader
+} from '../../../../../shared/bots/bot-item-actor-name'
 import { BotAvatarTile } from '../BotAvatar'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
@@ -28,14 +31,15 @@ export function BotItemWaitCard({
   const t = useTranslate()
   const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
   const title = t('bots.items.activity.waitingOn', 'Waiting on')
-  const name = event ? botItemActorName(event, item, t, bot, viewerAccountId) : title
+  const attributed = event && showsBotItemSenderHeader(event.actor) ? event : undefined
+  const name = attributed ? botItemActorName(attributed, item, t, bot, viewerAccountId) : title
   return (
     <BotItemActivityCard
       role="article"
       aria-label={title}
       avatar={
-        event ? (
-          <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />
+        attributed ? (
+          <BotItemActorAvatar bot={bot} actor={attributed.actor} name={name} />
         ) : (
           <BotAvatarTile
             src={null}
@@ -47,7 +51,7 @@ export function BotItemWaitCard({
       name={name}
       at={at}
     >
-      {event ? (
+      {attributed ? (
         <div className="flex items-center gap-1.5 text-[13px] leading-[19px] text-muted-foreground">
           <BotItemStatusIcon status="waiting" />
           {title}

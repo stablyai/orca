@@ -25,7 +25,10 @@ import {
   type BotItem,
   type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
-import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
+import {
+  botItemActorName,
+  showsBotItemSenderHeader
+} from '../../../../../shared/bots/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssigneeMenu'
 import { botItemStatusName } from './bot-item-status-name'
@@ -375,7 +378,7 @@ export function BotItemEventCard({
   }
   const name =
     otherBotName(event, item, botNames) ?? botItemActorName(event, item, t, bot, viewerAccountId)
-  const orca = event.actor.kind === 'orca'
+  const orca = !showsBotItemSenderHeader(event.actor)
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,
     name,

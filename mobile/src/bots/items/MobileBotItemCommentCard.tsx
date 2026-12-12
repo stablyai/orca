@@ -5,7 +5,10 @@ import { useEffect, useRef, useState, type Ref } from 'react'
 import { Animated, Pressable, Text, View, type HostInstance } from 'react-native'
 import { CircleAlert, UserRound } from 'lucide-react-native'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
-import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
+import {
+  botItemActorName,
+  showsBotItemSenderHeader
+} from '../../../../src/shared/bots/bot-item-actor-name'
 import { botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import type { Bot } from '../../../../src/shared/bot-types'
@@ -56,6 +59,9 @@ function CommentFace({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const { actor } = event
+  if (!showsBotItemSenderHeader(actor)) {
+    return null
+  }
   if (actor.kind === 'bot' && actor.botId === item.owner.botId) {
     return <MobileBotAvatar avatar={botAvatar} size={FACE} circular />
   }
@@ -121,33 +127,36 @@ export function MobileBotItemCommentCard({
   const prose = useBotItemProse()
   const shape = botItemQuestionShape(event.data)
   const text = mobileBotItemCommentWords({ ...event.data, text: entry.beside ?? shape.body })
-  const name = botItemActorName(event, item, t, viewer)
+  const showSender = showsBotItemSenderHeader(event.actor)
+  const name = showSender ? botItemActorName(event, item, t, viewer) : undefined
   return (
-    <View ref={ref} style={styles.card}>
+    <View ref={ref} style={[styles.card, !showSender && styles.systemRow]}>
       {flash ? <CommentFlash key={flash.at} still={flash.still} end={flash.end} /> : null}
       <View style={styles.body}>
-        <View style={styles.head}>
-          <View
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            pointerEvents="none"
-          >
-            <CommentFace event={event} item={item} name={name} botAvatar={botAvatar} />
+        {showSender && name !== undefined ? (
+          <View style={styles.head}>
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              pointerEvents="none"
+            >
+              <CommentFace event={event} item={item} name={name} botAvatar={botAvatar} />
+            </View>
+            {/* The time right after the name, on its baseline; a long name gives way first. */}
+            <View style={styles.byline}>
+              <Text style={styles.author} numberOfLines={1}>
+                {name}
+              </Text>
+              {/* Its own text, spaced by the row's gap: a space inside would land on the wrong side in RTL. */}
+              <Text style={styles.meta} accessibilityElementsHidden importantForAccessibility="no">
+                ·
+              </Text>
+              <Text style={styles.meta} accessibilityLabel={time.full(event.at)}>
+                {time.label(event.at)}
+              </Text>
+            </View>
           </View>
-          {/* The time right after the name, on its baseline; a long name gives way first. */}
-          <View style={styles.byline}>
-            <Text style={styles.author} numberOfLines={1}>
-              {name}
-            </Text>
-            {/* Its own text, spaced by the row's gap: a space inside would land on the wrong side in RTL. */}
-            <Text style={styles.meta} accessibilityElementsHidden importantForAccessibility="no">
-              ·
-            </Text>
-            <Text style={styles.meta} accessibilityLabel={time.full(event.at)}>
-              {time.label(event.at)}
-            </Text>
-          </View>
-        </View>
+        ) : null}
         {replyTo ? (
           <MobileBotItemReplyQuote text={replyTo.text} onShowQuestion={onShowQuestion ?? null} />
         ) : null}
@@ -198,6 +207,11 @@ export function MobileBotItemCommentCard({
           </View>
         ) : null}
       </View>
+      {!showSender ? (
+        <Text style={styles.meta} accessibilityLabel={time.full(event.at)}>
+          {time.label(event.at)}
+        </Text>
+      ) : null}
     </View>
   )
 }
@@ -260,6 +274,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.sheetGroup
   },
   body: { flex: 1, minWidth: 0, gap: spacing.sm },
+  systemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   byline: {
     flex: 1,
