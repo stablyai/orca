@@ -17,6 +17,7 @@ import {
   verifyWorktreePreparationLock,
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
+import { unlinkPreparationOwnershipMarker } from './worktree-preparation-ownership-marker'
 import type { FinalizedPreparedWorktree } from './worktree-create-preparation'
 
 export async function performPreparedWorktreeFinalization(
@@ -113,6 +114,7 @@ export async function performPreparedWorktreeFinalization(
           invalidateWslLinkedWorktreeGitRouting(preparedPath)
           invalidateWslLinkedWorktreeGitRouting(worktreePath)
         }
+        await unlinkPreparationOwnershipMarker(preparedPath, expectedLockReason, finalizeGitOptions)
         await verifyOwnership()
         await gitExecFileAsync(
           ['checkout', '--no-track', '-b', branch, targetHead],

@@ -6,10 +6,11 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { TerminalThemeCatalogSection } from './TerminalThemeSections'
 import { useWarpThemeImport } from './useWarpThemeImport'
 import { WarpThemeImportModal } from './WarpThemeImportModal'
+import { appStoreActions } from '@/store/actions'
 
 function TerminalThemesFixture(): React.JSX.Element {
   const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const warpThemes = useWarpThemeImport(updateSettings, settings)
   if (!settings) {
     throw new Error('The theme fixture requires settings.')

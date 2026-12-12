@@ -126,6 +126,7 @@ export async function acquireOwner(
       ...(acquired.accessAccountId !== undefined
         ? { accessAccountId: acquired.accessAccountId }
         : {}),
+      ...(acquired.reattached ? { reattached: true as const } : {}),
       ...(acquired.movedAccountHome ? { movedAccountHome: acquired.movedAccountHome } : {}),
       ...(acquired.accountRecipe
         ? {

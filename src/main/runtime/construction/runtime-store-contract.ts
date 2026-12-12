@@ -90,6 +90,7 @@ export type RuntimeStore = {
   installPendingOrcadMigrationReceivedBlobs?: Store['installPendingOrcadMigrationReceivedBlobs']
   installDeferredOrcadMigrationShellHistory?: Store['installDeferredOrcadMigrationShellHistory']
   hasPendingOrcadMigrationShellHistory?: Store['hasPendingOrcadMigrationShellHistory']
+  whenOrcadMigrationTerminalHistoryInstalled?: Store['whenOrcadMigrationTerminalHistoryInstalled']
   peekOrcadMigrationTerminalRestoreHint?: Store['peekOrcadMigrationTerminalRestoreHint']
   consumeOrcadMigrationTerminalRestoreHint?: Store['consumeOrcadMigrationTerminalRestoreHint']
   persistPtyBinding?: Store['persistPtyBinding']

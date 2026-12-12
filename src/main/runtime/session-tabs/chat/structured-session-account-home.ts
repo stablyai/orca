@@ -3,75 +3,33 @@ import { structuredAgentRuntimeMetadata } from '../../agent-session/installation
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
-import { agentWorkspaceTrustDecisionForWorkspace } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
-import { OrcaRuntimeWithStructuredSessionCliWriterHost } from './structured-session-cli-writer-host'
+import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import {
+  OrcaRuntimeWithStructuredSessionProjectAccess,
+  assertChatAgentAccess
+} from './structured-session-project-access'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
+import { getCompatibleSelectedCodexHomePath } from '../../../ipc/pty/host-env/codex-home'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import {
-  assertProjectAgentAccess,
-  assertProjectAgentAllowed,
-  verifiedLaunchAccount,
-  checkProjectAgentAccess
-} from '../../../agent-launch/access/project-agent-access'
-import { hasAgentAccessRules } from '../../../../shared/agent-accounts/access/agent-access-policy'
-import type {
-  VerifiedAgentLaunchAccess,
-  AgentLaunchAccessConfiguration
-} from '../../../../shared/agent-accounts/access/agent-access-policy'
 
-export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
-  assertStructuredAgentAccess(record: AgentSessionRecord): Promise<void> | undefined {
-    if (!hasAgentAccessRules(this.requireStore().getSettings().agentAccessPolicy)) {
-      return
-    }
-    return this.checkStructuredAgentAccess(record)
-  }
-
-  private async checkStructuredAgentAccess(record: AgentSessionRecord): Promise<void> {
-    const workspaceId = record.location?.workspaceId ?? ''
-    const cwd =
-      record.launchDirectory ??
-      (workspaceId ? (await this.resolveRuntimeFileTarget(workspaceId)).worktree.path : undefined)
-    const launched = record.launchedAccount
-    await assertProjectAgentAccess({
-      store: this.requireStore(),
-      workspaceId,
-      cwd,
-      agent: record.provider,
-      identity: {
-        accountId:
-          launched?.fence === record.lease.runtimeFence ? (launched.accessAccountId ?? null) : null
-      }
-    })
-  }
-
-  async verifyStructuredAgentLaunchAccess(
-    record: AgentSessionRecord,
-    cwd: string,
-    env: Record<string, string>,
-    configuration?: AgentLaunchAccessConfiguration
-  ): Promise<VerifiedAgentLaunchAccess> {
-    const accountId =
-      (await verifiedLaunchAccount(
-        this.requireStore(),
-        record.provider,
-        env,
-        cwd,
-        configuration?.args,
-        configuration?.settings
-      )) ?? null
-    const enforceAccountAccess = await assertChatAgentAccess({
-      store: this.requireStore(),
-      workspaceId: record.location?.workspaceId,
-      cwd,
-      agent: record.provider,
-      env,
-      identity: { accountId }
-    })
-    return { accountId, enforceAccountAccess }
-  }
+export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionProjectAccess {
+  // Single-flight and memoized per host Codex selection so concurrent/repeated non-Codex spawns prepare once.
+  private preparedNonCodexChatCodexHome: {
+    key: string
+    generation: number
+    home: string
+  } | null = null
+  private pendingNonCodexChatCodexHome: {
+    key: string
+    generation: number
+    promise: Promise<{ matched: boolean; home: string | null }>
+  } | null = null
+  private codexSelectionGeneration = 0
+  private codexSelectionGenerationWatched = false
+  private lastObservedCodexSelectionKey: string | null = null
 
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
   protected structuredAgentAccountHomeResolver(
@@ -104,12 +62,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           readCodexLaunchHome: this.resolveCodexStructuredLaunchHomeFn,
           workspaceTrustSettings: () => this.requireStore().getSettings(),
           workspaceTrustRepoDecision: (launchLocation) =>
-            launchLocation?.workspaceKind === 'folder'
-              ? undefined
-              : agentWorkspaceTrustDecisionForWorkspace(
-                  launchLocation?.workspaceId,
-                  this.requireStore()
-                ),
+            structuredChatWorkspaceTrustDecision(launchLocation, this.requireStore()),
           // The chat host's own state root (ensureStructuredAgentSessionHost).
           stateDirectory: getProfileUserDataPath(),
           hostLaunchEnvironment: (agent) =>
@@ -202,6 +155,132 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     return (await prepare?.({ launchEnv, location })) ?? null
   }
 
+  /** Prepare the host's selected managed Codex account home for a non-Codex chat; null leaves CODEX_HOME untouched. */
+  async prepareSelectedCodexHomeForChat(): Promise<string | null> {
+    if (this.prepareCodexStructuredLaunchFn) {
+      const prepare = this.prepareCodexStructuredLaunchFn
+      const readSelection = (): { key: string; homePath: string } | null => {
+        const settings = this.requireStore().getSettings()
+        const hostAccountId = normalizeCodexRuntimeSelection(settings).host
+        if (hostAccountId === null) {
+          return null
+        }
+        const homePath =
+          settings.codexManagedAccounts
+            ?.find((account) => account.id === hostAccountId)
+            ?.managedHomePath?.trim() ?? ''
+        return { key: `${hostAccountId}\0${homePath}`, homePath }
+      }
+      if (!this.codexSelectionGenerationWatched) {
+        this.codexSelectionGenerationWatched = true
+        this.lastObservedCodexSelectionKey = readSelection()?.key ?? null
+        this.requireStore().onSettingsChanged?.((updates) => {
+          if (
+            'activeCodexManagedAccountId' in updates ||
+            'activeCodexManagedAccountIdsByRuntime' in updates ||
+            'codexManagedAccounts' in updates
+          ) {
+            const nextKey = readSelection()?.key ?? null
+            if (nextKey !== this.lastObservedCodexSelectionKey) {
+              this.lastObservedCodexSelectionKey = nextKey
+              this.codexSelectionGeneration += 1
+              this.preparedNonCodexChatCodexHome = null
+            }
+          }
+        })
+      }
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const selection = readSelection()
+        const generation = this.codexSelectionGeneration
+        this.lastObservedCodexSelectionKey = selection?.key ?? null
+        if (selection === null) {
+          this.preparedNonCodexChatCodexHome = null
+          return null
+        }
+        const { key } = selection
+        if (
+          this.preparedNonCodexChatCodexHome?.key === key &&
+          this.preparedNonCodexChatCodexHome.generation === generation
+        ) {
+          return this.preparedNonCodexChatCodexHome.home
+        }
+        this.preparedNonCodexChatCodexHome = null
+        if (
+          this.pendingNonCodexChatCodexHome?.key === key &&
+          this.pendingNonCodexChatCodexHome.generation === generation
+        ) {
+          const result = await this.pendingNonCodexChatCodexHome.promise
+          if (
+            result.matched &&
+            this.codexSelectionGeneration === generation &&
+            readSelection()?.key === key
+          ) {
+            return result.home
+          }
+          continue
+        }
+        const work = (async (): Promise<{ matched: boolean; home: string | null }> => {
+          const home = await prepare({ launchEnv: {}, pollWindowsSandboxMarker: false })
+          const current = readSelection()
+          if (this.codexSelectionGeneration !== generation || current?.key !== key) {
+            return { matched: false, home: null }
+          }
+          const compatible = getCompatibleSelectedCodexHomePath(
+            { runtime: 'host' },
+            home?.trim() || null
+          )
+          if (!compatible) {
+            return { matched: true, home: null }
+          }
+          // Reject a home that belongs to another account (e.g. an A -> B -> A switch mid-prep).
+          let resolvedExpected: string | null = null
+          if (this.resolveCodexStructuredLaunchHomeFn) {
+            try {
+              resolvedExpected =
+                (await this.resolveCodexStructuredLaunchHomeFn({ launchEnv: {} }))?.trim() || null
+            } catch {
+              resolvedExpected = null
+            }
+          }
+          const expectedHome = resolvedExpected ?? (current.homePath || null)
+          if (
+            expectedHome &&
+            normalizeRuntimePathForComparison(compatible) !==
+              normalizeRuntimePathForComparison(expectedHome)
+          ) {
+            return { matched: false, home: null }
+          }
+          if (this.codexSelectionGeneration !== generation || readSelection()?.key !== key) {
+            return { matched: false, home: null }
+          }
+          this.preparedNonCodexChatCodexHome = { key, generation, home: compatible }
+          return { matched: true, home: compatible }
+        })()
+        const entry = { key, generation, promise: work }
+        this.pendingNonCodexChatCodexHome = entry
+        try {
+          const result = await work
+          if (
+            result.matched &&
+            this.codexSelectionGeneration === generation &&
+            readSelection()?.key === key
+          ) {
+            return result.home
+          }
+        } finally {
+          if (this.pendingNonCodexChatCodexHome === entry) {
+            this.pendingNonCodexChatCodexHome = null
+          }
+        }
+      }
+      return null
+    }
+    // A WSL guest host has no local account services; its desktop pushes the distro's selected home.
+    await this.accounts.prepareHostAgentLaunch(null)
+    const pushed = this.accounts.hostLaunchEnvFor(null).CODEX_HOME?.trim()
+    return pushed ? getCompatibleSelectedCodexHomePath({ runtime: 'host' }, pushed) : null
+  }
+
   /** Resolve account home through this host's agent registration when reading catalogs or switching harnesses. */
   async resolveStructuredAgentAccountHome(
     agent: StructuredAgentId,
@@ -231,27 +310,6 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     return resolveAccountHome(
       { launchEnv, location: scope?.location ?? null },
       scope?.permissionMode
-    )
-  }
-}
-
-async function assertChatAgentAccess(
-  input: Parameters<typeof assertProjectAgentAccess>[0],
-  agentsOnly = false
-): Promise<boolean> {
-  try {
-    if (agentsOnly) {
-      await assertProjectAgentAllowed(input)
-      return false
-    }
-    return await checkProjectAgentAccess(input)
-  } catch (error) {
-    throw agentSessionRefusalError(
-      'agent_session_operation_invalid',
-      { reason: 'projectAgentAccessDenied' },
-      error instanceof Error
-        ? error.message
-        : 'The project agent access policy could not be verified.'
     )
   }
 }
