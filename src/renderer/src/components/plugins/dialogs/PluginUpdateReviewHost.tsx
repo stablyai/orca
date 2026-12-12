@@ -32,19 +32,19 @@ const PluginUpdateAllDialog = lazy(() =>
 async function loadPluginUpdateReviewData(
   pluginKeys: readonly string[]
 ): Promise<{ entries: PluginListEntry[]; orcaVersion: string | null }> {
-  const [{ pluginListEntryFromInstalled }, { pluginHostVersion }, plugins, rawVersion] =
-    await Promise.all([
-      import('../list/plugin-list-entries'),
-      import('../../../../../shared/plugins/installation/plugin-host-version'),
-      window.api.plugins.list(),
-      window.api.updater.getVersion().catch(() => null)
-    ])
+  const [{ pluginListEntryFromInstalled }, plugins, orcaVersion] = await Promise.all([
+    import('../list/plugin-list-entries'),
+    window.api.plugins.list(),
+    import('../state/use-plugin-page-navigation')
+      .then(({ readOrcaVersion }) => readOrcaVersion())
+      .catch(() => null)
+  ])
   const wanted = new Set(pluginKeys)
   return {
     entries: plugins
       .filter((plugin) => wanted.has(plugin.pluginKey))
       .map((plugin) => pluginListEntryFromInstalled(plugin)),
-    orcaVersion: rawVersion ? pluginHostVersion(rawVersion) : null
+    orcaVersion
   }
 }
 
