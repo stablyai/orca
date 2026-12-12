@@ -54,6 +54,30 @@ it.each([
   }
 )
 
+it.each([
+  { root: '/repo', input: 'src/./lib/../a\\b.ts', expected: 'src/a\\b.ts' },
+  { root: '/repo', input: '/repo/src/lib/../a\\b.ts', expected: 'src/a\\b.ts' },
+  { root: '/repo/.', input: '/repo/README.md', expected: 'README.md' },
+  { root: 'D:\\repo', input: 'src\\lib\\..\\README.md', expected: 'src/README.md' },
+  { root: 'D:\\repo', input: 'D:\\repo\\src\\lib\\..\\README.md', expected: 'src/README.md' },
+  { root: '/repo', input: './src/lib/../README.md', expected: 'src/README.md' },
+  {
+    root: '//wsl.localhost/Ubuntu/home/me/repo',
+    input: '/home/me/repo/src/../README.md',
+    expected: 'README.md'
+  }
+])('resolves $input against the selected remote root $root', async ({ root, input, expected }) => {
+  // An inherited distro would hide the UNC-cwd fallback this row locks.
+  vi.stubEnv('ORCA_CLI_WSL_DISTRO', '')
+  vi.stubEnv('WSL_DISTRO_NAME', '')
+  try {
+    const ctx = createContext(true, '//wsl.localhost/Ubuntu/home/me/elsewhere', root)
+    expect(await resolveFilePath(ctx, 'id:wt-1', input)).toBe(expected)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 it('maps a Linux path into a UNC worktree when the WSL caller stands on a drive path', async () => {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
   Object.defineProperty(process, 'platform', { value: 'win32' })

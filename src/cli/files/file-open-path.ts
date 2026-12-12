@@ -1,21 +1,26 @@
-import { resolve as resolvePath } from 'node:path'
+import { statSync } from 'node:fs'
+import { basename, dirname, join, posix, sep } from 'node:path'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isRuntimePathAbsolute,
-  relativePathInsideRoot
+  isWindowsAbsolutePathLike,
+  relativePathInsideRoot,
+  resolveRuntimePath
 } from '../../shared/file-access/cross-platform-path'
-import { isWslUncPath, toWindowsWslPath } from '../../shared/file-access/wsl-paths'
+import { isWslUncPath, parseWslUncPath, toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { resolveRealPathSync } from '../../shared/file-access/real-path-sync'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { getCallerExecutionHostId } from '../workspace-selection/caller-host-worktree-selection'
+import { isOnCallerFilesystem } from '../workspace-selection/caller-cwd-containment'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 // Only UNC roots need Linux-path translation; backslash filenames have no equivalent Windows spelling.
-function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): string {
-  // The bridge keeps the caller's distro when /mnt/c makes cwd a drive path; interop may set WSL_DISTRO_NAME.
-  const distro = getWslCallerDistro(cwd) || process.env.WSL_DISTRO_NAME
+export function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): string {
+  // Bridge distro wins on Windows. Off Windows, WSL_DISTRO_NAME or a UNC cwd still names it.
+  const distro =
+    getWslCallerDistro(cwd) || process.env.WSL_DISTRO_NAME || parseWslUncPath(cwd)?.distro
   if (
     !distro ||
     !path.startsWith('/') ||
@@ -28,6 +33,39 @@ function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): 
   return toWindowsWslPath(path, distro)
 }
 
+// POSIX filenames can contain literal backslashes, including when the CLI runs on Windows.
+export function normalizeFileOpenPath(rootPath: string, path: string, local = false): string {
+  if (
+    isWindowsAbsolutePathLike(path) ||
+    (!path.startsWith('/') && isWindowsAbsolutePathLike(rootPath))
+  ) {
+    return resolveRuntimePath(rootPath, path)
+  }
+  if (local && process.platform !== 'win32' && path.includes('..')) {
+    // POSIX follows symlinks before the next .., even when the requested file does not exist yet.
+    const raw = path.startsWith('/') ? path : `${rootPath}/${path}`
+    const prefix = /^.*\/\.\.(?=\/|$)/s.exec(raw)?.[0]
+    if (prefix) {
+      try {
+        // Darwin realpath collapses `file/..` even though traversal through a regular file fails.
+        statSync(prefix)
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+          throw new RuntimeClientError(
+            'invalid_argument',
+            'Cannot traverse a parent directory in that file path.'
+          )
+        }
+      }
+      const physical = resolveRealPathSync(prefix)
+      if (physical) {
+        return posix.join(physical, raw.slice(prefix.length))
+      }
+    }
+  }
+  return posix.resolve(rootPath, path)
+}
+
 function worktreeRootTargetError(): RuntimeClientError {
   return new RuntimeClientError(
     'invalid_argument',
@@ -35,21 +73,33 @@ function worktreeRootTargetError(): RuntimeClientError {
   )
 }
 
-// cwd may be the physical spelling while a registered root keeps a symlinked one.
-function relativePathInsideRealRoot(
-  rootPath: string,
-  cwd: string,
-  typedPath: string
-): string | null {
-  // An SSH caller's cwd names a directory on its own host, not this filesystem.
-  if (getCallerExecutionHostId() !== LOCAL_EXECUTION_HOST_ID) {
+export function realPathForComparison(path: string): string | null {
+  const existing = resolveRealPathSync(path)
+  if (existing) {
+    return existing
+  }
+  const realParent = resolveRealPathSync(dirname(path))
+  if (!realParent) {
     return null
   }
-  const realRoot = resolveRealPathSync(rootPath)
-  const realCwd = resolveRealPathSync(cwd)
-  return realRoot && realCwd
-    ? relativePathInsideRoot(realRoot, resolvePath(realCwd, typedPath))
-    : null
+  const name = basename(path)
+  if (!name || name === '.' || name === '..') {
+    return realParent
+  }
+  return join(realParent, name)
+}
+
+function relativePathInsideRealRoot(root: string, path: string): string | null {
+  const realRoot = resolveRealPathSync(root)
+  if (!realRoot) {
+    return null
+  }
+  const direct = relativePathInsideRoot(realRoot, path)
+  if (direct !== null) {
+    return direct
+  }
+  const realFile = realPathForComparison(path)
+  return realFile === null ? null : relativePathInsideRoot(realRoot, realFile)
 }
 
 // `./` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` segments.
@@ -61,29 +111,48 @@ export async function resolveFilePath(
   typedPath: string
 ): Promise<string> {
   const cwdRelative = CWD_RELATIVE_PREFIX.test(typedPath)
-  if (cwdRelative && ctx.client.isRemote) {
-    // The client cwd can't locate server files, so anchor remote paths at the worktree root.
-    const relativePath = typedPath.replace(/^(?:\.[\\/]+)+/, '')
-    if (relativePath === '' || relativePath === '.') {
-      throw worktreeRootTargetError()
-    }
-    return relativePath
+  // A paired client's cwd cannot locate server files. Its ./ paths are relative to the selected root.
+  const path = cwdRelative
+    ? ctx.client.isRemote
+      ? typedPath.replace(/^(?:\.[\\/]+)+/, '')
+      : `${ctx.cwd}${ctx.cwd.endsWith(sep) ? '' : sep}${typedPath}`
+    : typedPath
+  if (path === '' || path === '.') {
+    throw worktreeRootTargetError()
   }
-  const path = cwdRelative ? resolvePath(ctx.cwd, typedPath) : typedPath
-  if (!isRuntimePathAbsolute(path)) {
+  const absolute = isRuntimePathAbsolute(path)
+  if (!absolute && !/(?:^|[\\/])\.{1,2}(?:[\\/]|$)/.test(path)) {
     return path
   }
-  // Relativize only paths inside the worktree; leave others for the runtime guard.
   const result = await ctx.client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
     worktree
   })
 
-  const rootPath = result.result.worktree.path
+  const local =
+    !ctx.client.isRemote &&
+    getCallerExecutionHostId() === LOCAL_EXECUTION_HOST_ID &&
+    isOnCallerFilesystem(result.result.worktree)
+  const storedRoot = result.result.worktree.path
+  const rootPath = normalizeFileOpenPath(storedRoot, storedRoot, local)
+  const candidate = normalizeFileOpenPath(
+    rootPath,
+    toWorktreeRootPathFlavor(rootPath, ctx.cwd, path),
+    local
+  )
   const relativePath =
-    relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)) ??
-    (cwdRelative ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath) : null)
+    relativePathInsideRoot(rootPath, candidate) ??
+    (local ? relativePathInsideRealRoot(rootPath, candidate) : null)
   if (relativePath === '') {
     throw worktreeRootTargetError()
   }
-  return relativePath ?? path
+  if (relativePath === null && !absolute) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `That relative path is outside the selected worktree (${rootPath}).`,
+      {
+        nextSteps: ['Pass a file under that root or select its worktree with --worktree.']
+      }
+    )
+  }
+  return relativePath ?? candidate
 }
