@@ -1,4 +1,3 @@
-import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
 import {
   SETTINGS_SYNC_CATEGORIES,
   type SettingsSyncActionResult,
@@ -10,9 +9,7 @@ import {
   type SettingsSyncStatus,
   type SettingsSyncStrategy
 } from '../../shared/settings-sync/settings-sync-types'
-import { extractPortablePayload } from '../../shared/settings-sync/settings-sync-allowlist'
 import {
-  canonicalizeSyncPayload,
   diffSyncPayloads,
   filterPayloadByCategories
 } from '../../shared/settings-sync/settings-sync-merge'
@@ -26,7 +23,7 @@ import {
   type SettingsSyncSessionHost
 } from './settings-sync-session'
 import type { ApplyPayloadHost } from './settings-sync-apply'
-import { applyFirstSyncStrategy } from './settings-sync-first-sync'
+import { applyFirstSyncStrategy, isLocalProfilePristine } from './settings-sync-first-sync'
 import {
   performSteadyStateSync,
   uploadPayload,
@@ -80,27 +77,16 @@ export type SettingsSyncActionContext = {
   readonly handleOperationError: (error: unknown) => SettingsSyncActionResult
 }
 
-function isLocalProfilePristine(
-  localPayload: ReturnType<ReconcileHost['extractLocal']>['payload'],
-  categories: SettingsSyncCategories,
-  ignoredKeys: readonly string[]
-): boolean {
-  const defaults = getDefaultPersistedState('')
-  const defaultPayload = extractPortablePayload({
-    settings: defaults.settings,
-    ui: defaults.ui,
-    keybindings: undefined,
-    categories,
-    ignoredKeys: ignoredKeys.length ? new Set(ignoredKeys) : undefined
-  })
-  return canonicalizeSyncPayload(localPayload) === canonicalizeSyncPayload(defaultPayload)
-}
-
 export async function runEnableSync(
   ctrl: SettingsSyncActionContext,
   options: {
     strategy?: SettingsSyncStrategy
     resolutions?: Readonly<Record<string, SettingsSyncConflictChoice>>
+    reviewed?: {
+      remoteSyncGeneration: number
+      remoteRevision: number
+      localFingerprint: string
+    }
   } = {}
 ): Promise<SettingsSyncActionResult> {
   await ctrl.ensureLoaded()
@@ -134,7 +120,7 @@ export async function runEnableSync(
     const existingChoice = ctrl.getPendingFirstSyncChoice()
     if (!remote.exists || !remote.snapshot) {
       // Never silently reinitialize a cleared/corrupt head when the user confirmed a review of an older active copy.
-      if (existingChoice && (options.strategy || options.resolutions)) {
+      if ((existingChoice || options.reviewed) && (options.strategy || options.resolutions)) {
         ctrl.setPendingFirstSyncChoice(null)
         ctrl.resetTransientState('idle')
         ctrl.emitStatus()
@@ -180,11 +166,22 @@ export async function runEnableSync(
     })
 
     // Verify review freshness if the user confirmed a strategy from a pending choice dialog.
+    const reviewed = options.reviewed
+    const reviewMismatch =
+      Boolean(reviewed) &&
+      (!existingChoice ||
+        existingChoice.remoteRevision !== reviewed!.remoteRevision ||
+        existingChoice.remoteSyncGeneration !== reviewed!.remoteSyncGeneration ||
+        existingChoice.localFingerprint !== reviewed!.localFingerprint ||
+        reviewed!.remoteRevision !== remote.snapshot.revision ||
+        reviewed!.remoteSyncGeneration !== remote.snapshot.syncGeneration ||
+        reviewed!.localFingerprint !== localHash)
     const choiceIsStale =
-      Boolean(options.strategy && existingChoice) &&
-      (existingChoice!.remoteRevision !== remote.snapshot.revision ||
-        existingChoice!.remoteSyncGeneration !== remote.snapshot.syncGeneration ||
-        existingChoice!.localFingerprint !== localHash)
+      reviewMismatch ||
+      (Boolean(options.strategy && existingChoice) &&
+        (existingChoice!.remoteRevision !== remote.snapshot.revision ||
+          existingChoice!.remoteSyncGeneration !== remote.snapshot.syncGeneration ||
+          existingChoice!.localFingerprint !== localHash))
 
     if ((diff.totalDifferences > 0 && !options.strategy) || choiceIsStale) {
       ctrl.resetTransientState('idle')

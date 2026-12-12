@@ -53,6 +53,7 @@ export type ApplyPayloadHost = {
 export type ApplyPayloadResult = {
   readonly appliedKeys: string[]
   readonly skippedKeys: string[]
+  readonly concurrentSkippedKeys: string[]
   readonly postApplyHash: string | null
   readonly appliedCategories: SettingsSyncCategories
   readonly hadConcurrentLocalEdit: boolean
@@ -80,11 +81,17 @@ export async function applyPayloadLocally(
     ignoredKeysOverride?: readonly string[]
     expectedLocalBefore?: SettingsSyncPayload
     replaceAll?: boolean
+    assertOfflineFence?: () => void
   }
 ): Promise<ApplyPayloadResult> {
-  if (ctx) {
-    assertSameAccount(host.sessionHost, ctx)
+  const assertCanProceed = (): void => {
+    if (ctx) {
+      assertSameAccount(host.sessionHost, ctx)
+    } else {
+      options.assertOfflineFence?.()
+    }
   }
+  assertCanProceed()
   const ignoredKeys = options.ignoredKeysOverride ?? host.getIgnoredKeys()
   const baseCategories = options.categoriesOverride ?? host.getCategories()
 
@@ -105,6 +112,7 @@ export async function applyPayloadLocally(
       replaceAll: options.replaceAll === true
     })
     if (!expectedBefore) {
+      const concurrentSkippedKeys: string[] = []
       return {
         currentSettings,
         effectiveCategories,
@@ -113,6 +121,7 @@ export async function applyPayloadLocally(
         keybindingsPatch: patch.keybindingsPatch,
         appliedKeys: patch.appliedKeys,
         skippedKeys: patch.skippedKeys,
+        concurrentSkippedKeys,
         hadConcurrentLocalEdit: false
       }
     }
@@ -142,6 +151,7 @@ export async function applyPayloadLocally(
     return {
       appliedKeys: [],
       skippedKeys: plan.skippedKeys,
+      concurrentSkippedKeys: plan.concurrentSkippedKeys,
       postApplyHash: null,
       appliedCategories: plan.effectiveCategories,
       hadConcurrentLocalEdit: plan.hadConcurrentLocalEdit
@@ -173,9 +183,7 @@ export async function applyPayloadLocally(
         changedKeyCount: plan.appliedKeys.length
       }
     )
-    if (ctx) {
-      assertSameAccount(host.sessionHost, ctx)
-    }
+    assertCanProceed()
     if (host.getLocalChangeGeneration() !== genBeforeBackup) {
       plan = computePatch(options.expectedLocalBefore ?? prePullLocal)
       if (
@@ -186,6 +194,7 @@ export async function applyPayloadLocally(
         return {
           appliedKeys: [],
           skippedKeys: plan.skippedKeys,
+          concurrentSkippedKeys: plan.concurrentSkippedKeys,
           postApplyHash: null,
           appliedCategories: plan.effectiveCategories,
           hadConcurrentLocalEdit: true
@@ -200,6 +209,8 @@ export async function applyPayloadLocally(
   let finalAppliedCategories = plan.effectiveCategories
   let finalAppliedKeys = plan.appliedKeys
   const finalSkippedKeys = [...plan.skippedKeys]
+  const finalConcurrentSkippedKeys = [...plan.concurrentSkippedKeys]
+  let kbConcurrentEdit = false
 
   // Suppress store notifications ONLY during synchronous store mutations so any user store edit
   // occurring during async keybinding I/O or disk flush still bumps localChangeGeneration.
@@ -220,16 +231,20 @@ export async function applyPayloadLocally(
   }
 
   if (plan.keybindingsPatch) {
-    host.setApplyingKeybindings?.(true)
-    try {
-      keybindingSnapshot = await writeSyncedKeybindings(host.keybindings, plan.keybindingsPatch)
-      if (keybindingSnapshot === null) {
-        finalAppliedCategories = { ...plan.effectiveCategories, keybindings: false }
-        finalAppliedKeys = finalAppliedKeys.filter((key) => key !== 'keybindings')
-        finalSkippedKeys.push('keybindings')
-      }
-    } finally {
-      host.setApplyingKeybindings?.(false)
+    const kbWrite = await writeSyncedKeybindings(host.keybindings, plan.keybindingsPatch, {
+      assertCanPublish: assertCanProceed,
+      onReloading: (reloading) => host.setApplyingKeybindings?.(reloading)
+    })
+    keybindingSnapshot = kbWrite.snapshot
+    if (kbWrite.concurrentEdit) {
+      kbConcurrentEdit = true
+      finalAppliedKeys = finalAppliedKeys.filter((key) => key !== 'keybindings')
+      finalSkippedKeys.push('keybindings')
+      finalConcurrentSkippedKeys.push('keybindings')
+    } else if (keybindingSnapshot === null) {
+      finalAppliedCategories = { ...plan.effectiveCategories, keybindings: false }
+      finalAppliedKeys = finalAppliedKeys.filter((key) => key !== 'keybindings')
+      finalSkippedKeys.push('keybindings')
     }
   }
 
@@ -239,7 +254,9 @@ export async function applyPayloadLocally(
 
   // Detect any local edits made while awaiting keybindings write or disk flush.
   const hadConcurrentLocalEdit =
-    plan.hadConcurrentLocalEdit || host.getLocalChangeGeneration() !== genBeforeAsyncApply
+    plan.hadConcurrentLocalEdit ||
+    kbConcurrentEdit ||
+    host.getLocalChangeGeneration() !== genBeforeAsyncApply
 
   const postApplyHash = payloadSha256(
     extractLocalSyncPayload({
@@ -261,6 +278,7 @@ export async function applyPayloadLocally(
   return {
     appliedKeys: finalAppliedKeys,
     skippedKeys: finalSkippedKeys,
+    concurrentSkippedKeys: finalConcurrentSkippedKeys,
     postApplyHash,
     appliedCategories: finalAppliedCategories,
     hadConcurrentLocalEdit

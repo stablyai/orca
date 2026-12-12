@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, Cloud, CloudOff, FileCode2, RefreshCw } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Cloud, CloudOff, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
@@ -30,8 +30,7 @@ export function SettingsSyncStatusCard({
   onSyncNow,
   onEnable,
   onDisable,
-  onOpenConflicts,
-  onOpenInspect
+  onOpenConflicts
 }: {
   authStatus: OrcaProfileAuthStatus | null
   status: SettingsSyncStatus | null
@@ -49,7 +48,6 @@ export function SettingsSyncStatusCard({
   onEnable: () => void
   onDisable: () => void
   onOpenConflicts: () => void
-  onOpenInspect: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -62,15 +60,19 @@ export function SettingsSyncStatusCard({
   const lastSyncedLine = lastSyncedTimestamp
     ? t('settings.settingsSync.lastSyncedAt', 'Last synced {{time}}', { time: lastSyncedTimestamp })
     : null
-  const remoteDeviceLine = status
-    ? formatSyncDeviceLine(
-        status.lastRemoteUpdatedBy,
-        status.lastRemoteUpdatedAt,
-        locale,
-        status.clientId,
-        t
-      )
-    : null
+  const updatedByOtherDevice =
+    Boolean(status?.lastRemoteUpdatedBy) &&
+    (!status?.clientId || status?.lastRemoteUpdatedBy?.clientId !== status.clientId)
+  const remoteDeviceLine =
+    status && updatedByOtherDevice
+      ? formatSyncDeviceLine(
+          status.lastRemoteUpdatedBy,
+          status.lastRemoteUpdatedAt,
+          locale,
+          status.clientId,
+          t
+        )
+      : null
 
   const policyDisabled =
     status?.state === 'policy-disabled' || status?.disabledByTeamPolicy === true
@@ -92,10 +94,7 @@ export function SettingsSyncStatusCard({
           'Orca sign-in is unavailable in this build.'
         )
       }
-      return t(
-        'settings.settingsSync.accountRequiredLine',
-        'Sign in to an Orca account to sync portable preferences across computers.'
-      )
+      return t('settings.settingsSync.accountRequiredLine', 'Sync your settings across computers.')
     }
     if (policyDisabled) {
       return t(
@@ -122,10 +121,6 @@ export function SettingsSyncStatusCard({
   })()
 
   const isOffline = status?.state === 'offline'
-  const isSizeError =
-    status?.errorCode === 'payload_too_large' ||
-    status?.errorCode === 'payload_too_many_keys' ||
-    status?.errorCode === 'payload_too_many_nodes'
 
   return (
     <SettingsGroup bodyClassName="py-4">
@@ -150,20 +145,18 @@ export function SettingsSyncStatusCard({
                 allCategoriesOff={allCategoriesOff}
               />
             </div>
-            <p className="text-xs text-muted-foreground">{subtitleLine}</p>
+            <p className="text-xs text-muted-foreground wrap-anywhere">{subtitleLine}</p>
             {statusReady && connected && enabled && (lastSyncedLine || remoteDeviceLine) ? (
-              <p className="text-2xs text-muted-foreground">
-                {[
-                  lastSyncedLine,
-                  remoteDeviceLine
-                    ? t('settings.settingsSync.lastUpdatedBy', 'Cloud copy: {{device}}', {
-                        device: remoteDeviceLine
-                      })
-                    : null
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
+              <div className="space-y-0.5 text-2xs text-muted-foreground">
+                {lastSyncedLine ? <p className="wrap-anywhere">{lastSyncedLine}</p> : null}
+                {remoteDeviceLine ? (
+                  <p className="wrap-anywhere">
+                    {t('settings.settingsSync.lastUpdatedBy', 'Cloud copy: {{device}}', {
+                      device: remoteDeviceLine
+                    })}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
           </div>
 
@@ -182,20 +175,26 @@ export function SettingsSyncStatusCard({
               </OrcaSignInButton>
             ) : policyDisabled ? null : enabled ? (
               <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={isBusy || allCategoriesOff}
-                  onClick={onSyncNow}
-                >
-                  {showSyncSpinner ? (
-                    <LoadingSpinner className="size-3.5" />
-                  ) : (
-                    <RefreshCw aria-hidden="true" className="size-3.5" />
-                  )}
-                  {t('settings.settingsSync.syncNow', 'Sync now')}
-                </Button>
+                {status?.pendingConflicts ? (
+                  <Button type="button" size="sm" disabled={isBusy} onClick={onOpenConflicts}>
+                    {t('settings.settingsSync.reviewConflicts', 'Review conflicts')}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isBusy || allCategoriesOff}
+                    onClick={onSyncNow}
+                  >
+                    {showSyncSpinner ? (
+                      <LoadingSpinner className="size-3.5" />
+                    ) : (
+                      <RefreshCw aria-hidden="true" className="size-3.5" />
+                    )}
+                    {t('settings.settingsSync.syncNow', 'Sync now')}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="ghost"
@@ -268,25 +267,20 @@ export function SettingsSyncStatusCard({
         {statusReady && status && connected && status.pendingConflicts ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-warning-border bg-status-warning-background px-3.5 py-2.5 text-xs"
+            className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-background px-3.5 py-2.5 text-xs text-status-warning-text"
           >
-            <div className="flex min-w-0 items-center gap-2 text-status-warning-text">
-              <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
-              <span>
-                {t(
-                  'settings.settingsSync.conflictsBanner',
-                  '{{count}} setting conflicts need your choice before syncing can continue.',
-                  {
-                    count: status.pendingConflicts.items.length,
-                    defaultValue_one:
-                      '1 setting conflict needs your choice before syncing can continue.'
-                  }
-                )}
-              </span>
-            </div>
-            <Button type="button" variant="outline" size="sm" onClick={onOpenConflicts}>
-              {t('settings.settingsSync.reviewConflicts', 'Review conflicts')}
-            </Button>
+            <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+            <span>
+              {t(
+                'settings.settingsSync.conflictsBanner',
+                '{{count}} setting conflicts need your choice before syncing can continue.',
+                {
+                  count: status.pendingConflicts.items.length,
+                  defaultValue_one:
+                    '1 setting conflict needs your choice before syncing can continue.'
+                }
+              )}
+            </span>
           </div>
         ) : null}
 
@@ -317,11 +311,6 @@ export function SettingsSyncStatusCard({
                 }
               >
                 {t('settings.settingsSync.checkUpdates', 'Check for updates')}
-              </Button>
-            ) : isSizeError ? (
-              <Button type="button" variant="outline" size="sm" onClick={onOpenInspect}>
-                <FileCode2 aria-hidden="true" className="size-3.5" />
-                {t('settings.settingsSync.inspectButton', 'Inspect synced data')}
               </Button>
             ) : enabled && !allCategoriesOff && !policyDisabled ? (
               <Button

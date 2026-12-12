@@ -411,9 +411,6 @@ describe('SettingsSyncService', () => {
     // Backups list and restore work cleanly.
     const backups = await service.listBackups()
     expect(backups.length).toBeGreaterThanOrEqual(2)
-    const inspected = await service.inspectPayload()
-    expect(inspected.byteSize).toBeGreaterThan(0)
-    expect(inspected.keyCount).toBeGreaterThan(0)
 
     service.dispose()
   })

@@ -173,14 +173,6 @@ export type SettingsSyncBackupSummary = {
   categories: SettingsSyncCategories
 }
 
-export type SettingsSyncInspectResult = {
-  byteSize: number
-  maxBytes: number
-  keyCount: number
-  byCategoryBytes: Record<SettingsSyncCategory, number>
-  payload: SettingsSyncPayload
-}
-
 export type SettingsSyncState =
   | 'account-required'
   | 'policy-disabled'

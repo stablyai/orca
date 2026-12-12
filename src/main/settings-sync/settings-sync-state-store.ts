@@ -154,103 +154,102 @@ export async function readPersistedSettingsSyncState(
   let rawText: string
   try {
     rawText = await readFile(filePath, 'utf8')
-  } catch {
-    return createDefaultPersistedSyncState()
-  }
-  try {
-    const raw: unknown = JSON.parse(rawText)
-    if (!isRecord(raw) || raw.version !== 1) {
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
       return createDefaultPersistedSyncState()
     }
-    const obj = raw
-    const backupRaw = obj.lastBackupBeforePull
-    let lastBackupBeforePull: SettingsSyncBackupRecord | null = null
-    if (isRecord(backupRaw)) {
-      const createdAt = validTimestamp(backupRaw.createdAt)
-      if (
-        createdAt !== null &&
-        typeof backupRaw.revision === 'number' &&
-        isPayloadRecord(backupRaw.payload)
-      ) {
-        lastBackupBeforePull = {
-          createdAt,
-          revision: backupRaw.revision,
-          ...(typeof backupRaw.syncGeneration === 'number'
-            ? { syncGeneration: backupRaw.syncGeneration }
-            : {}),
-          payload: backupRaw.payload,
-          ...(backupRaw.categories
-            ? { categories: normalizeCategories(backupRaw.categories) }
-            : {}),
-          ...(Array.isArray(backupRaw.ignoredKeys)
-            ? { ignoredKeys: normalizeIgnoredKeys(backupRaw.ignoredKeys) }
-            : {})
-        }
-      }
-    }
-    const updatedByRaw = obj.lastRemoteUpdatedBy
-    let lastRemoteUpdatedBy: SettingsSyncUpdatedBy | null = null
-    if (isRecord(updatedByRaw)) {
-      lastRemoteUpdatedBy = {
-        ...(typeof updatedByRaw.clientId === 'string' && CLIENT_ID_RE.test(updatedByRaw.clientId)
-          ? { clientId: updatedByRaw.clientId }
+    throw error
+  }
+  const raw: unknown = JSON.parse(rawText)
+  if (!isRecord(raw) || raw.version !== 1) {
+    throw new Error('Corrupt settings sync state file')
+  }
+  const obj = raw
+  const backupRaw = obj.lastBackupBeforePull
+  let lastBackupBeforePull: SettingsSyncBackupRecord | null = null
+  if (isRecord(backupRaw)) {
+    const createdAt = validTimestamp(backupRaw.createdAt)
+    if (
+      createdAt !== null &&
+      typeof backupRaw.revision === 'number' &&
+      isPayloadRecord(backupRaw.payload)
+    ) {
+      lastBackupBeforePull = {
+        createdAt,
+        revision: backupRaw.revision,
+        ...(typeof backupRaw.syncGeneration === 'number'
+          ? { syncGeneration: backupRaw.syncGeneration }
           : {}),
-        machineLabel:
-          typeof updatedByRaw.machineLabel === 'string'
-            ? updatedByRaw.machineLabel.slice(0, 80)
-            : null,
-        platform:
-          updatedByRaw.platform === 'darwin' ||
-          updatedByRaw.platform === 'win32' ||
-          updatedByRaw.platform === 'linux' ||
-          updatedByRaw.platform === 'other'
-            ? updatedByRaw.platform
-            : null
+        payload: backupRaw.payload,
+        ...(backupRaw.categories ? { categories: normalizeCategories(backupRaw.categories) } : {}),
+        ...(Array.isArray(backupRaw.ignoredKeys)
+          ? { ignoredKeys: normalizeIgnoredKeys(backupRaw.ignoredKeys) }
+          : {})
       }
     }
-    const clientId =
-      typeof obj.clientId === 'string' && CLIENT_ID_RE.test(obj.clientId)
-        ? obj.clientId
-        : randomUUID()
-    return {
-      version: 1,
-      userId: typeof obj.userId === 'string' ? obj.userId : null,
-      clientId,
-      deviceLabel:
-        typeof obj.deviceLabel === 'string' && obj.deviceLabel.trim().length > 0
-          ? obj.deviceLabel.trim().slice(0, 60)
+  }
+  const updatedByRaw = obj.lastRemoteUpdatedBy
+  let lastRemoteUpdatedBy: SettingsSyncUpdatedBy | null = null
+  if (isRecord(updatedByRaw)) {
+    lastRemoteUpdatedBy = {
+      ...(typeof updatedByRaw.clientId === 'string' && CLIENT_ID_RE.test(updatedByRaw.clientId)
+        ? { clientId: updatedByRaw.clientId }
+        : {}),
+      machineLabel:
+        typeof updatedByRaw.machineLabel === 'string'
+          ? updatedByRaw.machineLabel.slice(0, 80)
           : null,
-      enabled: obj.enabled === true,
-      categories: normalizeCategories(obj.categories),
-      ignoredKeys: normalizeIgnoredKeys(obj.ignoredKeys),
-      lastSyncGeneration:
-        typeof obj.lastSyncGeneration === 'number' &&
-        Number.isSafeInteger(obj.lastSyncGeneration) &&
-        obj.lastSyncGeneration >= 0
-          ? obj.lastSyncGeneration
-          : 0,
-      lastSyncedRevision:
-        typeof obj.lastSyncedRevision === 'number' &&
-        Number.isSafeInteger(obj.lastSyncedRevision) &&
-        obj.lastSyncedRevision >= 0
-          ? obj.lastSyncedRevision
-          : 0,
-      lastSyncedAt: validTimestamp(obj.lastSyncedAt),
-      lastSyncedHash: typeof obj.lastSyncedHash === 'string' ? obj.lastSyncedHash : null,
-      lastEtag: typeof obj.lastEtag === 'string' ? obj.lastEtag : null,
-      lastRemoteUpdatedAt: validTimestamp(obj.lastRemoteUpdatedAt),
-      lastRemoteUpdatedBy,
-      clearedRemotelyAt: validTimestamp(obj.clearedRemotelyAt),
-      rateLimitUntil: validTimestamp(obj.rateLimitUntil) ?? 0,
-      baseSnapshot: isPayloadRecord(obj.baseSnapshot) ? obj.baseSnapshot : null,
-      lastRemoteSnapshot: isPayloadRecord(obj.lastRemoteSnapshot) ? obj.lastRemoteSnapshot : null,
-      lastBackupBeforePull,
-      pendingConflicts: parsePendingConflicts(obj.pendingConflicts)
+      platform:
+        updatedByRaw.platform === 'darwin' ||
+        updatedByRaw.platform === 'win32' ||
+        updatedByRaw.platform === 'linux' ||
+        updatedByRaw.platform === 'other'
+          ? updatedByRaw.platform
+          : null
     }
-  } catch {
-    return createDefaultPersistedSyncState()
+  }
+  const clientId =
+    typeof obj.clientId === 'string' && CLIENT_ID_RE.test(obj.clientId)
+      ? obj.clientId
+      : randomUUID()
+  return {
+    version: 1,
+    userId: typeof obj.userId === 'string' ? obj.userId : null,
+    clientId,
+    deviceLabel:
+      typeof obj.deviceLabel === 'string' && obj.deviceLabel.trim().length > 0
+        ? obj.deviceLabel.trim().slice(0, 60)
+        : null,
+    enabled: obj.enabled === true,
+    categories: normalizeCategories(obj.categories),
+    ignoredKeys: normalizeIgnoredKeys(obj.ignoredKeys),
+    lastSyncGeneration:
+      typeof obj.lastSyncGeneration === 'number' &&
+      Number.isSafeInteger(obj.lastSyncGeneration) &&
+      obj.lastSyncGeneration >= 0
+        ? obj.lastSyncGeneration
+        : 0,
+    lastSyncedRevision:
+      typeof obj.lastSyncedRevision === 'number' &&
+      Number.isSafeInteger(obj.lastSyncedRevision) &&
+      obj.lastSyncedRevision >= 0
+        ? obj.lastSyncedRevision
+        : 0,
+    lastSyncedAt: validTimestamp(obj.lastSyncedAt),
+    lastSyncedHash: typeof obj.lastSyncedHash === 'string' ? obj.lastSyncedHash : null,
+    lastEtag: typeof obj.lastEtag === 'string' ? obj.lastEtag : null,
+    lastRemoteUpdatedAt: validTimestamp(obj.lastRemoteUpdatedAt),
+    lastRemoteUpdatedBy,
+    clearedRemotelyAt: validTimestamp(obj.clearedRemotelyAt),
+    rateLimitUntil: validTimestamp(obj.rateLimitUntil) ?? 0,
+    baseSnapshot: isPayloadRecord(obj.baseSnapshot) ? obj.baseSnapshot : null,
+    lastRemoteSnapshot: isPayloadRecord(obj.lastRemoteSnapshot) ? obj.lastRemoteSnapshot : null,
+    lastBackupBeforePull,
+    pendingConflicts: parsePendingConflicts(obj.pendingConflicts)
   }
 }
+
+const persistedStateWriteQueues = new Map<string, Promise<void>>()
 
 export async function writePersistedSettingsSyncState(
   userDataPath: string,
@@ -258,20 +257,33 @@ export async function writePersistedSettingsSyncState(
   state: PersistedSettingsSyncState
 ): Promise<void> {
   const filePath = getSettingsSyncStatePath(userDataPath, profileId)
-  await mkdir(dirname(filePath), { recursive: true, mode: 0o700 })
-  const tempPath = `${filePath}.${process.pid}.${randomBytes(8).toString('hex')}.tmp`
-  try {
-    await writeFile(tempPath, `${JSON.stringify(state, null, 2)}\n`, {
-      encoding: 'utf8',
-      mode: 0o600,
-      flag: 'wx'
+  const prev = persistedStateWriteQueues.get(filePath) ?? Promise.resolve()
+  const next = prev
+    .catch(() => undefined)
+    .then(async () => {
+      await mkdir(dirname(filePath), { recursive: true, mode: 0o700 })
+      const tempPath = `${filePath}.${process.pid}.${randomBytes(8).toString('hex')}.tmp`
+      try {
+        await writeFile(tempPath, `${JSON.stringify(state, null, 2)}\n`, {
+          encoding: 'utf8',
+          mode: 0o600,
+          flag: 'wx'
+        })
+        if (process.platform !== 'win32') {
+          await chmod(tempPath, 0o600).catch(() => undefined)
+        }
+        await renameFileWithWindowsRetryAsync(tempPath, filePath)
+      } catch (error) {
+        await unlink(tempPath).catch(() => undefined)
+        throw error
+      }
     })
-    if (process.platform !== 'win32') {
-      await chmod(tempPath, 0o600).catch(() => undefined)
+  persistedStateWriteQueues.set(filePath, next)
+  try {
+    await next
+  } finally {
+    if (persistedStateWriteQueues.get(filePath) === next) {
+      persistedStateWriteQueues.delete(filePath)
     }
-    await renameFileWithWindowsRetryAsync(tempPath, filePath)
-  } catch (error) {
-    await unlink(tempPath).catch(() => undefined)
-    throw error
   }
 }

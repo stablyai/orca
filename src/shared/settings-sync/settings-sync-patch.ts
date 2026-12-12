@@ -97,7 +97,8 @@ export function buildLocalPatchFromPayload(args: {
         currentSettings: args.currentSettings,
         settingsPatch,
         appliedKeys,
-        skippedKeys
+        skippedKeys,
+        ignoredKeys: ignored
       })
     ) {
       continue

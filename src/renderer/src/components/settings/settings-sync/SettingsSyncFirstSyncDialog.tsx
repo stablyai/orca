@@ -47,25 +47,21 @@ function SettingsSyncFirstSyncDialogContent({
     t
   )
 
-  const [resolutions, setResolutions] = useState<Record<string, SettingsSyncConflictChoice>>(() => {
-    const init: Record<string, SettingsSyncConflictChoice> = {}
-    for (const item of diff.items) {
-      if (item.kind === 'conflict') {
-        init[item.id] = 'cloud'
-      }
-    }
-    return init
-  })
+  const conflictItems = diff.items.filter((item) => item.kind === 'conflict')
+  const [resolutions, setResolutions] = useState<Record<string, SettingsSyncConflictChoice>>({})
   const [expandedCategories, setExpandedCategories] = useState<
     Partial<Record<SettingsSyncCategory, boolean>>
   >(() => {
     const init: Partial<Record<SettingsSyncCategory, boolean>> = {}
-    if (changedCategories.length <= 2) {
-      for (const cat of changedCategories) {
+    for (const item of conflictItems) {
+      init[item.category] = true
+    }
+    if (Object.keys(init).length === 0) {
+      for (const cat of changedCategories.length <= 2
+        ? changedCategories
+        : changedCategories.slice(0, 1)) {
         init[cat] = true
       }
-    } else if (changedCategories[0]) {
-      init[changedCategories[0]] = true
     }
     return init
   })
@@ -74,9 +70,12 @@ function SettingsSyncFirstSyncDialogContent({
   >({})
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-
-  const conflictItems = diff.items.filter((item) => item.kind === 'conflict')
-
+  const remainingConflicts = choice.isLocalPristine
+    ? 0
+    : conflictItems.filter((item) => !resolutions[item.id]).length
+  const setAllConflicts = (pick: SettingsSyncConflictChoice): void => {
+    setResolutions(Object.fromEntries(conflictItems.map((item) => [item.id, pick])))
+  }
   const runStrategy = async (
     strategy: SettingsSyncStrategy,
     perKeyResolutions?: Record<string, SettingsSyncConflictChoice>
@@ -90,11 +89,8 @@ function SettingsSyncFirstSyncDialogContent({
       setErrorMessage(err)
     }
   }
-
-  const toggleCategoryOpen = (cat: SettingsSyncCategory): void => {
+  const toggleCategoryOpen = (cat: SettingsSyncCategory): void =>
     setExpandedCategories((prev) => ({ ...prev, [cat]: !prev[cat] }))
-  }
-
   const itemsByCategory = (cat: SettingsSyncCategory): SettingsSyncDiffItem[] =>
     diff.items.filter((item) => item.category === cat)
 
@@ -132,32 +128,55 @@ function SettingsSyncFirstSyncDialogContent({
                 }
               )}
             </span>
-            {conflictItems.length > 0 && !choice.isLocalPristine ? (
+            {remainingConflicts > 0 ? (
               <Badge variant="warning">
                 {t('settings.settingsSync.firstSync.conflictCount', '{{count}} to choose', {
-                  count: conflictItems.length,
+                  count: remainingConflicts,
                   defaultValue_one: '1 to choose'
                 })}
               </Badge>
             ) : null}
           </div>
-          {remoteMetaLine ? <span className="text-muted-foreground">{remoteMetaLine}</span> : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {conflictItems.length > 0 && !choice.isLocalPristine ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => setAllConflicts('local')}
+                >
+                  {t('settings.settingsSync.conflicts.keepAllLocal', 'Keep all local')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => setAllConflicts('cloud')}
+                >
+                  {t('settings.settingsSync.conflicts.useAllCloud', 'Use all cloud')}
+                </Button>
+              </>
+            ) : null}
+            {remoteMetaLine ? (
+              <span className="text-muted-foreground">{remoteMetaLine}</span>
+            ) : null}
+          </div>
         </div>
 
         <div className="divide-y divide-border/70 rounded-lg border border-border">
           {changedCategories.map((cat) => {
-            const rawItems = itemsByCategory(cat)
-            // Sort conflicts first so conflicting items are always immediately visible.
-            const items = [...rawItems].sort((a, b) =>
-              a.kind === 'conflict' && b.kind !== 'conflict'
-                ? -1
-                : a.kind !== 'conflict' && b.kind === 'conflict'
-                  ? 1
-                  : 0
+            const items = [...itemsByCategory(cat)].sort(
+              (a, b) => Number(b.kind === 'conflict') - Number(a.kind === 'conflict')
             )
             const isOpen = expandedCategories[cat] === true
             const showAll = expandedAllCategories[cat] === true
             const visibleItems = showAll ? items : items.slice(0, 40)
+            const unresolvedInCat = choice.isLocalPristine
+              ? 0
+              : items.filter((item) => item.kind === 'conflict' && !resolutions[item.id]).length
             return (
               <div key={cat}>
                 <button
@@ -175,6 +194,14 @@ function SettingsSyncFirstSyncDialogContent({
                     {getSyncCategoryLabel(cat, t)}
                   </span>
                   <span className="flex items-center gap-1.5">
+                    {unresolvedInCat > 0 ? (
+                      <Badge variant="warning">
+                        {t('settings.settingsSync.firstSync.conflictCount', '{{count}} to choose', {
+                          count: unresolvedInCat,
+                          defaultValue_one: '1 to choose'
+                        })}
+                      </Badge>
+                    ) : null}
                     {cat === 'keybindings' && diff.otherOsKeybindingDiffs > 0 ? (
                       <Badge variant="compactMuted">
                         {t(
@@ -193,7 +220,7 @@ function SettingsSyncFirstSyncDialogContent({
                 {isOpen ? (
                   <div className="divide-y divide-border/50 border-t border-border/60 bg-muted/15 px-3.5">
                     {visibleItems.map((item) => {
-                      const chosen = resolutions[item.id] ?? 'cloud'
+                      const chosen = resolutions[item.id]
                       return (
                         <div
                           key={item.id}
@@ -213,12 +240,12 @@ function SettingsSyncFirstSyncDialogContent({
                             </p>
                           </div>
                           {item.kind === 'conflict' && !choice.isLocalPristine ? (
-                            <div className="flex shrink-0 items-center gap-1">
+                            <div className="flex shrink-0 items-center gap-1.5">
                               <Button
                                 type="button"
                                 size="xs"
                                 aria-pressed={chosen === 'local'}
-                                variant={chosen === 'local' ? 'secondary' : 'ghost'}
+                                variant={chosen === 'local' ? 'default' : 'outline'}
                                 disabled={busy}
                                 onClick={() =>
                                   setResolutions((prev) => ({ ...prev, [item.id]: 'local' }))
@@ -230,7 +257,7 @@ function SettingsSyncFirstSyncDialogContent({
                                 type="button"
                                 size="xs"
                                 aria-pressed={chosen === 'cloud'}
-                                variant={chosen === 'cloud' ? 'secondary' : 'ghost'}
+                                variant={chosen === 'cloud' ? 'default' : 'outline'}
                                 disabled={busy}
                                 onClick={() =>
                                   setResolutions((prev) => ({ ...prev, [item.id]: 'cloud' }))
@@ -325,7 +352,7 @@ function SettingsSyncFirstSyncDialogContent({
         <Button
           type="button"
           size="sm"
-          disabled={busy}
+          disabled={busy || remainingConflicts > 0}
           onClick={() =>
             void runStrategy(
               choice.isLocalPristine ? 'use-cloud' : 'merge-prefer-cloud',

@@ -5,12 +5,52 @@ import type {
   SettingsSyncActionResult,
   SettingsSyncBackupSummary,
   SettingsSyncHistoryEntry,
-  SettingsSyncInspectResult,
   SettingsSyncStatus
 } from '../../../../../shared/settings-sync/settings-sync-types'
 import type { SettingsSyncApi } from '../../../../../preload/api/preferences/settings-sync-api'
 
-export function useSettingsSyncHistoryAndInspect(args: {
+async function loadSyncHistoryLists(args: {
+  api: SettingsSyncApi
+  reqId: number
+  historyReqIdRef: RefObject<number>
+  mountedRef: RefObject<boolean>
+  localLoadError: string
+  cloudLoadError: string
+  setHistoryLoading: (loading: boolean) => void
+  setBackups: (items: SettingsSyncBackupSummary[]) => void
+  setBackupsError: (err: string | null) => void
+  setCloudHistory: (items: SettingsSyncHistoryEntry[]) => void
+  setCloudHistoryError: (err: string | null) => void
+}): Promise<void> {
+  args.setHistoryLoading(true)
+  args.setBackupsError(null)
+  args.setCloudHistoryError(null)
+  try {
+    const [localResult, remoteResult] = await Promise.allSettled([
+      args.api.listBackups(),
+      args.api.listCloudHistory()
+    ])
+    if (!args.mountedRef.current || args.historyReqIdRef.current !== args.reqId) {
+      return
+    }
+    if (localResult.status === 'fulfilled') {
+      args.setBackups(localResult.value)
+    } else {
+      args.setBackupsError(args.localLoadError)
+    }
+    if (remoteResult.status === 'fulfilled') {
+      args.setCloudHistory(remoteResult.value)
+    } else {
+      args.setCloudHistoryError(args.cloudLoadError)
+    }
+  } finally {
+    if (args.mountedRef.current && args.historyReqIdRef.current === args.reqId) {
+      args.setHistoryLoading(false)
+    }
+  }
+}
+
+export function useSettingsSyncHistoryState(args: {
   api: SettingsSyncApi | undefined
   isFixture: boolean
   mountedRef: RefObject<boolean>
@@ -31,11 +71,7 @@ export function useSettingsSyncHistoryAndInspect(args: {
   const [backupsError, setBackupsError] = useState<string | null>(null)
   const [cloudHistory, setCloudHistory] = useState<SettingsSyncHistoryEntry[]>([])
   const [cloudHistoryError, setCloudHistoryError] = useState<string | null>(null)
-  const [inspectOpen, setInspectOpen] = useState(false)
-  const [inspectLoading, setInspectLoading] = useState(false)
-  const [inspectData, setInspectData] = useState<SettingsSyncInspectResult | null>(null)
   const historyReqIdRef = useRef(0)
-  const inspectReqIdRef = useRef(0)
 
   const openHistory = async (): Promise<void> => {
     setHistoryOpen(true)
@@ -44,65 +80,25 @@ export function useSettingsSyncHistoryAndInspect(args: {
     }
     const reqId = historyReqIdRef.current + 1
     historyReqIdRef.current = reqId
-    setHistoryLoading(true)
-    setBackupsError(null)
-    setCloudHistoryError(null)
-    try {
-      const [localResult, remoteResult] = await Promise.allSettled([
-        api.listBackups(),
-        api.listCloudHistory()
-      ])
-      if (!mountedRef.current || historyReqIdRef.current !== reqId) {
-        return
-      }
-      if (localResult.status === 'fulfilled') {
-        setBackups(localResult.value)
-      } else {
-        setBackupsError(
-          t('settings.settingsSync.history.localLoadError', 'Could not load local backups.')
-        )
-      }
-      if (remoteResult.status === 'fulfilled') {
-        setCloudHistory(remoteResult.value)
-      } else {
-        setCloudHistoryError(
-          t(
-            'settings.settingsSync.history.cloudLoadError',
-            'Could not load cloud revision history. Check your connection and try again.'
-          )
-        )
-      }
-    } finally {
-      if (mountedRef.current && historyReqIdRef.current === reqId) {
-        setHistoryLoading(false)
-      }
-    }
-  }
-
-  const openInspect = async (): Promise<void> => {
-    setInspectOpen(true)
-    if (isFixture || !api) {
-      return
-    }
-    const reqId = inspectReqIdRef.current + 1
-    inspectReqIdRef.current = reqId
-    setInspectData(null)
-    setInspectLoading(true)
-    try {
-      const data = await api.inspectPayload()
-      if (mountedRef.current && inspectReqIdRef.current === reqId) {
-        setInspectData(data)
-      }
-    } catch {
-      if (mountedRef.current && inspectReqIdRef.current === reqId) {
-        setInspectData(null)
-        toast.error(fallbackError)
-      }
-    } finally {
-      if (mountedRef.current && inspectReqIdRef.current === reqId) {
-        setInspectLoading(false)
-      }
-    }
+    await loadSyncHistoryLists({
+      api,
+      reqId,
+      historyReqIdRef,
+      mountedRef,
+      localLoadError: t(
+        'settings.settingsSync.history.localLoadError',
+        'Could not load local backups.'
+      ),
+      cloudLoadError: t(
+        'settings.settingsSync.history.cloudLoadError',
+        'Could not load cloud revision history. Check your connection and try again.'
+      ),
+      setHistoryLoading,
+      setBackups,
+      setBackupsError,
+      setCloudHistory,
+      setCloudHistoryError
+    })
   }
 
   const runRestoreBackup = async (backupId: string, mode: 'pause' | 'push'): Promise<void> => {
@@ -175,12 +171,7 @@ export function useSettingsSyncHistoryAndInspect(args: {
     backupsError,
     cloudHistory,
     cloudHistoryError,
-    inspectOpen,
-    setInspectOpen,
-    inspectLoading,
-    inspectData,
     openHistory,
-    openInspect,
     runRestoreBackup,
     runRestoreCloudRevision,
     runSetIgnoredKeys,

@@ -1,7 +1,6 @@
 import {
   SETTINGS_SYNC_CATEGORIES,
   SETTINGS_SYNC_KEYBINDING_BUCKETS,
-  SETTINGS_SYNC_PLATFORM_BUCKETS,
   type SettingsSyncCategories,
   type SettingsSyncCategory,
   type SettingsSyncDiffItem,
@@ -13,8 +12,6 @@ import {
 } from './settings-sync-types'
 import { categoryForSyncKey, isPlainObject, toPlatformBucket } from './settings-sync-allowlist'
 import { isKeybindingActionId } from '../keybindings/definitions'
-import type { KeybindingOverrides } from '../keybindings/types'
-import { findKeybindingConflicts } from '../keybindings/formatting'
 import {
   COMPOSITE_SETTINGS_KEYS,
   COMPOSITE_UI_KEYS,
@@ -26,36 +23,14 @@ import {
   PROTOTYPE_KEYS,
   safeOwn
 } from './settings-sync-canonical'
-import { normalizeRawKeybindingBucket, toKeybindingOverrides } from './settings-sync-semantic-merge'
+import { normalizeRawKeybindingBucket } from './settings-sync-semantic-merge'
+import { mergeKeybindingsThreeWay, type MergeStats } from './settings-sync-keybinding-merge'
 import {
+  classifyDiffKind,
   formatFieldPathId,
   isOtherOsKeybindingBucket,
   labelForFieldPath
 } from './settings-sync-labels'
-
-function classifyDiffKind(
-  localValue: unknown,
-  remoteValue: unknown,
-  baseValue: unknown,
-  hasBase: boolean
-): 'local-only' | 'remote-only' | 'conflict' {
-  if (hasBase) {
-    const localChanged = !deepEqualSyncValue(localValue, baseValue)
-    const remoteChanged = !deepEqualSyncValue(remoteValue, baseValue)
-    if (localChanged && !remoteChanged) {
-      return 'local-only'
-    }
-    if (!localChanged && remoteChanged) {
-      return 'remote-only'
-    }
-    return 'conflict'
-  }
-  return localValue === undefined
-    ? 'remote-only'
-    : remoteValue === undefined
-      ? 'local-only'
-      : 'conflict'
-}
 
 export function diffSyncPayloads(args: {
   base?: SettingsSyncPayload | null
@@ -114,7 +89,7 @@ export function diffSyncPayloads(args: {
       label: labelForFieldPath(path),
       localValue,
       remoteValue,
-      kind: classifyDiffKind(localValue, remoteValue, baseValue, hasBase),
+      kind: classifyDiffKind(id, path, localValue, remoteValue, baseValue, hasBase),
       ...(isOtherOsKb ? { isOtherOsKeybinding: true } : {})
     })
   }
@@ -220,41 +195,35 @@ export function diffSyncPayloads(args: {
         }
       }
     }
-    // Upgrade independent keybinding additions that would collide on the same chord on any OS to explicit conflicts.
-    const sigOf = (c: { binding: string; actionIds: readonly string[] }) =>
-      `${c.binding}::${[...c.actionIds].sort().join(',')}`
-    const collidingActions = new Set<string>()
-    for (const targetPlatform of SETTINGS_SYNC_PLATFORM_BUCKETS) {
-      const osBucket =
-        targetPlatform === 'darwin' ? 'mac' : targetPlatform === 'win32' ? 'windows' : 'linux'
-      const buildEffective = (kb: SettingsSyncPayload['keybindings']): KeybindingOverrides => ({
-        ...toKeybindingOverrides(kb?.common),
-        ...toKeybindingOverrides(kb?.[osBucket])
+    // Detect chord collisions using the exact bucket-level merge used by Apply, scoped to affected bucket+action IDs.
+    const collidingPathIds = new Set<string>()
+    for (const policy of ['prefer-remote', 'prefer-local'] as const) {
+      const stats: MergeStats = {
+        localChangedKeys: [],
+        remoteChangedKeys: [],
+        conflictKeys: [],
+        conflicts: []
+      }
+      mergeKeybindingsThreeWay({
+        base: baseEnabled?.keybindings,
+        local: localEnabled.keybindings,
+        remote: remoteEnabled.keybindings,
+        remoteClears: args.remote.clears?.keybindings,
+        platform: currentPlatform,
+        conflictPolicy: policy,
+        ignoredKeys: args.ignoredKeys,
+        stats
       })
-      const localEff = buildEffective(localEnabled.keybindings)
-      const remoteEff = buildEffective(remoteEnabled.keybindings)
-      const preExisting = new Set([
-        ...findKeybindingConflicts(targetPlatform, localEff).map(sigOf),
-        ...findKeybindingConflicts(targetPlatform, remoteEff).map(sigOf)
-      ])
-      const candidates: KeybindingOverrides[] = [
-        { ...remoteEff, ...localEff },
-        { ...localEff, ...remoteEff }
-      ]
-      for (const candidate of candidates) {
-        for (const collision of findKeybindingConflicts(targetPlatform, candidate)) {
-          if (!preExisting.has(sigOf(collision))) {
-            for (const actionId of collision.actionIds) {
-              collidingActions.add(actionId)
-            }
-          }
+      for (const conflict of stats.conflicts) {
+        if (conflict.isKeybindingCollision) {
+          collidingPathIds.add(conflict.id)
         }
       }
     }
-    if (collidingActions.size > 0) {
+    if (collidingPathIds.size > 0) {
       for (let i = 0; i < items.length; i += 1) {
         const item = items[i]!
-        if (item.path.section === 'keybindings' && collidingActions.has(item.path.actionId)) {
+        if (item.path.section === 'keybindings' && collidingPathIds.has(item.id)) {
           items[i] = { ...item, kind: 'conflict' }
         }
       }

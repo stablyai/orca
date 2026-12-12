@@ -6,7 +6,6 @@ import {
   type SettingsSyncCategories,
   type SettingsSyncConflictChoice,
   type SettingsSyncHistoryEntry,
-  type SettingsSyncInspectResult,
   type SettingsSyncStatus,
   type SettingsSyncStrategy
 } from '../../../shared/settings-sync/settings-sync-types'
@@ -18,6 +17,11 @@ export const settingsSyncApi = {
   enable: (args?: {
     strategy?: SettingsSyncStrategy
     resolutions?: Record<string, SettingsSyncConflictChoice>
+    reviewed?: {
+      remoteSyncGeneration: number
+      remoteRevision: number
+      localFingerprint: string
+    }
   }): Promise<SettingsSyncActionResult> => ipcRenderer.invoke('settingsSync:enable', args),
 
   cancelFirstSync: (): Promise<SettingsSyncActionResult> =>
@@ -60,9 +64,6 @@ export const settingsSyncApi = {
     mode: 'pause' | 'push'
   }): Promise<SettingsSyncActionResult> =>
     ipcRenderer.invoke('settingsSync:restoreCloudRevision', args),
-
-  inspectPayload: (): Promise<SettingsSyncInspectResult> =>
-    ipcRenderer.invoke('settingsSync:inspectPayload'),
 
   clearCloud: (): Promise<SettingsSyncActionResult> =>
     ipcRenderer.invoke('settingsSync:clearCloud'),

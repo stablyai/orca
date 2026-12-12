@@ -3667,6 +3667,8 @@
         "changedCount_one": "1 setting changed in that sync",
         "changedCount_other": "{{count}} settings changed in that sync"
       },
+      "recoveryLocalBackupsCount_one": "1 local backup",
+      "recoveryLocalBackupsCount_other": "{{count}} local backups",
       "value": {
         "fieldsCount_one": "1 field",
         "fieldsCount_other": "{{count}} fields",

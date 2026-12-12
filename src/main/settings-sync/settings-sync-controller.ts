@@ -56,6 +56,7 @@ export class SettingsSyncStateController {
   pendingDeleteRetryTarget: { syncGeneration: number; revision: number } | null = null
   accountEpoch = 0
   private expectedActionEpoch: number | null = null
+  pendingSignOut: { epoch: number; profileId: string } | null = null
   disposed = false
   private queueTail: Promise<void> = Promise.resolve()
 
@@ -74,6 +75,7 @@ export class SettingsSyncStateController {
       getAccountEpoch: () => this.accountEpoch,
       isActionEpochStale: () =>
         this.expectedActionEpoch !== null && this.accountEpoch !== this.expectedActionEpoch,
+      isSigningOut: () => this.pendingSignOut !== null,
       isDisposed: () => this.disposed
     }
   }
@@ -81,7 +83,6 @@ export class SettingsSyncStateController {
   get rateLimitUntil(): number {
     return this.persisted.rateLimitUntil
   }
-
   extractLocalPayload() {
     return extractLocalSyncPayload({
       store: this.options.store,
@@ -90,7 +91,6 @@ export class SettingsSyncStateController {
       ignoredKeys: this.persisted.ignoredKeys
     })
   }
-
   getStatus(): SettingsSyncStatus {
     return buildSettingsSyncStatus({
       orcaAccount: this.options.orcaAccount,
@@ -103,14 +103,13 @@ export class SettingsSyncStateController {
       cloudProbe: this.cloudProbe
     })
   }
-
   isConnected(): boolean {
     return isSyncAccountConnected(this.options.orcaAccount)
   }
-
   canAutoSync(): boolean {
     return (
       !this.disposed &&
+      this.pendingSignOut === null &&
       this.persisted.enabled &&
       this.isConnected() &&
       hasAnyEnabledCategory(this.persisted.categories) &&
@@ -118,14 +117,12 @@ export class SettingsSyncStateController {
       !isTerminalSyncErrorCode(this.errorCode)
     )
   }
-
   resetTransientState(state: SettingsSyncState): void {
     this.pendingFirstSyncChoice = null
     this.errorMessage = null
     this.errorCode = null
     this.runtimeState = state
   }
-
   setSyncing(): void {
     this.errorMessage = null
     this.errorCode = null
@@ -212,6 +209,7 @@ export class SettingsSyncStateController {
     if (this.pendingDiskFlush) {
       await flushSyncStoreOrThrow(this.options.store)
       this.pendingDiskFlush = false
+      assertSameAccount(this.sessionHost, ctx)
     }
     const postApplyLocalHash =
       precomputedLocalHash ?? payloadSha256(this.extractLocalPayload().payload)
@@ -291,10 +289,8 @@ export class SettingsSyncStateController {
 
   runExclusive<T>(fn: () => Promise<T>): Promise<T> {
     const done = this.queueTail.then(fn, fn)
-    this.queueTail = done.then(
-      () => undefined,
-      () => undefined
-    )
+    const settle = (): void => undefined
+    this.queueTail = done.then(settle, settle)
     return done
   }
 
@@ -309,9 +305,7 @@ export class SettingsSyncStateController {
         getAccountEpoch: () => this.accountEpoch,
         getAuthStatus: () => this.options.orcaAccount.getAuthStatus(),
         ensureLoaded: () => this.ensureLoaded(),
-        setExpectedEpoch: (epoch) => {
-          this.expectedActionEpoch = epoch
-        },
+        setExpectedEpoch: (epoch) => (this.expectedActionEpoch = epoch),
         fn,
         onStale
       })

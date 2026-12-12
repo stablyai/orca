@@ -16,7 +16,7 @@ import {
   humanizeSettingKey
 } from '../../../../../shared/settings-sync/settings-sync-labels'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
-import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
+import { SettingsSyncDisclosure } from './SettingsSyncDisclosure'
 
 const IGNORE_OPTIONS = getSyncKeyOptionsForIgnore()
 
@@ -33,12 +33,14 @@ export function SettingsSyncDeviceAndLocalOverrides({
   deviceLabel,
   ignoredKeys,
   disabled,
+  forceOpenIgnored = false,
   onSaveDeviceLabel,
   onSetIgnoredKeys
 }: {
   deviceLabel: string | null
   ignoredKeys: string[]
   disabled: boolean
+  forceOpenIgnored?: boolean
   onSaveDeviceLabel: (label: string | null) => Promise<void>
   onSetIgnoredKeys: (keys: string[]) => Promise<void>
 }): React.JSX.Element {
@@ -80,27 +82,33 @@ export function SettingsSyncDeviceAndLocalOverrides({
             <Input
               value={draftLabel}
               onChange={(e) => setDraftLabel(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && labelChanged && !disabled) {
+                  e.preventDefault()
+                  void onSaveDeviceLabel(draftLabel.trim() || null)
+                }
+              }}
               maxLength={60}
               disabled={disabled}
               placeholder={t('settings.settingsSync.deviceLabelPlaceholder', 'Optional')}
-              className="h-8 w-44"
+              className="h-8 w-40"
             />
-            {labelChanged ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={disabled}
-                onClick={() => void onSaveDeviceLabel(draftLabel.trim() || null)}
-              >
-                {t('common.save', 'Save')}
-              </Button>
-            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={disabled || !labelChanged}
+              onClick={() => void onSaveDeviceLabel(draftLabel.trim() || null)}
+            >
+              {t('common.save', 'Save')}
+            </Button>
           </div>
         }
       />
 
-      <SettingsGroupDisclosure
+      <SettingsSyncDisclosure
+        nested
+        forceOpen={forceOpenIgnored}
         label={t(
           'settings.settingsSync.ignoredKeysToggle',
           'Keep specific settings local on this computer ({{count}})',
@@ -176,7 +184,7 @@ export function SettingsSyncDeviceAndLocalOverrides({
             </div>
           ) : null}
         </div>
-      </SettingsGroupDisclosure>
+      </SettingsSyncDisclosure>
     </>
   )
 }

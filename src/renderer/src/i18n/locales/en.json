@@ -3274,7 +3274,6 @@
       "badge": {
         "error": "Sync error",
         "loading": "Checking…",
-        "signInRequired": "Orca account required",
         "syncing": "Syncing…",
         "off": "Off",
         "offline": "Offline",
@@ -3287,23 +3286,22 @@
       },
       "loadError": "Could not load Settings Sync status.",
       "loadingLine": "Checking your Settings Sync status…",
-      "accountRequiredLine": "Sign in to an Orca account to sync portable preferences across computers.",
+      "accountRequiredLine": "Sync your settings across computers.",
       "readyLine": "Signed in as {{email}}. Turn on Settings Sync to keep portable preferences aligned across computers.",
       "readyLineNoEmail": "Turn on Settings Sync to keep portable preferences aligned across computers.",
       "category": {
-        "appearanceDesc": "Theme, sidebar layout, app icon, status bar items, workspace statuses, and cards.",
-        "terminalDesc": "Font size, cursor, built-in and custom terminal themes, scrollback, and per-OS input feel.",
-        "editorDesc": "Auto-save, word wrap, minimap, diff view, source control, PR refresh, and branch naming.",
-        "agentsDesc": "Default agent surface, provider overrides, chat appearance, cache timer, and prompts.",
-        "workflowsDesc": "Link routing, new tab menus, notifications, dictation vocabulary, and UI experiments.",
-        "keybindingsDescPrefix": "Custom overrides in",
-        "keybindingsDescSuffix": "with separate macOS, Windows, and Linux bindings.",
+        "appearanceDesc": "Theme, sidebar layout, app icon, and status bar.",
+        "terminalDesc": "Font size, cursor, terminal themes, and scrollback.",
+        "editorDesc": "Auto-save, word wrap, diff view, and branch naming.",
+        "agentsDesc": "Default agent surface, chat appearance, and prompts.",
+        "workflowsDesc": "Link routing, notifications, and dictation vocabulary.",
         "appearance": "Appearance & layout",
         "terminal": "Terminal",
         "editor": "Editor, diff & source control",
         "agents": "Agents & chat",
         "workflows": "Workflows, notifications & voice",
-        "keybindings": "Keyboard shortcuts"
+        "keybindings": "Keyboard shortcuts",
+        "keybindingsDesc": "Custom shortcuts with separate macOS, Windows, and Linux bindings."
       },
       "remoteHostNotice": "Settings Sync applies to this computer’s local Orca profile, not {{host}}.",
       "headerTitle": "Orca Settings Sync",
@@ -3347,7 +3345,6 @@
         "deleteCloud": "delete cloud copy",
         "clearCloud": "clear cloud",
         "conflicts": "conflicts",
-        "inspect": "inspect synced data",
         "keepLocal": "keep local",
         "ignored": "ignored settings",
         "deviceLabel": "device label",
@@ -3392,17 +3389,6 @@
       "removeIgnored": "Stop keeping {{name}} local",
       "pickSettingToIgnore": "Choose setting to keep local",
       "addIgnoredButton": "Keep local",
-      "inspect": {
-        "title": "Inspect synced data",
-        "description": "This is the exact portable JSON snapshot from this computer that Orca uploads to Orca Cloud. Paths, secrets, accounts, and permissions are never included.",
-        "loading": "Preparing preview…",
-        "sizeSummary": "{{used}} of {{max}} used · {{keys}} synced fields",
-        "copyJson": "Copy JSON",
-        "copyFailed": "Could not copy to clipboard"
-      },
-      "inspectLabel": "Synced payload preview",
-      "inspectDesc": "Inspect the exact portable JSON and per-category size that Orca uploads to Orca Cloud.",
-      "inspectButton": "Inspect synced data",
       "historyLabel": "Backups & cloud history",
       "historyDescription": "Browse automatic local snapshots and recent cloud versions to restore earlier settings.",
       "historyButton": "View history",
@@ -3427,7 +3413,17 @@
         "fieldsCount_one": "1 field",
         "fieldsCount_other": "{{count}} fields"
       },
-      "railAttentionWarning": "Settings Sync needs attention"
+      "railAttentionWarning": "Settings Sync needs attention",
+      "optionsSummaryPaused": "All categories off — syncing paused",
+      "optionsSummaryAllCategories": "All {{total}} categories",
+      "optionsSummaryPartialCategories": "{{enabled}} of {{total}} categories",
+      "optionsSummaryIgnored": "{{count}} kept local",
+      "recoveryLocalBackupsCount_one": "1 local backup",
+      "recoveryCapabilityCloudHistory": "Cloud history",
+      "recoveryCapabilityLocalBackups": "Local snapshots",
+      "recoveryCapabilityUndo": "Undo last sync",
+      "recoveryCapabilityDelete": "Delete cloud copy",
+      "recoveryLocalBackupsCount_other": "{{count}} local backups"
     }
   },
   "menu": {
@@ -27529,9 +27525,7 @@
     "delete": "Delete",
     "close": "Close",
     "save": "Save",
-    "undo": "Undo",
-    "copied": "Copied",
-    "done": "Done"
+    "undo": "Undo"
   },
   "terminal": {
     "codexRestart": {

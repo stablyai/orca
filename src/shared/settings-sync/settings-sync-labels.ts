@@ -4,6 +4,14 @@ import type {
   SettingsSyncPlatformBucket
 } from './settings-sync-types'
 import { getAllowlistSchemas } from './settings-sync-schemas'
+import { deepEqualSyncValue } from './settings-sync-canonical'
+import {
+  mergeCustomThemesThreeWay,
+  mergeDictationTermsThreeWay,
+  mergeStringSetThreeWay,
+  SET_MERGE_SETTINGS_KEYS,
+  SET_MERGE_UI_KEYS
+} from './settings-sync-semantic-merge'
 
 const SETTING_LABELS: Record<string, string> = {
   theme: 'Color theme',
@@ -219,4 +227,62 @@ export function getSyncKeyOptionsForIgnore(): { key: string; label: string }[] {
       label
     }))
     .sort((a, b) => a.label.localeCompare(b.label))
+}
+
+export function classifyDiffKind(
+  id: string,
+  path: SettingsSyncFieldPath,
+  localValue: unknown,
+  remoteValue: unknown,
+  baseValue: unknown,
+  hasBase: boolean
+): 'local-only' | 'remote-only' | 'conflict' {
+  if (id === 'settings.terminalCustomThemes') {
+    const out = mergeCustomThemesThreeWay({
+      base: hasBase ? baseValue : [],
+      local: localValue ?? [],
+      remote: remoteValue ?? [],
+      conflictPolicy: 'prefer-remote'
+    })
+    return out.conflict ? 'conflict' : out.remoteChanged ? 'remote-only' : 'local-only'
+  }
+  if (id === 'settings.voice.dictationTerms') {
+    const out = mergeDictationTermsThreeWay({
+      base: hasBase ? baseValue : [],
+      local: localValue ?? [],
+      remote: remoteValue ?? [],
+      conflictPolicy: 'prefer-remote'
+    })
+    return out.conflict ? 'conflict' : out.remoteChanged ? 'remote-only' : 'local-only'
+  }
+  if (
+    hasBase &&
+    ((path.section === 'settings' && !path.subKey && SET_MERGE_SETTINGS_KEYS.has(path.key)) ||
+      (path.section === 'ui' && SET_MERGE_UI_KEYS.has(path.key)))
+  ) {
+    const out = mergeStringSetThreeWay({
+      key: path.key,
+      base: baseValue,
+      local: localValue,
+      remote: remoteValue,
+      conflictPolicy: 'prefer-remote'
+    })
+    return out.conflict ? 'conflict' : out.remoteChanged ? 'remote-only' : 'local-only'
+  }
+  if (hasBase) {
+    const localChanged = !deepEqualSyncValue(localValue, baseValue)
+    const remoteChanged = !deepEqualSyncValue(remoteValue, baseValue)
+    if (localChanged && !remoteChanged) {
+      return 'local-only'
+    }
+    if (!localChanged && remoteChanged) {
+      return 'remote-only'
+    }
+    return 'conflict'
+  }
+  return localValue === undefined
+    ? 'remote-only'
+    : remoteValue === undefined
+      ? 'local-only'
+      : 'conflict'
 }

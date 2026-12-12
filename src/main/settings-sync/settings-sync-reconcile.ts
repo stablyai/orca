@@ -209,6 +209,28 @@ export async function performSteadyStateSync(
       })
     }
     if (!merged.shouldPushToRemote) {
+      if (merged.shouldApplyToLocal && remoteBaseline) {
+        const appliedKeys = await applyAndCommitMergedSnapshot({
+          host,
+          ctx,
+          snapshot: {
+            schemaVersion: 1,
+            syncGeneration: persisted.lastSyncGeneration,
+            revision: persisted.lastSyncedRevision,
+            contentHash: persisted.lastSyncedHash ?? localHash,
+            updatedAt: persisted.lastRemoteUpdatedAt ?? Date.now(),
+            updatedBy: persisted.lastRemoteUpdatedBy ?? { machineLabel: null, platform: null },
+            payload: remoteBaseline
+          },
+          applyPayload: merged.merged,
+          etag: fetched.etag ?? persisted.lastEtag,
+          shouldApplyToLocal: true,
+          localPayload,
+          localHash,
+          effectiveCategories
+        })
+        return { appliedKeys, pushed: false }
+      }
       host.markSilentNoOpSynced({ silent, nextLocalHash: localHash })
       return { appliedKeys: [], pushed: false }
     }

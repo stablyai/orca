@@ -4,7 +4,6 @@ import type {
   SettingsSyncCategories,
   SettingsSyncConflictChoice,
   SettingsSyncHistoryEntry,
-  SettingsSyncInspectResult,
   SettingsSyncStatus,
   SettingsSyncStrategy
 } from '../../../shared/settings-sync/settings-sync-types'
@@ -14,6 +13,11 @@ export type SettingsSyncApi = {
   enable: (args?: {
     strategy?: SettingsSyncStrategy
     resolutions?: Record<string, SettingsSyncConflictChoice>
+    reviewed?: {
+      remoteSyncGeneration: number
+      remoteRevision: number
+      localFingerprint: string
+    }
   }) => Promise<SettingsSyncActionResult>
   cancelFirstSync: () => Promise<SettingsSyncActionResult>
   disable: () => Promise<SettingsSyncActionResult>
@@ -35,7 +39,6 @@ export type SettingsSyncApi = {
     revision: number
     mode: 'pause' | 'push'
   }) => Promise<SettingsSyncActionResult>
-  inspectPayload: () => Promise<SettingsSyncInspectResult>
   clearCloud: () => Promise<SettingsSyncActionResult>
   onStatusChanged: (callback: (status: SettingsSyncStatus) => void) => () => void
 }

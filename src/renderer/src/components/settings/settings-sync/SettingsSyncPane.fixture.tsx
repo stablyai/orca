@@ -104,6 +104,36 @@ export const synced = defineFixture({
   )
 })
 
+export const syncedExpanded = defineFixture({
+  width: 720,
+  store: BASE_CONNECTED_STORE,
+  render: () => (
+    <div className="settings-view-shell p-6">
+      <SettingsSyncPane
+        defaultOptionsOpen
+        initialStatus={makeStatus({
+          enabled: true,
+          state: 'synced',
+          deviceLabel: 'Work Mac',
+          ignoredKeys: ['settings.terminalFontSize'],
+          lastSyncedAt: 1733950000000,
+          lastSyncGeneration: 1,
+          lastSyncedRevision: 7,
+          lastRemoteUpdatedAt: 1733949900000,
+          lastRemoteUpdatedBy: {
+            clientId: 'client-demo-1',
+            machineLabel: 'Work Mac',
+            platform: 'darwin'
+          },
+          canUndoLastSync: true,
+          lastBackupAt: 1733949800000,
+          backupCount: 4
+        })}
+      />
+    </div>
+  )
+})
+
 export const hasConflicts = defineFixture({
   width: 720,
   store: BASE_CONNECTED_STORE,

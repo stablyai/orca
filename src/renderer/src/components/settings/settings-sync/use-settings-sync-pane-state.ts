@@ -14,7 +14,7 @@ import {
   type SettingsSyncStrategy
 } from '../../../../../shared/settings-sync/settings-sync-types'
 import { useSettingsSyncLiveStatus } from './use-settings-sync-ambient-status'
-import { useSettingsSyncHistoryAndInspect } from './use-settings-sync-history-state'
+import { useSettingsSyncHistoryState } from './use-settings-sync-history-state'
 import {
   executeCategoryToggle,
   executeSyncAction,
@@ -137,8 +137,17 @@ export function useSettingsSyncPaneState(initialStatus?: SettingsSyncStatus) {
     if (!api || busyAction !== null) {
       return null
     }
+    const pendingChoice = status?.pendingFirstSyncChoice
+    const reviewed =
+      (strategy || resolutions) && pendingChoice
+        ? {
+            remoteSyncGeneration: pendingChoice.remoteSyncGeneration,
+            remoteRevision: pendingChoice.remoteRevision,
+            localFingerprint: pendingChoice.localFingerprint
+          }
+        : undefined
     const { result, thrown } = await runAction('enable', () =>
-      api.enable(strategy || resolutions ? { strategy, resolutions } : undefined)
+      api.enable(strategy || resolutions ? { strategy, resolutions, reviewed } : undefined)
     )
     if (thrown) {
       if (!strategy || !status?.pendingFirstSyncChoice) {
@@ -222,7 +231,7 @@ export function useSettingsSyncPaneState(initialStatus?: SettingsSyncStatus) {
     })
   }
 
-  const historyAndInspect = useSettingsSyncHistoryAndInspect({
+  const historyState = useSettingsSyncHistoryState({
     api,
     isFixture,
     mountedRef,
@@ -257,7 +266,7 @@ export function useSettingsSyncPaneState(initialStatus?: SettingsSyncStatus) {
     setClearDialogError,
     conflictsOpen,
     setConflictsOpen,
-    ...historyAndInspect,
+    ...historyState,
     loadInitialStatus,
     runEnable,
     runDisable: () =>

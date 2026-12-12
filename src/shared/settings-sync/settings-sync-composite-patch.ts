@@ -7,6 +7,7 @@ import {
 import {
   isKeybindingActionIgnored,
   isPlainObject,
+  isSyncKeyIgnored,
   PORTABLE_NATIVE_CHAT_APPEARANCE_KEYS,
   PORTABLE_NOTIFICATION_KEYS,
   PORTABLE_VOICE_KEYS
@@ -48,6 +49,41 @@ function stripPortableKeys(
   return out
 }
 
+function preserveIgnoredChildFields(
+  parentKey: string,
+  current: unknown,
+  projected: Record<string, unknown>,
+  ignoredKeys: ReadonlySet<string> | undefined
+): Record<string, unknown> {
+  if (!ignoredKeys || ignoredKeys.size === 0) {
+    return projected
+  }
+  const curObj = isPlainObject(current) ? current : {}
+  const out: Record<string, unknown> = { ...projected }
+  const allKeys = new Set([...Object.keys(out), ...Object.keys(curObj)])
+  for (const subKey of allKeys) {
+    if (isSyncKeyIgnored(ignoredKeys, 'settings', subKey, { parentKey })) {
+      if (Object.hasOwn(curObj, subKey) && curObj[subKey] !== undefined) {
+        out[subKey] = curObj[subKey]
+      } else {
+        delete out[subKey]
+      }
+    } else if (
+      parentKey === 'sourceControlAi' &&
+      (subKey === 'instructionsByOperation' || subKey === 'prCreationDefaults') &&
+      isPlainObject(out[subKey])
+    ) {
+      out[subKey] = preserveIgnoredChildFields(
+        `${parentKey}.${subKey}`,
+        curObj[subKey],
+        out[subKey],
+        ignoredKeys
+      )
+    }
+  }
+  return out
+}
+
 export function applyCompositeGlobalSetting(args: {
   key: string
   value: unknown
@@ -55,8 +91,9 @@ export function applyCompositeGlobalSetting(args: {
   settingsPatch: Record<string, unknown>
   appliedKeys: string[]
   skippedKeys: string[]
+  ignoredKeys?: ReadonlySet<string>
 }): boolean {
-  const { key, value, currentSettings, settingsPatch, appliedKeys, skippedKeys } = args
+  const { key, value, currentSettings, settingsPatch, appliedKeys, skippedKeys, ignoredKeys } = args
   const qKey = `settings.${key}`
   if (key === 'notifications') {
     const projected = projectNotifications(value, { rejectForbiddenKeys: true })
@@ -66,7 +103,7 @@ export function applyCompositeGlobalSetting(args: {
     }
     const next = {
       ...stripPortableKeys(currentSettings.notifications, PORTABLE_NOTIFICATION_KEYS),
-      ...projected
+      ...preserveIgnoredChildFields(key, currentSettings.notifications, projected, ignoredKeys)
     }
     if (isLocallyPinnedNotificationSound(currentSettings.notifications)) {
       next.customSoundId = 'custom'
@@ -85,7 +122,7 @@ export function applyCompositeGlobalSetting(args: {
     }
     const next: Record<string, unknown> = {
       ...stripPortableKeys(currentSettings.voice, PORTABLE_VOICE_KEYS),
-      ...projected
+      ...preserveIgnoredChildFields(key, currentSettings.voice, projected, ignoredKeys)
     }
     if (!stableEqual(next, currentSettings.voice)) {
       settingsPatch.voice = next
@@ -101,7 +138,7 @@ export function applyCompositeGlobalSetting(args: {
     }
     const next: Record<string, unknown> = {
       ...stripPortableKeys(currentSettings.sourceControlAi, PORTABLE_SOURCE_CONTROL_AI_KEYS),
-      ...projected
+      ...preserveIgnoredChildFields(key, currentSettings.sourceControlAi, projected, ignoredKeys)
     }
     if (!stableEqual(next, currentSettings.sourceControlAi)) {
       settingsPatch.sourceControlAi = next
@@ -117,7 +154,7 @@ export function applyCompositeGlobalSetting(args: {
     }
     const next = {
       ...stripPortableKeys(currentSettings.commitMessageAi, PORTABLE_COMMIT_MESSAGE_AI_KEYS),
-      ...projected
+      ...preserveIgnoredChildFields(key, currentSettings.commitMessageAi, projected, ignoredKeys)
     }
     if (!stableEqual(next, currentSettings.commitMessageAi)) {
       settingsPatch.commitMessageAi = next
@@ -136,7 +173,12 @@ export function applyCompositeGlobalSetting(args: {
         currentSettings.nativeChatAppearance,
         PORTABLE_NATIVE_CHAT_APPEARANCE_KEYS
       ),
-      ...projected
+      ...preserveIgnoredChildFields(
+        key,
+        currentSettings.nativeChatAppearance,
+        projected,
+        ignoredKeys
+      )
     }
     if (!stableEqual(next, currentSettings.nativeChatAppearance)) {
       settingsPatch.nativeChatAppearance = next
@@ -150,8 +192,14 @@ export function applyCompositeGlobalSetting(args: {
       skippedKeys.push(qKey)
       return true
     }
-    if (!stableEqual(projected, currentSettings.nativeChatProviders)) {
-      settingsPatch.nativeChatProviders = projected
+    const filtered = preserveIgnoredChildFields(
+      key,
+      currentSettings.nativeChatProviders,
+      projected,
+      ignoredKeys
+    )
+    if (!stableEqual(filtered, currentSettings.nativeChatProviders)) {
+      settingsPatch.nativeChatProviders = filtered
       appliedKeys.push(qKey)
     }
     return true

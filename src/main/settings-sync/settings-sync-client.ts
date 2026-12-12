@@ -125,6 +125,9 @@ export async function fetchSyncedSettings(
   }
   const state = parseCloudState(body.state, body.exists)
   const snapshot = state === 'active' && body.exists ? normalizeSnapshot(body.snapshot) : null
+  if (state === 'active' && snapshot === null) {
+    throw new Error('invalid_settings_sync_response')
+  }
   const syncGeneration = parseNonNegInt(body.syncGeneration, snapshot?.syncGeneration ?? 0)
   const revision = parseNonNegInt(body.revision, snapshot?.revision ?? 0)
   return {

@@ -123,7 +123,7 @@ export function registerSettingsSyncHandlers(args: {
 
   ipcMain.handle(
     'settingsSync:enable',
-    (event, payload?: { strategy?: unknown; resolutions?: unknown }) => {
+    (event, payload?: { strategy?: unknown; resolutions?: unknown; reviewed?: unknown }) => {
       assertTrustedSender(event)
       const rawStrategy = payload?.strategy
       if (rawStrategy !== undefined && !isValidStrategy(rawStrategy)) {
@@ -131,9 +131,30 @@ export function registerSettingsSyncHandlers(args: {
       }
       const resolutions =
         payload?.resolutions !== undefined ? parseResolutions(payload.resolutions) : undefined
+      let reviewed:
+        | { remoteSyncGeneration: number; remoteRevision: number; localFingerprint: string }
+        | undefined
+      if (payload?.reviewed !== undefined) {
+        if (
+          !isPlainRecord(payload.reviewed) ||
+          typeof payload.reviewed.remoteSyncGeneration !== 'number' ||
+          !Number.isSafeInteger(payload.reviewed.remoteSyncGeneration) ||
+          typeof payload.reviewed.remoteRevision !== 'number' ||
+          !Number.isSafeInteger(payload.reviewed.remoteRevision) ||
+          typeof payload.reviewed.localFingerprint !== 'string'
+        ) {
+          throw new Error('Invalid settings sync review binding')
+        }
+        reviewed = {
+          remoteSyncGeneration: payload.reviewed.remoteSyncGeneration,
+          remoteRevision: payload.reviewed.remoteRevision,
+          localFingerprint: payload.reviewed.localFingerprint
+        }
+      }
       return service.enable({
         ...(rawStrategy !== undefined ? { strategy: rawStrategy } : {}),
-        ...(resolutions ? { resolutions } : {})
+        ...(resolutions ? { resolutions } : {}),
+        ...(reviewed ? { reviewed } : {})
       })
     }
   )
@@ -231,11 +252,6 @@ export function registerSettingsSyncHandlers(args: {
       throw new Error('Invalid cloud revision restore request')
     }
     return service.restoreCloudRevision({ revision: payload.revision, mode: payload.mode })
-  })
-
-  ipcMain.handle('settingsSync:inspectPayload', (event) => {
-    assertTrustedSender(event)
-    return service.inspectPayload()
   })
 
   ipcMain.handle('settingsSync:clearCloud', (event) => {

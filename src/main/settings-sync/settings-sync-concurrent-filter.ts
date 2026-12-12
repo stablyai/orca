@@ -25,6 +25,7 @@ export function filterConcurrentEdits(args: {
   keybindingsPatch: SettingsSyncPayload['keybindings'] | null
   appliedKeys: string[]
   skippedKeys: string[]
+  concurrentSkippedKeys: string[]
   hadConcurrentLocalEdit: boolean
 } {
   const currentExtracted = extractPortablePayload({
@@ -95,6 +96,7 @@ export function filterConcurrentEdits(args: {
     keybindingsPatch,
     appliedKeys: args.patch.appliedKeys.filter((k) => !skippedConcurrent.has(k)),
     skippedKeys: [...args.patch.skippedKeys, ...skippedConcurrent],
+    concurrentSkippedKeys: [...skippedConcurrent],
     hadConcurrentLocalEdit
   }
 }

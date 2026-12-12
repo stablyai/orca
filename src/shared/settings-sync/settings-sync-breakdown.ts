@@ -1,9 +1,7 @@
 import {
-  SETTINGS_SYNC_CATEGORIES,
   SETTINGS_SYNC_KEYBINDING_BUCKETS,
   SETTINGS_SYNC_PLATFORM_BUCKETS,
   type SettingsSyncCategories,
-  type SettingsSyncCategory,
   type SettingsSyncClearsPayload,
   type SettingsSyncKeybindingsPayload,
   type SettingsSyncPayload,
@@ -18,7 +16,6 @@ import {
   CLEARABLE_UI_SETTING_KEYS
 } from './settings-sync-schemas'
 import {
-  canonicalizeSyncPayload,
   filterPayloadByCategories,
   isKeybindingActionIgnored,
   isSyncKeyIgnored,
@@ -260,45 +257,4 @@ export function buildUseLocalPayload(args: {
     ...(keybindings ? { keybindings } : {}),
     ...(Object.keys(clears).length > 0 ? { clears } : {})
   }
-}
-
-export function estimatePayloadBreakdown(payload: SettingsSyncPayload): {
-  byteSize: number
-  keyCount: number
-  byCategoryBytes: Record<SettingsSyncCategory, number>
-} {
-  const fullJson = canonicalizeSyncPayload(payload)
-  const byteSize = new TextEncoder().encode(fullJson).byteLength
-  const byCategoryBytes: Record<SettingsSyncCategory, number> = {
-    appearance: 0,
-    terminal: 0,
-    editor: 0,
-    agents: 0,
-    workflows: 0,
-    keybindings: 0
-  }
-  let keyCount = 0
-  for (const cat of SETTINGS_SYNC_CATEGORIES) {
-    const singleMask: SettingsSyncCategories = {
-      appearance: cat === 'appearance',
-      terminal: cat === 'terminal',
-      editor: cat === 'editor',
-      agents: cat === 'agents',
-      workflows: cat === 'workflows',
-      keybindings: cat === 'keybindings'
-    }
-    const slice = filterPayloadByCategories(payload, singleMask, false)
-    const sliceJson = canonicalizeSyncPayload(slice)
-    byCategoryBytes[cat] = new TextEncoder().encode(sliceJson).byteLength
-    keyCount += Object.keys(slice.settings).length + Object.keys(slice.ui ?? {}).length
-    for (const bucket of SETTINGS_SYNC_PLATFORM_BUCKETS) {
-      keyCount += Object.keys(slice.platformSettings?.[bucket] ?? {}).length
-    }
-    if (cat === 'keybindings' && slice.keybindings) {
-      for (const kb of Object.values(slice.keybindings)) {
-        keyCount += Object.keys(kb ?? {}).length
-      }
-    }
-  }
-  return { byteSize, keyCount, byCategoryBytes }
 }

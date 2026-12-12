@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { chmod, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { KeybindingService } from '../keybindings/keybinding-service'
 import {
@@ -10,6 +10,7 @@ import {
 } from '../keybindings/keybinding-file-parser'
 import { isKeybindingActionId } from '../../shared/keybindings/definitions'
 import { sanitizeKeybindingsPayload } from '../../shared/settings-sync/settings-sync-allowlist'
+import { MAX_KEYBINDINGS_PER_BUCKET } from '../../shared/settings-sync/settings-sync-schemas'
 import { normalizeKeybindingValue } from '../../shared/settings-sync/settings-sync-sanitizers'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
@@ -57,11 +58,20 @@ function preserveUnknownLocalActions(
     }
   }
   if (isJsonObject(existingSection)) {
-    // Preserved unknown v(N+1) action IDs AND valid local overrides exceeding sync caps (e.g. >8 chords)
-    // take precedence over incoming values so sync never overwrites unsyncable local bindings.
+    // Preserved unknown v(N+1) action IDs, oversized (>8 chord) bindings, AND valid entries beyond
+    // MAX_KEYBINDINGS_PER_BUCKET take precedence so sync never deletes unsyncable local bindings.
+    let syncedCount = 0
     for (const [actionId, value] of Object.entries(existingSection)) {
-      if (!isKeybindingActionId(actionId) || isUnsyncableOverrideValue(value)) {
+      const unknown = !isKeybindingActionId(actionId)
+      const unsyncable = isUnsyncableOverrideValue(value)
+      if (unknown || unsyncable) {
         out[actionId] = value
+        continue
+      }
+      if (syncedCount >= MAX_KEYBINDINGS_PER_BUCKET) {
+        out[actionId] = value
+      } else {
+        syncedCount += 1
       }
     }
   }
@@ -84,9 +94,15 @@ function collectUnsyncableActionPaths(
     return []
   }
   const out: string[] = []
+  let syncedCount = 0
   for (const [actionId, value] of Object.entries(rawMap)) {
-    if (isKeybindingActionId(actionId) && isUnsyncableOverrideValue(value)) {
+    if (!isKeybindingActionId(actionId)) {
+      continue
+    }
+    if (isUnsyncableOverrideValue(value) || syncedCount >= MAX_KEYBINDINGS_PER_BUCKET) {
       out.push(`keybindings.${bucket}:${actionId}`)
+    } else {
+      syncedCount += 1
     }
   }
   return out
@@ -126,25 +142,33 @@ export function readSyncableKeybindings(
 
 export async function writeSyncedKeybindings(
   keybindings: Pick<KeybindingService, 'getPath' | 'reload'> | undefined,
-  payload: SettingsSyncKeybindingsPayload
-): Promise<KeybindingFileSnapshot | null> {
+  payload: SettingsSyncKeybindingsPayload,
+  options: {
+    assertCanPublish?: () => void
+    onReloading?: (reloading: boolean) => void
+  } = {}
+): Promise<{ snapshot: KeybindingFileSnapshot | null; concurrentEdit: boolean }> {
   if (!keybindings) {
-    return null
+    return { snapshot: null, concurrentEdit: false }
   }
   const filePath = keybindings.getPath()
   let baseDoc: JsonObject
+  let initialStat: { mtimeMs: number; size: number } | null = null
   try {
+    const fileStat = await stat(filePath)
+    initialStat = { mtimeMs: fileStat.mtimeMs, size: fileStat.size }
     const raw = await readFile(filePath, 'utf8')
     const parsed: unknown = JSON.parse(withoutByteOrderMark(raw))
     if (!isJsonObject(parsed)) {
-      return null
+      return { snapshot: null, concurrentEdit: false }
     }
     baseDoc = { ...parsed }
   } catch (error) {
     if (hasErrnoCode(error, 'ENOENT')) {
       baseDoc = createEmptyDocument()
+      initialStat = null
     } else {
-      return null
+      return { snapshot: null, concurrentEdit: false }
     }
   }
 
@@ -190,10 +214,28 @@ export async function writeSyncedKeybindings(
     if (process.platform !== 'win32') {
       await chmod(tempPath, 0o600).catch(() => undefined)
     }
+    // Fence publication against account switch/sign-out and concurrent local shortcut writes during disk I/O.
+    options.assertCanPublish?.()
+    const currentStat = await stat(filePath).catch(() => null)
+    const fileChangedConcurrently =
+      initialStat === null
+        ? currentStat !== null
+        : currentStat === null ||
+          currentStat.mtimeMs !== initialStat.mtimeMs ||
+          currentStat.size !== initialStat.size
+    if (fileChangedConcurrently) {
+      await unlink(tempPath).catch(() => undefined)
+      return { snapshot: null, concurrentEdit: true }
+    }
     await renameFileWithWindowsRetryAsync(tempPath, filePath)
   } catch (error) {
     await unlink(tempPath).catch(() => undefined)
     throw error
   }
-  return keybindings.reload()
+  options.onReloading?.(true)
+  try {
+    return { snapshot: keybindings.reload(), concurrentEdit: false }
+  } finally {
+    options.onReloading?.(false)
+  }
 }

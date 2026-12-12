@@ -45,11 +45,7 @@ export function SettingsSyncStatusBadge({
     )
   }
   if (!connected) {
-    return (
-      <Badge variant="compactMuted">
-        {t('settings.settingsSync.badge.signInRequired', 'Orca account required')}
-      </Badge>
-    )
+    return null
   }
   if (policyDisabled) {
     return (

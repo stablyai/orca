@@ -3,12 +3,10 @@ import type {
   SettingsSyncBackupSummary,
   SettingsSyncCategories,
   SettingsSyncHistoryEntry,
-  SettingsSyncInspectResult,
   SettingsSyncPayload
 } from '../../shared/settings-sync/settings-sync-types'
 import {
   buildUseLocalPayload,
-  estimatePayloadBreakdown,
   filterPayloadByCategories
 } from '../../shared/settings-sync/settings-sync-merge'
 import {
@@ -16,12 +14,11 @@ import {
   fetchSyncedSettingsHistory,
   fetchSyncedSettingsRevision
 } from './settings-sync-client'
-import { MAX_CLIENT_UPLOAD_BYTES } from './settings-sync-client-http'
 import { listSettingsSyncBackups, readSettingsSyncBackup } from './settings-sync-backups'
 import { applyPayloadLocally } from './settings-sync-apply'
 import { requireConnectedCloudContext, withFencedSession } from './settings-sync-session'
 import { uploadPayload } from './settings-sync-reconcile'
-import { payloadSha256 } from './settings-sync-status-and-errors'
+import { payloadSha256, SettingsSyncAbortedError } from './settings-sync-status-and-errors'
 import type { SettingsSyncActionContext } from './settings-sync-actions'
 
 function intersectCategories(
@@ -53,6 +50,18 @@ async function applyRestoredPayload(
     return { ok: false, status: ctrl.getStatus(), error: ctx.error }
   }
   const connectedCtx = ctx && ctx.ok ? ctx : null
+  const startEpoch = ctrl.sessionHost.getAccountEpoch()
+  const assertOfflineFence = (): void => {
+    if (
+      ctrl.sessionHost.isDisposed() ||
+      ctrl.sessionHost.getAccountEpoch() !== startEpoch ||
+      ctrl.sessionHost.isSigningOut?.()
+    ) {
+      throw new SettingsSyncAbortedError(
+        'Orca account changed while Settings Sync was in progress.'
+      )
+    }
+  }
   ctrl.setSyncing()
   try {
     const persisted = ctrl.getPersisted()
@@ -128,9 +137,9 @@ async function applyRestoredPayload(
             filterPayloadByCategories(uploaded.snapshot.payload, applied.appliedCategories, false)
           )
         : (applied.postApplyHash ?? payloadSha256(ctrl.reconcileHost.extractLocal().payload))
-      // Advance baseline to the pushed restore snapshot even for concurrently edited keys so the
-      // follow-up push sees them as clean local-only edits (never conflicting with or reverting to old baseline).
-      const nonConcurrentSkips = applied.hadConcurrentLocalEdit ? [] : applied.skippedKeys
+      // Advance baseline ONLY for concurrently edited keys; keep ignored and validation skips preserved.
+      const concurrentSet = new Set(applied.concurrentSkippedKeys)
+      const nonConcurrentSkips = applied.skippedKeys.filter((k) => !concurrentSet.has(k))
       await ctrl.commitSyncSuccess(
         connectedCtx,
         uploaded.snapshot,
@@ -147,13 +156,35 @@ async function applyRestoredPayload(
       return { ok: true, appliedKeys: applied.appliedKeys, pushed: true, status: ctrl.getStatus() }
     }
 
-    const { appliedKeys } = await applyPayloadLocally(ctrl.applyHost, connectedCtx, payload, {
+    const applied = await applyPayloadLocally(ctrl.applyHost, connectedCtx, payload, {
       saveBackup: true,
       backupReason: 'pre-restore',
       categoriesOverride: effectiveScope,
       ignoredKeysOverride: effectiveIgnoredKeys,
-      replaceAll: true
+      replaceAll: true,
+      assertOfflineFence
     })
+    assertOfflineFence()
+    const keybindingsRequested =
+      effectiveScope.keybindings &&
+      payload.keybindings !== undefined &&
+      Object.keys(payload.keybindings).length > 0
+    if (keybindingsRequested && !applied.appliedCategories.keybindings) {
+      ctrl.clearTimers()
+      ctrl.setPersisted({ ...ctrl.getPersisted(), enabled: false, pendingConflicts: null })
+      await ctrl.savePersistedState()
+      await ctrl.refreshBackupCount()
+      ctrl.resetTransientState('error')
+      ctrl.emitStatus()
+      return {
+        ok: false,
+        appliedKeys: applied.appliedKeys,
+        pushed: false,
+        status: ctrl.getStatus(),
+        error:
+          'Settings were restored, but keybindings.json could not be read. Fix keybindings.json and retry to finish restoring shortcuts.'
+      }
+    }
     ctrl.clearTimers()
     ctrl.setPersisted({
       ...ctrl.getPersisted(),
@@ -164,7 +195,7 @@ async function applyRestoredPayload(
     await ctrl.refreshBackupCount()
     ctrl.resetTransientState('disabled')
     ctrl.emitStatus()
-    return { ok: true, appliedKeys, pushed: false, status: ctrl.getStatus() }
+    return { ok: true, appliedKeys: applied.appliedKeys, pushed: false, status: ctrl.getStatus() }
   } catch (error) {
     return ctrl.handleOperationError(error)
   }
@@ -273,46 +304,4 @@ export async function runRestoreCloudRevision(
   }
 }
 
-export async function runProbeCloudOnboarding(ctrl: SettingsSyncActionContext): Promise<void> {
-  await ctrl.ensureLoaded()
-  if (ctrl.getPersisted().enabled || !ctrl.isConnected()) {
-    return
-  }
-  const ctx = requireConnectedCloudContext(ctrl.sessionHost)
-  if (!ctx.ok) {
-    return
-  }
-  try {
-    const fetched = await withFencedSession(ctrl.sessionHost, ctx, (session) =>
-      fetchSyncedSettings(ctx.cloudConfig, session, { fetchImpl: ctrl.fetchImpl })
-    )
-    if (fetched.status === 'ok' && fetched.exists && fetched.snapshot) {
-      ctrl.setCloudProbe({
-        available: true,
-        updatedAt: fetched.snapshot.updatedAt,
-        updatedBy: fetched.snapshot.updatedBy
-      })
-      ctrl.emitStatus()
-    } else if (fetched.status === 'ok') {
-      ctrl.setCloudProbe({ available: false, updatedAt: null, updatedBy: null })
-      ctrl.emitStatus()
-    }
-  } catch {
-    // Non-fatal background onboarding probe.
-  }
-}
-
-export async function runInspectPayload(
-  ctrl: SettingsSyncActionContext
-): Promise<SettingsSyncInspectResult> {
-  await ctrl.ensureLoaded()
-  const { payload } = ctrl.reconcileHost.extractLocal()
-  const breakdown = estimatePayloadBreakdown(payload)
-  return {
-    byteSize: breakdown.byteSize,
-    maxBytes: MAX_CLIENT_UPLOAD_BYTES,
-    keyCount: breakdown.keyCount,
-    byCategoryBytes: breakdown.byCategoryBytes,
-    payload
-  }
-}
+export { runProbeCloudOnboarding } from './settings-sync-conflict-actions'

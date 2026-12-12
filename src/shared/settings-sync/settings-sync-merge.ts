@@ -24,7 +24,7 @@ import {
   mergeClearLists,
   stripIgnoredFromPayload
 } from './settings-sync-canonical'
-import { buildUseLocalPayload, estimatePayloadBreakdown } from './settings-sync-breakdown'
+import { buildUseLocalPayload } from './settings-sync-breakdown'
 import { diffSyncPayloads } from './settings-sync-diff'
 import { mergeKeybindingsThreeWay, type MergeStats } from './settings-sync-keybinding-merge'
 import { mergeRecordThreeWay } from './settings-sync-record-merge'
@@ -40,7 +40,6 @@ export {
   canonicalizeSyncPayload,
   deepEqualSyncValue,
   diffSyncPayloads,
-  estimatePayloadBreakdown,
   filterPayloadByCategories
 }
 

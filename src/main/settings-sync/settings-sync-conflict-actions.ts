@@ -4,7 +4,11 @@ import type {
 } from '../../shared/settings-sync/settings-sync-types'
 import { deleteSyncedSettingsRemote, fetchSyncedSettings } from './settings-sync-client'
 import { purgeSettingsSyncBackups } from './settings-sync-backups'
-import { createDefaultPersistedSyncState } from './settings-sync-state-store'
+import {
+  createDefaultPersistedSyncState,
+  readPersistedSettingsSyncState,
+  writePersistedSettingsSyncState
+} from './settings-sync-state-store'
 import { payloadSha256 } from './settings-sync-status-and-errors'
 import {
   assertSameAccount,
@@ -88,6 +92,12 @@ export async function runClearCloud(
   ctrl.setSyncing()
   try {
     const current = ctrl.getPersisted()
+    // Durably pause sync BEFORE cloud DELETE so a crash or post-delete save failure can never resurrect cloud data.
+    if (current.enabled) {
+      ctrl.clearTimers()
+      ctrl.setPersisted({ ...current, enabled: false })
+      await ctrl.savePersistedState()
+    }
     const retryTarget = ctrl.getPendingDeleteRetryTarget()
     let expectedSyncGeneration =
       retryTarget?.syncGeneration ??
@@ -147,8 +157,32 @@ export async function runClearCloud(
   }
 }
 
-export async function runSignOutReset(ctrl: SettingsSyncActionContext): Promise<void> {
+export async function runSignOutReset(
+  ctrl: SettingsSyncActionContext,
+  targetProfileId?: string | null
+): Promise<void> {
   await ctrl.ensureLoaded()
+  const activeProfileId = ctrl.getProfileId()
+  const profileId = targetProfileId ?? activeProfileId
+  if (!profileId) {
+    return
+  }
+  await purgeSettingsSyncBackups(ctrl.userDataPath, profileId)
+  // If another profile became active while the previous profile's sign-out was revoking, reset only the signing-out profile on disk.
+  if (activeProfileId && profileId !== activeProfileId) {
+    const targetState = await readPersistedSettingsSyncState(ctrl.userDataPath, profileId).catch(
+      () => null
+    )
+    if (targetState) {
+      await writePersistedSettingsSyncState(ctrl.userDataPath, profileId, {
+        ...createDefaultPersistedSyncState(null, targetState.clientId),
+        deviceLabel: targetState.deviceLabel,
+        categories: { ...targetState.categories },
+        ignoredKeys: [...targetState.ignoredKeys]
+      })
+    }
+    return
+  }
   const p = ctrl.getPersisted()
   const hadSyncData =
     p.enabled ||
@@ -157,10 +191,6 @@ export async function runSignOutReset(ctrl: SettingsSyncActionContext): Promise<
     p.lastBackupBeforePull !== null ||
     p.lastSyncedRevision > 0 ||
     p.pendingConflicts !== null
-  const profileId = ctrl.getProfileId()
-  if (profileId) {
-    await purgeSettingsSyncBackups(ctrl.userDataPath, profileId)
-  }
   await ctrl.refreshBackupCount()
   ctrl.setCloudProbe({ available: false, updatedAt: null, updatedBy: null })
   ctrl.setPersisted({
@@ -174,4 +204,33 @@ export async function runSignOutReset(ctrl: SettingsSyncActionContext): Promise<
     await ctrl.savePersistedState()
   }
   ctrl.emitStatus()
+}
+
+export async function runProbeCloudOnboarding(ctrl: SettingsSyncActionContext): Promise<void> {
+  await ctrl.ensureLoaded()
+  if (ctrl.getPersisted().enabled || !ctrl.isConnected()) {
+    return
+  }
+  const ctx = requireConnectedCloudContext(ctrl.sessionHost)
+  if (!ctx.ok) {
+    return
+  }
+  try {
+    const fetched = await withFencedSession(ctrl.sessionHost, ctx, (session) =>
+      fetchSyncedSettings(ctx.cloudConfig, session, { fetchImpl: ctrl.fetchImpl })
+    )
+    if (fetched.status === 'ok' && fetched.exists && fetched.snapshot) {
+      ctrl.setCloudProbe({
+        available: true,
+        updatedAt: fetched.snapshot.updatedAt,
+        updatedBy: fetched.snapshot.updatedBy
+      })
+      ctrl.emitStatus()
+    } else if (fetched.status === 'ok') {
+      ctrl.setCloudProbe({ available: false, updatedAt: null, updatedBy: null })
+      ctrl.emitStatus()
+    }
+  } catch {
+    // Non-fatal background onboarding probe.
+  }
 }

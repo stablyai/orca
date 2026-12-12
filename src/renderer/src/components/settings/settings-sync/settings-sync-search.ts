@@ -26,8 +26,7 @@ export const getSettingsSyncSearchParts = createLocalizedCatalog<SettingsSyncSea
       ...translateSearchKeyword('settings.settingsSync.keyword.cloud', 'cloud'),
       ...translateSearchKeyword('settings.settingsSync.keyword.backup', 'backup'),
       ...translateSearchKeyword('settings.settingsSync.keyword.devices', 'devices'),
-      ...translateSearchKeyword('settings.settingsSync.keyword.conflicts', 'conflicts'),
-      ...translateSearchKeyword('settings.settingsSync.keyword.inspect', 'inspect synced data')
+      ...translateSearchKeyword('settings.settingsSync.keyword.conflicts', 'conflicts')
     ]
   },
   categories: {

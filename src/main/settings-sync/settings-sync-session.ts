@@ -37,6 +37,7 @@ export type SettingsSyncSessionHost = {
   readonly isPackaged?: boolean
   readonly getAccountEpoch: () => number
   readonly isActionEpochStale?: () => boolean
+  readonly isSigningOut?: () => boolean
   readonly isDisposed: () => boolean
 }
 
@@ -76,7 +77,7 @@ export function requireConnectedCloudContext(
   host: SettingsSyncSessionHost,
   options: { allowWhenPolicyBlocked?: boolean } = {}
 ): ConnectedCloudContext | { readonly ok: false; readonly error: string } {
-  if (host.isDisposed() || host.isActionEpochStale?.()) {
+  if (host.isDisposed() || host.isActionEpochStale?.() || host.isSigningOut?.()) {
     return { ok: false, error: 'Orca account changed while Settings Sync was in progress.' }
   }
   const auth = host.orcaAccount.getAuthStatus()
@@ -122,7 +123,8 @@ export function assertSameAccount(
   if (
     host.isDisposed() ||
     host.getAccountEpoch() !== ctx.accountEpoch ||
-    host.isActionEpochStale?.()
+    host.isActionEpochStale?.() ||
+    host.isSigningOut?.()
   ) {
     throw new SettingsSyncAbortedError('Orca account changed while Settings Sync was in progress.')
   }

@@ -1,3 +1,5 @@
+import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
+import { extractPortablePayload } from '../../shared/settings-sync/settings-sync-allowlist'
 import type {
   SettingsSyncCategories,
   SettingsSyncConflictChoice,
@@ -24,6 +26,22 @@ const ALL_CATEGORIES_ENABLED: SettingsSyncCategories = {
   agents: true,
   workflows: true,
   keybindings: true
+}
+
+export function isLocalProfilePristine(
+  localPayload: SettingsSyncPayload,
+  categories: SettingsSyncCategories,
+  ignoredKeys: readonly string[]
+): boolean {
+  const defaults = getDefaultPersistedState('')
+  const defaultPayload = extractPortablePayload({
+    settings: defaults.settings,
+    ui: defaults.ui,
+    keybindings: undefined,
+    categories,
+    ignoredKeys: ignoredKeys.length ? new Set(ignoredKeys) : undefined
+  })
+  return canonicalizeSyncPayload(localPayload) === canonicalizeSyncPayload(defaultPayload)
 }
 
 export async function applyFirstSyncStrategy(

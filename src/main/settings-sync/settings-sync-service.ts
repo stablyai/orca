@@ -7,7 +7,6 @@ import type {
   SettingsSyncCategories,
   SettingsSyncConflictChoice,
   SettingsSyncHistoryEntry,
-  SettingsSyncInspectResult,
   SettingsSyncStatus,
   SettingsSyncStrategy
 } from '../../shared/settings-sync/settings-sync-types'
@@ -23,7 +22,6 @@ import {
   type SettingsSyncActionContext
 } from './settings-sync-actions'
 import {
-  runInspectPayload,
   runListBackups,
   runListCloudHistory,
   runProbeCloudOnboarding,
@@ -128,6 +126,7 @@ export class SettingsSyncService {
 
   accountChanged(): Promise<void> {
     this.state.accountEpoch += 1
+    this.state.pendingSignOut = null
     this.scheduler.clearTimers()
     return this.state.runExclusive(async () => {
       if (this.state.disposed) {
@@ -147,18 +146,35 @@ export class SettingsSyncService {
 
   signOutStarted(): void {
     this.state.accountEpoch += 1
+    const profileId =
+      this.state.profileId ?? this.options.orcaAccount.getAuthStatus().activeProfileId
+    this.state.pendingSignOut = { epoch: this.state.accountEpoch, profileId }
     this.scheduler.clearTimers()
     this.state.resetTransientState('idle')
     this.state.emitStatus()
   }
 
   signOutFinished(): Promise<void> {
-    this.state.accountEpoch += 1
+    const signOutOwner = this.state.pendingSignOut
+    const expectedEpoch = signOutOwner?.epoch ?? this.state.accountEpoch + 1
+    const targetProfileId =
+      signOutOwner?.profileId ??
+      this.state.profileId ??
+      this.options.orcaAccount.getAuthStatus().activeProfileId
+    if (!signOutOwner) {
+      this.state.accountEpoch += 1
+    }
     this.scheduler.clearTimers()
     return this.state.runExclusive(async () => {
-      if (!this.state.disposed) {
-        await runSignOutReset(this.actionCtx)
+      if (this.state.disposed) {
+        return
       }
+      // If a replacement sign-in superseded this sign-out while revocation was in flight, never clear the new session.
+      if (signOutOwner && this.state.accountEpoch !== expectedEpoch) {
+        return
+      }
+      this.state.pendingSignOut = null
+      await runSignOutReset(this.actionCtx, targetProfileId)
     })
   }
 
@@ -194,6 +210,11 @@ export class SettingsSyncService {
       | {
           strategy?: SettingsSyncStrategy
           resolutions?: Readonly<Record<string, SettingsSyncConflictChoice>>
+          reviewed?: {
+            remoteSyncGeneration: number
+            remoteRevision: number
+            localFingerprint: string
+          }
         }
   ): Promise<SettingsSyncActionResult> {
     const opts =
@@ -300,10 +321,6 @@ export class SettingsSyncService {
     mode: 'pause' | 'push'
   }): Promise<SettingsSyncActionResult> {
     return this.runAccountAction(() => runRestoreCloudRevision(this.actionCtx, args))
-  }
-
-  inspectPayload(): Promise<SettingsSyncInspectResult> {
-    return this.state.runExclusive(() => runInspectPayload(this.actionCtx))
   }
 
   clearCloud(): Promise<SettingsSyncActionResult> {
