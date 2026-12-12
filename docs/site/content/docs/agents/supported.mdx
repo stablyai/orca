@@ -91,6 +91,8 @@ reporting a harness problem.
 
 ## Mistral Vibe
 
+In native Chat on desktop and mobile, **Approve for me** selects Vibe’s Smart approval policy when the account offers it. Orca checks that Vibe applied the policy and kept permission bypass off before starting work. If the account does not offer Smart approval, a new chat can fall back to **Ask** with a warning. Existing chats that previously treated Auto as Ask keep that setting. For terminal launches, **Auto** passes `--approval-policy smart-approve`.
+
 Stats & usage and the status bar show the selected Mistral Vibe account’s monthly allowance and reset date, when reported by Vibe. API billing accounts display that subscription usage is unavailable.
 
 Orca records input, output and cache-read counts for native Vibe chats in the host’s Orca profile, even when analytics is off. Enable Mistral Vibe usage analytics in Stats & usage to scan those records and the saved sessions in the host’s Vibe home and Orca-managed accounts. Removing a saved account also removes its usage records. Daily usage, model/project breakdowns and recent sessions combine these records with older saved session totals without double counting. Older totals use their last activity date and latest model/project; exact historical daily distribution, cache-write counts and costs are unavailable.
