@@ -1,6 +1,6 @@
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { prepareRoutedConnection } from '../connections/runtime-environment-direct-routes'
 import { openRelayHostLink } from '../connections/runtime-environment-relay-host-link'
 import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
@@ -119,7 +119,12 @@ export async function subscribeRuntimeEnvironment(
       rawCallbacks.onClose()
     }
   }
-  const pairedConnection = getPreferredPairedRuntimeConnection(environment)
+  const pairedConnection = await prepareRoutedConnection(
+    userDataPath,
+    environment,
+    signal,
+    timeoutMs
+  )
   openRelayHostLink(environment.id, pairedConnection)
   const effectiveTimeoutMs = timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS
   let markedUsed = false

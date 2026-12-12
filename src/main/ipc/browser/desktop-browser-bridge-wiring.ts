@@ -12,10 +12,8 @@ import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/rem
 import '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribePreparedRemoteRuntimeTransport } from '../runtime-environments/shared-host-folder-scope'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import {
-  getOrcadSshDeployment,
-  getPreferredPairedRuntimeConnection
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { getOrcadSshDeployment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { prepareRoutedConnection } from '../runtime-environments/connections/runtime-environment-direct-routes'
 import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
@@ -156,7 +154,8 @@ export function installDesktopBrowserBridge(options: {
     },
     subscribe: (environmentId) => async (callbacks) => {
       await ensureOrcadManagedTunnel(userDataPath, environmentId)
-      const connection = getPreferredPairedRuntimeConnection(
+      const connection = await prepareRoutedConnection(
+        userDataPath,
         await resolveEnvironment(userDataPath, environmentId)
       )
       return subscribePreparedRemoteRuntimeTransport(

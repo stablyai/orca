@@ -5,6 +5,7 @@ import * as core3 from './runtime-environment-wsl-host-operations'
 import * as core4 from './runtime-environment-resume-pairing-operations'
 import * as core5 from './runtime-environment-store-records'
 import * as core6 from './wsl-host-deployment-store'
+import { environmentRoutes } from './runtime-environment-route-records'
 import type {
   EnvironmentStoreCommand,
   EnvironmentStoreSuccess
@@ -13,6 +14,8 @@ export function executeEnvironmentStoreCommand(
   command: EnvironmentStoreCommand
 ): EnvironmentStoreSuccess {
   switch (command.operation) {
+    case 'environmentRoutes':
+      return { operation: command.operation, value: environmentRoutes(...command.args) }
     case 'listEnvironments':
       return { operation: command.operation, value: core0.listEnvironments(...command.args) }
     case 'addEnvironmentFromPairingCode':

@@ -115,7 +115,7 @@ function createSocket(
       ok: true,
       // Why: no runtime frame exceeds this, so a larger one is a broken peer, not a payload to buffer.
       ws: new WebSocket(
-        connection.endpoint,
+        connection.directRoute?.endpoint() ?? connection.endpoint,
         remoteRuntimeConnectOptions(
           { maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES },
           connectTimeoutMs

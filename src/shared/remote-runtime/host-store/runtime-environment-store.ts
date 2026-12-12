@@ -2,6 +2,17 @@ import type * as core from './runtime-environment-store-operations'
 import { pairedTeammateViewHost } from '../pairing/paired-teammate-views'
 import { submitEnvironmentStoreCommand } from './runtime-environment-store-worker-client'
 import { sharedHostEnvironment } from '../pairing/shared-host-keys'
+import type { environmentRoutes } from './runtime-environment-route-records'
+
+export async function runtimeEnvironmentRoutes(
+  ...args: Parameters<typeof environmentRoutes>
+): Promise<ReturnType<typeof environmentRoutes>> {
+  const reply = await submitEnvironmentStoreCommand({ operation: 'environmentRoutes', args })
+  if (reply.operation !== 'environmentRoutes') {
+    throw new Error('Unexpected environment store response')
+  }
+  return reply.value
+}
 
 export async function listEnvironments(
   ...args: Parameters<typeof core.listEnvironments>

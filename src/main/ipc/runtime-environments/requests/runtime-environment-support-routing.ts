@@ -2,11 +2,9 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeEnvironmentCall } from './runtime-environment-call'
+import { prepareRoutedConnection } from '../connections/runtime-environment-direct-routes'
 
-import {
-  type KnownRuntimeEnvironment,
-  getPreferredPairedRuntimeConnection
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { recordRuntimeEnvironmentUsage } from '../../../../shared/remote-runtime/host-store/runtime-environment-usage-record'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
@@ -146,19 +144,6 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
   isCurrent: () => boolean
   signal?: AbortSignal
 }): Promise<RemoteRuntimeTransportSubscription> {
-  let markedUsed = false
-  let supportOutcome: SupportRoute['outcome'] | null = null
-  const callbacks = subscriptionCallbacks(args, () => {
-    if (
-      markedUsed ||
-      !args.isCurrent() ||
-      (supportOutcome && !isRuntimeEnvironmentCapabilityOutcomeCurrent(supportOutcome))
-    ) {
-      return false
-    }
-    markedUsed = true
-    return true
-  })
   const routed = await routeRuntimeEnvironmentSubscriptionBySupport({
     userDataPath: args.userDataPath,
     environment: args.environment,
@@ -166,30 +151,44 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
     isCurrent: args.isCurrent,
     signal: args.signal,
     supported: (route) => {
-      supportOutcome = route.outcome
       return subscribeRemoteRuntimeSharedControlRequest(
         args.environment.id,
         route.connection,
         args.method,
         args.params,
         args.timeoutMs,
-        callbacks,
+        subscriptionCallbacks(args, route),
         args.signal
       )
     },
     unsupported: (route) => {
-      supportOutcome = route.outcome
       return subscribeRemoteRuntimeTransport(
         route.connection,
         args.method,
         args.params,
         args.timeoutMs,
-        callbacks,
+        subscriptionCallbacks(args, route),
         { clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES, signal: args.signal }
       )
     }
   })
   return routed.subscription
+}
+
+async function resolveSupport(
+  {
+    userDataPath,
+    timeoutMs,
+    signal
+  }: { userDataPath: string; timeoutMs: number; signal?: AbortSignal },
+  environment: KnownRuntimeEnvironment
+) {
+  const connection = await prepareRoutedConnection(userDataPath, environment, signal, timeoutMs)
+  const outcome = await waitForPromiseWithSignal(
+    supportsSharedControl(userDataPath, environment, connection, timeoutMs),
+    signal
+  )
+  return { connection, outcome }
 }
 
 export async function routeRuntimeEnvironmentCallBySupport(args: {
@@ -216,11 +215,7 @@ export async function routeRuntimeEnvironmentCallBySupport(args: {
     if (revisionFailure) {
       return revisionFailure
     }
-    const connection = getPreferredPairedRuntimeConnection(environment)
-    const outcome = await waitForPromiseWithSignal(
-      supportsSharedControl(args.userDataPath, environment, connection, args.timeoutMs),
-      args.signal
-    )
+    const { connection, outcome } = await resolveSupport(args, environment)
     if (
       outcome.kind !== 'stale_incarnation' &&
       isRuntimeEnvironmentCapabilityOutcomeCurrent(outcome)
@@ -252,11 +247,7 @@ export async function routeRuntimeEnvironmentSubscriptionBySupport<TSubscription
   supported: (route: SupportRoute) => Promise<TSubscription>
   unsupported: (route: SupportRoute) => Promise<TSubscription>
 }): Promise<{ subscription: TSubscription; outcome: SupportRoute['outcome'] }> {
-  const connection = getPreferredPairedRuntimeConnection(args.environment)
-  const outcome = await waitForPromiseWithSignal(
-    supportsSharedControl(args.userDataPath, args.environment, connection, args.timeoutMs),
-    args.signal
-  )
+  const { connection, outcome } = await resolveSupport(args, args.environment)
   if (
     outcome.kind === 'stale_incarnation' ||
     !args.isCurrent() ||
@@ -274,14 +265,20 @@ export async function routeRuntimeEnvironmentSubscriptionBySupport<TSubscription
 function subscriptionCallbacks(
   args: Pick<
     Parameters<typeof subscribeSupportRoutedRuntimeEnvironment>[0],
-    'userDataPath' | 'environment' | 'callbacks'
+    'userDataPath' | 'environment' | 'callbacks' | 'isCurrent'
   >,
-  shouldMarkUsed: () => boolean
+  { connection, outcome }: SupportRoute
 ) {
-  const connection = getPreferredPairedRuntimeConnection(args.environment)
+  let markedUsed = false
   return {
     onResponse: (response: RuntimeRpcResponse<unknown>) => {
-      if (response.ok && shouldMarkUsed()) {
+      if (
+        response.ok &&
+        !markedUsed &&
+        args.isCurrent() &&
+        isRuntimeEnvironmentCapabilityOutcomeCurrent(outcome)
+      ) {
+        markedUsed = true
         recordRuntimeEnvironmentUsage(args.userDataPath, args.environment.id, {
           runtimeId: response._meta.runtimeId
         })
@@ -294,7 +291,11 @@ function subscriptionCallbacks(
       args.callbacks.onEvent({
         type: 'error' as const,
         code: error.code,
-        message: withRuntimeUnreachableHint(args.environment, error.message, connection.endpoint)
+        message: withRuntimeUnreachableHint(
+          args.environment,
+          error.message,
+          connection.directRoute?.endpoint() ?? connection.endpoint
+        )
       }),
     onClose: () => {
       args.callbacks.onEvent({ type: 'close' as const })

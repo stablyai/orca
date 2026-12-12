@@ -4,6 +4,10 @@ import {
 } from './runtime-environment-usage-response'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  prepareRoutedConnection,
+  desktopRoutes
+} from '../connections/runtime-environment-direct-routes'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
@@ -136,9 +140,10 @@ export async function callPairedRuntimeEnvironment(
               }
             }
             const connection = getPreferredPairedRuntimeConnection(current)
-            endpoint = connection.endpoint
+            const owner = desktopRoutes(userDataPath, current)
+            endpoint = owner ? (await owner.controller()).endpoint() : connection.endpoint
             return sendRemoteRuntimeRequestAbortable(
-              connection,
+              owner ? { ...connection, directRoute: owner.connection.directRoute } : connection,
               method,
               rawParams,
               timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
@@ -167,9 +172,14 @@ export async function callPairedRuntimeEnvironment(
             return prepared.failure
           }
           const { environment: currentEnvironment, expected } = prepared
-          const pairedConnection = getPreferredPairedRuntimeConnection(currentEnvironment)
+          const pairedConnection = await prepareRoutedConnection(
+            userDataPath,
+            currentEnvironment,
+            options?.signal,
+            timeoutMs
+          )
           openRelayHostLink(currentEnvironment.id, pairedConnection)
-          endpoint = pairedConnection.endpoint
+          endpoint = pairedConnection.directRoute?.endpoint() ?? pairedConnection.endpoint
           const effectiveTimeoutMs = timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS
           const sharedControlEnvelope = shouldUseSharedControlEnvelope(method, rawParams, envelope)
           const call = {

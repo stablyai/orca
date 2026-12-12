@@ -85,20 +85,8 @@ export class RemoteRuntimeSharedControlConnection {
       send: (frame) => this.isReady() && this.channel!.sendBinary(frame)
     })
   }
-  request<TResult>(...args: Parameters<SharedControlRequests['request']>) {
-    return this.requests.request<TResult>(...args)
-  }
-  subscribe<TResult>(
-    method: string,
-    params: unknown,
-    timeoutMs: number,
-    callbacks: SharedControlTypes.SharedControlSubscriptionCallbacks<TResult>,
-    signal?: AbortSignal,
-    /** A stream that would otherwise need a socket of its own: it gets a binary channel. */
-    stream?: Parameters<SharedControlRequests['subscribe']>[5]
-  ) {
-    return this.requests.subscribe<TResult>(method, params, timeoutMs, callbacks, signal, stream)
-  }
+  readonly request = this.requests.request.bind(this.requests)
+  readonly subscribe = this.requests.subscribe.bind(this.requests)
   close(error?: Error): void {
     releaseControlOneLink(this)
     this.intentionallyClosed = true
@@ -128,6 +116,16 @@ export class RemoteRuntimeSharedControlConnection {
   }
   getDiagnostics = (): SharedControlTypes.RemoteRuntimeSharedConnectionDiagnostics =>
     this.diagnostics.get()
+  /** Reopen only the physical channel. Pending writes fail, logical subscriptions replay. */
+  switchDirectRoute(): void {
+    if (this.intentionallyClosed || !this.connection.directRoute) {
+      return
+    }
+    this.socketGeneration.invalidate()
+    this.opening = null
+    this.closeSocket(new Error('Remote address changed. Check the server before retrying.'))
+    this.open()
+  }
   reconnectNow(): void {
     refreshRemoteRuntimeSharedControl({
       intentionallyClosed: this.intentionallyClosed,
@@ -171,6 +169,7 @@ export class RemoteRuntimeSharedControlConnection {
     void openPreparedSharedControlChannel(this.options, {
       current: () => current() && !this.intentionallyClosed,
       prepared: () => void (this.opening = null),
+      prepareRoute: this.connection.directRoute?.prepare,
       hasDemand: () => !demand || this.readyWaiters.length > 0 || this.subscriptions.size > 0,
       refuse: (error) =>
         sharedControlState.rejectSharedControlReadyWaiters(this.readyWaiters, error),
@@ -226,10 +225,7 @@ export class RemoteRuntimeSharedControlConnection {
     this.publishDiagnostics()
     this.readiness.scheduleStableReset(generation)
     resolveSharedControlReadyWaiters(this.readyWaiters)
-    this.replaySubscriptions()
-  }
-
-  private replaySubscriptions(): void {
+    this.connection.directRoute?.connected()
     this.everReady = sharedControlActions.replayRuntimeControlSubscriptions({
       subscriptions: this.subscriptions,
       deviceToken: pairing.pairedRuntimeConnectionToken(this.connection),
@@ -261,6 +257,9 @@ export class RemoteRuntimeSharedControlConnection {
     generation,
     cause
   ) => {
+    if (this.socketGeneration.isCurrent(generation)) {
+      this.connection.directRoute?.disconnected()
+    }
     closeSharedControlAfterError({
       refused,
       socketGeneration: generation,
@@ -273,7 +272,7 @@ export class RemoteRuntimeSharedControlConnection {
       markError: (message) => this.diagnostics.markError(message),
       isClosed: () => this.state === 'closed',
       retry: () => this.scheduleRetry(),
-      publishDiagnostics: () => this.publishDiagnostics()
+      publishDiagnostics: this.publishDiagnostics
     })
   }
 

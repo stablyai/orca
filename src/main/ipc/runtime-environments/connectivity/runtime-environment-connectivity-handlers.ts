@@ -1,4 +1,5 @@
 import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
+import { registerRuntimeEnvironmentRouteHandlers } from './runtime-environment-route-handlers'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
@@ -79,6 +80,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   getUserDataPath,
   invalidateTransport
 }: ConnectivityHandlerOptions): void {
+  registerRuntimeEnvironmentRouteHandlers(getUserDataPath)
   stopPairedTeammateViewSwitch?.()
   stopPairedTeammateViewSwitch = onTeamSharingSwitched((on) => {
     if (!on) {

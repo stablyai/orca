@@ -207,7 +207,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
       options?.connectTimeoutMs
     )
     try {
-      ws = new WebSocket(connection.endpoint, connectOptions)
+      ws = new WebSocket(connection.directRoute?.endpoint() ?? connection.endpoint, connectOptions)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       fail(new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`))

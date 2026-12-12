@@ -9,6 +9,7 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:remove',
   'runtimeEnvironments:disconnect',
   'runtimeEnvironments:connect',
+  'runtimeEnvironments:routes',
   'runtimeEnvironments:prepareBrowserClientHostPlacement',
   'runtimeEnvironments:browserClientHostViewer',
   'runtimeEnvironments:listPortForwards',

@@ -1,5 +1,6 @@
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
+import type { RouteCommand, RouteReply } from '../../../shared/remote-runtime/routes/route-commands'
 import {
   RUNTIME_HOST_STATUS_CHANNEL,
   type RuntimeHostStatusSnapshot
@@ -33,6 +34,13 @@ import { runtimePortForwardsApi } from './runtime-port-forwards-api'
 import { getWslHostsApi } from '../wsl/wsl-hosts-api'
 
 export const runtimeEnvironmentsApi = {
+  routes: (id: string, command: RouteCommand): Promise<RouteReply> =>
+    ipcRenderer.invoke('runtimeEnvironments:routes', id, command),
+  onRoutesChanged: (callback: (id: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, id: string): void => callback(id)
+    ipcRenderer.on('runtimeEnvironments:routesChanged', listener)
+    return () => ipcRenderer.removeListener('runtimeEnvironments:routesChanged', listener)
+  },
   desktopCreatedChatIds: (): Promise<string[]> =>
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>

@@ -235,7 +235,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         }
         try {
           ws = new WebSocket(
-            connection.endpoint,
+            connection.directRoute?.endpoint() ?? connection.endpoint,
             remoteRuntimeConnectOptions({ maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES })
           )
         } catch (error) {

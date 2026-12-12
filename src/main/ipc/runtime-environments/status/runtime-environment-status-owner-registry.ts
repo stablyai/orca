@@ -4,6 +4,10 @@ import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  releaseDesktopRoutes,
+  routedConnection
+} from '../connections/runtime-environment-direct-routes'
 import type { RuntimeHostStatusOwner } from '../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from '../connections/runtime-environment-capability-evidence'
@@ -52,13 +56,13 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
     consume: (environment: KnownRuntimeEnvironment, owner: RuntimeHostStatusOwner) => T
   ): Promise<T> {
     const environment = await resolveEnvironment(userDataPath, selector)
-    const pairedConnection = getPreferredPairedRuntimeConnection(environment)
-    const key = `${userDataPath}\0${environment.pairingRevision ?? environment.createdAt}\0${getPairingKey(pairedConnection)}`
+    const key = `${userDataPath}\0${environment.pairingRevision ?? environment.createdAt}\0${getPairingKey(getPreferredPairedRuntimeConnection(environment))}`
     let cached = statusOwners.get(environment.id)
     if (!cached || cached.key !== key || cached.owner.read().retired) {
       if (cached) {
         closeRemoteRuntimeRequestConnection(environment.id)
       }
+      const pairedConnection = routedConnection(userDataPath, environment)
       const owner = createRuntimeEnvironmentStatusOwner(userDataPath, environment, {
         isReady: () => getRemoteRuntimeSharedControlDiagnostics(environment.id)?.state === 'ready',
         request: (signal) =>
@@ -116,6 +120,7 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
     const status = statusOwners.get(environmentId)
     statusOwners.delete(environmentId)
     status?.owner.dispose()
+    releaseDesktopRoutes(environmentId)
   }
 
   return {

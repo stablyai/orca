@@ -8,6 +8,13 @@ import type { PairingOffer } from './mobile-relay-pairing-offer'
 // Connections carry credentials that may evolve beyond tokens; PairingOffer describes pairing input instead.
 export type PairedRuntimeConnection = {
   endpoint: string
+  /** Desktop-only dial policy. The saved endpoint still identifies the pairing in connection caches. */
+  directRoute?: {
+    endpoint(): string
+    prepare(signal?: AbortSignal): Promise<void>
+    disconnected(): void
+    connected(): void
+  }
   hostPublicKeyB64: string
   /** A pairing's device token, or a device key (a shared agent's host, signed in by key alone). */
   credential: PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential

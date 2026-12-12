@@ -1,3 +1,4 @@
+import type { RouteCommands } from '../../../shared/remote-runtime/routes/route-commands'
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type {
   RendererStatusPublication,
@@ -103,7 +104,7 @@ export type RuntimeApi = {
     onPeerMailReturned?: (callback: () => void) => () => void
     onMcpServersChanged?: (callback: () => void) => () => void
   }
-  runtimeEnvironments: {
+  runtimeEnvironments: Partial<RouteCommands> & {
     desktopCreatedChatIds?: () => Promise<string[]>
     getStatusSnapshots: () => Promise<RuntimeHostStatusSnapshot[]>
     onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void) => () => void

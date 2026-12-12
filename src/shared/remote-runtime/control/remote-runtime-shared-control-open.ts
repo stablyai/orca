@@ -156,6 +156,7 @@ export async function openPreparedSharedControlChannel(
   args: {
     current: () => boolean
     prepared: () => void
+    prepareRoute?: () => Promise<void>
     hasDemand: () => boolean
     refuse: (error: RemoteRuntimeClientError) => void
     opener: AuthenticatedRuntimeChannelOpener
@@ -166,6 +167,23 @@ export async function openPreparedSharedControlChannel(
   const refusal = await prepareOpenRefusal(false, options)
   if (!args.current()) {
     return
+  }
+  if (args.prepareRoute && args.hasDemand() && !refusal()) {
+    try {
+      await args.prepareRoute()
+    } catch (cause) {
+      if (args.current()) {
+        args.prepared()
+        args.events.onClosed(
+          cause instanceof RemoteRuntimeClientError ? cause : remoteRuntimeUnavailableError(),
+          'socket_error'
+        )
+      }
+      return
+    }
+    if (!args.current()) {
+      return
+    }
   }
   args.prepared()
   if (!args.hasDemand()) {

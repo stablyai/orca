@@ -28,6 +28,7 @@ import {
   remoteServerPairingStoreError
 } from './runtime-environment-store-records'
 import { writeRuntimeEnvironmentSidecarEntry } from './runtime-environment-sidecar'
+import { removeEnvironmentRoutes } from './runtime-environment-route-records'
 import { findCollidingEnvironmentName } from '../host-catalog/runtime-environment-name-collision'
 import {
   findEnvironmentWithHostKey,
@@ -147,6 +148,7 @@ export function removeEnvironment(userDataPath: string, selector: string): Known
   const persisted = resolveEnvironmentFromStore(store, environment.id)
   const remaining = store.environments.filter((entry) => entry.id !== environment.id)
   writeEnvironmentStore(userDataPath, { version: 1, environments: remaining })
+  removeEnvironmentRoutes(userDataPath, environment.id)
   // A leftover entry would read as stale anyway; dropping it keeps the sidecar from growing.
   writeRuntimeEnvironmentSidecarEntry(userDataPath, remaining, persisted, null)
   return environment

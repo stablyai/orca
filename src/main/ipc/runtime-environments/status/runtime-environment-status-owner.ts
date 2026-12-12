@@ -1,4 +1,5 @@
 import { isRuntimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { desktopRoutes } from '../connections/runtime-environment-direct-routes'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import '../../../../shared/remote-runtime/protocol/protocol-version'
@@ -98,6 +99,7 @@ export function createRuntimeEnvironmentStatusOwner(
   }
 ): RuntimeHostStatusOwner {
   const connection = getPreferredPairedRuntimeConnection(environment)
+  const routes = desktopRoutes(userDataPath, environment)
   let evidence = captureRuntimeEnvironmentCapabilityEvidence(environment.id, connection)
   const probe = async (signal: AbortSignal): Promise<RuntimeHostStatusResponse> => {
     const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environment.id)
@@ -140,7 +142,8 @@ export function createRuntimeEnvironmentStatusOwner(
           'supported'
       )
         ? transport.request(signal)
-        : sendRemoteRuntimeRequestOnSocket<RuntimeStatus>(
+        : (routes?.status(signal) ??
+          sendRemoteRuntimeRequestOnSocket<RuntimeStatus>(
             connection,
             'status.get',
             undefined,
@@ -151,7 +154,7 @@ export function createRuntimeEnvironmentStatusOwner(
             ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
             undefined,
             undefined
-          ))
+          )))
     } catch (error) {
       response = runtimeHostStatusError(error)
       if (response.ok || response.error.code !== 'unauthorized') {

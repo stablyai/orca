@@ -7,9 +7,11 @@ import type * as core3 from './runtime-environment-wsl-host-operations'
 import type * as core4 from './runtime-environment-resume-pairing-operations'
 import type * as core5 from './runtime-environment-store-records'
 import type * as core6 from './wsl-host-deployment-store'
+import type { environmentRoutes } from './runtime-environment-route-records'
 
 export type EnvironmentStoreCommand =
   | { operation: 'listEnvironments'; args: Parameters<typeof core0.listEnvironments> }
+  | { operation: 'environmentRoutes'; args: Parameters<typeof environmentRoutes> }
   | {
       operation: 'addEnvironmentFromPairingCode'
       args: Parameters<typeof core0.addEnvironmentFromPairingCode>
@@ -102,6 +104,7 @@ export type EnvironmentStoreCommand =
   | { operation: 'readWslHostDeployments'; args: Parameters<typeof core6.readWslHostDeployments> }
 export type EnvironmentStoreSuccess =
   | { operation: 'listEnvironments'; value: ReturnType<typeof core0.listEnvironments> }
+  | { operation: 'environmentRoutes'; value: ReturnType<typeof environmentRoutes> }
   | {
       operation: 'addEnvironmentFromPairingCode'
       value: ReturnType<typeof core0.addEnvironmentFromPairingCode>
