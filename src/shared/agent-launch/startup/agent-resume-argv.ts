@@ -1,3 +1,7 @@
+import {
+  isVibeRootSessionId,
+  isVibeSessionDirectory
+} from '../../agent-session/lifecycle/resume/vibe-resume-locator'
 import type {
   AgentProviderSessionMetadata,
   ResumableTuiAgent
@@ -90,6 +94,16 @@ export function getAgentResumeArgv(
     // Use Copilot's documented joined spelling, matching persisted AI Vault commands across local/remote resumes.
     case 'copilot':
       return providerSession.key === 'session_id' ? ['copilot', `--resume=${id}`] : null
+    case 'mistral-vibe': {
+      const file = providerSession.transcriptPath
+      return providerSession.key === 'session_id' &&
+        isVibeRootSessionId(id) &&
+        (!file ||
+          (file.endsWith('/CURRENT') &&
+            isVibeSessionDirectory(file.slice(0, -'/CURRENT'.length), id)))
+        ? ['vibe', '--resume', id]
+        : null
+    }
     // Why: Kimi resumes by id with --session; sessions are work-dir-scoped (enforced by callers).
     case 'kimi':
       return providerSession.key === 'session_id' ? ['kimi', '--session', id] : null

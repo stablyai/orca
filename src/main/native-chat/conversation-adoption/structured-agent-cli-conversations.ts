@@ -27,7 +27,11 @@ export type StructuredAgentTranscriptImport = {
     accountHome: AgentSessionAccountHome
     launchEnv: NodeJS.ProcessEnv
   }) => string | null
-  admitTranscriptPath: (input: { store: string; transcriptPath: string }) => Promise<string | null>
+  admitTranscriptPath: (input: {
+    store: string
+    transcriptPath: string
+    workspaceCwd?: string
+  }) => Promise<string | null>
   findTranscript: (input: {
     providerSessionId: string
     store: string

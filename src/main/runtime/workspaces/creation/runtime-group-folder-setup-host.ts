@@ -17,13 +17,8 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
     workspace: FolderWorkspace
   ) => {
     const store = this.requireStore()
-    const [
-      { prepareGroupFolderCreation, groupFolderCreationIsUserAct },
-      { buildWorktreeStartupForAgent, buildWorktreeStartupForDraft }
-    ] = await Promise.all([
-      import('./runtime-group-folder-setup'),
-      import('../startup/runtime-worktree-agent-startup')
-    ])
+    const { prepareGroupFolderCreation, groupFolderCreationIsUserAct } =
+      await import('./runtime-group-folder-setup')
     const worktree = this.folderWorkspaceToResolvedWorktree(workspace)
     const activation: { wslUserAct?: true } = groupFolderCreationIsUserAct(input)
       ? { wslUserAct: true }
@@ -42,46 +37,25 @@ export abstract class OrcaRuntimeWithGroupFolderSetup extends OrcaRuntimeWithGet
       workspace,
       settings: store.getSettings(),
       ports: this.localWorktreeTerminalPorts(
-        { ...activation, terminalImageViewerSupported: input.terminalImageViewerSupported },
+        {
+          ...activation,
+          terminalImageViewerSupported: input.terminalImageViewerSupported,
+          signal: input.signal
+        },
         () => {},
         worktree
       ),
       wait: (handle, signal) => this.waitForSetupTerminalCompletion(handle, signal),
-      startupBuilders: {
-        agent: (agent, prompt, launchPreferences, inputs) =>
-          buildWorktreeStartupForAgent({
-            repo: owner ?? {
-              path: workspace.folderPath,
-              connectionId: workspace.connectionId,
-              executionHostId: workspace.executionHostId
-            },
-            agent,
-            prompt,
-            launchPreferences,
-            ...inputs,
-            settings: store.getSettings(),
-            getLaunchRuntime: (requested) =>
-              resolveStartupAgentLaunchRuntime(store, scope, requested),
-            toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
-          }),
-        draft: (draft, requestedAgent, launchSource, inputs) =>
-          buildWorktreeStartupForDraft({
-            repo: owner ?? {
-              path: workspace.folderPath,
-              connectionId: workspace.connectionId,
-              executionHostId: workspace.executionHostId
-            },
-            draft,
-            requestedAgent,
-            originalAgent: inputs?.createdWithAgent ?? requestedAgent,
-            agentArgs: inputs?.startupAgentArgs,
-            sessionOptions:
-              inputs?.startupSessionOptions ??
-              this.toAgentSessionOptions(inputs?.startupLaunchPreferences),
-            launchSource,
-            settings: store.getSettings(),
-            getLaunchRuntime: (agent) => resolveStartupAgentLaunchRuntime(store, scope, agent)
-          })
+      startupEnvironment: {
+        launchScope: scope,
+        repo: owner ?? {
+          path: workspace.folderPath,
+          connectionId: workspace.connectionId,
+          executionHostId: workspace.executionHostId
+        },
+        settings: store.getSettings(),
+        getLaunchRuntime: (agent) => resolveStartupAgentLaunchRuntime(store, scope, agent),
+        toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
       }
     })
   }

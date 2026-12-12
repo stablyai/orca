@@ -10,6 +10,7 @@ import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bo
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
+import { readVibeStoredIdentity } from '../../../mistral-vibe/vibe-stored-projection'
 
 import { extractCopilotSessionRecordIdentity } from '../../../copilot/copilot-session-identity'
 import { readKimiWireSessionWorkDir } from '../../../ai-vault/scanners/kimi/session-scanner-kimi-paths'
@@ -203,7 +204,7 @@ const ADOPTED_SUMMARY_BYTES = 1024 * 1024
 
 function folderCheckedTranscriptAgent(agent: AgentType) {
   // Droid, Kimi, and DSH load a session only in the folder it was saved in.
-  if (agent === 'droid' || agent === 'kimi' || agent === 'dsh') {
+  if (agent === 'droid' || agent === 'kimi' || agent === 'dsh' || agent === 'mistral-vibe') {
     return agent
   }
   const transcriptAgent = agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(agent)
@@ -233,7 +234,9 @@ export async function resolveAdoptedTranscriptFolder(
   const transcriptAgent = folderCheckedTranscriptAgent(input.agent)
   try {
     let actual: { cwd: string | null } | null = null
-    if (input.agent === 'hermes') {
+    if (input.agent === 'mistral-vibe') {
+      actual = await readVibeStoredIdentity(input.filePath, input.signal)
+    } else if (input.agent === 'hermes') {
       const session = await parseHermesSqliteSessionViaWorker({
         dbPath: input.filePath,
         sessionId: source.providerSessionId,

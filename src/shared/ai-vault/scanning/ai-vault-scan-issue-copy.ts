@@ -2,6 +2,8 @@
 export const AI_VAULT_SCAN_ISSUE_COPY = {
   issuesOmitted: 'Additional scan issues were omitted.',
   sessionMetadataUnreadable: 'Session metadata could not be read this scan.',
+  vibeHistoryReaderMissing:
+    'Install Mistral Vibe {{version}} or later to read saved conversations with {{command}}.',
   transcriptTooLarge:
     'A {{label}} conversation is too large to load in Session History. Try resuming it in {{label}} directly.',
   openCodeScannerUnavailable:

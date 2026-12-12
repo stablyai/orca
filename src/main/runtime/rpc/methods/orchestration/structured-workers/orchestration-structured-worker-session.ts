@@ -21,6 +21,7 @@ import type {
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { checkStructuredWorkerModel } from './structured-worker-model-validation'
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -202,6 +203,7 @@ export async function createStructuredWorkerSession(args: {
         'A structured worker must run on the local execution host outside WSL.'
       )
     }
+    await checkStructuredWorkerModel(host.readModelCatalog, args.agent, sessionId, args.options)
     const options = await seedListedAntigravityFamily(host, record)
     ensureStructuredWorkerSessionBinding(identity)
     return { identity, host, fence: created.value.fence, options }

@@ -1,3 +1,4 @@
+import { AGENT_SESSION_VIBE_RESUME_RUNTIME_CAPABILITY as VIBE_RESUME } from '../../../shared/agent-session/lifecycle/resume/agent-session-resume-runtime-capabilities'
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
@@ -183,6 +184,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
       capabilities = RUNTIME_CAPABILITIES.filter(
         (capability) =>
+          (capability !== VIBE_RESUME || process.platform === 'darwin') &&
           // The browser engine (an orcad's sidecar app may be older) holds the profiles these clear.
           (capability !== BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY || supportsGoogleCookieClear) &&
           (capability !== BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY || supportsProfileCookieClear) &&

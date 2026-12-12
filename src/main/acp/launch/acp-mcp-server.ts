@@ -1,5 +1,12 @@
 import { isAbsolute, resolve } from 'node:path'
 import type { McpServer } from '../generated/acp-protocol.generated'
+
+/** Reads on the agent's host; a missing or unreadable file contributes none. */
+export type AcpOwnMcpServersLoader = (input: {
+  cwd: string
+  env: Readonly<Record<string, string>>
+  version: string | null
+}) => Promise<McpServer[]>
 import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { pathEnvRelativeTo } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 

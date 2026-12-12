@@ -4,7 +4,7 @@ import type { SessionCommittedStat } from '../../ai-vault/discovery/session-disc
 import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
 import type SyncDatabase from '../../sqlite/sync-database'
-import type { SessionSearchFileIdentity } from './session-search-file-cursor'
+import { failedReadStamp, type SessionSearchFileIdentity } from './session-search-file-cursor'
 import { readIndexGeneration } from './session-search-index-generation'
 import {
   DIRECT_SESSION_SEARCH_COMMIT_CHARS,
@@ -197,7 +197,12 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
       } catch (error) {
         this.onError(error)
         if (!this.closed) {
-          this.store?.setFileState(path, 'failed', candidate.file.mtimeMs)
+          this.store?.setFileState(
+            path,
+            'failed',
+            candidate.file.mtimeMs,
+            failedReadStamp(candidate.file)
+          )
         }
       } finally {
         const remaining = (this.deferredCommitCounts.get(path) ?? 1) - 1
@@ -225,8 +230,13 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     return this.store?.files() ?? []
   }
 
-  setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {
-    this.store?.setFileState(path, state, atMtimeMs)
+  setFileState(
+    path: string,
+    state: SessionSearchFileState,
+    atMtimeMs?: number,
+    failedStamp?: number
+  ): void {
+    this.store?.setFileState(path, state, atMtimeMs, failedStamp)
   }
 
   stateCounts(): SessionSearchStateCounts {

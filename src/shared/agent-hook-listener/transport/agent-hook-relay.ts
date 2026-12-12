@@ -36,6 +36,7 @@ const AGENT_HOOK_SOURCES = [
   'hermes',
   'devin',
   'kimi',
+  'mistral-vibe',
   'muse',
   'zcode',
   'dsh',

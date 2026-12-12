@@ -3467,6 +3467,11 @@
         "3db83fc58a": "このホスト上に、添付に使用できるプロジェクトパスがありません。",
         "ba6cb77082": "プロジェクトへの接続に失敗しました。",
         "chooseOrAddProjectBeforeWorkspace": "ワークスペースを作成する前に、プロジェクトを選択または追加してください。",
+        "unsentFolderPrompt": "未送信のプロンプト",
+        "unsentFolderPromptDescription": "フォルダーは作成されましたが、Agent は起動しませんでした。新規ワークスペースで使うには、プロンプトをコピーしてください。",
+        "discardFolderPrompt": "プロンプトを破棄",
+        "refreshFolderList": "ワークスペース一覧を更新",
+        "createdFolderNotRevealed": "フォルダーを作成しました。ワークスペース一覧を更新して開いてください。",
         "folderWorkspaceCreateFailedTitle": "フォルダーワークスペースを作成できませんでした",
         "folderWorkspaceCreateFailedMessage": "フォルダーワークスペースを作成できませんでした。上のエラー詳細を確認して、もう一度お試しください。",
         "setupAgentStartupPolicySaveFailed": "セットアップ時の起動設定を保存できませんでした。",
@@ -6915,17 +6920,12 @@
           "327603fe8b": "アクティブ日数",
           "0eaf937335": "推定コスト",
           "3887b94ce5": "総トークン数",
-          "2d13e57f72": "OpenCode を有効にする",
-          "2f1ee2878b": "Codex を有効にする",
-          "0ea0cae435": "Claude を有効にする",
           "6c00c46815": "プロバイダーがローカル Agent ログをスキャンし、結合されたトークン台帳を構築できるようにします。",
           "49405ccc8d": "トークンの追跡を開始する",
           "ca6bc5fded": "更新",
           "e06d1baf5c": "使用量の概要を更新",
           "c760c481c5": "使用方法の概要",
           "55c910f4f1": "- 一部のモデルの価格は利用できません",
-          "enableMuse": "Muse を有効にする",
-          "noLocalUsageYet": "ローカルの Claude、Codex、OpenCode、Muse の使用状況はまだ見つかりません。次の Agent セッションがトークンログを書き込むと、概要に反映されます。",
           "providersEnabledWithData": "{{enabled}} 件が有効 - {{withData}} 件にデータあり",
           "sessionCount_other": "{{formatted}} セッション",
           "sessionCount_one": "{{formatted}} 件のセッション"
@@ -6959,7 +6959,6 @@
             "0bba8ca244": "統計",
             "0e2a0b6431": "使用量",
             "372debfac0": "統計",
-            "26bb901fcd": "Orca の統計に加え、Claude、Codex、OpenCode、Muse のトークン分析と Grok サブスクリプション使用状況。",
             "cb2430ae6a": "統計と使用状況",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "サブスクリプション",
@@ -6992,7 +6991,6 @@
               "7f270458af": "出力",
               "9365b14a4e": "新規入力",
               "3de9bf87fc": "まだモデルがありません",
-              "recentCombinedActivity": "最近の Claude、Codex、OpenCode、Muse のトークンアクティビティの組み合わせ。",
               "statusScanning": "走査",
               "statusEnabled": "有効",
               "statusOff": "オフ",
@@ -7042,6 +7040,38 @@
           "remoteCaption": "{{value0}} で記録された統計と使用量です。有効化と更新は {{value0}} に対して行われます。",
           "tooOldTitle": "{{value0}} はまだ使用量を報告できません",
           "tooOldBody": "古いバージョンの Orca が動作しています。ここでトークン使用量を確認するには、{{value0}} の Orca を更新してください。"
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "更新",
+          "allowance": "月間利用枠の使用率",
+          "reset": "リセット",
+          "loading": "Mistral Vibe の使用状況を読み取り中…",
+          "unavailable": "使用状況のデータがありません。",
+          "empty": "利用枠を読み取るには、AI プロバイダーアカウントで Mistral Vibe を設定してください。",
+          "accounts": "AI プロバイダーアカウント",
+          "error": "このホストから Mistral Vibe の使用状況を読み取れませんでした。接続とホストのバージョンを確認してから再試行してください。",
+          "recentSessionsDescription": "選択した期間内に最後にアクティブだったセッションの、このスコープでの累計使用量。"
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "ローカルの Mistral Vibe 使用状況すべて",
+          "title": "Mistral Vibe 使用状況のトラッキング",
+          "enableLabel": "Mistral Vibe の使用状況分析を有効にする",
+          "disabledDescription": "Orca は、分析がオフの場合でも、このホストのネイティブ Vibe チャットのトークン数を記録します。日別、モデル別、プロジェクト別の使用状況を表示するには、スキャンを有効にしてください。",
+          "optionsLabel": "Mistral Vibe 使用状況のオプション",
+          "refreshAriaLabel": "Mistral Vibe の使用状況を更新",
+          "emptyMessage": "このスコープではローカルの Mistral Vibe 使用状況がまだ見つかりません。",
+          "sessionsTurns": "セッション/記録されたターン"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "毎日の使用量",
+          "c756cda6a8": "日別の入力、出力、キャッシュ読み取りトークン。",
+          "e4bdcf0071": "トークン",
+          "99a91d3143": "入力",
+          "7b596a88b2": "出力",
+          "c646e1783c": "キャッシュされた入力"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "記録されたターン"
         }
       },
       "sparse": {
@@ -10663,7 +10693,6 @@
           "c40dadaac8": "モバイル",
           "c2ee313198": "ファイル、ターミナル、Git、ワークスペースに既存のマシンを SSH 経由で使用します。",
           "7686cb5c36": "このブラウザを保存された Orca サーバーに接続します。",
-          "8acf3f22e0": "Orca の統計に加え、Claude、Codex、OpenCode、Muse のトークン分析と Grok サブスクリプション使用状況。",
           "a737a4bb22": "よく使う操作のキーボードショートカット。",
           "23bf7a1ad4": "ショートカット",
           "7210ac09c4": "Agent のアクティビティとターミナルイベントに関するネイティブのデスクトップ通知。",
@@ -10721,7 +10750,8 @@
           "742ca66ea6": "プライバシーとテレメトリ",
           "c2bb9fc528": "フローティングワークスペース",
           "f1fddf7764": "入力と編集",
-          "d60b7f0e58": "クイックコマンド"
+          "d60b7f0e58": "クイックコマンド",
+          "mistralUsageDescription": "Claude、Codex、OpenCode、Muse、Mistral Vibe の Orca 統計とトークン分析。Vibe のローカルコスト見積もりと、Grok と Vibe のサブスクリプションの報告された使用量を含みます。"
         },
         "SettingsFormControls": {
           "42a4d15a30": "一致するフォントがありません。",
@@ -22172,6 +22202,7 @@
         "noMatchingChats": "一致するチャットがありません",
         "noOtherChats": "ほかのチャットはありません",
         "retryChats": "再試行",
+        "permissionUnconfirmed": "{{saved}} を選択 · 未確認",
         "uploadStalled": "アップロードが停止しました — 接続を確認して再試行してください",
         "botCount_one": "{{count}} 個のボット",
         "fileCount_one": "{{count}} 個のファイル",
@@ -27392,6 +27423,7 @@
     "continueInCli": "CLIで続行",
     "continueInCliNewTab": "CLIタブで続行",
     "scanIssues": {
+      "vibeHistoryReaderMissing": "{{command}} で保存済みの会話を読み込むには、Mistral Vibe {{version}} 以降をインストールしてください。",
       "issuesOmitted": "その他のスキャンの問題は省略されました。",
       "sessionMetadataUnreadable": "今回のスキャンではセッションのメタデータを読み取れませんでした。",
       "transcriptTooLarge": "{{label}} の会話が大きすぎるため、セッション履歴に読み込めません。{{label}} で直接再開してみてください。",
@@ -29452,6 +29484,21 @@
     "unresolvedBanner": "未解決の競合 · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Claude、Codex、OpenCode、Muse、Mistral Vibe の Orca 統計とトークン分析。Vibe のローカルコスト見積もりと、Grok と Vibe のサブスクリプションの報告された使用量を含みます。",
+      "enableProvider": "{{provider}} を有効にする",
+      "noUsage": "ローカルのトークン使用状況はまだありません。有効なプロバイダーが使用状況を記録すると、概要が更新されます。",
+      "dailyActivity": "有効なプロバイダー全体の最近のトークンアクティビティ。"
+    },
+    "usageCost": {
+      "unpriced": "価格なし",
+      "partial": "{{cost}} (部分)"
+    },
+    "vibeCost": {
+      "row": "API 相当 {{cost}}",
+      "label": "API 相当のコスト (USD)",
+      "note": "見積もりには、各 Vibe ホームの config.toml のレート、または以前のセッションログに保存されたレートを使用します。部分的な見積もりには、価格のないトークンは含まれません。ターン単位の使用量が得られない場合、Vibe セッションの合計は、最終アクティビティ日と最新のモデルおよびプロジェクトに計上されます。"
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} ターン",
       "events_one": "{{count}} イベント",

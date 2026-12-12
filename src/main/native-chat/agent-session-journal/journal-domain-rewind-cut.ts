@@ -1,5 +1,6 @@
 import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalSqlScope } from './journal-sql-scope'
+import { planVibeRewindCut } from './journal-domain-vibe-rewind-cut'
 import {
   JOURNAL_REWIND_CONTEXT,
   JOURNAL_REWIND_JOINS,
@@ -39,7 +40,7 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
       .get(...prefix)!.sequence ?? 0
   )
   const selected = db
-    .prepare(`SELECT item.sequence,item.sequence_index,item.ordinal,
+    .prepare(`SELECT item.sequence,item.sequence_index,item.ordinal,item.turn_item_id,item.turn_scope_kind,item.root,item.kind,item.message_role,send.dispatch_state,
     CASE WHEN send.dispatch_state='accepted' THEN COALESCE(send.provider_item_id,item.item_id)
       ELSE item.item_id END AS provider_item_id
     FROM journal_items item ${JOURNAL_REWIND_JOINS}
@@ -50,6 +51,9 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
   }
   scope.examined(selected)
   const providerItemId = String(selected.provider_item_id)
+  if (target.provider === 'mistral-vibe' && !target.portable) {
+    return planVibeRewindCut(scope, target, selected, providerItemId, floor)
+  }
   const key = parseAgentJournalItemKey(providerItemId)
   const claude = key?.provider === 'claude' && target.provider === 'claude'
   if (

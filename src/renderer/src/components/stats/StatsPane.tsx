@@ -4,6 +4,7 @@ import { useAppStore } from '../../store'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
+import { MistralVibeUsagePane } from './MistralVibeUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
@@ -68,7 +69,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok' | 'mistral-vibe'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -99,6 +100,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'muse',
     get label() {
       return translate('auto.lib.agent.catalog.muse_label', 'Muse')
+    }
+  },
+  {
+    id: 'mistral-vibe',
+    get label() {
+      return translate('auto.lib.agent.catalog.ca73055bd0', 'Mistral Vibe')
     }
   },
   {
@@ -266,6 +273,8 @@ function StatsPaneContent({
             <CodexUsagePane />
           ) : activeUsageTab === 'opencode' ? (
             <OpenCodeUsagePane />
+          ) : activeUsageTab === 'mistral-vibe' ? (
+            <MistralVibeUsagePane />
           ) : activeUsageTab === 'muse' ? (
             <MuseUsagePane />
           ) : (

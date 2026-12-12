@@ -67,6 +67,9 @@ export type AiVaultScanOptions = {
   kiroSessionsDir?: string
   kiroV3SessionsDir?: string
   dshSessionsDir?: string
+  mistralVibeSessionDirs?: readonly string[]
+  /** Each account's `session_logging.save_dir`, where earlier `session_*` folders sit. */
+  mistralVibeLegacyPrefixes?: Readonly<Record<string, readonly string[]>>
   /** Orca's chat journal database (`agent-session-domain.db`) for embedded sessions lacking native files. */
   orcaJournalDbPath?: string
   /** Folder workspace id -> directory path for journal records without a pinned launchDirectory. */
@@ -95,7 +98,7 @@ export type FileWithMtime = {
   modifiedAt: string
   // Discovery’s transcript byte length avoids restats; synthetic database rows omit it.
   sizeBytes?: number
-  // Synthetic change stamp for database-backed rows whose mutations can preserve mtimeMs.
+  // Synthetic change stamp for rows whose content can change while mtimeMs and sizeBytes stay.
   revision?: number
   sidecar?: SessionSidecarObservation
   // Codex dual-root scans use filesystem identity to deduplicate hardlink aliases.
@@ -114,7 +117,7 @@ export type UnlimitedOverflowSink = {
 export function fileVersionStamp(
   file: Pick<FileWithMtime, 'sizeBytes' | 'revision'>
 ): number | undefined {
-  return file.sizeBytes ?? file.revision
+  return file.revision ?? file.sizeBytes
 }
 
 export type SessionFileCandidate = {
@@ -225,8 +228,8 @@ export type CodexUsageSnapshot = {
 export type SessionFileWalkOptions = {
   extensions: Set<string>
   filePredicate?: (path: string) => boolean
-  // Return false to prune a subtree; depth 0 denotes a child of rootDir.
-  directoryPredicate?: (name: string, depth: number) => boolean
+  // Return false to prune a subtree; depth 0 denotes a child of rootDir, `parent` the listed directory.
+  directoryPredicate?: (name: string, depth: number, parent: string) => boolean
   strictErrors?: boolean
   readDirectory?: (dirPath: string) => Promise<Dirent[]>
   signal?: AbortSignal

@@ -4464,6 +4464,11 @@
         "3db83fc58a": "No project path is available on this host for attachments.",
         "ba6cb77082": "Failed to connect to project.",
         "chooseOrAddProjectBeforeWorkspace": "Choose or add a project before creating a workspace.",
+        "unsentFolderPrompt": "Unsent prompt",
+        "unsentFolderPromptDescription": "The folder was created, but the agent did not start. Copy your prompt to use it in the new workspace.",
+        "discardFolderPrompt": "Discard prompt",
+        "refreshFolderList": "Refresh workspace list",
+        "createdFolderNotRevealed": "The folder was created. Refresh the workspace list to open it.",
         "folderWorkspaceCreateFailedTitle": "Folder workspace creation failed",
         "folderWorkspaceCreateFailedMessage": "The folder workspace could not be created. Check the error details above, then try again.",
         "setupAgentStartupPolicySaveFailed": "Failed to save setup startup behavior.",
@@ -7927,17 +7932,12 @@
           "327603fe8b": "Active days",
           "0eaf937335": "Est. cost",
           "3887b94ce5": "Total tokens",
-          "2d13e57f72": "Enable OpenCode",
-          "2f1ee2878b": "Enable Codex",
-          "0ea0cae435": "Enable Claude",
           "6c00c46815": "Enable a provider to scan local agent logs and build the combined token ledger.",
           "49405ccc8d": "Start tracking tokens",
           "ca6bc5fded": "Refresh",
           "e06d1baf5c": "Refresh usage overview",
           "c760c481c5": "Usage Overview",
           "55c910f4f1": "- some model prices are unavailable",
-          "enableMuse": "Enable Muse",
-          "noLocalUsageYet": "No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.",
           "providersEnabledWithData": "{{enabled}} enabled - {{withData}} with data",
           "sessionCount_one": "{{formatted}} session",
           "sessionCount_other": "{{formatted}} sessions"
@@ -7971,7 +7971,6 @@
             "0bba8ca244": "statistics",
             "0e2a0b6431": "usage",
             "372debfac0": "stats",
-            "26bb901fcd": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
             "cb2430ae6a": "Stats & Usage",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "subscription",
@@ -8007,7 +8006,6 @@
               "statusScanning": "Scanning",
               "statusEnabled": "Enabled",
               "statusOff": "Off",
-              "recentCombinedActivity": "Recent combined Claude, Codex, OpenCode, and Muse token activity.",
               "sessionCount_one": "{{formatted}} session",
               "sessionCount_other": "{{formatted}} sessions",
               "turnCount_one": "{{formatted}} turn",
@@ -8054,6 +8052,38 @@
           "remoteCaption": "Stats and usage recorded on {{value0}}. Enable and Refresh act on {{value0}}.",
           "tooOldTitle": "{{value0}} can't report usage yet",
           "tooOldBody": "It runs an older version of Orca. Update Orca on {{value0}} to see its token usage here."
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "Refresh",
+          "allowance": "Monthly allowance used",
+          "reset": "Resets",
+          "loading": "Reading Mistral Vibe usage…",
+          "unavailable": "No usage reading is available.",
+          "empty": "Set up Mistral Vibe in AI provider accounts to read your allowance.",
+          "accounts": "AI provider accounts",
+          "error": "Could not read Mistral Vibe usage from this host. Check the connection and host version, then retry.",
+          "recentSessionsDescription": "Lifetime usage in this scope for sessions last active in the selected range."
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "All local Mistral Vibe usage",
+          "title": "Mistral Vibe Usage Tracking",
+          "enableLabel": "Enable Mistral Vibe usage analytics",
+          "disabledDescription": "Orca records token counts for native Vibe chats on this host even when analytics is off. Enable scanning to see usage by day, model, and project.",
+          "optionsLabel": "Mistral Vibe usage options",
+          "refreshAriaLabel": "Refresh Mistral Vibe usage",
+          "emptyMessage": "No local Mistral Vibe usage found yet for this scope.",
+          "sessionsTurns": "Sessions / recorded turns"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "Daily usage",
+          "c756cda6a8": "Input, output and cache-read tokens by day.",
+          "e4bdcf0071": "tokens",
+          "99a91d3143": "Input",
+          "7b596a88b2": "Output",
+          "c646e1783c": "Cached input"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "Recorded turns"
         }
       },
       "sparse": {
@@ -11696,7 +11726,6 @@
           "c40dadaac8": "Mobile",
           "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces.",
           "7686cb5c36": "Connect to a saved Orca server.",
-          "8acf3f22e0": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
           "a737a4bb22": "Keyboard shortcuts for common actions.",
           "23bf7a1ad4": "Shortcuts",
           "7210ac09c4": "Native desktop notifications for agent activity and terminal events.",
@@ -11754,7 +11783,8 @@
           "742ca66ea6": "Privacy & telemetry",
           "c2bb9fc528": "Floating workspace",
           "f1fddf7764": "Input & editing",
-          "d60b7f0e58": "Quick commands"
+          "d60b7f0e58": "Quick commands",
+          "mistralUsageDescription": "Orca stats and token analytics for Claude, Codex, OpenCode, Muse and Mistral Vibe. Includes local Vibe cost estimates and reported Grok and Vibe subscription usage."
         },
         "SettingsFormControls": {
           "42a4d15a30": "No matching fonts.",
@@ -23271,6 +23301,7 @@
         "noMatchingChats": "No matching chats",
         "noOtherChats": "No other chats",
         "retryChats": "Retry",
+        "permissionUnconfirmed": "{{saved}} selected · unconfirmed",
         "permissionAppliesNextMessage": "{{saved}} applies to your next message; currently using {{active}}",
         "modelAndEffort": "Model and effort",
         "modelsLoading": "Loading models…",
@@ -27477,6 +27508,7 @@
       "empty": "No subagents found."
     },
     "scanIssues": {
+      "vibeHistoryReaderMissing": "Install Mistral Vibe {{version}} or later to read saved conversations with {{command}}.",
       "issuesOmitted": "Additional scan issues were omitted.",
       "sessionMetadataUnreadable": "Session metadata could not be read this scan.",
       "transcriptTooLarge": "A {{label}} conversation is too large to load in Session History. Try resuming it in {{label}} directly.",
@@ -29720,6 +29752,21 @@
     "unresolvedBanner": "Unresolved conflict · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Orca stats and token analytics for Claude, Codex, OpenCode, Muse and Mistral Vibe. Includes local Vibe cost estimates and reported Grok and Vibe subscription usage.",
+      "enableProvider": "Enable {{provider}}",
+      "noUsage": "No local token usage yet. The overview updates after an enabled provider records usage.",
+      "dailyActivity": "Recent token activity across enabled providers."
+    },
+    "usageCost": {
+      "unpriced": "Unpriced",
+      "partial": "{{cost}} (partial)"
+    },
+    "vibeCost": {
+      "row": "{{cost}} API-equivalent",
+      "label": "API-equivalent cost (USD)",
+      "note": "Estimates use rates in each Vibe home’s config.toml or rates saved in older session logs. Partial estimates exclude unpriced tokens. Vibe session totals use the last activity date and latest model and project when turn-level usage is unavailable."
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} turn",
       "events_one": "{{count}} event",

@@ -4141,6 +4141,11 @@
         "3db83fc58a": "Aucun chemin de projet n'est disponible sur cet hôte pour les pièces jointes.",
         "ba6cb77082": "Échec de la connexion au projet.",
         "chooseOrAddProjectBeforeWorkspace": "Choisissez ou ajoutez un projet avant de créer un espace de travail.",
+        "unsentFolderPrompt": "Prompt non envoyé",
+        "unsentFolderPromptDescription": "Le dossier a été créé, mais l’agent n’a pas démarré. Copiez votre prompt pour l’utiliser dans le nouvel espace de travail.",
+        "discardFolderPrompt": "Abandonner le prompt",
+        "refreshFolderList": "Actualiser la liste des espaces de travail",
+        "createdFolderNotRevealed": "Le dossier a été créé. Actualisez la liste des espaces de travail pour l’ouvrir.",
         "folderWorkspaceCreateFailedTitle": "Échec de la création de l'espace de travail de dossier",
         "folderWorkspaceCreateFailedMessage": "L'espace de travail de dossier n'a pas pu être créé. Vérifiez les détails de l'erreur ci-dessus, puis réessayez.",
         "setupAgentStartupPolicySaveFailed": "Échec de l'enregistrement du comportement de démarrage de la configuration.",
@@ -7665,17 +7670,12 @@
           "327603fe8b": "Jours actifs",
           "0eaf937335": "Coût estimé",
           "3887b94ce5": "Total de tokens",
-          "2d13e57f72": "Activer OpenCode",
-          "2f1ee2878b": "Activer Codex",
-          "0ea0cae435": "Activer Claude",
           "6c00c46815": "Activez un fournisseur pour analyser les journaux locaux des agents et construire le registre combiné de tokens.",
           "49405ccc8d": "Commencer le suivi des tokens",
           "ca6bc5fded": "Actualiser",
           "e06d1baf5c": "Actualiser la vue d'ensemble de l'utilisation",
           "c760c481c5": "Vue d'ensemble de l'utilisation",
           "55c910f4f1": "- certains prix de modèles sont indisponibles",
-          "enableMuse": "Activer Muse",
-          "noLocalUsageYet": "Aucune utilisation locale de Claude, Codex, OpenCode ou Muse trouvée pour l'instant. L'aperçu se remplira dès que la prochaine session d'agent écrira des journaux de tokens.",
           "providersEnabledWithData": "Activés : {{enabled}} - avec des données : {{withData}}",
           "sessionCount_one": "{{formatted}} session",
           "sessionCount_other": "{{formatted}} sessions",
@@ -7710,7 +7710,6 @@
             "0bba8ca244": "statistiques",
             "0e2a0b6431": "utilisation",
             "372debfac0": "stats",
-            "26bb901fcd": "Statistiques Orca, plus analyses de tokens Claude, Codex, OpenCode, Muse et utilisation d'abonnement Grok.",
             "cb2430ae6a": "Statistiques & usage",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "abonnement",
@@ -7746,7 +7745,6 @@
               "statusScanning": "Analyse en cours",
               "statusEnabled": "Activé",
               "statusOff": "Désactivé",
-              "recentCombinedActivity": "Activité récente combinée des tokens Claude, Codex, OpenCode et Muse.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Tokens : {{tokens}}",
               "sessionCount_one": "{{formatted}} session",
@@ -7796,6 +7794,38 @@
           "remoteCaption": "Statistiques et utilisation enregistrées sur {{value0}}. Activer et Actualiser agissent sur {{value0}}.",
           "tooOldTitle": "{{value0}} ne peut pas encore signaler son utilisation",
           "tooOldBody": "Il exécute une ancienne version d'Orca. Mettez à jour Orca sur {{value0}} pour voir son utilisation de jetons ici."
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "Actualiser",
+          "allowance": "Quota mensuel utilisé",
+          "reset": "Réinitialisation",
+          "loading": "Lecture de l'utilisation de Mistral Vibe…",
+          "unavailable": "Aucune donnée d’utilisation disponible.",
+          "empty": "Configurez Mistral Vibe dans Comptes de fournisseurs d'IA pour lire votre quota.",
+          "accounts": "Comptes de fournisseurs d'IA",
+          "error": "Impossible de lire l'utilisation de Mistral Vibe depuis cet hôte. Vérifiez la connexion et la version de l'hôte, puis réessayez.",
+          "recentSessionsDescription": "Utilisation cumulée dans cette portée pour les sessions dont la dernière activité se situe dans la période sélectionnée."
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "Toute l'utilisation locale de Mistral Vibe",
+          "title": "Suivi de l'utilisation de Mistral Vibe",
+          "enableLabel": "Activer l'analyse d'utilisation de Mistral Vibe",
+          "disabledDescription": "Orca enregistre le nombre de tokens des chats Vibe natifs sur cet hôte même lorsque les statistiques d'utilisation sont désactivées. Activez l'analyse des sessions pour voir l'utilisation par jour, modèle et projet.",
+          "optionsLabel": "Options d'utilisation de Mistral Vibe",
+          "refreshAriaLabel": "Actualiser l'utilisation de Mistral Vibe",
+          "emptyMessage": "Aucune utilisation locale de Mistral Vibe trouvée pour l'instant dans cette portée.",
+          "sessionsTurns": "Sessions / tours enregistrés"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "Utilisation quotidienne",
+          "c756cda6a8": "Tokens d'entrée, de sortie et de lecture du cache par jour.",
+          "e4bdcf0071": "tokens",
+          "99a91d3143": "Entrée",
+          "7b596a88b2": "Sortie",
+          "c646e1783c": "Entrées en cache"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "Tours enregistrés"
         }
       },
       "sparse": {
@@ -11509,7 +11539,6 @@
           "c40dadaac8": "Mobile",
           "c2ee313198": "Utilisez des machines existantes via SSH pour les fichiers, les terminaux, Git et les espaces de travail.",
           "7686cb5c36": "Connectez ce navigateur à un serveur Orca enregistré.",
-          "8acf3f22e0": "Statistiques Orca, plus analyses de tokens Claude, Codex, OpenCode, Muse et utilisation d'abonnement Grok.",
           "a737a4bb22": "Raccourcis clavier pour les actions courantes.",
           "23bf7a1ad4": "Raccourcis",
           "7210ac09c4": "Notifications natives du bureau pour l'activité des agents et les événements du terminal.",
@@ -11567,7 +11596,8 @@
           "742ca66ea6": "Confidentialité & télémétrie",
           "c2bb9fc528": "Espace de travail flottant",
           "f1fddf7764": "Saisie & édition",
-          "d60b7f0e58": "Commandes rapides"
+          "d60b7f0e58": "Commandes rapides",
+          "mistralUsageDescription": "Statistiques Orca et analyse des tokens pour Claude, Codex, OpenCode, Muse et Mistral Vibe. Inclut les estimations de coût locales de Vibe et l'utilisation déclarée des abonnements Grok et Vibe."
         },
         "SettingsFormControls": {
           "42a4d15a30": "Aucune police correspondante.",
@@ -23015,6 +23045,7 @@
         "noMatchingChats": "Aucun chat correspondant",
         "noOtherChats": "Aucun autre chat",
         "retryChats": "Réessayer",
+        "permissionUnconfirmed": "{{saved}} sélectionné · non confirmé",
         "uploadStalled": "Le téléversement est bloqué — vérifiez votre connexion et réessayez",
         "mcpSkillConnecting": "Connexion… ses compétences apparaîtront dès qu’il sera prêt.",
         "mcpSkillNeedsSignIn": "Connexion requise. Connectez-vous depuis /mcp pour utiliser ses compétences.",
@@ -27877,6 +27908,7 @@
     "continueInCli": "Continuer en CLI",
     "continueInCliNewTab": "Continuer dans un onglet CLI",
     "scanIssues": {
+      "vibeHistoryReaderMissing": "Installez Mistral Vibe {{version}} ou une version ultérieure pour lire les conversations enregistrées avec {{command}}.",
       "issuesOmitted": "D’autres problèmes d’analyse ont été omis.",
       "sessionMetadataUnreadable": "Les métadonnées des sessions n’ont pas pu être lues lors de cette analyse.",
       "transcriptTooLarge": "Une conversation {{label}} est trop volumineuse pour être chargée dans l'historique des sessions. Essayez de la reprendre directement dans {{label}}.",
@@ -29982,6 +30014,21 @@
     "unresolvedBanner": "Conflit non résolu · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Statistiques Orca et analyse des tokens pour Claude, Codex, OpenCode, Muse et Mistral Vibe. Inclut les estimations de coût locales de Vibe et l'utilisation déclarée des abonnements Grok et Vibe.",
+      "enableProvider": "Activer {{provider}}",
+      "noUsage": "Aucune utilisation locale de tokens pour l'instant. L'aperçu se met à jour dès qu'un fournisseur activé enregistre une utilisation.",
+      "dailyActivity": "Activité récente des tokens sur les fournisseurs activés."
+    },
+    "usageCost": {
+      "unpriced": "Sans prix",
+      "partial": "{{cost}} (partiel)"
+    },
+    "vibeCost": {
+      "row": "{{cost}} équivalent API",
+      "label": "Coût équivalent API (USD)",
+      "note": "Les estimations utilisent les tarifs du fichier config.toml de chaque répertoire Vibe ou les tarifs enregistrés dans les anciens journaux de session. Les estimations partielles excluent les tokens sans prix. Lorsque l'utilisation par tour n'est pas disponible, les totaux d'une session Vibe sont attribués à la date de dernière activité ainsi qu'au modèle et au projet les plus récents."
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} tour",
       "events_one": "{{count}} événement",

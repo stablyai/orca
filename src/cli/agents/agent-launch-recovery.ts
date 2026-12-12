@@ -1,5 +1,8 @@
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { classifyAgentLaunchReplayRefusal } from '../../shared/agent-launch/contracts/agent-launch-replay-refusal'
+import {
+  CREATED_WORKSPACE_MODEL_REFUSAL,
+  classifyAgentLaunchReplayRefusal
+} from '../../shared/agent-launch/contracts/agent-launch-replay-refusal'
 import {
   recoverableOrchestrationArgs,
   resolveOrchestrationCliExecutable
@@ -18,6 +21,19 @@ export async function withCliAgentLaunchRecovery<T>(
   try {
     return await launch
   } catch (error) {
+    if (
+      error instanceof RuntimeRpcFailureError &&
+      error.code === 'agent_session_operation_unknown' &&
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      'launchOutcome' in error.data &&
+      error.data.launchOutcome === CREATED_WORKSPACE_MODEL_REFUSAL
+    ) {
+      throw new RuntimeClientError(error.code, error.message, {
+        ...error.data,
+        ...(recovery.operationId ? { operationId: recovery.operationId } : {})
+      })
+    }
     // A replay method's ordinary refusal proves no effects; legacy errors may follow a spawn.
     if (
       recovery.operationId &&

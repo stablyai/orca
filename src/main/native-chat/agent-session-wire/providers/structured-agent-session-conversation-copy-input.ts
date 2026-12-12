@@ -1,6 +1,15 @@
+import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { NativeCopyCoverage } from '../../agent-session-journal/context-epochs/journal-history-origin'
+import type { VibeForkMapping } from '../../../mistral-vibe/vibe-fork-mapping'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
+export type StructuredConversationCopyResult = AiVaultConversationCopy & {
+  resumeCursor?: string
+  coverage?: NativeCopyCoverage
+  vibeMapping?: VibeForkMapping
+}
 
 export type StructuredAgentSessionConversationCopyInput = {
   record?: AgentSessionRecord

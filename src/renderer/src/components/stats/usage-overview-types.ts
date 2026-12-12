@@ -14,12 +14,17 @@ import type {
   OpenCodeUsageSummary
 } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
 import type {
+  MistralVibeUsageDailyPoint,
+  MistralVibeUsageScanState,
+  MistralVibeUsageSummary
+} from '../../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+import type {
   MuseUsageDailyPoint,
   MuseUsageScanState,
   MuseUsageSummary
 } from '../../../../shared/agent-usage/analytics/muse-usage-types'
 
-export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse'
+export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse' | 'mistral-vibe'
 
 export type UsageProviderOverview = {
   id: UsageProviderId
@@ -52,6 +57,7 @@ export type UsageOverviewDailyPoint = {
   codexTokens: number
   openCodeTokens: number
   museTokens: number
+  mistralVibeTokens?: number
   intensity: 0 | 1 | 2 | 3 | 4
 }
 
@@ -92,6 +98,11 @@ export type UsageOverviewInput = {
     scanState: OpenCodeUsageScanState | null
     summary: OpenCodeUsageSummary | null
     daily: OpenCodeUsageDailyPoint[]
+  }
+  mistralVibe?: {
+    scanState: MistralVibeUsageScanState | null
+    summary: MistralVibeUsageSummary | null
+    daily: MistralVibeUsageDailyPoint[]
   }
   muse: {
     scanState: MuseUsageScanState | null

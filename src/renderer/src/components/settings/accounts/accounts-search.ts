@@ -18,6 +18,7 @@ export { getAccountsDeepSeekSearchEntries }
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
   minimax: 'accounts-minimax',
+  mistralVibe: 'accounts-mistral-vibe',
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
   cursor: 'accounts-cursor',
@@ -275,6 +276,14 @@ export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export const getAccountsMistralVibeSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: ACCOUNTS_SECTION_IDS.mistralVibe,
+    title: translate('auto.lib.agent.catalog.ca73055bd0', 'Mistral Vibe'),
+    keywords: translateSearchKeyword('accounts.antigravity.keyword.accounts', 'accounts')
+  }
+])
+
 export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   ...getAccountsLocationSearchEntries(),
   ...getAccountsClaudeSearchEntries(),
@@ -284,6 +293,7 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsGrokSearchEntries(),
   ...getAccountsAntigravitySearchEntries(),
   ...getAccountsGeminiSearchEntries(),
+  ...getAccountsMistralVibeSearchEntries(),
   ...getAccountsCursorSearchEntries(),
   ...getAccountsCopilotSearchEntries(),
   ...getAccountsZcodePlanSearchEntries(),

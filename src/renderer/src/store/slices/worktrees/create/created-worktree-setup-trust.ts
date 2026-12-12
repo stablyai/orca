@@ -6,7 +6,16 @@ import { showHookSkippedWarningToast } from '@/runtime/repo-hooks/hook-script-co
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { FolderWorkspaceStartupRefusal } from '@/store/repos/repo-state'
+import type { FolderWorkspaceCreateResult } from '../../../../../../shared/folder-workspaces/folder-workspace-create'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { projectGroupHookTrustKey } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY,
@@ -27,7 +36,7 @@ export function reviewSetupTrustMismatch(
   getState: () => AppState,
   repoId: string,
   hostId: ExecutionHostId | undefined,
-  result: Pick<CreateWorktreeResult, 'setupTrustMismatch' | 'worktree'>,
+  result: Pick<CreateWorktreeResult, 'setupTrustMismatch'> & { worktree: { id: string } },
   target: RuntimeClientTarget,
   context: 'workspace' | 'vm' = 'workspace'
 ): void {
@@ -38,6 +47,28 @@ export function reviewSetupTrustMismatch(
   reviewCreatedWorktreeSetup(
     { getState, repoId, hostId, worktreeId: result.worktree.id, target, context },
     mismatch.scriptContent
+  )
+}
+
+export function reviewFolderSetupTrustMismatch(
+  getState: () => AppState,
+  projectGroup: ProjectGroup,
+  result: FolderWorkspaceCreateResult | FolderWorkspaceStartupRefusal,
+  runtimeEnvironmentId: string | null
+): void {
+  const folderId =
+    'createdFolderWorkspaceId' in result
+      ? result.createdFolderWorkspaceId
+      : result.folderWorkspace.id
+  reviewSetupTrustMismatch(
+    getState,
+    projectGroupHookTrustKey(projectGroup),
+    getRepoExecutionHostId(projectGroup),
+    {
+      setupTrustMismatch: result.setupTrustMismatch,
+      worktree: { id: folderWorkspaceKey(folderId) }
+    },
+    runtimeTargetForOwnerEnvironment(runtimeEnvironmentId)
   )
 }
 

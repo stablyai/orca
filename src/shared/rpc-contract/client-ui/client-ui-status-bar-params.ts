@@ -15,6 +15,7 @@ export const StatusBarItem = lazyZodSchema(() =>
     'copilot',
     'zcode',
     'muse',
+    'mistral-vibe',
     'deepseek',
     'ssh',
     'resource-usage',
@@ -40,6 +41,7 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         copilot: z.string().optional(),
         zcode: z.string().optional(),
         muse: z.string().optional(),
+        'mistral-vibe': z.string().optional(),
         deepseek: z.string().optional()
       })
       .optional()
@@ -62,6 +64,7 @@ export const ClientUiStatusBarFields = {
   _zcodeStatusBarDefaultAdded: OptionalBoolean,
   _museStatusBarDefaultAdded: OptionalBoolean,
   _deepseekStatusBarDefaultAdded: OptionalBoolean,
+  _mistralVibeStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),

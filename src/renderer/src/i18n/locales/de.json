@@ -4450,6 +4450,11 @@
         "3db83fc58a": "Auf diesem Host ist kein Projektpfad für Anhänge verfügbar.",
         "ba6cb77082": "Die Verbindung zum Projekt konnte nicht hergestellt werden.",
         "chooseOrAddProjectBeforeWorkspace": "Vor dem Erstellen eines Arbeitsbereichs ein Projekt auswählen oder hinzufügen.",
+        "unsentFolderPrompt": "Ungesendeter Prompt",
+        "unsentFolderPromptDescription": "Der Ordner wurde erstellt, aber der Agent wurde nicht gestartet. Kopiere deinen Prompt, um ihn im neuen Arbeitsbereich zu verwenden.",
+        "discardFolderPrompt": "Prompt verwerfen",
+        "refreshFolderList": "Arbeitsbereichsliste aktualisieren",
+        "createdFolderNotRevealed": "Der Ordner wurde erstellt. Aktualisiere die Arbeitsbereichsliste, um ihn zu öffnen.",
         "folderWorkspaceCreateFailedTitle": "Ordner-Arbeitsbereich konnte nicht erstellt werden",
         "folderWorkspaceCreateFailedMessage": "Der Ordner-Arbeitsbereich konnte nicht erstellt werden. Die Fehlerdetails oben prüfen und erneut versuchen.",
         "setupAgentStartupPolicySaveFailed": "Das Startverhalten bei der Einrichtung konnte nicht gespeichert werden.",
@@ -7910,17 +7915,12 @@
           "327603fe8b": "Aktive Tage",
           "0eaf937335": "Geschätzte Kosten",
           "3887b94ce5": "Token insgesamt",
-          "2d13e57f72": "OpenCode aktivieren",
-          "2f1ee2878b": "Codex aktivieren",
-          "0ea0cae435": "Claude aktivieren",
           "6c00c46815": "Einen Anbieter aktivieren, um lokale Agentenprotokolle zu durchsuchen und eine gemeinsame Token-Übersicht zu erstellen.",
           "49405ccc8d": "Token-Erfassung starten",
           "ca6bc5fded": "Aktualisieren",
           "e06d1baf5c": "Nutzungsübersicht aktualisieren",
           "c760c481c5": "Nutzungsübersicht",
           "55c910f4f1": "- einige Modellpreise sind nicht verfügbar",
-          "enableMuse": "Muse aktivieren",
-          "noLocalUsageYet": "Bisher wurde keine lokale Nutzung von Claude, Codex, OpenCode oder Muse gefunden. Die Übersicht wird gefüllt, sobald die nächste Agentensitzung Token-Protokolle schreibt.",
           "providersEnabledWithData": "{{enabled}} aktiviert - {{withData}} mit Daten",
           "sessionCount_one": "{{formatted}} Sitzung",
           "sessionCount_other": "{{formatted}} Sitzungen"
@@ -7954,7 +7954,6 @@
             "0bba8ca244": "Statistiken",
             "0e2a0b6431": "Nutzung",
             "372debfac0": "Statistiken",
-            "26bb901fcd": "Orca-Statistiken, Token-Analysen für Claude, Codex, OpenCode und Muse sowie Nutzung des Grok-Abonnements.",
             "cb2430ae6a": "Statistiken & Nutzung",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "Abonnement",
@@ -7990,7 +7989,6 @@
               "statusScanning": "Wird durchsucht",
               "statusEnabled": "Aktiviert",
               "statusOff": "Aus",
-              "recentCombinedActivity": "Jüngste gemeinsame Token-Aktivität von Claude, Codex, OpenCode und Muse.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} Token",
               "sessionCount_one": "{{formatted}} Sitzung",
@@ -8037,6 +8035,38 @@
           "remoteCaption": "Statistiken und Nutzung erfasst auf {{value0}}. Aktivieren und Aktualisieren wirken auf {{value0}}.",
           "tooOldTitle": "{{value0}} kann noch keine Nutzung melden",
           "tooOldBody": "Dort läuft eine ältere Orca-Version. Aktualisiere Orca auf {{value0}}, um die Token-Nutzung hier zu sehen."
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "Aktualisieren",
+          "allowance": "Monatliches Kontingent verbraucht",
+          "reset": "Zurücksetzung",
+          "loading": "Nutzung von Mistral Vibe wird gelesen…",
+          "unavailable": "Es liegen keine Nutzungsdaten vor.",
+          "empty": "Richte Mistral Vibe unter „Konten bei KI-Anbietern“ ein, um dein Kontingent zu lesen.",
+          "accounts": "Konten bei KI-Anbietern",
+          "error": "Die Nutzung von Mistral Vibe konnte von diesem Host nicht gelesen werden. Prüfe die Verbindung und die Host-Version und versuche es erneut.",
+          "recentSessionsDescription": "Gesamtnutzung in diesem Geltungsbereich für Sitzungen, die zuletzt im ausgewählten Zeitraum aktiv waren."
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "Gesamte lokale Mistral Vibe-Nutzung",
+          "title": "Erfassung der Mistral Vibe-Nutzung",
+          "enableLabel": "Nutzungsanalyse für Mistral Vibe aktivieren",
+          "disabledDescription": "Orca erfasst die Token-Anzahl nativer Vibe-Chats auf diesem Host auch dann, wenn die Analyse deaktiviert ist. Aktiviere das Scannen, um die Nutzung nach Tag, Modell und Projekt zu sehen.",
+          "optionsLabel": "Optionen zur Mistral Vibe-Nutzung",
+          "refreshAriaLabel": "Mistral Vibe-Nutzungsdaten aktualisieren",
+          "emptyMessage": "Bisher wurde keine lokale Mistral Vibe-Nutzung in diesem Geltungsbereich gefunden.",
+          "sessionsTurns": "Sitzungen / erfasste Runden"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "Tägliche Nutzung",
+          "c756cda6a8": "Eingabe-, Ausgabe- und Cache-Lese-Token pro Tag.",
+          "e4bdcf0071": "Token",
+          "99a91d3143": "Eingabe",
+          "7b596a88b2": "Ausgabe",
+          "c646e1783c": "Zwischengespeicherte Eingabe"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "Erfasste Runden"
         }
       },
       "sparse": {
@@ -11679,7 +11709,6 @@
           "c40dadaac8": "Mobil",
           "c2ee313198": "Vorhandene Computer über SSH für Dateien, Terminals, Git und Arbeitsbereiche nutzen.",
           "7686cb5c36": "Diesen Browser mit einem gespeicherten Orca-Server verbinden.",
-          "8acf3f22e0": "Orca-Statistiken, Token-Analysen für Claude, Codex, OpenCode und Muse sowie Nutzung des Grok-Abonnements.",
           "a737a4bb22": "Tastenkürzel für häufige Aktionen.",
           "23bf7a1ad4": "Tastenkürzel",
           "7210ac09c4": "Native Desktop-Benachrichtigungen für Agentenaktivitäten und Terminalereignisse.",
@@ -11737,7 +11766,8 @@
           "742ca66ea6": "Datenschutz & Telemetrie",
           "c2bb9fc528": "Schwebender Arbeitsbereich",
           "f1fddf7764": "Eingabe & Bearbeitung",
-          "d60b7f0e58": "Schnellbefehle"
+          "d60b7f0e58": "Schnellbefehle",
+          "mistralUsageDescription": "Orca-Statistiken und Token-Analysen für Claude, Codex, OpenCode, Muse und Mistral Vibe. Enthält lokale Kostenschätzungen für Vibe sowie die gemeldete Nutzung der Grok- und Vibe-Abonnements."
         },
         "SettingsFormControls": {
           "42a4d15a30": "Keine passenden Schriftarten.",
@@ -23255,6 +23285,7 @@
         "noMatchingChats": "Keine passenden Chats",
         "noOtherChats": "Keine anderen Chats",
         "retryChats": "Erneut versuchen",
+        "permissionUnconfirmed": "{{saved}} ausgewählt · unbestätigt",
         "uploadStalled": "Upload hängt — Verbindung prüfen und erneut versuchen",
         "mcpSkillConnecting": "Verbindung wird hergestellt… Skills erscheinen, sobald der Server bereit ist.",
         "mcpSkillNeedsSignIn": "Anmeldung erforderlich. Melde dich über /mcp an, um diese Skills zu nutzen.",
@@ -27449,6 +27480,7 @@
       "empty": "Keine Unteragenten gefunden."
     },
     "scanIssues": {
+      "vibeHistoryReaderMissing": "Installiere Mistral Vibe {{version}} oder neuer, um gespeicherte Unterhaltungen mit {{command}} zu lesen.",
       "issuesOmitted": "Weitere Probleme beim Scannen wurden ausgelassen.",
       "sessionMetadataUnreadable": "Sitzungsmetadaten konnten bei diesem Scan nicht gelesen werden.",
       "transcriptTooLarge": "Eine Unterhaltung mit {{label}} ist zu groß, um im Sitzungsverlauf geladen zu werden. Stattdessen direkt in {{label}} fortsetzen, falls möglich.",
@@ -29695,6 +29727,21 @@
     "unresolvedBanner": "Ungelöster Konflikt · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Orca-Statistiken und Token-Analysen für Claude, Codex, OpenCode, Muse und Mistral Vibe. Enthält lokale Kostenschätzungen für Vibe sowie die gemeldete Nutzung der Grok- und Vibe-Abonnements.",
+      "enableProvider": "{{provider}} aktivieren",
+      "noUsage": "Bisher wurde keine lokale Token-Nutzung gefunden. Die Übersicht wird aktualisiert, sobald ein aktivierter Anbieter Nutzung erfasst.",
+      "dailyActivity": "Jüngste Token-Aktivität aller aktivierten Anbieter."
+    },
+    "usageCost": {
+      "unpriced": "Preis unbekannt",
+      "partial": "{{cost}} (Teilschätzung)"
+    },
+    "vibeCost": {
+      "row": "{{cost}} bei API-Nutzung",
+      "label": "Kosten bei API-Nutzung (USD)",
+      "note": "Schätzungen verwenden die Preise aus der config.toml jedes Vibe-Home-Verzeichnisses oder die in älteren Sitzungsprotokollen gespeicherten Preise. Teilschätzungen enthalten keine Token mit unbekannten Preisen. Wenn keine Nutzung pro Dialogschritt vorliegt, werden die Gesamtwerte einer Vibe-Sitzung dem Datum der letzten Aktivität sowie dem zuletzt verwendeten Modell und Projekt zugeordnet."
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} Dialogschritt",
       "events_one": "{{count}} Ereignis",

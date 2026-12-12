@@ -4450,6 +4450,11 @@
         "3db83fc58a": "此主機沒有可用於附件的專案路徑。",
         "ba6cb77082": "無法連線到專案。",
         "chooseOrAddProjectBeforeWorkspace": "建立工作區前，請選擇或新增專案。",
+        "unsentFolderPrompt": "未傳送的提示詞",
+        "unsentFolderPromptDescription": "資料夾已建立，但代理程式未啟動。請複製提示詞，以便在新工作區中使用。",
+        "discardFolderPrompt": "捨棄提示詞",
+        "refreshFolderList": "重新整理工作區清單",
+        "createdFolderNotRevealed": "資料夾已建立。請重新整理工作區清單以開啟資料夾。",
         "folderWorkspaceCreateFailedTitle": "資料夾工作區建立失敗",
         "folderWorkspaceCreateFailedMessage": "無法建立資料夾工作區。請檢視上方錯誤詳情，然後重試。",
         "setupAgentStartupPolicySaveFailed": "儲存設定啟動行為失敗",
@@ -7913,17 +7918,12 @@
           "327603fe8b": "活躍天數",
           "0eaf937335": "預計成本",
           "3887b94ce5": "token 總數",
-          "2d13e57f72": "啟用 OpenCode",
-          "2f1ee2878b": "啟用 Codex",
-          "0ea0cae435": "啟用 Claude",
           "6c00c46815": "啟用供應商以掃描本機代理程式日誌並建置組合的 token 帳本。",
           "49405ccc8d": "開始追蹤 token",
           "ca6bc5fded": "重新整理",
           "e06d1baf5c": "重新整理用量概覽",
           "c760c481c5": "用量概覽",
           "55c910f4f1": "- 部分模型價格不詳",
-          "enableMuse": "啟用 Muse",
-          "noLocalUsageYet": "目前尚未找到本機 Claude、Codex、OpenCode 或 Muse 用量。下一次代理程式工作階段寫入 Token 記錄後，這裡就會顯示資料。",
           "providersEnabledWithData": "{{enabled}} 個已啟用 - {{withData}} 個有資料",
           "sessionCount_other": "{{formatted}} 個工作階段",
           "sessionCount_one": "{{formatted}} 個工作階段"
@@ -7957,7 +7957,6 @@
             "0bba8ca244": "統計資料",
             "0e2a0b6431": "用量",
             "372debfac0": "統計資料",
-            "26bb901fcd": "Orca 統計、Claude／Codex／OpenCode／Muse Token 分析及 Grok 訂閱用量。",
             "cb2430ae6a": "統計和用量",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "訂閱",
@@ -7993,7 +7992,6 @@
               "statusScanning": "掃描",
               "statusEnabled": "啟用",
               "statusOff": "關",
-              "recentCombinedActivity": "近期 Claude、Codex、OpenCode 與 Muse 的 Token 活動。",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} token",
               "sessionCount_other": "{{formatted}} 個工作階段",
@@ -8040,6 +8038,38 @@
           "remoteCaption": "記錄於 {{value0}} 的統計與用量。「啟用」和「重新整理」會作用於 {{value0}}。",
           "tooOldTitle": "{{value0}} 目前還無法回報用量",
           "tooOldBody": "它執行的是舊版 Orca。請更新 {{value0}} 上的 Orca，才能在這裡查看其 token 用量。"
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "重新整理",
+          "allowance": "每月額度已使用",
+          "reset": "重設時間",
+          "loading": "正在讀取 Mistral Vibe 用量…",
+          "unavailable": "目前沒有用量資料。",
+          "empty": "請在「AI 供應商帳戶」中設定 Mistral Vibe，以讀取你的額度。",
+          "accounts": "AI 供應商帳戶",
+          "error": "無法從此主機讀取 Mistral Vibe 用量。請檢查連線與主機版本後再重試。",
+          "recentSessionsDescription": "最後活動時間落在所選期間內的工作階段，於此範圍的累計用量。"
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "所有本機 Mistral Vibe 用量",
+          "title": "Mistral Vibe 用量追蹤",
+          "enableLabel": "啟用 Mistral Vibe 用量分析",
+          "disabledDescription": "即使未啟用分析，Orca 仍會記錄此主機上原生 Vibe 聊天的 Token 數量。啟用掃描後，即可依日期、模型與專案檢視用量。",
+          "optionsLabel": "Mistral Vibe 用量選項",
+          "refreshAriaLabel": "重新整理 Mistral Vibe 用量",
+          "emptyMessage": "此範圍目前沒有本機 Mistral Vibe 用量資料。",
+          "sessionsTurns": "工作階段 / 已記錄輪次"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "每日用量",
+          "c756cda6a8": "按天彙總的輸入、輸出和快取讀取 token。",
+          "e4bdcf0071": "token",
+          "99a91d3143": "輸入",
+          "7b596a88b2": "輸出",
+          "c646e1783c": "快取輸入"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "已記錄輪次"
         }
       },
       "sparse": {
@@ -11682,7 +11712,6 @@
           "c40dadaac8": "行動版",
           "c2ee313198": "透過 SSH 使用已有機器處理檔案、終端機、Git 和工作區。",
           "7686cb5c36": "將此瀏覽器連線到已儲存的 Orca 伺服器。",
-          "8acf3f22e0": "Orca 統計、Claude／Codex／OpenCode／Muse token 分析及 Grok 訂閱用量。",
           "a737a4bb22": "常見操作的鍵盤快速鍵。",
           "23bf7a1ad4": "快速鍵",
           "7210ac09c4": "針對代理程式活動和終端機事件的原生桌面通知。",
@@ -11740,7 +11769,8 @@
           "742ca66ea6": "隱私與遙測",
           "c2bb9fc528": "浮動工作區",
           "f1fddf7764": "輸入與編輯",
-          "d60b7f0e58": "快速命令"
+          "d60b7f0e58": "快速命令",
+          "mistralUsageDescription": "Claude、Codex、OpenCode、Muse 與 Mistral Vibe 的 Orca 統計與 Token 分析。包含本機 Vibe 成本估計，以及回報的 Grok 與 Vibe 訂閱用量。"
         },
         "SettingsFormControls": {
           "42a4d15a30": "沒有符合的字型。",
@@ -23256,6 +23286,7 @@
         "noMatchingChats": "沒有符合的聊天",
         "noOtherChats": "沒有其他聊天",
         "retryChats": "重試",
+        "permissionUnconfirmed": "已選取 {{saved}} · 未確認",
         "uploadStalled": "上傳停滯 — 請檢查連線後重試",
         "botCount_one": "{{count}} 個機器人",
         "fileCount_one": "{{count}} 個檔案",
@@ -27453,6 +27484,7 @@
       "empty": "找不到子代理程式。"
     },
     "scanIssues": {
+      "vibeHistoryReaderMissing": "請安裝 Mistral Vibe {{version}} 或更新版本，以使用 {{command}} 讀取已儲存的對話。",
       "issuesOmitted": "已省略其他掃描問題。",
       "sessionMetadataUnreadable": "本次掃描無法讀取工作階段後設資料。",
       "transcriptTooLarge": "有一個 {{label}} 對話過大，無法在工作階段歷史記錄中載入。請嘗試直接在 {{label}} 中繼續該對話。",
@@ -29452,6 +29484,21 @@
     "unresolvedBanner": "未解決的衝突 · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Claude、Codex、OpenCode、Muse 與 Mistral Vibe 的 Orca 統計與 Token 分析。包含本機 Vibe 成本估計，以及回報的 Grok 與 Vibe 訂閱用量。",
+      "enableProvider": "啟用 {{provider}}",
+      "noUsage": "目前尚無本機 Token 用量。已啟用的供應商記錄用量後，概覽就會更新。",
+      "dailyActivity": "已啟用供應商的近期 Token 活動。"
+    },
+    "usageCost": {
+      "unpriced": "未定價",
+      "partial": "{{cost}}（部分）"
+    },
+    "vibeCost": {
+      "row": "{{cost}}（API 等效）",
+      "label": "API 等效成本（USD）",
+      "note": "估計值採用各 Vibe 主目錄中 config.toml 的費率，或舊工作階段記錄中儲存的費率。部分估計不包含未定價的 Token。若沒有每輪用量，Vibe 工作階段總計會歸入最後活動日期，以及最新的模型與專案。"
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} 輪",
       "events_one": "{{count}} 個事件",

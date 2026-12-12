@@ -403,6 +403,7 @@
     "continueInCli": "Continuar na CLI",
     "continueInCliNewTab": "Continuar na aba CLI",
     "scanIssues": {
+      "vibeHistoryReaderMissing": "Instale o Mistral Vibe {{version}} ou posterior para ler as conversas salvas com {{command}}.",
       "issuesOmitted": "Outros problemas da verificação foram omitidos.",
       "sessionMetadataUnreadable": "Não foi possível ler os metadados das sessões nesta verificação.",
       "transcriptTooLarge": "Uma conversa de {{label}} é grande demais para carregar no Histórico de sessões. Tente retomá-la diretamente no {{label}}.",
@@ -4723,6 +4724,11 @@
         "3db83fc58a": "Nenhum caminho de projeto está disponível neste host para anexos.",
         "ba6cb77082": "Falha ao conectar ao projeto.",
         "chooseOrAddProjectBeforeWorkspace": "Escolha ou adicione um projeto antes de criar um espaço de trabalho.",
+        "unsentFolderPrompt": "Prompt não enviado",
+        "unsentFolderPromptDescription": "A pasta foi criada, mas o agente não foi iniciado. Copie o seu prompt para o usar no novo espaço de trabalho.",
+        "discardFolderPrompt": "Descartar prompt",
+        "refreshFolderList": "Atualizar a lista de espaços de trabalho",
+        "createdFolderNotRevealed": "A pasta foi criada. Atualize a lista de espaços de trabalho para a abrir.",
         "folderWorkspaceCreateFailedTitle": "Falha ao criar o espaço de trabalho de pasta",
         "folderWorkspaceCreateFailedMessage": "Não foi possível criar o espaço de trabalho de pasta. Verifique os detalhes do erro acima e tente novamente.",
         "setupAgentStartupPolicySaveFailed": "Falha ao salvar o comportamento de inicialização da configuração.",
@@ -8022,7 +8028,6 @@
           "c40dadaac8": "Mobile",
           "c2ee313198": "Use máquinas existentes via SSH para arquivos, terminais, Git e espaços de trabalho.",
           "7686cb5c36": "Conecte este navegador a um servidor Orca salvo.",
-          "8acf3f22e0": "Estatísticas do Orca, além de análises de tokens do Claude, Codex, OpenCode e uso da assinatura do Grok.",
           "a737a4bb22": "Atalhos de teclado para ações comuns.",
           "23bf7a1ad4": "Atalhos",
           "7210ac09c4": "Notificações nativas do desktop para atividade de agente e eventos de terminal.",
@@ -8080,7 +8085,8 @@
           "742ca66ea6": "Privacidade e Telemetria",
           "c2bb9fc528": "Espaço de Trabalho Flutuante",
           "f1fddf7764": "Entrada e Edição",
-          "d60b7f0e58": "Comandos Rápidos"
+          "d60b7f0e58": "Comandos Rápidos",
+          "mistralUsageDescription": "Estatísticas do Orca e análise de tokens do Claude, Codex, OpenCode, Muse e Mistral Vibe. Inclui estimativas locais de custo do Vibe e o uso informado das assinaturas do Grok e do Vibe."
         },
         "experimental": {
           "search": {
@@ -19214,7 +19220,6 @@
               "statusScanning": "Escaneando",
               "statusEnabled": "Ativado",
               "statusOff": "Desativado",
-              "recentCombinedActivity": "Atividade recente combinada de tokens do Claude, Codex, OpenCode e Muse.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Tokens: {{tokens}}",
               "sessionCount_one": "{{formatted}} sessão",
@@ -19243,7 +19248,6 @@
             "0bba8ca244": "estatísticas",
             "0e2a0b6431": "uso",
             "372debfac0": "estatísticas",
-            "26bb901fcd": "Estatísticas do Orca, além de análise de tokens do Claude, Codex, OpenCode e uso de assinatura do Grok.",
             "cb2430ae6a": "Estatísticas e Uso",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "assinatura",
@@ -19259,17 +19263,12 @@
           "327603fe8b": "Dias ativos",
           "0eaf937335": "Custo est.",
           "3887b94ce5": "Total de tokens",
-          "2d13e57f72": "Ativar OpenCode",
-          "2f1ee2878b": "Ativar Codex",
-          "0ea0cae435": "Ativar Claude",
           "6c00c46815": "Ative um provedor para escanear os logs locais de agente e construir o registro combinado de tokens.",
           "49405ccc8d": "Começar a rastrear tokens",
           "ca6bc5fded": "Atualizar",
           "e06d1baf5c": "Atualizar visão geral de uso",
           "c760c481c5": "Visão Geral de Uso",
           "55c910f4f1": "- alguns preços de modelo não estão disponíveis",
-          "enableMuse": "Ativar Muse",
-          "noLocalUsageYet": "Nenhum uso local de Claude, Codex, OpenCode ou Muse encontrado ainda. A visão geral será preenchida quando a próxima sessão de agente gravar registros de tokens.",
           "providersEnabledWithData": "Habilitados: {{enabled}} - com dados: {{withData}}",
           "sessionCount_one": "{{formatted}} sessão",
           "sessionCount_other": "{{formatted}} sessões",
@@ -19364,6 +19363,38 @@
           "remoteCaption": "Estatísticas e uso registrados em {{value0}}. Ativar e Atualizar agem em {{value0}}.",
           "tooOldTitle": "{{value0}} ainda não consegue informar o uso",
           "tooOldBody": "Ele executa uma versão mais antiga do Orca. Atualize o Orca em {{value0}} para ver o uso de tokens dele aqui."
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "Atualizar",
+          "allowance": "Cota mensal usada",
+          "reset": "Redefinição",
+          "loading": "Lendo uso do Mistral Vibe…",
+          "unavailable": "Não há dados de utilização disponíveis.",
+          "empty": "Configure o Mistral Vibe em Contas de Provedores de IA para ler sua cota.",
+          "accounts": "Contas de Provedores de IA",
+          "error": "Não foi possível ler o uso do Mistral Vibe neste host. Verifique a conexão e a versão do host e tente novamente.",
+          "recentSessionsDescription": "Uso acumulado neste escopo das sessões cuja última atividade está no intervalo selecionado."
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "Todo o uso local do Mistral Vibe",
+          "title": "Acompanhamento de uso do Mistral Vibe",
+          "enableLabel": "Ativar análise de uso do Mistral Vibe",
+          "disabledDescription": "O Orca registra as contagens de tokens dos chats nativos do Vibe neste host mesmo com a análise desativada. Ative a varredura para ver o uso por dia, modelo e projeto.",
+          "optionsLabel": "Opções de uso do Mistral Vibe",
+          "refreshAriaLabel": "Atualizar uso do Mistral Vibe",
+          "emptyMessage": "Nenhum uso local do Mistral Vibe encontrado ainda neste escopo.",
+          "sessionsTurns": "Sessões / turnos registrados"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "Uso diário",
+          "c756cda6a8": "Tokens de entrada, saída e leitura de cache por dia.",
+          "e4bdcf0071": "tokens",
+          "99a91d3143": "Entrada",
+          "7b596a88b2": "Saída",
+          "c646e1783c": "Entrada em cache"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "Turnos registrados"
         }
       },
       "github": {
@@ -24192,6 +24223,7 @@
         "noMatchingChats": "Nenhum chat correspondente",
         "noOtherChats": "Nenhum outro chat",
         "retryChats": "Tentar novamente",
+        "permissionUnconfirmed": "{{saved}} selecionado · não confirmado",
         "botChats": "Chats",
         "botChatsCount": "Chats de {{name}}, {{chatCount}}",
         "changeChat": "Trocar chat",
@@ -29903,6 +29935,21 @@
     "unresolvedBanner": "Conflito não resolvido · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Estatísticas do Orca e análise de tokens do Claude, Codex, OpenCode, Muse e Mistral Vibe. Inclui estimativas locais de custo do Vibe e o uso informado das assinaturas do Grok e do Vibe.",
+      "enableProvider": "Ativar {{provider}}",
+      "noUsage": "Nenhum uso local de tokens ainda. A visão geral é atualizada quando um provedor ativado registra uso.",
+      "dailyActivity": "Atividade recente de tokens entre os provedores ativados."
+    },
+    "usageCost": {
+      "unpriced": "Sem preço definido",
+      "partial": "{{cost}} (parcial)"
+    },
+    "vibeCost": {
+      "row": "{{cost}} equivalente de API",
+      "label": "Custo equivalente de API (USD)",
+      "note": "As estimativas usam as tarifas do config.toml de cada diretório inicial do Vibe ou as tarifas salvas em registros de sessões mais antigos. Estimativas parciais excluem tokens sem preço definido. Quando não há uso por turno, os totais de uma sessão do Vibe são atribuídos à data da última atividade e ao modelo e projeto mais recentes."
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} turno",
       "events_one": "{{count}} evento",

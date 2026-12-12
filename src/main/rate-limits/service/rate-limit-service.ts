@@ -304,6 +304,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       rateLimits: {
         ...this.state,
         ...persisted,
+        ...this.mistralVibeSnapshot(),
         opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
         grokAuthConfigured: this.grokAuthConfigured,
         cursorAuthConfigured: this.cursorAuthConfigured,

@@ -84,6 +84,7 @@ import { memoryApi } from './api/diagnostics/memory-bridge'
 import { claudeUsageApi } from './api/agent-usage/claude-usage-bridge'
 import { codexUsageApi } from './api/agent-usage/codex-usage-bridge'
 import { openCodeUsageApi } from './api/agent-usage/open-code-usage-bridge'
+import { mistralVibeUsageApi } from './api/agent-usage/mistral-vibe-usage-bridge'
 import { museUsageApi } from './api/agent-usage/muse-usage-bridge'
 import { aiVaultApi } from './api/ai-vault/ai-vault-bridge'
 import { nativeChatApi } from './api/native-chat/native-chat-bridge'
@@ -204,6 +205,7 @@ const api = {
   claudeUsage: claudeUsageApi,
   codexUsage: codexUsageApi,
   openCodeUsage: openCodeUsageApi,
+  mistralVibeUsage: mistralVibeUsageApi,
   museUsage: museUsageApi,
   aiVault: aiVaultApi,
   nativeChat: nativeChatApi,

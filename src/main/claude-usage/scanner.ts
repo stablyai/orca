@@ -1,25 +1,18 @@
 import type {
   ClaudeUsageDailyAggregate,
-  ClaudeUsageParseResumeState,
   ClaudeUsagePersistedFile,
   ClaudeUsageSession
 } from './types'
 import { listClaudeTranscriptFiles } from './transcript-file-discovery'
-import {
-  getClaudeUsageProcessedFileStat,
-  readClaudeUsageScanFile,
-  type ClaudeUsageScanFile
-} from './transcript-record-parser'
+import { readClaudeUsageScanFile, type ClaudeUsageScanFile } from './transcript-record-parser'
+import { planClaudeUsageFile, type ClaudeUsageFilePlan } from './transcript-file-plan'
 import { buildWorktreeLookup, type ClaudeUsageWorktreeRef } from './worktree-attribution'
 import {
   finalizeClaudeSessions,
   mergeClaudeDailyAggregates,
   mergeClaudeSessions
 } from './usage-aggregation'
-import {
-  CLAUDE_USAGE_PROJECTION_VERSION,
-  projectClaudeUsageScanFile
-} from './transcript-usage-projection'
+import { projectClaudeUsageScanFile } from './transcript-usage-projection'
 import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
 import {
   normalizeClaudeUsageSourceFiles,
@@ -33,50 +26,6 @@ import {
 } from '../usage/source-input/usage-scan-pacing'
 
 const FILE_SCAN_BATCH_SIZE = 4
-
-type ClaudeUsageFilePlan = {
-  previous: ClaudeUsagePersistedFile | undefined
-  reusable: boolean
-  resume: ClaudeUsageParseResumeState | null
-  /** Bytes a changed file's read covers: its unread suffix when resumed. */
-  readBytes: number
-}
-
-async function planClaudeUsageFile(
-  filePath: string,
-  previous: ClaudeUsagePersistedFile | undefined,
-  resumable: ReadonlySet<ClaudeUsagePersistedFile>
-): Promise<ClaudeUsageFilePlan> {
-  const fileInfo = await getClaudeUsageProcessedFileStat(filePath)
-  const validProjection =
-    previous &&
-    Array.isArray(previous.sessions) &&
-    Array.isArray(previous.dailyAggregates) &&
-    Array.isArray(previous.ownedDedupeKeys) &&
-    typeof previous.hasDeferredClaims === 'boolean' &&
-    previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION
-  const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
-  const reusable = Boolean(
-    validProjection &&
-    previous.physicalFileId !== undefined &&
-    typeof previous.ctimeMs === 'number' &&
-    previous.mtimeMs === fileInfo.mtimeMs &&
-    previous.size === fileInfo.size &&
-    (previous.ctimeMs === undefined || previous.ctimeMs === fileInfo.ctimeMs) &&
-    (!previousId || !fileInfo.physicalFileId || previousId === fileInfo.physicalFileId)
-  )
-  const resume =
-    !reusable && validProjection && fileInfo.size > previous.size && resumable.has(previous)
-      ? previous.parseResumeState
-      : null
-  const resumeState = resume && previous?.parseResumeState ? previous.parseResumeState : null
-  return {
-    previous,
-    reusable,
-    resume: resumeState,
-    readBytes: reusable ? 0 : fileInfo.size - (resumeState?.parsedBytes ?? 0)
-  }
-}
 
 async function yieldToEventLoop(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
@@ -103,7 +52,15 @@ export async function scanClaudeUsageFiles(
   for (let index = 0; index < files.length; index += FILE_SCAN_BATCH_SIZE) {
     const batch = files.slice(index, index + FILE_SCAN_BATCH_SIZE)
     const batchPlans = await Promise.all(
-      batch.map((path) => planClaudeUsageFile(path, previousByPath.get(path), normalized.resumable))
+      batch.map((path) =>
+        planClaudeUsageFile(
+          path,
+          previousByPath.get(path),
+          normalized.resumable,
+          worktreeLookup,
+          verifiedSources
+        )
+      )
     )
     for (const [offset, plan] of batchPlans.entries()) {
       plans.set(batch[offset], plan)

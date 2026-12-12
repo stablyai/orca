@@ -7,7 +7,7 @@ import {
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
-    provider: z.enum(['opencode', 'devin'])
+    provider: z.enum(['opencode', 'devin', 'mistral-vibe'])
   })
 )
 export const AddDataAccountParams = lazyZodSchema(() =>
@@ -152,6 +152,7 @@ export const ExplicitUsageRefreshProvider = lazyZodSchema(() =>
     'copilot',
     'opencode-go',
     'zcode',
+    'mistral-vibe',
     'deepseek'
   ])
 )

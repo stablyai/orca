@@ -50,6 +50,7 @@ export abstract class RateLimitServiceState {
     copilot: null,
     zcode: null,
     muse: null,
+    mistralVibe: null,
     deepseek: null
   }
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
@@ -75,6 +76,7 @@ export abstract class RateLimitServiceState {
     copilot: 0,
     zcode: 0,
     muse: 0,
+    'mistral-vibe': 0,
     deepseek: 0
   }
   // Failures increase activation backoff; success/unavailable resets it.
@@ -91,6 +93,7 @@ export abstract class RateLimitServiceState {
     copilot: 0,
     zcode: 0,
     muse: 0,
+    'mistral-vibe': 0,
     deepseek: 0
   }
   protected mainWindow: BrowserWindow | null = null

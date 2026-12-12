@@ -22,7 +22,7 @@ import {
   usageRowSignInOpensSettings
 } from '../usage/usage-provider-settings-target'
 import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
-import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { useStatusBarContextMenu } from './use-status-bar-context-menu'
 import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
@@ -73,22 +73,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageEmptyStateDismissed = useAppStore((s) => s.usageEmptyStateDismissed)
   const mountedRef = useRef(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
+  const { menuOpen, setMenuOpen, menuPoint, setMenuPoint } = useStatusBarContextMenu()
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
     }
   }, [])
-  useEffect(() => {
-    if (!menuOpen) {
-      return
-    }
-    const closeMenu = (): void => setMenuOpen(false)
-    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-    return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [menuOpen])
   useEffect(() => {
     void ensureDetectedAgents()
   }, [ensureDetectedAgents])
@@ -128,6 +119,11 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleCopilot = getVisibleUsageProvider('copilot', rateLimits.copilot, usageSettings)
   const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
+  const visibleMistralVibe = getVisibleUsageProvider(
+    'mistral-vibe',
+    rateLimits.mistralVibe,
+    usageSettings
+  )
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', rateLimits.deepseek, usageSettings)
   const showCliProvider = (
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
@@ -190,6 +186,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showCopilot ? visibleCopilot : null,
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
+      statusBarItems.includes('mistral-vibe') ? visibleMistralVibe : null,
       showDeepSeek ? visibleDeepSeek : null
     ].filter((p): p is ProviderRateLimits => p !== null)
   )

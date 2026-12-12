@@ -143,7 +143,10 @@ export class AcpSessionRuntime {
   }
 
   /** Fork without starting a session here; requires advertised fork support. */
-  async forkSession(sessionId: string, cwd: string): Promise<string> {
+  async forkSession(sessionId: string, cwd: string, throughTurnId?: string): Promise<string> {
+    if (throughTurnId !== undefined) {
+      throw new Error('This ACP agent cannot fork at a checkpoint')
+    }
     const params = { sessionId, cwd, mcpServers: [] }
     return (await this.call('session/fork', params, ForkSessionResponseSchema)).sessionId
   }
@@ -207,7 +210,9 @@ export class AcpSessionRuntime {
   }
 
   /** Stop and steering share this notification; the adapter owns their completion policy. */
-  cancel(options: { meta?: CancelNotification['_meta'] } = {}): Promise<void> {
+  cancel(
+    options: { meta?: CancelNotification['_meta']; endsSession?: boolean } = {}
+  ): Promise<void> {
     if (!this.started) {
       return Promise.reject(new Error('ACP session has not started'))
     }

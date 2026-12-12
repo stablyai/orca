@@ -311,7 +311,7 @@ export async function executeWorktreeCreation(
     startupTerminalTabId: result.startupTerminal?.tabId,
     startupAgent: result.worktree.createdWithAgent ?? undefined,
     backendSpawned,
-    hostPlannedStartup: result.hostPlannedStartup === true,
+    hostPlannedStartup: result.hostPlannedStartup === true || result.startupRefused === true,
     focusOnCompletion: shouldActivateOnCompletion
   })
 }

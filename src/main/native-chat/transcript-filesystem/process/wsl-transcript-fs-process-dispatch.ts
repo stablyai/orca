@@ -7,8 +7,14 @@ import { decodeWslTranscriptFsProcessValue } from './wsl-transcript-fs-process-d
 import { WslTranscriptFsProcessClient } from './wsl-transcript-fs-process-client'
 import type { WslTranscriptFsProcessHandle } from './wsl-transcript-fs-process-slot'
 import { wslTranscriptFsHandleOwners } from './wsl-transcript-fs-process-handle-owner'
+import { openPinnedRegularFile } from './pinned-regular-file'
 import { WslTranscriptFsProcessOperations } from './wsl-transcript-fs-process-operations'
-import { forkWslTranscriptFsProcess } from './wsl-transcript-fs-process-spawn'
+import {
+  forkWslTranscriptFsProcess,
+  resolveWslTranscriptFsProcessEntryPath
+} from './wsl-transcript-fs-process-spawn'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { wslTranscriptFsProcessFailureError } from '../wsl-transcript-fs-error'
 
 // Require the worker global too: leaked VITEST=true must never enable in-process UNC I/O in real apps.
 function inVitestWorker(): boolean {
@@ -25,19 +31,29 @@ function runInProcess<T>(request: WslTranscriptFsReusableProcessCall): Promise<T
     .then((value) => decodeWslTranscriptFsProcessValue(request.operation, value)) as Promise<T>
 }
 
-const clientsByLane = new Map<string, WslTranscriptFsProcessClient>()
+const clientsByLane = new Map<string, Promise<WslTranscriptFsProcessClient>>()
 
-function getLaneClient(laneKey: string): WslTranscriptFsProcessClient {
-  const existing = clientsByLane.get(laneKey)
-  if (existing) {
-    return existing
+function getLaneClient(
+  laneKey: string,
+  signal: AbortSignal
+): Promise<WslTranscriptFsProcessClient> {
+  signal.throwIfAborted()
+  let client = clientsByLane.get(laneKey)
+  if (!client) {
+    client = resolveWslTranscriptFsProcessEntryPath()
+      .then(
+        (entryPath) => new WslTranscriptFsProcessClient(() => forkWslTranscriptFsProcess(entryPath))
+      )
+      .catch((error: unknown) => {
+        clientsByLane.delete(laneKey)
+        throw wslTranscriptFsProcessFailureError(error)
+      })
+    clientsByLane.set(laneKey, client)
   }
-  const client = new WslTranscriptFsProcessClient(forkWslTranscriptFsProcess)
-  clientsByLane.set(laneKey, client)
-  return client
+  return waitForPromiseWithSignal(client, signal)
 }
 
-export function runWslTranscriptFsProcess<T>(
+export async function runWslTranscriptFsProcess<T>(
   request: WslTranscriptFsReusableProcessCall,
   signal: AbortSignal,
   laneKey: string
@@ -45,19 +61,22 @@ export function runWslTranscriptFsProcess<T>(
   if (inVitestWorker()) {
     return runInProcess<T>(request)
   }
-  return getLaneClient(laneKey).run<T>(request, signal)
+  const client = await getLaneClient(laneKey, signal)
+  return client.run<T>(request, signal)
 }
 
-export function openWslTranscriptFsProcess(
+export async function openWslTranscriptFsProcess(
   path: string,
   signal: AbortSignal,
-  laneKey: string
+  laneKey: string,
+  regularFile = false
 ): Promise<WslTranscriptFsProcessHandle | FileHandle> {
   if (inVitestWorker()) {
     // Test suites use real FileHandles and the native ownership path.
-    return open(path, 'r')
+    return regularFile ? openPinnedRegularFile(path) : open(path, 'r')
   }
-  return getLaneClient(laneKey).open(path, signal)
+  const client = await getLaneClient(laneKey, signal)
+  return client.open(path, signal, regularFile)
 }
 
 export function readWslTranscriptFsProcess(

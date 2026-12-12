@@ -1,3 +1,6 @@
+import type { AcpNativeProtocolOptions } from './acp-native-protocol-options'
+import type { AcpOwnMcpServersLoader } from './acp-mcp-server'
+export type { AcpOwnMcpServersLoader } from './acp-mcp-server'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
@@ -115,7 +118,7 @@ export type AcpLaunchAccount = {
  *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
 export type AcpKeptLaunch = 'running' | 'only'
 
-export type AcpLaunchSpec = {
+export type AcpLaunchSpec = AcpNativeProtocolOptions & {
   agent: TuiAgent
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
@@ -358,13 +361,6 @@ export type AcpChildSessionObserverFactory = (input: {
   /** Seed initial cursors at attach start, deferring polling/emission until `start()`. */
   deferred?: boolean
 }) => AcpChildSessionObserver | null
-
-/** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
-export type AcpOwnMcpServersLoader = (input: {
-  cwd: string
-  env: Readonly<Record<string, string>>
-  version: string | null
-}) => Promise<acpProtocol.McpServer[]>
 
 export type ManagedCopySettings = Partial<
   Pick<GlobalSettings, 'antigravityServerAutoUpdateEnabled'>

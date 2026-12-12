@@ -22,6 +22,7 @@ import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/per
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentChatPermissionModes,
+  permissionModeOfferedOnSwitch,
   savedChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -130,12 +131,13 @@ export function resolveCompatiblePermissionMode(
     typeof mode === 'string' &&
     mode.length > 0 &&
     (mode === 'own' || supported.modes.some((candidate) => candidate === mode))
-  if (accepts(explicitMode)) {
-    return explicitMode
+  const requested = accepts(explicitMode) ? explicitMode : currentMode
+  if (!isAgentChatPermissionChoice(requested)) {
+    return undefined
   }
-  return isAgentChatPermissionChoice(currentMode)
-    ? savedChatPermissionMode(supported, currentMode)
-    : undefined
+  return permissionModeOfferedOnSwitch(provider, requested)
+    ? savedChatPermissionMode(supported, requested)
+    : 'ask'
 }
 
 // 'own' defers to the agent's own configuration, which can be unrestricted.

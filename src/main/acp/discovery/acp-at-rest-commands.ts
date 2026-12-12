@@ -217,7 +217,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               check()
             }
             const connection = gate.retain(
-              (deps.connect ?? createAcpAgentConnection)(
+              (deps.connect ?? launchSpec.connect ?? createAcpAgentConnection)(
                 {
                   ...launch,
                   env: { ...launch.env, ...skill?.env },

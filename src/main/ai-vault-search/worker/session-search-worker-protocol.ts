@@ -40,7 +40,7 @@ export type SearchWorkerCommand =
     }
   | { op: 'finish'; handle: number; outcome: TranscriptReadOutcome; hash: SessionContentHash }
   | { op: 'discard'; handle: number }
-  | { op: 'state'; path: string; state: SessionSearchFileState; mtime?: number }
+  | { op: 'state'; path: string; state: SessionSearchFileState; mtime?: number; stamp?: number }
   | { op: 'remove'; path: string }
   | { op: 'updateCwds'; updates: [string, string][] }
   | { op: 'purge'; cutoff: number | null }

@@ -25,6 +25,7 @@ import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/A
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
+import { UnsentFolderPromptDialogHost } from '../components/sidebar/workspace-creation/folder/UnsentFolderPromptDialogHost'
 import { useAppStore } from '../store/index'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
@@ -144,6 +145,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </OverlayBoundary>
         </Suspense>
       ) : null}
+      {activeModal === 'none' && <UnsentFolderPromptDialogHost />}
       {activeModal === 'new-workspace-composer' ? (
         <Suspense fallback={<NewWorkspaceComposerLoadingFallback />}>
           <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>

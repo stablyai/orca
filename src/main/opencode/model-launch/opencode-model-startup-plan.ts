@@ -34,9 +34,13 @@ import {
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../shared/agent-launch/choices/agent-launch-model-preferences'
 
+import type { PlanVibeCatalogCheck } from '../../mistral-vibe/vibe-terminal-model'
+
 type StartupScope = {
+  planVibeCatalogCheck?: PlanVibeCatalogCheck
   inputs: AgentStartupPlanInputs
   cwd: string
+  accountEnv?: Readonly<Record<string, string>>
   isWsl?: boolean
   hostIdentity?: string
   signal?: AbortSignal
@@ -162,13 +166,24 @@ export async function prepareOpenCodeModelStartupInputs(
   }
 }
 
+export async function prepareExecutionHostStartupInputs(
+  options: StartupScope
+): Promise<{ inputs: AgentStartupPlanInputs; launchConfig?: SleepingAgentLaunchConfig }> {
+  const { agent, sessionOptions } = options.inputs
+  if (agent === 'mistral-vibe' && (sessionOptions?.model || sessionOptions?.effort)) {
+    const { prepareVibeTerminalModel } = await import('../../mistral-vibe/vibe-terminal-model')
+    return { inputs: await prepareVibeTerminalModel(options) }
+  }
+  return prepareOpenCodeModelStartupInputs(options)
+}
+
 export async function buildExecutionHostAgentStartupPlan(
   options: StartupScope & {
     prompt: string
     promptDelivery?: 'auto-submit' | 'draft'
   }
 ) {
-  const prepared = await prepareOpenCodeModelStartupInputs(options)
+  const prepared = await prepareExecutionHostStartupInputs(options)
   if (prepared.launchConfig && options.promptDelivery === 'draft') {
     refuseModel()
   }
@@ -193,7 +208,7 @@ export async function planExecutionHostStartupWithPromptCandidate(
     host: { shellName?: string; provesAgentInFront: boolean }
   }
 ): Promise<{ plan: AgentStartupPlan | null; promptCarried: boolean }> {
-  const prepared = await prepareOpenCodeModelStartupInputs(options)
+  const prepared = await prepareExecutionHostStartupInputs(options)
   const offered = planStartupWithPromptCandidate(prepared.inputs, options.prompt, options.host)
   if (offered.plan && prepared.launchConfig) {
     offered.plan.launchConfig = prepared.launchConfig

@@ -1,3 +1,4 @@
+import { mistralVibeAnalyticsHomes } from '../mistral-vibe-analytics/account-homes'
 import {
   BrowserWindow,
   type IpcMainInvokeEvent,
@@ -88,6 +89,9 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.claudeProfileDirs') {
       return claudeProfileTranscriptDirs()
+    }
+    if (method === 'usage.mistralVibeHomes') {
+      return mistralVibeAnalyticsHomes()
     }
     if (method === 'usage.openCodeAccountDataDirs') {
       return managedOpenCodeAccountDataDirs()

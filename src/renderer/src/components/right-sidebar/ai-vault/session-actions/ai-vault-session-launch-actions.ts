@@ -66,7 +66,7 @@ export function useAiVaultSessionLaunchActions({
   const continuationAttempt = useRef<object | null>(null)
 
   const buildResumeCommand = useCallback(
-    (session: AiVaultSession, worktreeId?: string | null): string =>
+    (session: AiVaultSession, worktreeId?: string | null): Promise<string> =>
       buildAiVaultResumeCopyCommandForWorktree({
         state: useAppStore.getState(),
         worktreeId: worktreeId ?? activeWorktreeId ?? activeWorktree?.id ?? null,
@@ -94,7 +94,9 @@ export function useAiVaultSessionLaunchActions({
       }
       try {
         const preparedSession = await prepareAiVaultSessionForResume(session)
-        await window.api.ui.writeClipboardText(buildResumeCommand(preparedSession, worktreeId))
+        await window.api.ui.writeClipboardText(
+          await buildResumeCommand(preparedSession, worktreeId)
+        )
         toast.success(
           translate(
             'auto.components.right.sidebar.AiVaultPanel.resumeCommandCopied',

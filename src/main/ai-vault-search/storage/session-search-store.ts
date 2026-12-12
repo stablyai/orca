@@ -212,7 +212,12 @@ export class SessionSearchStore {
     return this.records.files()
   }
 
-  setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {
+  setFileState(
+    path: string,
+    state: SessionSearchFileState,
+    atMtimeMs?: number,
+    failedStamp = atMtimeMs
+  ): void {
     try {
       if (state === 'failed') {
         // Persist initial failures too, or unreadable new files retry forever.
@@ -224,7 +229,7 @@ export class SessionSearchStore {
                fail_count = files.fail_count + 1,
                failed_mtime_ms = excluded.failed_mtime_ms`
         )
-        this.markFailedFileStmt.run(path, atMtimeMs ?? 0, atMtimeMs ?? null)
+        this.markFailedFileStmt.run(path, atMtimeMs ?? 0, failedStamp ?? null)
         return
       }
       this.updateFileStateStmt ??= this.db.prepare(

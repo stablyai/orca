@@ -1,3 +1,4 @@
+import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join, parse } from 'node:path'
 import { threadId } from 'node:worker_threads'
@@ -9,7 +10,13 @@ import {
 } from '../../filesystem/durable-file-write'
 import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from './usage-cache-json'
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
-import { reattributeUsageSourcesForWorktrees } from '../worktree-attribution/usage-attribution-invalidation'
+import {
+  invalidateUsageSourceAttribution,
+  reattributeUsageSourcesForWorktrees,
+  restoreMissingWorktreeTargets
+} from '../worktree-attribution/usage-attribution-invalidation'
+
+const ATTRIBUTION_VERSION = 1
 
 // Only scans need bulky per-source records; worker-owned sidecars keep them off main.
 
@@ -33,10 +40,14 @@ export function usageSourceCachePath(cacheFile: string): string {
 }
 
 /** The last scan's records still attributed correctly; none when unreadable or from another schema. */
-export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise<T[]> {
+export async function readUsageSourceCache<T>(
+  ref: UsageSourceCacheRef,
+  worktrees?: UsageScanWorktreeRef[]
+): Promise<T[]> {
   try {
     const parsed = await parseUsageCacheJson<{
       schemaVersion: number
+      attributionVersion?: number
       worktreeFingerprint: string | null
       sources: T[]
     }>(decodedUsageCacheText(ref.path))
@@ -44,11 +55,17 @@ export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise
       return []
     }
     // The sidecar can commit before its report, so validate attribution against its own fingerprint.
-    return await reattributeUsageSourcesForWorktrees(
+    const cachedFingerprint =
+      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null
+    restoreMissingWorktreeTargets(worktrees, ref, cachedFingerprint)
+    const sources = await reattributeUsageSourcesForWorktrees(
       parsed.sources.filter(isSourceRecord),
-      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
+      cachedFingerprint,
       ref.worktreeFingerprint
     )
+    return ref.worktreeFingerprint !== null && parsed.attributionVersion !== ATTRIBUTION_VERSION
+      ? invalidateUsageSourceAttribution(sources)
+      : sources
   } catch {
     return []
   }
@@ -66,6 +83,7 @@ export async function writeUsageSourceCache(
   const encode = () =>
     encodeUsageCacheJson({
       schemaVersion: ref.schemaVersion,
+      attributionVersion: ATTRIBUTION_VERSION,
       worktreeFingerprint: ref.worktreeFingerprint,
       sources
     })
@@ -121,7 +139,7 @@ export async function splitUsageCacheFile(
       worktreeFingerprint:
         typeof report.worktreeFingerprint === 'string' ? report.worktreeFingerprint : null
     },
-    sources
+    invalidateUsageSourceAttribution(sources)
   )
   return { reportText: JSON.stringify(report), migrated: true }
 }

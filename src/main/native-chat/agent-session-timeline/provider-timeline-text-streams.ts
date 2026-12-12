@@ -8,11 +8,7 @@ import {
   type AgentSessionDeltaCoalescerDeps
 } from '../agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import { estimateStructuredAgentSessionItemBytes } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
-import {
-  providerTimelinePlacement,
-  providerTimelineScopeItemIds,
-  type ProviderTimelineContext
-} from './provider-timeline-context'
+import type { ProviderTimelineContext } from './provider-timeline-context'
 import type {
   ProviderTimelineJoin,
   ProviderTimelineTextChannel,
@@ -26,19 +22,21 @@ import {
   providerTimelineCloseSaves,
   providerTimelineFlushSaves,
   providerTimelineTextResolution,
-  type ProviderTimelineStream
+  type ProviderTimelineStream,
+  type ProviderTimelineStreamStart
 } from './provider-timeline-text-stream'
 import { splitProviderTimelineTextBlocks } from './provider-timeline-text-blocks'
 import { providerTimelineKeyPart } from './provider-timeline-identity'
+import { ProviderTimelineTextSnapshots } from './provider-timeline-text-snapshots'
 import { ProviderTimelinePlan, type ProviderTimelineSink } from './provider-timeline-plan'
 import { providerKey, turnOf } from './provider-timeline-rows'
-import type { ProviderTimelineState } from './provider-timeline-state'
 
 export class ProviderTimelineTextStreams {
   private readonly streams = new Map<string, ProviderTimelineStream>()
   private readonly byId = new Map<string, ProviderTimelineStream>()
   private readonly stopped = new Map<string, string>()
   private readonly coalescer
+  readonly snapshots: ProviderTimelineTextSnapshots
   private readonly releaseLiveText: (() => void) | undefined
 
   constructor(
@@ -49,6 +47,11 @@ export class ProviderTimelineTextStreams {
       schedule?: AgentSessionDeltaCoalescerDeps['schedule']
     }
   ) {
+    this.snapshots = new ProviderTimelineTextSnapshots(
+      deps,
+      (id) => this.byId.get(id),
+      (plan, stream, text) => this.planText(plan, stream, text)
+    )
     this.coalescer = createAgentSessionDeltaCoalescer({
       ...(deps.coalesceMs === undefined ? {} : { windowMs: deps.coalesceMs }),
       ...(deps.schedule ? { schedule: deps.schedule } : {}),
@@ -95,28 +98,17 @@ export class ProviderTimelineTextStreams {
   }
 
   /** Prepare without admission; serial supplies the stream and anonymous row identity. */
-  start(input: {
-    item: ProviderTimelineTextItem
-    join: ProviderTimelineJoin | undefined
-    channel: ProviderTimelineTextChannel
-    producer: AgentJournalProducerLinkage | undefined
-    state: ProviderTimelineState
-    serial: number
-  }): ProviderTimelineStream {
-    const { rows } = this.deps.context
-    const thread = input.join?.thread ?? null
-    const named = 'id' in input.item
-    const key = 'id' in input.item ? providerKey(input.item.id) : rows.minted('s', input.serial)
-    return createProviderTimelineStream({
-      id: `s${input.serial}`,
-      key: this.key(input.item, input.join),
-      row: rows.item('item', key, thread),
-      scope: providerTimelinePlacement(this.deps.context, input.state, input.join),
-      scopeItemIds: providerTimelineScopeItemIds(this.deps.context, input.join),
-      named,
-      channel: input.channel,
-      producer: input.producer
+  start(plan: ProviderTimelinePlan, input: ProviderTimelineStreamStart): ProviderTimelineStream {
+    const stream = createProviderTimelineStream(
+      this.deps.context,
+      this.key(input.item, input.join),
+      input
+    )
+    plan.onAdmitted(() => {
+      this.streams.set(stream.key, stream)
+      this.byId.set(stream.id, stream)
     })
+    return stream
   }
 
   continues(
@@ -129,10 +121,6 @@ export class ProviderTimelineTextStreams {
 
   planAppend(plan: ProviderTimelinePlan, stream: ProviderTimelineStream, text: string): void {
     plan.onAdmitted(() => {
-      if (!this.byId.has(stream.id)) {
-        this.streams.set(stream.key, stream)
-        this.byId.set(stream.id, stream)
-      }
       this.coalescer.append(stream.id, text)
       const snapshot = this.coalescer.snapshot(stream.id)
       if (stream.queuedLength === 0 && snapshot && snapshot.text.trim().length > 0) {
@@ -141,6 +129,12 @@ export class ProviderTimelineTextStreams {
         start.submit(this.deps.sink)
       }
     })
+  }
+
+  private snapshot(stream: ProviderTimelineStream) {
+    return stream.snapshot === undefined
+      ? this.coalescer.snapshot(stream.id)
+      : { text: stream.snapshot }
   }
 
   /** Flush preceding text before the event’s own writes; closing streams fold any appended tail. */
@@ -153,7 +147,7 @@ export class ProviderTimelineTextStreams {
       if (stream.closing || stream === except) {
         continue
       }
-      const snapshot = this.coalescer.snapshot(stream.id)
+      const snapshot = this.snapshot(stream)
       const final = closing?.(stream) === true
       if (snapshot && providerTimelineFlushSaves(stream, snapshot.text.length, final)) {
         this.planText(plan, stream, snapshot.text, false, final)
@@ -199,7 +193,7 @@ export class ProviderTimelineTextStreams {
 
   planClose(plan: ProviderTimelinePlan, stream: ProviderTimelineStream, finalText?: string): void {
     if (finalText === undefined) {
-      const owed = this.coalescer.snapshot(stream.id)
+      const owed = this.snapshot(stream)
       if (owed && providerTimelineCloseSaves(stream, owed.text.length)) {
         this.planText(plan, stream, owed.text, false, true)
       }
@@ -223,6 +217,7 @@ export class ProviderTimelineTextStreams {
       this.stopped.clear()
       this.releaseLiveText?.()
       this.coalescer.dispose()
+      this.snapshots.dispose()
     }
     const written = this.deps.sink.written?.()
     if (written) {
@@ -263,7 +258,7 @@ export class ProviderTimelineTextStreams {
 
   private liveText(epoch: string, takes?: (itemId: string) => boolean) {
     return [...this.byId.values()].flatMap((stream) =>
-      providerTimelineLiveText(stream, epoch, () => this.coalescer.snapshot(stream.id), takes)
+      providerTimelineLiveText(stream, epoch, () => this.snapshot(stream), takes)
     )
   }
 
@@ -275,7 +270,7 @@ export class ProviderTimelineTextStreams {
     final = false
   ): void {
     const empty = providerFinal ? text.length === 0 : text.trim().length === 0
-    if (stream.queuedLength === 0 && empty) {
+    if (stream.snapshot === undefined && stream.queuedLength === 0 && empty) {
       plan.onAdmitted(() => this.coalescer.markFlushed(stream.id))
       return
     }
@@ -309,7 +304,12 @@ export class ProviderTimelineTextStreams {
         }
       }
     )
-    plan.onAdmitted(() => noteProviderTimelineQueued(stream, text.length, final))
+    plan.onAdmitted(() => {
+      noteProviderTimelineQueued(stream, text.length, final)
+      if (stream.snapshot !== undefined) {
+        this.snapshots.checkpoints.markPersisted(stream.id, text.length)
+      }
+    })
     plan.onPublished(() => {
       this.deps.sink.publishLiveText?.()
     })
@@ -323,6 +323,7 @@ export class ProviderTimelineTextStreams {
   }
 
   private forget(stream: ProviderTimelineStream): void {
+    this.snapshots.checkpoints.forget(stream.id)
     this.coalescer.forget(stream.id)
     if (this.streams.get(stream.key) === stream) {
       this.streams.delete(stream.key)

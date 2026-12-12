@@ -10,6 +10,7 @@ import { getLocalWorktreeCatalogVersion } from '../../../../workspaces/catalog/l
 import { getExplicitWorktreeIdSelector } from '../../../workspaces/catalog/runtime-worktree-selection'
 import { splitWorktreeId } from '../../../../../shared/worktree/id'
 import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
+import { recoverCreatedWorktree } from '../../../workspaces/startup/worktree-model-startup-refusal'
 import { createWorktreeWithStartupAgent } from '../../../../agent-launch/startup-agent-worktree-create'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
@@ -152,7 +153,7 @@ export const WORKTREE_METHODS = [
                 },
                 context
               )
-            )
+            ).catch(recoverCreatedWorktree)
             finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
             // Create notification already bumped generation; stamp the catalog containing the new worktree.
             const stamped = { ...result, catalogVersion: getLocalWorktreeCatalogVersion(repo.id) }

@@ -1,11 +1,11 @@
+import { useUnsentFolderPrompts } from './unsent-folder-prompts'
+import { revealFolderAfterStartupRefusal } from './reveal-folder-after-startup-refusal'
 import { toast } from 'sonner'
 import {
   buildFolderWorkspaceStartupPayload,
   buildFolderWorkspaceHostStartupPayload
 } from './folder-workspace-startup-payload'
-import { reviewSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
-import { projectGroupHookTrustKey } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { reviewFolderSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { ensureAgentStartupInTerminal } from '@/lib/workspace/creation/new-workspace'
@@ -64,7 +64,9 @@ export async function submitFolderWorkspaceCreate({
   runtimeEnvironmentId = null,
   createFolderWorkspace,
   onOpenChange
-}: SubmitFolderWorkspaceCreateParams): Promise<boolean> {
+}: SubmitFolderWorkspaceCreateParams): Promise<
+  'created' | 'created-not-revealed' | 'creation-failed'
+> {
   const legacyInputs = legacyLaunchInputs ?? launchInputs
   const agentArgs = legacyInputs ? legacyInputs.agentArgs : requestedAgentArgs
   const sessionOptions = launchInputs ? launchInputs.sessionOptions : requestedSessionOptions
@@ -191,16 +193,14 @@ export async function submitFolderWorkspaceCreate({
     ...(setupSupported ? setupApproval : {}),
     ...(setupSupported && structuredLaunch ? { agentLaunchMode: 'structured' as const } : {}),
     ...(hostStartsTerminal
-      ? {
-          ...buildFolderWorkspaceHostStartupPayload({
-            quickAgent,
-            note,
-            launchDraftPrompt,
-            agentArgs,
-            sessionOptions,
-            launchSource
-          })
-        }
+      ? buildFolderWorkspaceHostStartupPayload({
+          quickAgent,
+          note,
+          launchDraftPrompt,
+          agentArgs,
+          sessionOptions,
+          launchSource
+        })
       : {}),
     projectGroupId: projectGroup.id,
     name: workspaceName,
@@ -212,18 +212,19 @@ export async function submitFolderWorkspaceCreate({
     ...(pendingFirstAgentMessageRename ? { pendingFirstAgentMessageRename: true } : {})
   })
   if (!result) {
-    return false
+    return 'creation-failed'
   }
-  const workspace = result.folderWorkspace
-  reviewSetupTrustMismatch(
-    useAppStore.getState,
-    projectGroupHookTrustKey(projectGroup),
-    getRepoExecutionHostId(projectGroup),
-    { ...result, worktree: folderWorkspaceToWorktree(workspace) },
-    runtimeEnvironmentId
-      ? { kind: 'environment', environmentId: runtimeEnvironmentId }
-      : { kind: 'local' }
-  )
+  reviewFolderSetupTrustMismatch(useAppStore.getState, projectGroup, result, runtimeEnvironmentId)
+  if ('createdFolderWorkspaceId' in result) {
+    if (note.trim()) {
+      useUnsentFolderPrompts.getState().retain(note)
+    }
+    const outcome = revealFolderAfterStartupRefusal(result, runtimeEnvironmentId)
+    if (!isCancelled()) {
+      onOpenChange(false, { preserveDraft: true })
+    }
+    return outcome
+  }
   const launchFailed = isCancelled()
 
   const startup = buildFolderWorkspaceStartupPayload({
@@ -241,6 +242,7 @@ export async function submitFolderWorkspaceCreate({
   }
   onOpenChange(false)
   try {
+    const workspace = result.folderWorkspace
     const activationHolder: {
       value: ReturnType<typeof activateAndRevealFolderWorkspace>
     } = { value: false }
@@ -300,5 +302,5 @@ export async function submitFolderWorkspaceCreate({
     // Creation succeeded; a transient activation failure must not keep its completed modal open.
     console.error('Failed to activate folder workspace after create:', error)
   }
-  return true
+  return 'created'
 }

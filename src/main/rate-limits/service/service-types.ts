@@ -159,6 +159,7 @@ export type InternalRateLimitState = {
   copilot: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
+  mistralVibe: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
 }
 
@@ -188,4 +189,26 @@ export function normalizeClaudeConfigDir(dir: string | null | undefined): string
   // Normalize Windows slashes for attribution while preserving Linux case sensitivity.
   const trimmed = dir?.trim().replace(/\\/g, '/').replace(/\/+$/, '')
   return trimmed || null
+}
+
+export function activeProviderReadings(
+  state: InternalRateLimitState
+): Record<ActiveRateLimitProvider, ProviderRateLimits | null> {
+  // Exhaustive provider keys prevent new providers from silently missing startup-error recovery.
+  return {
+    claude: state.claude,
+    codex: state.codex,
+    gemini: state.gemini,
+    'opencode-go': state.opencodeGo,
+    kimi: state.kimi,
+    minimax: state.minimax,
+    grok: state.grok,
+    antigravity: state.antigravity,
+    cursor: state.cursor,
+    copilot: state.copilot,
+    zcode: state.zcode,
+    muse: state.muse,
+    'mistral-vibe': state.mistralVibe,
+    deepseek: state.deepseek
+  }
 }

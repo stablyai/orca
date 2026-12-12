@@ -130,6 +130,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     claudeUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'claudeUsage'),
     codexUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'codexUsage'),
     openCodeUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'openCodeUsage'),
+    mistralVibeUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'mistralVibeUsage'),
     museUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'museUsage'),
     preflight: createPreflightApi(),
     notifications: createNotificationsApi(),

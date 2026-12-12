@@ -18,6 +18,22 @@ export function formatCost(value: number | null): string {
   return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`
 }
 
+export function formatCostWithCoverage(
+  row: { estimatedCostUsd: number | null; totalTokens: number } | null | undefined,
+  partial: boolean,
+  t: Translate
+): string {
+  if (!row?.totalTokens) {
+    return '—'
+  }
+  const amount = row.estimatedCostUsd
+  if (amount === null || !Number.isFinite(amount)) {
+    return t('stats.usageCost.unpriced', 'Unpriced')
+  }
+  const cost = amount > 0 && amount < 0.0001 ? '<$0.0001' : formatCost(amount)
+  return partial ? t('stats.usageCost.partial', '{{cost}} (partial)', { cost }) : cost
+}
+
 export function formatUpdatedAt(
   timestamp: number | null,
   t: Translate = translate,

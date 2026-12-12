@@ -28,7 +28,6 @@ import {
 } from './structured-rewind-cut'
 import { recoverStructuredRewind } from './structured-rewind-recovery'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/provider-relay-launch-inventory'
-import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
 import { persistRewindRecord } from './structured-rewind-record'
 import {
   rewindInDoubt,
@@ -37,10 +36,11 @@ import {
 import {
   checkStructuredRewindFilesAvailability,
   finalizeStructuredRewindFiles,
+  runStructuredProviderRewind,
+  stopForFork,
+  keptAgentAlive,
   persistRefusedStructuredRewind
 } from './structured-rewind-files'
-
-const KEPT_AGENT_WAIT_MS = 1_500
 
 export async function rewindStructuredAgentSession(
   context: StructuredAgentSessionMutationContext,
@@ -66,6 +66,7 @@ export async function rewindStructuredAgentSession(
   const registration = agent === undefined ? null : context.deps.agents.registration(agent)
   const portable = registration?.definition.capabilities.portableRewind === true
   const rewindsByFork = portable || registration?.adapter.forkForRewind !== undefined
+  const nativeFiles = restoreFiles && registration?.adapter.checkNativeRewindFiles !== undefined
   const run = async (selection: ReadyOperationSelection) => {
     let completionReceipt: JournalOperationReceipt | undefined
     const result = await admitAndRunAgentSessionMutation<AgentSessionRewindResult>({
@@ -159,6 +160,9 @@ export async function rewindStructuredAgentSession(
             return rewindRefusal('invalid-target')
           }
           if (restoreFiles) {
+            if (nativeFiles && !context.rewindCheckpoints?.runNativeRestore) {
+              return rewindRefusal('unsupported')
+            }
             const fileProblem = await checkStructuredRewindFilesAvailability(
               context,
               sessionId,
@@ -224,11 +228,12 @@ export async function rewindStructuredAgentSession(
           store.requireWritableRecord(sessionId)
           const provider =
             'beforeTurnId' in cut
-              ? await ctx.adapter.rewind!({
-                  sessionId,
-                  fence: ctx.fence,
-                  beforeTurnId: cut.beforeTurnId
-                })
+              ? await runStructuredProviderRewind(
+                  context,
+                  ctx.adapter,
+                  { sessionId, fence: ctx.fence, beforeTurnId: cut.beforeTurnId },
+                  { nativeFiles, historyDigest: prepared.providerRevert?.historyDigest }
+                )
               : await stopForFork(context, sessionId)
           const fence = store.requireWritableRecord(sessionId).lease.runtimeFence
           if (!provider.ok) {
@@ -243,7 +248,8 @@ export async function rewindStructuredAgentSession(
             sessionId,
             fence,
             prepared,
-            restoreFiles
+            restoreFiles,
+            nativeFiles ? provider : undefined
           )
           const journal = context.sessions.get(sessionId)!.journal
           await attachContext.runtimeState.flushEventSink(sessionId)
@@ -296,12 +302,3 @@ export async function rewindStructuredAgentSession(
     }
   )
 }
-
-/** Stop the old child so the next start resumes the fork or starts the fresh session. */
-async function stopForFork(context: StructuredAgentSessionMutationContext, sessionId: string) {
-  await context.stopAgent(sessionId, { cause: 'evict', resting: true })
-  return { ok: true as const }
-}
-
-const keptAgentAlive = async (record: Parameters<typeof providerRelayRunLiveness>[0]) =>
-  (await providerRelayRunLiveness(record, { waitMs: KEPT_AGENT_WAIT_MS, observe: true })) !== 'gone'

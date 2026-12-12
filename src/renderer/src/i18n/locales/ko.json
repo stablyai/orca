@@ -3467,6 +3467,11 @@
         "3db83fc58a": "이 호스트에 첨부 파일에 사용할 수 있는 프로젝트 경로가 없습니다.",
         "ba6cb77082": "프로젝트에 연결하지 못했습니다.",
         "chooseOrAddProjectBeforeWorkspace": "워크스페이스를 만들기 전에 프로젝트를 선택하거나 추가하세요.",
+        "unsentFolderPrompt": "보내지 않은 프롬프트",
+        "unsentFolderPromptDescription": "폴더를 만들었지만 에이전트가 시작되지 않았습니다. 새 작업 공간에서 사용하려면 프롬프트를 복사하세요.",
+        "discardFolderPrompt": "프롬프트 버리기",
+        "refreshFolderList": "작업 공간 목록 새로 고침",
+        "createdFolderNotRevealed": "폴더를 만들었습니다. 폴더를 열려면 작업 공간 목록을 새로 고치세요.",
         "folderWorkspaceCreateFailedTitle": "폴더 워크스페이스를 만들지 못했습니다",
         "folderWorkspaceCreateFailedMessage": "폴더 워크스페이스를 만들 수 없습니다. 위의 오류 세부 정보를 확인한 뒤 다시 시도하세요.",
         "setupAgentStartupPolicySaveFailed": "시작 동작 저장 실패",
@@ -6915,17 +6920,12 @@
           "327603fe8b": "활성 일수",
           "0eaf937335": "예상 비용",
           "3887b94ce5": "총 토큰",
-          "2d13e57f72": "OpenCode 활성화",
-          "2f1ee2878b": "Codex 활성화",
-          "0ea0cae435": "Claude 활성화",
           "6c00c46815": "공급자를 활성화해 로컬 에이전트 로그를 스캔하고 통합 토큰 원장을 만드세요.",
           "49405ccc8d": "토큰 추적 시작",
           "ca6bc5fded": "새로고침",
           "e06d1baf5c": "사용량 개요 새로고침",
           "c760c481c5": "사용량 개요",
           "55c910f4f1": "- 일부 모델 가격 확인 불가",
-          "enableMuse": "Muse 활성화",
-          "noLocalUsageYet": "아직 로컬 Claude, Codex, OpenCode 또는 Muse 사용량을 찾지 못했습니다. 다음 에이전트 세션이 토큰 로그를 기록하면 개요가 채워집니다.",
           "providersEnabledWithData": "{{enabled}}개 활성화 - {{withData}}개에 데이터 있음",
           "sessionCount_one": "세션 {{formatted}}개",
           "sessionCount_other": "세션 {{formatted}}개"
@@ -6959,7 +6959,6 @@
             "0bba8ca244": "통계",
             "0e2a0b6431": "사용량",
             "372debfac0": "통계",
-            "26bb901fcd": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량.",
             "cb2430ae6a": "통계 및 사용량",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "구독",
@@ -6992,7 +6991,6 @@
               "7f270458af": "출력",
               "9365b14a4e": "새 입력",
               "3de9bf87fc": "아직 모델이 없습니다.",
-              "recentCombinedActivity": "최근 Claude, Codex, OpenCode, Muse의 통합 토큰 활동입니다.",
               "sessionCount_one": "세션 {{formatted}}개",
               "statusScanning": "스캐닝",
               "statusEnabled": "활성화됨",
@@ -7042,6 +7040,38 @@
           "remoteCaption": "{{value0}}에 기록된 통계와 사용량입니다. 사용 설정과 새로고침은 {{value0}}에 적용됩니다.",
           "tooOldTitle": "{{value0}}은(는) 아직 사용량을 보고할 수 없습니다",
           "tooOldBody": "이전 버전의 Orca를 실행 중입니다. 여기서 토큰 사용량을 보려면 {{value0}}의 Orca를 업데이트하세요."
+        },
+        "MistralVibeUsagePane": {
+          "refresh": "새로고침",
+          "allowance": "월간 한도 사용률",
+          "reset": "초기화",
+          "loading": "Mistral Vibe 사용량 읽는 중…",
+          "unavailable": "사용량 데이터가 없습니다.",
+          "empty": "한도를 읽으려면 AI 공급자 계정에서 Mistral Vibe를 설정하세요.",
+          "accounts": "AI 공급자 계정",
+          "error": "이 호스트에서 Mistral Vibe 사용량을 읽을 수 없습니다. 연결과 호스트 버전을 확인한 후 다시 시도하세요.",
+          "recentSessionsDescription": "선택한 기간에 마지막으로 활동한 세션의 이 범위 내 누적 사용량입니다."
+        },
+        "MistralVibeAnalyticsPane": {
+          "scopeAll": "모든 로컬 Mistral Vibe 사용량",
+          "title": "Mistral Vibe 사용량 추적",
+          "enableLabel": "Mistral Vibe 사용량 분석 사용",
+          "disabledDescription": "Orca는 분석이 꺼져 있어도 이 호스트의 네이티브 Vibe 채팅 토큰 수를 기록합니다. 일별, 모델별, 프로젝트별 사용량을 보려면 스캔을 활성화하세요.",
+          "optionsLabel": "Mistral Vibe 사용량 옵션",
+          "refreshAriaLabel": "Mistral Vibe 사용량 새로고침",
+          "emptyMessage": "이 범위에서 아직 로컬 Mistral Vibe 사용량을 찾지 못했습니다.",
+          "sessionsTurns": "세션/기록된 턴"
+        },
+        "MistralVibeDailyChart": {
+          "609aa96e8b": "일일 사용량",
+          "c756cda6a8": "일별 입력, 출력 및 캐시 읽기 토큰입니다.",
+          "e4bdcf0071": "토큰",
+          "99a91d3143": "입력",
+          "7b596a88b2": "출력",
+          "c646e1783c": "캐시된 입력"
+        },
+        "MistralVibeUsageDetails": {
+          "turns": "기록된 턴"
         }
       },
       "sparse": {
@@ -10624,7 +10654,6 @@
           "c40dadaac8": "모바일",
           "c2ee313198": "SSH를 통해 기존 머신의 파일, 터미널, Git, 워크스페이스를 사용합니다.",
           "7686cb5c36": "이 브라우저를 저장된 Orca 서버에 연결하세요.",
-          "8acf3f22e0": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량.",
           "a737a4bb22": "일반 작업에 대한 키보드 단축키입니다.",
           "23bf7a1ad4": "단축키",
           "7210ac09c4": "에이전트 활동과 터미널 이벤트에 대한 네이티브 데스크톱 알림입니다.",
@@ -10682,7 +10711,8 @@
           "742ca66ea6": "개인정보 및 텔레메트리",
           "c2bb9fc528": "플로팅 워크스페이스",
           "f1fddf7764": "입력 및 편집",
-          "d60b7f0e58": "빠른 명령"
+          "d60b7f0e58": "빠른 명령",
+          "mistralUsageDescription": "Claude, Codex, OpenCode, Muse, Mistral Vibe의 Orca 통계 및 토큰 분석입니다. 로컬 Vibe 비용 추정치와 보고된 Grok 및 Vibe 구독 사용량을 포함합니다."
         },
         "SettingsFormControls": {
           "42a4d15a30": "일치하는 글꼴이 없습니다.",
@@ -22174,6 +22204,7 @@
         "noMatchingChats": "일치하는 채팅 없음",
         "noOtherChats": "다른 채팅 없음",
         "retryChats": "다시 시도",
+        "permissionUnconfirmed": "{{saved}} 선택됨 · 미확인",
         "uploadStalled": "업로드가 멈췄습니다 — 연결을 확인하고 다시 시도하세요",
         "mcpSkillConnecting": "연결 중… 준비되면 스킬이 표시됩니다.",
         "mcpSkillNeedsSignIn": "로그인이 필요합니다. 스킬을 사용하려면 /mcp에서 로그인하세요.",
@@ -27392,6 +27423,7 @@
     "continueInCli": "CLI에서 계속",
     "continueInCliNewTab": "CLI 탭에서 계속",
     "scanIssues": {
+      "vibeHistoryReaderMissing": "{{command}}로 저장된 대화를 읽으려면 Mistral Vibe {{version}} 이상을 설치하세요.",
       "issuesOmitted": "추가 스캔 문제는 생략되었습니다.",
       "sessionMetadataUnreadable": "이번 스캔에서 세션 메타데이터를 읽지 못했습니다.",
       "transcriptTooLarge": "{{label}} 대화가 너무 커서 세션 기록에 불러올 수 없습니다. {{label}}에서 직접 이어서 진행해 보세요.",
@@ -29452,6 +29484,21 @@
     "unresolvedBanner": "해결되지 않은 충돌 · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Claude, Codex, OpenCode, Muse, Mistral Vibe의 Orca 통계 및 토큰 분석입니다. 로컬 Vibe 비용 추정치와 보고된 Grok 및 Vibe 구독 사용량을 포함합니다.",
+      "enableProvider": "{{provider}} 활성화",
+      "noUsage": "아직 로컬 토큰 사용량이 없습니다. 활성화된 공급자가 사용량을 기록하면 개요가 업데이트됩니다.",
+      "dailyActivity": "활성화된 공급자 전체의 최근 토큰 활동입니다."
+    },
+    "usageCost": {
+      "unpriced": "가격 미책정",
+      "partial": "{{cost}}(부분)"
+    },
+    "vibeCost": {
+      "row": "API와 동등한 비용 {{cost}}",
+      "label": "API와 동등한 비용(USD)",
+      "note": "추정치는 각 Vibe 홈의 config.toml에 있는 요금 또는 이전 세션 로그에 저장된 요금을 사용합니다. 부분 추정치에는 가격이 책정되지 않은 토큰이 제외됩니다. 턴 단위 사용량을 알 수 없는 경우 Vibe 세션 합계는 마지막 활동 날짜와 가장 최근의 모델 및 프로젝트에 반영됩니다."
+    },
     "usageBreakdown": {
       "turns_one": "{{count}}턴",
       "events_one": "이벤트 {{count}}개",

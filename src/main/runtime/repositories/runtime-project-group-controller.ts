@@ -8,6 +8,7 @@ import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook
 import { getSetupConfig } from '../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import type { FolderWorkspaceCreateResult } from '../../../shared/folder-workspaces/folder-workspace-create'
 import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runtime-group-folder-setup'
+import { CreatedWorkspaceModelRefusal } from '../workspaces/startup/worktree-model-startup-refusal'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type {
@@ -218,6 +219,9 @@ export class RuntimeProjectGroupController {
         }
       )
     } catch (error) {
+      if (error instanceof CreatedWorkspaceModelRefusal) {
+        throw error
+      }
       console.warn('[hooks] group workspace startup failed:', error)
       return {
         folderWorkspace: workspace,

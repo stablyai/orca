@@ -1,3 +1,8 @@
+import type {
+  MistralVibeUsageDailyAggregate,
+  MistralVibeUsageSession,
+  VibeLedgerBatch
+} from '../../mistral-vibe-analytics/types'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
@@ -12,7 +17,7 @@ import type {
 // #20940: synchronous history/SQLite scans share one worker. Keep this boundary Electron-free and structured-cloneable plain data.
 
 /** Plugin providers supply their own scan functions and cannot be named in this bundled-worker protocol. */
-export type UsageScanWorkerProviderId = 'claude' | 'codex' | 'opencode' | 'muse'
+export type UsageScanWorkerProviderId = 'claude' | 'codex' | 'opencode' | 'muse' | 'mistral-vibe'
 
 /** Worker-owned sourceCache records never cross to main. */
 export type UsageScanWorkerScanBody =
@@ -38,6 +43,13 @@ export type UsageScanWorkerScanBody =
     }
   | {
       operation: 'scan'
+      providerId: 'mistral-vibe'
+      homes: string[]
+      worktrees: UsageScanWorktreeRef[]
+      sourceCache: UsageSourceCacheRef
+    }
+  | {
+      operation: 'scan'
       providerId: 'muse'
       worktrees: UsageScanWorktreeRef[]
       sourceCache: UsageSourceCacheRef
@@ -45,6 +57,7 @@ export type UsageScanWorkerScanBody =
 
 export type UsageScanWorkerRequestBody =
   | UsageScanWorkerScanBody
+  | { operation: 'appendVibeUsage'; providerId: 'mistral-vibe'; batch: VibeLedgerBatch }
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitRequest)
 
 export type UsageScanWorkerRequest = UsageScanWorkerRequestBody & { id: number }
@@ -75,14 +88,22 @@ export type UsageScanWorkerScanValue =
       sessions: MuseUsageSession[]
       dailyAggregates: MuseUsageDailyAggregate[]
     }
+  | {
+      operation: 'scan'
+      providerId: 'mistral-vibe'
+      scanWarning?: string | null
+      sessions: MistralVibeUsageSession[]
+      dailyAggregates: MistralVibeUsageDailyAggregate[]
+    }
 
 export type UsageScanWorkerValue =
   | UsageScanWorkerScanValue
+  | { operation: 'appendVibeUsage'; heads: [string, string][] }
   | ({ operation: 'splitCacheFile' } & UsageCacheSplitResult)
 
 export type UsageScanWorkerResponse =
   | { id: number; ok: true; value: UsageScanWorkerValue }
-  | { id: number; ok: false; error: string }
+  | { id: number; ok: false; error: string; retryable?: true }
 
 /** Files/databases finished for one request; reset the no-progress deadline so slow advancing scans survive while wedged threads time out. */
 export type UsageScanWorkerProgress = { id: number; filesScanned: number }
