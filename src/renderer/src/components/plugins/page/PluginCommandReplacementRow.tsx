@@ -33,7 +33,7 @@ export function PluginCommandReplacementRow({
     const others = (turnedOff ?? []).filter((id) => id !== command.replaces)
     void updateSettings({ pluginReplacementsOff: next ? others : [...others, command.replaces] })
   }
-  // New profiles never see Floating Workspace, so a replacement of its action is not disclosed.
+  // Web clients never see Floating Workspace, so a replacement of its action is not disclosed.
   if (!isPluginReplacedActionDisclosed(command.replaces, floatingWorkspaceInSettings)) {
     return null
   }
