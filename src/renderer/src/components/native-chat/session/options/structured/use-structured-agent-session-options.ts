@@ -7,6 +7,8 @@ import {
 import type { StructuredAgentSessionOptionsArgs } from './structured-agent-session-options-contract'
 import { toast } from 'sonner'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useAppStore } from '@/store/index'
+import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
@@ -170,6 +172,13 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const { demandModelCatalog } = hostCatalog
   // The updated CLI lists the models it was too old for.
   const cliUpdate = useNativeChatCliUpdate(target, agent, demandModelCatalog)
+  // Opening the model picker also refreshes CLI updates on the host (throttled in the store).
+  const demandCatalogAndCliUpdates = useCallback(() => {
+    demandModelCatalog()
+    if (isAgentCliUpdateAgent(agent)) {
+      void useAppStore.getState().checkAgentCliUpdates(target)
+    }
+  }, [agent, demandModelCatalog, target])
   const cliUpdateModels = cliUpdate?.update?.models
   const cliUpdateAgent = cliUpdateModels?.length ? cliUpdate?.update?.agent : undefined
   const cliUpdateRunnable = cliUpdate?.update?.runnable === true
@@ -181,7 +190,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
-      demandModelCatalog,
+      demandModelCatalog: demandCatalogAndCliUpdates,
       ...(cliUpdateAgent && cliUpdateModels && startCliUpdate && openCliUpdateFailure
         ? {
             cliUpdate: {
@@ -202,7 +211,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     [
       setOption,
       optionSnapshot,
-      demandModelCatalog,
+      demandCatalogAndCliUpdates,
       writer,
       cliUpdateAgent,
       cliUpdateModels,

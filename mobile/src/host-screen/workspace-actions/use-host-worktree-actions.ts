@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { useRouter } from 'expo-router'
@@ -234,9 +234,12 @@ export function useHostWorktreeActions(args: {
     }
   }, [hostId, router, forgetHostClient, queryClient, setActionError, setConfirmRemoveHost])
 
+  const navigationSeqRef = useRef(0)
+
   // beforeNavigate runs unless the open session holds the leave, so a held tap leaves the target untouched.
   const navigateFromHostList = useCallback(
     (target: string, selectPane = false, beforeNavigate?: () => void) => {
+      navigationSeqRef.current += 1
       if (!embedded) {
         beforeNavigate?.()
         router.push(target)
@@ -317,6 +320,7 @@ export function useHostWorktreeActions(args: {
     handleRemoveHost,
     leaveHost,
     navigateFromHostList,
+    navigationSeqRef,
     openFloatingWorkspace,
     openNewWorktreeModal,
     closeNewWorktreeModal,

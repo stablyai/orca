@@ -5,9 +5,9 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HideSidebarMenu } from '@/components/sidebar/chrome/sidebar-nav-controls'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { BotAvatarTile } from './BotAvatar'
 import { BOT_MASCOT_URLS } from './bot-mascots'
+import { appStoreActions } from '@/store/actions'
 
 // Three faces hint at a team of bots, the intro's fleet story in miniature.
 const FACES = [BOT_MASCOT_URLS.A1, BOT_MASCOT_URLS.E1, BOT_MASCOT_URLS.M1]
@@ -19,7 +19,7 @@ const FACES = [BOT_MASCOT_URLS.A1, BOT_MASCOT_URLS.E1, BOT_MASCOT_URLS.M1]
  */
 export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): JSX.Element {
   const t = useTranslate()
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const canSkip = !isWebClientLocation()
   const skipBots = (): void => {
     void updateSettings({ botsEnabled: false })

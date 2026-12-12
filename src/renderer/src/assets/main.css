@@ -25,7 +25,7 @@
 }
 
 /* A matching chat can use a different scheme from the document; portaled menus stay outside it. */
-@custom-variant dark (&:is(.dark *:not(:where([data-native-chat-scheme='light'], [data-native-chat-scheme='light'] *)), [data-native-chat-scheme='dark'], [data-native-chat-scheme='dark'] *));
+@custom-variant dark (&:is(.dark *:not(:where(.nc-l, .nc-l *)), .nc-d, .nc-d *));
 
 /* Gate hover hiding behind can-hover so touch controls remain visible. */
 @custom-variant can-hover (@media (hover: hover));
@@ -310,8 +310,8 @@
   --app-font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-sans: var(--app-font-family);
   --font-mono:
-    'SF Mono', SFMono-Regular, ui-monospace, 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
-    monospace;
+    'SF Mono', SFMono-Regular, 'Cascadia Mono', 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
+    ui-monospace, 'Microsoft YaHei', 'Meiryo', 'Malgun Gothic', monospace;
   --radius: 0.625rem;
   --orca-security-background: #fff;
   --orca-security-foreground: #0a0a0a;
@@ -1020,12 +1020,12 @@ body[data-modal-overlay-open]
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button] {
-  /* Pin to the top-right corner and match NoticeCloseButton contrast in both themes. */
-  left: unset;
-  right: 0;
+  /* Pin to the top-left corner and match NoticeCloseButton contrast in both themes. */
+  left: 0;
+  right: unset;
   width: 24px;
   height: 24px;
-  transform: translate(42%, -42%);
+  transform: translate(-42%, -42%);
   color: var(--notice-description);
   background: var(--notice-surface);
   border-color: var(--notice-border);
@@ -1870,11 +1870,18 @@ body[data-modal-overlay-open]
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] {
   border: none;
   border-radius: 0;
+  background-color: transparent;
 }
 
+/* No z-index: a negative one needs card isolation, which puts pane overlays back under client-hosted webviews.
+   The card's positioned content paints over this fill. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::before {
+  content: '';
+  position: absolute;
   inset: var(--app-header-height) 0 0;
   border-radius: var(--shell-card-radius);
+  background-color: var(--background);
+  pointer-events: none;
 }
 
 [data-shell-card]
@@ -2190,7 +2197,10 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content] {
+  [data-workspace-shell-content],
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]::before {
   background-color: transparent;
 }
 
@@ -2795,6 +2805,12 @@ html.native-shell .app-layout {
   width: var(--window-controls-width, 0px);
 }
 
+/* Native overlay buttons placed on the leading edge by the system layout. */
+.window-controls-leading-spacer {
+  flex-shrink: 0;
+  width: var(--window-controls-leading-width, 0px);
+}
+
 .right-sidebar-header-drag {
   -webkit-app-region: drag;
   user-select: none;
@@ -2996,13 +3012,7 @@ html.native-shell .app-layout {
   cursor: pointer;
   font-size: 12px;
   line-height: 1.2;
-  font-family:
-    ui-monospace,
-    SFMono-Regular,
-    SF Mono,
-    Menlo,
-    Consolas,
-    monospace;
+  font-family: var(--font-mono);
   white-space: nowrap;
   text-align: left;
 }
@@ -3437,8 +3447,22 @@ html.native-shell .app-layout {
 }
 
 /* Active and selected cards already use box-shadow. */
-[data-worktree-card-surface][data-worktree-card-menu-open] {
+:not([data-agent-row-menu-scope]) > [data-worktree-card-surface][data-worktree-card-menu-open] {
   outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent);
+  outline-offset: -1px;
+}
+
+/* Important: lineage rows set their own washes and inset rings later in this file. */
+.agent-disclosure-row[data-agent-row-menu-open] {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--worktree-sidebar-ring) 60%, transparent) !important;
+}
+
+.agent-disclosure-row[data-agent-row-menu-open]:not([data-focused-agent-pane='true']) {
+  background: var(--worktree-sidebar-accent) !important;
+}
+
+.agent-disclosure-row[tabindex]:focus-visible {
+  outline: 1px solid color-mix(in oklab, var(--worktree-sidebar-foreground) 70%, transparent);
   outline-offset: -1px;
 }
 
