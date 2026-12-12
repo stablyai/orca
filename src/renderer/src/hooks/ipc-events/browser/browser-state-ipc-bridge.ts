@@ -22,7 +22,11 @@ import {
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import { listenForBrowserLoadStalls } from '@/components/browser-pane/navigate/use-browser-load-stall-status'
 import { markBrowserPageOpenedByPage } from '@/components/browser-pane/host-guest/lifecycle/browser-page-window-close'
-import { setBrowserPageAgentViewportSize } from '@/components/browser-pane/host-guest/viewport/browser-page-viewport'
+import {
+  setBrowserPageAgentViewportSize,
+  setBrowserPageScreencastViewportSize
+} from '@/components/browser-pane/host-guest/viewport/browser-page-viewport'
+import { handleScreencastViewportApplied } from '@/components/browser-pane/host-guest/viewport/browser-page-viewport-box-sizing'
 import {
   beginAgentInputFocusGuard,
   clearAgentInputFocusGuards,
@@ -34,6 +38,7 @@ import {
   showBrowserAgentCursor
 } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 import { registerBrowserPasskeyRequestIpcBridge } from '@/components/browser-pane/assemble-chrome/feedback/browser-passkey-request-state'
+import { registerBrowserSignInImportOfferIpcBridge } from '@/components/browser-pane/assemble-chrome/feedback/browser-sign-in-import-offer-state'
 
 /** Client-hosted webview events originate in this desktop even for remote workspaces; runtime-active guards would incorrectly drop them. */
 function isClientHostedBrowserPage(browserPageId: string): boolean {
@@ -118,6 +123,7 @@ export function registerBrowserStateIpcBridge(
   }
   // Why no runtime guard: only guests in this process report, including client-hosted remote tabs.
   registerBrowserPasskeyRequestIpcBridge(unsubs)
+  registerBrowserSignInImportOfferIpcBridge(unsubs)
   unsubs.push(listenForBrowserLoadStalls())
   // Why no runtime guard: only guests in this process report, and streamed pages have none here.
   const unsubscribeAudioState = window.api.browser.onAudioStateChanged?.(
@@ -199,6 +205,14 @@ export function registerBrowserStateIpcBridge(
   )
   if (unsubscribeAgentViewport) {
     unsubs.push(unsubscribeAgentViewport)
+  }
+  const unsubScreencast = window.api.browser.onScreencastViewportApplied?.((event) =>
+    handleScreencastViewportApplied(event, setBrowserPageScreencastViewportSize, (token) =>
+      window.api.browser.screencastViewportReady?.(token)
+    )
+  )
+  if (unsubScreencast) {
+    unsubs.push(unsubScreencast)
   }
   const unsubscribeAgentInputFocusGuard = window.api.browser.onAgentInputFocusGuard?.(
     ({ browserPageId, token, active }) => {

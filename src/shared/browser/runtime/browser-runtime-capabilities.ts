@@ -54,6 +54,8 @@ export const BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY = 'browser.page-zoom.v1' as co
 
 // Older hosts have no browser.siteDisplay or browser.setSiteColorScheme, so streamed panes hide the zoom row, zoom chip and Appearance.
 export const BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY = 'browser.site-display.v1' as const
+// Older hosts have no browser.setSiteFitWidth, so streamed panes hide Fit to Width.
+export const BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY = 'browser.site-fit-width.v1' as const
 
 // Older hosts have no browser.stop and drop browser.reload's ignoreCache, so streamed panes offer only plain reload.
 export const BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY = 'browser.stop-hard-reload.v1' as const
@@ -79,6 +81,10 @@ export const BROWSER_DROP_FILES_RUNTIME_CAPABILITY = 'browser.drop-files.v1' as 
 // Older hosts neither stream page prompts nor relay browser.pagePromptAnswer, so phones don't ask for them without this.
 export const BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY = 'browser.page-prompts.v1' as const
 
+// Older sidecars don't prompt on agent cookie imports/refreshes; orcad checks this before forwarding.
+export const BROWSER_COOKIE_AGENT_APPROVAL_RUNTIME_CAPABILITY =
+  'browser.cookie-agent-approval.v1' as const
+
 // Headless, identity, certificate trust, page zoom, site display, stop/hard reload, find in page, profile switch, audio mute and page prompts are host-conditional, so getStatus adds them itself.
 export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
@@ -86,6 +92,7 @@ export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_COOKIE_AGENT_APPROVAL_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
   BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,

@@ -16,10 +16,7 @@ import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git
 import { readStatusPorcelain } from './status-porcelain-stream'
 import { readIndexRowsPastLimit } from './status-index-past-limit'
 import { waitForIndexLockRelease } from './status-index-lock-wait'
-import {
-  findExistingWorktreeSymlinkPaths,
-  getSafeRelativePath
-} from '../../worktrees/content-paths/worktree-symlink-detection'
+import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import type { GetStatusOptions } from './get-status-options'
 import { statusReadLeaseOwner } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from '../mutations/rebase-index-observation'
@@ -77,42 +74,6 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
   ])}`
 }
 
-/** Hide only configured, real, untracked shared symlinks; directory-only Git ignore rules cannot hide them. */
-async function dropSharedSymlinkUntrackedEntries(
-  worktreePath: string,
-  entries: GitStatusEntry[],
-  options: GetStatusOptions
-): Promise<void> {
-  const sharedLinkPaths = options.sharedLinkPaths ?? []
-  if (sharedLinkPaths.length === 0 || !entries.some((entry) => entry.area === 'untracked')) {
-    return
-  }
-  const untrackedPaths = new Set(
-    entries.filter((entry) => entry.area === 'untracked').map((entry) => entry.path)
-  )
-  const candidatePaths = sharedLinkPaths.filter((rawPath) => {
-    const path = getSafeRelativePath(rawPath)
-    return path.safe && untrackedPaths.has(path.rel)
-  })
-  if (candidatePaths.length === 0) {
-    return
-  }
-  const sharedLinks = new Set(
-    await findExistingWorktreeSymlinkPaths(worktreePath, candidatePaths, {
-      wslDistro: options.wslDistro
-    })
-  )
-  if (sharedLinks.size === 0) {
-    return
-  }
-  for (let index = entries.length - 1; index >= 0; index--) {
-    const entry = entries[index]
-    if (entry.area === 'untracked' && sharedLinks.has(entry.path)) {
-      entries.splice(index, 1)
-    }
-  }
-}
-
 // Git's stderr is unbounded and travels to remote clients; the first lines say what failed.
 const STATUS_READ_ERROR_MAX_LENGTH = 1_000
 
@@ -129,14 +90,21 @@ async function runGetStatus(
   const lineStatsCacheKey = getStatusLineStatsCacheKey(worktreePath, options)
   const lineStatsWriteToken =
     options.includeLineStats === false ? null : beginGitStatusLineStatsCacheWrite(lineStatsCacheKey)
-  let effectiveUpstreamStatus: GitUpstreamStatus | undefined
+  let upstreamProbe: Promise<GitUpstreamStatus | undefined> | undefined
   let statusSucceeded = false
   let readError: string | undefined
   const limit = resolveGitStatusLimit(options.limit)
 
   // Inside the shared lease, so callers arriving during the wait join this read.
   await waitForIndexLockRelease(worktreePath, options)
-  const conflictOperation = await detectConflictOperation(worktreePath, options)
+  // Verified before the read so a link's rows (a junction's whole tree on Windows) never use up the cap;
+  // directory-only Git ignore rules cannot hide a link.
+  const [sharedLinks, conflictOperation] = await Promise.all([
+    findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths ?? [], {
+      wslDistro: options.wslDistro
+    }),
+    detectConflictOperation(worktreePath, options)
+  ])
   // The paused run's identity is read before the porcelain snapshot starts and again after it ends
   // (below); equal readings bracket the snapshot, so its view and identity belong to one run,
   // unless two runs read identically (a best-effort identity; see readOperationRunIdentity).
@@ -150,7 +118,7 @@ async function runGetStatus(
     parser,
     stoppedEarly,
     error: statusError
-  } = await readStatusPorcelain(worktreePath, options, limit)
+  } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks)
   let didHitLimit = false
   if (statusError === undefined) {
     didHitLimit = stoppedEarly
@@ -197,7 +165,6 @@ async function runGetStatus(
   if (statusSucceeded) {
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
-  await dropSharedSymlinkUntrackedEntries(worktreePath, entries, options)
 
   if (statusSucceeded && !didHitLimit && shouldProbeEffectiveUpstreamStatus(branch, upstreamName)) {
     const branchName = getShortBranchName(branch)
@@ -208,19 +175,15 @@ async function runGetStatus(
         upstreamName,
         options
       )
-      try {
-        // Shared probes outlive individual callers; one abort must not reject other readers.
-        const { signal: _requestSignal, ...sharedProbeOptions } = options
-        effectiveUpstreamStatus = await readOrProbeEffectiveUpstreamStatus(
-          cacheKey,
-          worktreePath,
-          branchName,
-          sharedProbeOptions,
-          options.bypassEffectiveUpstreamNegativeCache === true
-        )
-      } catch {
-        // Polling tolerates upstream probe failures; explicit upstream actions surface them.
-      }
+      // Shared probes outlive individual callers and can run alongside line counts.
+      const { signal: _requestSignal, ...sharedProbeOptions } = options
+      upstreamProbe = readOrProbeEffectiveUpstreamStatus(
+        cacheKey,
+        worktreePath,
+        branchName,
+        sharedProbeOptions,
+        options.bypassEffectiveUpstreamNegativeCache === true
+      ).catch(() => undefined)
     }
   }
 
@@ -250,6 +213,7 @@ async function runGetStatus(
     clearGitStatusLineStatsCacheKey(lineStatsCacheKey, lineStatsWriteToken)
   }
 
+  const effectiveUpstreamStatus = upstreamProbe ? await upstreamProbe : undefined
   // Cancellation during follow-up probes must still reject.
   if (options.signal?.aborted) {
     const error = new Error('The operation was aborted.')

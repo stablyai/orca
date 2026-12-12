@@ -1,7 +1,9 @@
-import type { ConnectorCloudFeature } from '../../../../shared/connectors/connector-cloud-contract'
+import {
+  cloudConversation,
+  type ConnectorCloudFeature
+} from '../../../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CLOUD_POST_SCHEDULE_FEATURE,
-  CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
   CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE
 } from '../../../../shared/connector-cloud-features'
 import { ConnectorAct } from '../../../../shared/rpc-contract/connectors/connector-params'
@@ -13,7 +15,6 @@ import {
 } from '../../../bots/bot-look-around-policy'
 import { postConnectorAction } from '../../../connector-cloud/connector-actions'
 import { actionGoesToSlack, slackActionArgs } from '../../../connector-cloud/connector-slack-text'
-import { cloudConversation } from '../../../../shared/connectors/connector-cloud-contract'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 import { defineMethod, type RpcContext } from '../core'
 import type { z } from 'zod'
@@ -22,8 +23,16 @@ import { botTurnFor } from '../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
+import {
+  observeSlackAction,
+  slackActionAcknowledgement
+} from '../../../external-conversations/connector-acknowledgement'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
-import { ConnectorActError, requireCardCapability } from './connector-act-error'
+import {
+  ConnectorActError,
+  requireCardCapability,
+  requireChoicesCapability
+} from './connector-act-error'
 import {
   hostNotSignedIn,
   orcaCloudNeedsSignIn,
@@ -207,12 +216,7 @@ export async function actAsBot(
     )
   }
   // An older cloud refuses the field outright; this says what to do instead.
-  if (args.choices && !features.has(CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE)) {
-    throw new ConnectorActError(
-      'cloud_lacks_reply_choices',
-      "Orca Cloud can't put buttons on a reply yet; nothing was posted. List the options in --text and ask them to answer in words."
-    )
-  }
+  requireChoicesCapability(args, features)
   if (args.card) {
     requireCardCapability(proactiveCard, features)
   }
@@ -229,6 +233,9 @@ export async function actAsBot(
   const signal = context.signal ?? new AbortController().signal
   const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
   const conversation = target ? cloudConversation(target.key) : null
+  const staging = args.upload !== undefined || args.stage === true
+  const scheduled = verb === 'post' && args.postAt !== undefined
+  const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)
   const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target?.key) : ref
   const actsFor = await botTurnFor(
     runtime,
@@ -256,8 +263,6 @@ export async function actAsBot(
   const toSlack = proactiveCard || actionGoesToSlack({ verb, ref, title: args.title, conversation })
   // Only a post into the thread the chat answers is its own answer; one elsewhere is other work,
   // and a staged file or scheduled post hasn't posted yet.
-  const staging = args.upload !== undefined || args.stage === true
-  const scheduled = verb === 'post' && args.postAt !== undefined
   const intoThread =
     !staging &&
     !scheduled &&
@@ -265,8 +270,10 @@ export async function actAsBot(
   const refused = intoThread
     ? connectorPostAttempts.attempted(chatPaneKey(sessionId), args.postId, target?.key.externalId)
     : () => {}
+  const refusedAcknowledgement = signal.aborted ? undefined : await acknowledge?.()
+  const observed = refusedAcknowledgement ? observeSlackAction(cloud, signal) : undefined
   const answer = await postConnectorAction(
-    cloud,
+    observed?.transport ?? cloud,
     {
       botId: bot.id,
       verb,
@@ -285,6 +292,9 @@ export async function actAsBot(
     : answer.status !== null && answer.status < 500 && answer.error !== 'post_uncertain'
   if (certain) {
     refused()
+  }
+  if (!observed?.uncertain() && (certain || (observed && !observed.delivered()))) {
+    await refusedAcknowledgement?.()
   }
   if (!answer.ok) {
     throw actFailure(verb, ref, answer, {

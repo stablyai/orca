@@ -7,7 +7,17 @@ describe('StatusPorcelainParser', () => {
     parser.update('2 R. N... 100644 100644 100644 aaaa bbbb R100 new.ts\told.ts\n', 0)
     parser.finish()
     expect(parser.entries).toEqual([
-      { path: 'new.ts', status: 'renamed', area: 'staged', oldPath: 'old.ts' }
+      { path: 'new.ts', status: 'renamed', area: 'staged', oldPath: 'old.ts', indexOid: 'bbbb' }
+    ])
+  })
+
+  it('puts the index oid (hI) on both rows of a type-1 MM record', () => {
+    const parser = new StatusPorcelainParser()
+    parser.update('1 MM N... 100644 100644 100644 aaaa bbbb dir/file name.ts\n', 0)
+    parser.finish()
+    expect(parser.entries).toEqual([
+      { path: 'dir/file name.ts', status: 'modified', area: 'staged', indexOid: 'bbbb' },
+      { path: 'dir/file name.ts', status: 'modified', area: 'unstaged', indexOid: 'bbbb' }
     ])
   })
 

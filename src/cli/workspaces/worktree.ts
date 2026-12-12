@@ -22,6 +22,7 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -39,7 +40,7 @@ import { runWorktreePs } from './worktree-ps'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { annotateShown } from './worktree-address-annotation'
 import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
-import { refuseRemovalFromOwnTerminal } from './worktree-removal-caller-terminal-refusal'
+import { findCallerInRemovalTarget } from './worktree-removal-caller-in-target'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -112,6 +113,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
     const branchNameOverride = getPresentStringFlag(flags, 'branch')
+    const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
     const reviewLinks = getReviewTargetLinkFlags(flags)
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE || undefined
     const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
@@ -168,7 +170,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       name,
       displayName: name,
       displayNameKind: 'user',
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch,
       branchNameOverride,
       ...reviewLinks,
       ...linearIssueLink,
@@ -280,10 +282,11 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
       )
     }
-    await refuseRemovalFromOwnTerminal(client, resolved.result.worktree)
+    const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
     const result = await requestWorktreeRemoval(client, {
       worktree,
       hostId,
+      ...(caller ? { caller } : {}),
       force: flags.get('force') === true,
       deleteBranch: flags.get('delete-branch') === true,
       runHooks: flags.get('run-hooks') === true,

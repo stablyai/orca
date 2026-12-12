@@ -7,7 +7,7 @@ import type { MobileStructuredAccountUsage } from '../../usage/use-mobile-struct
 
 export type MobileNativeChatStructuredComposer = {
   catalog: MobileComposerStructuredCatalog
-  onSlashMenuOpen: () => void
+  onSlashMenuOpen?: () => void
   onSlashMenuDemand?: (open: boolean) => void
   onAttachFiles?: (from: MobilePickedFileSource) => void
   /** Set when the host keeps phone files, so a long paste becomes a "Pasted text" file. */

@@ -101,7 +101,11 @@ export async function buildRuntimePtySpawnOptions(
         env: launch.env,
         envToDelete: deletions.envToDelete,
         isDaemonHostSpawn: ctx.isDaemonHostSpawn,
-        spawnOptions: launch.spawnOptions
+        spawnOptions: launch.spawnOptions,
+        onAccountPrepared: (accountId, selectionRevision) => {
+          ctx.antigravityLaunchAccountId = accountId
+          ctx.antigravityLaunchSelectionRevision = selectionRevision
+        }
       })
   ctx.provisionalPtySize = seedPtySpawnSize({
     sessionId: ctx.sessionId,
@@ -134,8 +138,8 @@ export async function buildRuntimePtySpawnOptions(
   if (!ctx.preAdoptedStablePane && args.agentSessionCreateOperationId) {
     ctx.spawnOptions.agentSessionCreateOperationId = args.agentSessionCreateOperationId
   }
-  if (!ctx.preAdoptedStablePane && args.historySeedFromSessionId) {
-    ctx.spawnOptions.historySeedFromSessionId = args.historySeedFromSessionId
+  if (!ctx.preAdoptedStablePane && args.historySeed) {
+    ctx.spawnOptions.historySeed = args.historySeed
   }
   if (args.signal) {
     ctx.spawnOptions.signal = args.signal

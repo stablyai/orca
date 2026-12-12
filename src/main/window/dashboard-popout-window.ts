@@ -14,6 +14,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom, zoomCompanionWindow } from './companion-window-zoom'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
+import { sendAppMenuPasteRequest } from './editing/app-menu-paste-request'
 
 const MIN_WIDTH = 480
 const MIN_HEIGHT = 360
@@ -169,7 +170,7 @@ export function createOrFocusDashboardPopout(
     if (isMacAppPasteInput(input)) {
       // Kitty-mode xterm encodes Cmd+V as CSI u and consumes it, so the Edit menu accelerator never fires.
       event.preventDefault()
-      window.webContents.send('ui:appMenuPaste')
+      sendAppMenuPasteRequest(window.webContents)
     }
   })
   installCompanionWindowZoom(window, options.getKeybindings)

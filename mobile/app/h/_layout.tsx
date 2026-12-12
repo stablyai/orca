@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { View, PanResponder, Platform } from 'react-native'
+import { View, PanResponder, Platform, type HostInstance } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
@@ -14,6 +14,8 @@ import {
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
 import { HostScreen } from '../../src/host-screen/HostScreen'
 import { HostStack } from '../../src/navigation/host-stack'
+import { RouteShownContext, useRouteShown } from '../../src/navigation/route-shown'
+import { AgentSpinnerActiveContext } from '../../src/agents/presentation/agent-spinner-visibility'
 import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
 import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-owns-host-area'
@@ -86,6 +88,23 @@ export default function HostGroupLayout() {
       : null
   const foldGap = foldSidebarWidth === null || !foldSplit ? 0 : foldSplit.end - foldSplit.start
   const canCollapseSidebar = showSidebar && detailHasContent && foldSidebarWidth === null
+  const sidebarVisible = showSidebar && (sidebarOpen || foldSidebarWidth !== null)
+  // Keep mounted across Hide/Show, but wait until first shown so unfolding while collapsed stays cheap.
+  const [sidebarMounted, setSidebarMounted] = useState(sidebarVisible)
+  if (sidebarVisible && !sidebarMounted) {
+    setSidebarMounted(true)
+  } else if (!showSidebar && sidebarMounted) {
+    setSidebarMounted(false)
+  }
+  const routeShown = useRouteShown()
+  const sidebarRef = useRef<HostInstance>(null)
+
+  useEffect(() => {
+    const node: unknown = sidebarRef.current
+    if (typeof HTMLElement !== 'undefined' && node instanceof HTMLElement) {
+      node.inert = !sidebarVisible
+    }
+  }, [sidebarMounted, sidebarVisible])
 
   // Base host detail is a placeholder; hiding its sidebar would leave nothing useful.
   useEffect(() => {
@@ -124,15 +143,31 @@ export default function HostGroupLayout() {
       {/* One dictation per host document, outliving the session screen that started it. */}
       <MobileDictationHostProvider>
         <View style={[styles.row, overlayRoute && styles.transparent]}>
-          {showSidebar && (sidebarOpen || foldSidebarWidth !== null) ? (
-            <View style={[styles.sidebar, { width: foldSidebarWidth ?? sidebarWidth }]}>
-              <HostScreen
-                embedded
-                hostId={hostId}
-                onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
-              />
+          {sidebarMounted ? (
+            <View
+              ref={sidebarRef}
+              pointerEvents={sidebarVisible ? 'auto' : 'none'}
+              aria-hidden={!sidebarVisible || undefined}
+              accessibilityElementsHidden={!sidebarVisible}
+              importantForAccessibility={sidebarVisible ? 'auto' : 'no-hide-descendants'}
+              style={[
+                styles.sidebar,
+                { width: foldSidebarWidth ?? sidebarWidth },
+                !sidebarVisible && styles.sidebarHidden
+              ]}
+            >
+              <RouteShownContext value={routeShown && sidebarVisible}>
+                <AgentSpinnerActiveContext value={sidebarVisible}>
+                  <HostScreen
+                    embedded
+                    hostId={hostId}
+                    hidden={!sidebarVisible}
+                    onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
+                  />
+                </AgentSpinnerActiveContext>
+              </RouteShownContext>
               {/* Edge drag handle captures Android gestures above the list. */}
-              {foldSidebarWidth === null ? (
+              {sidebarVisible && foldSidebarWidth === null ? (
                 <View style={styles.resizeHandle} {...resizer.panHandlers} />
               ) : null}
             </View>
@@ -168,6 +203,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   sidebar: {
     borderRightWidth: 1,
     borderRightColor: colors.borderSubtle
+  },
+  sidebarHidden: {
+    display: 'none'
   },
   // Elevated edge strip must sit above list to own Android drags.
   resizeHandle: {
