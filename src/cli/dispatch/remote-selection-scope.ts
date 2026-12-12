@@ -9,6 +9,9 @@ export function ignoresRemoteSelection(commandPath: readonly string[]): boolean 
     commandPath.join(' ') === 'host list' ||
     // Removes ids that `host list` printed from this runtime; an ambient selection must not retarget it.
     commandPath.join(' ') === 'host rm' ||
+    // `host add --host` is an ssh destination, not a selector; both act on this runtime's targets.
+    commandPath.join(' ') === 'host add' ||
+    commandPath.join(' ') === 'host connect' ||
     commandPath[0] === 'serve' ||
     // `agent hooks` configures this machine; launch and the ID commands act on the selected host.
     (commandPath[0] === 'agent' && commandPath[1] === 'hooks') ||

@@ -47,6 +47,8 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  orca account select --agent claude --account <id|email|system> [--json]',
   '  orca host list [--json]',
   '  orca host rm --host ssh:<target-id> [--json]',
+  '  orca host add --host <host-or-ssh-config-alias> [--user <user>] [--port <port>] [--name <name>] [--connect] [--json]',
+  '  orca host connect --host <ssh:target-id|name> [--json]',
   '  orca environment add --name <name> --pairing-code <code> [--json]',
   '  orca environment list [--json]',
   '  orca environment show --environment <selector> [--json]',
