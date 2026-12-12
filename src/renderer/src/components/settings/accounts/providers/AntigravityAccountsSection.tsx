@@ -326,7 +326,10 @@ export function AntigravityAccountsSection({
           <RunningSessionSwitchSetting
             copy={antigravityAccountSwitchCopy(t)}
             value={runningSessionsPolicy}
-            onChange={(value) => updateSettings({ antigravityAccountSwitchRunningSessions: value })}
+            onChange={(value) =>
+              value !== 'choose' &&
+              updateSettings({ antigravityAccountSwitchRunningSessions: value })
+            }
           />
         ) : null}
       </SettingsGroup>

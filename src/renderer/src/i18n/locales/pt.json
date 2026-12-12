@@ -28403,6 +28403,7 @@
           "running": "em execução"
         },
         "settingAsk": "Reiniciar sessões inativas",
+        "settingChoose": "Perguntar",
         "settingRestart": "Sempre reiniciar",
         "settingKeep": "Nunca reiniciar",
         "restartingOne": "Reiniciando 1 sessão do Claude em {{account}}",

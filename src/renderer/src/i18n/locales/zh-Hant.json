@@ -27904,6 +27904,7 @@
           "running": "執行中"
         },
         "settingAsk": "重新啟動閒置工作階段",
+        "settingChoose": "詢問",
         "settingRestart": "一律重新啟動",
         "settingKeep": "永不重新啟動",
         "restartingOne": "正在使用 {{account}} 帳戶重新啟動 1 個 Claude 工作階段",

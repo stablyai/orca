@@ -1,13 +1,13 @@
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import type { ClaudeAccountSwitchSetting } from '../../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 
-const POLICIES: readonly ClaudeAccountSwitchRunningSessions[] = ['ask', 'restart', 'keep']
+const POLICIES: readonly ClaudeAccountSwitchSetting[] = ['ask', 'choose', 'restart', 'keep']
 
-function isPolicy(value: string): value is ClaudeAccountSwitchRunningSessions {
+function isPolicy(value: string): value is ClaudeAccountSwitchSetting {
   return POLICIES.some((policy) => policy === value)
 }
 
@@ -19,8 +19,8 @@ export function RunningSessionSwitchSetting({
 }: {
   copy: AccountSwitchCopy
   /** Absent means 'ask'. */
-  value: ClaudeAccountSwitchRunningSessions | undefined
-  onChange: (value: ClaudeAccountSwitchRunningSessions) => void
+  value: ClaudeAccountSwitchSetting | undefined
+  onChange: (value: ClaudeAccountSwitchSetting) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const title = copy.settingTitle
@@ -58,6 +58,11 @@ export function RunningSessionSwitchSetting({
           <SelectItem value="ask">
             {t('accounts.claude.switchSessions.settingAsk', 'Restart idle sessions')}
           </SelectItem>
+          {copy.agent === 'claude' && (
+            <SelectItem value="choose">
+              {t('accounts.claude.switchSessions.settingChoose', 'Ask')}
+            </SelectItem>
+          )}
           <SelectItem value="restart">
             {t('accounts.claude.switchSessions.settingRestart', 'Always restart')}
           </SelectItem>

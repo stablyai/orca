@@ -27388,6 +27388,7 @@
           "running": "en ejecución"
         },
         "settingAsk": "Reiniciar sesiones inactivas",
+        "settingChoose": "Preguntar",
         "dontAskAgain": "No volver a preguntar (se reinicia automáticamente)",
         "restartOne": "Reiniciar sesión",
         "title": "Cambiado a {{account}}",

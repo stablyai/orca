@@ -27936,6 +27936,7 @@
           "running": "running"
         },
         "settingAsk": "Restart idle sessions",
+        "settingChoose": "Ask",
         "settingRestart": "Always restart",
         "settingKeep": "Never restart",
         "restartingOne": "Restarting 1 Claude session on {{account}}",

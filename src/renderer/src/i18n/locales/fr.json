@@ -28200,6 +28200,7 @@
           "running": "en cours d'exécution"
         },
         "settingAsk": "Redémarrer les sessions inactives",
+        "settingChoose": "Demander",
         "keep": "Garder tel quel",
         "title": "Passé à {{account}}",
         "dontAskAgainHint": "Vous pouvez désactiver cette option dans Paramètres → Comptes de fournisseurs d’IA.",
