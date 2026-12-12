@@ -1,4 +1,4 @@
-import { createElement, type ReactElement, type ReactNode } from 'react'
+import { createElement, useEffect, type ReactElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -19,18 +19,25 @@ import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { useHostServerUpdates } from './HostServerUpdateRows'
 import { HostUpdatesSection } from './HostUpdatesSection'
 
-const mocks = vi.hoisted(() => ({
-  gates: {
-    desktopAppVersion: '1.4.270' as string | null,
-    hostCapabilities: [
-      REMOTE_SERVER_UPDATE_CAPABILITY,
-      REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY
-    ] as readonly string[],
-    hostUpdateSupport: undefined as HostUpdateSupport | undefined
-  },
-  orcaByKey: new Map<string, HostOrcaUpdate>(),
-  relayHosts: [] as MobileRelayHost[]
-}))
+const mocks = vi.hoisted(
+  (): {
+    gates: {
+      desktopAppVersion: string | null
+      hostCapabilities: readonly string[]
+      hostUpdateSupport: HostUpdateSupport | undefined
+    }
+    orcaByKey: Map<string, HostOrcaUpdate>
+    relayHosts: MobileRelayHost[]
+  } => ({
+    gates: {
+      desktopAppVersion: '1.4.270',
+      hostCapabilities: [],
+      hostUpdateSupport: undefined
+    },
+    orcaByKey: new Map<string, HostOrcaUpdate>(),
+    relayHosts: []
+  })
+)
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
@@ -40,7 +47,11 @@ vi.mock('react-native', () => ({
   View: 'View',
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
 }))
-vi.mock('expo-router', () => ({ useFocusEffect: (effect: () => void) => effect() }))
+vi.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    useEffect(effect, [effect])
+  }
+}))
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',
   CircleAlert: 'CircleAlert',
