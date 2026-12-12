@@ -2,8 +2,9 @@ import type { AppState } from '../../../types'
 import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-projection'
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 import {
-  captureStatusDraftFreshness,
-  recordHandleDraftFreshness
+  captureIteratedDraftFreshness,
+  captureRegisteredDraftFreshness,
+  getPreparedCommitFreshness
 } from './accepted-agent-status-commit'
 
 export type StagedAgentStatusDraft = {
@@ -16,14 +17,27 @@ export type StagedAgentStatusDraft = {
 function normalizeAgentStatuses(
   current: AppState,
   next: AppState
-): { statuses: AcceptedAgentStatuses; fullResync: boolean } {
+): {
+  statuses: AcceptedAgentStatuses
+  fullResync: boolean
+  isIncomingFresh: (() => boolean) | null
+} {
   const incoming = next.agentStatusByPaneKey
   const currentStatuses = current.agentStatusByPaneKey
+  let isIncomingFresh = captureRegisteredDraftFreshness(incoming)
   const fullResync = !incoming.sharesOwner(currentStatuses)
   if (fullResync) {
+    const incomingEntries =
+      isIncomingFresh !== null
+        ? Array.from(incoming)
+        : (() => {
+            const captured = captureIteratedDraftFreshness(() => Array.from(incoming))
+            isIncomingFresh = captured.isFresh
+            return captured.result
+          })()
     next.agentStatusByPaneKey = currentStatuses.replace([
       ...Array.from(currentStatuses.keys(), (key) => [key, null] as const),
-      ...incoming
+      ...incomingEntries
     ])
   } else if (
     incoming !== currentStatuses &&
@@ -33,7 +47,7 @@ function normalizeAgentStatuses(
     // Normalize strictly older committed same-owner handles so revisions never move backwards.
     next.agentStatusByPaneKey = currentStatuses
   }
-  return { statuses: next.agentStatusByPaneKey, fullResync }
+  return { statuses: next.agentStatusByPaneKey, fullResync, isIncomingFresh }
 }
 
 /** Agent statuses and their projection publish before the root write and notify after it. */
@@ -44,16 +58,9 @@ export function createAgentStatusTransactionOwner() {
       return captureAgentStatusView(state)
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
-      const {
-        result: { statuses, fullResync, preparedStatuses },
-        isFresh
-      } = captureStatusDraftFreshness(() => {
-        recordHandleDraftFreshness(next.agentStatusByPaneKey)
-        const normalized = normalizeAgentStatuses(current, next)
-        recordHandleDraftFreshness(normalized.statuses)
-        const prepared = normalized.statuses.prepare(current.agentStatusByPaneKey)
-        return { ...normalized, preparedStatuses: prepared }
-      })
+      const { statuses, fullResync, isIncomingFresh } = normalizeAgentStatuses(current, next)
+      const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
+      const isPreparedFresh = getPreparedCommitFreshness(preparedStatuses)
       const preparedProjection = statuses.projection.prepare(
         next,
         statuses.changes(),
@@ -63,7 +70,7 @@ export function createAgentStatusTransactionOwner() {
       return {
         statuses,
         projectionChanged: preparedProjection !== NOOP_AGENT_PROJECTION_COMMIT,
-        isFresh,
+        isFresh: () => (isIncomingFresh ? isIncomingFresh() : true) && isPreparedFresh(),
         commit: () => {
           preparedProjection()
           preparedStatuses()

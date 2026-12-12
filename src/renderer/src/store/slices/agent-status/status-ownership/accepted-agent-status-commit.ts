@@ -39,8 +39,10 @@ type RegisteredStatusHandle = {
 
 // Module-private WeakMap for trusted O(1) internal access on unproxied handles without exposing any fields on instances.
 const registeredHandles = new WeakMap<object, RegisteredStatusHandle>()
-// Stack of closure-backed freshness checks captured during staging so final freshness never invokes caller getters.
-const freshnessCaptureStack: (() => boolean)[][] = []
+// Maps each prepared commit closure directly to its owning draft's lexical freshness check (never unrelated drafts).
+const preparedCommitFreshness = new WeakMap<() => void, () => boolean>()
+// Scoped exclusively to iterating a proxied foreign handle during fullResync (never active during caller entry getters).
+const iteratedDraftCaptureStack: (() => boolean)[][] = []
 
 export function registerAcceptedAgentStatusHandle(
   handle: object,
@@ -54,17 +56,34 @@ export function getRegisteredStatusHandle(handle: object): RegisteredStatusHandl
   return registeredHandles.get(handle)
 }
 
-export function captureStatusDraftFreshness<T>(run: () => T): {
+export function captureRegisteredDraftFreshness(handle: object): (() => boolean) | null {
+  const registered = registeredHandles.get(handle)
+  if (!registered) {
+    return null
+  }
+  const { internal } = registered
+  const version = internal.draftVersion
+  return () => internal.draftVersion === version
+}
+
+export function getPreparedCommitFreshness(commit: () => void): () => boolean {
+  if (commit === NOOP_STATUS_COMMIT) {
+    return ALWAYS_FRESH
+  }
+  return preparedCommitFreshness.get(commit) ?? ALWAYS_FRESH
+}
+
+export function captureIteratedDraftFreshness<T>(run: () => T): {
   result: T
   isFresh: () => boolean
 } {
   const frame: (() => boolean)[] = []
-  freshnessCaptureStack.push(frame)
+  iteratedDraftCaptureStack.push(frame)
   let result: T
   try {
     result = run()
   } finally {
-    freshnessCaptureStack.pop()
+    iteratedDraftCaptureStack.pop()
   }
   const isFresh =
     frame.length === 0
@@ -73,20 +92,6 @@ export function captureStatusDraftFreshness<T>(run: () => T): {
         ? frame[0]
         : () => frame.every((check) => check())
   return { result, isFresh }
-}
-
-export function recordHandleDraftFreshness(handle: object): void {
-  const activeFrame = freshnessCaptureStack.at(-1)
-  if (!activeFrame) {
-    return
-  }
-  const registered = registeredHandles.get(handle)
-  if (!registered) {
-    return
-  }
-  const { internal } = registered
-  const version = internal.draftVersion
-  activeFrame.push(() => internal.draftVersion === version)
 }
 
 export function createAcceptedAgentStatusInternalState(
@@ -122,7 +127,7 @@ export function* iterateStatusEntries(
   rows: Map<string, AgentStatusEntry>,
   internal: AcceptedAgentStatusInternalState
 ): MapIterator<[string, AgentStatusEntry]> {
-  const activeFrame = freshnessCaptureStack.at(-1)
+  const activeFrame = iteratedDraftCaptureStack.at(-1)
   if (activeFrame) {
     const version = internal.draftVersion
     activeFrame.push(() => internal.draftVersion === version)
@@ -283,10 +288,6 @@ export function prepareAcceptedAgentStatusCommit(args: {
     internal.moved.clear()
     internal.refreshes = EMPTY_AGENT_STATUS_REFRESHES
   }
-  const isFresh = (): boolean => internal.draftVersion === preparedVersion
-  const activeFrame = freshnessCaptureStack.at(-1)
-  if (activeFrame) {
-    activeFrame.push(isFresh)
-  }
+  preparedCommitFreshness.set(commit, () => internal.draftVersion === preparedVersion)
   return commit
 }
