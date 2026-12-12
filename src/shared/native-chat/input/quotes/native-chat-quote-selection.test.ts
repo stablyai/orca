@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   copyNativeChatSelection,
+  insertNativeChatQuote,
   isSelectionChangeFromCopyClamp,
   nativeChatSelectionText,
   readNativeChatQuotableSelection
@@ -573,5 +574,27 @@ describe('readNativeChatQuotableSelection', () => {
     onlySecret.setEnd(metaText, 5)
     setDocumentSelection(onlySecret, 'sk-live-secret-123\n20:20')
     expect(readNativeChatQuotableSelection(scroller)).toBeNull()
+  })
+})
+
+describe('insertNativeChatQuote', () => {
+  const quote = '> part two\n\n'
+
+  it('puts the quote on its own lines at the caret, with the caret right after it', () => {
+    const draft = 'answer one\n\nanswer two'
+    const caret = 'answer one\n\n'.length
+    const next = insertNativeChatQuote(draft, quote, caret)
+    expect(next.text).toBe('answer one\n\n> part two\n\nanswer two')
+    expect(next.text.slice(next.caret)).toBe('answer two')
+  })
+
+  it('does not stack blank lines around the quote', () => {
+    const next = insertNativeChatQuote('one  \n\n\n  two', quote, 'one  \n'.length)
+    expect(next.text).toBe('one\n\n> part two\n\n  two')
+  })
+
+  it('appends after the draft when the caret is at its end', () => {
+    expect(insertNativeChatQuote('one\n', quote, 4).text).toBe('one\n\n> part two\n\n')
+    expect(insertNativeChatQuote('', quote, 0)).toEqual({ text: quote, caret: quote.length })
   })
 })
