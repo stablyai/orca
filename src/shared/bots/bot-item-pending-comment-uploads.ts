@@ -10,6 +10,7 @@ export type BotItemPendingIntent = {
   shape: BotItemQuestionShape
   answers: readonly (string | null)[]
   rideAlongText?: string
+  note?: string
 }
 
 export type BotItemPendingComment = {

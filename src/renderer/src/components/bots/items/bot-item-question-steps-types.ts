@@ -9,6 +9,7 @@ export type StepsOverride = { index: number; words: string | null }
 export type BotItemQuestionSteps = {
   askId: string
   shape: BotItemQuestionShape
+  note: { value: string; onChange: (value: string) => void }
   /** Per line, the answer picked here and not sent yet; only on lines still open to a pick. */
   picks: readonly (BotItemHeldAnswer | null)[]
   /** The lines still open to a pick: no comment answered them, and no send of them is on its way. */

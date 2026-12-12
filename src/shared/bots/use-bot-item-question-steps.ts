@@ -105,12 +105,14 @@ export type BotItemQuestionStepsSend = (
   intent?: BotItemPendingIntent
 ) => void
 
+export type BotItemCardReply = { askId: string; skipped: readonly number[]; note?: string }
+
 export type BotItemQuestionStepsState = {
   steps: BotItemQuestionSteps | null
   sent: BotItemSentAnswers | null
   /** A quick reply of one question, posted at once as it always has; `answering`: the ask it answers
    *  when its event isn't read yet, and the lines it leaves unanswered, closing them. */
-  quick: (text: string, answering?: { askId: string; skipped: readonly number[] }) => void
+  quick: (text: string, answering?: BotItemCardReply) => void
   /** The comment box's send: it answers only the question its "Replying to" names; with none named
    *  (its × closed), the comment answers nothing. A limit the held answers would pass together
    *  refuses it, and the box keeps it. */
@@ -315,32 +317,35 @@ export function createBotItemQuestionStepsHooks(
     const steps = waiting
       ? { askId, shape, held, current, lines, go, answer, heldCount, sendHeld }
       : null
-    const quick = useLatest(
-      (text: string, answering?: { askId: string; skipped: readonly number[] }) => {
-        let intent: BotItemPendingIntent | undefined
-        // The card names the ask it answered: a newer one read since isn't it, so the reply stays
-        // bound to the card's ask, the host refuses it, and its words go back to the comment box.
-        if (asked && (!answering || answering.askId === asked.askId)) {
-          const { shape: own } = asked
-          // Several lines: only those the text names; a line it skips stays open until the read.
-          const answers =
-            own.decisions.length > 1
-              ? botItemNamedAnswers(own, text)
-              : [botItemAnswerWords(own, 0, { text })]
-          intent = { askId: asked.askId, shape: own, answers }
-          setSent({ askId: asked.askId, text, answers, intent })
+    const quick = useLatest((text: string, answering?: BotItemCardReply) => {
+      let intent: BotItemPendingIntent | undefined
+      // The card names the ask it answered: a newer one read since isn't it, so the reply stays
+      // bound to the card's ask, the host refuses it, and its words go back to the comment box.
+      if (asked && (!answering || answering.askId === asked.askId)) {
+        const { shape: own } = asked
+        // Several lines: only those the text names; a line it skips stays open until the read.
+        const answers =
+          own.decisions.length > 1
+            ? botItemNamedAnswers(own, text)
+            : [botItemAnswerWords(own, 0, { text })]
+        intent = {
+          askId: asked.askId,
+          shape: own,
+          answers,
+          ...(answering?.note ? { note: answering.note } : {})
         }
-        send(
-          text,
-          [],
-          answering?.askId ?? asked?.askId,
-          undefined,
-          undefined,
-          answering?.skipped,
-          intent
-        )
+        setSent({ askId: asked.askId, text, answers, intent })
       }
-    )
+      send(
+        text,
+        [],
+        answering?.askId ?? asked?.askId,
+        undefined,
+        undefined,
+        answering?.skipped,
+        intent
+      )
+    })
     return {
       steps,
       // Shown on their lines while their comment is on its way; a refused or discarded one shows as itself.

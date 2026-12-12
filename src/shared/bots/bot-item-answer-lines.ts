@@ -165,6 +165,11 @@ export function botItemUnsentAnswers<T>(
   return held.map((words, index) => (answered[index] ? null : words))
 }
 
+export function botItemAnswerNote(note: string): string {
+  const words = note.trim()
+  return words ? `Note: ${words}` : ''
+}
+
 /** A ride-along comment: the picks' lines, then the owner's own words, which answer no line. A line of
  *  those words that would read as answering one of the ask's questions ("Question → …") is quoted
  *  ("> "), again until no question's lead matches it, so it can't settle that question unseen; every

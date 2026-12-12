@@ -8,7 +8,9 @@ import {
   botItemHeldAnswersComment,
   botItemLoneCommentOverLimit,
   readBotItemHeldAnswers,
-  writeBotItemHeldAnswers
+  readBotItemHeldDraft,
+  writeBotItemHeldAnswers,
+  writeBotItemHeldNote
 } from './bot-item-held-answers'
 
 const shape: BotItemQuestionShape = {
@@ -90,6 +92,21 @@ it('clears on delivery only the lines still holding what was sent, and lines of 
       answers: [null, 'changed since']
     })
   ).toBe(writeBotItemHeldAnswers(shape, [null, null, botItemHeldAnswer('appended later')]))
+})
+
+it('only clears the card note that the delivered reply carried', () => {
+  const initial = writeBotItemHeldNote(shape, 'Which hosts? → Internal', 'Use staging.')
+  const { held, note } = readBotItemHeldDraft(shape, initial)
+  const reply = botItemHeldAnswersComment(shape, held, undefined, note)
+  const intent = { askId: 'e1', shape, answers: reply.answers, note: reply.note }
+  expect(reply.text).toBe('Which hosts? → Internal\nNote: Use staging.')
+  expect(botItemHeldAnswersAfterDelivery(initial, intent)).toBe('')
+
+  const edited = writeBotItemHeldNote(shape, initial, 'Run the tests first.')
+  expect(readBotItemHeldDraft(shape, botItemHeldAnswersAfterDelivery(edited, intent))).toEqual({
+    held: [null, null, null],
+    note: 'Run the tests first.'
+  })
 })
 
 it('measures words with nothing held as sent, not as the quoted held-answers comment', () => {

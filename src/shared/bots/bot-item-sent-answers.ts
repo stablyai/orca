@@ -47,7 +47,9 @@ export function botItemPendingAnswersOnly(entry: BotItemPendingComment): boolean
  *  comment while its answers show on the ask's lines. */
 export function botItemPendingWordsBesideAnswers(entry: BotItemPendingComment): string | null {
   const { intent } = entry
-  return intent && intent.shape.decisions.length > 1 && intent.rideAlongText !== undefined
+  return intent &&
+    intent.shape.decisions.length > 1 &&
+    (intent.rideAlongText !== undefined || intent.note !== undefined)
     ? botItemWordsBesideAnswers(
         intent.shape,
         botItemPendingCommentText(entry),

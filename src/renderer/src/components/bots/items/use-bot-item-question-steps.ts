@@ -83,7 +83,7 @@ export function useBotItemQuestionSteps(
   const oneLine = waiting ? null : botItemWaitingLine(item, events)
   const boxScope = botItemCommentDraftScope(bot, item.uid)
   const heldScope = botItemHeldAnswersScope(bot, item.uid, askId)
-  const { held, hold } = useBotItemHeldAnswers(heldScope, shape, boxScope)
+  const { held, hold, note, setNote } = useBotItemHeldAnswers(heldScope, shape, boxScope)
   const sent = botItemSentAnswers(pending)
   const sending = (waiting && sent.get(askId)) || null
   const skipping = pending.find(
@@ -140,10 +140,9 @@ export function useBotItemQuestionSteps(
       return waiting?.answers[at] && !waiting.byOrder[at] ? null : (held[at] ?? null)
     })
   const post = (
-    { text, paths, skills, answers, rideAlongText }: BotItemHeldComment,
+    { text, paths, skills, ...reply }: BotItemHeldComment,
     skipped?: readonly number[]
-  ): void =>
-    send(text, paths, askId, undefined, skills, skipped, { askId, shape, answers, rideAlongText })
+  ): void => send(text, paths, askId, undefined, skills, skipped, { askId, shape, ...reply })
   // Held until the last open line has an answer: then every answer goes, the held copy kept to recover.
   // What the card shows is what goes: a folded line counts as answered, while the line shown open to
   // change, or one the box's unsent words name, waits for its new answer (only the box's own Enter,
@@ -166,7 +165,7 @@ export function useBotItemQuestionSteps(
     }
     hold(stored(index, answer))
     setSkipped(index, false)
-    if (comment && lines.every((at) => next[at] && settled(at))) {
+    if (comment && !note.trim() && lines.every((at) => next[at] && settled(at))) {
       post(comment)
     }
     return null
@@ -220,7 +219,7 @@ export function useBotItemQuestionSteps(
         apply && at === apply.index ? (apply.words ? botItemHeldAnswer(apply.words) : null) : pick
       )
       if (posting.some(Boolean)) {
-        const comment = botItemHeldAnswersComment(shape, posting)
+        const comment = botItemHeldAnswersComment(shape, posting, undefined, note)
         const over = botItemCommentOverLimit(comment)
         if (over) {
           return over
@@ -281,7 +280,7 @@ export function useBotItemQuestionSteps(
         }
       } else if (picks.some(Boolean)) {
         // The picks name their lines; the words ride along answering none.
-        const comment = botItemHeldAnswersComment(shape, picks, answer)
+        const comment = botItemHeldAnswersComment(shape, picks, answer, note)
         const over = botItemCommentOverLimit(comment)
         if (over) {
           return over
@@ -312,6 +311,7 @@ export function useBotItemQuestionSteps(
     ? {
         askId,
         shape,
+        note: { value: note, onChange: setNote },
         picks,
         lines,
         pick,

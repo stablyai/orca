@@ -13,6 +13,7 @@ import {
 import { MAX_SKILL_REFS } from '../rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { BotItemQuestionShape } from './bot-item-ask'
 import {
+  botItemAnswerNote,
   botItemAnswersText,
   botItemNamedAnswers,
   botItemRideAlongText
@@ -54,9 +55,10 @@ export function botItemHeldAnswerIsReply(
 // Bumped only with a change to what a stored line holds; anything else reads as the old text.
 const FORMAT = 2
 
-const StoredLines = lazyZodSchema(() =>
+const StoredDraft = lazyZodSchema(() =>
   z.object({
     v: z.literal(FORMAT),
+    note: z.string().optional(),
     lines: z.array(
       z.object({
         question: z.string(),
@@ -69,56 +71,79 @@ const StoredLines = lazyZodSchema(() =>
 )
 
 type StoredLine = BotItemHeldAnswer & { question: string }
+type HeldDraft = { lines: StoredLine[]; note?: string }
 
-/** Stored lines by their question; null for text an older build stored. */
-function storedLines(stored: string): StoredLine[] | null {
+function storedDraft(stored: string): HeldDraft | null {
   if (!stored.startsWith('{')) {
     return null
   }
   try {
-    const parsed = StoredLines.safeParse(JSON.parse(stored))
-    return parsed.success ? parsed.data.lines : null
+    const parsed = StoredDraft.safeParse(JSON.parse(stored))
+    return parsed.success ? parsed.data : null
   } catch {
     return null
   }
 }
 
-function linesFor(shape: BotItemQuestionShape, stored: string): StoredLine[] {
+function draftFor(shape: BotItemQuestionShape, stored: string): HeldDraft {
   return (
-    storedLines(stored) ??
-    // Builds before files were held stored the words alone, as the "Question → words" lines they post as.
-    botItemNamedAnswers(shape, stored).flatMap((words, index) =>
-      words ? [{ question: shape.decisions[index]!.question, ...botItemHeldAnswer(words) }] : []
-    )
+    storedDraft(stored) ??
+      // Builds before files were held stored the words alone, as the "Question → words" lines they post as.
+      {
+        lines: botItemNamedAnswers(shape, stored).flatMap((words, index) =>
+          words ? [{ question: shape.decisions[index]!.question, ...botItemHeldAnswer(words) }] : []
+        )
+      }
   )
 }
 
-function writeLines(lines: readonly StoredLine[]): string {
-  return lines.length > 0 ? JSON.stringify({ v: FORMAT, lines }) : ''
+function writeDraft(lines: readonly StoredLine[], note: string = ''): string {
+  return lines.length > 0 || note
+    ? JSON.stringify({ v: FORMAT, lines, ...(note ? { note } : {}) })
+    : ''
 }
 
-/** An ask's held answers, per question line, from what the draft store keeps. */
+export function readBotItemHeldDraft(
+  shape: BotItemQuestionShape,
+  stored: string
+): { held: (BotItemHeldAnswer | null)[]; note: string } {
+  const { lines, note = '' } = draftFor(shape, stored)
+  return {
+    held: shape.decisions.map(({ question }) => {
+      const line = lines.find((held) => held.question === question)
+      return line ? { words: line.words, images: line.images, skills: line.skills } : null
+    }),
+    note
+  }
+}
+
 export function readBotItemHeldAnswers(
   shape: BotItemQuestionShape,
   stored: string
 ): (BotItemHeldAnswer | null)[] {
-  const lines = linesFor(shape, stored)
-  return shape.decisions.map(({ question }) => {
-    const line = lines.find((held) => held.question === question)
-    return line ? { words: line.words, images: line.images, skills: line.skills } : null
-  })
+  return readBotItemHeldDraft(shape, stored).held
+}
+
+export function writeBotItemHeldNote(
+  shape: BotItemQuestionShape,
+  stored: string,
+  note: string
+): string {
+  return writeDraft(draftFor(shape, stored).lines, note)
 }
 
 /** What the draft store keeps for an ask's held answers: empty when none is held. */
 export function writeBotItemHeldAnswers(
   shape: BotItemQuestionShape,
-  held: BotItemHeldAnswers
+  held: BotItemHeldAnswers,
+  note = ''
 ): string {
-  return writeLines(
+  return writeDraft(
     shape.decisions.flatMap(({ question }, index) => {
       const answer = held[index]
       return answer ? [{ question, ...answer }] : []
-    })
+    }),
+    note
   )
 }
 
@@ -133,15 +158,18 @@ export function botItemHeldAnswerWas(answer: BotItemHeldAnswer | null, sent: str
  *  send, stay. */
 export function botItemHeldAnswersAfterDelivery(
   stored: string,
-  { shape, answers }: BotItemPendingIntent
+  { shape, answers, note: sentNote }: BotItemPendingIntent
 ): string {
-  const lines = linesFor(shape, stored)
+  const { lines, note } = draftFor(shape, stored)
   const kept = lines.filter((line) => {
     const index = shape.decisions.findIndex(({ question }) => question === line.question)
     const sent = answers[index]
     return !(sent && botItemHeldAnswerWas(line, sent))
   })
-  return kept.length === lines.length ? stored : writeLines(kept)
+  const clearNote = sentNote !== undefined && note?.trim() === sentNote
+  return kept.length === lines.length && !clearNote
+    ? stored
+    : writeDraft(kept, clearNote ? '' : note)
 }
 
 /** One comment for held answers, in the ask's order, and what rides with it: each line's images
@@ -155,12 +183,14 @@ export type BotItemHeldComment = {
   answers: (string | null)[]
   /** The ride-along words as the box sent them, when the comment quotes them. */
   rideAlongText?: string
+  note?: string
 }
 
 export function botItemHeldAnswersComment(
   shape: BotItemQuestionShape,
   held: BotItemHeldAnswers,
-  rideAlong?: BotItemHeldAnswer
+  rideAlong?: BotItemHeldAnswer,
+  note = ''
 ): BotItemHeldComment {
   const paths: string[] = []
   const skills = new Map<string, BotItemCommentSkill>()
@@ -176,15 +206,19 @@ export function botItemHeldAnswersComment(
     const answer = held[index]
     return answer ? take(answer) : null
   })
-  const text = rideAlong
-    ? botItemRideAlongText(shape, answers, take(rideAlong))
-    : botItemAnswersText(shape, answers)
+  const noteText = botItemAnswerNote(note)
+  const extra = [rideAlong ? take(rideAlong) : '', noteText].filter(Boolean).join('\n\n')
+  const text =
+    rideAlong || noteText
+      ? botItemRideAlongText(shape, answers, extra)
+      : botItemAnswersText(shape, answers)
   return {
     text,
     paths,
     skills: [...skills.values()],
     answers,
-    ...(rideAlong ? { rideAlongText: rideAlong.words } : {})
+    ...(rideAlong ? { rideAlongText: rideAlong.words } : {}),
+    ...(noteText ? { note: note.trim() } : {})
   }
 }
 
@@ -194,6 +228,7 @@ export type BotItemHeldAnswersLimit = {
   kind: 'images' | 'skills' | 'text'
   max: number
   alone?: true
+  withNote?: true
 }
 
 /** One comment as it posts, its "Question →" lines too, against what the host takes. */
@@ -201,6 +236,7 @@ export function botItemCommentOverLimit(comment: {
   text: string
   paths: readonly string[]
   skills: readonly BotItemCommentSkill[]
+  note?: string
 }): BotItemHeldAnswersLimit | null {
   if (comment.paths.length > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
     return { kind: 'images', max: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
@@ -209,7 +245,7 @@ export function botItemCommentOverLimit(comment: {
     return { kind: 'skills', max: MAX_SKILL_REFS }
   }
   return comment.text.length > BOT_ITEM_LIMITS.text
-    ? { kind: 'text', max: BOT_ITEM_LIMITS.text }
+    ? { kind: 'text', max: BOT_ITEM_LIMITS.text, ...(comment.note ? { withNote: true } : {}) }
     : null
 }
 

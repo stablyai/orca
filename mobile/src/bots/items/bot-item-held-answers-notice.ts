@@ -4,8 +4,15 @@ import type { Translate } from '../../i18n/mobile-i18n'
 /** Why an answer was kept back: the comment it goes in would pass one comment's limit. */
 export function botItemHeldAnswersLimitNotice(
   t: Translate,
-  { kind, max, alone }: BotItemHeldAnswersLimit
+  { kind, max, alone, withNote }: BotItemHeldAnswersLimit
 ): string {
+  if (kind === 'text' && withNote) {
+    return t(
+      'bots.items.ask.noteTextLimit',
+      'The answers and note share a {{max}}-character limit. Shorten them and try again.',
+      { max }
+    )
+  }
   if (kind === 'text' && alone) {
     return t(
       'bots.items.commentTextLimit',

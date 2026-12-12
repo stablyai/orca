@@ -109,10 +109,12 @@ function Card({
   )
   const [reopened, setReopened] = useState<number | null>(null)
   const [skipped, setSkipped] = useState<readonly number[]>([])
+  const [note, setNote] = useState('')
   const lines = shape.decisions.flatMap((_, index) => (answered[index] ? [] : [index]))
   const steps: BotItemQuestionSteps = {
     askId: 'q1',
     shape,
+    note: { value: note, onChange: setNote },
     picks: picks.map((pick, index) => (lines.includes(index) ? pick : null)),
     lines,
     pick: (index, words) => {

@@ -3,26 +3,33 @@
 // words, one question at a time when there are several. The answers post as one comment naming the ask,
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
 import { useContext, useEffect, useState } from 'react'
-import { Alert, Keyboard, Pressable, Text } from 'react-native'
+import { Alert, Keyboard, Pressable, Text, View } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape
 } from '../../../../src/shared/bots/bot-item-ask'
-import { botItemAnswersText } from '../../../../src/shared/bots/bot-item-answer-lines'
+import {
+  botItemCommentOverLimit,
+  botItemHeldAnswer,
+  botItemHeldAnswersComment
+} from '../../../../src/shared/bots/bot-item-held-answers'
 import { botItemWaitingAsk } from '../../../../src/shared/bots/bot-item-question-answers'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
   type BotItemEvent
 } from '../../../../src/shared/bots/bot-items'
+import type { BotItemCardReply } from '../../../../src/shared/bots/use-bot-item-question-steps'
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { MessageBox } from '../../components/composer-input/MessageBox'
 import { MobileNativeChatAsk } from '../../session/native-chat/input/prompts/MobileNativeChatAsk'
+import { ASK_CARD_PADDING } from '../../session/native-chat/input/prompts/MobileNativeChatAsk.styles'
 import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import {
   setMobileComposerFocused,
@@ -32,8 +39,10 @@ import { useMobilePromptTypingDeferral } from '../../session/native-chat/input/p
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import {
   readBotItemAskCardDraft,
+  readBotItemAskCardNote,
   retireBotItemAskCardDraft,
-  saveBotItemAskCardDraft
+  saveBotItemAskCardDraft,
+  saveBotItemAskCardNote
 } from './bot-item-ask-card-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 
@@ -140,8 +149,9 @@ function askPrompt({ shape, open }: OpenAsk): AskPrompt {
  *  lines it leaves unanswered. */
 function answerOf(
   { shape, open }: OpenAsk,
-  selections: readonly AskAnswerSelection[]
-): { text: string; skipped: number[] } {
+  selections: readonly AskAnswerSelection[],
+  note: string
+): { text: string; skipped: number[]; note?: string } {
   const answers = shape.decisions.map((): string | null => null)
   selections.forEach((selection, at) => {
     const index = open[at]!
@@ -149,12 +159,91 @@ function answerOf(
     const words = [...labels, selection.other?.trim() ?? ''].filter(Boolean).join(', ')
     answers[index] = words || null
   })
-  return {
-    // One question takes the words alone, as a quick reply sends them.
-    text: shape.decisions.length > 1 ? botItemAnswersText(shape, answers) : (answers[0] ?? ''),
-    skipped: open.filter((index) => !answers[index])
+  const skipped = open.filter((index) => !answers[index])
+  if (!answers.some(Boolean) || shape.decisions.length === 1) {
+    return { text: answers[0] ?? '', skipped }
   }
+  const held = answers.map((words) => (words ? botItemHeldAnswer(words) : null))
+  const comment = botItemHeldAnswersComment(shape, held, undefined, note)
+  return { text: comment.text, skipped, note: comment.note }
 }
+
+function MobileBotItemAskForm({
+  itemKey,
+  ask,
+  online,
+  autoFocus,
+  fold,
+  send
+}: {
+  itemKey: string
+  ask: OpenAsk
+  online: boolean
+  autoFocus: boolean
+  fold: () => void
+  send: (text: string, answering: BotItemCardReply) => void
+}): React.JSX.Element {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(noteStylesSheet)
+  const [note, setNote] = useState(() => readBotItemAskCardNote(itemKey, ask.askId))
+  const label = t('bots.items.ask.note', 'Note for all answers')
+  return (
+    <MobileNativeChatAsk
+      prompt={askPrompt(ask)}
+      questionKeys={ask.open.map(String)}
+      drafts={{
+        saved: readBotItemAskCardDraft(itemKey, ask.askId),
+        onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions)
+      }}
+      footerField={
+        ask.shape.decisions.length > 1
+          ? {
+              explicitSend: note.trim() !== '',
+              content: (
+                <View style={styles.note}>
+                  <Text style={styles.noteLabel}>{label}</Text>
+                  <MessageBox
+                    accessibilityLabel={label}
+                    lines={NOTE_LINES}
+                    maxLength={BOT_ITEM_LIMITS.text}
+                    value={note}
+                    onChangeText={(next) => {
+                      saveBotItemAskCardNote(itemKey, ask.askId, next)
+                      setNote(next)
+                    }}
+                    editable={online}
+                  />
+                </View>
+              )
+            }
+          : undefined
+      }
+      answerPending={!online}
+      onAnswer={async (selections) => {
+        const { text, skipped, note: sentNote } = answerOf(ask, selections, note)
+        if (!text) {
+          return false
+        }
+        const over = botItemCommentOverLimit({ text, paths: [], skills: [], note: sentNote })
+        if (over) {
+          Alert.alert(botItemHeldAnswersLimitNotice(t, over))
+          return false
+        }
+        send(text, { askId: ask.askId, skipped, ...(sentNote ? { note: sentNote } : {}) })
+        return true
+      }}
+      onCollapse={fold}
+      autoFocus={autoFocus}
+      answerLines={ANSWER_LINES}
+    />
+  )
+}
+
+const NOTE_LINES = { min: 2, max: 3 }
+const noteStylesSheet = themedStyleSheet((colors) => ({
+  note: { paddingHorizontal: ASK_CARD_PADDING, paddingTop: spacing.sm, gap: spacing.xs },
+  noteLabel: { ...type.rowSubtitle, color: colors.textSecondary }
+}))
 
 export function useMobileBotItemAskSlot({
   itemKey,
@@ -177,7 +266,7 @@ export function useMobileBotItemAskSlot({
   /** The host's read of the item and the events loaded so far, which retire its kept card; null
    *  until read. */
   host: { item: BotItem; events: readonly BotItemEvent[] } | null
-  send: (text: string, answering: { askId: string; skipped: readonly number[] }) => void
+  send: (text: string, answering: BotItemCardReply) => void
   commentScope?: string | null
   hasDraft?: boolean
 }): {
@@ -191,7 +280,6 @@ export function useMobileBotItemAskSlot({
   /** Folds the card to its strip, as Not now does. */
   fold: () => void
 } {
-  const t = useMobileTranslation()
   const [folded, setFolded] = useState<string | null>(null)
   // As chat's card, it waits while dictation runs or lands in the box.
   const mic = useContext(BotItemCommentMicContext)
@@ -240,33 +328,14 @@ export function useMobileBotItemAskSlot({
     // One card per ask: a line answered elsewhere leaves it, and the other lines keep their picks.
     // Offline it folds, so the comment box says why; its picks stay for when the host is back.
     card: (
-      <MobileNativeChatAsk
-        key={ask.askId}
-        prompt={askPrompt(ask)}
-        questionKeys={ask.open.map(String)}
-        drafts={{
-          saved: readBotItemAskCardDraft(itemKey, ask.askId),
-          onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions)
-        }}
-        answerPending={!online}
-        onAnswer={async (selections) => {
-          const { text, skipped } = answerOf(ask, selections)
-          if (!text) {
-            return false
-          }
-          // The host refuses a longer comment, and every Retry with it: the card keeps its picks.
-          if (text.length > BOT_ITEM_LIMITS.text) {
-            Alert.alert(
-              botItemHeldAnswersLimitNotice(t, { kind: 'text', max: BOT_ITEM_LIMITS.text })
-            )
-            return false
-          }
-          send(text, { askId: ask.askId, skipped })
-          return true
-        }}
-        onCollapse={fold}
+      <MobileBotItemAskForm
+        key={`${itemKey}:${ask.askId}`}
+        ask={ask}
+        itemKey={itemKey}
+        online={online}
+        fold={fold}
+        send={send}
         autoFocus={askShown}
-        answerLines={ANSWER_LINES}
       />
     )
   }

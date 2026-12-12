@@ -141,7 +141,7 @@ function open(
 const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
 
 const otherInput = (): ReactTestInstance | undefined =>
-  tree!.root.findAll((node) => isHost(node, 'MessageBox'))[0]
+  tree!.root.findAll((node) => isHost(node, 'MessageBox') && 'inputRef' in node.props)[0]
 
 const pressable = (label: string): ReactTestInstance =>
   tree!.root.find(
