@@ -113,6 +113,7 @@ describe('empty selector flags', () => {
       ]
     ],
     ['automations trigger-options', 'bot', ['automations', 'trigger-options'], []],
+    ['automations edit', 'provider', ['automations', 'edit'], [['id', 'auto-1']]],
     ['automations create', 'bot', ['automations', 'create'], [['trigger', 'daily']]],
     [
       'automations create',
@@ -428,6 +429,28 @@ describe('empty selector flags', () => {
       `Missing value for --${flag}`
     )
     expect(call).not.toHaveBeenCalled()
+  })
+
+  // The bot is looked up first, so only the create that would drop the item link must not happen.
+  it('automations create rejects a blank --item before creating the automation', async () => {
+    const { client, call } = clientWithSpy()
+    call.mockImplementation(async (method) => ({
+      id: 'req-1',
+      ok: true,
+      _meta: { runtimeId: 'rt' },
+      result: method === 'bots.list' ? { bots: [{ id: 'b1', name: 'helper' }] } : {}
+    }))
+    const flags = new Map<string, string | boolean>([
+      ['bot', 'helper'],
+      ['trigger', 'daily'],
+      ['name', 'Nightly'],
+      ['prompt', 'x'],
+      ['item', '']
+    ])
+    await expect(
+      dispatch(['automations', 'create'], { flags, client, cwd: '/tmp', json: true })
+    ).rejects.toThrow('Missing value for --item')
+    expect(call.mock.calls.map(([method]) => method)).toEqual(['bots.list'])
   })
 
   it("bot new-chat without --bot still resets the caller's own chat", async () => {

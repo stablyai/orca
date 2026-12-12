@@ -13,6 +13,7 @@ import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -81,7 +82,8 @@ export function getProviderFlag(flags: Map<string, string | boolean>): TuiAgent 
 export function getOptionalProviderFlag(
   flags: Map<string, string | boolean>
 ): TuiAgent | undefined {
-  const provider = getOptionalStringFlag(flags, 'provider')
+  // A blank --provider must fail: dropped, the edit keeps the automation's current agent.
+  const provider = getPresentStringFlag(flags, 'provider')
   if (provider === undefined) {
     return undefined
   }
