@@ -25345,6 +25345,26 @@
         "namesAndMore": "{{names}} et d’autres"
       }
     },
+    "agentSessionAccountMove": {
+      "trigger": "Compte Claude",
+      "ownFolder": "Dossier Claude personnel",
+      "hint": "Redémarre ce terminal et reprend sa conversation sur le compte choisi.",
+      "loading": "Chargement des comptes…",
+      "needsSignIn": "Connectez-vous d’abord",
+      "moved": "Terminal déplacé vers {{account}}",
+      "working": "Claude travaille dans ce terminal",
+      "workingDescription": "Le déplacer maintenant arrête le tour en cours.",
+      "stopAndMove": "Arrêter et déplacer",
+      "failed": "Le terminal n’a pas été déplacé",
+      "notFound": "Le terminal n’est plus ouvert.",
+      "notSupported": "Les terminaux SSH, WSL et Claude Agent Teams gardent leur propre connexion.",
+      "noSession": "Orca ne sait pas quelle conversation ce terminal exécute.",
+      "alreadyThere": "La conversation s’exécute déjà sur ce compte.",
+      "accountUnavailable": "Ce compte ne peut pas exécuter de terminaux sur cet ordinateur.",
+      "signInFirst": "Connectez-vous d’abord à ce compte.",
+      "busy": "Un autre redémarrage ou terminal détient cette conversation. Réessayez dans un instant.",
+      "restartFailed": "Le terminal n’a pas pu redémarrer. Relancez-le pour reprendre la conversation."
+    },
     "agentSessionContinuation": {
       "preparingContext": "Préparation du contexte enregistré du chat…",
       "handOffToAnotherAgent": "Passer à un agent",

@@ -26691,6 +26691,26 @@
         "namesWithCount": "{{names}} +{{value0}}"
       }
     },
+    "agentSessionAccountMove": {
+      "trigger": "Conta do Claude",
+      "ownFolder": "Pasta própria do Claude",
+      "hint": "Reinicia este terminal e retoma a conversa na conta escolhida.",
+      "loading": "Carregando contas…",
+      "needsSignIn": "Entre primeiro",
+      "moved": "Terminal movido para {{account}}",
+      "working": "O Claude está trabalhando neste terminal",
+      "workingDescription": "Movê-lo agora interrompe o turno atual.",
+      "stopAndMove": "Parar e mover",
+      "failed": "O terminal não foi movido",
+      "notFound": "O terminal não está mais aberto.",
+      "notSupported": "Terminais SSH, WSL e Claude Agent Teams mantêm o próprio login.",
+      "noSession": "O Orca não sabe qual conversa este terminal executa.",
+      "alreadyThere": "A conversa já é executada nessa conta.",
+      "accountUnavailable": "Essa conta não pode executar terminais neste computador.",
+      "signInFirst": "Entre nessa conta primeiro.",
+      "busy": "Outro reinício ou terminal está com esta conversa. Tente novamente em instantes.",
+      "restartFailed": "Não foi possível reiniciar o terminal. Inicie-o de novo para retomar a conversa."
+    },
     "agentSessionContinuation": {
       "untitledSession": "Sessão atual",
       "agent": "Agente",

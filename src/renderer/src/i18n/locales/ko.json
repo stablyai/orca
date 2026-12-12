@@ -24440,6 +24440,26 @@
         "namesAndMore": "{{names}} 외"
       }
     },
+    "agentSessionAccountMove": {
+      "trigger": "Claude 계정",
+      "ownFolder": "자체 Claude 폴더",
+      "hint": "이 터미널을 다시 시작하고 선택한 계정에서 대화를 이어갑니다.",
+      "loading": "계정을 불러오는 중…",
+      "needsSignIn": "먼저 로그인",
+      "moved": "터미널을 {{account}}(으)로 옮겼습니다",
+      "working": "이 터미널에서 Claude가 작업 중입니다",
+      "workingDescription": "지금 옮기면 현재 턴이 중지됩니다.",
+      "stopAndMove": "중지하고 옮기기",
+      "failed": "터미널을 옮기지 못했습니다",
+      "notFound": "터미널이 더 이상 열려 있지 않습니다.",
+      "notSupported": "SSH, WSL 및 Claude Agent Teams 터미널은 자체 로그인을 유지합니다.",
+      "noSession": "Orca가 이 터미널에서 실행 중인 대화를 알 수 없습니다.",
+      "alreadyThere": "대화가 이미 해당 계정에서 실행 중입니다.",
+      "accountUnavailable": "해당 계정은 이 컴퓨터에서 터미널을 실행할 수 없습니다.",
+      "signInFirst": "먼저 해당 계정에 로그인하세요.",
+      "busy": "다른 재시작이나 터미널이 이 대화를 사용 중입니다. 잠시 후 다시 시도하세요.",
+      "restartFailed": "터미널을 다시 시작하지 못했습니다. 다시 시작하면 대화를 이어갈 수 있습니다."
+    },
     "agentSessionContinuation": {
       "preparingContext": "저장된 채팅 컨텍스트 준비 중…",
       "handOffToAnotherAgent": "에이전트에게 넘기기",

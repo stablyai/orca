@@ -24308,6 +24308,26 @@
         "namesAndMore": "{{names}} 等"
       }
     },
+    "agentSessionAccountMove": {
+      "trigger": "Claude 账户",
+      "ownFolder": "自有 Claude 文件夹",
+      "hint": "重启此终端，并在所选账户上继续其对话。",
+      "loading": "正在加载账户…",
+      "needsSignIn": "请先登录",
+      "moved": "终端已移至 {{account}}",
+      "working": "Claude 正在此终端中工作",
+      "workingDescription": "现在移动会停止当前轮次。",
+      "stopAndMove": "停止并移动",
+      "failed": "终端未移动",
+      "notFound": "终端已不再打开。",
+      "notSupported": "SSH、WSL 和 Claude Agent Teams 终端保留各自的登录。",
+      "noSession": "Orca 不知道此终端运行的是哪个对话。",
+      "alreadyThere": "该对话已在此账户上运行。",
+      "accountUnavailable": "该账户无法在此电脑上运行终端。",
+      "signInFirst": "请先登录该账户。",
+      "busy": "另一个重启或终端正占用此对话。请稍后重试。",
+      "restartFailed": "终端无法重启。请重新启动以继续对话。"
+    },
     "agentSessionContinuation": {
       "preparingContext": "正在准备已保存的聊天上下文…",
       "handOffToAnotherAgent": "交接给智能体",

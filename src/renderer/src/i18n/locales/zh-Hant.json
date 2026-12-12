@@ -25431,6 +25431,26 @@
         "namesAndMore": "{{names}} 等檔案"
       }
     },
+    "agentSessionAccountMove": {
+      "trigger": "Claude 帳戶",
+      "ownFolder": "自有 Claude 資料夾",
+      "hint": "重新啟動此終端機，並在所選帳戶上繼續其對話。",
+      "loading": "正在載入帳戶…",
+      "needsSignIn": "請先登入",
+      "moved": "終端機已移至 {{account}}",
+      "working": "Claude 正在此終端機中工作",
+      "workingDescription": "現在移動會停止目前的回合。",
+      "stopAndMove": "停止並移動",
+      "failed": "終端機未移動",
+      "notFound": "終端機已不再開啟。",
+      "notSupported": "SSH、WSL 和 Claude Agent Teams 終端機保留各自的登入。",
+      "noSession": "Orca 不知道此終端機執行的是哪個對話。",
+      "alreadyThere": "該對話已在此帳戶上執行。",
+      "accountUnavailable": "該帳戶無法在此電腦上執行終端機。",
+      "signInFirst": "請先登入該帳戶。",
+      "busy": "另一個重新啟動或終端機正佔用此對話。請稍後再試。",
+      "restartFailed": "終端機無法重新啟動。請重新啟動以繼續對話。"
+    },
     "agentSessionContinuation": {
       "preparingContext": "正在準備已儲存的聊天上下文…",
       "handOffToAnotherAgent": "交接給代理程式",
