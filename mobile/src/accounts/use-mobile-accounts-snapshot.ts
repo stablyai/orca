@@ -56,10 +56,11 @@ export function useMobileAccountsSnapshot({
     NO_ACCOUNT_ORDER_INPUT,
     { enabled: connState === 'connected', staleTime: orderSignalled ? Infinity : undefined }
   )
-  const order =
+  const orderState =
     connState === 'connected' && lastConnectedAt !== null && orderReadAt >= lastConnectedAt
       ? savedOrder
       : undefined
+  const order = orderState?.order
   // Dated by when its read was sent, so a failure from an earlier connection doesn't outlive it.
   const [failure, setFailure] = useState<{ message: string; at: number } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -166,6 +167,9 @@ export function useMobileAccountsSnapshot({
     error,
     refreshing,
     refresh: refreshAll,
-    acceptSnapshot
+    refreshOrder,
+    acceptSnapshot,
+    /** Switching state and order writability from this connection's settings read; null until it answers. */
+    orderState: orderState ?? null
   }
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import {
+  Platform,
   Pressable,
   Text,
   View,
@@ -12,6 +13,8 @@ import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
+
+const WEB = Platform.OS === 'web'
 
 // Imported only through ListGroup, so it shares ListGroup's page chunk.
 export const LIST_ROW_PADDING = spacing.lg
@@ -225,7 +228,8 @@ export function ListRow({
       {picker ? <ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
     </>
   )
-  if (onPress === undefined) {
+  // A row with only a long press (e.g. the picked account) still needs the Pressable to hear it.
+  if (onPress === undefined && onLongPress === undefined) {
     return (
       <View
         style={rowStyle}
@@ -244,6 +248,9 @@ export function ListRow({
     <Pressable
       onPress={() => {
         // Picking a new option ticks; re-tapping the picked one or opening a screen doesn't.
+        if (!onPress) {
+          return
+        }
         if (selected === false || checked !== undefined) {
           triggerSelection()
         }
@@ -258,6 +265,18 @@ export function ListRow({
           : undefined
       }
       delayLongPress={onLongPress ? 400 : undefined}
+      // On web the context-menu key (or Shift+F10) stands in for the long press, so keyboards reach it.
+      onKeyDown={
+        WEB && onLongPress && !inertState.disabled
+          ? (event) => {
+              const { key, shiftKey } = event.nativeEvent
+              if (key === 'ContextMenu' || (shiftKey && key === 'F10')) {
+                event.preventDefault()
+                onLongPress()
+              }
+            }
+          : undefined
+      }
       disabled={inertState.disabled}
       accessibilityRole={accessibilityRole ?? (selected === undefined ? 'button' : 'radio')}
       accessibilityActions={accessibilityActions}

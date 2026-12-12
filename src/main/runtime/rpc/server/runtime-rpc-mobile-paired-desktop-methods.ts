@@ -64,6 +64,9 @@ export const PAIRED_DESKTOP_METHODS = [
   'accounts.hostSignInSubmitCode',
   'accounts.hostSignInWait',
   'accounts.list',
+  // Removing a saved login asks the person to confirm on the phone first.
+  'accounts.removeClaude',
+  'accounts.removeCodex',
   'accounts.renameClaude',
   'accounts.renameCodex',
   'accounts.selectClaude',
