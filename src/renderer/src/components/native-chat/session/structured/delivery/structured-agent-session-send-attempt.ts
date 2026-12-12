@@ -124,7 +124,7 @@ function sharedBotHostAnswer(error: unknown): StructuredAgentSessionSendAttempt 
 export async function attemptStructuredAgentSessionSend(args: {
   entry: StructuredAgentSessionPendingSend
   target: RuntimeClientTarget
-  beforeIssue: () => void
+  beforeIssue: () => boolean | void
   abandoned: () => boolean
   reconcile: (uncertain: boolean) => void
 }): Promise<StructuredAgentSessionSendAttempt | null> {
@@ -164,7 +164,9 @@ export async function attemptStructuredAgentSessionSend(args: {
   if (fence === null && !shared) {
     return { kind: 'not-sent', parts: NOT_SENT }
   }
-  args.beforeIssue()
+  if (args.beforeIssue() === false) {
+    return { kind: 'not-sent', parts: [...NOT_SENT, 'messageNotSaved'] }
+  }
   const params = structuredAgentSessionMessageSendMutation({
     sessionId: entry.sessionId,
     clientOperationId: entry.clientMessageId,

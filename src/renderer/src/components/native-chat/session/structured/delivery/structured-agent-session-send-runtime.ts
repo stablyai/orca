@@ -22,6 +22,13 @@ import {
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 
+import {
+  discardUnissuedStructuredUpload,
+  hasUnissuedStructuredUploadCheckpoint,
+  releaseUnissuedStructuredUploadCheckpoints,
+  discardUploadCheckpointAfterDraftWrite
+} from './structured-agent-session-upload-checkpoint'
+
 export const STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS = 30_000
 
 export type StructuredAgentSessionSendOutcome = 'recorded' | 'returned' | 'unconfirmed' | 'dropped'
@@ -91,11 +98,12 @@ export function stopStructuredAgentSessionPendingSend(
 export function returnUnissuedStructuredAgentSessionUploads(): void {
   for (const sessionId of structuredAgentSessionsWithPendingSends()) {
     for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
-      if (entry.uploadState) {
+      if (hasUnissuedStructuredUploadCheckpoint(entry.clientMessageId)) {
         stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
       }
     }
   }
+  releaseUnissuedStructuredUploadCheckpoints()
 }
 
 export function finish(
@@ -119,7 +127,7 @@ function returnToComposer(
   expiredUploadIds?: ReadonlySet<string>
 ): boolean {
   try {
-    handBackStructuredAgentSessionMessage(
+    return handBackStructuredAgentSessionMessage(
       entry.sessionId,
       entry.clientMessageId,
       entry.body,
@@ -127,7 +135,6 @@ function returnToComposer(
       expiredUploadIds,
       entry.replyCustody?.()
     )
-    return true
   } catch (error) {
     console.error('[native-chat-send] a message could not be put back in the composer', error)
     return false
@@ -138,25 +145,28 @@ export function handBack(
   entry: StructuredAgentSessionPendingSend,
   notice: readonly AgentSessionWriteNoticePart[] | null,
   expiredUploadIds?: ReadonlySet<string>
-): void {
+): StructuredAgentSessionSendOutcome {
+  let outcome: StructuredAgentSessionSendOutcome = 'returned'
   try {
     if (entry.callerKeepsText) {
-      return
+      return outcome
     }
-    const parts: readonly AgentSessionWriteNoticePart[] | null = returnToComposer(
-      entry,
-      expiredUploadIds
-    )
-      ? notice
-      : [...(notice ?? []), 'messageNotSaved']
+    const durable = returnToComposer(entry, expiredUploadIds)
+    if (durable) {
+      discardUnissuedStructuredUpload(entry.clientMessageId)
+    } else {
+      discardUploadCheckpointAfterDraftWrite(entry)
+      outcome = 'dropped'
+    }
+    const parts = durable ? notice : [...(notice ?? []), 'messageNotSaved' as const]
     if (parts?.length) {
       publishStructuredAgentSessionSends(entry.sessionId, {
         notice: agentSessionWriteNoticeText(parts)
       })
     }
+    return outcome
   } finally {
-    // Bookkeeping never holds the chat: whatever the hand-back met, the send ends.
-    finish(entry, 'returned')
+    finish(entry, outcome)
   }
 }
 

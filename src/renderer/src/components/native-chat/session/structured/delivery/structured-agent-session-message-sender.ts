@@ -50,6 +50,8 @@ import {
   type StructuredAgentSessionSendSettlement,
   type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
+import { discardUnissuedStructuredUpload } from './structured-agent-session-upload-checkpoint'
+
 // Bound live sends independently of ordinary in-memory input; only exact host facts reconcile it.
 
 export { pendingStructuredAgentSessionSendSettlement, stopStructuredAgentSessionPendingSend }
@@ -114,17 +116,19 @@ function createSendReservation(
     : undefined
   const held = (): StructuredAgentSessionPendingSend | undefined =>
     sent ? undefined : findStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId)
+  const returnTimedOut = (current: StructuredAgentSessionPendingSend) =>
+    settleReservation({ outcome: handBack(current, ['unreachable', 'notDoneSend']) })
   const deadline = setTimeout(() => {
     const current = held()
     if (current) {
-      handBack(current, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
-      settleReservation({ outcome: 'returned' })
+      returnTimedOut(current)
     }
   }, STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
   const release = (): void => {
     reservations.get(entry.clientMessageId)?.cancel?.('drop')
     clearTimeout(deadline)
     if (held()) {
+      discardUnissuedStructuredUpload(entry.clientMessageId)
       updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, null)
       settleReservation({ outcome: 'dropped' })
     }
@@ -138,11 +142,11 @@ function createSendReservation(
       reservations.get(entry.clientMessageId)?.cancel?.(reason)
     }
     clearTimeout(deadline)
-    handBack(current, null)
+    const outcome = handBack(current, null)
     if (notice !== null) {
       publishStructuredAgentSessionSends(entry.sessionId, { notice })
     }
-    settleReservation({ outcome: 'returned' })
+    settleReservation({ outcome })
   }
   reservations.set(entry.clientMessageId, {
     stop: (reason = 'stop') => failHeld(null, reason),
@@ -202,8 +206,7 @@ function createSendReservation(
       clearTimeout(deadline)
       const remaining = STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS - (Date.now() - current.queuedAt)
       if (remaining <= 0) {
-        handBack(current, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
-        settleReservation({ outcome: 'returned' })
+        returnTimedOut(current)
         return null
       }
       const sending = beginSend(current, target, remaining)
@@ -288,6 +291,7 @@ export function dropStructuredAgentSessionSends(sessionId: string): void {
   for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
     const runtime = runtimes.get(entry.clientMessageId)
     reservations.get(entry.clientMessageId)?.drop()
+    discardUnissuedStructuredUpload(entry.clientMessageId)
     if (runtime) {
       runtime.abort.abort()
       runtime.activity.settle(false)

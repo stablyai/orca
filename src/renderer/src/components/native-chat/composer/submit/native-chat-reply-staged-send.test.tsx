@@ -22,16 +22,21 @@ import {
   resetNativeChatReplyTargetsForTests,
   setNativeChatReplyTarget
 } from '../reply/native-chat-reply-target'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import {
   dropStructuredAgentSessionSends,
+  pendingStructuredAgentSessionSendSettlement,
   resetStructuredAgentSessionSendsForTests,
   retryStructuredAgentSessionPendingSend,
   sendStructuredAgentSessionMessage,
   stopStructuredAgentSessionSends
 } from '../../session/structured/delivery/structured-agent-session-message-sender'
 import { getStructuredAgentSessionPendingSends } from '../../session/structured/delivery/structured-agent-session-pending-sends'
+import { recoverUnissuedStructuredUploadCheckpoints } from '../../session/structured/delivery/structured-agent-session-upload-checkpoint'
 import { returnUnissuedStructuredAgentSessionUploads } from '../../session/structured/delivery/structured-agent-session-send-runtime'
 import { noteStructuredAgentSessionFence } from '../../session/structured/delivery/structured-agent-session-send-attempt'
 
@@ -150,7 +155,10 @@ function fixture() {
   })
   /** Sends `text` from the message box; by default with a Reply just picked on ORIGINAL, or with
    *  `{ pick: false }` with whatever reply the box already holds. */
-  return async (text = words, { pick = true }: { pick?: boolean } = {}): Promise<void> => {
+  return async (
+    text = words,
+    { pick = true, accepted = true }: { pick?: boolean; accepted?: boolean } = {}
+  ): Promise<void> => {
     if (pick) {
       setNativeChatReplyTarget(scope, {
         id: 'reply-live',
@@ -160,7 +168,7 @@ function fixture() {
       })
     }
     await act(async () => {
-      expect(await hook.result.current(text)).toBe(true)
+      expect(await hook.result.current(text)).toBe(accepted)
     })
   }
 }
@@ -200,6 +208,24 @@ function expectReturned(): void {
   })
 }
 
+function refuseStorageWrites(matches: (key: string) => boolean): void {
+  const storage = localStorage
+  vi.stubGlobal('localStorage', {
+    get length() {
+      return storage.length
+    },
+    key: storage.key.bind(storage),
+    getItem: storage.getItem.bind(storage),
+    removeItem: storage.removeItem.bind(storage),
+    setItem(key: string, value: string) {
+      if (matches(key)) {
+        throw new DOMException('full', 'QuotaExceededError')
+      }
+      storage.setItem(key, value)
+    }
+  })
+}
+
 describe('a staged reply while its upload is pending', () => {
   beforeEach(async () => {
     localStorage.clear()
@@ -232,6 +258,7 @@ describe('a staged reply while its upload is pending', () => {
   })
   afterEach(() => {
     resetStructuredAgentSessionSendsForTests()
+    vi.unstubAllGlobals()
     cleanup()
     clearNativeChatComposerDraftsForTests()
   })
@@ -278,20 +305,21 @@ describe('a staged reply while its upload is pending', () => {
         { uploadState, issued: false }
       ])
       expect(readNativeChatComposerDraft(scope).text).toBe('')
+      await recoverUnissuedStructuredUploadCheckpoints()
+      expect(readNativeChatComposerDraft(scope).text).toBe('')
+      const [pending] = getStructuredAgentSessionPendingSends(SESSION)
+      const settlement = pendingStructuredAgentSessionSendSettlement(pending!.clientMessageId)
+      const refusedStorage = createMemoryNativeChatComposerDraftStorage()
+      refusedStorage.refuseWrites = true
+      setNativeChatComposerDraftStorageForTests(refusedStorage)
 
+      refuseStorageWrites((key) => key === 'orca:nativeChatComposerDraftJournal:v1')
+      // A second pagehide finds nothing left to return. No post-pagehide write can succeed.
       returnUnissuedStructuredAgentSessionUploads()
-      // A second pagehide finds nothing left to hand back.
       returnUnissuedStructuredAgentSessionUploads()
       const journalKey = 'orca:nativeChatComposerDraftJournal:v1'
-      const journal = localStorage.getItem(journalKey)
-      expect(journal).not.toBeNull()
-      const entries: Record<string, unknown>[] = JSON.parse(journal!)
-      expect(entries).toEqual([
-        expect.objectContaining({
-          scopeKey: scope,
-          addition: expect.objectContaining({ text: words })
-        })
-      ])
+      expect(localStorage.getItem(journalKey)).toBeNull()
+      expect((await settlement)?.outcome).not.toBe('returned')
 
       mocks.uploads[0]!.finish()
       await flush()
@@ -302,16 +330,24 @@ describe('a staged reply while its upload is pending', () => {
       resetStructuredAgentSessionSendsForTests()
       clearNativeChatComposerDraftsForTests()
       setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
-      // A new renderer replays this journal under a different run ID.
-      localStorage.setItem(
-        journalKey,
-        JSON.stringify(entries.map((entry) => ({ ...entry, run: 'previous-renderer' })))
-      )
+      resetNativeChatReplyTargetsForTests()
       await hydrateNativeChatComposerDrafts()
-      expect(readNativeChatComposerDraft(scope).text).toBe(words)
+      await recoverUnissuedStructuredUploadCheckpoints()
+      await recoverUnissuedStructuredUploadCheckpoints()
+      expectReturned()
       expect(dispatchedBodies()).toEqual([])
     }
   )
+
+  it('keeps the compose box when the durable upload backup cannot be written', async () => {
+    refuseStorageWrites((key) => key.startsWith('orca:nativeChatUnissuedUpload:v1:'))
+    updateNativeChatComposerDraft(scope, { text: words }, 'immediate')
+    await fixture()(words, { accepted: false })
+    expect(readNativeChatComposerDraft(scope).text).toBe(words)
+    expect(readNativeChatReplyTarget(scope)?.messageId).toBe(ORIGINAL)
+    expect(mocks.uploads).toHaveLength(0)
+    expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+  })
 
   it('a reservation dropped mid-upload neither sends nor records anything', async () => {
     const send = fixture()
@@ -329,6 +365,9 @@ describe('a staged reply while its upload is pending', () => {
     mocks.uploads[0]!.finish()
     await flush()
     expect(dispatchedBodies()).toEqual([prepared])
+    returnUnissuedStructuredAgentSessionUploads()
+    await recoverUnissuedStructuredUploadCheckpoints()
+    expect(readNativeChatComposerDraft(scope).text).toBe('')
     expect(nativeChatReplyTargetFromSentText(prepared).target).toMatchObject({
       messageId: '',
       excerpt

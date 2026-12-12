@@ -16,6 +16,8 @@ import {
   type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
 
+import { discardUnissuedStructuredUpload } from './structured-agent-session-upload-checkpoint'
+
 async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> {
   const runtime = runtimes.get(entry.clientMessageId)
   if (!runtime) {
@@ -26,10 +28,14 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
     target: runtime.target,
     reconcile: runtime.activity.settle,
     beforeIssue: () => {
+      if (!discardUnissuedStructuredUpload(entry.clientMessageId)) {
+        return false
+      }
       runtime.activity.issue()
       updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, {
         issued: true
       })
+      return true
     },
     abandoned: () => runtime.abort.signal.aborted || runtimes.get(entry.clientMessageId) !== runtime
   })
