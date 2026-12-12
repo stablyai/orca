@@ -11,7 +11,7 @@ import {
 } from '../../../../shared/sidebar-bots-height'
 
 // The hook's numeric size; 0 renders the class's default 40% cap.
-const DEFAULT_CAP = 0
+const AUTO_SIZE = 0
 const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]'
 
 /** Tallest the Bots section may be dragged right now, from the Projects list's live height. */
@@ -23,14 +23,16 @@ export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
 const SPLIT_SELECTOR = '[data-sidebar-bots-split]'
 const SEARCH_HOLD_ATTRIBUTE = 'data-bots-search-hold'
 
-function applyBotsCap(section: HTMLElement, size: number): void {
-  section.style.maxHeight = size > DEFAULT_CAP ? `${size}px` : ''
+function applyBotsSize(section: HTMLElement, size: number): void {
+  const height = size > AUTO_SIZE ? `${size}px` : ''
+  section.style.setProperty('--sidebar-bots-height', height)
+  section.style.maxHeight = height
 }
 
 /** A resize the user is making while search holds the height moves the hold with it. */
 function applyUserResize(section: HTMLElement, size: number): void {
-  applyBotsCap(section, size)
-  if (size > DEFAULT_CAP && section.hasAttribute(SEARCH_HOLD_ATTRIBUTE)) {
+  applyBotsSize(section, size)
+  if (size > AUTO_SIZE && section.hasAttribute(SEARCH_HOLD_ATTRIBUTE)) {
     section.style.height = `${size}px`
   }
 }
@@ -39,7 +41,7 @@ function applyUserResize(section: HTMLElement, size: number): void {
 type ResizeStart = { height: number; hold: string }
 
 /** Holds the Bots section at the height search opened with, so neither the field's results nor an
- *  empty state resizes it or moves Projects. Returns the release, which hands height back to content.
+ *  empty state resizes it or moves Projects. Returns the release, which restores normal sizing.
  *  One layout read per open; nothing runs per keystroke. */
 export function holdSidebarBotsHeightForSearch(inside: Element): () => void {
   const section = inside.closest<HTMLElement>(SPLIT_SELECTOR)
@@ -100,11 +102,11 @@ export function SidebarBotsSplit({
   const { containerRef, onResizeStart, isResizing } = useSidebarResize<HTMLDivElement>({
     axis: 'y',
     isOpen: true,
-    width: fillsSidebar ? DEFAULT_CAP : (savedHeight ?? DEFAULT_CAP),
+    width: fillsSidebar ? AUTO_SIZE : (savedHeight ?? AUTO_SIZE),
     minWidth: SIDEBAR_BOTS_MIN_HEIGHT,
     maxWidth: Infinity,
     deltaSign: resizeDirection,
-    // While search holds the height, onResizeEnd settles every drag, including one ending at the saved cap.
+    // While search holds the height, onResizeEnd settles every drag, including one ending at the saved height.
     setWidth: (nextHeight) => {
       if (!containerRef.current?.hasAttribute(SEARCH_HOLD_ATTRIBUTE)) {
         setSidebarBotsHeight(nextHeight)
@@ -116,7 +118,7 @@ export function SidebarBotsSplit({
     },
     measureMaxSize: measureSidebarBotsMaxHeight,
     applyRenderedSize: (section, size) =>
-      dragRef.current ? applyUserResize(section, size) : applyBotsCap(section, size),
+      dragRef.current ? applyUserResize(section, size) : applyBotsSize(section, size),
     onResizeEnd: (movedTo) => {
       const start = dragRef.current
       dragRef.current = null
@@ -125,7 +127,7 @@ export function SidebarBotsSplit({
         return
       }
       if (movedTo === null) {
-        // Back where it started: the hook put the saved cap back; put the opening hold back too.
+        // Back where it started: the hook put the saved size back; put the opening hold back too.
         section.style.height = start.hold
         return
       }
@@ -141,8 +143,8 @@ export function SidebarBotsSplit({
     }
     const renderedHeight = section.offsetHeight
     if (renderedHeight === start.height) {
-      // A search-floor-masked resize must not change the cap restored when search closes, nor the hold.
-      applyBotsCap(section, savedHeight ?? DEFAULT_CAP)
+      // A search-floor-masked resize must not change the size restored when search closes, nor the hold.
+      applyBotsSize(section, savedHeight ?? AUTO_SIZE)
       section.style.height = start.hold
       return
     }
@@ -176,7 +178,8 @@ export function SidebarBotsSplit({
         'relative flex min-h-12 flex-col border-worktree-sidebar-section-divider pb-2',
         projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b',
         'has-[[data-bot-sidebar-search=single-row]]:min-h-34 has-[[data-bot-sidebar-search=multiple-rows]]:min-h-47',
-        fillsSidebar ? 'flex-1' : 'max-h-[40%]'
+        fillsSidebar ? 'flex-1' : 'max-h-[40%]',
+        !collapsed && 'h-(--sidebar-bots-height)'
       )}
     >
       {children}

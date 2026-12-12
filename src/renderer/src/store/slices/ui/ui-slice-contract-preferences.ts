@@ -143,7 +143,7 @@ export type UISlicePreferences = {
   setWorkspaceBoardOpacity: (opacity: number) => void
   workspaceBoardColumnWidth: number
   setWorkspaceBoardColumnWidth: (width: number) => void
-  /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
+  /** Dragged height of the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
   setSidebarBotsHeight: (height: number | null) => void
   sidebarProjectsFirst: boolean
