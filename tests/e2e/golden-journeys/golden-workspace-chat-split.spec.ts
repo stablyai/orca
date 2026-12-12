@@ -35,12 +35,17 @@ async function createChat(page: Page, worktreeId: string): Promise<string> {
 test('adds workspace chats to a grid without replacing drafts, then removes a view @golden', async ({
   orcaPage: page,
   registerPostElectronShutdownCleanup
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await waitForSessionReady(page)
   await dismissSetupScriptPrompts(page)
   await configureGoldenStubAgent(page, { agent: 'claude' })
-  await page.evaluate(() => window.__store!.getState().updateSettings({ uiLanguage: 'en' }))
+  await page.evaluate(() =>
+    window.__store!.getState().updateSettings({
+      uiLanguage: 'en',
+      hostSettingOverrides: { local: { displayLabel: 'Local test host' } }
+    })
+  )
   const worktreeIds = await page.evaluate(() =>
     Object.values(window.__store!.getState().worktreesByRepo)
       .flat()
@@ -89,10 +94,13 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
       .locator(`[data-structured-agent-session-overlay-tab-id="${tabIds[index]}"]:visible`)
       .getByRole('textbox')
   const split = page.locator('[data-workspace-chat-split]')
+  const visibleBadges = page.getByRole('img', { name: 'Chat visible in split view', exact: true })
+  await expect(visibleBadges).toHaveCount(0)
   await row(0).click()
   await row(1).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'View chats side by side', exact: true }).click()
   await expect(chats).toHaveCount(2)
+  await expect(visibleBadges).toHaveCount(2)
   await editor(0).fill('First workspace draft')
   await editor(1).fill('Second workspace draft')
 
@@ -105,6 +113,7 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   await row(3).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Add chat to split view', exact: true }).click()
   await expect(chats).toHaveCount(4)
+  await expect(visibleBadges).toHaveCount(4)
   await expect(page.getByRole('button', { name: 'Arrange chats in a grid' })).toHaveAttribute(
     'aria-pressed',
     'true'
@@ -117,6 +126,7 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   )
   expect(new Set(boxes.map(([x]) => x)).size).toBe(2)
   expect(new Set(boxes.map(([, y]) => y)).size).toBe(2)
+  await page.screenshot({ path: testInfo.outputPath('workspace-chat-split-badges.png') })
 
   await editor(2).click()
   await expect(row(2)).toHaveAttribute('aria-current', 'page')
@@ -126,12 +136,21 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
     .getByRole('button', { name: 'Remove chat from split view', exact: true })
     .click()
   await expect(chats).toHaveCount(3)
+  await expect(
+    row(2).getByRole('img', { name: 'Chat visible in split view', exact: true })
+  ).toHaveCount(0)
+  await expect(visibleBadges).toHaveCount(3)
   await expect(row(3)).toHaveAttribute('aria-current', 'page')
   await expect(editor(0)).toHaveText('First workspace draft')
   await expect(editor(1)).toHaveText('Second workspace draft')
   await row(2).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Add chat to split view', exact: true }).click()
   await expect(chats).toHaveCount(4)
+  await expect(visibleBadges).toHaveCount(4)
+  await expect(editor(2)).toHaveText('Folder workspace draft')
+  await editor(2).click()
+  await page.getByRole('button', { name: 'Close split view', exact: true }).click()
+  await expect(visibleBadges).toHaveCount(0)
   await expect(editor(2)).toHaveText('Folder workspace draft')
 })
 
@@ -175,6 +194,7 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
     await page.locator(`[data-tab-id="${tabId}"]:visible`).click()
   }
   const workspaceRow = page.locator('[role="option"][data-worktree-id]').first()
+  const visibleBadges = page.getByRole('img', { name: 'Chat visible in split view', exact: true })
   const chats = page.locator('[data-native-chat-root="true"]:visible')
   const editor = (index: number) =>
     page
@@ -185,6 +205,7 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
   await botRow('Edith').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'View chats side by side', exact: true }).click()
   await expect(chats).toHaveCount(2)
+  await expect(visibleBadges).toHaveCount(2)
   await editor(0).fill('Jesus draft')
   await editor(1).fill('Edith draft')
 
@@ -200,6 +221,7 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
   await botRow('Pepper').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Add chat to split view', exact: true }).click()
   await expect(chats).toHaveCount(3)
+  await expect(visibleBadges).toHaveCount(3)
   await expect(page.locator('[data-workspace-chat-split]')).toHaveAttribute(
     'data-workspace-chat-split',
     'grid'
@@ -213,8 +235,10 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
   const split = page.locator('[data-workspace-chat-split]')
   await workspaceRow.click()
   await expect(split).toHaveCount(0)
+  await expect(visibleBadges).toHaveCount(0)
   await botRow('Edith').click()
   await expect(split).toBeVisible()
   await expect(chats).toHaveCount(3)
+  await expect(visibleBadges).toHaveCount(3)
   await expect(editor(2)).toHaveText('Pepper draft')
 })

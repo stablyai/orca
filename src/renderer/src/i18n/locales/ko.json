@@ -1,5 +1,7 @@
 {
   "workspaceChatSplit": {
+    "visible": "분할 표시 중",
+    "visibleLabel": "분할 화면에 표시 중인 대화",
     "open": "대화 나란히 보기",
     "add": "분할 보기에 대화 추가",
     "remove": "분할 보기에서 대화 빼기",

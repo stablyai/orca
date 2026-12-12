@@ -14,6 +14,8 @@
     "incomplete": "The full queue must be loaded to send all messages."
   },
   "workspaceChatSplit": {
+    "visible": "In split",
+    "visibleLabel": "Chat visible in split view",
     "open": "View chats side by side",
     "add": "Add chat to split view",
     "remove": "Remove chat from split view",

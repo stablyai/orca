@@ -14,6 +14,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
+import { WorkspaceChatSplitBadge } from '@/components/native-chat/workspace-split/WorkspaceChatSplitBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 const LazyAutoNameFailedIndicator = lazyWithRetry(
@@ -269,6 +270,12 @@ export const CARD_IDENTITY_PARTS = {
   )),
   NotificationsMuted: part([], (_props, _children, { worktree }) => (
     <WorktreeCardNotificationsMutedBadge worktreeId={worktree.id} />
+  )),
+  ChatSplit: part([], (_props, _children, { worktree, repo }) => (
+    <WorkspaceChatSplitBadge
+      worktreeId={worktree.id}
+      owner={getWorktreeExecutionHostId(worktree, repo)}
+    />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction
