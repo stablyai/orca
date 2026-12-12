@@ -8,7 +8,8 @@ const mocks = vi.hoisted(() => ({
   refused: new Set<string>(),
   offline: new Set<string>(),
   request: vi.fn(),
-  relistOnNextReady: vi.fn()
+  relistOnNextReady: vi.fn(),
+  readsOpen: new Map<string, number>()
 }))
 
 vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
@@ -24,7 +25,10 @@ vi.mock('./relayed-wsl-host-calls', () => ({
   relayedWslMachineOffline: (id: string) => mocks.offline.has(id)
 }))
 vi.mock('./relayed-wsl-host-connection', () => ({
-  beginRelayedWslHostListRead: () => () => {},
+  beginRelayedWslHostListRead: (id: string) => {
+    mocks.readsOpen.set(id, (mocks.readsOpen.get(id) ?? 0) + 1)
+    return () => mocks.readsOpen.set(id, (mocks.readsOpen.get(id) ?? 0) - 1)
+  },
   relayedWslHostConnection: () => ({ request: mocks.request }),
   relistRelayedWslHostsOnNextReady: mocks.relistOnNextReady
 }))
@@ -37,6 +41,7 @@ beforeEach(() => {
   mocks.offline.clear()
   mocks.request.mockReset()
   mocks.relistOnNextReady.mockReset()
+  mocks.readsOpen.clear()
 })
 
 it('answers null for a paired machine that is offline, and omits one its user disconnected', async () => {
@@ -63,4 +68,30 @@ it('retries a failed or timed-out read on the machine’s next ready socket', as
     { pairedEnvironmentId: 'timed-out', hosts: null }
   ])
   expect(mocks.relistOnNextReady.mock.calls).toEqual([['errored'], ['timed-out']])
+})
+
+// A read still counted after it settles would keep suppressing that machine's reconnect relist.
+it('counts each read in flight until it answers, fails or throws', async () => {
+  mocks.environments = [
+    { id: 'answered', name: 'A' },
+    { id: 'errored', name: 'B' },
+    { id: 'threw', name: 'C' }
+  ]
+  const openDuringRequest = new Array<number | undefined>()
+  const settle = [
+    { ok: true, result: { hosts: [] } },
+    { ok: false, error: { code: 'x', message: 'x' } },
+    new Error('timeout')
+  ]
+  mocks.request.mockImplementation(async () => {
+    openDuringRequest.push(mocks.readsOpen.get(mocks.environments[openDuringRequest.length].id))
+    const outcome = settle[openDuringRequest.length - 1]
+    if (outcome instanceof Error) {
+      throw outcome
+    }
+    return outcome
+  })
+  await listRelayedWslHosts('/tmp')
+  expect(openDuringRequest).toEqual([1, 1, 1])
+  expect(Object.fromEntries(mocks.readsOpen)).toEqual({ answered: 0, errored: 0, threw: 0 })
 })
