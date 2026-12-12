@@ -2122,6 +2122,23 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} atualizações",
+        "memoryUpdated": "Memória atualizada",
+        "toolAdded": "Ferramenta adicionada",
+        "importDone": "Importação concluída",
+        "ran": "Executado",
+        "automationCreated": "Automação criada",
+        "automationUpdated": "Automação atualizada",
+        "waitOver": "Espera concluída"
+      },
+      "botRequest": {
+        "asked": "Perguntado",
+        "handedTo": "Passado para"
+      },
+      "clientAsk": {
+        "pairedComputer": "Computador pareado"
+      },
       "slashCommandDescriptions": {
         "newChat": "Iniciar um novo chat",
         "compactContext": "Compactar o contexto da conversa",

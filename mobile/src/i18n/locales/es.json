@@ -2148,6 +2148,23 @@
       "viewedFile": "{{path}} visto"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} actualizaciones",
+        "memoryUpdated": "Memoria actualizada",
+        "toolAdded": "Herramienta agregada",
+        "importDone": "Importación finalizada",
+        "ran": "Ejecutado",
+        "automationCreated": "Automatización creada",
+        "automationUpdated": "Automatización actualizada",
+        "waitOver": "Espera finalizada"
+      },
+      "botRequest": {
+        "asked": "Le preguntó a",
+        "handedTo": "Se lo pasó a"
+      },
+      "clientAsk": {
+        "pairedComputer": "Equipo emparejado"
+      },
       "slashCommandDescriptions": {
         "newChat": "Iniciar un chat nuevo",
         "compactContext": "Compactar el contexto de la conversación",

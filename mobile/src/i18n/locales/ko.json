@@ -2083,6 +2083,23 @@
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
+      "botFold": {
+        "count": "업데이트 {{count}}개",
+        "memoryUpdated": "메모리 업데이트됨",
+        "toolAdded": "도구 추가됨",
+        "importDone": "가져오기 완료",
+        "ran": "실행됨",
+        "automationCreated": "자동화 생성됨",
+        "automationUpdated": "자동화 업데이트됨",
+        "waitOver": "대기 종료"
+      },
+      "botRequest": {
+        "asked": "질문 대상",
+        "handedTo": "인계 대상"
+      },
+      "clientAsk": {
+        "pairedComputer": "페어링된 컴퓨터"
+      },
       "slashCommandDescriptions": {
         "newChat": "새 채팅 시작",
         "compactContext": "대화 컨텍스트 압축",

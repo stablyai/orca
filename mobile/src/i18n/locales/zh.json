@@ -2088,6 +2088,23 @@
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} 条更新",
+        "memoryUpdated": "已更新记忆",
+        "toolAdded": "已添加工具",
+        "importDone": "导入完成",
+        "ran": "已运行",
+        "automationCreated": "已创建自动化",
+        "automationUpdated": "已更新自动化",
+        "waitOver": "等待结束"
+      },
+      "botRequest": {
+        "asked": "已询问",
+        "handedTo": "已交给"
+      },
+      "clientAsk": {
+        "pairedComputer": "已配对的计算机"
+      },
       "slashCommandDescriptions": {
         "newChat": "开始新聊天",
         "compactContext": "压缩对话上下文",

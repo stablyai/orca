@@ -20,6 +20,7 @@ export function useMobileNativeChatItemNavigation(args: {
   hasMore?: boolean
   olderPages: OlderPagePhase
   loadEarlier: () => void
+  reveal?: () => void
   tail: MobileNativeChatTailFollow
 }): MobileNativeChatItemJump | undefined {
   const { navigation, rows, rowKeys, ready, hasMore, olderPages, loadEarlier, tail } = args
@@ -65,7 +66,10 @@ export function useMobileNativeChatItemNavigation(args: {
     ? {
         rowKey: rowKeys.keyOf(row),
         beforeScroll: tail.beginUserScroll,
-        complete: () => navigation.complete('landed')
+        complete: () => {
+          args.reveal?.()
+          navigation.complete('landed')
+        }
       }
     : undefined
 }
