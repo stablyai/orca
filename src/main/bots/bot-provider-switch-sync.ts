@@ -39,12 +39,7 @@ export function createBotProviderSwitchSync(
     if (
       typedBy &&
       typedBy.by !== 'host' &&
-      (typedBy.own === false ||
-        (typedBy.by === 'device' &&
-          typedBy.accountId !== undefined &&
-          bot.shares?.some(
-            (share) => share.kind === 'account' && share.accountId === typedBy.accountId
-          )))
+      (typedBy.own === false || (typedBy.own !== true && (bot.shares?.length ?? 0) > 0))
     ) {
       return
     }

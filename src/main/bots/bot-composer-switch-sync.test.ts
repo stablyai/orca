@@ -299,6 +299,20 @@ describe('bot composer harness switch default sync', () => {
     expect(env.bot().chatAgent).toBe('claude')
     expect(env.agentChangedCalls).toHaveLength(0)
 
+    // Combined queued cards on a signed-out host drop accountId/own; fail closed on shared bots
+    await env.wiring.onProviderSwitched(
+      switchRecord({
+        sessionId: 'owner-home',
+        provider: 'codex',
+        options: { model: 'gpt-5.4' },
+        location: { workspaceId }
+      }),
+      'claude',
+      { by: 'device', deviceId: 'dev-alice' }
+    )
+    expect(env.bot().agent).toBe('claude')
+    expect(env.agentChangedCalls).toHaveLength(0)
+
     // Declined teammate share Home does not fail open and mutate bot defaults
     await env.bots.update('bot-1', (b) => ({
       shares: b.shares?.map((s) => (s.kind === 'account' ? { ...s, declinedAt: 2 } : s))
