@@ -41,8 +41,8 @@ export function chatAutomationRunObservation(
   return resolveChatAutomationRun(snapshot, messageId, agent, queued, runId).observation
 }
 
-function refusedPermissionsNote(
-  snapshot: AgentJournalSnapshot,
+export function refusedPermissionsNote(
+  snapshot: Pick<AgentJournalSnapshot, 'items'>,
   turnItemId: string,
   runId: string | undefined
 ): string | null {

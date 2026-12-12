@@ -88,7 +88,7 @@ export async function observeAutomationChatRun(
       deps: runtimeNoticeDeps(runtime),
       getTurnItemId: () => turnItemId,
       quietMs: options?.quietMs,
-      unattended: !sentByRun,
+      unattended: !sentByRun || automation?.bot?.runsIn === 'new',
       onBlocked: (blocked) =>
         finish({
           status: 'dispatch_failed',

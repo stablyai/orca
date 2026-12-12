@@ -16,6 +16,10 @@ import type { AutomationBotLauncher, AutomationLaunch } from './launch/automatio
 import type { BotRunCompletion, BotRunResult } from '../bots/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
 import {
+  unattendedBotWatchOptions,
+  type UnattendedRunContext
+} from './observation/automation-run-unattended-prompts'
+import {
   automationDeadlinePrompt,
   automationEventAsker,
   automationRunPrompt
@@ -69,7 +73,7 @@ export type BotAutomationSessions = {
 
 /** How a bot run ends: watch its turn from before the prompt is sent, then deliver its result. */
 export type BotRunResults = {
-  watch(): Promise<BotTurnWatch>
+  watch(options?: { unattended?: UnattendedRunContext }): Promise<BotTurnWatch>
   deliver(result: BotRunResult): Promise<BotRunCompletion>
   /** Its session refused the prompt or couldn't open, so no turn began. With `notStarted`, the chat
    *  the run was meant for (else the bot's Chat) shows the card. */
@@ -89,11 +93,8 @@ export type BotRunChat =
 
 // Shown word for word; bounded like the chat's other recorded errors.
 const MAX_NOT_STARTED_ERROR_LENGTH = 2000
-
-function notStartedError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.slice(0, MAX_NOT_STARTED_ERROR_LENGTH)
-}
+const notStartedError = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error)).slice(0, MAX_NOT_STARTED_ERROR_LENGTH)
 
 /** Links a run's chat to the cloud conversation its event came in; false when it couldn't. */
 export type BotRunThreads = {
@@ -136,12 +137,6 @@ async function threadRoute(
   return { kind: 'owner', conversation: event.threadOwner.conversation, chat: owner }
 }
 
-/**
- * Where a run that answers in the event's thread sends its result. A linked Slack or GitHub thread
- * posts the final message itself; a Linear issue takes it as the bot's comment. Run now replays the
- * last event for its prompt only, so it, and an event the cloud bound to no thread, keeps the result
- * in its own conversation.
- */
 function threadResults(
   threads: BotRunThreads | undefined,
   run: Pick<AutomationRun, 'event' | 'trigger'>,
@@ -165,7 +160,9 @@ export function createBotAutomationDispatcher(
   threads?: BotRunThreads
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
-    const turns = await results.watch()
+    const turns = await results.watch(
+      unattendedBotWatchOptions(run.id, target.runsIn, target.bot.agent)
+    )
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const onceDue = onceDueAt(automation)
     const text =
@@ -186,9 +183,7 @@ export function createBotAutomationDispatcher(
     const saved = automation.bot?.resultsTo ?? 'chat'
     const route: ThreadRoute =
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
-    // Built once: the chat's admission may hand it to the run before the send returns.
     let launch: AutomationLaunch | undefined
-    // The run took the launch's completion, so its turn watch alone reports how the run ends.
     let handedOff = false
     let completion: AutomationLaunch['completion']
     const launchFor = (send: BotRunSend): AutomationLaunch => {
@@ -197,21 +192,17 @@ export function createBotAutomationDispatcher(
       }
       // A run in the owning chat waits behind its running turn, so its result is posted through the
       // owning conversation, never by marking a turn that may be another's.
+      const chatLink: LinkableChat = {
+        worktreeId: target.workspaceId,
+        sessionId: send.sessionId,
+        agent: target.bot.agent,
+        bot: { kind: 'bot', botId: target.bot.id }
+      }
       const resultsTo =
         route.kind === 'owner' || route.kind === 'post'
           ? 'thread'
           : saved === 'thread'
-            ? threadResults(
-                threads,
-                run,
-                {
-                  worktreeId: target.workspaceId,
-                  sessionId: send.sessionId,
-                  agent: target.bot.agent,
-                  bot: { kind: 'bot', botId: target.bot.id }
-                },
-                run.title
-              )
+            ? threadResults(threads, run, chatLink, run.title)
             : saved
       launch = {
         sessionKind: 'chat',

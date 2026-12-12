@@ -178,12 +178,13 @@ export async function deliverBotRunResult(
     return { status: 'dispatch_failed', error: why ?? error, ...botTurnStartFailureFlags(ended) }
   }
   const message = quietBotResultText(ended.message.trim())
+  const note = [ended.backgroundTimedOut && COPY.backgroundTimedOut, ended.error].filter(Boolean)
   const completed: BotRunCompletion = {
     status: 'completed',
     outputSnapshot: message
       ? { format: 'plain_text', content: message, capturedAt: Date.now(), truncated: false }
       : null,
-    ...(ended.backgroundTimedOut ? { error: COPY.backgroundTimedOut } : {})
+    ...(note.length ? { error: note.join(' ') } : {})
   }
   const { resultsTo } = target
   if (message && missedItsThread(automation, result.run, resultsTo)) {
@@ -230,7 +231,6 @@ export async function deliverBotRunResult(
     }
   }
   const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
-  const postId = result.run.id
   // The ref where the host saved one; the id or key where it saved only that.
   const place = resultPlaceValue(resultsTo)
   // Said where the result shows, not only in run history afterwards.
@@ -251,10 +251,10 @@ export async function deliverBotRunResult(
   const posted = await deps.postAsBot(
     bot,
     resultsTo.ref
-      ? { postId, ref: resultsTo.ref, text, ...(turnFor ? { turnFor } : {}) }
+      ? { postId: result.run.id, ref: resultsTo.ref, text, ...(turnFor ? { turnFor } : {}) }
       : 'channel' in resultsTo
-        ? { postId, channelId: place, text, ...(turnFor ? { turnFor } : {}) }
-        : { postId, issue: place, text }
+        ? { postId: result.run.id, channelId: place, text, ...(turnFor ? { turnFor } : {}) }
+        : { postId: result.run.id, issue: place, text }
   )
   if (!posted?.ok) {
     return { ...completed, error: posted ? COPY.postFailed : COPY.cloudOff }
@@ -274,16 +274,17 @@ async function noteNotices(
   }
   await deps
     .noteToRun(result.sessionId, `result-notices:${result.run.id}`, notices.join('\n'))
-    .catch((noteError: unknown) =>
-      console.warn('[bots] could not note a result’s notices in its run', noteError)
-    )
+    .catch((e: unknown) => console.warn('[bots] could not note a result’s notices in its run', e))
 }
 
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
   const chats = runtimeBotChats(runtime)
   return {
-    watch: async () =>
-      watchBotTurnEnds(await requireStructuredHost(runtime), { waitForBackgroundWork: true }),
+    watch: async (options) =>
+      watchBotTurnEnds(await requireStructuredHost(runtime), {
+        waitForBackgroundWork: true,
+        ...options
+      }),
     couldNotStart: (bot, automation, notStarted) => {
       alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
       if (notStarted) {
