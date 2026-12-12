@@ -55,7 +55,9 @@ function getRuntimeEnvironmentName(
   if (!byId) {
     byId = new Map()
     for (const env of environments) {
-      byId.set(env.id, env.name)
+      if (!byId.has(env.id)) {
+        byId.set(env.id, env.name)
+      }
     }
     runtimeEnvNameByList.set(environments, byId)
   }

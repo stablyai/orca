@@ -132,12 +132,12 @@ export function useAppChromeLayout() {
       return
     }
 
-    // ResizeObserver fires immediately on observe without forcing a synchronous reflow right after SYNC_FIT_PANES_EVENT.
-    const observer = new ResizeObserver((entries) => {
-      const nextWidth =
-        entries[0]?.borderBoxSize?.[0]?.inlineSize ?? controls.getBoundingClientRect().width
-      setCollapsedSidebarHeaderWidth((prev) => (prev === nextWidth ? prev : nextWidth))
-    })
+    const updateWidth = (): void => {
+      setCollapsedSidebarHeaderWidth(controls.getBoundingClientRect().width)
+    }
+
+    updateWidth()
+    const observer = new ResizeObserver(updateWidth)
     observer.observe(controls)
     return () => observer.disconnect()
   }, [
