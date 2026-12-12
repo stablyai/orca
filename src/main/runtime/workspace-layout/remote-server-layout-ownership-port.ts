@@ -259,8 +259,12 @@ export async function applyRemoteDirectCommand(
   session: RemoteServerUpstreamSession,
   transport: RemoteServerLayoutTransport,
   ws: WorkspaceIdentity,
-  serverCommand: LayoutCommand
+  command: GroupLayoutCommand
 ): Promise<LayoutApplyReply> {
+  const serverCommand = translateOwnershipCommandForServer(session.cache, command)
+  if (!serverCommand) {
+    return { ok: false, code: 'workspace_not_found' }
+  }
   const reply = await transport.applyLayout(session.environmentId, serverCommand)
   if (!reply) {
     return { ok: false, code: 'group_set_changed' }
