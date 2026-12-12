@@ -20,10 +20,17 @@ import { lastAntigravityAgySignedOut, noteAgyLoginChanged } from './antigravity-
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
+import { AGY_UNIFIED_LOGIN_FILES, withAgyUnifiedLogin } from './agy-unified-login'
 
 const UNSETTLED_MS = 1000
 
-export type AgyLoginStore = { dir: string; file: string; keychain: boolean }
+export type AgyLoginStore = {
+  dir: string
+  file: string
+  keychain: boolean
+  /** Further files in `dir` that hold agy's login too (its unified token and session marker). */
+  companions?: readonly string[]
+}
 export type AgyLoginStoreSnapshot = {
   contents: string
   /** Verified grant identity when readable and signed in, else `null`. */
@@ -45,11 +52,12 @@ export function agyLoginHome(): string {
 }
 
 export function agyLoginStores(home: string): AgyLoginStore[] {
-  const stores = [
+  const stores: AgyLoginStore[] = [
     {
       dir: join(home, '.gemini', 'antigravity-cli'),
       file: 'antigravity-oauth-token',
-      keychain: false
+      keychain: false,
+      companions: AGY_UNIFIED_LOGIN_FILES
     }
   ]
   // On an SSH or WSL host agy keeps its login in the file only.
@@ -115,7 +123,14 @@ export async function readAgyLoginStoreSnapshot(
       uncertain: !revision.settled && revision.stableFrom - Date.now() <= UNSETTLED_MS
     }
   }
-  const path = join(store.dir, store.file)
+  const legacy = await readTokenFileSnapshot(join(store.dir, store.file), options)
+  return store.companions ? withAgyUnifiedLogin(store.dir, legacy, fileStoreGrantId) : legacy
+}
+
+async function readTokenFileSnapshot(
+  path: string,
+  options?: { signal?: AbortSignal }
+): Promise<AgyLoginStoreSnapshot> {
   const readLive = async (): Promise<AgyLoginStoreSnapshot | null> => {
     const file = await stat(path).catch(() => null)
     if (!file) {

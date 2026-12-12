@@ -14,9 +14,11 @@ import {
   waitForAntigravityCredentialSwitchSettlement
 } from './native-file-credential-switch-wait'
 import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
+import { AGY_UNIFIED_LOGIN_FILES, syncAgyUnifiedLogin } from './agy-unified-login'
 
 const TOKEN_FILE = 'antigravity-oauth-token'
-const TEMP = new RegExp(`^${TOKEN_FILE}\\..+\\.tmp$`)
+// Staging temps of the legacy login and of the unified login files.
+const TEMP = new RegExp(`^${TOKEN_FILE}(?:-unified(?:-session)?)?\\..+\\.tmp$`)
 
 /** agy's login when it is whole: a file mid-rewrite (agy truncates, then writes) reads as empty or
  *  cut short, and must not replace a good copy. */
@@ -42,10 +44,12 @@ async function sweepTemps(folder: string): Promise<void> {
   )
 }
 
-/** Removes any copied agy login file and its staging temps from an app-data folder. */
+/** Removes any copied agy login files and their staging temps from an app-data folder. */
 export async function removeAgyLoginFromAppDataDir(folder: string): Promise<void> {
   await Promise.all([
-    rm(join(folder, TOKEN_FILE), { force: true, maxRetries: 3 }),
+    ...[TOKEN_FILE, ...AGY_UNIFIED_LOGIN_FILES].map((name) =>
+      rm(join(folder, name), { force: true, maxRetries: 3 })
+    ),
     sweepTemps(folder)
   ])
 }
@@ -63,8 +67,26 @@ export function copyAgyLoginIntoOrcaHome(
   return copyAgyLoginIntoAppDataDir(join(chatHome, ANTIGRAVITY_ACP_HOME), userHome, google)
 }
 
-/** Keeps an app-data folder holding a private copy of agy's own login file for a Google method. */
+/** Keeps an app-data folder holding a private copy of agy's own login files for a Google method:
+ *  the legacy token and, where agy keeps one, its unified token and session marker. */
 export async function copyAgyLoginIntoAppDataDir(
+  folder: string,
+  userHome: string,
+  google: boolean
+): Promise<boolean | 'pending'> {
+  const legacy = await copyLegacyAgyLogin(folder, userHome, google)
+  if (legacy === 'pending') {
+    return legacy
+  }
+  const unified = await syncAgyUnifiedLogin(
+    folder,
+    join(userHome, '.gemini', 'antigravity-cli'),
+    google
+  )
+  return legacy && unified
+}
+
+async function copyLegacyAgyLogin(
   folder: string,
   userHome: string,
   google: boolean

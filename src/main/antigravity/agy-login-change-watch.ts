@@ -211,8 +211,9 @@ function watchFolder(
   folder: number
 ): FSWatcher | 'gone' | null {
   const { dir, file } = store
-  // The entry under `target` that leads to the store: the store file itself once `target` is `dir`.
-  const next = target === dir ? file : relative(target, dir).split(sep)[0]
+  // The entry under `target` that leads to the store: the store's files once `target` is `dir`.
+  const next =
+    target === dir ? [file, ...(store.companions ?? [])] : [relative(target, dir).split(sep)[0]]
   let watcher: FSWatcher
   // A folder on the way to the store appeared, or the watched folder was removed or replaced: watch
   // from the nearest folder that exists, and read once in case agy wrote its login meanwhile.
@@ -225,7 +226,7 @@ function watchFolder(
         moveOn()
         return
       }
-      const toStore = !name || name.toString() === next
+      const toStore = !name || next.includes(name.toString())
       if (toStore) {
         if (target === dir) {
           changed(store)
