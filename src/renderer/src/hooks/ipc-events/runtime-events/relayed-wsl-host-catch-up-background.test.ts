@@ -111,3 +111,19 @@ it('keeps a write, an unlisted read and a wake inside the catch-up window counte
     ['repo.list', true]
   ])
 })
+
+it('tags the bot views’ re-reads when a relayed host’s stream comes back (QA’s 2-minute burst)', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  stubHost(false)
+  const methods = ['bots.chats.own', 'bots.upNext.unseen', 'bots.groups.list', 'bots.chatTree']
+  const catchUps = new Array<Promise<unknown>>()
+  const follow = createRelayedStreamFollower(
+    () => catchUps.push(Promise.all(methods.map(read))),
+    () => {}
+  )
+  await admitStream(follow)
+  vi.advanceTimersByTime(2 * 60_000)
+  await admitStream(follow)
+  await Promise.all(catchUps)
+  expect(sent).toEqual(methods.map((method) => ({ method, background: true })))
+})
