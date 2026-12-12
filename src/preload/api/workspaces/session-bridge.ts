@@ -2,7 +2,7 @@ import { ipcRenderer } from 'electron'
 import type { PreloadApi } from '../../api-types'
 
 export const sessionApi = {
-  get: (hostId) => ipcRenderer.invoke('session:get', hostId),
+  get: (hostId, options) => ipcRenderer.invoke('session:get', hostId, options),
   listHostIds: () => ipcRenderer.invoke('session:list-host-ids'),
   set: (args, hostId, options) => ipcRenderer.invoke('session:set', args, hostId, options),
   patch: (args, hostId, view) => ipcRenderer.invoke('session:patch', args, hostId, view),
@@ -10,6 +10,8 @@ export const sessionApi = {
     ipcRenderer.invoke('session:patch-entries', args, hostId, view),
   closeTerminalSurface: (args) => ipcRenderer.invoke('session:close-terminal-surface', args),
   flush: () => ipcRenderer.invoke('session:flush'),
+  confirmRehydration: (hostId, workspaceKeys) =>
+    ipcRenderer.invoke('session:confirm-rehydration', hostId, workspaceKeys),
   releaseRehydrationBarrier: (hostId) =>
     ipcRenderer.invoke('session:release-rehydration-barrier', hostId),
   setPureClientFrozen: (environmentId, frozen) =>

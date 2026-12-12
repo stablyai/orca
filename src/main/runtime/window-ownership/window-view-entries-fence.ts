@@ -2,7 +2,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceSessionEntriesPatch } from '../../../shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
@@ -16,6 +19,7 @@ import {
   RUNTIME_LAYOUT_WORKSPACE_FIELD_SET,
   SECONDARY_PRESERVED_GLOBAL_FIELD_SET
 } from './window-view-global-field-fence'
+import { mergeProtectedEntriesSetValue } from './window-view-protected-entry-merge'
 import {
   collectOwnedTabAndLeafIds,
   filterRecordByKeys,
@@ -42,7 +46,8 @@ export function fenceWindowSessionEntriesPatch(
   ownerOf: WorkspaceOwnerLookup,
   hasSecondaryClaims?: boolean,
   closeIntentProvenance?: CloseIntentProvenanceTracker,
-  shareOf?: WorkspaceShareLookup
+  shareOf?: WorkspaceShareLookup,
+  canDropStoredWorkspace?: (workspace: WorkspaceIdentity) => boolean
 ): {
   readonly entriesPatch: WorkspaceSessionEntriesPatch
   readonly windowViewUpdate: FencedWindowViewUpdate | null
@@ -60,38 +65,59 @@ export function fenceWindowSessionEntriesPatch(
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   const ownsWorkspace = (ws: string): boolean =>
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
+  const canDropOwnerOf: WorkspaceOwnerLookup | undefined = canDropStoredWorkspace
+    ? (ws) => (canDropStoredWorkspace(ws) ? ownerOf(ws) : '__orca_unhydrated_workspace__')
+    : undefined
+  const canDropWorkspace: ((ws: string) => boolean) | undefined = canDropOwnerOf
+    ? (ws) => isOwnedBySender(canDropOwnerOf, senderWindowKey, partition, ws)
+    : undefined
+  const resolveIncomingTabsByWorktree = (): WorkspaceSessionState['tabsByWorktree'] | undefined => {
+    const rawIncomingTabsSet = incoming.entries.tabsByWorktree?.set
+    const incomingEntryTabs: WorkspaceSessionState['tabsByWorktree'] | undefined = isPlainRecord(
+      rawIncomingTabsSet
+    )
+      ? Object.fromEntries(
+          Object.entries(rawIncomingTabsSet).filter(
+            (entry): entry is [string, WorkspaceSessionState['tabsByWorktree'][string]] =>
+              Array.isArray(entry[1])
+          )
+        )
+      : undefined
+    return incoming.fields.tabsByWorktree || incomingEntryTabs
+      ? {
+          ...incoming.fields.tabsByWorktree,
+          ...incomingEntryTabs
+        }
+      : undefined
+  }
   let ownedTabIdsCache: Set<string> | null = null
   const ownsTab = (tabId: string): boolean => {
     if (ownedTabIdsCache === null) {
-      const rawIncomingTabsSet = incoming.entries.tabsByWorktree?.set
-      const incomingEntryTabs: WorkspaceSessionState['tabsByWorktree'] | undefined = isPlainRecord(
-        rawIncomingTabsSet
-      )
-        ? Object.fromEntries(
-            Object.entries(rawIncomingTabsSet).filter(
-              (entry): entry is [string, WorkspaceSessionState['tabsByWorktree'][string]] =>
-                Array.isArray(entry[1])
-            )
-          )
-        : undefined
-      const incomingTabsByWorktree: WorkspaceSessionState['tabsByWorktree'] | undefined =
-        incoming.fields.tabsByWorktree || incomingEntryTabs
-          ? {
-              ...incoming.fields.tabsByWorktree,
-              ...incomingEntryTabs
-            }
-          : undefined
       ownedTabIdsCache = collectOwnedTabAndLeafIds(
         stored,
         ownerOf,
         senderWindowKey,
         partition,
-        incomingTabsByWorktree,
+        resolveIncomingTabsByWorktree(),
         shareOf
       ).ownedTabIds
     }
     return ownedTabIdsCache.has(tabId)
   }
+  let droppableTabIdsCache: Set<string> | null = null
+  const canDropTab: ((tabId: string) => boolean) | undefined = canDropOwnerOf
+    ? (tabId) => {
+        droppableTabIdsCache ??= collectOwnedTabAndLeafIds(
+          stored,
+          canDropOwnerOf,
+          senderWindowKey,
+          partition,
+          resolveIncomingTabsByWorktree(),
+          shareOf
+        ).ownedTabIds
+        return droppableTabIdsCache.has(tabId)
+      }
+    : undefined
   let markdownClassifierCache: ReturnType<typeof createMarkdownFileOwnershipClassifier> | null =
     null
   const isNonForeignMarkdownFile = (fileId: string): boolean => {
@@ -104,6 +130,21 @@ export function fenceWindowSessionEntriesPatch(
     )
     return markdownClassifierCache(fileId) !== 'foreign'
   }
+  let droppableMarkdownClassifierCache: ReturnType<
+    typeof createMarkdownFileOwnershipClassifier
+  > | null = null
+  const canDropMarkdownFile: ((fileId: string) => boolean) | undefined = canDropOwnerOf
+    ? (fileId) => {
+        droppableMarkdownClassifierCache ??= createMarkdownFileOwnershipClassifier(
+          stored,
+          incoming.fields,
+          canDropOwnerOf,
+          senderWindowKey,
+          partition
+        )
+        return droppableMarkdownClassifierCache(fileId) === 'owned'
+      }
+    : undefined
 
   const hasFields = Object.keys(incoming.fields).length > 0
   const {
@@ -119,7 +160,8 @@ export function fenceWindowSessionEntriesPatch(
         ownerOf,
         hasSecondaryClaims,
         closeIntentProvenance,
-        shareOf
+        shareOf,
+        canDropStoredWorkspace
       )
     : { patch: incoming.fields, windowViewUpdate: null, rejectedForeignWrite: false }
   let rejectedForeignWrite = fieldsRejected
@@ -167,10 +209,44 @@ export function fenceWindowSessionEntriesPatch(
       Object.assign(fencedEntries, { [field]: diff })
       continue
     }
+    const canDropKey = !canDropWorkspace
+      ? null
+      : WORKSPACE_KEYED_FIELD_SET.has(field) || RUNTIME_LAYOUT_WORKSPACE_FIELD_SET.has(field)
+        ? canDropWorkspace
+        : field === 'browserPagesByWorkspace'
+          ? createBrowserWorkspaceOwnershipPredicate(
+              stored,
+              canDropWorkspace,
+              incoming.fields,
+              isPlainRecord(rawSet) ? rawSet : undefined,
+              shareOf ? { senderWindowKey, partition, shareOf } : undefined
+            )
+          : field === 'localOnlyScrollbackByTabId' || field === 'terminalLayoutsByTabId'
+            ? canDropTab!
+            : field === 'markdownFrontmatterVisible'
+              ? canDropMarkdownFile!
+              : null
     const rawSetCount = isPlainRecord(rawSet) ? Object.keys(rawSet).length : 0
     const rawRemoveCount = diff.remove?.length ?? 0
     const filteredSet = isPlainRecord(rawSet) ? filterRecordByKeys(rawSet, keepKey) : undefined
-    const filteredRemove = diff.remove?.filter(keepKey)
+    if (filteredSet && canDropKey) {
+      const storedFieldMap: unknown = Object.getOwnPropertyDescriptor(stored, field)?.value
+      if (isPlainRecord(storedFieldMap)) {
+        for (const [key, incomingValue] of Object.entries(filteredSet)) {
+          if (!canDropKey(key) && Object.hasOwn(storedFieldMap, key)) {
+            Object.defineProperty(filteredSet, key, {
+              value: mergeProtectedEntriesSetValue(field, storedFieldMap[key], incomingValue),
+              enumerable: true,
+              configurable: true,
+              writable: true
+            })
+          }
+        }
+      }
+    }
+    const filteredRemove = diff.remove?.filter(
+      (key) => keepKey(key) && (!canDropKey || canDropKey(key))
+    )
     const filteredSetCount = filteredSet !== undefined ? Object.keys(filteredSet).length : 0
     const filteredRemoveCount = filteredRemove?.length ?? 0
     if (filteredSetCount < rawSetCount || filteredRemoveCount < rawRemoveCount) {

@@ -176,7 +176,8 @@ export function createRendererShutdownCheckpointService(
                       gate.ownerOf,
                       gate.hasSecondaryOrBarrier,
                       undefined,
-                      gate.shareOf
+                      gate.shareOf,
+                      gate.canDropStoredWorkspace
                     )
                     rejectedForeign = fenced.rejectedForeignWrite
                     if (fenced.windowViewUpdate && senderWindowKey !== MAIN_WINDOW_KEY) {
@@ -186,18 +187,20 @@ export function createRendererShutdownCheckpointService(
                   })()
                 : state
             const parsedView = withoutTeammateWindowView(parseWindowViewRecord(view))
-            const fencedView = ownershipFence
-              ? fenceWindowViewRecord(
-                  stored,
-                  parsedView,
-                  hostId,
-                  senderWindowKey,
-                  ownershipFence.ownerOf,
-                  secondaryClaims,
-                  ownershipFence.shareOf,
-                  store
-                )
-              : parsedView
+            const fencedView =
+              ownershipFence && gate
+                ? fenceWindowViewRecord(
+                    stored,
+                    parsedView,
+                    hostId,
+                    senderWindowKey,
+                    gate.ownerOf,
+                    gate.hasSecondaryOrBarrier,
+                    gate.shareOf,
+                    store,
+                    gate.canDropStoredWorkspace
+                  )
+                : parsedView
             const staged = stagedSessionForMain(
               store,
               fencedState,

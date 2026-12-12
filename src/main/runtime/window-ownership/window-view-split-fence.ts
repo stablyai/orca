@@ -32,6 +32,7 @@ import {
   fenceWindowViewRecordByWorkspace,
   type WorkspaceOwnerLookup
 } from './window-view-record-fence'
+import { preserveUnhydratedWorkspaceViews } from './window-view-unhydrated-preserve'
 import type { SavedPartitionCacheOwner } from '../terminal/surface/saved-partition-layout-cache'
 
 export type WorkspaceShareLookup = (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare
@@ -260,7 +261,8 @@ export function fenceWindowViewRecord(
   ownerOf: WorkspaceOwnerLookup,
   hasSecondaryClaims?: boolean,
   shareOf?: WorkspaceShareLookup,
-  cacheOwner?: SavedPartitionCacheOwner | null
+  cacheOwner?: SavedPartitionCacheOwner | null,
+  canDropStoredWorkspace?: (workspace: WorkspaceIdentity) => boolean
 ): WindowViewRecord | undefined {
   const fenced = fenceWindowViewRecordByWorkspace(
     stored,
@@ -271,5 +273,13 @@ export function fenceWindowViewRecord(
     hasSecondaryClaims,
     cacheOwner
   )
-  return fenceSplitWorkspaceViews(stored, record, fenced, hostId, senderWindowKey, shareOf)
+  const splitFenced = fenceSplitWorkspaceViews(
+    stored,
+    record,
+    fenced,
+    hostId,
+    senderWindowKey,
+    shareOf
+  )
+  return preserveUnhydratedWorkspaceViews(stored, splitFenced, hostId, canDropStoredWorkspace)
 }

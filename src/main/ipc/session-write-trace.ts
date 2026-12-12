@@ -147,34 +147,54 @@ export function registerSessionReadAndFlushHandlers(
   noteHydrated: (windowKey: string, session: WorkspaceSessionState) => void
 ): void {
   // Optional hostId preserves local-partition behavior for older renderers.
-  ipcMain.handle('session:get', async (event, hostId?: string | null) => {
-    await runtime.windowOwnership?.ready
+  ipcMain.handle(
+    'session:get',
+    async (
+      event,
+      hostId?: string | null,
+      options?: {
+        readonly workspaceKeys?: readonly string[]
+        readonly deferHydrationConfirm?: boolean
+      } | null
+    ) => {
+      await runtime.windowOwnership?.ready
 
-    await runtime.remoteServerLayouts?.partitions.ready()
+      await runtime.remoteServerLayouts?.partitions.ready()
 
-    if (refusesWindowWrites(hostId)) {
-      return getDefaultWorkspaceSession()
+      if (refusesWindowWrites(hostId)) {
+        return getDefaultWorkspaceSession()
+      }
+      const stored = store.getWorkspaceSession(hostId)
+      const lastSeen = runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId, stored)
+      const session = lastSeen ?? stored
+      const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
+      const requestedWorkspaceKeys = Array.isArray(options?.workspaceKeys)
+        ? options.workspaceKeys.filter(
+            (key): key is string => typeof key === 'string' && key.length > 0
+          )
+        : null
+      if (!senderWindowKey || !runtime.windowOwnership) {
+        return session
+      }
+      const projected = projectWindowSessionForRead(
+        session,
+        hostId,
+        senderWindowKey,
+        (ws) => runtime.windowOwnership.ownerOf(ws),
+        runtime.windowOwnership.hasSecondaryClaims(),
+        runtime.windowOwnership.getWindowView(senderWindowKey),
+        (windowKey, ws) => runtime.windowOwnership.shareOf(windowKey, ws),
+        requestedWorkspaceKeys ? new Set(requestedWorkspaceKeys) : undefined
+      )
+      noteHydrated(senderWindowKey, projected)
+      // Scoped move-in reads and deferred-confirm reads keep unhydrated protection armed until the
+      // renderer confirms apply via `session:confirm-rehydration`.
+      if (!requestedWorkspaceKeys && options?.deferHydrationConfirm !== true) {
+        runtime.windowOwnership.runtimeRehydration?.markPartitionHydrated(senderWindowKey, hostId)
+      }
+      return projected
     }
-    const stored = store.getWorkspaceSession(hostId)
-    const lastSeen = runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId, stored)
-    const session = lastSeen ?? stored
-    const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
-    if (!senderWindowKey || !runtime.windowOwnership) {
-      return session
-    }
-    const projected = projectWindowSessionForRead(
-      session,
-      hostId,
-      senderWindowKey,
-      (ws) => runtime.windowOwnership.ownerOf(ws),
-      runtime.windowOwnership.hasSecondaryClaims(),
-      runtime.windowOwnership.getWindowView(senderWindowKey),
-      (windowKey, ws) => runtime.windowOwnership.shareOf(windowKey, ws)
-    )
-    noteHydrated(senderWindowKey, projected)
-    runtime.windowOwnership.runtimeRehydration?.markPartitionHydrated(senderWindowKey, hostId)
-    return projected
-  })
+  )
 
   // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).
   ipcMain.handle('session:list-host-ids', async () => {
@@ -235,6 +255,23 @@ export function registerSessionReadAndFlushHandlers(
   )
   // Lifecycle success requires durable writes; Store.flush only logs failures.
   ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync())
+  ipcMain.handle(
+    'session:confirm-rehydration',
+    (event, hostId?: string | null, workspaceKeys?: readonly string[] | null) => {
+      const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
+      if (!senderWindowKey || !runtime.windowOwnership || !Array.isArray(workspaceKeys)) {
+        return
+      }
+      const keys = workspaceKeys.filter(
+        (key): key is string => typeof key === 'string' && key.length > 0
+      )
+      runtime.windowOwnership.runtimeRehydration?.markWorkspacesHydrated?.(
+        senderWindowKey,
+        hostId,
+        keys
+      )
+    }
+  )
   ipcMain.handle('session:release-rehydration-barrier', (event, hostId?: string | null) => {
     const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
     if (!senderWindowKey || !runtime.windowOwnership) {

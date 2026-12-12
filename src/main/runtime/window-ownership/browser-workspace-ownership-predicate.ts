@@ -57,7 +57,7 @@ export function buildTerminalGroupIdByEntityId(
   return groupByEntityId
 }
 
-function buildGroupIdByBrowserWorkspaceId(
+export function buildGroupIdByBrowserWorkspaceId(
   source: Pick<
     WorkspaceSessionPatch,
     'tabGroups' | 'unifiedTabs' | 'browserTabsByWorktree' | 'activeGroupIdByWorktree'
