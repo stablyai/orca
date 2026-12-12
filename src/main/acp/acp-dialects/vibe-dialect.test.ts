@@ -112,4 +112,86 @@ describe('Vibe dialect', () => {
       expect(result).toBeUndefined()
     }
   })
+
+  it('promptFailure maps -31001 to a rate-limited turn, with the allowance reset when given', () => {
+    const at = Date.parse('2026-12-12T12:00:00Z')
+    const usage = VIBE_ACP_DIALECT.promptFailure?.(
+      new AcpAgentError(-31001, "You're out of Vibe allowance.", {
+        reason: 'usage_limit',
+        resetAt: '2026-12-20T00:00:00+00:00'
+      }),
+      at
+    )
+    expect(usage).toEqual({
+      stopReason: 'rate_limit',
+      usageLimit: { resetsAt: Date.parse('2026-12-20T00:00:00Z') }
+    })
+    const rate = VIBE_ACP_DIALECT.promptFailure?.(
+      new AcpAgentError(-31001, 'Rate limit exceeded.', { provider: 'mistral' }),
+      at
+    )
+    expect(rate).toEqual({ stopReason: 'rate_limit' })
+  })
+
+  it('promptFailure drops an unreadable allowance reset but keeps the rate limit', () => {
+    const result = VIBE_ACP_DIALECT.promptFailure?.(
+      new AcpAgentError(-31001, 'out of allowance', { reason: 'usage_limit', resetAt: 'soon' }),
+      0
+    )
+    expect(result).toEqual({ stopReason: 'rate_limit' })
+  })
+
+  const writeDiff = (rawOutput?: unknown) =>
+    VIBE_ACP_DIALECT.normalizeToolUpdate?.({
+      toolCallId: 'call-1',
+      content: [{ type: 'diff', path: '/repo/a.txt', oldText: null, newText: 'new' }],
+      ...(rawOutput === undefined ? {} : { rawOutput })
+    })?.content?.[0]
+
+  it('normalizeToolUpdate diffs an overwrite from the content the write replaced', () => {
+    expect(writeDiff({ file_existed: true, previous_content: 'old' })).toMatchObject({
+      oldText: 'old'
+    })
+  })
+
+  it('normalizeToolUpdate keeps a created file as created', () => {
+    expect(VIBE_ACP_DIALECT.diffNullOldTextIsNewFile).toBe(true)
+    expect(writeDiff({ file_existed: false })).toMatchObject({ oldText: null })
+  })
+
+  it('normalizeToolUpdate diffs from empty while the write is unreported or its old text unreadable', () => {
+    expect(writeDiff()).toMatchObject({ oldText: '' })
+    expect(writeDiff({ file_existed: true })).toMatchObject({ oldText: '' })
+  })
+
+  it('normalizeToolUpdate leaves diffs that carry old text unchanged', () => {
+    const update = {
+      toolCallId: 'call-1',
+      content: [{ type: 'diff' as const, path: '/repo/a.txt', oldText: 'a', newText: 'b' }]
+    }
+    expect(VIBE_ACP_DIALECT.normalizeToolUpdate?.(update)).toBe(update)
+  })
+
+  it('toolName reads the tool name vibe-acp puts in _meta', () => {
+    expect(
+      VIBE_ACP_DIALECT.toolName?.({
+        toolCallId: 'call-1',
+        _meta: { tool_name: 'write_file', effect_kind: 'file_write' }
+      })
+    ).toBe('write_file')
+    expect(VIBE_ACP_DIALECT.toolName?.({ toolCallId: 'call-1' })).toBeUndefined()
+  })
+
+  it('skillDescription tells skills from plain commands by their input hint', () => {
+    expect(
+      VIBE_ACP_DIALECT.skillDescription?.({
+        name: 'review',
+        description: 'Review the diff',
+        input: { hint: 'instructions for the skill' }
+      })
+    ).toBe('Review the diff')
+    expect(
+      VIBE_ACP_DIALECT.skillDescription?.({ name: 'compact', description: 'Compact history' })
+    ).toBeNull()
+  })
 })
