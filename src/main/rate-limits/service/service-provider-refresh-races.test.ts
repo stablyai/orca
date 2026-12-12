@@ -307,25 +307,28 @@ describe('RateLimitService provider refresh races', () => {
     vi.unstubAllEnvs()
   })
 
-  it('clears a prior signedOutAt marker once Claude settles on API-key billing', async () => {
+  it('clears a prior signedOutAt marker once Claude settles on API-key or env OAuth auth', async () => {
     const service = new RateLimitService()
     wirePolicy(service, { disabledTuiAgents: [] })
-    vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValueOnce({
-      provider: 'claude',
-      session: null,
-      weekly: null,
-      updatedAt: START_MS,
-      error: 'Sign in again to use this account.',
-      status: 'error',
-      usageMetadata: {
-        failureKind: 'missing-credentials',
-        authProvenance: 'system',
-        attemptedSources: []
-      }
-    })
-    const signedOut = (await service.refresh(['claude'])).claude
-    expect(signedOut?.usageMetadata?.signedOutAt).toBe(START_MS)
+    const seedSignedOut = async (): Promise<void> => {
+      vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValueOnce({
+        provider: 'claude',
+        session: null,
+        weekly: null,
+        updatedAt: START_MS,
+        error: 'Sign in again to use this account.',
+        status: 'error',
+        usageMetadata: {
+          failureKind: 'missing-credentials',
+          authProvenance: 'system',
+          attemptedSources: []
+        }
+      })
+      const signedOut = (await service.refresh(['claude'])).claude
+      expect(signedOut?.usageMetadata?.signedOutAt).toBe(START_MS)
+    }
 
+    await seedSignedOut()
     vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValueOnce({
       provider: 'claude',
       session: null,
@@ -343,6 +346,24 @@ describe('RateLimitService provider refresh races', () => {
     const nonSub = (await service.refresh(['claude'])).claude
     expect(nonSub?.usageMetadata?.apiKeyBilling).toBe(true)
     expect(nonSub?.usageMetadata?.signedOutAt).toBeUndefined()
+
+    await seedSignedOut()
+    vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValueOnce({
+      provider: 'claude',
+      session: null,
+      weekly: null,
+      updatedAt: START_MS + 20_000,
+      error: 'Claude usage updates the next time Claude runs.',
+      status: 'error',
+      usageMetadata: {
+        failureKind: 'missing-scope',
+        authProvenance: 'system',
+        attemptedSources: []
+      }
+    })
+    const envOAuth = (await service.refresh(['claude'])).claude
+    expect(envOAuth?.usageMetadata?.failureKind).toBe('missing-scope')
+    expect(envOAuth?.usageMetadata?.signedOutAt).toBeUndefined()
   })
 
   it('drains scoped System-default refreshes queued behind a global refresh', async () => {

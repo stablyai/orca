@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import {
-  claudeUsesNonSubscriptionAuth,
-  detectClaudeSystemAuthOverride
+  detectClaudeSystemAuthOverride,
+  type ClaudeSystemAuthOverride
 } from './claude-non-subscription-auth'
 
 const host = vi.hoisted(() => {
@@ -82,12 +82,12 @@ async function setupFiles(
 async function detects(
   files: Files,
   env: { shell?: Record<string, string>; process?: Record<string, string> } = {}
-): Promise<boolean> {
-  return claudeUsesNonSubscriptionAuth(await setupFiles(files, env))
+): Promise<ClaudeSystemAuthOverride | null> {
+  return detectClaudeSystemAuthOverride(await setupFiles(files, env))
 }
 
 it('detects API-key or endpoint billing only from a positive setup signal', async () => {
-  expect(await detects({})).toBe(false)
+  expect(await detects({})).toBeNull()
   // Blank, off or non-string values, a declined env key and unrelated settings are not a billing setup.
   expect(
     await detects(
@@ -119,46 +119,59 @@ it('detects API-key or endpoint billing only from a positive setup signal', asyn
         }
       }
     )
-  ).toBe(false)
+  ).toBe('oauth-token')
 
   expect(await detects({ settings: { env: { ANTHROPIC_BASE_URL: 'https://gw.example' } } })).toBe(
-    true
+    'non-subscription'
   )
-  expect(await detects({ settings: { apiKeyHelper: '/bin/key-helper' } })).toBe(true)
-  expect(await detects({ managed: { env: { CLAUDE_CODE_USE_BEDROCK: '1' } } })).toBe(true)
-  expect(await detects({ globalConfig: { primaryApiKey: 'sk-test' } })).toBe(true)
-  expect(await detects({}, { shell: { ANTHROPIC_API_KEY: 'sk-test' } })).toBe(true)
-  expect(await detects({}, { process: { CLAUDE_CODE_USE_VERTEX: '1' } })).toBe(true)
-  expect(await detects({ managed: { env: { CLAUDE_CODE_USE_FOUNDRY: 'true' } } })).toBe(true)
-  expect(await detects({ shellConfigDirGlobalConfig: { primaryApiKey: 'sk-test' } })).toBe(true)
+  expect(await detects({ settings: { apiKeyHelper: '/bin/key-helper' } })).toBe('non-subscription')
+  expect(await detects({ managed: { env: { CLAUDE_CODE_USE_BEDROCK: '1' } } })).toBe(
+    'non-subscription'
+  )
+  expect(await detects({ globalConfig: { primaryApiKey: 'sk-test' } })).toBe('non-subscription')
+  expect(await detects({}, { shell: { ANTHROPIC_API_KEY: 'sk-test' } })).toBe('non-subscription')
+  expect(await detects({}, { process: { CLAUDE_CODE_USE_VERTEX: '1' } })).toBe('non-subscription')
+  expect(await detects({ managed: { env: { CLAUDE_CODE_USE_FOUNDRY: 'true' } } })).toBe(
+    'non-subscription'
+  )
+  expect(await detects({ shellConfigDirGlobalConfig: { primaryApiKey: 'sk-test' } })).toBe(
+    'non-subscription'
+  )
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-  expect(await detects({}, { shell: { anthropic_api_key: 'sk-test' } })).toBe(true)
+  expect(await detects({}, { shell: { anthropic_api_key: 'sk-test' } })).toBe('non-subscription')
 })
 
-it('detects env and settings CLAUDE_CODE_OAUTH_TOKEN separately from non-subscription billing', async () => {
+it('detects env and settings CLAUDE_CODE_OAUTH_TOKEN and follows Claude auth precedence', async () => {
+  expect(await detects({ settings: { env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test' } } })).toBe(
+    'oauth-token'
+  )
   expect(
-    await detectClaudeSystemAuthOverride(
-      await setupFiles({ settings: { env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test' } } })
-    )
-  ).toBe('oauth-token')
-  expect(
-    await detectClaudeSystemAuthOverride(
-      await setupFiles(
-        { managed: { env: { CLAUDE_CODE_OAUTH_TOKEN: '' } } },
-        { shell: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test' } }
-      )
+    await detects(
+      { managed: { env: { CLAUDE_CODE_OAUTH_TOKEN: '' } } },
+      { shell: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test' } }
     )
   ).toBeNull()
+  // Definitive billing signals outrank CLAUDE_CODE_OAUTH_TOKEN.
   expect(
-    await detectClaudeSystemAuthOverride(
-      await setupFiles({
-        settings: {
-          env: {
-            ANTHROPIC_AUTH_TOKEN: 'sk-proxy-token',
-            ANTHROPIC_BASE_URL: 'https://gw.example'
-          }
+    await detects({
+      settings: {
+        env: {
+          CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test',
+          ANTHROPIC_AUTH_TOKEN: 'sk-proxy-token',
+          ANTHROPIC_BASE_URL: 'https://gw.example'
         }
-      })
-    )
+      }
+    })
   ).toBe('non-subscription')
+  // ANTHROPIC_BASE_URL alone does not override CLAUDE_CODE_OAUTH_TOKEN.
+  expect(
+    await detects({
+      settings: {
+        env: {
+          CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-test',
+          ANTHROPIC_BASE_URL: 'https://gw.example'
+        }
+      }
+    })
+  ).toBe('oauth-token')
 })

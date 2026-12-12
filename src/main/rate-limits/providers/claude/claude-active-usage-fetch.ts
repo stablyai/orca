@@ -57,7 +57,12 @@ async function readActiveClaudeRateLimits(
     authProvenance: options?.authPreparation?.provenance ?? 'system'
   }
   if (!credentials.token) {
-    if (metadata.authProvenance === 'system' && options?.authPreparation?.runtime !== 'wsl') {
+    // Keep transient Keychain read failures as keychain-unavailable so prior windows are preserved.
+    if (
+      !credentials.unavailable &&
+      metadata.authProvenance === 'system' &&
+      options?.authPreparation?.runtime !== 'wsl'
+    ) {
       const override = await readSystemAuthOverrideResult(
         options?.authPreparation?.configDir,
         metadata

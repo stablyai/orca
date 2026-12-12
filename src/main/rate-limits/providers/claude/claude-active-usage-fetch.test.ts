@@ -9,14 +9,19 @@ import { CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE } from './claude-usage-result'
 import type { ClaudeOAuthCredentialReadResult } from './claude-oauth-credentials'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 
-const mockState = vi.hoisted(() => ({
-  credentials: {
-    token: 'token',
-    hasRefreshableCredentials: false,
-    source: 'credentials-file'
-  } as ClaudeOAuthCredentialReadResult,
-  managedFile: ''
-}))
+const mockState = vi.hoisted(
+  (): {
+    credentials: ClaudeOAuthCredentialReadResult
+    managedFile: string
+  } => ({
+    credentials: {
+      token: 'token',
+      hasRefreshableCredentials: false,
+      source: 'credentials-file'
+    },
+    managedFile: ''
+  })
+)
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => mockState.credentials,
   resolveClaudeOAuthCredentialReadOptions: () => undefined
@@ -204,7 +209,7 @@ it('reports non-subscription or env OAuth auth instead of sign-in required when 
     ANTHROPIC_AUTH_TOKEN: 'sk-proxy-token',
     ANTHROPIC_BASE_URL: 'https://gw.example'
   })
-  for (const credentials of [
+  const staleRecords: ClaudeOAuthCredentialReadResult[] = [
     {
       token: null,
       hasRefreshableCredentials: false,
@@ -215,14 +220,9 @@ it('reports non-subscription or env OAuth auth instead of sign-in required when 
       token: null,
       hasRefreshableCredentials: true,
       source: 'legacy-keychain'
-    },
-    {
-      token: null,
-      hasRefreshableCredentials: false,
-      unavailable: true,
-      source: 'none'
     }
-  ] as ClaudeOAuthCredentialReadResult[]) {
+  ]
+  for (const credentials of staleRecords) {
     mockState.credentials = credentials
     const reading = await fetchActiveClaudeRateLimits({
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
@@ -233,6 +233,23 @@ it('reports non-subscription or env OAuth auth instead of sign-in required when 
       usageMetadata: { failureKind: 'usage-unavailable', apiKeyBilling: true }
     })
   }
+
+  // Transient Keychain read failures stay keychain-unavailable so gateway subscriptions keep prior windows.
+  mockState.credentials = {
+    token: null,
+    hasRefreshableCredentials: false,
+    unavailable: true,
+    source: 'none'
+  }
+  expect(
+    await fetchActiveClaudeRateLimits({
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+  ).toMatchObject({
+    status: 'error',
+    error: 'Claude usage is unavailable.',
+    usageMetadata: { failureKind: 'keychain-unavailable' }
+  })
 
   // Managed accounts stay isolated from System default settings.json auth.
   mockState.credentials = {
