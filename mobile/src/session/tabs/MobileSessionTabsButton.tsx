@@ -20,7 +20,14 @@ function TabCountGlyph({ color }: { color?: string }) {
   const resolvedColor = color ?? colors.textPrimary
   return (
     <View style={[styles.box, { borderColor: resolvedColor }]}>
-      <Text style={[styles.count, { color: resolvedColor }]}>{count > 99 ? '99+' : count}</Text>
+      {/* Fixed like the icons beside it: scaled digits outgrow the 22 pt square. */}
+      <Text
+        allowFontScaling={false}
+        numberOfLines={1}
+        style={[styles.count, { color: resolvedColor }]}
+      >
+        {count > 99 ? '99+' : count}
+      </Text>
     </View>
   )
 }
