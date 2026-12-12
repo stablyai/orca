@@ -8,7 +8,6 @@ import { agentSessionFailureFact } from '../../../../shared/agent-session/failur
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
-  oldestQueuedSubmission,
   recordStructuredAgentSessionDeliveryFailure,
   startThatFailedWhileQueued
 } from '../startup/structured-agent-session-start-failure-row'
@@ -22,11 +21,15 @@ import { waitsForCodexTurnOptions } from '../options/structured-agent-session-me
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { DeliveryProgress } from './structured-agent-session-delivery-progress'
 import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
+import {
+  failOldestQueuedSubmission,
+  StructuredAgentSessionStartRaceGuard
+} from './structured-agent-session-start-race-guard'
 
 type Prepared =
   | 'stop'
   | 'continue'
-  | { start: StructuredAgentSessionStartClaim }
+  | { start: StructuredAgentSessionStartClaim; clientMessageId: string }
   | {
       ok: true
       awaited: StructuredAgentSessionProviderChildIdentity
@@ -40,6 +43,7 @@ type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQu
 export class StructuredAgentSessionDeliveryLoop {
   private readonly running = new Map<string, DeliveryProgress>()
   private readonly runs = new Map<string, Promise<void>>()
+  private readonly disposeController = new AbortController()
   private disposed = false
 
   constructor(private readonly deps: StructuredAgentSessionDeliveryLoopDeps) {}
@@ -50,6 +54,7 @@ export class StructuredAgentSessionDeliveryLoop {
 
   dispose(): void {
     this.disposed = true
+    this.disposeController.abort()
     const ids = [...this.running.keys()]
     this.running.clear()
     ids.forEach((id) => this.deps.activityChanged?.(id))
@@ -86,6 +91,18 @@ export class StructuredAgentSessionDeliveryLoop {
       this.deps.serialize(sessionId, async () =>
         this.running.get(sessionId) === progress ? task() : ('stop' as const)
       )
+    const fail = (cause: StartFailure['cause'], msgId: string | null) =>
+      this.fail(sessionId, { startKey: null, cause }, msgId)
+    const startRaceGuard = new StructuredAgentSessionStartRaceGuard({
+      logger: this.deps.logger,
+      sessionId,
+      getSession: () => this.deps.sessions.get(sessionId),
+      signal: this.disposeController.signal,
+      isDisposed: () => this.disposed,
+      owned,
+      stop: () => this.stop(sessionId),
+      fail
+    })
     try {
       for (;;) {
         const prepared = await this.deps.trackStart(owned(() => this.prepare(sessionId, progress)))
@@ -97,23 +114,12 @@ export class StructuredAgentSessionDeliveryLoop {
         }
         if ('start' in prepared) {
           // Outside the serialize: sends are accepted while the agent starts.
-          const completed = await prepared.start.outcome.then(
-            () => true,
-            (error: unknown) => {
-              this.deps.logger.warn('waiting for an agent start failed', {
-                scope: 'delivery-loop-start',
-                sessionId,
-                error
-              })
-              return false
-            }
-          )
-          if (!completed) {
-            await owned(async () => this.stop(sessionId)).catch(() => {})
+          if (!(await startRaceGuard.awaitStartOrTrip(prepared))) {
             return
           }
           continue
         }
+        startRaceGuard.reset()
         if (prepared.readiness) {
           await prepared.readiness.wait()
         }
@@ -141,12 +147,11 @@ export class StructuredAgentSessionDeliveryLoop {
         sessionId,
         error
       })
-      const cause = { hostFault: true } as const
       await owned(async () => {
         try {
-          const session = this.deps.sessions.get(sessionId)
-          const selected = session && (await oldestQueuedSubmission(session))
-          await this.fail(sessionId, { startKey: null, cause }, selected?.clientMessageId ?? null)
+          await failOldestQueuedSubmission(this.deps.sessions.get(sessionId), fail, {
+            hostFault: true
+          })
         } finally {
           this.stop(sessionId)
         }
@@ -159,6 +164,10 @@ export class StructuredAgentSessionDeliveryLoop {
         })
       })
     }
+  }
+
+  private async claimStart(sessionId: string, progress: DeliveryProgress, clientMessageId: string) {
+    return { start: await progress.claim(sessionId, this.deps, clientMessageId), clientMessageId }
   }
 
   private async prepare(sessionId: string, progress: DeliveryProgress): Promise<Prepared> {
@@ -185,7 +194,7 @@ export class StructuredAgentSessionDeliveryLoop {
       return this.stop(sessionId)
     }
     if (this.deps.startFlights?.get(sessionId)) {
-      return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
+      return this.claimStart(sessionId, progress, oldest.clientMessageId)
     }
     const failedStart = await startThatFailedWhileQueued(session, oldest)
     if (failedStart) {
@@ -198,7 +207,7 @@ export class StructuredAgentSessionDeliveryLoop {
     await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
-      return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
+      return this.claimStart(sessionId, progress, oldest.clientMessageId)
     }
     return {
       ok: true,

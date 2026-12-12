@@ -266,6 +266,7 @@ export function createStructuredAgentSessionConversationLifetime(
       idleSweep.dispose()
       host.context().runtimeState.startupAttempts.dispose()
     },
+    drain: (): Promise<void> => idleSweep.drain(),
     /** Reuse open handles without waiting for startup; serialize new opens. Use before await because close may drop them. */
     conversation: async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
       const open = sessions.get(sessionId)

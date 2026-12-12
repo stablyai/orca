@@ -230,6 +230,9 @@ export function faultAiVaultServiceChild(args: {
     )
   }
   args.invalidations.rejectAll(args.error)
+  if (!args.isDisposed() && args.restartPolicy.startError()) {
+    args.pump()
+  }
 }
 
 export function pumpAiVaultServiceLanes(state: {

@@ -75,6 +75,7 @@ export function structuredAgentSessionChildHasOpenWork(
 export class StructuredAgentSessionIdleSweep {
   private timer: ReturnType<typeof setInterval> | null = null
   private running = false
+  private readonly activeSweeps = new Set<Promise<void>>()
 
   constructor(private readonly deps: StructuredAgentSessionIdleSweepDeps) {}
 
@@ -93,37 +94,65 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
+  /** Wait for any active tick or release sweep to finish during host teardown. */
+  async drain(): Promise<void> {
+    while (this.activeSweeps.size > 0) {
+      await Promise.allSettled(this.activeSweeps)
+    }
+  }
+
   /** Run sessions concurrently; skip overlapping ticks so one locked start cannot delay others. */
   async tick(): Promise<void> {
     if (this.running || this.deps.isDisposed()) {
       return
     }
     this.running = true
+    await this.trackSweep(
+      this.runTick().finally(() => {
+        this.running = false
+      })
+    )
+  }
+
+  private trackSweep(run: Promise<void>): Promise<void> {
+    const tracked = run.finally(() => {
+      this.activeSweeps.delete(tracked)
+    })
+    this.activeSweeps.add(tracked)
+    return tracked
+  }
+
+  private async runTick(): Promise<void> {
+    let agentIdleMs: number | null
     try {
-      const agentIdleMs = this.idleWindow()
-      await Promise.allSettled(
-        [...this.deps.sessions.keys()].map((sessionId) =>
-          this.sweepSession(sessionId, agentIdleMs).catch((error: unknown) =>
-            this.deps.logger.warn('an idle sweep step failed', {
-              scope: 'idle-sweep',
-              sessionId,
-              error
-            })
-          )
-        )
-      )
-      if (!this.deps.isDisposed() && this.deps.onTick) {
-        try {
-          await this.deps.onTick(this.deps.now())
-        } catch (error: unknown) {
-          this.deps.logger.warn('an idle sweep hook failed', {
+      agentIdleMs = this.idleWindow()
+    } catch (error: unknown) {
+      this.deps.logger.warn('reading the idle sweep window failed', {
+        scope: 'idle-sweep',
+        error
+      })
+      return
+    }
+    await Promise.allSettled(
+      [...this.deps.sessions.keys()].map((sessionId) =>
+        this.sweepSession(sessionId, agentIdleMs).catch((error: unknown) =>
+          this.deps.logger.warn('an idle sweep step failed', {
             scope: 'idle-sweep',
+            sessionId,
             error
           })
-        }
+        )
+      )
+    )
+    if (!this.deps.isDisposed() && this.deps.onTick) {
+      try {
+        await this.deps.onTick(this.deps.now())
+      } catch (error: unknown) {
+        this.deps.logger.warn('an idle sweep hook failed', {
+          scope: 'idle-sweep',
+          error
+        })
       }
-    } finally {
-      this.running = false
     }
   }
 
@@ -132,7 +161,7 @@ export class StructuredAgentSessionIdleSweep {
   async release(sessionId: string, anyway = false, onlyAccountKey?: string): Promise<void> {
     const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
     if (!this.deps.isDisposed() && window() === 0) {
-      await this.sweepSession(sessionId, 0, window, onlyAccountKey)
+      await this.trackSweep(this.sweepSession(sessionId, 0, window, onlyAccountKey))
     }
   }
 

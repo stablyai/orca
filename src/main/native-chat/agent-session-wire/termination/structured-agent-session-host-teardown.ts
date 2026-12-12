@@ -20,6 +20,8 @@ export type StructuredAgentSessionTeardownPhase = {
   run: () => Promise<void> | void
 }
 
+export const IDLE_SWEEP_DRAIN_TIMEOUT_MS = 2_000
+
 export const RESUME_MARKER_RECORD_TIMEOUT_MS = 2_000
 
 export const EVICTION_MARGIN_MS = 1_000
@@ -46,7 +48,7 @@ async function withPhaseTimeout(run: () => Promise<void>, timeoutMs: number): Pr
 }
 
 export function structuredAgentSessionHostTeardownPhases(collaborators: {
-  idleSweep: { dispose: () => Promise<void> | void }
+  idleSweep: { dispose: () => Promise<void> | void; drain?: () => Promise<void> }
   runtimeState: {
     stopLeaseRenewal: () => Promise<void> | void
     flushAllEventSinks: () => Promise<void>
@@ -83,6 +85,19 @@ export function structuredAgentSessionHostTeardownPhases(collaborators: {
     {
       name: 'evict-owned-sessions',
       run: () => withPhaseTimeout(collaborators.evictOwnedSessions, CHILD_EVICTION_TIMEOUT_MS)
+    },
+    // Drain active idle sweeps after eviction unblocks probes/acquires, before closing journals.
+    {
+      name: 'drain-idle-sweep',
+      run: () =>
+        withPhaseTimeout(
+          () => collaborators.idleSweep.drain?.() ?? Promise.resolve(),
+          IDLE_SWEEP_DRAIN_TIMEOUT_MS
+        ).catch(() => {
+          collaborators.logger.warn('draining the idle sweep at teardown timed out', {
+            scope: 'teardown-idle-sweep'
+          })
+        })
     },
     {
       name: 'record-resume-markers',

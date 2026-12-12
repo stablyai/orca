@@ -44,20 +44,35 @@ import {
 } from '../scan-lifecycle/ai-vault-local-scan-progress'
 
 const AI_VAULT_SERVICE_HEAP_MB = 256
-const AI_VAULT_SERVICE_HEAP_AFTER_OOM_MB = 1024
+const AI_VAULT_SERVICE_HEAP_AFTER_OOM_MAX_MB = 4096
+const AI_VAULT_SERVICE_HEAP_OVERRIDE_MAX_MB = 8192
 
 // A history that exhausted the default heap would exhaust it again on every Refresh.
 function aiVaultServiceHeapMb(afterOutOfMemory: boolean): number {
+  const overrideRaw = process.env.ORCA_AI_VAULT_SCANNER_HEAP_MB?.trim()
+  if (!overrideRaw && !afterOutOfMemory) {
+    return AI_VAULT_SERVICE_HEAP_MB
+  }
+  const constrained = process.constrainedMemory()
+  const memory = constrained > 0 ? Math.min(constrained, totalmem()) : totalmem()
+  if (overrideRaw) {
+    const parsed = Number(overrideRaw)
+    if (Number.isFinite(parsed) && parsed >= AI_VAULT_SERVICE_HEAP_MB) {
+      const halfOfMemoryMb = Math.floor(memory / 2 / 1024 ** 2)
+      return Math.max(
+        AI_VAULT_SERVICE_HEAP_MB,
+        Math.min(Math.floor(parsed), AI_VAULT_SERVICE_HEAP_OVERRIDE_MAX_MB, halfOfMemoryMb)
+      )
+    }
+  }
   if (!afterOutOfMemory) {
     return AI_VAULT_SERVICE_HEAP_MB
   }
   // Small or containerized hosts give the scanner at most a quarter of their memory.
-  const constrained = process.constrainedMemory()
-  const memory = constrained > 0 ? Math.min(constrained, totalmem()) : totalmem()
   const quarterOfMemoryMb = Math.floor(memory / 4 / 1024 ** 2)
   return Math.max(
     AI_VAULT_SERVICE_HEAP_MB,
-    Math.min(AI_VAULT_SERVICE_HEAP_AFTER_OOM_MB, quarterOfMemoryMb)
+    Math.min(AI_VAULT_SERVICE_HEAP_AFTER_OOM_MAX_MB, quarterOfMemoryMb)
   )
 }
 
