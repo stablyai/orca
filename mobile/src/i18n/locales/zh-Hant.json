@@ -7933,7 +7933,7 @@
     },
     "accessDecide": {
       "expired": "此請求已被回覆或已過期。",
-      "grantedNotAdded": "已授予存取權限，但 {{person}} 還未列出。Orca 會新增他們。",
+      "grantedNotAdded": "已授予存取權限，但 {{person}} 未加入「誰可以提問」。",
       "signedOut": "請在電腦上登入 Orca 以回覆請求。",
       "whatTheyCanDoMany": "他們可以做什麼"
     },
@@ -8176,7 +8176,11 @@
       "startAgent": "啟動 {{agent}}"
     },
     "accessRequest": {
-      "review": "檢視"
+      "review": "檢視",
+      "notOwner": "此申請屬於另一個 Orca 帳戶。請以機器人擁有者的身分登入後再審查。",
+      "expired": "此申請已被開啟或已過期。請開啟機器人的設定查看待處理項目。",
+      "failed": "無法開啟此申請。請檢查你的連線，然後重試。",
+      "unsupportedFromPhone": "請在你電腦上的 Orca 中檢視此請求。"
     },
     "picture": {
       "invalid": "無法使用該圖片。請選擇 PNG 或 JPG 圖片。",
@@ -9382,7 +9386,11 @@
       "backLabel": "機器人",
       "reconnecting": "正在重新連線至 {{owner}} 的電腦…"
     },
-    "newAgentChatUnavailable": "無法使用"
+    "newAgentChatUnavailable": "無法使用",
+    "people": {
+      "guestSuffix": "（訪客）",
+      "externalSuffix": "（外部）"
+    }
   },
   "hostMutation": {
     "renameOffline": "{{host}} 已離線。你的文字會保留在這裡，直到可以儲存為止。",

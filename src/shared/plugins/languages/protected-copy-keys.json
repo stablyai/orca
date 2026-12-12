@@ -1094,6 +1094,8 @@
     "bots.new.useChatDefaults",
     "bots.new.usingChatDefault",
     "bots.new.validation.addName",
+    "bots.people.externalSuffix",
+    "bots.people.guestSuffix",
     "bots.settingsView.thisComputerDetail",
     "bots.setup.copyHowToAsk",
     "bots.share.automations",

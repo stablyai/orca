@@ -8082,8 +8082,8 @@
     },
     "accessDecide": {
       "expired": "Esta solicitud ya se respondió o ha caducado.",
-      "grantedNotAdded": "Se dio acceso, pero {{person}} aún no aparece en la lista. Orca añadirá a esa persona.",
-      "signedOut": "Inicia sesión en Orca en tu equipo para responder a las solicitudes.",
+      "grantedNotAdded": "Acceso dado, pero {{person}} no se añadió a «Quién puede preguntar».",
+      "signedOut": "Inicia sesión en Orca Cloud en el equipo del bot para responder solicitudes.",
       "whatTheyCanDoMany": "Qué pueden hacer"
     },
     "waits": {
@@ -8287,7 +8287,11 @@
       "startAgent": "Iniciar {{agent}}"
     },
     "accessRequest": {
-      "review": "Revisar"
+      "review": "Revisar",
+      "notOwner": "Esta solicitud es para otra cuenta de Orca. Inicia sesión como propietario del bot para revisarla.",
+      "expired": "Esta solicitud ya se abrió o ha caducado. Abre los ajustes del bot para ver qué está pendiente.",
+      "failed": "No se pudo abrir esta solicitud. Comprueba tu conexión y vuelve a intentarlo.",
+      "unsupportedFromPhone": "Revisa esta solicitud en Orca en tu equipo."
     },
     "picture": {
       "invalid": "No se pudo usar esa imagen. Elige una imagen PNG o JPG.",
@@ -8562,7 +8566,7 @@
       "fromClosedChat": "De un chat cerrado",
       "automationTerminal": "Ejecución de automatización · terminal",
       "untitledWorker": "Worker",
-      "home": "Home Chat",
+      "home": "Chat principal",
       "untitled": "Nuevo chat",
       "fold": "Contraer {{name}}",
       "unfold": "Expandir {{name}}",
@@ -9578,6 +9582,10 @@
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
       "unshared": "Este agente ya no está compartido.",
       "notSent": "No enviado; inténtalo de nuevo."
+    },
+    "people": {
+      "guestSuffix": " (invitado)",
+      "externalSuffix": " (externo)"
     }
   },
   "hostMutation": {

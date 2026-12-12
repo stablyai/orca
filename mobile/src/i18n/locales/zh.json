@@ -7886,7 +7886,7 @@
     },
     "accessDecide": {
       "expired": "此请求已被回复或已过期",
-      "grantedNotAdded": "已授予访问权限，但 {{person}} 还未列出。Orca 会添加他们",
+      "grantedNotAdded": "已授予访问权限，但 {{person}} 未加入“谁可以提问”",
       "signedOut": "请在电脑上登录 Orca 以回复请求",
       "whatTheyCanDoMany": "他们可以做什么"
     },
@@ -8129,7 +8129,11 @@
       "toolsMany": "{{count}} 个 MCP 服务器：{{names}}"
     },
     "accessRequest": {
-      "review": "审核"
+      "review": "审核",
+      "notOwner": "此请求是发给另一个 Orca 账户的。请以 bot 所有者的身份登录后再审核",
+      "expired": "此请求已被打开过或已过期。请打开 bot 的设置查看待处理的请求",
+      "failed": "无法打开此请求。请检查网络连接，然后重试",
+      "unsupportedFromPhone": "请在你电脑上的 Orca 中审核此请求"
     },
     "picture": {
       "invalid": "无法使用该图片。请选择 PNG 或 JPG 图片",
@@ -9301,6 +9305,10 @@
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
       "unshared": "此智能体已停止共享。",
       "notSent": "未发送，请重试。"
+    },
+    "people": {
+      "guestSuffix": "（访客）",
+      "externalSuffix": "（外部）"
     }
   },
   "hostMutation": {

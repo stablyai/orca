@@ -31274,7 +31274,7 @@
       "itemsNeedYou_other": "Sizin için işaretlediği {{count}} öğe"
     },
     "chats": {
-      "home": "Home Chat",
+      "home": "Ana sohbet",
       "untitled": "Yeni sohbet",
       "loading": "Sohbetler yükleniyor…",
       "readFailed": "Bu botun sohbetleri okunamadı.",
@@ -33173,7 +33173,11 @@
       "expired": "Bu istek daha önce açılmış veya süresi dolmuş. Bekleyen istekleri görmek için botun ayarlarını açın.",
       "failed": "İstek açılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
       "notHere": "Bu istek başka bir bilgisayarda çalışan bir bot için. Bağlantıyı botun çalıştığı bilgisayarda açın.",
-      "decideFailed": "Yanıtınız kaydedilemedi. Yeniden deneyin."
+      "decideFailed": "Yanıtınız kaydedilemedi. Yeniden deneyin.",
+      "grantedNotAdded": "Erişim verildi ancak {{person}} “Kimler sorabilir” listesine eklenmedi.",
+      "signInToAnswerHere": "İsteklere yanıt vermek için bu bilgisayarda Orca Cloud'da oturum açın.",
+      "signInToAnswerUnnamed": "İsteklere yanıt vermek için botun bilgisayarında Orca Cloud'da oturum açın.",
+      "signInToAnswer": "İsteklere yanıt vermek için “{{computer}}” bilgisayarında Orca Cloud'da oturum açın."
     },
     "connect": {
       "cancel": "İptal",
@@ -33725,7 +33729,9 @@
       "shareButton": "Paylaş",
       "viewing": "{{name}} adlı kişinin çalışma alanı görüntüleniyor",
       "back": "Geri",
-      "backTip": "Geri (Esc)"
+      "backTip": "Geri (Esc)",
+      "guestSuffix": " (misafir)",
+      "externalSuffix": " (harici)"
     },
     "offline": "Çevrimdışı",
     "telegram": {

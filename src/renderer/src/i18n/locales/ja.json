@@ -32074,7 +32074,7 @@
       "waiting": "あなたの操作待ち",
       "closedOn": "{{date}} にクローズ",
       "sayHi": "{{name}} に挨拶する",
-      "home": "Home Chat",
+      "home": "ホームチャット",
       "handedOverInline": "引き渡し済み",
       "fromClosedChatInline": "閉じたチャットから",
       "newTag": "新規",
@@ -32582,7 +32582,11 @@
       "expired": "このリクエストはすでに開かれたか、有効期限が切れています。ボットの設定を開いて、保留中の内容を確認してください。",
       "failed": "このリクエストを開けませんでした。接続を確認してから、もう一度お試しください。",
       "notHere": "このリクエストは別のコンピュータ上のボット宛てです。ボットが動作しているコンピュータでリンクを開いてください。",
-      "decideFailed": "回答を保存できませんでした。もう一度お試しください。"
+      "decideFailed": "回答を保存できませんでした。もう一度お試しください。",
+      "grantedNotAdded": "アクセスを許可しましたが、{{person}} は「質問できる人」に追加されませんでした。",
+      "signInToAnswerHere": "リクエストに回答するには、このコンピュータで Orca Cloud にサインインしてください。",
+      "signInToAnswerUnnamed": "リクエストに回答するには、ボットのコンピュータで Orca Cloud にサインインしてください。",
+      "signInToAnswer": "リクエストに回答するには、コンピュータ「{{computer}}」で Orca Cloud にサインインしてください。"
     },
     "connect": {
       "cancel": "キャンセル",
@@ -33992,7 +33996,9 @@
       "shareButton": "共有",
       "viewing": "{{name}} さんのワークスペースを表示中",
       "back": "戻る",
-      "backTip": "戻る（Esc）"
+      "backTip": "戻る（Esc）",
+      "guestSuffix": "（ゲスト）",
+      "externalSuffix": "（外部）"
     },
     "offline": "オフライン",
     "telegram": {

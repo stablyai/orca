@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { personStandingShape } from './connector-person-name'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
@@ -61,7 +62,8 @@ export const BotMemberSchema = lazyZodSchema(() =>
     /** The service's picture of them, as it gave it when they were added; Slack's only. */
     avatarUrl: optionalConnectorAvatarUrl,
     /** `app`: another Slack app's bot user; `role`: a Discord role. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
-    kind: z.enum(['app', 'role']).optional().catch(undefined)
+    kind: z.enum(['app', 'role']).optional().catch(undefined),
+    ...personStandingShape
   })
 )
 

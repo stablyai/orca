@@ -13,7 +13,9 @@ import {
   type BotSlackResult
 } from '../../../shared/connector-bot-slack-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { BOT_ACCESS_COPY } from '../../../shared/bots/bot-access-copy'
+import { accessDecideFailureMessage } from './bot-access-decide-failure'
+import { readBotAccessHost } from '@/components/bots/use-bot-access-place'
+import { botPersonName } from '@/components/bots/bot-person-suffixes'
 import { readBots, readBotsEnabled, refreshBotHost } from './bot-catalog'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost } from './bot-hosts'
@@ -89,7 +91,7 @@ function announce(fresh: readonly HostAccessRequest[]): void {
   }
   toast.info(
     translate('bots.accessRequest.toast', '{{person}} asked for access to {{name}}', {
-      person: first.requester.name || first.requester.handle,
+      person: botPersonName(translate, first.requester),
       name: botOf(first)?.name ?? ''
     }),
     {
@@ -193,7 +195,12 @@ export async function decideAccessRequest(
     decided.delete(request.requestId)
     requests = [request, ...requests]
     publish()
-    toast.error(translate('bots.accessRequest.decideFailed', BOT_ACCESS_COPY.decideFailed))
+    // The host's name only matters when the answer fails, so it is read then, not watched.
+    const host = readBotAccessHost(request.hostId)
+    const message = accessDecideFailureMessage(request, result.error, host, translate)
+    if (message) {
+      toast.error(message)
+    }
   }
 }
 

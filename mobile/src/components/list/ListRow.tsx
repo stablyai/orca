@@ -44,6 +44,8 @@ type ListRowProps = {
   marker?: string
   /** A muted mark inline before the title, e.g. an item's `#35`, so titles keep one start. */
   titlePrefix?: string
+  /** Custom rendered title when the row needs multi-part truncation; `title` stays for accessibility. */
+  titleContent?: React.ReactNode
   /** Lines the subtitle may take before it cuts; two by default. */
   subtitleLines?: number
   /** A small mark before the subtitle, e.g. the agent a row runs. */
@@ -107,6 +109,7 @@ export function ListRow({
   subtitleLead,
   marker,
   titlePrefix,
+  titleContent,
   subtitleLines = 2,
   subtitleIcon,
   detail,
@@ -153,7 +156,9 @@ export function ListRow({
   ]
   const main = (
     <View style={listRowStyles.main}>
-      {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
+      {titleContent !== undefined ? (
+        titleContent
+      ) : titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
         <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>

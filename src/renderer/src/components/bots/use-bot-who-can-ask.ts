@@ -22,6 +22,7 @@ import {
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import { readBotMembersFull } from '../../../../shared/bots/bot-member-capacity'
+import { personStandingFields } from '../../../../shared/bots/connector-person-name'
 import {
   accessRequestIdentity,
   accessRequestPerson,
@@ -32,7 +33,9 @@ import { useConfirmBotAccess } from './bot-access-confirm'
 import { botErrorMessage } from './bot-presentation'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
 import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
+import { botPersonName } from './bot-person-suffixes'
 import { useBotHostLabel } from './use-bot-host-label'
+import { saveFailureMessage, type SaveFailure } from './who-can-ask-save-failure'
 
 // A request's row repeats no name: Slack's real name often equals the display name.
 export const requestLine = (request: HostAccessRequest): string => {
@@ -74,7 +77,7 @@ function forList(
 type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving' }
-  | { kind: 'failed'; message: string; retry: () => void }
+  | { kind: 'failed'; failure: SaveFailure; retry: () => void }
 
 /** One connector's Who can ask, for any view of it: its people, the requests waiting, and adding
  *  (always confirmed first), removing and reviewing them. */
@@ -97,26 +100,6 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   const requests = useWhoCanAskRequests(bot, service)
   const requestsWaitOnSignIn = useOrcaCloudSignedOut(bot.hostId) && takes !== undefined
 
-  // An add past a limit saves nobody; say who and which limit.
-  const fullMessage = (error: unknown): string | null => {
-    const full = readBotMembersFull(error)
-    if (!full) {
-      return null
-    }
-    const values = { names: full.names.join(', '), count: full.limit }
-    return full.scope === 'bot'
-      ? t(
-          'bots.whoCanAsk.fullBot',
-          'Nobody was added: {{names}} would go past the {{count}} people a bot can have.',
-          values
-        )
-      : t(
-          'bots.whoCanAsk.fullWorkspace',
-          'Nobody was added: {{names}} would go past the {{count}} people this workspace can have.',
-          values
-        )
-  }
-
   // Who Keep only me took off, so Undo can ask to give them access again.
   const [keptOnlyMe, setKeptOnlyMe] = useState<BotMember[] | null>(null)
 
@@ -125,7 +108,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   // Settles with whether the first attempt saved.
   const saveMembers = (
     updates: Pick<BotUpdateParams['updates'], 'addMembers' | 'removeMembers'>,
-    failed: string,
+    onFailure: SaveFailure,
     saved?: () => void
   ): Promise<boolean> => {
     const attempt = (): Promise<boolean> => {
@@ -137,9 +120,10 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
           return true
         },
         (error: unknown) => {
+          const full = readBotMembersFull(error)
           setSave({
             kind: 'failed',
-            message: fullMessage(error) ?? failed,
+            failure: full ? { kind: 'full', full } : onFailure,
             retry: () => void attempt()
           })
           return false
@@ -159,7 +143,8 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
         details: { bot, connector: service.kind },
         people: picked.map((member) => ({
           id: member.id,
-          name: member.name || member.id,
+          // The confirm says who in the owner's language; the stored name stays as the cloud sent it.
+          name: botPersonName(t, member),
           ...(member.kind === 'role' ? { role: true as const } : {}),
           ...(request ? { identity: accessRequestIdentity(request) } : {})
         })),
@@ -179,9 +164,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     }
     return saveMembers(
       { addMembers: newBotMembers(bot.members, picked, service) },
-      t('bots.whoCanAsk.addFailed', 'Couldn’t add {{names}}.', {
-        names: picked.map((member) => member.name || member.id).join(', ')
-      }),
+      { kind: 'add', people: picked },
       () => setKeptOnlyMe(null)
     )
   }
@@ -195,7 +178,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     if (grant.kind === 'full') {
       toast.error(
         t('bots.accessRequest.full', BOT_ACCESS_COPY.full, {
-          person: accessRequestPerson(request)
+          person: botPersonName(t, request.requester)
         })
       )
       return
@@ -206,7 +189,8 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
         {
           id,
           name: accessRequestPerson(request),
-          ...(avatarUrl ? { avatarUrl } : {})
+          ...(avatarUrl ? { avatarUrl } : {}),
+          ...personStandingFields(request.requester)
         }
       ],
       request
@@ -249,7 +233,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
           ...(member.workspaceId ? { workspaceId: member.workspaceId } : {})
         }))
       },
-      t('bots.whoCanAsk.removeFailed', 'Couldn’t remove the people you added.'),
+      { kind: 'remove' },
       () => setKeptOnlyMe(gone)
     )
   }
@@ -263,7 +247,14 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     requestsWaitOnSignIn,
     pickerOpen,
     setPickerOpen,
-    save,
+    save:
+      save.kind === 'failed'
+        ? {
+            kind: 'failed' as const,
+            message: saveFailureMessage(save.failure, t),
+            retry: save.retry
+          }
+        : save,
     saving: save.kind === 'saving',
     cap,
     capped: listed.length >= cap,

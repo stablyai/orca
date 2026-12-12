@@ -2,6 +2,7 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 // Mirror of cloud/packages/connector-contract/src/slack-{grant,bot}-messages.ts for the desktop's reads.
 import * as z from 'zod'
 import { optionalConnectorAvatarUrl } from './connector-message-asker'
+import { personStandingShape } from './bots/connector-person-name'
 import type { BotMascotId } from './bot-avatar'
 
 /** Slack's configuration refresh tokens; the cloud spends one at once and keeps only its rotation. */
@@ -147,7 +148,9 @@ export const ConnectorBotSlackMembersResponse = lazyZodSchema(() =>
         // Left out when they have none, or by a cloud that predates it.
         avatarUrl: optionalConnectorAvatarUrl,
         // Another Slack app's bot user, not a person; its name already says "(app)".
-        app: z.literal(true).optional().catch(undefined)
+        app: z.literal(true).optional().catch(undefined),
+        // A guest or external person, and their name without the label `name` carries; newer clouds only.
+        ...personStandingShape
       })
     ),
     complete: z.boolean()

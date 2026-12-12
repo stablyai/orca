@@ -1,6 +1,5 @@
 import type { Translate } from '../i18n/mobile-i18n'
 import type { StructuredSessionOpenFailure } from '../../../src/shared/agent-session/view/open-structured-agent-session'
-import { BOT_ACCESS_LINK_COPY } from '../../../src/shared/bots/bot-access-link-copy'
 import type { AccessRequestRedemption } from '../../../src/shared/bots/bot-link-resolution'
 
 export const BOT_LINK_UPDATE_NOTICE = 'bots-update'
@@ -135,17 +134,33 @@ export function botLinkOpenFailureLine(
   })
 }
 
+/** Why an owner's "Review in Orca" link didn't open, in the phone's language; the desktop's keys
+ *  and English (BOT_ACCESS_LINK_COPY). */
 export function accessRequestRefusalLine(
-  refusal: Exclude<AccessRequestRedemption, { kind: 'redeemed' | 'not-here' }>
+  refusal: Exclude<AccessRequestRedemption, { kind: 'redeemed' | 'not-here' }>,
+  t: Translate
 ): string {
   switch (refusal.kind) {
     case 'not-owner':
-      return BOT_ACCESS_LINK_COPY.notOwner
+      return t(
+        'bots.accessRequest.notOwner',
+        'This request is for another Orca account. Sign in as the bot’s owner to review it.'
+      )
     case 'expired':
-      return BOT_ACCESS_LINK_COPY.expired
+      return t(
+        'bots.accessRequest.expired',
+        'This request was already opened or has expired. Open the bot’s settings to see what is waiting.'
+      )
     case 'failed':
-      return BOT_ACCESS_LINK_COPY.failed
+      return t(
+        'bots.accessRequest.failed',
+        'Couldn’t open this request. Check your connection, then try again.'
+      )
+    // A phone's host without the routes: the owner's computer can still open it.
     case 'unsupported':
-      return BOT_ACCESS_LINK_COPY.unsupportedFromPhone
+      return t(
+        'bots.accessRequest.unsupportedFromPhone',
+        'Review this request in Orca on your computer.'
+      )
   }
 }

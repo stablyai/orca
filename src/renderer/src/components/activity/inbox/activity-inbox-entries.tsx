@@ -32,6 +32,7 @@ import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { botPersonName } from '@/components/bots/bot-person-suffixes'
 
 export type ActivityInboxEntry =
   | {
@@ -325,8 +326,9 @@ function AccessEntryRow({
 }: RowProps<'access'>): React.JSX.Element {
   const { request, bot } = entry
   const t = useTranslate()
-  // The name can be empty; the request toast falls back to the handle the same way.
-  const requester = request.requester.name || request.requester.handle
+  // The name can be empty; the request toast falls back to the handle the same way. A guest's or
+  // external person's label reads in the language shown now.
+  const requester = botPersonName(t, request.requester)
   const source = request.source === 'slack' ? 'Slack' : 'Linear'
   return (
     <ActivityInboxRow

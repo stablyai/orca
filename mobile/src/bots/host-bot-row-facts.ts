@@ -19,6 +19,7 @@ import type {
 } from '../../../src/shared/bots/bot-sidebar-tree'
 import type { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
 import type { botFoldLiveStatus } from '../../../src/shared/bots/bot-sidebar-workspaces'
+import type { StructuredPersonName } from '../../../src/shared/bots/connector-person-name'
 
 export type MobileBotAvatarSource =
   /** `color` is its tile's, drawn behind the transparent picture; absent, the mascots' own sky blue. */
@@ -47,8 +48,8 @@ export type MobileBotRowFacts = {
   othersWork?: BotOthersWork
   /** What its line reads beside the home's agent rows: its Chat, its threads' links, its waits. */
   line: Omit<BotRowLineInput<never>, 'paused' | 'rows' | 'now' | 'startingSessionIds'>
-  /** The first person asking for access, whom the Needs you line names. */
-  askedForAccess?: string
+  /** The first person asking for access, whom the Needs you line names in the phone's language. */
+  askedForAccess?: StructuredPersonName
   statusLine: string
   /** What it's for, cut to show the match and its matched words, when a search found it by that
    *  and not its name. */

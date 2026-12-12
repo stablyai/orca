@@ -2,6 +2,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { optionalConnectorAvatarUrl } from './connector-message-asker'
+import { personStandingShape } from './bots/connector-person-name'
 
 // GET `${linear}/state`: the Linear workspaces this Orca account is linked in, as which Linear user,
 // and whether Orca's Linear app is installed there.
@@ -36,7 +37,9 @@ export const ConnectorLinearMembersResponse = lazyZodSchema(() =>
         name: z.string(),
         // Their Linear handle and picture; left out when they have none, or by an older cloud.
         handle: z.string().min(1).max(200).optional().catch(undefined),
-        avatarUrl: optionalConnectorAvatarUrl
+        avatarUrl: optionalConnectorAvatarUrl,
+        // A guest, and their name without the label `name` carries; newer clouds only.
+        ...personStandingShape
       })
     ),
     complete: z.boolean()

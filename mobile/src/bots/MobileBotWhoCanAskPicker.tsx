@@ -2,13 +2,16 @@
 // connector's workspace, then Add them together; whoever can already ask is left out.
 import { useEffect, useState } from 'react'
 import { BOT_MAX_MEMBERS, type BotMember } from '../../../src/shared/bot-types'
+import { personStandingFields } from '../../../src/shared/bots/connector-person-name'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from '../settings/settings-screen-frame'
-import { MobileWhoCanAskMemberFace, WHO_FACE_INSET, whoCanAskName } from './MobileWhoCanAskRows'
+import { MobileWhoCanAskMemberFace, WHO_FACE_INSET } from './MobileWhoCanAskRows'
+import { MobileBotPersonTitle } from './MobileBotPersonTitle'
+import { whoCanAskNameParts } from './who-can-ask-name'
 import type { WhoCanAskConnector, WhoCanAskFound } from './who-can-ask-connectors'
 
 const SEARCH_DEBOUNCE_MS = 250
@@ -61,6 +64,7 @@ const asMember = (found: Found, connector: WhoCanAskConnector): BotMember => ({
   name: found.name,
   ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}),
   ...(found.app ? { kind: 'app' as const } : {}),
+  ...personStandingFields(found),
   ...connector.stamp
 })
 
@@ -103,11 +107,16 @@ export function MobileBotWhoCanAskPicker(props: {
 
   const pickRow = (member: BotMember, handle?: string) => {
     const on = isPicked(member.id)
+    // A long name shortens; a guest's or external person's label never does.
+    const shown = whoCanAskNameParts(member, t)
     return (
       <ListRow
         key={member.id}
         leading={<MobileWhoCanAskMemberFace member={member} />}
-        title={whoCanAskName(member)}
+        title={shown.name + shown.label}
+        titleContent={
+          shown.label ? <MobileBotPersonTitle name={shown.name} label={shown.label} /> : undefined
+        }
         subtitle={handleLine(member.name, handle)}
         selected={on}
         accessibilityRole="checkbox"

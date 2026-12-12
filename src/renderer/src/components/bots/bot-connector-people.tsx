@@ -7,12 +7,16 @@ import { LOGO_TILES } from './apps/brand-logo-tiles'
 import type { BotMember } from '../../../../shared/bot-types'
 import { botMemberAvatarUrl } from '../../../../shared/bots/bot-member-avatar-url'
 import { visibleWithOverflow } from '../../../../shared/list-overflow'
+import { botPersonName } from './bot-person-suffixes'
+import { BotPersonNameText } from './bot-person-name-text'
 
 // Chips past these show as "+N": four people after You when open, three avatars when closed.
 const CHIP_LIMIT = 4
 const STACK_LIMIT = 3
 
-const memberName = (member: BotMember): string => member.name || member.id
+// A face's initials come from the plain name, never a guest's or external person's label.
+const faceName = (member: BotMember): string =>
+  member.standing && member.plainName ? member.plainName : member.name || member.id
 
 /** An open connector's small caption label, e.g. HOW TO ASK, with an optional count and action. */
 export function BotConnectorCaption(props: {
@@ -112,7 +116,7 @@ export function BotMemberAvatar({
   return (
     <ConnectorAvatar
       avatarUrl={botMemberAvatarUrl(member)}
-      name={memberName(member)}
+      name={faceName(member)}
       className="size-full"
       fallback={
         member.kind === 'app' ? (
@@ -215,7 +219,7 @@ export function BotPeopleChips({
             <button
               type="button"
               aria-label={t('bots.whoCanAsk.removePerson', 'Remove {{name}}', {
-                name: memberName(member)
+                name: botPersonName(t, member)
               })}
               onClick={() => onRemove(member)}
               className="absolute inset-0 flex items-center justify-center rounded-full bg-muted text-foreground opacity-0 outline-none group-hover/chip:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -223,15 +227,15 @@ export function BotPeopleChips({
               <X className="size-3" />
             </button>
           </span>
-          <span
+          {/* A long name shortens; a guest's or external person's label never does. */}
+          <BotPersonNameText
+            person={member}
             className={
               member.kind === 'role' && roleMeta?.(member.id)?.deleted
-                ? 'truncate text-muted-foreground line-through'
-                : 'truncate'
+                ? 'text-muted-foreground line-through'
+                : undefined
             }
-          >
-            {memberName(member)}
-          </span>
+          />
         </li>
       ))}
       {hidden > 0 ? (

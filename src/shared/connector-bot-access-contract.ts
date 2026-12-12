@@ -2,6 +2,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { optionalConnectorAvatarUrl } from './connector-message-asker'
+import { personStandingShape } from './bots/connector-person-name'
 
 /** The token from orca://bot/access-request?t=<token>, the owner's "Review in Orca": single use. */
 export const ACCESS_REQUEST_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -22,7 +23,9 @@ export const ConnectorAccessRequest = lazyZodSchema(() =>
       /** A real name (Slack) or the email Linear verified, which identifies a Linear person. */
       detail: z.string(),
       /** Slack's picture of them; left out for Linear, or by a cloud that predates it. */
-      avatarUrl: optionalConnectorAvatarUrl
+      avatarUrl: optionalConnectorAvatarUrl,
+      /** A guest or external asker, and their name without the label `name` carries; both or neither. */
+      ...personStandingShape
     }),
     createdAt: z.number(),
     expiresAt: z.number()
