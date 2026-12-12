@@ -223,6 +223,24 @@ describe('workspace.changed for the focused agent', () => {
     ])
   })
 
+  it('emits an agent that returns after the last listener left and came back', async () => {
+    const w = watch()
+    w.sessionWrite()
+    await w.settle()
+    expect(w.emitted).toHaveLength(1)
+    w.listen(false)
+    w.setAgent(null)
+    w.notify({ paneKey: 'tab1:leaf1' })
+    await w.settle()
+    // A panel reopened here is replayed the plain shell by its own bridge, not by the watcher.
+    w.listen(true)
+    w.setAgent(ACTIVE_AGENT)
+    w.notify({ paneKey: 'tab1:leaf1' })
+    await w.settle()
+    expect(w.emitted).toHaveLength(2)
+    expect(w.emitted[1]).toMatchObject({ context: { activeAgent: ACTIVE_AGENT } })
+  })
+
   it('skips changes that do not touch the focused pane', async () => {
     const w = watch()
     w.sessionWrite()

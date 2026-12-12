@@ -144,6 +144,10 @@ export function watchPluginWorkspaceContext(input: {
     if (disposed || mine !== generation) {
       return
     }
+    if (!input.events.wantsEvent('workspace.changed')) {
+      forget()
+      return
+    }
     checked = true
     focus = read.worktreeId
       ? {
@@ -172,7 +176,11 @@ export function watchPluginWorkspaceContext(input: {
   }
   const checkIdentity = (): void => {
     identityTimer = null
-    if (disposed || !input.events.wantsEvent('workspace.changed')) {
+    if (disposed) {
+      return
+    }
+    if (!input.events.wantsEvent('workspace.changed')) {
+      forget()
       return
     }
     if (!checked) {
@@ -189,7 +197,12 @@ export function watchPluginWorkspaceContext(input: {
     }
   }
   const scheduleIdentity = (change?: PluginIdentityChange): void => {
-    if (disposed || !input.events.wantsEvent('workspace.changed')) {
+    if (disposed) {
+      return
+    }
+    // Why: a change nobody heard must not leave a baseline a later listener's replay disagrees with.
+    if (!input.events.wantsEvent('workspace.changed')) {
+      forget()
       return
     }
     if (checked && (!focus || (change && !touchesFocus(focus, change)))) {

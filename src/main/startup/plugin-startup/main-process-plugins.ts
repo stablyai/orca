@@ -295,7 +295,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
     onStateWritten: (listener) => store.onStateWritten(listener),
     identityTriggers: [
-      // A click moves the focused tab in the live rows long before the session is saved.
+      // The live rows follow a click within a window-graph sync, ahead of the session write.
       (notify) => runtime.onActiveSessionTabChanged((worktreeId) => notify({ worktreeId })),
       (notify) => watchPluginHookRows(agentHookServer, notify),
       (notify) =>
