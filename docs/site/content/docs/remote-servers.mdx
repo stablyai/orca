@@ -333,7 +333,11 @@ See [Ways to run Orca](/docs/ways-to-run) for the full comparison.
 
 ### The server cannot start on a network home directory
 
-Some network filesystems cannot create Unix sockets (`listen ENOTSUP`) or map SQLite shared memory (`SQLITE_IOERR_SHMMAP`). If you see either error at startup, choose a private directory you own on the server's persistent local disk. Substitute that directory in this Linux example.
+Some network filesystems cannot create Unix sockets (`listen ENOTSUP`) or map SQLite shared memory (`SQLITE_IOERR_SHMMAP`). If you see either error at startup, choose a private directory you own on the server's persistent local disk.
+
+If you [installed a service](#orca-serve-as-a-service), it keeps the profile selected at install time. Before changing the path, note your install options and run `orca-ide serve service uninstall` with the old profile selected. Changing the path first would target a different service.
+
+On Linux, substitute your local directory below. For a service, replace the second line with `orca-ide serve service install` and the same options you used before.
 
 ```bash
 export ORCA_USER_DATA_PATH=/path/to/local/orca-profile
