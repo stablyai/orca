@@ -183,15 +183,28 @@ export function createAgyCandidatePicker(
       accountId: string,
       lastAuthenticatedAt: number
     ) => Promise<SwitchAccountCheckResult>
+    peekAccountSwitchCheck: (
+      provider: 'antigravity',
+      accountId: string,
+      lastAuthenticatedAt: number
+    ) => SwitchAccountCheckResult
   } | null,
   isCurrent: () => boolean
 ) {
-  const verifyAccount = rateLimits
-    ? (id: string, at: number) => rateLimits.verifyAccountForSwitch('antigravity', id, at)
-    : undefined
-  const byGroup = new Map<AgyQuotaGroup, AgySwitchCandidateResolution>()
-  return async (group: AgyQuotaGroup): Promise<AgySwitchCandidateResolution | undefined> => {
-    if (!byGroup.has(group)) {
+  const byGroup = new Map<string, AgySwitchCandidateResolution>()
+  /** `cacheOnly` reads only checks already settled, so a retried cut never reads an account twice. */
+  return async (
+    group: AgyQuotaGroup,
+    cacheOnly = false
+  ): Promise<AgySwitchCandidateResolution | undefined> => {
+    const key = `${group}|${cacheOnly}`
+    if (!byGroup.has(key)) {
+      const verifyAccount = rateLimits
+        ? cacheOnly
+          ? async (id: string, at: number) =>
+              rateLimits.peekAccountSwitchCheck('antigravity', id, at)
+          : (id: string, at: number) => rateLimits.verifyAccountForSwitch('antigravity', id, at)
+        : undefined
       const picked = await resolveAgySwitchCandidate(
         backups,
         cooldowns,
@@ -204,9 +217,9 @@ export function createAgyCandidatePicker(
       if (!picked) {
         return undefined
       }
-      byGroup.set(group, picked)
+      byGroup.set(key, picked)
     }
-    return byGroup.get(group)
+    return byGroup.get(key)
   }
 }
 

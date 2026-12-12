@@ -66,13 +66,12 @@ export class AntigravityAccountService {
   // A second quota read can make an automatic selection appear busy before it commits.
   readonly serializeAutomaticSwitch = createVaultMutationLock()
 
-  readonly automaticSelectionIdle = () =>
-    Boolean(this.backend.automaticSelection) && !this.logins.briefAccessFailed && this.pending === 0
-
-  readonly automaticSelectionReady = async () =>
-    this.automaticSelectionIdle() &&
-    (await this.backend.automaticSelection?.()) === true &&
-    this.automaticSelectionIdle()
+  private readonly automaticSelection = commit.antigravityAutomaticSelectionGate(() => ({
+    backend: this.backend,
+    briefAccessFailed: this.logins.briefAccessFailed,
+    pending: this.pending
+  }))
+  readonly automaticSelectionBlock = this.automaticSelection.check
 
   /** Never reads a login whose read could raise a keychain dialog: such a login is named from
    *  the last read while its keychain item is unchanged, else listed as signed in but unread. */
@@ -173,8 +172,9 @@ export class AntigravityAccountService {
     switched?: commit.AntigravityAccountSwitchedCallback,
     guard?: commit.AntigravitySelectionGuard
   ): Promise<AntigravityAccountState> {
-    if (guard && !this.automaticSelectionIdle()) {
-      return Promise.reject(new commit.AntigravitySelectionSuperseded())
+    const block = guard && this.automaticSelection.now()
+    if (block) {
+      return this.automaticSelection.rejection(block)
     }
     const runCommit = async () => {
       const login = guard

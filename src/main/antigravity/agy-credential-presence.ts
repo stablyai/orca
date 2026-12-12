@@ -95,7 +95,11 @@ export async function agyCredentialPresence(
   if (process.platform === 'darwin') {
     const macPresence = await readAntigravityMacOSCredentialPresence(undefined, { signal })
     // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
-    return macPresence === 'absent' ? tokenFile() : macPresence
+    return macPresence === 'absent'
+      ? tokenFile()
+      : macPresence === 'timeout'
+        ? 'locked'
+        : macPresence
   }
   if (process.platform === 'win32') {
     const found = await hasAntigravityWindowsCredential().then(
