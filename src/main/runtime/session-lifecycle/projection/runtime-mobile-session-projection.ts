@@ -291,6 +291,7 @@ export function projectRuntimeMobileSessionTabs(
       type: 'terminal',
       id: tab.id,
       parentTabId: tab.parentTabId,
+      ...(tab.tabReference ? { tabReference: tab.tabReference } : {}),
       leafId: tab.leafId,
       title,
       ...(tab.customTitle !== undefined ? { customTitle: tab.customTitle } : {}),

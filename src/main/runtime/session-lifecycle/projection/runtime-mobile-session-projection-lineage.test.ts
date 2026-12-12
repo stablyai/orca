@@ -188,6 +188,31 @@ describe('paired-client frame lineage identity', () => {
     })
   })
 
+  it('preserves the host tab reference when rebuilding each terminal client row', () => {
+    const tab: RuntimeMobileSessionTerminalTab = {
+      type: 'terminal',
+      id: `${TAB_ID}::${LEAF_ID}`,
+      title: 'Terminal',
+      parentTabId: TAB_ID,
+      leafId: LEAF_ID,
+      isActive: true,
+      tabReference: { unifiedTabId: TAB_ID, kind: 'terminal', terminalTabId: TAB_ID }
+    }
+    const result = projectRuntimeMobileSessionTabs(
+      {
+        worktree: 'wt-1',
+        publicationEpoch: 'desktop:1',
+        snapshotVersion: 1,
+        activeGroupId: null,
+        activeTabId: tab.id,
+        activeTabType: 'terminal',
+        tabs: [tab]
+      },
+      hostWithFinishedHookRow(NOW)
+    )
+    expect(result.tabs[0]?.tabReference).toEqual(tab.tabReference)
+  })
+
   it('keeps lineage when a shell title demotes a working row', () => {
     expect(demoteRuntimeMobileAgentStatus(workingWorkerRow(NOW), null)).toMatchObject({
       state: 'done',

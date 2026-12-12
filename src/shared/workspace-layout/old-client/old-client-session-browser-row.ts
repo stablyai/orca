@@ -32,6 +32,7 @@ export function browserRow(
       id: tab.id,
       title: live.title || live.url || 'Browser',
       browserWorkspaceId: tab.entityId,
+      tabReference: { unifiedTabId: tab.id, kind: 'browser' },
       browserPageId: live.activePageId ?? record?.pageIds?.[0] ?? null,
       url: live.url || 'about:blank',
       loading: live.loading,
@@ -53,6 +54,7 @@ export function browserRow(
     id: tab.id,
     title: live.title || live.url || 'Browser',
     browserWorkspaceId: tab.entityId,
+    tabReference: { unifiedTabId: tab.id, kind: 'browser' },
     browserPageId: live.activePageId ?? record?.pageIds?.[0] ?? null,
     // A tab with no saved profile names none; a null one is the default profile.
     ...(record && record.sessionProfileId !== undefined

@@ -1,7 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { namesSameLocalWorktreePath, worktreeIdentityKey } from '../../../../shared/worktree/id'
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -16,33 +15,24 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 import { mobileChatTabId } from './agent-session-tab-identity'
 import { resolveChatTabPlacement } from './agent-session-tab-layout'
+import {
+  chatTabReferenceFields,
+  recoverChatTabReferences,
+  type VisibleStructuredSessionRow,
+  type VisibleSessionRecoveryResult
+} from './structured-session-chat-tab-reference'
 
-export type VisibleStructuredSessionRow = {
-  sessionId: string
-  workspaceId: string
-  agent: StructuredAgentId
-}
-
-type ProjectedSession = {
-  sessionId: string
-  tabId: string
-  agent: StructuredAgentId
-}
+type ProjectedSession = Pick<VisibleStructuredSessionRow, 'sessionId' | 'agent'> & { tabId: string }
 
 function pickWorkspaceKeys<T>(
   record: Record<string, T> | undefined,
   worktreeIds: ReadonlySet<string>
 ): Record<string, T> | undefined {
-  if (!record) {
-    return undefined
-  }
-  const picked: Record<string, T> = {}
-  for (const id of worktreeIds) {
-    if (Object.hasOwn(record, id)) {
-      picked[id] = record[id]!
-    }
-  }
-  return picked
+  return record
+    ? Object.fromEntries(
+        [...worktreeIds].flatMap((id) => (Object.hasOwn(record, id) ? [[id, record[id]]] : []))
+      )
+    : undefined
 }
 
 function narrowWorkspaceSessionForWorktrees(
@@ -132,6 +122,7 @@ export function projectVisibleStructuredSessionTabsBatch(
     | 'mobileSessionTabsByWorktree'
     | 'storeMobileSessionSnapshot'
     | 'resolveLocalStructuredSessionSnapshotDestination'
+    | 'mainLayoutWorkspace'
   >,
   sessions: Iterable<VisibleStructuredSessionRow>,
   options: {
@@ -141,7 +132,7 @@ export function projectVisibleStructuredSessionTabsBatch(
     reopenClosedTabs: (tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>) => void
     shouldRepair?: (worktreeId: string, tabIds: readonly string[]) => boolean
   }
-): { changedWorktrees: Set<string>; repairedWorktrees: Set<string> } {
+): VisibleSessionRecoveryResult {
   const destinationByWorkspace = new Map<string, string | null>()
   const batchDestinationsByIdentity = new Map<string, string[]>()
   const byWorktree = new Map<string, Map<string, ProjectedSession>>()
@@ -185,10 +176,19 @@ export function projectVisibleStructuredSessionTabsBatch(
     : () => undefined
   const changedWorktrees = new Set<string>()
   const repairedWorktrees = new Set<string>()
+  const referenceChangedWorktrees = new Set<string>()
   const reopenedByWorktree = new Map<string, Set<string>>()
   for (const [worktreeId, sessionsByTabId] of byWorktree) {
     const existing = runtime.mobileSessionTabsByWorktree.get(worktreeId)
-    const existingIds = new Set(existing?.tabs.map((tab) => tab.id) ?? [])
+    const recovered = recoverChatTabReferences(
+      existing?.tabs ?? [],
+      runtime.mainLayoutWorkspace?.(worktreeId),
+      sessionsByTabId
+    )
+    const { references } = recovered
+    let tabs = recovered.tabs
+    const recoveredReference = recovered.changed
+    const existingIds = new Set(tabs.map((tab) => tab.id))
     const missing: ProjectedSession[] = []
     const allTabIds: string[] = []
     for (const session of sessionsByTabId.values()) {
@@ -198,7 +198,14 @@ export function projectVisibleStructuredSessionTabsBatch(
       }
     }
     if (missing.length === 0) {
-      if (existing && options.shouldRepair?.(worktreeId, allTabIds)) {
+      if (existing && recoveredReference) {
+        runtime.storeMobileSessionSnapshot(worktreeId, {
+          ...existing,
+          snapshotVersion: existing.snapshotVersion + 1,
+          tabs
+        })
+        referenceChangedWorktrees.add(worktreeId)
+      } else if (existing && options.shouldRepair?.(worktreeId, allTabIds)) {
         runtime.storeMobileSessionSnapshot(worktreeId, {
           ...existing,
           snapshotVersion: existing.snapshotVersion + 1
@@ -209,7 +216,7 @@ export function projectVisibleStructuredSessionTabsBatch(
     }
     const savedOrder = getSavedOrder(worktreeId)
     const navigation = existing ?? savedOrder
-    const tabs = [...(existing?.tabs ?? [])]
+    tabs = [...tabs]
     const tabGroups = (
       navigation?.tabGroups ?? [
         {
@@ -251,6 +258,7 @@ export function projectVisibleStructuredSessionTabsBatch(
         title: defaultAgentChatLabel(session.agent),
         sessionId: session.sessionId,
         agent: session.agent,
+        ...chatTabReferenceFields(references.get(session.tabId)),
         isActive: false
       }
       tabs.push(tab)
@@ -296,5 +304,5 @@ export function projectVisibleStructuredSessionTabsBatch(
   if (reopenedByWorktree.size > 0) {
     options.reopenClosedTabs(reopenedByWorktree)
   }
-  return { changedWorktrees, repairedWorktrees }
+  return { changedWorktrees, repairedWorktrees, referenceChangedWorktrees }
 }

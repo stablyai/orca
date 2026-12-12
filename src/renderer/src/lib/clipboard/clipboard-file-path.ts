@@ -1,4 +1,4 @@
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { formatHostFilePath } from '../../../../shared/file-access/clipboard-file-path'
 import {
   isLocalPathOpenBlocked,
   type LocalPathOpenOwner
@@ -7,13 +7,9 @@ import { getRendererAppPlatform } from '../../app-shell/platform/renderer-app-pl
 import { isWebClientLocation } from '../../app-shell/platform/web-client-location'
 
 export function formatClipboardFilePath(filePath: string, owner: LocalPathOpenOwner): string {
-  if (
-    getRendererAppPlatform() !== 'win32' ||
-    isWebClientLocation() ||
-    isLocalPathOpenBlocked(owner) ||
-    !isWindowsAbsolutePathLike(filePath)
-  ) {
-    return filePath
-  }
-  return filePath.replace(/\//g, '\\')
+  return formatHostFilePath(filePath, {
+    platform: getRendererAppPlatform(),
+    webClient: isWebClientLocation(),
+    localOpenable: !isLocalPathOpenBlocked(owner)
+  })
 }
