@@ -68,8 +68,10 @@ import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-j
 
 /** Single-writer records/operation ledger in the host chat-journal database. */
 
-export const AGENT_SESSION_LEASE_TTL_MS = 30_000,
-  AGENT_SESSION_LEASE_RENEW_INTERVAL_MS = 10_000
+// Each renewal rewrites every live chat's record. Nothing reads the deadline (expiry never frees a
+// lease), and the renewal time only bounds when a turn cut short by a crash ended.
+export const AGENT_SESSION_LEASE_RENEW_INTERVAL_MS = 60_000,
+  AGENT_SESSION_LEASE_TTL_MS = 3 * AGENT_SESSION_LEASE_RENEW_INTERVAL_MS
 
 export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   readonly conversationReceipts: ReturnType<typeof createAgentSessionConversationReceipts>

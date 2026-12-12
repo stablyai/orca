@@ -1,12 +1,10 @@
 import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
-  AGENT_SESSION_LEASE_TTL_MS,
+  AGENT_SESSION_LEASE_RENEW_INTERVAL_MS,
   type AgentSessionRecordStore
 } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
-
-const RENEW_INTERVAL_MS = Math.floor(AGENT_SESSION_LEASE_TTL_MS / 3)
 
 const HELD_CHILD: AgentSessionOwnerProbe = {
   outcome: 'identity-matched',
@@ -37,7 +35,10 @@ export class StructuredAgentSessionLeaseRenewer {
     if (this.timer) {
       return
     }
-    this.timer = setInterval(() => void this.renewNow(), this.input.intervalMs ?? RENEW_INTERVAL_MS)
+    this.timer = setInterval(
+      () => void this.renewNow(),
+      this.input.intervalMs ?? AGENT_SESSION_LEASE_RENEW_INTERVAL_MS
+    )
     this.timer.unref?.()
   }
 
