@@ -50,10 +50,23 @@ type PendingLookup = {
   targetRef: WindowWorkspaceRef
   directions: (1 | -1)[]
   released: boolean
+  fallbackItem?: RecentTabSwitcherItem
 }
 
 function sameWorkspaceRef(a: WindowWorkspaceRef, b: WindowWorkspaceRef): boolean {
   return a.hostId === b.hostId && a.workspaceKey === b.workspaceKey
+}
+
+function isLiveWorkspaceRef(targetRef: WindowWorkspaceRef): boolean {
+  const liveState = useAppStore.getState()
+  if (liveState.activeView !== 'terminal' || !liveState.activeWorktreeId) {
+    return false
+  }
+  const liveRef = workspaceRefForRenderer(
+    liveState.activeWorktreeId,
+    liveState.activeWorkspaceExecutionHostId
+  )
+  return sameWorkspaceRef(liveRef, targetRef)
 }
 
 function commitSwitcherItem(
@@ -101,14 +114,17 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
   const openOrAdvance = useCallback(
     (direction: 1 | -1): void => {
       const current = switcherRef.current
-      if (!current && pendingRef.current) {
+      if (pendingRef.current) {
         if (!pendingRef.current.released) {
           pendingRef.current.directions.push(direction)
-          return
+          if (!current) {
+            return
+          }
+        } else {
+          // A new Ctrl+Tab supersedes a released pending lookup before its reply arrives.
+          openGenerationRef.current += 1
+          pendingRef.current = null
         }
-        // A new Ctrl+Tab supersedes a released pending lookup before its reply arrives.
-        openGenerationRef.current += 1
-        pendingRef.current = null
       }
       // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
       if (!current && isModalBackdropShown()) {
@@ -167,13 +183,17 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         typeof window.api?.ownership?.listOtherWindowTabs === 'function'
       ) {
         const generation = (openGenerationRef.current += 1)
-        if (!model) {
-          pendingRef.current = {
-            generation,
-            targetWorktreeId,
-            targetRef,
-            directions: [direction],
-            released: false
+        pendingRef.current = {
+          generation,
+          targetWorktreeId,
+          targetRef,
+          directions: [direction],
+          released: false
+        }
+        const commitFallback = (pending: PendingLookup | null): void => {
+          if (pending?.released && pending.fallbackItem && isLiveWorkspaceRef(targetRef)) {
+            openGenerationRef.current += 1
+            commitSwitcherItem(pending.fallbackItem, targetWorktreeId, targetRef)
           }
         }
         void window.api.ownership
@@ -195,6 +215,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
                 entry.hostId === targetRef.hostId && entry.workspaceKey === targetRef.workspaceKey
             )
             if (matching.length === 0) {
+              commitFallback(pending)
               return
             }
             const liveState = useAppStore.getState()
@@ -206,17 +227,8 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
               ) {
                 return
               }
-            } else {
-              if (liveState.activeView !== 'terminal' || !liveState.activeWorktreeId) {
-                return
-              }
-              const liveRef = workspaceRefForRenderer(
-                liveState.activeWorktreeId,
-                liveState.activeWorkspaceExecutionHostId
-              )
-              if (!sameWorkspaceRef(liveRef, targetRef)) {
-                return
-              }
+            } else if (!isLiveWorkspaceRef(targetRef)) {
+              return
             }
             const nextModel = buildRecentTabSwitcherModel(
               liveState,
@@ -226,21 +238,12 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
               targetRef.hostId
             )
             if (!nextModel) {
+              commitFallback(pending)
               return
             }
-            const currentSelectedKey =
-              activeSwitcher?.items[activeSwitcher.selectedIndex]?.key ?? null
-            let nextIndex: number
-            if (currentSelectedKey != null) {
-              nextIndex = Math.max(
-                0,
-                nextModel.items.findIndex((item) => item.key === currentSelectedKey)
-              )
-            } else {
-              nextIndex = nextModel.activeIndex
-              for (const step of pending?.directions ?? [direction]) {
-                nextIndex = getNextRecentTabSwitcherIndex(nextModel.items.length, nextIndex, step)
-              }
+            let nextIndex = nextModel.activeIndex
+            for (const step of pending?.directions ?? [direction]) {
+              nextIndex = getNextRecentTabSwitcherIndex(nextModel.items.length, nextIndex, step)
             }
             if (pending?.released) {
               openGenerationRef.current += 1
@@ -260,7 +263,11 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
           })
           .catch(() => {
             if (pendingRef.current?.generation === generation) {
+              const pending = pendingRef.current
               pendingRef.current = null
+              if (openGenerationRef.current === generation) {
+                commitFallback(pending)
+              }
             }
           })
       }
@@ -270,18 +277,23 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
 
   const commit = useCallback((): void => {
     const current = switcherRef.current
+    if (pendingRef.current) {
+      if (!pendingRef.current.released) {
+        pendingRef.current.released = true
+        if (current) {
+          pendingRef.current.fallbackItem = current.items[current.selectedIndex]
+          setSwitcherState(null)
+        }
+      }
+      return
+    }
     if (current) {
       openGenerationRef.current += 1
-      pendingRef.current = null
       setSwitcherState(null)
       const selected = current.items[current.selectedIndex]
       if (selected) {
         commitSwitcherItem(selected, current.targetWorktreeId, current.targetRef)
       }
-      return
-    }
-    if (pendingRef.current) {
-      pendingRef.current.released = true
     }
   }, [setSwitcherState])
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installAppKeyboardRouter } from '@/lib/keyboard/app-keyboard-router'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
@@ -409,6 +409,104 @@ describe('RecentTabSwitcher cross-window interactions', () => {
       {
         ref: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: SHARED_WS },
         options: { focus: true, tabId: 'remote-tab-1' }
+      }
+    ])
+  })
+
+  it('replays pending Tab steps against the complete list when local tabs exist (held Ctrl until reply)', async () => {
+    seedWorkspace({
+      tabs: [makeTab('tab-a', { label: 'Tab A' }), makeTab('tab-b', { label: 'Tab B' })],
+      activeTabId: 'tab-a',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      mode: 'sequential'
+    })
+    setWindowOwnershipSnapshot({
+      claims: [],
+      ownerByWorkspace: {},
+      splitByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, SHARED_WS)]: [
+          { windowKey: 'tab-win-1', tabIds: ['tab-c'] }
+        ]
+      }
+    })
+    const pending = deferred<readonly OtherWindowTabOverview[]>()
+    listOtherWindowTabsMock.mockReturnValue(pending.promise)
+
+    render(<RecentTabSwitcher />)
+
+    // First Tab highlights local Tab B immediately; second Tab before reply wraps locally while recording steps.
+    act(() => {
+      nativeKeyDown?.({ shiftKey: false })
+    })
+    const optionsAfterFirstTab = await screen.findAllByRole('option')
+    expect(optionsAfterFirstTab).toHaveLength(2)
+    expect(optionsAfterFirstTab[1]?.getAttribute('aria-selected')).toBe('true')
+
+    act(() => {
+      nativeKeyDown?.({ shiftKey: false })
+    })
+    const optionsAfterSecondTab = screen.getAllByRole('option')
+    expect(optionsAfterSecondTab[0]?.getAttribute('aria-selected')).toBe('true')
+
+    // Once the cross-window list arrives with Tab C, replaying two forward steps from A lands on C.
+    await act(async () => {
+      pending.resolve([makeOtherTab({ tabId: 'tab-c', entityId: 'tab-c', title: 'Tab C' })])
+      await pending.promise
+    })
+    const optionsAfterReply = screen.getAllByRole('option')
+    expect(optionsAfterReply).toHaveLength(3)
+    expect(optionsAfterReply[2]?.getAttribute('aria-selected')).toBe('true')
+
+    act(() => {
+      nativeKeyUp?.()
+    })
+    expect(selectCalls).toEqual([
+      {
+        ref: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: SHARED_WS },
+        options: { focus: true, tabId: 'tab-c' }
+      }
+    ])
+  })
+
+  it('replays pending Tab steps against the complete list when Ctrl is released before reply with local tabs', async () => {
+    seedWorkspace({
+      tabs: [makeTab('tab-a', { label: 'Tab A' }), makeTab('tab-b', { label: 'Tab B' })],
+      activeTabId: 'tab-a',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      mode: 'sequential'
+    })
+    setWindowOwnershipSnapshot({
+      claims: [],
+      ownerByWorkspace: {},
+      splitByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, SHARED_WS)]: [
+          { windowKey: 'tab-win-1', tabIds: ['tab-c'] }
+        ]
+      }
+    })
+    const pending = deferred<readonly OtherWindowTabOverview[]>()
+    listOtherWindowTabsMock.mockReturnValue(pending.promise)
+
+    render(<RecentTabSwitcher />)
+
+    act(() => {
+      nativeKeyDown?.({ shiftKey: false })
+      nativeKeyDown?.({ shiftKey: false })
+      nativeKeyUp?.()
+    })
+
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull()
+
+    await act(async () => {
+      pending.resolve([makeOtherTab({ tabId: 'tab-c', entityId: 'tab-c', title: 'Tab C' })])
+      await pending.promise
+    })
+
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull()
+    expect(selectCalls).toEqual([
+      {
+        ref: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: SHARED_WS },
+        options: { focus: true, tabId: 'tab-c' }
       }
     ])
   })
