@@ -10,6 +10,7 @@ import type { MobileDiffReviewNoteDraft } from '../review-notes/use-mobile-diff-
 import { sourceFileDiffOpenRun } from '../../../files/session-documents/mobile-source-file-open-operations'
 import { selectOpenedSessionFileTab } from '../diff-state/select-opened-session-file-tab'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
+import { isRendererUnavailableReply } from '../../../transport/rpc/renderer-unavailable-reply'
 import { useMobileDiffReviewCommentActions } from '../review-notes/use-mobile-diff-review-comment-actions'
 import { useMobileDiffReviewGitActions } from './use-mobile-diff-review-git-actions'
 import { useMobileDiffReviewSendActions } from './use-mobile-diff-review-send-actions'
@@ -43,6 +44,9 @@ type InteractionInput = {
   onOpenSession: () => void
   onReconnect: ((hostId: string) => void | Promise<void>) | null
 }
+
+export const SESSION_TABS_UNAVAILABLE_MESSAGE =
+  'This host has no desktop to open tabs in. The diff is shown here instead.'
 
 export function useMobileDiffReviewInteractions(input: InteractionInput) {
   const {
@@ -190,6 +194,17 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
           relativePath: target.relativePath,
           staged: target.staged
         })
+        // Why: a host with no renderer (orca serve, orcad) has no tab to open; this screen is the diff view.
+        // Not latched: a serve host can gain a window, or the client be replaced, while this screen is open.
+        if (isRendererUnavailableReply(response)) {
+          setActionError(
+            translate(
+              'session.useDiffReviewInteractions.sessionTabsUnavailable',
+              SESSION_TABS_UNAVAILABLE_MESSAGE
+            )
+          )
+          return
+        }
         try {
           sourceFileDiffOpenRun.interpret(response)
         } catch (error) {
