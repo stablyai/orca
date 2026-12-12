@@ -13,6 +13,10 @@ import type {
   GitHubWorkItem,
   ListWorkItemsResult
 } from '../../../shared/github/work-items/work-item-types'
+import type {
+  ListViewerPullRequestsArgs,
+  ViewerPullRequestsResult
+} from '../../../shared/github/work-items/viewer-pull-requests'
 import type { GitHubCreateIssueResult } from '../../../shared/work-items/issue-mutation-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { PreloadApi } from '../../api-types'
@@ -174,6 +178,8 @@ export const ghPullRequestsAndWorkItemsApi = {
     wakeWslDistro?: boolean
   }): Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>> =>
     ipcRenderer.invoke('gh:listWorkItems', args),
+  listViewerPullRequests: (args: ListViewerPullRequestsArgs): Promise<ViewerPullRequestsResult> =>
+    ipcRenderer.invoke('gh:listViewerPullRequests', args),
   prChecks: (args: {
     repoPath: string
     repoId?: string | null

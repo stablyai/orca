@@ -275,20 +275,25 @@ export function PRReviewCell({
         <button
           ref={reviewerTriggerRef}
           type="button"
+          disabled={!repo}
           onClick={(event) => event.stopPropagation()}
           className={cn(
-            'inline-flex h-7 max-w-full items-center justify-center text-[12px] font-medium transition hover:brightness-110',
+            'inline-flex h-7 max-w-full items-center justify-center text-[12px] font-medium transition enabled:hover:brightness-110 disabled:cursor-default',
             primaryReviewer
-              ? 'gap-1 rounded-full border border-border/40 bg-background/70 px-1.5 text-muted-foreground hover:text-foreground'
-              : 'min-w-7 text-muted-foreground hover:text-foreground'
+              ? 'gap-1 rounded-full border border-border/40 bg-background/70 px-1.5 text-muted-foreground enabled:hover:text-foreground'
+              : 'min-w-7 text-muted-foreground enabled:hover:text-foreground'
           )}
-          aria-label={t(
-            'auto.components.TaskPage.editReviewersWithCurrent',
-            'Edit reviewers: {{value0}}',
-            {
-              value0: getGitHubPRReviewLabel(itemWithLocalReviewRequests)
-            }
-          )}
+          aria-label={
+            repo
+              ? t(
+                  'auto.components.TaskPage.editReviewersWithCurrent',
+                  'Edit reviewers: {{value0}}',
+                  {
+                    value0: getGitHubPRReviewLabel(itemWithLocalReviewRequests)
+                  }
+                )
+              : getGitHubPRReviewLabel(itemWithLocalReviewRequests)
+          }
           title={getGitHubPRReviewLabel(itemWithLocalReviewRequests)}
         >
           {primaryReviewer ? (
@@ -299,7 +304,7 @@ export function PRReviewCell({
                   +{extraReviewerCount}
                 </span>
               ) : null}
-              <ChevronDown className="size-3 text-muted-foreground" />
+              {repo ? <ChevronDown className="size-3 text-muted-foreground" /> : null}
             </>
           ) : (
             <span aria-hidden="true">-</span>

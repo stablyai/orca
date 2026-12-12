@@ -350,6 +350,7 @@ export function ChecksTab({
       sorted={sorted}
       renderCheckRow={renderCheckRow}
       fixChecksAgentDialog={fixChecksAgentDialog}
+      needsLocalRepo={!repoId && !canUseChecksRepoContext}
     />
   )
 }

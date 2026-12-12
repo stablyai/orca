@@ -110,6 +110,11 @@ function seedGitHub(scenario: Scenario): () => void {
         if (name === 'workItemDetails') {
           return [name, () => Promise.resolve(details)]
         }
+        if (name === 'projectWorkItemDetailsBySlug') {
+          // A slug read carries the conversation only; checks and files need a project.
+          const { checks: _checks, files: _files, ...slugDetails } = details
+          return [name, () => Promise.resolve({ ok: true, details: slugDetails })]
+        }
         if (name === 'workItem') {
           return [name, () => Promise.resolve(item)]
         }
@@ -145,19 +150,22 @@ function seedGitHub(scenario: Scenario): () => void {
 function Page({
   scenario,
   tab = 'files',
-  repoPath = '/fixture/sample-repo'
+  repoPath = '/fixture/sample-repo',
+  repoId = 'fixture-repo'
 }: {
   scenario: Scenario
   tab?: ItemDialogTab
   repoPath?: string | null
+  /** Empty for a pull request outside every project, read by slug (All of GitHub). */
+  repoId?: string
 }): React.JSX.Element {
   return (
     <ConfirmationDialogProvider>
       <div className="h-[560px] bg-background text-foreground">
         <PullRequestPage
-          workItem={{ ...baseItem, ...scenario.item }}
+          workItem={{ ...baseItem, ...scenario.item, repoId }}
           repoPath={repoPath}
-          repoId="fixture-repo"
+          repoId={repoId}
           initialTab={tab}
           onUse={() => {}}
           onClose={() => {}}
@@ -197,6 +205,10 @@ const scenarios = {
     }))
   },
   loadFailure: { files: [], filesUnavailable: true },
+  // An All of GitHub search row: no merge state or check summary until a project reads them.
+  outsideProjects: {
+    item: { mergeable: undefined, mergeStateStatus: undefined, checksSummary: undefined }
+  },
   empty: { files: [] }
 } satisfies Record<string, Scenario>
 
@@ -226,6 +238,17 @@ export const conversationWide = at(900, scenarios.open, 'conversation')
 export const checksFailingWide = at(900, scenarios.failing, 'checks')
 export const checksFailingNarrow = at(420, scenarios.failing, 'checks')
 export const noLocalRepoNarrow = at(420, scenarios.open, 'files', null)
+function outsideProjects(width: number, tab: ItemDialogTab) {
+  return defineFixture({
+    width,
+    setup: seedGitHub(scenarios.outsideProjects),
+    render: () => <Page scenario={scenarios.outsideProjects} tab={tab} repoPath={null} repoId="" />
+  })
+}
+
+export const outsideProjectsConversation = outsideProjects(900, 'conversation')
+export const outsideProjectsFiles = outsideProjects(900, 'files')
+export const outsideProjectsChecksNarrow = outsideProjects(420, 'checks')
 export const openXL = at(1600, scenarios.open)
 export const longXL = at(1600, scenarios.long)
 export const failingXL = at(1600, scenarios.failing)

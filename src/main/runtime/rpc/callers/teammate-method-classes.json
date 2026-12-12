@@ -919,6 +919,7 @@
     "folderWorkspace.getPathStatus",
     "folderWorkspace.show",
     "folderWorkspace.update",
+    "github.listViewerPullRequests",
     "github.project.clearItemField",
     "github.project.listAccessible",
     "github.project.listViews",

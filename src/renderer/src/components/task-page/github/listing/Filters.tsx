@@ -188,6 +188,10 @@ export function TaskPageGitHubListChrome({
       </div>
     ) : undefined
   const sourceNotices = (() => {
+    // Project issue/PR sources do not apply to All of GitHub.
+    if (model.githubAllOfGitHubActive) {
+      return null
+    }
     // Why: show the source-slug chip only when the selector can't render (no upstream to toggle); otherwise it duplicates the selector.
     const rows = githubSourceDisplayState.filter(
       (s) => hasUpstreamCandidateDivergence(s) || hasDivergentSources(s)
@@ -309,6 +313,7 @@ export function TaskPageGitHubListChrome({
             onSetDefaultPreset={handleSetDefaultTaskPreset}
             activeCount={pills.length}
             presets={presets}
+            viewerOnly={model.githubAllOfGitHubActive}
           />
           <RailPageSearch
             inputRef={taskSearchInputRef}

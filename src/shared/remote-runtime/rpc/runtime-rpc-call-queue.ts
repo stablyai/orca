@@ -45,6 +45,7 @@ export function isBackgroundRuntimeMethod(method: string): boolean {
     method === 'hostedReview.forBranch' ||
     method === 'github.prForBranch' ||
     method === 'github.listWorkItems' ||
+    method === 'github.listViewerPullRequests' ||
     method === 'github.countWorkItems' ||
     method === 'git.status' ||
     method === 'git.history' ||
