@@ -14,6 +14,7 @@ const SleepTwinWorkspaceDialog = lazyWithRetry(
 const WorktreeVisibilityDialog = lazyWithRetry(
   () => import('./workspace-visibility/dialog/WorktreeVisibilityDialog')
 )
+const OpenOnHostDialog = lazyWithRetry(() => import('../open-on-host/OpenOnHostDialog'))
 const ForgetSshWorkspaceDialog = lazyWithRetry(
   () => import('./workspace-actions/deletion/ForgetSshWorkspaceDialog')
 )
@@ -28,6 +29,7 @@ export function SidebarModalHost(): React.JSX.Element {
       {activeModal === 'confirm-sleep-twin' ? <SleepTwinWorkspaceDialog /> : null}
       {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
       {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}
+      {activeModal === 'open-on-host' ? <OpenOnHostDialog /> : null}
     </React.Suspense>
   )
 }
