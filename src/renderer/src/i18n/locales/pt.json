@@ -24082,6 +24082,7 @@
         "optionValue": {
           "none": "Nenhum",
           "off": "Desativado",
+          "on": "Ativado",
           "fast": "Rápido",
           "minimal": "Mínimo",
           "low": "Baixo",

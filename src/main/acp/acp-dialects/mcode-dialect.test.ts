@@ -1,0 +1,136 @@
+import { expect, it } from 'vitest'
+import { MCODE_DIALECT } from './mcode-dialect'
+import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { applyAcpSessionOption } from '../options/acp-session-option-write'
+import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
+import type { ModelInfo, SessionConfigOption } from '../generated/acp-protocol.generated'
+
+// `mcode acp` 0.8.4: a model that always thinks is one entry, one that can think or not is a pair.
+const M4 = 'minimax/MiniMax-M4'
+const FLASH = 'minimax/MiniMax-M3.1-Flash'
+const M3 = 'minimax/MiniMax-M3'
+const LEVELS = ['default', 'low', 'medium', 'high', 'xhigh', 'max']
+
+function listed(modelId: string, name: string, thinking: Record<string, unknown>): ModelInfo {
+  const [providerId, model, variant] = modelId.split(/[/#]/)
+  return {
+    modelId,
+    name,
+    _meta: { 'minimax-code/model': { providerId, modelId: model, variant, thinking } }
+  }
+}
+
+const ALWAYS_THINKS = { mode: 'forced_on', defaultEffort: 'default', effortOptions: LEVELS }
+const CAN_THINK = { mode: 'switchable', effortOptions: [] }
+const AVAILABLE = [
+  listed(M4, 'M4', ALWAYS_THINKS),
+  listed(FLASH, 'M3.1-Flash', ALWAYS_THINKS),
+  listed(`${M3}#none-thinking`, 'M3', CAN_THINK),
+  listed(`${M3}#thinking`, 'M3 · thinking', CAN_THINK)
+]
+
+function start(current: string, origin: 'new' | 'loaded') {
+  const writes: { configId: string; value: string }[] = []
+  let running = current
+  let effort = current.includes('#') ? undefined : 'default'
+  // mcode offers `thinkingEffort` only while a model with effort options runs.
+  const configOptions = (): SessionConfigOption[] => {
+    const model: SessionConfigOption = {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: running,
+      options: AVAILABLE.map(({ modelId, name }) => ({ value: modelId, name }))
+    }
+    if (!effort) {
+      return [model]
+    }
+    const thinking: SessionConfigOption = {
+      id: 'thinkingEffort',
+      name: 'Thinking effort',
+      category: 'thought_level',
+      type: 'select',
+      currentValue: effort,
+      options: LEVELS.map((level) => ({ value: level, name: level }))
+    }
+    return [model, thinking]
+  }
+  const options = new AcpStructuredOptions(MCODE_DIALECT)
+  options.adoptSession(
+    {
+      models: { currentModelId: current, availableModels: AVAILABLE },
+      configOptions: configOptions()
+    },
+    origin
+  )
+  const session = {
+    spec: { agent: 'minimax-code', dialect: MCODE_DIALECT },
+    options,
+    connection: {
+      setConfigOption: async (configId: string, value: string) => {
+        writes.push({ configId, value })
+        if (configId === 'model') {
+          running = value
+          effort = value.includes('#') ? undefined : 'default'
+        } else {
+          effort = value
+        }
+        return { configOptions: configOptions() }
+      },
+      setModel: async () => ({})
+    }
+  }
+  const run = (requested: { model?: string; effort?: string }) =>
+    applyAcpMessageOptions(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyAcpMessageOptions reads only spec and options here.
+      session as unknown as Parameters<typeof applyAcpMessageOptions>[0],
+      requested,
+      (key, value) =>
+        applyAcpSessionOption(session, { key, value }, { agent: 'minimax-code', timeoutMs: 5_000 }),
+      () => true
+    )
+  return { options, run, writes }
+}
+
+it('lists a thinking pair as one model, and each model with the efforts its metadata advertises', () => {
+  const { options } = start(`${M3}#none-thinking`, 'new')
+  expect(
+    options
+      .read()
+      .models.map((model) => [model.id, model.label, model.efforts.map(({ value }) => value)])
+  ).toEqual([
+    [M4, 'MiniMax M4', LEVELS],
+    [FLASH, 'MiniMax M3.1 Flash', LEVELS],
+    [M3, 'MiniMax M3', ['off', 'on']]
+  ])
+  expect(options.read().current).toMatchObject({ model: M3, effort: 'off' })
+  expect(options.refusesEffort('high')).toBe(true)
+
+  const flash = start(FLASH, 'new').options
+  expect(flash.read().current).toMatchObject({ model: FLASH, effort: 'default' })
+  expect(flash.read().models[0]).toMatchObject({ defaultEffort: 'default' })
+})
+
+it('writes a thinking switch as the variant it names, and a send after a pick writes nothing', async () => {
+  const { options, run, writes } = start(`${M3}#none-thinking`, 'new')
+
+  await run({ model: M3, effort: 'on' })
+  expect(writes).toEqual([{ configId: 'model', value: `${M3}#thinking` }])
+  expect(options.read().current).toMatchObject({ model: M3, effort: 'on' })
+
+  writes.length = 0
+  await run({ model: M3, effort: 'on' })
+  expect(writes).toEqual([])
+
+  // A model that always thinks takes its effort on its own option.
+  await run({ model: M4, effort: 'high' })
+  expect(writes).toEqual([
+    { configId: 'model', value: M4 },
+    { configId: 'thinkingEffort', value: 'high' }
+  ])
+
+  const reopened = start(`${M3}#none-thinking`, 'loaded')
+  await reopened.run({ model: M3, effort: 'off' })
+  expect(reopened.writes).toEqual([])
+})

@@ -95,6 +95,8 @@ export type StructuredAgentSessionHistory = {
   rowAgents: readonly AiVaultAgent[]
   /** Terminal-resume agents when this CLI has no Session History scanner row agent yet. */
   resumeAgents?: readonly TuiAgent[]
+  /** Extra CLI executable names when `detectCmd` differs from `expectedProcess`. */
+  resumeBinaries?: readonly string[]
   rowSessionId: (link: AgentSessionProviderHandleLink) => string
   /** Receives only the words before the agent's `--` terminator; the rest is prompt text. */
   parseResumeArgs: (args: readonly string[]) => StructuredAgentResumeInvocation | null
@@ -112,10 +114,11 @@ export function sessionHistoryBinaryNames(history: StructuredAgentSessionHistory
   const agents: readonly TuiAgent[] = history.resumeAgents?.length
     ? [...new Set<TuiAgent>([...history.rowAgents, ...history.resumeAgents])]
     : history.rowAgents
-  return agents.flatMap((agent) => {
-    const binary = TUI_AGENT_CONFIG[agent].expectedProcess.toLowerCase()
-    return [binary, `${binary}.exe`]
-  })
+  const names = [
+    ...agents.map((agent) => TUI_AGENT_CONFIG[agent].expectedProcess.toLowerCase()),
+    ...(history.resumeBinaries ?? []).map((name) => name.toLowerCase())
+  ]
+  return [...new Set(names)].flatMap((binary) => [binary, `${binary}.exe`])
 }
 
 /** Marker flags match case-insensitively; another option is never a target. */
