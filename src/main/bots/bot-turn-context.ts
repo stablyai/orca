@@ -16,7 +16,6 @@ import {
   relinkedSkills
 } from './bot-turn-linked-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
-import type { BotFirstRunWithReply } from './bot-first-run'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
 import {
@@ -36,13 +35,13 @@ export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-no
 
 export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 
-const NO_FIRST_RUN: BotFirstRun = { rules: () => null, turnEnded: () => {} }
+const NO_FIRST_RUN: BotFirstRun = { rules: () => null, turnReplied: () => null }
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
     Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory'>>,
   /** A new bot's first run in a session: its rules ride each turn there, until the owner's turn ends. */
-  firstRun: BotFirstRunWithReply = NO_FIRST_RUN,
+  firstRun: BotFirstRun = NO_FIRST_RUN,
   /** Any conversation's rows, so a turn end hears of outside turns still running beside it. */
   chats = NO_BOT_CHAT_JOURNAL,
   /** Which worker a turn's conversation handed its code work to. */
@@ -215,15 +214,15 @@ export function createBotTurnContext(
     },
     handedOver: (sessionId) =>
       update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
-    turnReplied: (sessionId, turnId) => {
+    turnReplied: (sessionId, turnId, readItems) => {
       const entry = given.get(sessionId)
-      const done = entry && firstRun.replyEnded?.(entry.botId, sessionId, turnId)
+      const done = entry ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems) : null
       if (done) {
         firstRunEnd.track(sessionId, done)
       }
     },
     turnEnded: (sessionId, turnId, readItems, writeNote) => {
-      const memory = { fs, firstRun, chats, record, given, update, readTopics }
+      const memory = { fs, chats, record, given, update, readTopics }
       const done = endBotTurnMemory(memory, sessionId, turnId, readItems, writeNote)
       if (done) {
         turnEnd.track(sessionId, done)
