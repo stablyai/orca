@@ -81,6 +81,12 @@ describe('empty selector flags', () => {
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'repo', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    [
+      'orchestration worker-start',
+      'base-branch',
+      ['orchestration', 'worker-start'],
+      [['spec', 'x']]
+    ],
     ['bot new-chat', 'bot', ['bot', 'new-chat'], []],
     ['bot memory forget', 'bot', ['bot', 'memory', 'forget'], [['fact', 'x']]],
     ['bot chats', 'bot', ['bot', 'chats'], []],
@@ -192,6 +198,8 @@ describe('empty selector flags', () => {
       `key-1${REPEATED_FLAG_SEPARATOR}`
     ],
     ['worktree create', 'reference', ['worktree', 'create'], [['name', 'api']]],
+    ['worktree create', 'base-branch', ['worktree', 'create'], [['name', 'api']]],
+    ['worktree create', 'base-branch', ['worktree', 'create'], [['name', 'api']], '   '],
     [
       'worktree create (blank among references)',
       'reference',
