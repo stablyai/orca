@@ -189,6 +189,30 @@ describe('OpenCode background shell tasks', () => {
     ).toMatchObject([{ taskId: 'sh_1', state: 'unverifiable', summary: 'ok' }])
   })
 
+  it('settles a wake-pinned shell at the end of a later prompt turn that never confirms it', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    launchShell(h, 100, 'call_1', 'sh_1')
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 200), 200)
+    // Confirmed during its launching turn, so that turn's end keeps it working.
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1'])
+
+    // A prompt turn that polls the shell confirms it for that turn.
+    h.translator.openPrompt('msg-2', 300)
+    h.update(shellUpdate('call_poll', { shellID: 'sh_1', status: 'running' }), 310)
+    h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 400), 400)
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1'])
+
+    // The shell finished and was consumed inside an earlier turn, so no wake follows;
+    // the next prompt turn that never confirms it settles it as unverifiable.
+    h.translator.openPrompt('msg-3', 500)
+    h.update(chunk('agent-msg-3', 'Next job.'), 510)
+    expect(
+      h.blocks(h.apply(h.translator.promptResult('msg-3', { stopReason: 'end_turn' }, 600), 600))
+    ).toMatchObject([{ taskId: 'sh_1', state: 'unverifiable', settledAt: 600 }])
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+  })
+
   it('removes only shells acknowledged as stopped without waiting for a reactive wake', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)
@@ -224,10 +248,14 @@ describe('OpenCode background shell tasks', () => {
       shellUpdate('call_b', { shellID: 'sh_b', status: 'running', interrupted: true }, 'failed'),
       120
     )
-    h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 130), 130)
+    const ended = h.blocks(
+      h.apply(h.translator.promptResult('msg-2', { stopReason: 'end_turn' }, 130), 130)
+    )
 
     expect(cancelled).toMatchObject([{ taskId: 'sh_a', state: 'idle', parentToolUseId: 'call_a' }])
-    expect(h.childWork.restated(140).map((e) => e.child.handle.id)).toEqual(['acp-task:sh_b'])
+    // Never confirmed by msg-2, sh_b settles as unverifiable at its end instead of staying live.
+    expect(ended).toMatchObject([{ taskId: 'sh_b', state: 'unverifiable', settledAt: 130 }])
+    expect(h.childWork.restated(140)).toEqual([])
   })
 
   it('settles nothing when a cancel ID spans lines', () => {
