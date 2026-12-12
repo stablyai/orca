@@ -5,7 +5,6 @@ import type { BotGroupJournalLookup } from '../../../src/shared/bots/bot-group'
 import { hasRuntimeRpcErrorCode } from '../../../src/shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { OlderPagePhase } from '../session/native-chat/transcript/ingestion/use-mobile-older-page-loader'
 
-// Keep the client read budget local rather than importing host-only schema initializers.
 const EARLIER_OPERATIONS_BATCH_SIZE = 128
 const PAGING_RETRIES = 3
 const LEGACY_PAGE_READS = 3
@@ -68,6 +67,9 @@ export function loadEarlierMobileBotGroupOperation(args: {
   retry: ReturnType<typeof createMobileBotGroupPagingRetry>
   loadEarlier: () => void
 }): (() => void) | undefined {
+  if (args.phase === 'unavailable') {
+    return
+  }
   const retry = args.retry
   if (!args.enabled) {
     retry.key = ''
@@ -83,7 +85,7 @@ export function loadEarlierMobileBotGroupOperation(args: {
     retry.historyFailures = 0
     retry.readGeneration = null
   }
-  if (args.phase === 'loading' || args.phase === 'unavailable') {
+  if (args.phase === 'loading') {
     return
   }
   if (!args.admitted && (args.beforeSequence === undefined || !args.missingKey)) {

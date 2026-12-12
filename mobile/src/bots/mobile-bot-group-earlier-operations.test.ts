@@ -44,10 +44,11 @@ async function mountPaging(reader: OlderPageReader, admitted = true) {
   const client = createFakeRpcClient()
   const retry = createMobileBotGroupPagingRetry()
   let loader: ReturnType<typeof useMobileOlderPageLoader>
-  function Probe() {
+  function Probe({ visible }: { visible: boolean }) {
     loader = useMobileOlderPageLoader()
     const { load, phase, generation: olderPagesGeneration } = loader
     const loadEarlier = useCallback(() => load(reader), [load])
+    const enabled = visible && phase !== 'unavailable'
     useEffect(
       () =>
         loadEarlierMobileBotGroupOperation({
@@ -55,20 +56,23 @@ async function mountPaging(reader: OlderPageReader, admitted = true) {
           client,
           retry,
           admitted,
+          enabled,
           phase,
           olderPagesGeneration,
           loadEarlier
         }),
-      [loadEarlier, phase, olderPagesGeneration]
+      [loadEarlier, phase, olderPagesGeneration, enabled]
     )
     return null
   }
   await act(async () => {
-    renderer = create(createElement(Probe))
+    renderer = create(createElement(Probe, { visible: true }))
   })
   return {
     client,
     current: () => loader,
+    setVisible: (visible: boolean) =>
+      act(async () => renderer?.update(createElement(Probe, { visible }))),
     supersede: () => act(async () => loader.supersede())
   }
 }
@@ -245,15 +249,15 @@ it('cancels a pending retry and discards a reply that arrives after cleanup', as
   expect(pending.loadEarlier).not.toHaveBeenCalled()
 })
 
+const unsupportedLookup = {
+  id: 'lookup',
+  ok: false,
+  error: { code: 'method_not_found', message: 'Unsupported' }
+} as const
+
 async function startLegacyPaging(reader: OlderPageReader) {
   const paging = await mountPaging(reader, false)
-  await act(async () => {
-    paging.client.requests[0].resolve({
-      id: 'lookup',
-      ok: false,
-      error: { code: 'method_not_found', message: 'Unsupported' }
-    })
-  })
+  await act(async () => paging.client.requests[0].resolve(unsupportedLookup))
   return paging
 }
 
@@ -269,6 +273,33 @@ it('caps legacy paging at three reads even when active reads are superseded', as
   await act(async () => page.resolve('end'))
   expect(reader).toHaveBeenCalledTimes(3)
   expect(paging.client.requests).toHaveLength(1)
+})
+
+it('preserves the legacy read limit across unavailable pages until the room is hidden', async () => {
+  const reader = vi.fn<OlderPageReader>().mockResolvedValue('unavailable')
+  const paging = await startLegacyPaging(reader)
+  const { requests } = paging.client
+  expect(paging.current().phase).toBe('unavailable')
+  for (let invalidation = 0; invalidation < 3; invalidation += 1) {
+    const answered = requests.length
+    await paging.supersede()
+    await act(async () => {
+      for (const request of requests.slice(answered)) {
+        request.resolve(unsupportedLookup)
+      }
+    })
+  }
+  expect(reader).toHaveBeenCalledTimes(3)
+  expect(requests).toHaveLength(1)
+  expect(paging.current().phase).toBe('idle')
+
+  await paging.setVisible(false)
+  expect(requests).toHaveLength(1)
+  await paging.setVisible(true)
+  expect(requests).toHaveLength(2)
+  await act(async () => requests[1].resolve(unsupportedLookup))
+  expect(reader).toHaveBeenCalledTimes(4)
+  expect(paging.current().phase).toBe('unavailable')
 })
 
 it('retries batched history failures three times before stopping', async () => {
