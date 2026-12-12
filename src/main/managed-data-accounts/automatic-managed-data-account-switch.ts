@@ -88,11 +88,14 @@ export function createManagedDataSwitchAdapter(
     after: () => automaticAccountSwitchAfter(deps.settings(), provider),
     idle: () => true,
     stateKey: (now) => {
-      const state = deps.service().list(provider)
-      return deps.stateKey(
-        now,
-        `:${state.activeAccountId}:${state.accounts.map((a) => a.id).join(',')}`
-      )
+      try {
+        const state = deps.service().list(provider)
+        const ids = state.accounts.map((a) => a.id).join(',')
+        return deps.stateKey(now, `:${state.activeAccountId}:${ids}`)
+      } catch {
+        // An unreadable profile list fails inside `switch`, which the sweep backs off from.
+        return deps.stateKey(now, ':unreadable')
+      }
     },
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
       const settings = deps.settings()
@@ -133,35 +136,52 @@ export function createManagedDataSwitchAdapter(
             to
           }
         }))
-      const trigger = onActive[0]
-      if (!active || !trigger || !runsModel(provider, active, trigger.record?.options?.model)) {
-        return stays.length && active ? { reasons: staysOn(stays, active.label) } : undefined
+      if (!active) {
+        return
       }
       const cooldowns = settings.accountCooldowns?.[provider] ?? {}
       const paused = readPausedAccountIds(settings, provider)
       const start = state.accounts.indexOf(active)
-      const others = [...state.accounts.slice(start + 1), ...state.accounts.slice(0, start)].filter(
-        (a) => !paused.has(a.id) && runsModel(provider, a, trigger.record?.options?.model)
-      )
-      const next = others.find((a) => !((cooldowns[a.id] ?? 0) > now))
-      if (!next) {
-        // With no other profile that runs this model, nothing changes for this chat.
-        return others.length
+      const rotation = [...state.accounts.slice(start + 1), ...state.accounts.slice(0, start)]
+      // The first limited chat whose model another usable profile runs picks the next profile.
+      let trigger: AutomaticAccountSwitchCut | undefined
+      let next: ManagedDataAccountSummary | undefined
+      let cooling = false
+      for (const cut of onActive) {
+        const model = cut.record?.options?.model
+        if (!runsModel(provider, active, model)) {
+          continue
+        }
+        const others = rotation.filter((a) => !paused.has(a.id) && runsModel(provider, a, model))
+        next = others.find((a) => !((cooldowns[a.id] ?? 0) > now))
+        cooling ||= others.length > 0
+        if (next) {
+          trigger = cut
+          break
+        }
+      }
+      if (!trigger || !next) {
+        // With no other profile that runs these models, nothing changes for these chats.
+        return cooling
           ? {
               reasons: [...onActive, ...stays].map((cut) => ({
                 cut,
                 reason: 'all-cooling-down' as const
               }))
             }
-          : undefined
+          : stays.length
+            ? { reasons: staysOn(stays, active.label) }
+            : undefined
       }
+      const target = next
       const resetAt = Math.max(...onActive.map((c) => cutCooldownResetAt(c.cut, now)))
       const handledIds = onActive.map(cutId)
-      const moved = await commitAtCut(trigger, async () => {
+      const triggerCut = trigger
+      const moved = await commitAtCut(triggerCut, async () => {
         const nowAtCommit = deps.now()
         const before = deps.settings()
         if (
-          !isCurrent(trigger) ||
+          !isCurrent(triggerCut) ||
           resetAt <= nowAtCommit ||
           !sameAutomaticSwitchSettings(provider, settings, before)
         ) {
@@ -179,7 +199,8 @@ export function createManagedDataSwitchAdapter(
         let selected = false
         try {
           selected =
-            (await deps.service().select(provider, next.id, active.id)).activeAccountId === next.id
+            (await deps.service().select(provider, target.id, active.id)).activeAccountId ===
+            target.id
           return selected
         } finally {
           if (!selected) {
@@ -195,7 +216,7 @@ export function createManagedDataSwitchAdapter(
           }
         }
       })
-      return moved ? { reasons: staysOn([...onActive, ...stays], next.label) } : undefined
+      return moved ? { reasons: staysOn([...onActive, ...stays], target.label) } : undefined
     }
   }
 }

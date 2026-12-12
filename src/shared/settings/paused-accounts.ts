@@ -1,6 +1,12 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import type { AutomaticAccountSwitchProvider } from './host-owned-settings'
+import {
+  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
+  type AutomaticAccountSwitchProvider
+} from '../agent-accounts/automatic-switch-providers'
+
+const isAutomaticSwitchProvider = (key: string): key is AutomaticAccountSwitchProvider =>
+  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.some((provider) => provider === key)
 
 export type PausedAccounts = Partial<Record<AutomaticAccountSwitchProvider, string[]>>
 
@@ -36,9 +42,9 @@ export function normalizePausedAccounts(
   }
   const result: PausedAccounts = {}
   for (const [key, value] of Object.entries(raw)) {
-    if ((key === 'claude' || key === 'codex' || key === 'antigravity') && Array.isArray(value)) {
+    if (isAutomaticSwitchProvider(key) && Array.isArray(value)) {
       const allowed =
-        key !== 'antigravity' && rosters?.[key]
+        (key === 'claude' || key === 'codex') && rosters?.[key]
           ? new Set(rosters[key].map((account) => account.id))
           : null
       const ids = [

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
 import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
+import { normalizePausedAccounts } from '../../shared/settings/paused-accounts'
 import type { AutomaticAccountSwitchCut } from '../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../providers/accounts/automatic-switch-reason'
 import { createManagedDataSwitchAdapter } from './automatic-managed-data-account-switch'
@@ -54,28 +55,31 @@ function harness(
     stateKey: () => '',
     now: () => NOW
   })
+  const limited = (home: AgentSessionAccountHome, model = 'anthropic/model', id = 'chat-1') => ({
+    id,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the record's model.
+    record: { options: { model } } as unknown as AutomaticAccountSwitchCut['record'],
+    cut: {
+      turnItemId: `${id}-turn`,
+      resetsAt: RESET,
+      turnEndedAt: NOW - 1_000,
+      chain: 0,
+      fence: 1
+    },
+    home
+  })
   const run = (
-    home: AgentSessionAccountHome,
+    home: AgentSessionAccountHome | AutomaticAccountSwitchCut[],
     commitAtCut = <T>(_cut: AutomaticAccountSwitchCut, go: () => Promise<T>) => go()
-  ) => {
-    const cut: AutomaticAccountSwitchCut = {
-      id: 'chat-1',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter reads only the record's model.
-      record: {
-        options: { model: 'anthropic/model' }
-      } as unknown as AutomaticAccountSwitchCut['record'],
-      cut: { turnItemId: 'turn-1', resetsAt: RESET, turnEndedAt: NOW - 1_000, chain: 0, fence: 1 },
-      home
-    }
-    return adapter.switch({
+  ) =>
+    adapter.switch({
       provider,
       hostId: 'local',
-      cuts: [cut],
+      cuts: Array.isArray(home) ? home : [limited(home)],
       isCurrent: () => true,
       commitAtCut
     })
-  }
-  return { service, state, run }
+  return { service, state, run, limited }
 }
 
 const openCodeProfiles = [
@@ -117,6 +121,22 @@ describe('automatic profile switch for profile-store agents', () => {
     expect(result).toBeUndefined()
     expect(service.list('opencode').activeAccountId).toBe(B)
     expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
+  })
+
+  it('skips paused profiles and is not blocked by a limited chat no other profile can run', async () => {
+    const { service, state, run, limited } = harness('opencode', [
+      { id: A, label: 'Work', integrations: ['anthropic', 'openai'] },
+      { id: B, label: 'Paused', integrations: ['anthropic'] },
+      { id: C, label: 'Personal', integrations: ['anthropic'] }
+    ])
+    state.settings = {
+      ...state.settings,
+      pausedAccounts: normalizePausedAccounts({ opencode: [B] })
+    }
+
+    await run([limited(onProfile(A), 'openai/model', 'chat-1'), limited(onProfile(A))])
+
+    expect(service.list('opencode').activeAccountId).toBe(C)
   })
 
   it('charges a Devin limit to the profile whose data folder the chat launched in', async () => {
