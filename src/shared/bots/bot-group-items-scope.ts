@@ -1,30 +1,40 @@
-import type { BotSessionActivityRow } from './bot-activity-model'
 import type { BotChatTreeChat } from './bot-chat-tree'
 import { findBotGroupRoomOfSession, type BotGroup } from './bot-group'
 import type { BotItem } from './bot-items'
-import type { BotNeed } from './bot-now'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
 
 export type BotGroupItemsScope = 'group' | 'all'
 export type BotGroupSourceLabels = { home: string; chatFallback: string; botSettings: string }
+type ScopedItem = Pick<BotItem, 'chat' | 'madeBy'>
 export type BotChatLookup = {
   homeChatId: string | null
-  itemOf: (dispatchId: string) => Pick<BotItem, 'chat'> | null
+  itemOf: (dispatchId: string) => ScopedItem | null
   workerChatOf?: (workerKey: string) => string | null
 }
+export type BotScopeRow =
+  | { kind: 'worker'; key: string; dispatchId?: string | null; origin: { kind: string } }
+  | { kind: 'run'; sessionId: string | null; automationName?: string }
+  | { kind: 'thread'; sessionId: string | null; source: keyof typeof CONNECTOR_SOURCE_NAMES }
+export type BotScopeNeed =
+  | { kind: 'chat' }
+  | { kind: 'side-chat'; sessionId: string }
+  | { kind: 'session'; row: BotScopeRow }
+  | { kind: 'connector' | 'access' | 'paired-ask' }
 type ChatRef = Pick<BotChatTreeChat, 'chatId' | 'origin' | 'title'>
 
 export const botWorkerChatMap = (chats: readonly BotChatTreeChat[]) =>
   new Map(chats.flatMap((c) => c.running.map((w) => [w.key, c] as const)))
 
-export const botActivityRowChat = (r: BotSessionActivityRow, l: BotChatLookup): string | null =>
-  r.kind !== 'worker'
-    ? r.sessionId
-    : ((r.dispatchId ? l.itemOf(r.dispatchId)?.chat.id : null) ??
-      l.workerChatOf?.(r.key) ??
-      (r.origin.kind === 'chat' ? l.homeChatId : null))
+export const botActivityRowChat = (r: BotScopeRow, l: BotChatLookup): string | null => {
+  if (r.kind !== 'worker') {
+    return r.sessionId
+  }
+  const i = r.dispatchId ? l.itemOf(r.dispatchId) : null
+  const c = i ? (i.chat.kind === 'home' && i.madeBy ? i.madeBy.chatId : i.chat.id) : null
+  return c ?? l.workerChatOf?.(r.key) ?? (r.origin.kind === 'chat' ? l.homeChatId : null)
+}
 
-export const botNeedChat = (n: BotNeed<unknown, unknown>, l: BotChatLookup): string | null =>
+export const botNeedChat = (n: BotScopeNeed, l: BotChatLookup): string | null =>
   n.kind === 'chat'
     ? l.homeChatId
     : n.kind === 'side-chat'
@@ -36,20 +46,23 @@ export const botNeedChat = (n: BotNeed<unknown, unknown>, l: BotChatLookup): str
 const groupName = (gs: readonly BotGroup[], id: string) =>
   findBotGroupRoomOfSession(gs, id)?.group.name ?? null
 
+export const botGroupItemInGroup = (i: ScopedItem, ids: ReadonlySet<string>): boolean =>
+  ids.has(i.chat.id) || (i.madeBy != null && ids.has(i.madeBy.chatId))
+
 export const botGroupItemSource = (
-  item: Pick<BotItem, 'chat'>,
+  i: ScopedItem,
   gs: readonly BotGroup[],
   lb: BotGroupSourceLabels
-): string =>
-  item.chat.kind === 'home'
-    ? lb.home
-    : (groupName(gs, item.chat.id) ?? (item.chat.title || lb.chatFallback))
+) =>
+  i.chat.kind === 'home'
+    ? ((i.madeBy ? groupName(gs, i.madeBy.chatId) : null) ?? lb.home)
+    : (groupName(gs, i.chat.id) ?? (i.chat.title || lb.chatFallback))
 
 export const botGroupChatSource = (
   chatId: string | null,
   chat: ChatRef | null,
   gs: readonly BotGroup[],
-  homeChatId: string | null,
+  homeId: string | null,
   lb: BotGroupSourceLabels
 ): string | null =>
   chat
@@ -57,11 +70,11 @@ export const botGroupChatSource = (
       ? lb.home
       : (groupName(gs, chat.chatId) ?? (chat.title || null))
     : chatId
-      ? (groupName(gs, chatId) ?? (chatId === homeChatId ? lb.home : null))
+      ? (groupName(gs, chatId) ?? (chatId === homeId ? lb.home : null))
       : null
 
 export function botGroupNeedSource(
-  need: BotNeed<unknown, unknown>,
+  need: BotScopeNeed,
   bot: { hostId: string; chatSessionId?: string | null },
   ctx: {
     groupHostId: string
@@ -80,7 +93,7 @@ export function botGroupNeedSource(
     return need.kind === 'chat'
       ? lb.home
       : need.kind === 'side-chat'
-        ? groupName(gs, need.sessionId)
+        ? (botGroupChatSource(need.sessionId, chat, gs, null, lb) ?? lb.chatFallback)
         : lb.botSettings
   }
   const { row } = need
@@ -90,18 +103,10 @@ export function botGroupNeedSource(
       : CONNECTOR_SOURCE_NAMES[row.source]
   }
   const item = row.dispatchId ? itemOf(row.dispatchId) : null
-  const known = item
-    ? botGroupItemSource(item, gs, lb)
-    : botGroupChatSource(chatId, chat, gs, bot.chatSessionId ?? null, lb)
-  if (known) {
-    return known
-  }
-  const o = row.origin
-  return o.kind === 'chat'
-    ? lb.home
-    : o.kind === 'automation'
-      ? o.name || lb.botSettings
-      : o.kind === 'session'
-        ? o.label || null
-        : CONNECTOR_SOURCE_NAMES[o.source]
+  return (
+    (item
+      ? botGroupItemSource(item, gs, lb)
+      : botGroupChatSource(chatId, chat, gs, bot.chatSessionId ?? null, lb)) ??
+    (row.origin.kind === 'chat' ? lb.home : null)
+  )
 }

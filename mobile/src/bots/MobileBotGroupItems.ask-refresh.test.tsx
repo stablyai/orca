@@ -396,7 +396,7 @@ it.each([false, true])(
     })
     await act(async () => {
       request('bots.groups.list').resolve(
-        response({ groups: [{ ...both, members: [both.members[1]] }] })
+        response({ groups: [{ ...both, members: [both.members[1]], formerSessionIds: ['room'] }] })
       )
     })
     expect(text()).toContain('Nothing needs you')

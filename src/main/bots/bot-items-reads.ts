@@ -157,15 +157,18 @@ export class BotItemsReads extends BotItemsTables {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
   } {
-    const chat = query.chatIds ? ' AND chat_id IN (SELECT value FROM json_each(?))' : ''
+    const chat = query.chatIds
+      ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?)))"
+      : ''
     const link = query.link
       ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref = ?)'
       : ''
     const person = peopleScope(query)
     const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
-      ...(query.chatIds ? [JSON.stringify(query.chatIds)] : []),
+      ...(chatJson !== null ? [chatJson, chatJson] : []),
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : [])
     ]

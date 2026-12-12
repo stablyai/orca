@@ -113,10 +113,10 @@ function AskRowShell({
       }
       disabled={disabled || !ask.open}
       accessibilityRole="button"
-      accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
+      accessibilityLabel={`${t('bots.needs.actionFor', '{{action}}: {{title}}', {
         action: t('bots.needs.open', 'Open'),
         title: askTitle(ask, title)
-      })}
+      })}${owner?.source ? `, ${owner.source}` : ''}`}
       onPress={onOpen}
     />
   )

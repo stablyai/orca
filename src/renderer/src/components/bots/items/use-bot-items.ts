@@ -163,7 +163,8 @@ function keepScopedRead(key: string, value: BotItemsRead): void {
   }
 }
 
-const EMPTY_SCOPED_READ: BotItemsRead = { items: [], counts: {}, seenEventId: 'e0' }
+const EMPTY_SEEN_EVENT_ID = 'e0'
+const EMPTY_SCOPED_READ: BotItemsRead = { items: [], counts: {}, seenEventId: EMPTY_SEEN_EVENT_ID }
 
 /** These chats' items, or one person's, while the filter shows them, with their own counts and Closed
  *  pages; re-read on change, one read at a time. */

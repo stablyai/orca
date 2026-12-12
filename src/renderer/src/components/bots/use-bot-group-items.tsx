@@ -4,22 +4,21 @@ import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useStat
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import {
+  botItemInChats,
   botItemsByDispatch,
   groupBotsItems,
   botItemsClosedInTimeOrder,
   type BotItemFilter,
   type BotItemGroups
 } from '../../../../shared/bots/bot-item-groups'
-import { botNeedChat } from '../../../../shared/bots/bot-group-items-scope'
 import { isOpenBotItemStatus } from '../../../../shared/bots/bot-items'
-import { useScopedMemberNow } from './bot-group-items-scope'
+import { useScopedMemberNow, type ResolvedNeedChat } from './bot-group-items-scope'
 import type { BotNeedView } from './use-bot-now'
 import type { BotHostReadState } from './use-bot-host-read'
 import type { StoppedForSignIn } from './BotNeedRow'
-import { botItemsLastRead, useBotItems } from './items/use-bot-items'
+import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark } from './items/use-bot-items-seen-mark'
 import {
   botItemsShownReadState,
@@ -30,6 +29,7 @@ import {
 } from './items/use-bot-items-shown-list'
 import type { BotItemWalkList } from './items/use-bot-item-walk'
 
+/** One member as the group panel reads it. */
 type MemberRead = {
   bot: Bot
   /** Its item read: loading, ready or failed. */
@@ -40,11 +40,11 @@ type MemberRead = {
   list: Omit<BotItemsShownList, 'groups' | 'chatRead'>
   /** Its asks in the active chat scope, keys made unique across members. */
   needs: readonly BotNeedView[]
+  needChats: ReadonlyMap<string, ResolvedNeedChat>
   stoppedForSignIn: readonly StoppedForSignIn[]
   /** Its Needs you count in the active chat scope (reader-owned asks plus Needs you items). */
   needsYou: number
   working: number
-  chats: readonly BotChatTreeChat[]
   /** When it next runs something, for the header's Idle line. */
   nextAt: number | null
   offline: boolean
@@ -76,7 +76,7 @@ const MemberReader = memo(function MemberReader({
   const seenEventId = emptyScope ? '' : realSeen
   const list = useBotItemsShownGroups(bot, shownReadSource, filter, now, seenEventId ?? '')
   const offline = useBotHostOffline(bot.hostId)
-  const { needs, stoppedForSignIn, needsYou, working, chats, nextAt } = useScopedMemberNow(
+  const { needs, needChats, stoppedForSignIn, needsYou, working, nextAt } = useScopedMemberNow(
     bot,
     memberKey,
     filter.chatIds,
@@ -113,10 +113,10 @@ const MemberReader = memo(function MemberReader({
         closedEndAt
       },
       needs,
+      needChats,
       stoppedForSignIn,
       needsYou,
       working,
-      chats,
       nextAt,
       offline
     }),
@@ -135,10 +135,10 @@ const MemberReader = memo(function MemberReader({
       closedEnded,
       closedEndAt,
       needs,
+      needChats,
       stoppedForSignIn,
       needsYou,
       working,
-      chats,
       nextAt,
       offline
     ]
@@ -192,7 +192,7 @@ export type BotGroupItems = {
   itemOf: (dispatchId: string) => BotItem | null
   needBot: (need: BotNeedView) => Bot
   /** Resolves an ask's originating chat id and chat tree entry, for outside source labels. */
-  needChatOf: (need: BotNeedView) => { chatId: string | null; chat: BotChatTreeChat | null }
+  needChatOf: (need: BotNeedView) => ResolvedNeedChat
   botOf: (item: BotItem) => Bot
   /** The open item's bot; null for an item no read holds yet. */
   botOfUid: (uid: string) => Bot | null
@@ -270,7 +270,7 @@ function useMemberReads(): {
 
 export function useBotGroupItems(
   members: readonly Bot[],
-  filter: BotItemFilter,
+  filter: Pick<BotItemFilter, 'botIds' | 'needsYou'>,
   now: number,
   chatIdsOf?: (bot: Bot) => readonly string[] | null
 ): BotGroupItems {
@@ -281,13 +281,13 @@ export function useBotGroupItems(
         members.map((b) => [
           botRefKey(b),
           {
-            chatIds: chatIdsOf ? chatIdsOf(b) : filter.chatIds,
+            chatIds: chatIdsOf ? chatIdsOf(b) : null,
             botIds: null,
             needsYou: filter.needsYou
           }
         ])
       ),
-    [members, chatIdsOf, filter.chatIds, filter.needsYou]
+    [members, chatIdsOf, filter.needsYou]
   )
   const readers = useMemo(
     () =>
@@ -392,22 +392,9 @@ export function useBotGroupItems(
     return (dispatchId: string) => byDispatch.get(dispatchId) ?? null
   }, [reads])
   const needChatOf = useCallback(
-    (need: BotNeedView) => {
-      const r = needReads.get(need.key)
-      const chatId = r
-        ? botNeedChat(need, {
-            homeChatId: r.bot.chatSessionId ?? null,
-            itemOf,
-            workerChatOf: (k) =>
-              r.chats.find((c) => c.running.some((w) => w.key === k))?.chatId ?? null
-          })
-        : null
-      return {
-        chatId,
-        chat: r && chatId ? (r.chats.find((c) => c.chatId === chatId) ?? null) : null
-      }
-    },
-    [needReads, itemOf]
+    (need: BotNeedView): ResolvedNeedChat =>
+      needReads.get(need.key)?.needChats.get(need.key) ?? { chatId: null, chat: null },
+    [needReads]
   )
   const needBot = useCallback((need: BotNeedView) => needReads.get(need.key)!.bot, [needReads])
   const botOf = useCallback((item: BotItem) => botById.get(item.owner.botId)!, [botById])
@@ -423,16 +410,16 @@ export function useBotGroupItems(
     () =>
       new Map(
         reads.map((r) => {
-          const chats = memberFilters.get(botRefKey(r.bot))?.chatIds ?? filter.chatIds
+          const chats = memberFilters.get(botRefKey(r.bot))?.chatIds ?? null
           return [
             r.bot.id,
             r.list.items.filter(
-              (i) => isOpenBotItemStatus(i.status) && (chats === null || chats.includes(i.chat.id))
+              (i) => isOpenBotItemStatus(i.status) && (chats === null || botItemInChats(i, chats))
             ).length
           ]
         })
       ),
-    [reads, memberFilters, filter.chatIds]
+    [reads, memberFilters]
   )
   return {
     readers,
@@ -458,12 +445,7 @@ export function useBotGroupItems(
     botOf,
     botOfUid: (uid) => {
       const owner = pagedOwners.current.get(uid)
-      return (
-        botByUid.get(uid) ??
-        (owner ? (botById.get(owner) ?? null) : null) ??
-        members.find((b) => botItemsLastRead(b)?.some((i) => i.uid === uid)) ??
-        null
-      )
+      return botByUid.get(uid) ?? (owner ? (botById.get(owner) ?? null) : null)
     },
     seenOf,
     needsYou: reads.reduce((sum, read) => sum + read.needsYou, 0),

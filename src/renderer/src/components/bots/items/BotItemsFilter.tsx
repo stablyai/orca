@@ -36,7 +36,7 @@ export function botItemChatName(
 ): string {
   return chat.kind === 'home'
     ? t('bots.items.homeChat', 'Home Chat')
-    : chat.title || t('bots.items.chatFallback', 'Chat')
+    : (chat.title ?? t('bots.items.chatFallback', 'Chat'))
 }
 
 /** What a group's menu adds: a Show scope section, a Bot section, Clear filters, and a
@@ -49,8 +49,9 @@ export type BotItemsFilterGroup = {
     onChange: (s: BotGroupItemsScope) => void
   }
   needsYouCount?: number
-  cleared: BotItemFilter
-  onClear?: () => void
+  /** Resets scope, bots, and Needs you only to the default. */
+  onClear: () => void
+  /** What the filter shows ("Everything · Bo · Needs you only"); null at the default. */
   named: string | null
 }
 
@@ -207,9 +208,7 @@ export function BotItemsFilterButton({
         {group && on ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => (group.onClear ? group.onClear() : onFilter(group.cleared))}
-            >
+            <DropdownMenuItem onSelect={group.onClear}>
               <X />
               {t('bots.items.filter.clearAll', 'Clear filters')}
             </DropdownMenuItem>

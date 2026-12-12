@@ -43,9 +43,6 @@ vi.mock('./items/use-bot-items', async () => {
   return {
     KEPT_ITEM_LISTS: 20,
     readMoreBotItems: async () => null,
-    botItemsLastRead: (bot: BotRef) => store.reads.get(keyOf(bot))?.read?.items ?? null,
-    botItemLastRead: (bot: BotRef, uid: string) =>
-      store.reads.get(keyOf(bot))?.read?.items.find((item) => item.uid === uid) ?? null,
     useBotChatItems: (bot: BotRef, chatIds: readonly string[] | null) => {
       if (chatIds !== null && chatIds.length === 0) {
         return {
@@ -101,16 +98,7 @@ vi.mock('./BotGroupPanelHeader', () => ({
   BotGroupPanelHeader: ({ filter }: { filter: React.ReactNode }) => filter
 }))
 vi.mock('./items/BotItemsFilter', () => ({
-  BotItemsFilterButton: ({
-    group
-  }: {
-    group?: { scope?: { onChange: (scope: 'group' | 'all') => void } }
-  }) =>
-    group?.scope ? (
-      <button type="button" onClick={() => group.scope!.onChange('all')}>
-        Everything
-      </button>
-    ) : null,
+  BotItemsFilterButton: () => null,
   botItemChatName: () => 'chat'
 }))
 vi.mock('./items/BotItemsAllClear', () => ({ renderBotGroupItemsAllClear: () => null }))
@@ -216,15 +204,9 @@ function mount(group: BotGroup): void {
   render(<BotGroupItemsPanel group={group} />)
 }
 
-/** Opens a row (switching to Everything when needed), then unmounts as a workspace switch does. */
+/** Opens a row, then unmounts as a workspace switch does; the walk keeps the item. */
 async function openThenLeave(group: BotGroup, title: string): Promise<void> {
   mount(group)
-  if (!screen.queryByText(title)) {
-    const everything = screen.queryByRole('button', { name: 'Everything' })
-    if (everything) {
-      fireEvent.click(everything)
-    }
-  }
   fireEvent.click(await screen.findByText(title))
   expect(screen.getByTestId('pane')).toBeTruthy()
   cleanup()

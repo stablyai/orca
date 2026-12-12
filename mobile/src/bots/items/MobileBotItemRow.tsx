@@ -143,11 +143,11 @@ export function MobileBotItemRow({
         }
         disabled={disabled && checked === null}
         accessibilityRole={checked === null ? 'button' : 'checkbox'}
-        accessibilityLabel={
+        accessibilityLabel={`${
           checked === null
             ? `${formatBotItemNumber(item.number)} ${item.title}, ${botItemStatusName(item.status, t)}`
             : t('bots.items.row.select', 'Select {{title}}', { title: item.title })
-        }
+        }${owner?.source ? `, ${owner.source}` : ''}`}
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}
       />

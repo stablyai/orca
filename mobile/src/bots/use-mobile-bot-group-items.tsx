@@ -12,12 +12,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { botGroupMemberSessionIds } from '../../../src/shared/bots/bot-group'
 import {
   botWorkerChatMap,
   type BotGroupItemsScope
 } from '../../../src/shared/bots/bot-group-items-scope'
 import {
+  botItemInChats,
   botItemsByDispatch,
   botItemStaleDays,
   botItemsClosedInTimeOrder,
@@ -43,7 +43,7 @@ import {
 import { useNeedsYouUnanswered } from './items/needs-you-held-answers'
 import { usePhoneBotItems, type PhoneBotItems } from './items/use-phone-bot-items'
 import { groupItemsFresh, memberItemReads } from './phone-group-items-freshness'
-import { filterPhoneGroupAsks, useMobileGroupList } from './phone-group-item-source'
+import { phoneAskChatId, useMobileGroupList } from './phone-group-item-source'
 import { recomputeOn } from '../hooks/recompute-on'
 export { memberItemReads } from './phone-group-items-freshness'
 
@@ -125,10 +125,18 @@ function MemberItemsReader({
     access: null,
     itemCount: 0
   })
-  const asks = useMemo(
-    () => filterPhoneGroupAsks(all, chatIds, chats, allItems),
-    [all, chatIds, chats, allItems]
-  )
+  const asks = useMemo(() => {
+    if (chatIds === null) {
+      return all
+    }
+    const byDispatch = botItemsByDispatch(allItems ?? [])
+    const under = botWorkerChatMap(chats ?? [])
+    const home = chats?.find((c) => c.origin === 'home')?.chatId ?? null
+    return all.filter((ask) => {
+      const id = phoneAskChatId(ask, home, byDispatch, under)
+      return id !== null && chatIds.includes(id)
+    })
+  }, [all, chatIds, chats, allItems])
   // Runs each render; the panel redraws only when a read itself changed.
   useEffect(() => report(botId, items, asks, tree))
   return null
@@ -176,13 +184,6 @@ export function useMobileBotGroupItems({
     setNeedsYouOnly(false)
   }
   const members = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
-  const memberChatIds = useMemo(
-    () =>
-      new Map(
-        members.map((b) => [b.id, group ? botGroupMemberSessionIds(group, { id: b.id }) : null])
-      ),
-    [group, members]
-  )
   useEffect(() => {
     memberIds.current = members.map((bot) => bot.id)
   }, [memberIds, members])
@@ -245,7 +246,7 @@ export function useMobileBotGroupItems({
         })
         const perBot = shownReads.map(({ bot, items, read }) => ({
           items: filterBotItems(mergeBotItemsByUid(read.items, items.items), {
-            chatIds: scope === 'group' ? (memberChatIds.get(bot.id) ?? groupChatIds) : null,
+            chatIds: scope === 'group' ? groupChatIds : null,
             botIds: null,
             needsYou: needsYouOnly
           }),
@@ -286,7 +287,7 @@ export function useMobileBotGroupItems({
         return { shownReads, groups, ownerOf, byDispatch, workerChatByBot, asks }
         // `version` stands for the member reads (a ref, so a report never loops), `shownKey` for the shown bots.
       }),
-    [version, members, shownKey, scope, memberChatIds, groupChatIds, needsYouOnly, now]
+    [version, members, shownKey, scope, groupChatIds, needsYouOnly, now]
   )
   // Answered here under the member-prefixed keys the group's rows answer with.
   const asks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker)
@@ -333,11 +334,11 @@ export function useMobileBotGroupItems({
     })
   }
   const openCount = (bot: PhoneBot) => {
-    const chats = scope === 'group' ? (memberChatIds.get(bot.id) ?? groupChatIds) : null
+    const chats = scope === 'group' ? groupChatIds : null
     return (
       readOf(bot)?.read?.items.filter(
         (i) =>
-          i.status !== 'done' && i.status !== 'canceled' && (!chats || chats.includes(i.chat.id))
+          i.status !== 'done' && i.status !== 'canceled' && (!chats || botItemInChats(i, chats))
       ).length ?? 0
     )
   }
@@ -347,7 +348,7 @@ export function useMobileBotGroupItems({
       client={client}
       hostKey={hostKey}
       botId={bot.id}
-      chatIds={scope === 'group' ? (memberChatIds.get(bot.id) ?? null) : null}
+      chatIds={scope === 'group' ? groupChatIds : null}
       showing={visible}
       reads={memberItemReads(reads, bot.id)}
       askReads={memberAskReads(reads, bot.id)}
