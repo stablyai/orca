@@ -51,8 +51,8 @@ it('treats only a bare /compact, in any case, as the compaction command', () => 
 })
 
 describe('/new alias for clear', () => {
-  it('resolves /new to host clear on antigravity and codex without claiming other agents', async () => {
-    for (const agent of ['antigravity', 'codex'] as const) {
+  it('resolves /new to host clear on antigravity, codex and pi without claiming other agents', async () => {
+    for (const agent of ['antigravity', 'codex', 'pi'] as const) {
       expect(isStructuredAgentSessionComposerCommand('/new', agent, [])).toBe(true)
       expect(structuredAgentSessionCommandChangesConversation('/new', agent)).toBe(true)
       expect(queuedMessageEditAcceptsText('/new', agent, undefined, false, false)).toBe(false)
@@ -110,7 +110,7 @@ describe('/new alias for clear', () => {
   })
 
   it('surfaces host-owned /new in the slash menu only when clear is available and preserves namesake skills', () => {
-    for (const agent of ['antigravity', 'codex'] as const) {
+    for (const agent of ['antigravity', 'codex', 'pi'] as const) {
       const commands = structuredSessionSlashCommands(
         agent,
         ['clear'],
