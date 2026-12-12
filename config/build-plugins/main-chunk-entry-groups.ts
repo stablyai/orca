@@ -113,6 +113,10 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
     pattern: /\/src\/(?:main|shared)\/(?:plugins|skills)\//
   },
   {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}dictation-words`,
+    pattern: /\/src\/shared\/speech\/dictation\/dictation-english-words\.ts$/
+  },
+  {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
     pattern: /\/src\/(?:main|shared)\/(?:ai-vault|ai-vault-search|usage|speech|rate-limits)\//
   },
