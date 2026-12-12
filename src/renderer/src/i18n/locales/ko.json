@@ -29435,6 +29435,17 @@
     "unresolvedBanner": "해결되지 않은 충돌 · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Claude, Codex, OpenCode, Muse, Mistral Vibe의 Orca 통계 및 토큰 분석입니다. 로컬 Vibe 비용 추정치와 보고된 Grok 및 Vibe 구독 사용량을 포함합니다.",
+      "enableProvider": "{{provider}} 활성화",
+      "noUsage": "아직 로컬 토큰 사용량이 없습니다. 활성화된 공급자가 사용량을 기록하면 개요가 업데이트됩니다.",
+      "dailyActivity": "활성화된 공급자 전체의 최근 토큰 활동입니다."
+    },
+    "vibeCost": {
+      "row": "API와 동등한 비용 {{cost}}",
+      "label": "API와 동등한 비용(USD)",
+      "note": "추정치는 각 Vibe 홈의 config.toml에 있는 요금 또는 이전 세션 로그에 저장된 요금을 사용합니다. 부분 추정치에는 가격이 책정되지 않은 토큰이 제외됩니다. 턴 단위 사용량을 알 수 없는 경우 Vibe 세션 합계는 마지막 활동 날짜와 가장 최근의 모델 및 프로젝트에 반영됩니다."
+    },
     "usageBreakdown": {
       "turns_one": "{{count}}턴",
       "events_one": "이벤트 {{count}}개",

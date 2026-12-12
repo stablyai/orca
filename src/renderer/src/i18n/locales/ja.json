@@ -29425,6 +29425,17 @@
     "unresolvedBanner": "未解決の競合 · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Claude、Codex、OpenCode、Muse、Mistral Vibe の Orca 統計とトークン分析。Vibe のローカルコスト見積もりと、Grok と Vibe のサブスクリプションの報告された使用量を含みます。",
+      "enableProvider": "{{provider}} を有効にする",
+      "noUsage": "ローカルのトークン使用状況はまだありません。有効なプロバイダーが使用状況を記録すると、概要が更新されます。",
+      "dailyActivity": "有効なプロバイダー全体の最近のトークンアクティビティ。"
+    },
+    "vibeCost": {
+      "row": "API 相当 {{cost}}",
+      "label": "API 相当のコスト (USD)",
+      "note": "見積もりには、各 Vibe ホームの config.toml のレート、または以前のセッションログに保存されたレートを使用します。部分的な見積もりには、価格のないトークンは含まれません。ターン単位の使用量が得られない場合、Vibe セッションの合計は、最終アクティビティ日と最新のモデルおよびプロジェクトに計上されます。"
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} ターン",
       "events_one": "{{count}} イベント",

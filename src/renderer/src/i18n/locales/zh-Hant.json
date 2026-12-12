@@ -29432,6 +29432,17 @@
     "unresolvedBanner": "未解決的衝突 · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Claude、Codex、OpenCode、Muse 與 Mistral Vibe 的 Orca 統計與 Token 分析。包含本機 Vibe 成本估計，以及回報的 Grok 與 Vibe 訂閱用量。",
+      "enableProvider": "啟用 {{provider}}",
+      "noUsage": "目前尚無本機 Token 用量。已啟用的供應商記錄用量後，概覽就會更新。",
+      "dailyActivity": "已啟用供應商的近期 Token 活動。"
+    },
+    "vibeCost": {
+      "row": "{{cost}}（API 等效）",
+      "label": "API 等效成本（USD）",
+      "note": "估計值採用各 Vibe 主目錄中 config.toml 的費率，或舊工作階段記錄中儲存的費率。部分估計不包含未定價的 Token。若沒有每輪用量，Vibe 工作階段總計會歸入最後活動日期，以及最新的模型與專案。"
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} 輪",
       "events_one": "{{count}} 個事件",

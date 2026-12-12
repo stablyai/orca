@@ -29346,6 +29346,17 @@
     "unresolvedBanner": "Çözülmemiş conflict · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Claude, Codex, OpenCode, Muse ve Mistral Vibe için Orca istatistikleri ve token analizleri. Yerel Vibe maliyet tahminlerini ve bildirilen Grok ve Vibe abonelik kullanımını içerir.",
+      "enableProvider": "{{provider}} sağlayıcısını etkinleştir",
+      "noUsage": "Henüz yerel token kullanımı yok. Etkin bir sağlayıcı kullanım kaydettiğinde genel görünüm güncellenir.",
+      "dailyActivity": "Etkin sağlayıcılardaki son token etkinliği."
+    },
+    "vibeCost": {
+      "row": "{{cost}} API eşdeğeri",
+      "label": "API eşdeğeri maliyet (USD)",
+      "note": "Tahminler, her Vibe ana dizinindeki config.toml dosyasında bulunan ücretleri veya eski oturum günlüklerine kaydedilmiş ücretleri kullanır. Kısmi tahminler, fiyatı bulunmayan token'ları kapsamaz. Tur düzeyinde kullanım bilgisi yoksa Vibe oturum toplamları son etkinlik tarihine ve en son model ile projeye yazılır."
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} tur",
       "events_one": "{{count}} olay",

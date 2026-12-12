@@ -29668,6 +29668,17 @@
     "unresolvedBanner": "Ungelöster Konflikt · {{kind}}"
   },
   "stats": {
+    "overview": {
+      "searchDescription": "Orca-Statistiken und Token-Analysen für Claude, Codex, OpenCode, Muse und Mistral Vibe. Enthält lokale Kostenschätzungen für Vibe sowie die gemeldete Nutzung der Grok- und Vibe-Abonnements.",
+      "enableProvider": "{{provider}} aktivieren",
+      "noUsage": "Bisher wurde keine lokale Token-Nutzung gefunden. Die Übersicht wird aktualisiert, sobald ein aktivierter Anbieter Nutzung erfasst.",
+      "dailyActivity": "Jüngste Token-Aktivität aller aktivierten Anbieter."
+    },
+    "vibeCost": {
+      "row": "{{cost}} bei API-Nutzung",
+      "label": "Kosten bei API-Nutzung (USD)",
+      "note": "Schätzungen verwenden die Preise aus der config.toml jedes Vibe-Home-Verzeichnisses oder die in älteren Sitzungsprotokollen gespeicherten Preise. Teilschätzungen enthalten keine Token mit unbekannten Preisen. Wenn keine Nutzung pro Dialogschritt vorliegt, werden die Gesamtwerte einer Vibe-Sitzung dem Datum der letzten Aktivität sowie dem zuletzt verwendeten Modell und Projekt zugeordnet."
+    },
     "usageBreakdown": {
       "turns_one": "{{count}} Dialogschritt",
       "events_one": "{{count}} Ereignis",
