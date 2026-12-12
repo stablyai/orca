@@ -16781,7 +16781,6 @@
             "cc474e0b8c": "Notes",
             "e131cd7128": "Le contrôle de code source n'est disponible que pour les dépôts Git",
             "c07b236287": "Sélectionnez un espace de travail pour afficher les modifications",
-            "a5e5a11090": "Échec de l'abandon global — impossible de sortir les fichiers de l'index avant l'abandon",
             "8a5ba6a988": "Échec du chargement du diff du commit",
             "fe5bd1a610": "Création de {{value0}}...",
             "812cb992ee": "Ouvrir sur {{value0}}",
@@ -17414,7 +17413,6 @@
               "discard": {
                 "confirmation": {
                   "2ae5a785b3": "Abandonner toutes les modifications non indexées ?",
-                  "ddf36f291c": "Cela désindexera et annulera toutes les modifications indexées. Les nouveaux fichiers indexés seront supprimés. Cette action est irréversible.",
                   "5ddd8cac7f": "Abandonner toutes les modifications indexées ?",
                   "d4df3a61df": "Abandonner les modifications de « {{value0}} » ?",
                   "5c0bdbc4cb": "Restaurer « {{value0}} » ?",
