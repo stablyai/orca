@@ -87,6 +87,7 @@ export type KeybindingActionId =
   | 'tab.openQuickCommandsMenu'
   | 'browser.find'
   | 'chat.find'
+  | 'chat.addSelectionToChat'
   | 'browser.back'
   | 'browser.forward'
   | 'browser.reload'
@@ -189,6 +190,8 @@ export type KeybindingDefinition = {
   // The chat prompt mirrors the terminal, so it yields even the default chords.
   runsInChatPrompt?: boolean
   allowBareKeybindings?: boolean
+  // A bare key that types, such as a letter; only for an action that never runs in a text field.
+  allowBareTextKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
   conflictGroup?: string
   conflictGroups?: readonly KeybindingScope[]
@@ -227,6 +230,7 @@ export type ParsedKeybinding = {
 
 export type NormalizeKeybindingOptions = {
   allowBareKeybindings?: boolean
+  allowBareTextKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
 }
 
