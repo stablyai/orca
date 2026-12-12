@@ -53,7 +53,8 @@ function readQuickActionSshStatus(overrides: Partial<AppState>) {
     openNewTerminalTab: noopAsync,
     openCreateWorkspace: noop,
     deleteActiveWorkspace: noop,
-    openAddQuickCommand: noop
+    openAddQuickCommand: noop,
+    openWorkspaceStatusPicker: noop
   }).sshStatus
 }
 
