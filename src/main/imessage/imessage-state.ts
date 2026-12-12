@@ -1,0 +1,92 @@
+import { createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import type { IMessageConnection } from '../../shared/connector-imessage-contract'
+import { requireIMessageHost } from './imessage-switch'
+
+export type SelfChat = Readonly<{ address: string; chatGuid: string; accountId: string }>
+
+export function openIMessageState(userData: string): DatabaseSync {
+  requireIMessageHost()
+  const directory = join(userData, 'imessage')
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  chmodSync(directory, 0o700)
+  const path = join(directory, 'state.sqlite')
+  closeSync(openSync(path, 'a', 0o600))
+  chmodSync(path, 0o600)
+  const db = new DatabaseSync(path, { enableForeignKeyConstraints: true })
+  try {
+    db.exec(`CREATE TABLE IF NOT EXISTS connection (
+      singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+      generation TEXT UNIQUE NOT NULL, secret BLOB NOT NULL, target TEXT NOT NULL
+    ) STRICT`)
+    return db
+  } catch (error) {
+    db.close()
+    throw error
+  }
+}
+
+export function transaction<T>(db: DatabaseSync, work: () => T): T {
+  requireIMessageHost()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = work()
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    try {
+      if (db.isTransaction) {
+        db.exec('ROLLBACK')
+      }
+    } catch {
+      // Preserve the original SQLite code for retry classification.
+    }
+    throw error
+  }
+}
+
+function targetDigest(secret: Uint8Array, target: SelfChat): string {
+  return createHmac('sha256', secret)
+    .update(JSON.stringify([target.address, target.chatGuid, target.accountId]))
+    .digest('hex')
+}
+
+export function createConnection(db: DatabaseSync, target: SelfChat): IMessageConnection {
+  requireIMessageHost()
+  const generation = randomUUID()
+  const secret = randomBytes(32)
+  db.prepare('INSERT INTO connection VALUES (1, ?, ?, ?)').run(
+    generation,
+    secret,
+    targetDigest(secret, target)
+  )
+  return { source: 'imessage', generation }
+}
+
+export function connectionKey(
+  db: DatabaseSync,
+  connection: IMessageConnection,
+  target: SelfChat
+): Uint8Array {
+  requireIMessageHost()
+  const row = db
+    .prepare('SELECT secret, target FROM connection WHERE generation = ?')
+    .get(connection.generation)
+  if (!(row?.secret instanceof Uint8Array) || row.target !== targetDigest(row.secret, target)) {
+    throw new Error('IMESSAGE_CONNECTION_CHANGED')
+  }
+  return row.secret
+}
+
+export function disconnect(
+  state: DatabaseSync,
+  connection: IMessageConnection,
+  target: SelfChat
+): void {
+  transaction(state, () => {
+    connectionKey(state, connection, target)
+    state.prepare('DELETE FROM connection WHERE generation=?').run(connection.generation)
+  })
+}
