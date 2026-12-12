@@ -32,8 +32,8 @@ export function writeTerminalOutput(
 export function flushTerminalOutput(
   terminal: ForegroundTerminalOutputTarget,
   options?: { maxChars?: number }
-): boolean {
-  return flushTerminalOutputImpl(terminal, options)
+): void {
+  flushTerminalOutputImpl(terminal, options)
 }
 
 export function requestTerminalBacklogRecovery(terminal: ForegroundTerminalOutputTarget): void {

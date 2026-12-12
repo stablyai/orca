@@ -19,18 +19,6 @@ type PendingScrollIntentSettle = {
 
 const pendingSettles = new WeakMap<TerminalScrollIntentTarget, PendingScrollIntentSettle>()
 
-function mergeSettleOptions(
-  current: ScrollIntentSettleOptions,
-  incoming: ScrollIntentSettleOptions
-): ScrollIntentSettleOptions {
-  return {
-    allowBufferShrink: Boolean(current.allowBufferShrink || incoming.allowBufferShrink),
-    // Latest gesture owns bottom-pin preservation so an UP->DOWN reversal can re-enter followOutput immediately.
-    preservePinnedAtBottom: Boolean(incoming.preservePinnedAtBottom),
-    shouldSync: incoming.shouldSync ?? current.shouldSync
-  }
-}
-
 function cleanupIfIdle(
   terminal: TerminalScrollIntentTarget,
   state: PendingScrollIntentSettle
@@ -61,7 +49,7 @@ export function syncTerminalScrollIntentSoon(
     }
     pendingSettles.set(terminal, state)
   } else {
-    state.options = mergeSettleOptions(state.options, options)
+    state.options = { ...options }
   }
   const active = state
 
