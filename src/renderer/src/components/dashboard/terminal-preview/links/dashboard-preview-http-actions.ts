@@ -130,18 +130,12 @@ export function dashboardPreviewHttpActions(
     canOpen,
     destinations,
     open,
-    ...buildHttpLinkActions(
-      destinations,
-      open,
-      canOpen
-        ? {
-            worktreeId: source.worktreeId,
-            sourceTabId: source.tabId,
-            sourceOwner: owner,
-            url,
-            openInSourceGroup: () => open('orca', true)
-          }
-        : undefined
-    )
+    ...buildHttpLinkActions(destinations, open, {
+      worktreeId: source.worktreeId,
+      sourceTabId: source.tabId,
+      sourceOwner: owner,
+      url,
+      openInSourceGroup: () => open('orca', true)
+    })
   }
 }
