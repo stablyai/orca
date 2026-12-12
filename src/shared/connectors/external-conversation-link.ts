@@ -7,7 +7,8 @@ export const CONNECTOR_SOURCES = [
   'linear',
   'discord',
   'telegram',
-  'lark'
+  'lark',
+  'imessage'
 ] as const
 export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
 
@@ -18,7 +19,8 @@ export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   linear: 'Linear',
   discord: 'Discord',
   telegram: 'Telegram',
-  lark: 'Feishu / Lark'
+  lark: 'Feishu / Lark',
+  imessage: 'iMessage'
 }
 
 /** Where a conversation's replies land, as a bot reads it: "the Slack thread in #orca", "ENG-42 on Linear". */

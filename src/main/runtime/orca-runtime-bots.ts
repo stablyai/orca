@@ -6,6 +6,7 @@ import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/
 import type { BotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-github-installations'
 import type { TelegramHostService } from '../telegram/telegram-host-service'
+import type { IMessageHost } from '../imessage/imessage-host'
 import type { LarkHostService } from '../lark/lark-host-service'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
@@ -66,6 +67,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   ensureTelegramHost: (() => Promise<TelegramHostService | null>) | null = null
   /** Local Feishu/Lark host lifecycle manager; dark until the cloud allowlist flag is on. */
   larkHost: LarkHostService | null = null
+  imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
   private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
@@ -133,9 +135,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       void this.botWork.forgetBot(botId)
       await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
-      void hostSalvageStore()
-        .forget(botId)
-        .catch(() => undefined)
+      const salvage = hostSalvageStore()
+      void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
       void (
         this.telegramHost

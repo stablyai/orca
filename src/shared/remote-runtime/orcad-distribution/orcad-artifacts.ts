@@ -266,6 +266,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'agent-identity-worker-entry.js' },
   // Bot stores' SQL (items) runs in this worker thread, off the event loop.
   { filename: 'bots-db-worker-entry.js' },
+  { filename: 'imessage-worker-entry.js' },
   // Codex launch trust grants edit configs and the ownership ledger in this worker thread.
   { filename: 'codex-project-trust-worker-entry.js' },
   { filename: 'codex-history-disk-usage-worker-entry.js' },
@@ -370,8 +371,7 @@ export function orcadArtifactFilenames(
   } else {
     filenames.push(ORCAD_PROVIDER_EXEC_FILENAME)
   }
-  filenames.push(...mobileWebAssets)
-  return filenames
+  return filenames.concat(mobileWebAssets)
 }
 
 /** Files shared by every template target; the rest live under `targets/<target>/`. */

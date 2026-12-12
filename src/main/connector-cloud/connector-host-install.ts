@@ -18,6 +18,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
@@ -199,6 +200,27 @@ export function installConnectorHost({
   runtime.botAccessWatch = accessWatch
   runtime.connectorGitHubInstallations = gitHubInstallations
   stops.push(accessWatch.start())
+  if (imessageConnectorOn()) {
+    let stopped = false
+    void import('../imessage/imessage-host')
+      .then(({ installIMessageHost }) => {
+        if (!stopped && !isFenced() && imessageConnectorOn()) {
+          runtime.imessageHost = installIMessageHost({
+            runtime,
+            store,
+            userDataPath,
+            isFenced,
+            kind
+          })
+        }
+      })
+      .catch(() => {})
+    stops.push(() => {
+      stopped = true
+      runtime.imessageHost?.stop()
+      runtime.imessageHost = null
+    })
+  }
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,

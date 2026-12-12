@@ -1,0 +1,219 @@
+import { randomBytes } from 'node:crypto'
+import type { Bot } from '../../shared/bot-types'
+import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
+import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
+import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
+import {
+  deliverLocalMessage,
+  localSenderRole
+} from '../external-conversations/local-connector-admission'
+import {
+  drainLocalReplies,
+  localReplyText
+} from '../external-conversations/local-connector-replies'
+import type { Binding, Transport } from './imessage-transport'
+import type { SelfRow } from './chat-db-reader'
+
+type Seam = Pick<
+  ExternalConversationSeam,
+  'start' | 'send' | 'linkedChat' | 'answer' | 'watch' | 'cancel' | 'signal'
+>
+export type BridgeDeps = {
+  bot: () => Pick<Bot, 'id' | 'name' | 'agent' | 'paused' | 'members'> | undefined
+  host: () => ExternalConversationHost
+  seam: Seam
+  journal: () => ConnectorReplyJournal | null
+  call: Transport
+  now: () => number
+}
+
+function clip(text: string): string {
+  if (Buffer.byteLength(text) <= 4096) {
+    return text
+  }
+  return `${Buffer.from(text).subarray(0, 4050).toString().replace(/�$/u, '')}… Open Orca for the rest.`
+}
+
+function choice(prompt: ConnectorPrompt) {
+  if (
+    prompt.raisedBy !== 'conversation' ||
+    prompt.kind === 'unsupported' ||
+    prompt.options.length !== 2
+  ) {
+    return null
+  }
+  const code = randomBytes(3).toString('hex').toUpperCase()
+  const question =
+    prompt.kind === 'approval' ? prompt.summary || `Approve ${prompt.tool}?` : prompt.question
+  const text = `${question}\nReply 1 ${code} for ${prompt.options[0].label} or 2 ${code} for ${prompt.options[1].label}.`
+  if (Buffer.byteLength(text) > 3500) {
+    return null
+  }
+  return { code, text, prompt, expires: 0 }
+}
+
+export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
+  const { generation, botId, owner, dedicated } = binding
+  const { seam, call, now } = deps
+  const account = `imessage:${generation}`
+  const key = { source: 'imessage' as const, externalId: account }
+  let after: string | null = null
+  let active = true
+  let pending: ReturnType<typeof choice> = null
+  const current = () => {
+    const bot = deps.bot()
+    if (!active || seam.signal.aborted || !bot || bot.id !== botId || bot.paused) {
+      return
+    }
+    return bot
+  }
+  const signature = () => (dedicated ? '' : `[${current()?.name ?? 'Scout'}]`)
+  const same = (c: { source: string; externalId: string }) =>
+    c.source === key.source && c.externalId === key.externalId
+  const watch: ConversationWatchListener = (event) => {
+    if (!active) {
+      return
+    }
+    const item =
+      event.kind === 'snapshot' ? event.conversations.find((c) => same(c.conversation)) : event
+    if (!item || !same(item.conversation)) {
+      return
+    }
+    if ('kind' in item && (item.kind === 'unlinked' || item.kind === 'turn-ended')) {
+      pending = null
+    }
+    if (!('prompt' in item)) {
+      return
+    }
+    if (!item.prompt || ('answered' in item && item.answered)) {
+      pending = null
+    } else if (pending?.prompt.promptId !== item.prompt.promptId) {
+      pending = choice(item.prompt)
+    }
+  }
+  const release = seam.watch(deps.host(), watch)
+  const post = async (request: string, id: string, body: string) => {
+    if (!current() || !seam.linkedChat(key, botId)) {
+      return
+    }
+    const text = clip(dedicated ? body : `${signature()} ${body}`)
+    return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
+  }
+  async function deliver(row: SelfRow) {
+    const bot = current()
+    if (!bot) {
+      return
+    }
+    if (
+      localSenderRole(bot, 'imessage', generation, owner, row.sender) !== 'owner' ||
+      (dedicated && row.fromMe)
+    ) {
+      return
+    }
+    const host = deps.host()
+    const text = row.text
+    const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
+    if (control) {
+      const p = pending
+      if (
+        p &&
+        p.code === control[2].toUpperCase() &&
+        p.expires > now() &&
+        row.created >= p.expires - 300_000
+      ) {
+        pending = null
+        await seam.answer(host, key, p.prompt.promptId, p.prompt.options[Number(control[1]) - 1].id)
+      }
+    } else if (/^stop$/i.test(text.trim())) {
+      if (seam.linkedChat(key, botId)) {
+        await seam.cancel(host, key, row.key)
+      }
+    } else if (!/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
+      const asker = {
+        userId: generation,
+        role: 'owner' as const,
+        text,
+        place: { kind: 'direct_message' as const, id: account },
+        context: []
+      }
+      const reply = { account }
+      const result = await deliverLocalMessage(seam, host, key, row.key, {
+        agent: bot.agent,
+        target: { kind: 'bot-chat', botId },
+        prompt: text,
+        asker,
+        reply
+      })
+      if (result.outcome !== 'accepted') {
+        console.warn('[imessage] admission failed', result.outcome, result.reason)
+        return
+      }
+    }
+    if (active) {
+      await call({ kind: 'ack', generation, key: row.key })
+    }
+  }
+  async function drain() {
+    const journal = deps.journal()
+    const chat = seam.linkedChat(key, botId)
+    if (!current() || !journal || !chat) {
+      return
+    }
+    const p = pending
+    if (p && !p.expires) {
+      const owed = (await journal.read(chat.sessionId)).find(
+        (row) => row.account === account && same(row.conversation) && !row.fill
+      )
+      if (owed && pending === p) {
+        const at = now()
+        const outcome = await post(owed.deliveryId, `prompt:${p.prompt.promptId}`, p.text)
+        if (outcome === 'submitted') {
+          p.expires = at + 300_000
+        } else if (outcome === 'already-attempted' && pending === p) {
+          pending = null
+        }
+      }
+    }
+    const page = await journal.readOwed(account, after, 50)
+    after = page.length === 50 ? page[49].deliveryId : null
+    await drainLocalReplies(journal, account, key.source, page, async (row) => {
+      if (!current() || !same(row.conversation) || row.sessionId !== chat.sessionId) {
+        return false
+      }
+      const text = localReplyText(row.fill)
+      if (text === null) {
+        return true
+      }
+      const id = row.fill.answerDeliveryId
+      const result = await post(id, `answer:${id}`, text)
+      return result === 'submitted' || result === 'already-attempted' || result === 'invalid'
+    })
+  }
+  function stop() {
+    active = false
+    pending = null
+    release()
+  }
+  return {
+    stop,
+    async disconnect() {
+      stop()
+      await call({ kind: 'disconnect', generation })
+    },
+    async poll() {
+      if (!current()) {
+        return
+      }
+      const { rows } = await call({ kind: 'scan', generation, signature: signature() })
+      if (!rows) {
+        return
+      }
+      for (const row of rows) {
+        await deliver(row)
+      }
+      await drain()
+    }
+  }
+}
