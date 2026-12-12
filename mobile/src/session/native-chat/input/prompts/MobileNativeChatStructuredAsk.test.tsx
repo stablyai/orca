@@ -36,6 +36,12 @@ vi.mock('../../transcript/message-content/MobileNativeChatQuestionText', async (
   }
 })
 vi.mock('../../../../components/composer-input/MessageBox', () => ({ MessageBox: 'MessageBox' }))
+vi.mock('../../composer/dictation/MobileNativeChatComposerMic', () => ({
+  MobileNativeChatComposerMic: 'MobileNativeChatComposerMic'
+}))
+vi.mock('../../composer/dictation/MobileNativeChatDictationLeading', () => ({
+  MobileNativeChatDictationLeading: 'MobileNativeChatDictationLeading'
+}))
 vi.mock('../session-options/MobileNativeChatOptionPreviewSheet', () => ({
   MobileNativeChatOptionPreviewSheet: 'OptionPreviewSheet'
 }))

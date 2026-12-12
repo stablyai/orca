@@ -10,6 +10,8 @@ import {
   MobileDictationHostContext,
   type MobileDictationHost
 } from '../../dictation/mobile-dictation-host-context'
+import { createMobileDictationMeter } from '../../hooks/mobile-dictation-meter'
+import type { UseMobileDictationResult } from '../../hooks/mobile-dictation-session-state'
 import { captureMobileNativeChatTextDestination } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { MobileNativeChatMicProps } from '../../session/native-chat/composer/dictation/MobileNativeChatComposerMic'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
@@ -55,6 +57,12 @@ vi.mock(
   }
 )
 vi.mock('../../components/composer-input/MessageBox', () => ({ MessageBox: 'MessageBox' }))
+vi.mock('../../session/native-chat/composer/dictation/MobileNativeChatComposerMic', () => ({
+  MobileNativeChatComposerMic: 'MobileNativeChatComposerMic'
+}))
+vi.mock('../../session/native-chat/composer/dictation/MobileNativeChatDictationLeading', () => ({
+  MobileNativeChatDictationLeading: 'MobileNativeChatDictationLeading'
+}))
 vi.mock(
   '../../session/native-chat/input/session-options/MobileNativeChatOptionPreviewSheet',
   () => ({
@@ -372,11 +380,48 @@ it('wires voice dictation into Other…, appends cleanly into existing text, and
 })
 
 it('keeps the ask card visible while dictating in Other… but defers it when dictating in the comment box', () => {
-  const makeHost = (scope: string): MobileDictationHost =>
-    // SAFETY: test-only partial MobileDictationHost stub; useMobileBotItemAskSlot reads only `owner.target`.
-    ({
-      owner: { target: { field: 'chat', scope } }
-    }) as unknown as MobileDictationHost
+  const idle: UseMobileDictationResult = {
+    status: 'idle',
+    isStarting: false,
+    isRecording: false,
+    isProcessing: false,
+    transcriptSoFar: '',
+    error: null,
+    failure: null,
+    engine: null,
+    start: async () => {},
+    stop: async () => {},
+    retry: async () => {},
+    cancel: async () => {},
+    meter: createMobileDictationMeter()
+  }
+  const makeHost = (scope: string): MobileDictationHost => ({
+    owner: {
+      instance: {},
+      sessionKey: 'session',
+      client: null,
+      hostId: 'host',
+      target: { field: 'chat', scope },
+      title: 'Item',
+      href: '/h/host/session/wt',
+      paneKey: undefined,
+      dictationMode: 'toggle',
+      silenceSeconds: null,
+      removeFillerWords: true,
+      dictationTerms: undefined,
+      worktreeId: 'wt',
+      computerName: null
+    },
+    start: async () => {},
+    stop: () => {},
+    announce: () => {},
+    attach: () => () => {},
+    refresh: () => {},
+    subscribe: () => () => {},
+    getDictation: () => idle,
+    getIdleDictation: () => idle,
+    getUnderway: () => true
+  })
 
   open('host\0bot\0item-voice-2', ask1, () => {}, read('e1'), {
     mic: { onMicPress: vi.fn(), micActive: true, micStarting: false, micProcessing: false },

@@ -18,8 +18,6 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { MobileNativeChatDictationPreviewContext } from '../session/native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
-import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
-import { BotItemCommentMicContext } from './items/bot-item-comment-mic'
 import { focusMobileNativeChatTextDestination } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { View } from 'react-native'
@@ -151,6 +149,14 @@ export function useMobileBotGroupDictation({
       close: screen.closeDictationSetup,
       deferred: deferSetupSheet
     },
+    itemsSetupSheet: (
+      <MobileDictationSetupSheet
+        visible={deferSetupSheet && showDictationSetup}
+        client={client}
+        onClose={screen.closeDictationSetup}
+        onReady={screen.closeDictationSetup}
+      />
+    ),
     toast: toast.message,
     toastAction: toast.action
   }
@@ -186,41 +192,5 @@ export function MobileBotGroupDictationScope({
         onReady={dictation.setup.close}
       />
     </MobileDictationLiveContext.Provider>
-  )
-}
-
-export type GroupDictation = ReturnType<typeof useMobileBotGroupDictation>
-
-/** Provides the group room's dictation contexts and setup sheet inside its Items drawer modal host. */
-export function GroupItemsDictationHost({
-  dictation,
-  visible,
-  client,
-  children
-}: {
-  dictation: GroupDictation | undefined
-  visible: boolean
-  client: RpcClient | null
-  children: ReactNode
-}) {
-  if (!dictation) {
-    return <BottomDrawerModalHost>{children}</BottomDrawerModalHost>
-  }
-  return (
-    <BottomDrawerModalHost>
-      <MobileDictationLiveContext.Provider value={dictation.live}>
-        <MobileNativeChatDictationPreviewContext.Provider value={dictation.preview}>
-          <BotItemCommentMicContext.Provider value={dictation.itemMic}>
-            {children}
-            <MobileDictationSetupSheet
-              visible={visible && dictation.setup.visible}
-              client={client}
-              onClose={dictation.setup.close}
-              onReady={dictation.setup.close}
-            />
-          </BotItemCommentMicContext.Provider>
-        </MobileNativeChatDictationPreviewContext.Provider>
-      </MobileDictationLiveContext.Provider>
-    </BottomDrawerModalHost>
   )
 }
