@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { NativeChatFileLinkContext } from '../actions/native-chat-file-link-context'
 import { useNativeChatGitHubRepo, type NativeChatGitHubRepo } from './native-chat-github-repo'
+import { useNativeChatJira, type NativeChatJira } from './native-chat-jira-sites'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   authorityKey,
@@ -14,6 +15,8 @@ export type NativeChatLinkPeek = {
   /** The chat's host, where GitHub links off `githubRepo`'s hosts find a repo to answer them; null
    *  leaves those links to the web preview. */
   githubRoutingAuthorityKey: HostAuthorityKey | null
+  /** Null until the host's Jira projects are known, or with no Jira connected. */
+  jira?: NativeChatJira | null
   /** Null while web link previews are turned off. */
   webPreviews: { runtimeEnvironmentId: string | null } | null
 }
@@ -21,6 +24,7 @@ export type NativeChatLinkPeek = {
 export const NativeChatLinkPeekContext = createContext<NativeChatLinkPeek>({
   githubRepo: null,
   githubRoutingAuthorityKey: null,
+  jira: null,
   webPreviews: null
 })
 
@@ -39,6 +43,7 @@ export function NativeChatLinkPeekProvider({
   children: ReactNode
 }): React.JSX.Element {
   const githubRepo = useNativeChatGitHubRepo(fileLinkContext?.worktreeId, isVisible, hostId)
+  const jira = useNativeChatJira(isVisible)
   const webPreviewsEnabled = useAppStore(
     (state) => state.settings?.nativeChatLinkPreviews !== false
   )
@@ -53,9 +58,10 @@ export function NativeChatLinkPeekProvider({
     () => ({
       githubRepo,
       githubRoutingAuthorityKey,
+      jira,
       webPreviews: webPreviewsEnabled ? { runtimeEnvironmentId } : null
     }),
-    [githubRepo, githubRoutingAuthorityKey, runtimeEnvironmentId, webPreviewsEnabled]
+    [githubRepo, githubRoutingAuthorityKey, jira, runtimeEnvironmentId, webPreviewsEnabled]
   )
   return (
     <NativeChatLinkPeekContext.Provider value={value}>
