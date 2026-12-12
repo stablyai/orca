@@ -18,6 +18,7 @@ import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/Wor
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
+import { WorktreeRowColorSubMenu } from './WorktreeRowColorSubMenu'
 import {
   WslMoveFolderWorkspaceMenuItem,
   WslMoveProjectMenuItem
@@ -184,6 +185,11 @@ export function WorktreeContextMenuPopup({
                   ? t('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
                   : t('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
               </DropdownMenuItem>
+              <WorktreeRowColorSubMenu
+                rowColor={worktree.rowColor}
+                disabled={isDeleting}
+                onSelectColor={model.handleSetRowColor}
+              />
             </>
           )}
           <WorktreeStatusMenuItems

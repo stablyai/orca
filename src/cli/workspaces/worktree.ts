@@ -54,6 +54,7 @@ import {
 } from './worktree-create-parent-selector'
 import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import { assertRowColorSupported, getOptionalRowColorFlag } from './worktree-row-color-flag'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
 import { getOptionalSetupDecision } from './worktree-setup-decision-recovery'
 import {
@@ -221,6 +222,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     )
     const parentSelector = getOptionalStringFlag(flags, 'parent-worktree')
     const readFlags = getWorktreeReadFlags(flags)
+    const rowColor = getOptionalRowColorFlag(flags)
     const reviewLinks = getReviewTargetLinkFlags(flags, { nullable: true })
     const linearIssueLink = getOptionalLinearIssueLinkFlag(flags, 'linear-issue', {
       allowNull: true
@@ -230,6 +232,9 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     await assertGitLabLinkFlagProjectsMatch(flags, client, { worktree })
+    if (rowColor !== undefined) {
+      await assertRowColorSupported(client)
+    }
     const parentFields = await resolveSetParentFields(flags, cwd, client)
     const pending = callNamingParentEnvironment<RuntimeWorktreeSetResult>(client, 'worktree.set', {
       worktree,
@@ -239,6 +244,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       // An explicit empty value clears the stored comment.
       comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
       workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
+      rowColor,
       ...readFlags,
       ...parentFields,
       noParent: flags.get('no-parent') === true

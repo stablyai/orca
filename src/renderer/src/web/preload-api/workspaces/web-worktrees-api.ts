@@ -28,6 +28,7 @@ import {
   assertActiveEnvironment
 } from '../../runtime/client/web-runtime-session'
 import { callRuntimeDetectedWorktrees } from './web-runtime-worktree-catalog'
+import { assertRowColorWriteSupported } from './web-row-color-write-guard'
 import { createWebWorktreeRemovalCalls } from './web-worktree-removal-calls'
 import { noopUnsubscribe } from '../web-storage'
 import { runApprovedSetupOnWebHost } from './web-approved-setup'
@@ -218,6 +219,9 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
     updateMeta: async ({ worktreeId, updates }) => {
       if (updates.linkedItems !== undefined) {
         await assertAttachmentWriteSupported(updates)
+      }
+      if (updates.rowColor !== undefined) {
+        await assertRowColorWriteSupported()
       }
       const legacySelection = getLegacyWorkspaceReviewSelectionUpdates(updates)
       if (legacySelection !== updates) {

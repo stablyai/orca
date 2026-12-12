@@ -9,6 +9,7 @@ import {
   DiffCommentDeliverySnapshotSchema,
   DiffCommentSchema
 } from '../../../shared/file-review/diff-comment-schema'
+import { OptionalWorkspaceRowColor } from '../../../shared/rpc-contract/workspaces/workspace-row-color-param'
 import {
   FolderWorkspaceHookCreateShape,
   FolderWorkspaceDelete,
@@ -77,6 +78,7 @@ export const FolderWorkspaceUpdateArgs = lazyZodSchema(() =>
         sortOrder: z.number().finite().optional(),
         manualOrder: z.number().finite().optional(),
         workspaceStatus: z.string().optional(),
+        rowColor: OptionalWorkspaceRowColor,
         createdWithAgent: z.string().refine(isTuiAgent).optional(),
         pendingFirstAgentMessageRename: z.boolean().optional(),
         firstAgentMessageRenameError: z.string().nullable().optional(),

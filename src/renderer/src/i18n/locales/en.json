@@ -26593,6 +26593,19 @@
         "disconnectedHostLine": "{{host}} isn’t connected. Its files stay on the host.",
         "filesStayLine": "Its files stay on {{host}}.",
         "removing": "Removing…"
+      },
+      "WorktreeContextMenu": {
+        "rowColorRed": "Red",
+        "rowColorOrange": "Orange",
+        "rowColorYellow": "Yellow",
+        "rowColorGreen": "Green",
+        "rowColorTeal": "Teal",
+        "rowColorPurple": "Purple",
+        "rowColorPink": "Pink",
+        "rowColorCustom": "Custom…",
+        "rowColor": "Row Color",
+        "rowColorNone": "None",
+        "rowColorCustomLabel": "Custom row color"
       }
     },
     "notes": {
@@ -34821,5 +34834,20 @@
   "pullRequestTab": {
     "openAction": "Open pull request",
     "title": "Pull Request"
+  },
+  "store": {
+    "slices": {
+      "worktrees": {
+        "metadata": {
+          "worktree": {
+            "meta": {
+              "persist": {
+                "rowColor": "Update the remote runtime to set row colors"
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }

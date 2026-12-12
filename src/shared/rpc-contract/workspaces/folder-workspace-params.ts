@@ -13,6 +13,7 @@ import {
 import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
+import { OptionalWorkspaceRowColor } from './workspace-row-color-param'
 
 export const FolderWorkspaceHookCreateShape = {
   runHooks: lazyZodSchema(() => z.boolean().optional()),
@@ -105,6 +106,7 @@ export const FolderWorkspaceUpdate = lazyZodSchema(() =>
         sortOrder: OptionalFiniteNumber,
         manualOrder: OptionalFiniteNumber,
         workspaceStatus: OptionalString,
+        rowColor: OptionalWorkspaceRowColor,
         createdWithAgent: z.string().refine(isTuiAgent).optional(),
         pendingFirstAgentMessageRename: z.boolean().optional(),
         firstAgentMessageRenameError: z.string().nullable().optional(),

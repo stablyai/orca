@@ -12,6 +12,7 @@ import type { Repo } from '../../repository/repo-types'
 import { WorkspaceAttachmentsSchema } from '../../workspace-attachments/workspace-attachment-schema'
 import { getWorkspaceAttachments } from '../../workspace-attachments/workspace-attachments'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../workspace/status/workspace-statuses'
+import { workspaceRowColorField } from '../../workspace/appearance/workspace-row-color'
 import {
   parseWorkspaceKey,
   worktreeWorkspaceKey,
@@ -83,6 +84,7 @@ export const WorkspaceRowSchema = lazyZodSchema(() =>
     removalError: z.string().optional(),
     isUnread: z.boolean(),
     workspaceStatus: z.string(),
+    rowColor: z.string().optional(),
     comment: z.string(),
     manualOrder: z.number().optional(),
     /** Manual fallback for rows lacking manualOrder; old hosts omit it. */
@@ -162,6 +164,7 @@ function toWorkspaceRow(
     ...(worktree.removalError ? { removalError: worktree.removalError } : {}),
     isUnread: worktree.isUnread,
     workspaceStatus: worktree.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    ...workspaceRowColorField(worktree.rowColor),
     comment: worktree.comment,
     ...(worktree.manualOrder !== undefined ? { manualOrder: worktree.manualOrder } : {}),
     sortOrder: worktree.sortOrder,

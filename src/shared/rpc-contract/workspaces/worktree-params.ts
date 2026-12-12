@@ -16,6 +16,7 @@ import {
 } from '../../file-review/diff-comment-schema'
 import { TaskSourceContextSchema } from '../../work-items/task-source-context-schema'
 import { CrossStoreParentRefSchema, WorkspaceBotOwnerSchema } from './cross-store-parent-params'
+import { OptionalWorkspaceRowColor } from './workspace-row-color-param'
 import {
   assertLinkedWorkItemSourceContextMatch,
   MatchFolderWorkspaces,
@@ -62,6 +63,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     sparsePresetId: OptionalString,
     baseRef: OptionalString,
     workspaceStatus: OptionalString,
+    rowColor: OptionalWorkspaceRowColor,
     pushTarget: z
       .object({
         remoteName: z.string(),

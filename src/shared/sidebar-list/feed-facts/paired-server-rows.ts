@@ -54,6 +54,7 @@ const PairedServerWorkspaceRowSchema = lazyZodSchema(() =>
         instanceId: true,
         lineage: true,
         workspaceStatus: true,
+        rowColor: true,
         sortOrder: true,
         manualOrder: true,
         createdAt: true,
@@ -149,6 +150,7 @@ export function pairedServerRowOfWorktree(
         }
       : null,
     workspaceStatus: worktree.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    rowColor: worktree.rowColor,
     sortOrder: worktree.sortOrder,
     manualOrder: worktree.manualOrder,
     createdAt: worktree.createdAt,
@@ -205,6 +207,7 @@ const ServerWorktreePsRowSchema = lazyZodSchema(() =>
     lineageWorktreeInstanceId: z.string().optional().catch(undefined),
     parentWorktreeInstanceId: z.string().optional().catch(undefined),
     workspaceStatus: z.string().catch(DEFAULT_WORKSPACE_STATUS_ID),
+    rowColor: z.string().optional().catch(undefined),
     sortOrder: z.number().optional().catch(undefined),
     manualOrder: z.number().optional().catch(undefined),
     createdAt: z.number().optional().catch(undefined),

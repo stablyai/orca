@@ -135,6 +135,8 @@ export const WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY =
 // Hosts that publish worktreeRowsChanged (only while the sidebar feed is off), so a phone's workspace list polls worktree.ps only as a backstop.
 export const WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY =
   'worktree.rows-changed-event.v1' as const
+// Hosts that store a sidebar row color from worktree.set and folderWorkspace.update; older hosts strip `rowColor`.
+export const WORKSPACE_ROW_COLOR_RUNTIME_CAPABILITY = 'workspace.row-color.v1' as const
 
 export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
@@ -170,5 +172,6 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY,
+  WORKSPACE_ROW_COLOR_RUNTIME_CAPABILITY,
   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? [] : [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY])
 ] as const
