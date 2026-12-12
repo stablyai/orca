@@ -49,6 +49,8 @@ export default function BrowserTab({
   onActivate,
   onClose,
   onCloseOthers,
+  hasTabsToRight,
+  onCloseToRight,
   onCloseSplitPane,
   onDuplicate,
   onTogglePin,
@@ -263,6 +265,8 @@ export default function BrowserTab({
             onTogglePin={onTogglePin}
             onClose={onClose}
             onCloseOthers={onCloseOthers}
+            hasTabsToRight={hasTabsToRight}
+            onCloseToRight={onCloseToRight}
             onCloseSplitPane={onCloseSplitPane}
             onOpenExternally={(url) => void window.api.shell.openUrl(url)}
           />

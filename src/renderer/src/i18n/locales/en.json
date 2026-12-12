@@ -25049,6 +25049,10 @@
           "copy": "Copy Tab ID"
         },
         "bulkClose": {
+          "more": "More Close Actions",
+          "toRight": "Close Tabs to the Right",
+          "allBrowsers": "Close All Browser Tabs",
+          "browsers": "Close all browser tabs in this workspace?",
           "others": "Close other tabs?",
           "right": "Close tabs to the right?",
           "left": "Close tabs to the left?",

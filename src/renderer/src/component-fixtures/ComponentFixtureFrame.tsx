@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { I18nProvider } from '../i18n/I18nProvider'
@@ -135,8 +136,10 @@ export function ComponentFixtureFrame({
             reportAsCrash={false}
             fallback={renderFixtureError}
           >
-            {children}
-            <FixtureReadySignal interact={fixture.interact} />
+            <ConfirmationDialogProvider>
+              {children}
+              <FixtureReadySignal interact={fixture.interact} />
+            </ConfirmationDialogProvider>
           </RecoverableRenderErrorBoundary>
         </div>
       </TooltipProvider>

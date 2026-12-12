@@ -26272,6 +26272,10 @@
           "copy": "Copiar ID da aba"
         },
         "bulkClose": {
+          "more": "Mais opções de fechamento",
+          "toRight": "Fechar abas à direita",
+          "allBrowsers": "Fechar todas as abas do navegador",
+          "browsers": "Fechar todas as abas do navegador neste espaço de trabalho?",
           "others": "Fechar outras abas?",
           "right": "Fechar abas à direita?",
           "left": "Fechar abas à esquerda?",

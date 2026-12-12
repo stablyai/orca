@@ -101,6 +101,7 @@ export function renderTabBarItems({
     return (activeTabType === 'editor' || activeTabType === 'simulator') && activeFileId === item.id
   }
 
+  const lastUnpinnedIndex = items.findLastIndex((item) => !item.isPinned)
   const unpinnedCount = items.filter((item) => !item.isPinned).length
 
   function renderRow(item: TabBarItem, index: number): React.ReactNode {
@@ -141,7 +142,7 @@ export function renderTabBarItems({
         generatedTabTitlesEnabled={generatedTabTitlesEnabled}
         tabCount={closableOthers + 1}
         hasTabsToLeft={index > 0}
-        hasTabsToRight={index < items.length - 1}
+        hasTabsToRight={index < lastUnpinnedIndex}
         isActive={isActiveItem(item)}
         isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
         liveAgent={item.type === 'agent-session' ? tabAgentTypesByTabId[item.id] : undefined}

@@ -25022,6 +25022,10 @@
           "copy": "Tab-ID kopieren"
         },
         "bulkClose": {
+          "more": "Weitere Schließoptionen",
+          "toRight": "Tabs rechts schließen",
+          "allBrowsers": "Alle Browser-Tabs schließen",
+          "browsers": "Alle Browser-Tabs in diesem Arbeitsbereich schließen?",
           "others": "Andere Tabs schließen?",
           "right": "Tabs rechts schließen?",
           "left": "Tabs links schließen?",
