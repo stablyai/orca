@@ -6773,7 +6773,7 @@
       "groupBy": "그룹화 기준",
       "showWorkers": "워커 에이전트 표시",
       "unreadOnly": "읽지 않은 항목만",
-      "markAllRead": "모두 읽은 것으로 표시",
+      "markAllRead": "모두 읽음으로 표시",
       "clearFinished": "완료된 항목 지우기",
       "more": "더 보기"
     },

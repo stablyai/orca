@@ -1,3 +1,4 @@
+import type { DragPointerSession } from './drag-pointer-match'
 import type { RootProjectHeaderDrag } from './root-project-header-drop'
 import type { PointerEvent } from 'react'
 
@@ -57,21 +58,19 @@ export type ProjectGroupHeaderDragController = {
   onHandlePointerDown: (event: PointerEvent<HTMLElement>, groupId: string) => void
 }
 
-export type ProjectGroupHeaderDragSession = ProjectGroupHeaderDragSource & {
-  bucketKey: ProjectGroupHeaderDragBucketKey
-  sidebarProjectGroupHeaderIds: readonly string[]
-  rootProjectHeaderKeys?: readonly string[]
-  rootProjectHeaderHostId?: string
-  pointerId: number
-  pointerType: string
-  aliasedPointerId: number | null
-  headerRects: ProjectGroupHeaderDragRect[]
-  handleEl: HTMLElement
-  startX: number
-  startY: number
-  point: WorktreeSidebarDragPoint
-  promoted: boolean
-}
+export type ProjectGroupHeaderDragSession = DragPointerSession &
+  ProjectGroupHeaderDragSource & {
+    bucketKey: ProjectGroupHeaderDragBucketKey
+    sidebarProjectGroupHeaderIds: readonly string[]
+    rootProjectHeaderKeys?: readonly string[]
+    rootProjectHeaderHostId?: string
+    headerRects: ProjectGroupHeaderDragRect[]
+    handleEl: HTMLElement
+    startX: number
+    startY: number
+    point: WorktreeSidebarDragPoint
+    promoted: boolean
+  }
 
 export const PROJECT_GROUP_HEADER_DRAG_THRESHOLD_PX = 4
 

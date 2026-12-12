@@ -70,6 +70,7 @@ export function createProjectGroupHeaderDragSession(args: {
     pointerId: args.event.pointerId,
     pointerType: args.event.pointerType,
     aliasedPointerId: null,
+    ignoredPenPointerIds: new Set(),
     rootProjectHeaderKeys,
     rootProjectHeaderHostId,
     headerRects: rootProjectHeaderKeys
