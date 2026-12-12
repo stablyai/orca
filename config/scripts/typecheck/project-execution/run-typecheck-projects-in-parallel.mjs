@@ -9,6 +9,7 @@ import {
   resolvePinnedBunExecutable
 } from '../../tool-invocation/pinned-bun-executable.mjs'
 import { resolveTsrsTypecheckCommand, supportsTsrs } from './tsrs-typecheck-compiler.mjs'
+import { acquireHostTypecheckLease } from './typecheck-host-memory-lease.mjs'
 
 const BYTES_PER_GIB = 1024 ** 3
 
@@ -254,9 +255,30 @@ export async function runTypecheckProjects({
   projects = TYPECHECK_PROJECTS,
   spawnCompiler = spawnProcess,
   memoryBytes = totalmem(),
-  parallelism = availableParallelism()
+  parallelism = availableParallelism(),
+  coordinateHostMemory = !process.env.CI &&
+    spawnCompiler === spawnProcess &&
+    process.env.ORCA_TYPECHECK_HOST_COORDINATION !== '0'
 } = {}) {
   const batches = typecheckBatches(projects, { compiler, bunConcurrency, memoryBytes, parallelism })
+  const budgetGib = admissibleHeapGib(memoryBytes)
+  const runWithLease = async (project) => {
+    const release = coordinateHostMemory
+      ? await acquireHostTypecheckLease({ heapGib: project.heapGib, budgetGib })
+      : null
+    try {
+      await checkProject(project.config, {
+        compiler,
+        bunExecutable,
+        bunThreads,
+        checkers,
+        root,
+        spawnCompiler
+      })
+    } finally {
+      release?.()
+    }
+  }
   if (compiler === 'bun' || compiler === 'tsrs') {
     // Keep a freed compiler slot busy while its peer finishes.
     const pending = batches.flat()
@@ -267,14 +289,7 @@ export async function runTypecheckProjects({
         while (next < pending.length) {
           const index = next++
           try {
-            await checkProject(pending[index].config, {
-              compiler,
-              bunExecutable,
-              bunThreads,
-              checkers,
-              root,
-              spawnCompiler
-            })
+            await runWithLease(pending[index])
           } catch (reason) {
             failures.push({ index, reason })
           }
@@ -286,18 +301,7 @@ export async function runTypecheckProjects({
   // Every batch runs even after one fails, so a single broken project still reports the rest.
   const failures = []
   for (const batch of batches) {
-    const results = await Promise.allSettled(
-      batch.map((project) =>
-        checkProject(project.config, {
-          compiler,
-          bunExecutable,
-          bunThreads,
-          checkers,
-          root,
-          spawnCompiler
-        })
-      )
-    )
+    const results = await Promise.allSettled(batch.map((project) => runWithLease(project)))
     for (const result of results) {
       if (result.status === 'rejected') {
         failures.push(result.reason)
