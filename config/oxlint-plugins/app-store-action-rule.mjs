@@ -20,6 +20,7 @@ function unwrapExpression(node) {
     current &&
     (current.type === 'ParenthesizedExpression' ||
       current.type === 'TSAsExpression' ||
+      current.type === 'TSTypeAssertion' ||
       current.type === 'TSSatisfiesExpression' ||
       current.type === 'TSNonNullExpression' ||
       current.type === 'ChainExpression')
@@ -29,16 +30,26 @@ function unwrapExpression(node) {
   return current
 }
 
+function staticStringValue(rawNode) {
+  const node = unwrapExpression(rawNode)
+  if (node?.type === 'Literal' && typeof node.value === 'string') {
+    return node.value
+  }
+  if (
+    node?.type === 'TemplateLiteral' &&
+    node.expressions.length === 0 &&
+    node.quasis.length === 1
+  ) {
+    return node.quasis[0]?.value?.cooked ?? null
+  }
+  return null
+}
+
 function propertyName(node) {
   if (node?.type !== 'MemberExpression') {
     return null
   }
-  if (!node.computed) {
-    return identifierName(node.property)
-  }
-  return node.property?.type === 'Literal' && typeof node.property.value === 'string'
-    ? node.property.value
-    : null
+  return node.computed ? staticStringValue(node.property) : identifierName(node.property)
 }
 
 function functionNode(node) {
@@ -93,12 +104,13 @@ function staticReturnedExpression(selector) {
   if (selector.body.type !== 'BlockStatement') {
     return unwrapExpression(selector.body)
   }
+  const statements = selector.body.body
   if (
-    selector.body.statements.length === 1 &&
-    selector.body.statements[0].type === 'ReturnStatement' &&
-    selector.body.statements[0].argument
+    statements.length === 1 &&
+    statements[0].type === 'ReturnStatement' &&
+    statements[0].argument
   ) {
-    return unwrapExpression(selector.body.statements[0].argument)
+    return unwrapExpression(statements[0].argument)
   }
   return null
 }
@@ -130,7 +142,11 @@ function stateMemberActionKey(rawExpression, selector, sourceCode) {
     const prop = param.properties.find(
       (entry) => entry.type === 'Property' && targetVar.identifiers.includes(entry.value)
     )
-    const key = prop && !prop.computed ? identifierName(prop.key) : null
+    const key = prop
+      ? prop.computed
+        ? staticStringValue(prop.key)
+        : (identifierName(prop.key) ?? staticStringValue(prop.key))
+      : null
     return key && APP_STORE_ACTION_KEYS.has(key) ? key : null
   }
   return null
