@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useEditor, type Editor } from '@tiptap/react'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import {
@@ -7,27 +7,24 @@ import {
 } from './rich-markdown-editor-config'
 
 export function useRichMarkdownEditorInstance(params: EditorConfigParams): Editor | null {
-  const { content: _liveContent, ...stableParams } = params
-  // Tiptap only reads options.content on initial mount; later updates go through useRichMarkdownProgrammaticSync.
-  const initialContentRef = useRef(params.content)
   const extensions = useMemo(
     () =>
       createRichMarkdownExtensions({
-        codec: stableParams.codec,
+        codec: params.codec,
         includePlaceholder: true,
         htmlSuperscriptLinks: true,
-        htmlSuperscriptLinkContext: stableParams.htmlSuperscriptLinkContext
+        htmlSuperscriptLinkContext: params.htmlSuperscriptLinkContext
       }),
-    [stableParams.codec, stableParams.htmlSuperscriptLinkContext]
+    [params.codec, params.htmlSuperscriptLinkContext]
   )
   const editor = useEditor(
     useMemo(
       () => ({
         extensions,
-        ...createRichMarkdownEditorConfig({ ...stableParams, content: initialContentRef.current })
+        ...createRichMarkdownEditorConfig(params)
       }),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [extensions, ...Object.values(stableParams)]
+      // oxlint-disable-next-line react-hooks/exhaustive-deps, react/use-memo -- dynamic param bag intentionally forwarded to Tiptap option updates.
+      Object.values(params)
     ),
     // Empty dependencies update Tiptap options without recreating the editor, preserving selection/history instead of reparsing content.
     []
