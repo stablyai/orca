@@ -3,19 +3,21 @@ import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { AcceptedAgentStatusSessionTabIndex } from './accepted-agent-status-session-tab-index'
 import {
-  collectStatusChanges,
-  computeSessionTabChangesSince,
   createAcceptedAgentStatusInternalState,
   EMPTY_AGENT_STATUS_REFRESHES,
   getRegisteredStatusHandle,
   initDraftInternalState,
-  iterateStatusEntries,
-  iterateStatusKeysForTab,
   NOOP_STATUS_COMMIT,
   prepareAcceptedAgentStatusCommit,
   registerAcceptedAgentStatusHandle,
   type AcceptedAgentStatusOwnerHead
 } from './accepted-agent-status-commit'
+import {
+  collectStatusChanges,
+  computeSessionTabChangesSince,
+  iterateStatusEntries,
+  iterateStatusKeysForTab
+} from './accepted-agent-status-queries'
 
 export type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
 

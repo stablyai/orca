@@ -257,12 +257,16 @@ describe('withStatusTransaction proxied status handles', () => {
         .getState()
         .agentStatusByPaneKey.replace([[wrapCommitKey1, wrapCommitEntry]])
       const wrapCommitProxy = wrapStringForwardingProxy(rawWrapCommitDraft, (key) => {
+        if (key === 'changes') {
+          return () => [...rawWrapCommitDraft.changes()]
+        }
         if (key !== 'prepare') {
           return undefined
         }
         return (base?: AppState['agentStatusByPaneKey']) => {
           const commit = rawWrapCommitDraft.prepare(base)
-          // Preparing and mutating an unrelated sibling draft must not steal freshness from commit
+          // Preparing the same draft twice AND mutating a sibling draft must never mask staleness of the first bound commit
+          rawWrapCommitDraft.prepare(base)
           const sibling = base?.refresh([])
           sibling?.prepare(base)
           sibling?.refresh([])
@@ -275,6 +279,41 @@ describe('withStatusTransaction proxied status handles', () => {
         useAppStore.getState().agentStatusByPaneKey.has(wrapCommitKey1),
         useAppStore.getState().agentStatusByPaneKey.has(wrapCommitKey2)
       ]).toEqual([true, true, true])
+
+      // Foreign iterator whose next function shadows .call must still work via native ES iteration
+      const shadowKey1 = 'tab-shadow:26262626-2626-4262-8262-262626262626'
+      const shadowKey2 = 'tab-shadow:27272727-2727-4272-8272-272727272727'
+      const makeShadowedCallProxy = () => {
+        const rawForeign = acceptedAgentStatuses().replace([
+          [shadowKey1, { ...entry, paneKey: shadowKey1 }],
+          [shadowKey2, { ...entry, paneKey: shadowKey2 }]
+        ])
+        return wrapStringForwardingProxy(rawForeign, (key) => {
+          if (key !== Symbol.iterator) {
+            return undefined
+          }
+          return () => {
+            const inner = rawForeign[Symbol.iterator]()
+            const nextFn = Object.assign(() => inner.next(), {
+              call: () => ({ done: true as const, value: undefined })
+            })
+            return { next: nextFn }
+          }
+        })
+      }
+      useAppStore.setState({ agentStatusByPaneKey: makeShadowedCallProxy() })
+      expect(Array.from(useAppStore.getState().agentStatusByPaneKey.keys())).toEqual([
+        shadowKey1,
+        shadowKey2
+      ])
+      useAppStore.setState(
+        { ...useAppStore.getState(), agentStatusByPaneKey: makeShadowedCallProxy() },
+        true
+      )
+      expect(Array.from(useAppStore.getState().agentStatusByPaneKey.keys())).toEqual([
+        shadowKey1,
+        shadowKey2
+      ])
 
       // Foreign iterator Proxy with a stateful next getter (1-entry budget per lookup) must capture next once per ES GetIterator semantics
       const filterDropKey = 'tab-filter:21212121-2121-4212-8212-212121212121'
@@ -396,6 +435,46 @@ describe('withStatusTransaction proxied status handles', () => {
       expect(Array.from(useAppStore.getState().agentStatusByPaneKey.sessionTabIds())).toEqual([
         'tab-p',
         'tab-q'
+      ])
+
+      // Interleaved superseded inserts A1, B1, A2 on a warmed empty session index must preserve first-insertion tab order [aa, bb]
+      useAppStore.setState(initialAppState, true)
+      expect(Array.from(useAppStore.getState().agentStatusByPaneKey.sessionTabIds())).toEqual([])
+      const aaKey = 'tab-aa:28282828-2828-4282-8282-282828282828'
+      const bbKey = 'tab-bb:29292929-2929-4292-8292-292929292929'
+      const interleavedDraft = useAppStore.getState().agentStatusByPaneKey.replace([
+        [
+          aaKey,
+          {
+            ...entry,
+            paneKey: aaKey,
+            prompt: 'a1',
+            providerSession: { id: 'sess-aa', key: 'session_id' }
+          }
+        ],
+        [
+          bbKey,
+          {
+            ...entry,
+            paneKey: bbKey,
+            prompt: 'b1',
+            providerSession: { id: 'sess-bb', key: 'session_id' }
+          }
+        ],
+        [
+          aaKey,
+          {
+            ...entry,
+            paneKey: aaKey,
+            prompt: 'a2',
+            providerSession: { id: 'sess-aa', key: 'session_id' }
+          }
+        ]
+      ])
+      useAppStore.setState({ agentStatusByPaneKey: interleavedDraft })
+      expect(Array.from(useAppStore.getState().agentStatusByPaneKey.sessionTabIds())).toEqual([
+        'tab-aa',
+        'tab-bb'
       ])
     } finally {
       unsubProxyA()

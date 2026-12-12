@@ -3,9 +3,8 @@ import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-project
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
 import {
   captureRegisteredDraftFreshness,
-  getChangesDraftFreshness,
   getIteratorDraftFreshness,
-  getPreparedCommitFreshness
+  prepareAndCollectStatusChanges
 } from './accepted-agent-status-commit'
 
 export type StagedAgentStatusDraft = {
@@ -13,16 +12,6 @@ export type StagedAgentStatusDraft = {
   readonly projectionChanged: boolean
   readonly isFresh: () => boolean
   readonly commit: () => void
-}
-
-function drainIterator<T>(iterator: Iterator<T>): T[] {
-  // Capture next once per ES GetIterator semantics so stateful next getters are not re-invoked per step.
-  const next = iterator.next
-  const items: T[] = []
-  for (let step = next.call(iterator); !step.done; step = next.call(iterator)) {
-    items.push(step.value)
-  }
-  return items
 }
 
 function normalizeAgentStatuses(
@@ -44,7 +33,8 @@ function normalizeAgentStatuses(
         : (() => {
             const iterator = incoming[Symbol.iterator]()
             isIncomingFresh = getIteratorDraftFreshness(iterator)
-            return drainIterator(iterator)
+            // Use native iteration over the acquired iterator (captures next once, never touches next.call, preserves ES iterator protocol).
+            return Array.from({ [Symbol.iterator]: () => iterator })
           })()
     next.agentStatusByPaneKey = currentStatuses.replace([
       ...Array.from(currentStatuses.keys(), (key) => [key, null] as const),
@@ -70,10 +60,10 @@ export function createAgentStatusTransactionOwner() {
     },
     stage(current: AppState, next: AppState): StagedAgentStatusDraft {
       const { statuses, fullResync, isIncomingFresh } = normalizeAgentStatuses(current, next)
-      const preparedStatuses = statuses.prepare(current.agentStatusByPaneKey)
-      const changes = statuses.changes()
-      const isPreparedFresh =
-        getPreparedCommitFreshness(preparedStatuses) ?? getChangesDraftFreshness(changes)
+      const { preparedStatuses, changes, isPreparedFresh } = prepareAndCollectStatusChanges(
+        statuses,
+        current.agentStatusByPaneKey
+      )
       const preparedProjection = statuses.projection.prepare(
         next,
         changes,
