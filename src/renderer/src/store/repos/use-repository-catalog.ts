@@ -1,5 +1,5 @@
 import { useAppStore } from '../index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getIndexedRepoMap as getCachedRepoMap } from './repository-catalog-index'
 import { selectRepoByIdForActiveWorkspace } from './active-workspace-repository'
 

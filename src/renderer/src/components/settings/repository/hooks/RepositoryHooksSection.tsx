@@ -180,7 +180,7 @@ export function RepositoryHooksSection({
           ]}
         >
           <RepositoryHookScriptSetting
-            key={`${repo.id}:setup`}
+            key={`${repoHostIdentity}:setup`}
             field={localHookFields[0]}
             value={hookSettingsDraft.scripts.setup ?? ''}
             hasShared={hasSharedSetupScript}
@@ -284,7 +284,7 @@ export function RepositoryHooksSection({
             ]}
           >
             <RepositoryHookScriptSetting
-              key={`${repo.id}:archive`}
+              key={`${repoHostIdentity}:archive`}
               field={localHookFields[1]}
               value={hookSettingsDraft.scripts.archive ?? ''}
               hasShared={hasSharedArchiveScript}
