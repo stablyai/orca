@@ -1,4 +1,5 @@
 import { vibeUsageHash } from './live-usage-index'
+import { createVibeOverlapCoverage } from './ledger-overlap-coverage'
 import type { MistralVibeUsageParsedEvent } from './types'
 
 type Row = MistralVibeUsageParsedEvent & {
@@ -10,11 +11,18 @@ const empty = () => ({ inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 })
 /** Lower bound on spending outside the ledger, including across counter resets. */
 export function reconcileVibeProjection(
   projection: MistralVibeUsageParsedEvent,
-  rows: Row[]
+  rows: Row[],
+  observed: ReadonlyMap<string, Row['previousCounts']> = new Map()
 ): void {
   const total = empty()
   const baseline = empty()
-  const nodes = rows.map((row) => ({ row, successors: 0, later: empty() }))
+  const coverage = observed.size ? createVibeOverlapCoverage(rows, observed) : undefined
+  const nodes = rows.map((row) => ({
+    row,
+    successors: 0,
+    later: empty(),
+    covered: coverage?.forRow(row.eventKey)
+  }))
   const byHash = new Map(nodes.map((node) => [vibeUsageHash(node.row.eventKey), node]))
   for (const node of nodes) {
     const predecessor = byHash.get(node.row.previousEventHash ?? '')
@@ -34,15 +42,21 @@ export function reconcileVibeProjection(
     const { row, later } = node
     const predecessor = byHash.get(row.previousEventHash ?? '')
     for (const key of metrics) {
-      // Only this delta and proven descendants are excluded from possibly earlier spending.
-      const possiblyEarlier = total[key] - row[key] - later[key]
+      const own = observed.has(row.eventKey) ? 0 : row[key]
+      const possiblyEarlier = Math.max(
+        0,
+        total[key] - own - later[key] - (node.covered?.counts[key] ?? 0)
+      )
       baseline[key] = Math.max(baseline[key], row.previousCounts[key] - possiblyEarlier)
       if (predecessor) {
-        predecessor.later[key] += row[key] + later[key]
+        predecessor.later[key] += own + later[key]
       }
     }
-    if (predecessor && --predecessor.successors === 0) {
-      leaves.push(predecessor)
+    if (predecessor) {
+      predecessor.covered = coverage?.merge(predecessor.covered, node.covered)
+      if (--predecessor.successors === 0) {
+        leaves.push(predecessor)
+      }
     }
   }
   for (const key of metrics) {

@@ -11,10 +11,12 @@ import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-pro
 import { readVibeSessionReadings } from './session-readings'
 import { aggregateVibeSession, mergeVibeRollups } from './session-rollup'
 import { incrementalVibeRollup } from './incremental-rollup'
-import { commonVibeRates } from './model-pricing'
+import { mergeVibeObservation } from './ledger-observations'
 import { vibeUsageHash } from './live-usage-index'
 import type SyncDatabase from '../sqlite/sync-database'
 import type { VibeSessionRollup, MistralVibeUsageParsedEvent } from './types'
+
+const VIBE_ROLLUP_VERSION = 2
 
 export async function scanMistralVibeUsage(
   worktrees: UsageScanWorktreeRef[],
@@ -93,7 +95,7 @@ async function scanReadableHomes(
       const reading = readings.get(id)
       const entries = sources.get(id) ?? []
       const sourceKey = vibeUsageHash(
-        JSON.stringify([attribution, entries.map((entry) => entry.priceKey)])
+        JSON.stringify([VIBE_ROLLUP_VERSION, attribution, entries.map((entry) => entry.priceKey)])
       )
       const fingerprint = vibeUsageHash(
         JSON.stringify([
@@ -157,11 +159,7 @@ async function scanReadableHomes(
           event.rates = event.model ? (prices.get(event.model) ?? null) : null
           const other = events.get(event.eventKey)
           if (other) {
-            const rates =
-              other.model === event.model ? commonVibeRates(other.rates, event.rates) : null
-            const selected = event.timestamp < other.timestamp ? event : other
-            selected.rates = rates
-            events.set(event.eventKey, selected)
+            events.set(event.eventKey, mergeVibeObservation(other, event))
           } else {
             events.set(event.eventKey, event)
           }

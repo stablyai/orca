@@ -50,6 +50,7 @@ function priorCounts(event: MistralVibeUsageParsedEvent) {
 
 // Independent connections can observe intersecting cumulative ranges for the same provider turn.
 function removeOverlaps(events: MistralVibeUsageParsedEvent[]) {
+  const observed = new Map<string, NonNullable<MistralVibeUsageParsedEvent['previousCounts']>>()
   const turns = new Map<string, MistralVibeUsageParsedEvent[]>()
   for (const event of events) {
     if (!event.turnId || !event.previousCounts) {
@@ -64,6 +65,11 @@ function removeOverlaps(events: MistralVibeUsageParsedEvent[]) {
       continue
     }
     let overlap = false
+    const original = turn.map(({ inputTokens, outputTokens, cachedInputTokens }) => ({
+      inputTokens,
+      outputTokens,
+      cachedInputTokens
+    }))
     for (const key of ['inputTokens', 'outputTokens', 'cachedInputTokens'] as const) {
       const covered: { start: number; end: number }[] = []
       const ranges = turn.map((event) => ({
@@ -92,10 +98,11 @@ function removeOverlaps(events: MistralVibeUsageParsedEvent[]) {
     if (!overlap) {
       continue
     }
+    for (const [index, event] of turn.entries()) {
+      observed.set(event.eventKey, original[index])
+    }
     let excess = 0
     for (const event of turn) {
-      // The order of overlapping observations from independent connections is ambiguous.
-      delete event.previousEventHash
       excess += Math.max(0, event.cachedInputTokens - event.inputTokens)
       event.cachedInputTokens = Math.min(event.cachedInputTokens, event.inputTokens)
       event.totalTokens = event.inputTokens + event.outputTokens
@@ -109,6 +116,7 @@ function removeOverlaps(events: MistralVibeUsageParsedEvent[]) {
       excess -= assigned
     }
   }
+  return observed
 }
 
 export function aggregateVibeSession(
@@ -118,7 +126,7 @@ export function aggregateVibeSession(
 ) {
   const sessions: MistralVibeUsageSession[] = []
   const dailyAggregates: MistralVibeUsageDailyAggregate[] = []
-  removeOverlaps(events)
+  const observed = removeOverlaps(events)
   const chronological = events
     .map((event) => ({ ...event, previousCounts: priorCounts(event) }))
     .sort(
@@ -138,7 +146,7 @@ export function aggregateVibeSession(
     }
   }
   if (reading) {
-    reconcileVibeProjection(reading.event, chronological)
+    reconcileVibeProjection(reading.event, chronological, observed)
     reading.event.totalTokens = reading.event.inputTokens + reading.event.outputTokens
     reading.event.cachedInputTokens = Math.min(
       reading.event.inputTokens,

@@ -189,8 +189,12 @@ export function createUsageEventAggregation<
     sessionsById: Map<string, UsageSession<TMetric>>
   ): UsageSession<TMetric>[] {
     for (const session of sessionsById.values()) {
-      session.locationBreakdown.sort((left, right) => right.totalTokens - left.totalTokens)
-      session.modelBreakdown.sort((left, right) => right.totalTokens - left.totalTokens)
+      session.locationBreakdown.sort(
+        (a, b) => b.totalTokens - a.totalTokens || a.locationKey.localeCompare(b.locationKey)
+      )
+      session.modelBreakdown.sort(
+        (a, b) => b.totalTokens - a.totalTokens || a.modelKey.localeCompare(b.modelKey)
+      )
       const primaryLocation = session.locationBreakdown[0] ?? null
       const primaryModel = session.modelBreakdown[0] ?? null
       session.primaryProjectLabel =
