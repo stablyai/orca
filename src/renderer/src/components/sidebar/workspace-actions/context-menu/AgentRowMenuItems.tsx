@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SquareArrowOutUpRight } from 'lucide-react'
+import { Folder, SquareArrowOutUpRight } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -57,6 +57,7 @@ export function AgentRowAwareMenuContent({
           <DropdownMenuSeparator />
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
+              <Folder className="size-3.5" />
               {t('auto.components.sidebar.WorktreeContextMenu.workspaceSection', 'Workspace')}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="min-w-52" scrollable>
@@ -71,7 +72,6 @@ export function AgentRowAwareMenuContent({
   )
 }
 
-/** Actions for the one agent row the menu opened on; workspace actions sit in their own submenu. */
 function AgentRowMenuItems({
   target,
   worktreeId
