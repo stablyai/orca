@@ -19,8 +19,14 @@ import {
 import { VibeTerminalStartupRefusal } from './vibe-worktree-startup'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 
-async function vibeAccountStores(home: string, cwds?: readonly string[], strict = false) {
-  const logging = await readVibeSessionLogging(home).catch((error: unknown) => {
+async function vibeAccountStores(
+  home: string,
+  cwds?: readonly string[],
+  strict = false,
+  signal?: AbortSignal
+) {
+  const logging = await readVibeSessionLogging(home, signal).catch((error: unknown) => {
+    signal?.throwIfAborted()
     if (strict) {
       return null
     }
@@ -59,10 +65,12 @@ export async function vibeLegacyPrefixesByRoot(
   )
 }
 
-export async function resolveVibeHistoryStores(cwds?: readonly string[]) {
+export async function resolveVibeHistoryStores(cwds?: readonly string[], signal?: AbortSignal) {
   const stores = await Promise.allSettled(
-    vibeHistoryHomes().map((home) => vibeAccountStores(home, cwds))
+    vibeHistoryHomes().map((home) => vibeAccountStores(home, cwds, false, signal))
   )
+  // A cancelled lookup is not an account without a store.
+  signal?.throwIfAborted()
   return stores.flatMap((store) => (store.status === 'fulfilled' ? store.value : []))
 }
 

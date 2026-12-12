@@ -5,6 +5,7 @@ import {
   wslGatedLstat
 } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { VIBE_HISTORY_MAX_BYTES } from './vibe-history-pages'
+import { createVibeLegacyLogDecoder } from './vibe-legacy-log-text'
 import { checkVibeStoreDirectory, readVibeStoreJson } from './vibe-store-json'
 import { isVibeSourceFileError, VibeStoredSessionError } from './vibe-stored-session-error'
 import { isVibeObject, vibeObject, type VibeObject } from './vibe-wire-values'
@@ -113,7 +114,7 @@ export async function* readVibeLegacyRecords(
   if (!stat.isFile()) {
     throw new SyntaxError('Invalid Vibe session file')
   }
-  const decoder = new TextDecoder('utf-8')
+  const decoder = createVibeLegacyLogDecoder()
   let pending: string[] = []
   let bytes = 0
   const record = (line: string): VibeObject | null => {
@@ -141,7 +142,7 @@ export async function* readVibeLegacyRecords(
         throw new VibeStoredSessionError('Vibe conversation exceeds the history read limit')
       }
       // Search only the new text: an unfinished line is kept in pieces, never rescanned.
-      const text = decoder.decode(data, { stream: true })
+      const text = decoder.write(data)
       let start = 0
       for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', start)) {
         pending.push(text.slice(start, end))
@@ -167,7 +168,7 @@ export async function* readVibeLegacyRecords(
     }
     throw error
   }
-  const last = record(pending.join('') + decoder.decode())
+  const last = record(pending.join('') + decoder.end())
   if (last) {
     yield last
   }

@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { isVibeSourceFileError } from './vibe-stored-session-error'
 import { vibeMetadataFile } from './vibe-metadata-file'
 import { homedir } from 'node:os'
@@ -6,13 +7,27 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parse, TomlError, type TomlTable } from 'smol-toml'
 
 type VibeHomeConfig = TomlTable
+type VibeHomeConfigObservation = {
+  config: VibeHomeConfig
+  status: 'read' | 'absent' | 'rejected'
+}
 
 /** `rejected`: a config.toml exists but is not a readable regular file within the bound. */
-export async function observeVibeHomeConfig(
-  home: string
-): Promise<{ config: VibeHomeConfig; status: 'read' | 'absent' | 'rejected' }> {
+export function observeVibeHomeConfig(
+  home: string,
+  signal?: AbortSignal
+): Promise<VibeHomeConfigObservation> {
+  // Local file calls cannot be interrupted: a cancelled caller stops waiting, the read finishes alone.
+  return waitForPromiseWithSignal(observeConfigFile(home, signal), signal)
+}
+
+async function observeConfigFile(
+  home: string,
+  signal?: AbortSignal
+): Promise<VibeHomeConfigObservation> {
   // An editor's atomic save replaces the file between observation and read: observe it again.
   for (let attempt = 0; attempt < 5; attempt++) {
+    signal?.throwIfAborted()
     let path: string
     try {
       // Vibe follows a linked config.toml (dotfiles); bound and pin the file it names.
@@ -69,8 +84,8 @@ export function configuredVibeSessionSaveDir(
 }
 
 /** Vibe's `session_logging`: earlier folders are `<save_dir>/<prefix>_*`, beside `unified`. */
-export async function readVibeSessionLogging(home: string) {
-  const { config, status } = await observeVibeHomeConfig(home)
+export async function readVibeSessionLogging(home: string, signal?: AbortSignal) {
+  const { config, status } = await observeVibeHomeConfig(home, signal)
   const logging = config.session_logging
   const prefix =
     logging &&
@@ -87,10 +102,18 @@ export async function readVibeSessionLogging(home: string) {
   }
 }
 
-export async function vibeSessionSaveDir(home: string, cwd = home): Promise<string> {
-  return (await readVibeSessionLogging(home)).saveDir(cwd)
+export async function vibeSessionSaveDir(
+  home: string,
+  cwd = home,
+  signal?: AbortSignal
+): Promise<string> {
+  return (await readVibeSessionLogging(home, signal)).saveDir(cwd)
 }
 
-export async function vibeSessionRoot(home: string, cwd = home): Promise<string> {
-  return join(await vibeSessionSaveDir(home, cwd), 'unified')
+export async function vibeSessionRoot(
+  home: string,
+  cwd = home,
+  signal?: AbortSignal
+): Promise<string> {
+  return join(await vibeSessionSaveDir(home, cwd, signal), 'unified')
 }

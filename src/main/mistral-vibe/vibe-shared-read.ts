@@ -18,8 +18,8 @@ export function createVibeSharedRead<T>(options: {
   const entries = new Map<string, Entry<T>>()
   const start = (key: string): Entry<T> => {
     const controller = new AbortController()
-    const entry: Entry<T> = { controller, waiters: 0, result: Promise.resolve(null as T) }
-    entry.result = options.read(key, controller.signal).then(
+    // The handlers run after `entry` exists; the read itself never sees it.
+    const result = options.read(key, controller.signal).then(
       ({ value, cacheable }) => {
         entry.settled = { value, at: Date.now() }
         // A fallback answers the scans already waiting, never a later one.
@@ -36,6 +36,7 @@ export function createVibeSharedRead<T>(options: {
         throw error
       }
     )
+    const entry: Entry<T> = { controller, waiters: 0, result }
     entry.result.catch(() => undefined)
     entries.set(key, entry)
     return entry

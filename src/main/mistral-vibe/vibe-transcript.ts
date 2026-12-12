@@ -33,7 +33,7 @@ export async function findVibeTranscript(
   const { readVibeStoredIdentity, isUnreadableVibeStore } = await import('./vibe-stored-projection')
   let directory: string | undefined
   try {
-    directory = join(await vibeSessionRoot(home, cwd), sessionId)
+    directory = join(await vibeSessionRoot(home, cwd, signal), sessionId)
     const path = join(directory, 'CURRENT')
     await readVibeStoredIdentity(path, signal)
     signal?.throwIfAborted()
@@ -51,7 +51,7 @@ export async function findVibeTranscript(
     ) {
       // Sessions saved before the unified store keep their own folder beside it.
       const { findVibeLegacyTranscript } = await import('./vibe-legacy-duplicates')
-      const { saveDir, prefix } = await readVibeSessionLogging(home)
+      const { saveDir, prefix } = await readVibeSessionLogging(home, signal)
       return findVibeLegacyTranscript(saveDir(cwd ?? home), prefix, sessionId, signal)
     }
     throw new TranscriptCandidateReadError(error.message, { cause: error })

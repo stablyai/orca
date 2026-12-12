@@ -6,9 +6,23 @@ import { isolatedScanRoots } from '../ai-vault/scanner-fixtures/session-scanner-
 import { scanAiVaultSessions } from '../ai-vault/session-scanner'
 import * as transcriptFs from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import * as accounts from '../managed-data-accounts/service'
+import type * as metadataFile from './vibe-metadata-file'
 import { resolveVibeHistoryStores, vibeLegacyPrefixesByRoot } from './vibe-history-stores'
 import { readVibeLegacyRecords } from './vibe-legacy-session'
 import { readVibeSessionLogging } from './vibe-session-paths'
+
+const configRead = vi.hoisted(() => ({ held: Promise.resolve() }))
+
+vi.mock('./vibe-metadata-file', async (original) => {
+  const actual = await original<typeof metadataFile>()
+  return {
+    ...actual,
+    vibeMetadataFile: async (...args: Parameters<typeof actual.vibeMetadataFile>) => {
+      await configRead.held
+      return actual.vibeMetadataFile(...args)
+    }
+  }
+})
 
 vi.mock('../native-chat/transcript-filesystem/wsl-transcript-fs-access', async (original) => {
   const actual = await original<typeof transcriptFs>()
@@ -153,6 +167,29 @@ it('lists every configured prefix of a save_dir that is reached through two spel
       .map((row) => row.filePath)
       .sort()
   ).toEqual([join(archived, 'meta.json'), join(current, 'meta.json')])
+})
+
+it('lets a cancelled store lookup stop waiting on a config read another lookup still needs', async () => {
+  const custom = join(root, 'custom-store')
+  await writeFile(
+    join(home, 'config.toml'),
+    `[session_logging]\nsave_dir = ${JSON.stringify(custom)}`
+  )
+  let release = (): void => {}
+  configRead.held = new Promise((resolve) => {
+    release = resolve
+  })
+  const cancelled = new AbortController()
+  const reason = new Error('scan cancelled')
+
+  const stopped = resolveVibeHistoryStores(undefined, cancelled.signal)
+  const independent = resolveVibeHistoryStores()
+  cancelled.abort(reason)
+  // The file read is still held: the cancelled lookup returns without it.
+  await expect(stopped).rejects.toBe(reason)
+  release()
+
+  expect((await independent).map((store) => store.legacyRootDir)).toEqual([custom])
 })
 
 it('ignores a config.toml over the read bound', async () => {
