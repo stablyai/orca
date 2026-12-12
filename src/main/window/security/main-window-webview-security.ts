@@ -8,7 +8,10 @@ import {
 import { app, session, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
-import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
+import {
+  DNS_PREFETCH_DISABLED_ARGUMENT,
+  ORCA_BROWSER_GUEST_WEB_PREFERENCES
+} from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
@@ -57,8 +60,7 @@ import { installNativeChatVisualGuestTheme } from '../../host/native-chat-visual
 import {
   admitPluginFrameAttach,
   attachPluginFrameGuest,
-  isPluginFramePartition,
-  PLUGIN_FRAME_GUEST_RENDERER_ARGUMENTS
+  isPluginFramePartition
 } from '../../plugins/panels/guest-isolation/plugin-frame-guest-registry'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from '../web-contents-listener-budget'
 
@@ -217,7 +219,9 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     webPreferences.sandbox = true
     // Force hardened guest preferences even if host markup omits/misspells them.
     Object.assign(webPreferences, ORCA_BROWSER_GUEST_WEB_PREFERENCES)
-    if (!isDocPreviewAttach && !isSidePanelAttach) {
+    if (isDocPreviewAttach) {
+      webPreferences.additionalArguments = [DNS_PREFETCH_DISABLED_ARGUMENT]
+    } else if (!isSidePanelAttach) {
       webPreferences.additionalArguments = [BROWSER_TAB_SCROLLBARS_ARGUMENT]
     }
     // Preserve only the registry-validated partition so isolated profiles keep their storage.
@@ -310,7 +314,7 @@ function hardenPluginFrameGuestPreferences(
   Object.assign(webPreferences, ORCA_BROWSER_GUEST_WEB_PREFERENCES, {
     partition,
     preload,
-    additionalArguments: [...PLUGIN_FRAME_GUEST_RENDERER_ARGUMENTS],
+    additionalArguments: [DNS_PREFETCH_DISABLED_ARGUMENT],
     sandbox: true,
     contextIsolation: true,
     nodeIntegration: false,

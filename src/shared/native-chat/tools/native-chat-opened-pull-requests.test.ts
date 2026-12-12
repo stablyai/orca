@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { pullRequestsOpenedBy } from './native-chat-opened-pull-requests'
 
 const PR_URL = 'https://github.com/stablyai/orca/pull/42'
+const EXISTING_PR_URL = 'https://github.com/stablyai/orca/pull/12'
 const OPENED_PR = [
   {
     provider: 'github',
@@ -68,5 +69,48 @@ describe('pullRequestsOpenedBy', () => {
     const script = [`${declaration} > notes.md`, 'gh pr create --fill', delimiter].join('\n')
 
     expect(pullRequestsOpenedBy(script, PR_URL)).toEqual([])
+  })
+
+  describe.each([
+    [
+      'arithmetic (( 1 << 2 )) and $((1 << 2)) shifts',
+      'n=$((1 << 2))\n(( mask = 1 << 2 ))\ngh pr view 12 --json url -q .url\ngh pr create --fill',
+      EXISTING_PR_URL
+    ],
+    [
+      'a $(gh pr view 12) inside an unquoted heredoc',
+      'cat <<EOF\n$(gh pr view 12 --json url -q .url)\nEOF\ngh pr create --fill',
+      EXISTING_PR_URL
+    ],
+    [
+      "a cat <<'EOF' printing a PR URL",
+      `cat <<'EOF'\n${EXISTING_PR_URL}\nEOF\ngh pr create --fill`,
+      EXISTING_PR_URL
+    ],
+    [
+      'a gh pr view 12 after a heredoc containing an apostrophe',
+      "cat > body.md <<'EOF'\nIt doesn't crash\nEOF\ngh pr view 12 && gh pr create --body-file body.md",
+      EXISTING_PR_URL
+    ],
+    [
+      'a create whose heredoc body mentions the opened PR number',
+      "gh pr create --title 'Fix' --body-file - <<'EOF'\n## Summary\n- Verified 42 test cases\nEOF",
+      ''
+    ],
+    [
+      'a create whose quoted $(cat <<EOF) body has an odd quote and mentions the opened PR number',
+      `gh pr create --title "Fix" --body "$(cat <<'EOF'\n- Supports 6" screens\n- Verified 42 test cases\nEOF\n)"`,
+      ''
+    ]
+  ])('a script with %s', (_name, script, otherOutput) => {
+    it('takes nothing when the create fails', () => {
+      expect(pullRequestsOpenedBy(script, otherOutput)).toEqual([])
+    })
+
+    it('takes only the opened PR when the create succeeds', () => {
+      const output = [otherOutput, PR_URL].filter(Boolean).join('\n')
+
+      expect(pullRequestsOpenedBy(script, output)).toEqual(OPENED_PR)
+    })
   })
 })

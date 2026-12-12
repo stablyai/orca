@@ -25,6 +25,7 @@ export const NOTES_UNCONFIRMED_MESSAGE =
 
 export type NewTabAgentLaunchOptions = MobileQuickCommandLaunch['options'] & {
   onPromptSent?: () => void
+  terminalView?: boolean
 }
 
 // Shell commands and unsent drafts require plain terminals rather than agent.launch.
@@ -69,7 +70,10 @@ export async function launchNewTabAgentThroughHost(args: {
     ? hostTabIdOf(args.getSessionTabs(), args.activeSessionTabId)
     : undefined
   // Arm selection before requesting: tabs publish before prompt delivery settles, and later user picks must win.
-  pendingSelectionRef.current = launchedSelection(args.lock, reservation, null)
+  pendingSelectionRef.current = {
+    ...launchedSelection(args.lock, reservation, null),
+    terminalView: options?.terminalView
+  }
   const launched = await launchAgentInExistingWorkspace({
     client: args.client,
     hostCapabilities: args.hostCapabilities,

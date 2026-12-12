@@ -52,7 +52,7 @@ function isTreeSitterModule(value: unknown): value is TreeSitterModule {
 }
 
 function isBrowserFetchableUrl(location: string): boolean {
-  return /^(?:https?:|file:|blob:|data:|\/)/i.test(location) && typeof window !== 'undefined'
+  return /^(?:https?:|file:|blob:|data:|\/)/i.test(location) && globalThis.location !== undefined
 }
 
 async function fetchWasmBytesIfBrowser(location: string): Promise<Uint8Array | null> {
@@ -144,7 +144,14 @@ export async function loadParserAndGrammar(
   }
 }
 
-/** Parses `sourceText` under size/minified guards and guarantees `tree.delete()` on every path. */
+// Only the dedicated worker retains a tree, bounded by its idle lifetime.
+let reuseTree = false
+let lastParse: { grammar: LoadedGrammar; sourceText: string; tree: Tree } | undefined
+
+export function enableTreeReuse(): void {
+  reuseTree = true
+}
+
 export async function withParsedTree<T>(
   grammarId: TreeSitterGrammarId,
   sourceText: string,
@@ -160,19 +167,31 @@ export async function withParsedTree<T>(
   }
   let tree: Tree | null = null
   try {
+    if (lastParse?.grammar === loaded.grammar && lastParse.sourceText === sourceText) {
+      tree = lastParse.tree
+      return fn(tree, loaded.grammar)
+    }
+    lastParse?.tree.delete()
+    lastParse = undefined
     loaded.parser.setLanguage(loaded.grammar.language)
     tree = loaded.parser.parse(sourceText)
     if (!tree) {
       return fallback
     }
+    if (reuseTree) {
+      lastParse = { grammar: loaded.grammar, sourceText, tree }
+    }
     return fn(tree, loaded.grammar)
   } catch {
+    lastParse = undefined
     // Reset runtime if WASM traps/OOMs so subsequent smaller parses can recover cleanly.
     runtimePromise = null
     grammarPromises.clear()
     return fallback
   } finally {
-    tree?.delete()
+    if (tree !== lastParse?.tree) {
+      tree?.delete()
+    }
   }
 }
 
@@ -187,24 +206,30 @@ export async function findDefinitionsInText(
   return withParsedTree(
     grammarId,
     sourceText,
-    (tree, grammar) => {
-      const seen = new Set<string>()
-      const matches: SymbolDefinitionSite[] = []
-      for (const capture of grammar.query.captures(tree.rootNode)) {
-        if (capture.name !== 'name' || capture.node.text !== symbolName) {
-          continue
-        }
-        const site = nodeToSite(capture.node)
-        const key = `${site.line}:${site.column}`
-        if (!seen.has(key)) {
-          seen.add(key)
-          matches.push(site)
-        }
-      }
-      return matches
-    },
+    (tree, grammar) =>
+      collectSymbolCaptures(tree, grammar, symbolName).definitionNodes.map(nodeToSite),
     []
   )
+}
+
+/** One pass over the definition query: unique `@name` nodes named `symbolName` and every `@import` statement node. */
+export function collectSymbolCaptures(
+  tree: Tree,
+  grammar: LoadedGrammar,
+  symbolName: string
+): { definitionNodes: Node[]; importNodes: Node[] } {
+  const seen = new Set<number>()
+  const definitionNodes: Node[] = []
+  const importNodes: Node[] = []
+  for (const { name, node } of grammar.query.captures(tree.rootNode)) {
+    if (name === 'import') {
+      importNodes.push(node)
+    } else if (name === 'name' && node.text === symbolName && !seen.has(node.startIndex)) {
+      seen.add(node.startIndex)
+      definitionNodes.push(node)
+    }
+  }
+  return { definitionNodes, importNodes }
 }
 
 const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/

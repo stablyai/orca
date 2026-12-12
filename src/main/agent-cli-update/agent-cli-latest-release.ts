@@ -19,7 +19,7 @@ import {
   claudeUpdateChannel
 } from '../claude/managed-runtime/claude-managed-runtime'
 import { isMuslHost } from '../node-runtime/linux-libc-probe'
-import { createAgentCliCachedLookup } from './agent-cli-cached-lookup'
+import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
 
 /** Where an agent publishes the release its own update command installs. */
 export type AgentCliReleaseSource =
@@ -56,7 +56,7 @@ const acpRegistrySchema = lazyZodSchema(() =>
   })
 )
 
-const versionLookups = new Map<string, () => Promise<string | null>>()
+const versionLookups = new Map<string, AgentCliCachedLookup<string>>()
 
 function lookUpVersion(key: string, fetchVersion: () => Promise<string>): Promise<string | null> {
   let lookup = versionLookups.get(key)
@@ -125,6 +125,15 @@ async function acpRegistryVersions(): Promise<Map<string, string>> {
 }
 
 const acpRegistryLookup = createAgentCliCachedLookup('ACP registry release', acpRegistryVersions)
+
+/** Marks healthy cached release answers stale so the next lookup refreshes them immediately. */
+export function invalidateAgentCliReleaseCache(): void {
+  for (const lookup of versionLookups.values()) {
+    lookup.invalidate()
+  }
+  acpRegistryLookup.invalidate()
+  CLAUDE_MANAGED_RUNTIME.invalidatePin?.()
+}
 
 /** The manifest naming this host's agy build; null where Google ships none. */
 export function agyManifestPlatform(
