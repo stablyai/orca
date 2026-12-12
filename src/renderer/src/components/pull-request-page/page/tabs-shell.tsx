@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { FileText, ListChecks, MessageSquare, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -27,9 +28,12 @@ import {
 import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { ConversationTab } from '../conversation/tab'
 import { ChecksTab } from '../checks/tab'
-import { PRFilesCombinedDiffViewer } from '../files/combined-diff-viewer'
 import { PRFilesLoading } from '../files/files-loading'
 import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+
+const PRFilesCombinedDiffViewer = lazyWithRetry(() =>
+  import('../files/combined-diff-viewer').then((m) => ({ default: m.PRFilesCombinedDiffViewer }))
+)
 
 export function PullRequestPageTabs({
   tab,
@@ -242,21 +246,23 @@ export function PullRequestPageTabs({
               {t('auto.components.PullRequestPage.6ad2c1ab9c', 'No files changed.')}
             </div>
           ) : (
-            <PRFilesCombinedDiffViewer
-              files={files}
-              comments={comments}
-              repoPath={repoPath ?? ''}
-              repoId={effectiveRepoId ?? ''}
-              sourceContext={sourceContext}
-              prNumber={workItem.number}
-              prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
-              prUrl={workItem.url}
-              headSha={details?.headSha}
-              baseSha={details?.baseSha}
-              pendingViewedPaths={pendingViewedPaths}
-              onCommentAdded={appendOptimisticComment}
-              onViewedChange={handlePRFileViewedChange}
-            />
+            <Suspense fallback={<PRFilesLoading />}>
+              <PRFilesCombinedDiffViewer
+                files={files}
+                comments={comments}
+                repoPath={repoPath ?? ''}
+                repoId={effectiveRepoId ?? ''}
+                sourceContext={sourceContext}
+                prNumber={workItem.number}
+                prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
+                prUrl={workItem.url}
+                headSha={details?.headSha}
+                baseSha={details?.baseSha}
+                pendingViewedPaths={pendingViewedPaths}
+                onCommentAdded={appendOptimisticComment}
+                onViewedChange={handlePRFileViewedChange}
+              />
+            </Suspense>
           )}
         </TabsContent>
       </div>

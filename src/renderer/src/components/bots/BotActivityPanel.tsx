@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react'
+import React, { Suspense, useMemo, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -29,7 +30,10 @@ import { BotUpcomingSection } from './BotUpcomingSection'
 import { useBotForWorkspace, useBotGroupForWorkspace } from './bot-workspace'
 import { BotGroupItemsPanel } from './BotGroupItemsPanel'
 import { setBotSettingsPlace, useBotSettingsPlace } from './settings-view/bot-settings-place'
-import { BotSettingsView } from './settings-view/BotSettingsView'
+
+const BotSettingsView = lazyWithRetry(() =>
+  import('./settings-view/BotSettingsView').then((m) => ({ default: m.BotSettingsView }))
+)
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_NO_FILTER,
@@ -116,12 +120,14 @@ function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
   }
   return (
     <div ref={panel} className="flex min-h-0 flex-1 flex-col">
-      <BotSettingsView
-        bot={bot}
-        host="panel"
-        onExit={close}
-        onDeleted={() => setBotSettingsPlace('panel', null)}
-      />
+      <Suspense fallback={null}>
+        <BotSettingsView
+          bot={bot}
+          host="panel"
+          onExit={close}
+          onDeleted={() => setBotSettingsPlace('panel', null)}
+        />
+      </Suspense>
     </div>
   )
 }

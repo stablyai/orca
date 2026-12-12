@@ -18,3 +18,16 @@ export const MermaidViewer = lazy(() => import('./diagrams/MermaidViewer'))
 export const CsvViewer = lazy(() => import('./csv/CsvViewer'))
 export const CsvPagedViewer = lazy(() => import('./csv/preview/CsvPagedViewer'))
 export const IpynbViewer = lazy(() => import('./notebook/document/IpynbViewer'))
+export const GitGraphTab = lazy(() =>
+  import('./git-graph/git-graph-tab').then((m) => ({ default: m.GitGraphTab }))
+)
+export const CheckRunDetailsPanel = lazy(() =>
+  import('./check-details/panel/CheckRunDetailsPanel').then((m) => ({
+    default: m.CheckRunDetailsPanel
+  }))
+)
+export const EditorConflictReviewSurface = lazy(() =>
+  import('./conflict-review/EditorConflictReviewSurface').then((m) => ({
+    default: m.EditorConflictReviewSurface
+  }))
+)

@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { FileText, ListChecks, LoaderCircle, MessageSquare, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -19,12 +20,17 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import { ChecksTab } from '../inspect-pull-request/checks-tab'
 import { ConversationTab } from '../discuss-item/conversation-tab'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
-import { PRFilesCombinedDiffViewer } from '../inspect-pull-request/pr-files-combined-diff-viewer'
 import {
   patchCachedPRChecks,
   patchCachedPRReviewRequests,
   patchCachedWorkItemBody
 } from '../load-item-details/work-item-details-cache'
+
+const PRFilesCombinedDiffViewer = lazyWithRetry(() =>
+  import('../inspect-pull-request/pr-files-combined-diff-viewer').then((m) => ({
+    default: m.PRFilesCombinedDiffViewer
+  }))
+)
 
 export function GitHubItemDialogPRTabs({
   workItem,
@@ -215,21 +221,29 @@ export function GitHubItemDialogPRTabs({
                   {t('auto.components.GitHubItemDialog.3cd5ae5b7b', 'No files changed.')}
                 </div>
               ) : (
-                <PRFilesCombinedDiffViewer
-                  files={files}
-                  comments={comments}
-                  repoPath={repoPath ?? ''}
-                  repoId={effectiveRepoId ?? ''}
-                  sourceContext={sourceContext}
-                  prNumber={workItem.number}
-                  prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
-                  prUrl={workItem.url}
-                  headSha={details?.headSha}
-                  baseSha={details?.baseSha}
-                  pendingViewedPaths={pendingViewedPaths}
-                  onCommentAdded={onCommentAdded}
-                  onViewedChange={onViewedChange}
-                />
+                <Suspense
+                  fallback={
+                    <div className="flex items-center justify-center py-10">
+                      <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+                    </div>
+                  }
+                >
+                  <PRFilesCombinedDiffViewer
+                    files={files}
+                    comments={comments}
+                    repoPath={repoPath ?? ''}
+                    repoId={effectiveRepoId ?? ''}
+                    sourceContext={sourceContext}
+                    prNumber={workItem.number}
+                    prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
+                    prUrl={workItem.url}
+                    headSha={details?.headSha}
+                    baseSha={details?.baseSha}
+                    pendingViewedPaths={pendingViewedPaths}
+                    onCommentAdded={onCommentAdded}
+                    onViewedChange={onViewedChange}
+                  />
+                </Suspense>
               )}
             </TabsContent>
           </>
