@@ -1,3 +1,4 @@
+import { terminalLinkTooltipPlacement } from './terminal-input/terminal-link-tooltip-placement'
 import type { ManagedPaneInternal } from './pane-manager-types'
 import './pane-layout/pane-tree-ops'
 import { safeFit } from './terminal-fit/pane-fit'
@@ -58,6 +59,7 @@ export function openTerminal(
   terminal.open(xtermContainer)
   // Pane-level tooltips reach the true corner; terminal.element sits inside xterm padding.
   container.appendChild(linkTooltip)
+  terminal.loadAddon(terminalLinkTooltipPlacement(linkTooltip))
 
   // WebGL must load after open(). SearchAddon and SerializeAddon load lazily on first access.
   terminal.loadAddon(fitAddon)
