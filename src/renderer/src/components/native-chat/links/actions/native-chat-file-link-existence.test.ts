@@ -322,6 +322,42 @@ describe('createNativeChatFileLinkExistence', () => {
     }
   })
 
+  it('omits >4096-char paths before RPC without failing valid sibling paths in the same batch', async () => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-remote', createdAt: 1, pairingRevision: 3 }])
+    vi.mocked(callRuntimeRpc).mockResolvedValueOnce([{ exists: true }])
+
+    const existence = createNativeChatFileLinkExistence({
+      cwd: remoteWorktreePath,
+      worktreeId: 'folder:fw-remote',
+      worktreePath: remoteWorktreePath,
+      runtimeEnvironmentId: 'env-remote',
+      connectionId: null
+    })
+    const watcher = existence.watch()
+    const unsubscribe = watcher.subscribe(() => {})
+    try {
+      const oversized = linkFor(`/home/dev/reports/${'a'.repeat(4100)}.txt`)
+      const valid = linkFor('/home/dev/reports/valid.txt')
+      watcher.getSnapshot().check(oversized)
+      watcher.getSnapshot().check(valid)
+      await flush()
+
+      expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+      expect(callRuntimeRpc).toHaveBeenCalledWith(
+        expect.anything(),
+        'files.hostPathsExist',
+        expect.objectContaining({
+          paths: ['/home/dev/reports/valid.txt']
+        }),
+        expect.anything()
+      )
+      expect(watcher.getSnapshot().check(oversized)).toBe(false)
+      expect(watcher.getSnapshot().check(valid)).toBe(true)
+    } finally {
+      unsubscribe()
+    }
+  })
+
   it('keeps local workspace checks on local shell.pathsExist', async () => {
     pathsExistMock.mockResolvedValueOnce([true])
 

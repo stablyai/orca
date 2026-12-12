@@ -13,6 +13,7 @@ import { canonicalPathForArtifactComparison } from './artifacts/artifact-integri
 import { requireRuntimeFileProvider, runtimeFileRouteForTarget } from '../files/file-target'
 import { isSafeMobileRelativePath } from '../files/mobile-file-kind'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { NOT_A_REGULAR_FILE_MESSAGE } from '../../filesystem/local-file-io/local-regular-file-read'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 import type { RuntimeTerminalArtifacts } from './artifacts/terminal-artifacts'
 import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
@@ -226,12 +227,7 @@ export class RuntimeTerminalPathResolver {
         const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
         const stats = await stat(canonicalPath)
         if (!stats.isDirectory() && !stats.isFile()) {
-          return {
-            ...empty,
-            worktree: worktree.id,
-            relativePath: null,
-            absolutePath: canonicalPath
-          }
+          throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
         }
         return {
           worktree: worktree.id,

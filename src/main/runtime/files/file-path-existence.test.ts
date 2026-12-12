@@ -3,6 +3,7 @@ import * as fsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { RuntimeFileAccess } from './file-access'
 import type { ResolvedRuntimeFileTarget } from './file-target'
 import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
@@ -13,7 +14,6 @@ describe('RuntimeFileAccess.hostPathsExistRuntimeFiles', () => {
   let outsideDir: string
   let outsideFile: string
   let outsideSubdir: string
-  let outsideSymlink: string
   let missingFile: string
 
   beforeEach(async () => {
@@ -22,12 +22,10 @@ describe('RuntimeFileAccess.hostPathsExistRuntimeFiles', () => {
     outsideDir = join(rootDir, 'outside')
     outsideFile = join(outsideDir, 'report.html')
     outsideSubdir = join(outsideDir, 'nested')
-    outsideSymlink = join(outsideDir, 'report-link.html')
     missingFile = join(outsideDir, 'missing.html')
     await mkdir(workspaceDir, { recursive: true })
     await mkdir(outsideSubdir, { recursive: true })
     await writeFile(outsideFile, 'hello world')
-    await symlink(outsideFile, outsideSymlink)
   })
 
   afterEach(async () => {
@@ -46,38 +44,64 @@ describe('RuntimeFileAccess.hostPathsExistRuntimeFiles', () => {
           executionHostId: overrides?.executionHostId ?? 'local'
         }) as ResolvedRuntimeFileTarget
     )
-    const resolveKnownWorkspaceFileTarget = vi.fn()
+    const getRepos = vi.fn(() => [])
+    const getAllWorktreeMeta = vi.fn(() => ({}))
+    const store = partialRuntimeStore({ getRepos, getAllWorktreeMeta })
     const access = new RuntimeFileAccess({
-      requireStore: vi.fn(),
+      requireStore: () => store,
       resolveRuntimeFileTarget,
       openFile: vi.fn(),
       openDiff: vi.fn()
     })
-    return { access, resolveRuntimeFileTarget, resolveKnownWorkspaceFileTarget }
+    return { access, resolveRuntimeFileTarget, getRepos, getAllWorktreeMeta }
   }
 
   it('stats 100 out-of-workspace paths in one batch with 1 target lookup and 0 worktree walks', async () => {
-    const { access, resolveRuntimeFileTarget, resolveKnownWorkspaceFileTarget } = createAccess()
+    const { access, resolveRuntimeFileTarget, getRepos, getAllWorktreeMeta } = createAccess()
     const paths = Array.from({ length: 100 }, (_, i) =>
-      i === 0
-        ? outsideFile
-        : i === 1
-          ? outsideSymlink
-          : i === 2
-            ? outsideSubdir
-            : join(outsideDir, `missing-${i}.txt`)
+      i === 0 ? outsideFile : i === 1 ? outsideSubdir : join(outsideDir, `missing-${i}.txt`)
     )
 
     const results = await access.hostPathsExistRuntimeFiles('wt-1', paths, { filesOnly: true })
 
     expect(results).toHaveLength(100)
     expect(results[0]).toEqual({ exists: true })
-    expect(results[1]).toEqual({ exists: true })
+    expect(results[1]).toEqual({ exists: false })
     expect(results[2]).toEqual({ exists: false })
-    expect(results[3]).toEqual({ exists: false })
     expect(resolveRuntimeFileTarget).toHaveBeenCalledTimes(1)
-    expect(resolveKnownWorkspaceFileTarget).not.toHaveBeenCalled()
+    expect(getRepos).not.toHaveBeenCalled()
+    expect(getAllWorktreeMeta).not.toHaveBeenCalled()
   })
+
+  it.skipIf(process.platform === 'win32')('resolves symlinks to regular files', async () => {
+    const { access } = createAccess()
+    const outsideSymlink = join(outsideDir, 'report-link.html')
+    await symlink(outsideFile, outsideSymlink)
+
+    const results = await access.hostPathsExistRuntimeFiles('wt-1', [outsideSymlink], {
+      filesOnly: true
+    })
+
+    expect(results).toEqual([{ exists: true }])
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'rejects foreign Windows drive paths on POSIX with 0 stat calls',
+    async () => {
+      const { access } = createAccess()
+      const statSpy = vi.spyOn(fsPromises, 'stat')
+      try {
+        const results = await access.hostPathsExistRuntimeFiles('wt-1', ['C:/report.txt'], {
+          filesOnly: true
+        })
+
+        expect(results).toEqual([{ exists: false }])
+        expect(statSpy).not.toHaveBeenCalled()
+      } finally {
+        statSpy.mockRestore()
+      }
+    }
+  )
 
   it('refuses UNC, relative, and empty paths without throwing', async () => {
     const { access } = createAccess()

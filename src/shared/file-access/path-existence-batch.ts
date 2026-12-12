@@ -1,4 +1,5 @@
 export const PATH_EXISTENCE_BATCH_MAX = 128
+export const HOST_PATH_EXISTENCE_MAX_LENGTH = 4096
 export const PATH_EXISTENCE_BATCH_CAPABILITY = 'files.pathsExist'
 export const HOST_PATH_EXISTENCE_BATCH_CAPABILITY = 'files.hostPathsExist'
 export type PathExistenceResult = { exists: boolean } | { error: string }

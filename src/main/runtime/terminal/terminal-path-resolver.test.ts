@@ -154,6 +154,18 @@ describe('RuntimeTerminalPathResolver', () => {
     expect(resolveAbsoluteFileGrant).not.toHaveBeenCalled()
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'rejects non-regular entries in existenceOnly mode instead of reporting them absent',
+    async () => {
+      const { resolver, resolveAbsoluteFileGrant } = createResolver()
+
+      await expect(
+        resolver.resolveTerminalPath('wt-1', '/dev/null', null, 'client-1', null, true, null, true)
+      ).rejects.toThrow()
+      expect(resolveAbsoluteFileGrant).not.toHaveBeenCalled()
+    }
+  )
+
   it('still mints a grant on the open path when existenceOnly is omitted', async () => {
     const { resolver, resolveAbsoluteFileGrant } = createResolver()
 

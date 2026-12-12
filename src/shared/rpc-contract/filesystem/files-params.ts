@@ -1,4 +1,7 @@
-import { PATH_EXISTENCE_BATCH_MAX } from '../../file-access/path-existence-batch'
+import {
+  HOST_PATH_EXISTENCE_MAX_LENGTH,
+  PATH_EXISTENCE_BATCH_MAX
+} from '../../file-access/path-existence-batch'
 import { FILE_READ_DIR_MAX_PAGE_ENTRIES } from '../../file-listing/file-dir-page'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -14,7 +17,7 @@ export const FilePathsExist = lazyZodSchema(() =>
 
 export const HostPathsExist = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    paths: z.array(z.string().max(4096)).max(PATH_EXISTENCE_BATCH_MAX),
+    paths: z.array(z.string().max(HOST_PATH_EXISTENCE_MAX_LENGTH)).max(PATH_EXISTENCE_BATCH_MAX),
     filesOnly: z.boolean().optional()
   })
 )

@@ -1,6 +1,7 @@
 import {
   capturePathExistence,
   HOST_PATH_EXISTENCE_BATCH_CAPABILITY,
+  HOST_PATH_EXISTENCE_MAX_LENGTH,
   PATH_EXISTENCE_BATCH_CAPABILITY,
   requirePathExistenceResults,
   type PathExistenceResult
@@ -141,8 +142,13 @@ export async function runtimeHostPathsExist(
   const results: PathExistenceResult[] = paths.map(() => ({ exists: false }))
   for (let i = 0; i < paths.length; i += 1) {
     const path = paths[i]!
-    // Why: an unprompted stat of a network share can send the user's credentials to its server.
-    if (path.length > 0 && !/^[\\/]{2}/.test(path)) {
+    // Why: an unprompted stat of a network share can send the user's credentials to its server,
+    // and oversized paths must not fail valid sibling paths in the same RPC batch.
+    if (
+      path.length > 0 &&
+      path.length <= HOST_PATH_EXISTENCE_MAX_LENGTH &&
+      !/^[\\/]{2}/.test(path)
+    ) {
       queryIndexes.push(i)
       queryPaths.push(path)
     }

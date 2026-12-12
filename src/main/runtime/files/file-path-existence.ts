@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { isAbsolute } from 'node:path'
 import {
   capturePathExistence,
   type PathExistenceResult
@@ -66,10 +67,12 @@ function resolveHostExistencePath(
   if (!isRuntimePathAbsolute(normalized)) {
     return null
   }
-  if (wslDistro && normalized.startsWith('/') && !normalized.startsWith('//')) {
-    return toWindowsWslPath(normalized, wslDistro)
-  }
-  return normalized
+  const resolved =
+    wslDistro && normalized.startsWith('/') && !normalized.startsWith('//')
+      ? toWindowsWslPath(normalized, wslDistro)
+      : normalized
+  // Reject foreign absolute-path syntax (e.g. Windows drive paths on POSIX) before native fs calls.
+  return isAbsolute(resolved) ? resolved : null
 }
 
 export async function readHostFilePathsExistence(
