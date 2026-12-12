@@ -141,6 +141,6 @@ it('never echoes --pairing-code secrets in follow-up output, while preserving --
     cwd: '/',
     json: false
   })
-  expect(lines.join('\n')).toContain('--environment "local"')
+  expect(lines.join('\n')).toContain('--environment local')
   vi.restoreAllMocks()
 })

@@ -14,6 +14,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { formatBotChats, type BotChatsResult } from './bot-chats-format'
+import { followUpEnvironmentFlag, followUpPairingCodeNote } from '../runtime/follow-up-host-flags'
 import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
@@ -122,7 +123,8 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ...(botId ? { botId } : {}),
       ...(flags.has('all') ? { all: true } : {})
     })
-    printResult(result, json, (value) => formatBotChats(value))
+    const readHost = `${followUpEnvironmentFlag(flags, client)}${followUpPairingCodeNote(flags)}`
+    printResult(result, json, (value) => formatBotChats(value, readHost))
   },
   'bot asks': async ({ client, json }) => {
     const botToken = readInjectedBotToken()

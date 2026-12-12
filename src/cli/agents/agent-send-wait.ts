@@ -13,6 +13,7 @@ import {
   type AgentWaitResult
 } from '../../shared/agent-conversations/agent-conversation-contracts'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+import { followUpEnvironmentFlag, followUpPairingCodeNote } from '../runtime/follow-up-host-flags'
 
 /** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
 export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
@@ -60,7 +61,11 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
         throw agentMethodMissing(error, client, 'wait', '')
       })
     printResult(response, json, (result) =>
-      formatAgentWait(result, environmentFlag(flags, client), pairingCodeNote(flags))
+      formatAgentWait(
+        result,
+        followUpEnvironmentFlag(flags, client),
+        followUpPairingCodeNote(flags)
+      )
     )
     process.exitCode =
       response.result.status === 'done' ? 0 : response.result.status === 'timed_out' ? 2 : 1
@@ -137,35 +142,13 @@ function formatAgentSend(
         ? 'queued to steer its current turn'
         : 'queued behind its current turn'
       : 'handed to the agent'
-  const environment = environmentFlag(flags, client)
-  const pairingNote = pairingCodeNote(flags)
+  const environment = followUpEnvironmentFlag(flags, client)
+  const pairingNote = followUpPairingCodeNote(flags)
   return [
     `Accepted by ${ORCA_SESSION_ADDRESS_PREFIX}${receipt.orcaSessionId} (${where}). That doesn't mean the agent has read it yet.`,
     `request ID: ${receipt.requestId}`,
     `Wait for its turn: orca agent wait ${receipt.requestId}${environment}${pairingNote}`
   ].join('\n')
-}
-
-/** The same `--environment` the command ran with, for the next command it suggests (never prints a pairing secret). */
-function environmentFlag(flags: Map<string, string | boolean>, client: RuntimeClient): string {
-  const env = flags.get('environment')
-  if (typeof env === 'string' && env.length > 0) {
-    return ` --environment ${JSON.stringify(env)}`
-  }
-  if (typeof flags.get('pairing-code') === 'string') {
-    return ''
-  }
-  return client.environmentSelector
-    ? ` --environment ${JSON.stringify(client.environmentSelector)}`
-    : ''
-}
-
-function pairingCodeNote(flags: Map<string, string | boolean>): string {
-  const env = flags.get('environment')
-  return !(typeof env === 'string' && env.length > 0) &&
-    typeof flags.get('pairing-code') === 'string'
-    ? ' (pass the same --pairing-code)'
-    : ''
 }
 
 function formatAgentWait(result: AgentWaitResult, environment: string, pairingNote = ''): string {
