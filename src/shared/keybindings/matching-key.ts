@@ -11,7 +11,8 @@ import {
   physicalCodeKeyTokenFromInput,
   numpadCodeKeyTokenFromInput,
   shouldUseMacOptionComposedCaptureFallback,
-  isPunctuationKeyToken
+  isPunctuationKeyToken,
+  keyStandsInForKeycap
 } from './input-key-identities'
 
 export function platformModifiers(
@@ -58,7 +59,8 @@ export function shouldUseMacOptionLetterPhysicalFallback(
     getKeybindingPlatform(platform) === 'darwin' &&
     parsed.alt &&
     hasModifier(input, 'alt') &&
-    logicalKeyTokenFromInput(input) === null
+    logicalKeyTokenFromInput(input) === null &&
+    keyStandsInForKeycap(input.key ?? '')
   )
 }
 
@@ -72,7 +74,8 @@ export function shouldUseMacOptionPunctuationPhysicalFallback(
     getKeybindingPlatform(platform) === 'darwin' &&
     parsed.alt &&
     hasModifier(input, 'alt') &&
-    logicalKeyTokenFromInput(input) === null
+    logicalKeyTokenFromInput(input) === null &&
+    keyStandsInForKeycap(input.key ?? '')
   )
 }
 
