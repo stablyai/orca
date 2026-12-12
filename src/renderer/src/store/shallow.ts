@@ -23,6 +23,19 @@ function shallowPlainObjects(a: Record<string, unknown>, b: Record<string, unkno
   return countA === countB
 }
 
+function hasOwnMethodOverride(obj: object, keys: readonly (string | symbol)[]): boolean {
+  for (let i = 0; i < keys.length; i += 1) {
+    if (Object.hasOwn(obj, keys[i])) {
+      return true
+    }
+  }
+  return false
+}
+
+const ARRAY_OVERRIDE_KEYS: readonly (string | symbol)[] = ['entries']
+const MAP_OVERRIDE_KEYS: readonly (string | symbol)[] = ['entries', 'has', 'get', Symbol.iterator]
+const SET_OVERRIDE_KEYS: readonly (string | symbol)[] = ['entries', 'has', Symbol.iterator]
+
 /** Zero-allocation shallow equality for plain objects, standard arrays, Maps and Sets (avoids zustand/vanilla/shallow's per-call Map allocations while preserving exact parity). */
 export function shallow<T>(valueA: T, valueB: T): boolean {
   if (Object.is(valueA, valueB)) {
@@ -45,8 +58,8 @@ export function shallow<T>(valueA: T, valueB: T): boolean {
       protoA === Array.prototype &&
       Array.isArray(valueA) &&
       Array.isArray(valueB) &&
-      valueA.entries === Array.prototype.entries &&
-      valueB.entries === Array.prototype.entries
+      !hasOwnMethodOverride(valueA, ARRAY_OVERRIDE_KEYS) &&
+      !hasOwnMethodOverride(valueB, ARRAY_OVERRIDE_KEYS)
     ) {
       const len = valueA.length
       if (len !== valueB.length) {
@@ -63,8 +76,8 @@ export function shallow<T>(valueA: T, valueB: T): boolean {
       protoA === Map.prototype &&
       valueA instanceof Map &&
       valueB instanceof Map &&
-      valueA.entries === Map.prototype.entries &&
-      valueB.entries === Map.prototype.entries
+      !hasOwnMethodOverride(valueA, MAP_OVERRIDE_KEYS) &&
+      !hasOwnMethodOverride(valueB, MAP_OVERRIDE_KEYS)
     ) {
       if (valueA.size !== valueB.size) {
         return false
@@ -80,8 +93,8 @@ export function shallow<T>(valueA: T, valueB: T): boolean {
       protoA === Set.prototype &&
       valueA instanceof Set &&
       valueB instanceof Set &&
-      valueA.entries === Set.prototype.entries &&
-      valueB.entries === Set.prototype.entries
+      !hasOwnMethodOverride(valueA, SET_OVERRIDE_KEYS) &&
+      !hasOwnMethodOverride(valueB, SET_OVERRIDE_KEYS)
     ) {
       if (valueA.size !== valueB.size) {
         return false

@@ -18,6 +18,23 @@ const ZUSTAND_SHALLOW_TEXT = /zustand\/(?:react\/|vanilla\/)?shallow/
 const ZUSTAND_SHALLOW_MESSAGE =
   "Import `shallow` or `useShallow` from '@/store/shallow' instead of zustand's shallow modules (avoids per-call Map allocations and keeps useShallow getSnapshot stable)."
 
+function staticStringValue(node) {
+  if (!node) {
+    return null
+  }
+  if (node.type === 'Literal' && typeof node.value === 'string') {
+    return node.value
+  }
+  if (
+    node.type === 'TemplateLiteral' &&
+    node.expressions.length === 0 &&
+    node.quasis.length === 1
+  ) {
+    return node.quasis[0].value.cooked ?? node.quasis[0].value.raw
+  }
+  return null
+}
+
 function isTypeOnlyImport(node) {
   if (node.importKind === 'type') {
     return true
@@ -40,13 +57,23 @@ function isTypeOnlyExport(node) {
   )
 }
 
+function isShadowedIdentifier(context, node, name) {
+  for (let scope = context.sourceCode.getScope(node); scope; scope = scope.upper) {
+    if (scope.type === 'global') {
+      return false
+    }
+    const variable = scope.set.get(name)
+    if (variable && variable.defs.length > 0) {
+      return true
+    }
+  }
+  return false
+}
+
 function createNoZustandShallowVisitors() {
   const reportIfZustandShallow = (context, sourceNode) => {
-    if (
-      sourceNode?.type === 'Literal' &&
-      typeof sourceNode.value === 'string' &&
-      ZUSTAND_SHALLOW_SOURCES.has(sourceNode.value)
-    ) {
+    const value = staticStringValue(sourceNode)
+    if (value !== null && ZUSTAND_SHALLOW_SOURCES.has(value)) {
       context.report({ node: sourceNode, message: ZUSTAND_SHALLOW_MESSAGE })
     }
   }
@@ -69,11 +96,17 @@ function createNoZustandShallowVisitors() {
     ImportExpression(node) {
       reportIfZustandShallow(this, node.source)
     },
+    TSExternalModuleReference(node) {
+      if (node.parent?.importKind !== 'type') {
+        reportIfZustandShallow(this, node.expression)
+      }
+    },
     CallExpression(node) {
       if (
         node.callee.type === 'Identifier' &&
         node.callee.name === 'require' &&
-        node.arguments.length === 1
+        node.arguments.length === 1 &&
+        !isShadowedIdentifier(this, node.callee, 'require')
       ) {
         reportIfZustandShallow(this, node.arguments[0])
       }

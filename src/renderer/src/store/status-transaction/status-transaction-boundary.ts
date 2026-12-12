@@ -13,7 +13,7 @@ type StorePartial =
 
 const propertyIsEnumerable = Object.prototype.propertyIsEnumerable
 
-/** Read each own enumerable string and symbol key of a partial write once, returning null when every entry already matches `current` by `Object.is`. */
+/** Materialize own enumerable string and symbol properties once (exact CopyDataProperties semantics) and return null when every entry already matches `current`. */
 function readChangedPartial(
   current: AppState,
   partial: Partial<AppState>
@@ -21,43 +21,25 @@ function readChangedPartial(
   if (partial === null || typeof partial !== 'object') {
     return partial
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both current and partial are non-null objects checked above.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null-prototype target stores every own enumerable string/symbol (including __proto__) as plain data.
+  const materialized = Object.assign(Object.create(null), partial) as Record<
+    string | symbol,
+    unknown
+  >
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: current is the non-null AppState record.
   const currentRecord = current as Record<string | symbol, unknown>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both current and partial are non-null objects checked above.
-  const partialRecord = partial as Record<string | symbol, unknown>
-  let materialized: Record<string | symbol, unknown> | null = null
-  for (const key in partialRecord) {
-    if (!propertyIsEnumerable.call(partialRecord, key)) {
-      continue
-    }
-    const value = partialRecord[key]
-    if (materialized !== null) {
-      materialized[key] = value
-    } else if (
+  const keys = Reflect.ownKeys(materialized)
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]
+    if (
       !propertyIsEnumerable.call(currentRecord, key) ||
-      !Object.is(currentRecord[key], value)
+      !Object.is(currentRecord[key], materialized[key])
     ) {
-      materialized = { [key]: value }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: materialized holds the exact own enumerable properties read from partial.
+      return materialized as Partial<AppState>
     }
   }
-  const symbols = Object.getOwnPropertySymbols(partialRecord)
-  for (let i = 0; i < symbols.length; i += 1) {
-    const sym = symbols[i]
-    if (!propertyIsEnumerable.call(partialRecord, sym)) {
-      continue
-    }
-    const value = partialRecord[sym]
-    if (materialized !== null) {
-      materialized[sym] = value
-    } else if (
-      !propertyIsEnumerable.call(currentRecord, sym) ||
-      !Object.is(currentRecord[sym], value)
-    ) {
-      materialized = { [sym]: value }
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: materialized contains a subset of keys and values read from partial.
-  return materialized as Partial<AppState> | null
+  return null
 }
 
 /**

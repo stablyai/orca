@@ -89,8 +89,18 @@ function reconcileEditorBuffers<TState extends EditorBufferStoreState>(
           ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace writes already supply a complete state.
             (write as TState)
           : {
-              editorBufferIdOf: write.editorBufferIdOf ?? state.editorBufferIdOf,
-              editorBufferViews: write.editorBufferViews ?? state.editorBufferViews
+              editorBufferIdOf: Object.prototype.propertyIsEnumerable.call(
+                write,
+                'editorBufferIdOf'
+              )
+                ? write.editorBufferIdOf!
+                : state.editorBufferIdOf,
+              editorBufferViews: Object.prototype.propertyIsEnumerable.call(
+                write,
+                'editorBufferViews'
+              )
+                ? write.editorBufferViews!
+                : state.editorBufferViews
             },
         drafts
       )
