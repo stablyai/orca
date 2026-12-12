@@ -5,6 +5,7 @@ import {
   createdAtFromUnknown,
   extractHeadOwnerLogin,
   usersFromUnknown,
+  hasTeamReviewRequest,
   latestReviewsFromUnknown,
   numberFromUnknown,
   normalizePRMergeable,
@@ -123,6 +124,7 @@ export function mapPullRequestWorkItem(
     ...(item.reviewRequests !== undefined || item.requested_reviewers !== undefined
       ? { reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers) }
       : {}),
+    ...(hasTeamReviewRequest(item) ? { hasTeamReviewRequests: true } : {}),
     ...(item.latestReviews !== undefined
       ? { latestReviews: latestReviewsFromUnknown(item.latestReviews) }
       : {}),
