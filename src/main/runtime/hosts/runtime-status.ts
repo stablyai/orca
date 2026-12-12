@@ -3,6 +3,7 @@ import {
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
   BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY,
@@ -188,6 +189,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== BROWSER_SCREENCAST_RUNTIME_CAPABILITY ||
             canBrowse ||
             supportsEngineScreencast) &&
+          // Out-of-process sidecar engines do not report navigation history flags; keep client arrows enabled.
+          (capability !== BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY || canBrowse) &&
           (capability !== BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY || canHostClientPages) &&
           // A host whose client pages all take Default cannot apply a Profile switch; hide the submenu.
           (capability !== BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY ||

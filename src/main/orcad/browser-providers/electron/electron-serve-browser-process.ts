@@ -90,12 +90,10 @@ export class ElectronServeBrowserProcess {
     return new Proxy({} as RuntimeBrowserCommands, {
       // Startup checks membership before resolving commands dynamically.
       has: (_target, property) => typeof property === 'string' && property !== 'then',
-      get: (_target, property) => {
-        if (property === 'then' || typeof property !== 'string') {
-          return undefined
-        }
-        return (...args: unknown[]) => this.invoke(host, property, args)
-      }
+      get: (_target, prop) =>
+        prop === 'then' || typeof prop !== 'string'
+          ? undefined
+          : (...args: unknown[]) => this.invoke(host, prop, args)
     })
   }
   /** Requests to the running sidecar, when it advertises `capability` (on a kept profile). */
@@ -301,10 +299,13 @@ export class ElectronServeBrowserProcess {
         browserPageId: this.tabs.publicPageId(switched.browserPageId)
       }
     }
-    if (method === 'browserTabClose' && targetPage) {
+    if (method === 'browserTabClose') {
       const closed = BrowserCloseResult.parse(result)
-      if (closed.closed) {
+      if (closed.closed && targetPage) {
         this.retirePage(host, targetPage)
+      } else if (closed.closed) {
+        // Implicit global closes do not identify a registry entry; reconcile to retire whichever page closed.
+        await this.invoke(host, 'browserTabList', [{}]).catch(() => {})
       }
       return closed
     }
