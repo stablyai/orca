@@ -73,14 +73,14 @@ export async function deliverPluginEventToWorker(
 ): Promise<void> {
   const handle = await context.ensureWorker(plugin)
   // Why here: every route to a worker, `orca plugin dev emit` included, passes this one gate.
-  handle.deliverEvent(
+  const payload = pluginEventPayloadForRecipient(
     event,
-    pluginEventPayloadForRecipient(
-      event,
-      projectedPayload,
-      context.grantedCapabilities(plugin.pluginKey)
-    )
+    projectedPayload,
+    context.grantedCapabilities(plugin.pluginKey)
   )
+  if (payload !== undefined) {
+    handle.deliverEvent(event, payload)
+  }
 }
 
 /** Delivers only to plugins whose manifest subscribes and whose grant covers the event's domain. */

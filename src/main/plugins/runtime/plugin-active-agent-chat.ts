@@ -4,6 +4,7 @@ import { readAgentSessionRecordStore } from '../../runtime/orchestration/address
 import { onStructuredAgentSessionHostChanged } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { pluginAgentSessionId } from '../workers/host-api/plugin-workspace-projection'
 import type { PluginActiveAgentSources } from './plugin-active-agent'
+import type { PluginIdentityChange } from './plugin-workspace-watch'
 
 /** The local conversation store's answers; null until the agent-session host is installed. */
 export const localPluginChatSources: Pick<
@@ -25,11 +26,16 @@ export const localPluginChatSources: Pick<
 }
 
 /** Tells `notify` whenever a chat record is written, following the host as it is installed. */
-export function watchPluginChatRecords(notify: () => void): () => void {
+export function watchPluginChatRecords(
+  notify: (change?: PluginIdentityChange) => void
+): () => void {
   let stopRecords: (() => void) | undefined
   const follow = (): void => {
     stopRecords?.()
-    stopRecords = readAgentSessionRecordStore()?.onRecordsChanged?.(() => notify())
+    stopRecords = readAgentSessionRecordStore()?.onRecordsChanged?.((sessionIds, tabsChanged) =>
+      // A tab change can swap the focused chat for another; a record write only names its own chats.
+      notify(tabsChanged ? undefined : { sessionIds })
+    )
   }
   follow()
   const stopHost = onStructuredAgentSessionHostChanged(follow)

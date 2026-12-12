@@ -1,7 +1,6 @@
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import type { AgentStatusOrchestrationContext } from '../../../shared/agent-status/contracts/agent-status-types'
-import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
@@ -18,19 +17,17 @@ import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
-import type { PluginActiveAgent } from '../workers/host-api/plugin-active-agent-projection'
 import { resolvePluginActiveAgent, type PluginActiveAgentSources } from './plugin-active-agent'
+import { focusedTabOfLiveRow } from './plugin-focused-tab'
 import { localPluginChatSources } from './plugin-active-agent-chat'
 import {
   pluginWorkspaceTerminal,
-  projectPluginWorkspaceContext,
   terminalForPane,
   type PluginAgentStatusRow,
-  type PluginWorkspaceContext,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
 
-type PluginEvents = {
+export type PluginEvents = {
   emitEvent(event: PluginEventName, payload: unknown): void
   /** Whether any approved worker or open panel listens, so unheard events cost nothing. */
   wantsEvent(event: PluginEventName): boolean
@@ -76,8 +73,6 @@ function pluginAgentTaskTitles(
     return titles
   }
 }
-
-const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
 
 /** Main's runtime, plus the hook server's agent rows, as the plugin host's delegate. */
 export function pluginRuntimeDelegate(
@@ -133,10 +128,15 @@ export function bindPluginRuntime(
     statuses,
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups),
     sessions
-      ? (worktreeId, terminals) =>
+      ? ({ worktreeId, executionHostId }, terminals) =>
           resolvePluginActiveAgent(
-            { ...sessions, ...localPluginChatSources, agentStatuses: statuses },
-            { worktreeId, terminals }
+            {
+              ...sessions,
+              ...localPluginChatSources,
+              readLiveFocusedTab: (id) => focusedTabOfLiveRow(runtime.readActiveSessionTab(id)),
+              agentStatuses: statuses
+            },
+            { worktreeId, hostId: executionHostId, terminals }
           )
       : undefined
   )
@@ -152,7 +152,7 @@ export function bindPluginRuntime(
   return delegate
 }
 
-async function listWorkspaceTerminals(
+export async function listWorkspaceTerminals(
   delegate: PluginRuntimeDelegate,
   worktreeId: string
 ): Promise<PluginWorkspaceTerminal[]> {
@@ -226,124 +226,6 @@ export function createPluginAgentStatusForwarder(
     if (!draining) {
       draining = true
       void drain()
-    }
-  }
-}
-
-function readActiveAgent(
-  delegate: PluginRuntimeDelegate,
-  worktreeId: string,
-  terminals: readonly PluginWorkspaceTerminal[]
-): PluginActiveAgent | null | undefined {
-  try {
-    return delegate.resolveActiveAgent?.(worktreeId, terminals)
-  } catch {
-    // `activeAgent` is optional: a failed read leaves the rest of the context intact.
-    return undefined
-  }
-}
-
-/**
- * The `workspace.changed` payload for the context as it is now, plus the focused worktree id the
- * watcher dedupes on (kept out of the payload because it can embed a provider path).
- */
-export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate): Promise<{
-  change: { context: PluginWorkspaceContext }
-  worktreeId: string | null
-  terminals: readonly PluginWorkspaceTerminal[]
-}> {
-  const context = await delegate.resolveActiveWorktreeContext().catch(() => null)
-  const terminals = context
-    ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
-    : []
-  const activeAgent = context ? readActiveAgent(delegate, context.worktreeId, terminals) : undefined
-  return {
-    change: { context: projectPluginWorkspaceContext(context, terminals, activeAgent) },
-    worktreeId: context?.worktreeId ?? null,
-    terminals
-  }
-}
-
-/**
- * `workspace.changed`: after workspace session writes settle (focus moves, terminals open, close
- * or are renamed), re-read the context and emit when it differs from the last one sent.
- * Why: compare by worktree id too, so focus moving between identical-looking workspaces still emits.
- * `identityTriggers` are noisy sources (agent hook rows, chat records, a paired host's layout): they
- * only re-read the context when the focused tab's agent identity moved, since each full read lists
- * terminals.
- */
-export function watchPluginWorkspaceContext(input: {
-  delegate: PluginRuntimeDelegate
-  events: PluginEvents
-  onSessionWritten: (listener: () => void) => () => void
-  onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
-  identityTriggers?: readonly ((notify: () => void) => () => void)[]
-  delayMs?: number
-}): () => void {
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let identityTimer: ReturnType<typeof setTimeout> | null = null
-  let last: string | null = null
-  let focus: {
-    worktreeId: string
-    terminals: readonly PluginWorkspaceTerminal[]
-    activeAgent: string
-  } | null = null
-  const delayMs = input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS
-  const check = async (): Promise<void> => {
-    timer = null
-    if (!input.events.wantsEvent('workspace.changed')) {
-      last = null
-      focus = null
-      return
-    }
-    const { change, worktreeId, terminals } = await readPluginWorkspaceChange(input.delegate)
-    focus = worktreeId
-      ? { worktreeId, terminals, activeAgent: JSON.stringify(change.context?.activeAgent ?? null) }
-      : null
-    const signature = JSON.stringify({ worktreeId, change })
-    if (signature !== last) {
-      last = signature
-      input.events.emitEvent('workspace.changed', change)
-    }
-  }
-  const schedule = (): void => {
-    timer ??= setTimeout(() => void check(), delayMs)
-  }
-  const checkIdentity = (): void => {
-    identityTimer = null
-    if (timer || !focus || !input.events.wantsEvent('workspace.changed')) {
-      return
-    }
-    const now = JSON.stringify(
-      readActiveAgent(input.delegate, focus.worktreeId, focus.terminals) ?? null
-    )
-    if (now !== focus.activeAgent) {
-      schedule()
-    }
-  }
-  const scheduleIdentity = (): void => {
-    identityTimer ??= setTimeout(checkIdentity, delayMs)
-  }
-  const stopSession = input.onSessionWritten(schedule)
-  // A folder workspace rename reaches the context through the catalog, not the session.
-  const stopCatalog = input.onStateWritten((domains) => {
-    if (savedWorkspaceCatalog(domains)) {
-      schedule()
-    }
-  })
-  const stopIdentity = (input.identityTriggers ?? []).map((subscribe) =>
-    subscribe(scheduleIdentity)
-  )
-  return () => {
-    stopSession()
-    stopCatalog()
-    for (const stop of stopIdentity) {
-      stop()
-    }
-    for (const pending of [timer, identityTimer]) {
-      if (pending) {
-        clearTimeout(pending)
-      }
     }
   }
 }

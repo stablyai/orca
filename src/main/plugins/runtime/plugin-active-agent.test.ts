@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { RemoteLayoutSnapshotWorkspace } from '../../../shared/remote-runtime/session-graph/remote-layout-snapshot'
-import { resolvePluginActiveAgent, type PluginActiveAgentSources } from './plugin-active-agent'
+import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { toWebTerminalSurfaceTabId } from '../../../shared/workspace-layout/terminal-surface-id'
+import {
+  resolvePluginActiveAgent as resolveWithTarget,
+  type PluginActiveAgentSources
+} from './plugin-active-agent'
+
+const resolvePluginActiveAgent = (
+  sources: PluginActiveAgentSources,
+  input: Parameters<typeof resolveWithTarget>[1]
+) => resolveWithTarget(sources, input).activeAgent
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double standing in for a large host type; it carries only the fields the code under test reads.
 const fake = <T>(partial: unknown): T => partial as T
@@ -131,7 +141,9 @@ describe('resolvePluginActiveAgent', () => {
 
   describe('a paired host workspace', () => {
     const HOST = 'runtime:env-1'
-    const remoteSession = (tabs: TabSpec[], activeTabId: string) => session(tabs, activeTabId)
+    // The desktop mirrors a paired host's terminal tab under an encoded id; the host's own layout keeps the raw one.
+    const MIRROR = toWebTerminalSurfaceTabId('term1')
+    const mirrorLayouts = { terminalLayoutsByTabId: { [MIRROR]: { activeLeafId: 'leaf-b' } } }
     const withHost = (
       remote: RemoteLayoutSnapshotWorkspace | undefined,
       tabs: TabSpec[],
@@ -139,16 +151,15 @@ describe('resolvePluginActiveAgent', () => {
     ): PluginActiveAgentSources =>
       sources({
         getWorkspaceSession: (hostId) =>
-          hostId === undefined
-            ? fake<WorkspaceSessionState>({ activeWorkspaceExecutionHostId: HOST })
-            : remoteSession(tabs, activeTabId),
+          hostId === HOST ? session(tabs, activeTabId, fake(mirrorLayouts)) : undefined,
         getRemoteLayoutSnapshotWorkspace: (environmentId, worktreeId) =>
           environmentId === 'env-1' && worktreeId === WT ? remote : undefined
       })
+    const input = { worktreeId: WT, hostId: HOST, terminals: [] } as const
 
-    const terminalTab: TabSpec = { id: 't', contentType: 'terminal', entityId: 'term1' }
+    const terminalTab: TabSpec = { id: 't', contentType: 'terminal', entityId: MIRROR }
 
-    it('takes the pane facts from the layout the host last sent', () => {
+    it('takes the pane facts from the layout the host last sent, through the mirrored tab id', () => {
       const remote = fake<RemoteLayoutSnapshotWorkspace>({
         tabs: [
           {
@@ -164,27 +175,19 @@ describe('resolvePluginActiveAgent', () => {
           }
         ]
       })
-      expect(
-        resolvePluginActiveAgent(withHost(remote, [terminalTab], 't'), {
-          worktreeId: WT,
-          terminals: []
-        })
-      ).toEqual({
+      const resolved = resolveWithTarget(withHost(remote, [terminalTab], 't'), input)
+      expect(resolved.activeAgent).toEqual({
         surface: 'terminal',
         orcaSessionId: 'host-orca',
         providerSessionId: 'host-prov',
         terminalId: null,
         agent: 'codex'
       })
+      expect(resolved.target).toEqual({ tabId: MIRROR, leafId: 'leaf-b', environmentId: 'env-1' })
     })
 
     it('still answers when the host sent no layout yet', () => {
-      expect(
-        resolvePluginActiveAgent(withHost(undefined, [terminalTab], 't'), {
-          worktreeId: WT,
-          terminals: []
-        })
-      ).toEqual({
+      expect(resolvePluginActiveAgent(withHost(undefined, [terminalTab], 't'), input)).toEqual({
         surface: 'terminal',
         orcaSessionId: null,
         providerSessionId: null,
@@ -198,18 +201,55 @@ describe('resolvePluginActiveAgent', () => {
       const remote = fake<RemoteLayoutSnapshotWorkspace>({
         tabs: [{ type: 'agent-session', id: 'c', sessionId: CHAT, agent: 'claude' }]
       })
-      expect(
-        resolvePluginActiveAgent(withHost(remote, [chatTab], 'c'), {
-          worktreeId: WT,
-          terminals: []
-        })
-      ).toEqual({
+      expect(resolvePluginActiveAgent(withHost(remote, [chatTab], 'c'), input)).toEqual({
         surface: 'chat',
         orcaSessionId: CHAT,
         providerSessionId: null,
         terminalId: null,
         agent: 'claude'
       })
+    })
+
+    it('never borrows the tabs of a local workspace with the same id', () => {
+      const local = sources({
+        getWorkspaceSession: (hostId) =>
+          hostId === undefined
+            ? session([{ id: 't', contentType: 'terminal', entityId: 'term1' }], 't')
+            : undefined,
+        readLiveFocusedTab: () => ({ kind: 'terminal', tabId: 'term1', leafId: 'leaf-b' })
+      })
+      expect(resolvePluginActiveAgent(local, input)).toBeUndefined()
+    })
+  })
+
+  describe('where the focused tab is read from', () => {
+    it('prefers the live rows over a session that still shows the previous tab', () => {
+      const stale = sources({
+        readLiveFocusedTab: () => ({ kind: 'chat', sessionId: CHAT, agent: 'claude' })
+      })
+      expect(
+        resolvePluginActiveAgent(stale, { worktreeId: WT, terminals: TERMINALS })
+      ).toMatchObject({ surface: 'chat', agent: 'claude' })
+      const unpublished = sources({ readLiveFocusedTab: () => undefined })
+      expect(
+        resolvePluginActiveAgent(unpublished, { worktreeId: WT, terminals: TERMINALS })
+      ).toMatchObject({ surface: 'terminal', terminalId: 'term_b' })
+    })
+
+    it('reads an SSH workspace from its own session partition', () => {
+      const SSH = toSshExecutionHostId('target-1')
+      const ssh = sources({
+        getWorkspaceSession: (hostId) =>
+          hostId === SSH
+            ? session(
+                [{ id: 'c', contentType: 'agent-session', entityId: CHAT, agent: 'codex' }],
+                'c'
+              )
+            : undefined
+      })
+      expect(
+        resolvePluginActiveAgent(ssh, { worktreeId: WT, hostId: SSH, terminals: [] })
+      ).toMatchObject({ surface: 'chat', agent: 'codex' })
     })
   })
 })

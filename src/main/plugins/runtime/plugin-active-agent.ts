@@ -3,15 +3,19 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { RemoteLayoutSnapshotWorkspace } from '../../../shared/remote-runtime/session-graph/remote-layout-snapshot'
+import { toHostSessionTabId } from '../../../shared/workspace-layout/terminal-surface-id'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type { PluginActiveAgent } from '../workers/host-api/plugin-active-agent-projection'
+import { PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
+import type {
+  PluginActiveAgent,
+  PluginActiveAgentResolution
+} from '../workers/host-api/plugin-active-agent-projection'
 import {
   pluginAgentSessionId,
   terminalForPane,
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
-import { PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import { resolvePluginFocusedTab, type PluginFocusedTab } from './plugin-focused-tab'
 
 export type PluginActiveAgentSources = {
@@ -22,6 +26,8 @@ export type PluginActiveAgentSources = {
     environmentId: string,
     worktreeId: string
   ): RemoteLayoutSnapshotWorkspace | undefined
+  /** This runtime's live active row of a workspace; undefined while it publishes none. */
+  readLiveFocusedTab?(worktreeId: string): PluginFocusedTab | null | undefined
   agentStatuses(): readonly PluginAgentStatusRow[]
   /** A chat's /clear root, which is the id Orca addresses the conversation by. */
   canonicalChatSessionId(sessionId: string): string
@@ -33,31 +39,69 @@ function boundedAgent(agent: string | null | undefined): string | null {
   return agent ? agent.slice(0, PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH) || null : null
 }
 
+/** The focused tab as the host's own layout names its terminal: a paired host's tabs are mirrored
+ *  here under an encoded id, while its layout snapshot keeps the server's. */
+function hostTerminalTabId(tabId: string): string {
+  return toHostSessionTabId(tabId).split('::')[0] ?? tabId
+}
+
 /**
  * `activeAgent` of the focused workspace: its focused tab's chat or terminal. Reads memory only, so
- * an unreachable paired host cannot stall it; what only that host knows comes from the layout the
- * desktop last received, and a chat's provider session from the local store, else null.
+ * an unreachable paired host cannot stall it. A workspace this runtime publishes is read from its
+ * live rows, since the stored session trails a click; otherwise from the stored session of the host
+ * the workspace was resolved on. What only a paired host knows comes from the layout the desktop
+ * last received, and a chat's provider session from the local store, else null.
  */
 export function resolvePluginActiveAgent(
   sources: PluginActiveAgentSources,
-  input: { worktreeId: string; terminals: readonly PluginWorkspaceTerminal[] }
-): PluginActiveAgent | null | undefined {
-  // Why the local session's stamp: it names the host whose partition holds the focused workspace.
-  const host = parseExecutionHostId(
-    sources.getWorkspaceSession()?.activeWorkspaceExecutionHostId ?? undefined
-  )
+  input: {
+    worktreeId: string
+    hostId?: ExecutionHostId | null
+    terminals: readonly PluginWorkspaceTerminal[]
+  }
+): PluginActiveAgentResolution {
+  const host = parseExecutionHostId(input.hostId ?? undefined)
   const environmentId = host?.kind === 'runtime' ? host.environmentId : null
-  const session = sources.getWorkspaceSession(environmentId ? host?.id : undefined)
-  const tab = resolvePluginFocusedTab(session, [input.worktreeId])
+  const tab = focusedTab(sources, input.worktreeId, host)
   if (!tab) {
-    return tab
+    return { activeAgent: tab, target: {} }
   }
   const remote = environmentId
     ? sources.getRemoteLayoutSnapshotWorkspace?.(environmentId, input.worktreeId)
     : undefined
+  const environment = environmentId ? { environmentId } : {}
   return tab.kind === 'chat'
-    ? chatActiveAgent(sources, tab, remote)
-    : terminalActiveAgent(sources, tab, input, remote)
+    ? {
+        activeAgent: chatActiveAgent(sources, tab, remote),
+        target: { sessionId: tab.sessionId, ...environment }
+      }
+    : {
+        activeAgent: terminalActiveAgent(sources, tab, input, remote),
+        target: { tabId: tab.tabId, leafId: tab.leafId, ...environment }
+      }
+}
+
+function focusedTab(
+  sources: PluginActiveAgentSources,
+  worktreeId: string,
+  host: ReturnType<typeof parseExecutionHostId>
+): PluginFocusedTab | null | undefined {
+  if (host?.kind === 'runtime') {
+    // Why no local fallback: a twin workspace on this machine must not lend its tabs.
+    return resolvePluginFocusedTab(sources.getWorkspaceSession(host.id), [worktreeId])
+  }
+  const live = sources.readLiveFocusedTab?.(worktreeId)
+  if (live !== undefined) {
+    return live
+  }
+  const partitions = host?.kind === 'ssh' ? [host.id, undefined] : [undefined]
+  for (const partition of partitions) {
+    const stored = resolvePluginFocusedTab(sources.getWorkspaceSession(partition), [worktreeId])
+    if (stored !== undefined) {
+      return stored
+    }
+  }
+  return undefined
 }
 
 function chatActiveAgent(
@@ -90,7 +134,7 @@ function terminalActiveAgent(
   const terminal = paneKey
     ? terminalForPane(input.terminals, { paneKey })
     : soleTerminalOfTab(input.terminals, tab.tabId)
-  const row = sources
+  const tabRows = sources
     .agentStatuses()
     .filter(
       (candidate) =>
@@ -98,11 +142,14 @@ function terminalActiveAgent(
         candidate.providerSessionOnly !== true &&
         (paneKey ? candidate.paneKey === paneKey : candidate.paneKey.startsWith(`${tab.tabId}:`))
     )
-    .toSorted((a, b) => b.stateStartedAt - a.stateStartedAt)[0]
+  // Why: with no known focused pane, a tab of several panes names no one agent.
+  const rows = paneKey || new Set(tabRows.map((row) => row.paneKey)).size <= 1 ? tabRows : []
+  const row = rows.toSorted((a, b) => b.stateStartedAt - a.stateStartedAt)[0]
+  const hostTabId = hostTerminalTabId(tab.tabId)
   const remoteStatus = remote?.tabs.find(
     (candidate) =>
       candidate.type === 'terminal' &&
-      candidate.parentTabId === tab.tabId &&
+      candidate.parentTabId === hostTabId &&
       (tab.leafId === null || candidate.leafId === tab.leafId)
   )
   const status = remoteStatus?.type === 'terminal' ? remoteStatus.agentStatus : null

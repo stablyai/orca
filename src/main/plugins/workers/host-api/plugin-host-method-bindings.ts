@@ -11,7 +11,8 @@ import {
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
-import type { PluginActiveAgent } from './plugin-active-agent-projection'
+import type { PluginActiveAgentResolution } from './plugin-active-agent-projection'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
@@ -45,6 +46,8 @@ import type {
 
 export type PluginWorktreeContext = {
   worktreeId: string
+  /** The host the workspace was resolved on; internal, never projected. */
+  executionHostId?: ExecutionHostId
   /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
   identityKey?: string
   branch: string
@@ -81,9 +84,9 @@ export type PluginHostServices = {
   listAgentStatuses(): readonly PluginAgentStatusRow[]
   /** `activeAgent` of a workspace's focused tab; undefined when Orca cannot tell. */
   resolveActiveAgent?(
-    worktreeId: string,
+    context: { worktreeId: string; executionHostId?: ExecutionHostId },
     terminals: readonly PluginWorkspaceTerminal[]
-  ): PluginActiveAgent | null | undefined
+  ): PluginActiveAgentResolution
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
    *  where no runtime dispatches tasks. */
   listAgentTaskTitles?(): ReadonlyMap<string, string>

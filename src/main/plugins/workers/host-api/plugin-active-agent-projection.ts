@@ -9,6 +9,20 @@ import type {
 
 export type PluginActiveAgent = z.output<typeof pluginActiveAgentSchema>
 
+/** What an `activeAgent` read watches for: the pane, chat or paired host it came from. Internal. */
+export type PluginActiveAgentTarget = {
+  tabId?: string
+  leafId?: string | null
+  sessionId?: string
+  environmentId?: string
+}
+
+/** `activeAgent` (undefined when Orca cannot tell) with the target a change must touch. */
+export type PluginActiveAgentResolution = {
+  activeAgent: PluginActiveAgent | null | undefined
+  target: PluginActiveAgentTarget
+}
+
 type Context = z.output<typeof pluginWorkspaceContextSchema>
 
 /**
@@ -27,7 +41,10 @@ export function canReadPluginAgents(granted: readonly PluginCapabilityKind[] | n
   return granted?.includes('agent:read') === true
 }
 
-/** An event's payload as one recipient may see it; only `workspace.changed` carries an agent. */
+/**
+ * An event's payload as one recipient may see it; only `workspace.changed` carries an agent.
+ * Undefined when a `workspace.changed` payload fails its schema: nothing unredacted goes out.
+ */
 export function pluginEventPayloadForRecipient(
   event: PluginEventName,
   payload: unknown,
@@ -39,5 +56,5 @@ export function pluginEventPayloadForRecipient(
   const changed = workspaceChangedPayloadSchema.safeParse(payload)
   return changed.success
     ? { context: gatePluginActiveAgent(changed.data.context, canReadPluginAgents(granted)) }
-    : payload
+    : undefined
 }

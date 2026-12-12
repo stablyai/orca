@@ -4,6 +4,7 @@ import type {
   MobileSessionTabSubscription
 } from '../../construction/runtime-identity-state'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
@@ -167,6 +168,18 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
   forgetClientNavigationState(clientNavigationId: string): void {
     this.clientSessionTabSelections.forgetClient(clientNavigationId)
     this.clientHostedPageReconciliation.forgetClient(clientNavigationId)
+  }
+
+  /** The row a workspace's live snapshot marks active: undefined when none is published, null when
+   *  it has no active row. Read straight from the published rows, so a click shows at once. */
+  readActiveSessionTab(worktreeId: string): RuntimeMobileSessionSnapshotTab | null | undefined {
+    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    return snapshot ? (snapshot.tabs.find((tab) => tab.isActive) ?? null) : undefined
+  }
+
+  /** Tells `listener` when a workspace's published rows or active row change. */
+  onActiveSessionTabChanged(listener: (worktreeId: string) => void): () => void {
+    return this.mobileSessionTabsByWorktree.onActiveTabChanged(listener)
   }
 
   getMobileSessionTabsContentRevision(

@@ -10,7 +10,7 @@ import { PluginPanelBridge } from '../panels/plugin-panel-bridge'
 import { executePluginHostCall } from '../workers/host-api/plugin-host-methods'
 import type { PluginHostServices } from '../workers/host-api/plugin-host-method-bindings'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
-import { watchPluginWorkspaceContext } from './plugin-runtime-binding'
+import { watchPluginWorkspaceContext, type PluginIdentityChange } from './plugin-workspace-watch'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double standing in for a large host type; it carries only the fields the code under test reads.
 const fake = <T>(partial: unknown): T => partial as T
@@ -36,7 +36,7 @@ describe('activeAgent per recipient', () => {
         displayName: 'W'
       }),
       listWorktreeTerminals: async () => [],
-      resolveActiveAgent: () => ACTIVE_AGENT
+      resolveActiveAgent: () => ({ activeAgent: ACTIVE_AGENT, target: {} })
     })
     const call = (grantedCapabilities: PluginCapabilityKind[]) =>
       executePluginHostCall({
@@ -51,23 +51,27 @@ describe('activeAgent per recipient', () => {
     expect(await call(READ_AGENT)).toMatchObject({ ok: true, value: { activeAgent: ACTIVE_AGENT } })
   })
 
-  it('a worker gets the same gate, dev emit included', async () => {
-    const deliverEvent = vi.fn()
-    const deliver = (granted: PluginCapabilityKind[]) =>
+  it('a worker gets the same gate, dev emit included, and nothing when the payload is malformed', async () => {
+    const delivered: unknown[] = []
+    const deliver = (granted: PluginCapabilityKind[], payload: unknown) =>
       deliverPluginEventToWorker(
         fake<ValidDiscoveredPlugin>({ pluginKey: 'dev.test' }),
         'workspace.changed',
-        { context: CONTEXT },
+        payload,
         {
-          ensureWorker: async () => fake<PluginWorkerHandle>({ deliverEvent }),
+          ensureWorker: async () =>
+            fake<PluginWorkerHandle>({
+              deliverEvent: (_event: string, body: unknown) => delivered.push(body)
+            }),
           grantedCapabilities: () => granted
         }
       )
-    await deliver(READ)
-    await deliver(READ_AGENT)
-    expect(deliverEvent.mock.calls.map(([, payload]) => payload.context.activeAgent)).toEqual([
-      WITHOUT_AGENT_READ,
-      ACTIVE_AGENT
+    await deliver(READ, { context: CONTEXT })
+    await deliver(READ_AGENT, { context: CONTEXT })
+    await deliver(READ, { context: { ...CONTEXT, activeAgent: { surface: 'nope' } } })
+    expect(delivered).toEqual([
+      { context: { ...CONTEXT, activeAgent: WITHOUT_AGENT_READ } },
+      { context: CONTEXT }
     ])
   })
 
@@ -79,7 +83,7 @@ describe('activeAgent per recipient', () => {
         displayName: 'W'
       }),
       listTerminals: async () => ({ terminals: [] }),
-      resolveActiveAgent: () => ACTIVE_AGENT
+      resolveActiveAgent: () => ({ activeAgent: ACTIVE_AGENT, target: {} })
     })
     const grants = new Map<string, PluginCapabilityKind[]>([
       ['a:read', READ],
@@ -121,24 +125,39 @@ describe('workspace.changed for the focused agent', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  function watch() {
-    let activeAgent: typeof ACTIVE_AGENT | null = null
-    let focusedTab = 'one'
+  const CHAT: NonNullable<PluginActiveAgent> = {
+    surface: 'chat',
+    orcaSessionId: 'orca-chat',
+    providerSessionId: null,
+    terminalId: null,
+    agent: 'claude'
+  }
+
+  /** One workspace whose name and terminals never change: only its focused tab and agent do. */
+  function watch(options: { listening?: boolean; gates?: (Promise<void> | undefined)[] } = {}) {
+    let activeAgent: PluginActiveAgent | null = ACTIVE_AGENT
+    let target = { tabId: 'tab1', leafId: 'leaf1' }
+    let listening = options.listening ?? true
+    let displayName = 'W'
     const emitted: unknown[] = []
-    const triggers = new Set<() => void>()
+    const triggers = new Set<(change?: PluginIdentityChange) => void>()
     const sessionListeners = new Set<() => void>()
     const delegate = fake<PluginRuntimeDelegate>({
-      resolveActiveWorktreeContext: async () => ({
-        worktreeId: 'w',
-        branch: 'main',
-        displayName: focusedTab
-      }),
+      resolveActiveWorktreeContext: async () => {
+        // The read sees the workspace as it is when it starts, however long it then takes.
+        const seen = displayName
+        await options.gates?.shift()
+        return { worktreeId: 'w', branch: 'main', displayName: seen, executionHostId: 'local' }
+      },
       listTerminals: async () => ({ terminals: [] }),
-      resolveActiveAgent: () => activeAgent
+      resolveActiveAgent: () => ({ activeAgent, target })
     })
-    watchPluginWorkspaceContext({
+    const stop = watchPluginWorkspaceContext({
       delegate,
-      events: { wantsEvent: () => true, emitEvent: (_event, payload) => emitted.push(payload) },
+      events: {
+        wantsEvent: () => listening,
+        emitEvent: (_event, payload) => emitted.push(payload)
+      },
       onSessionWritten: (listener) => {
         sessionListeners.add(listener)
         return () => sessionListeners.delete(listener)
@@ -150,41 +169,95 @@ describe('workspace.changed for the focused agent', () => {
           return () => triggers.delete(notify)
         }
       ],
-      delayMs: 5
+      delayMs: 150,
+      identityDelayMs: 25
     })
-    const settle = () => vi.advanceTimersByTimeAsync(40)
     return {
       emitted,
-      sessionWrite: async () => {
-        sessionListeners.forEach((listener) => listener())
-        await settle()
-      },
-      identityEvent: async () => {
-        triggers.forEach((notify) => notify())
-        await settle()
-      },
-      setAgent: (next: typeof ACTIVE_AGENT | null) => (activeAgent = next),
-      setTab: (next: string) => (focusedTab = next)
+      stop,
+      sessionWrite: () => sessionListeners.forEach((listener) => listener()),
+      notify: (change?: PluginIdentityChange) => triggers.forEach((notify) => notify(change)),
+      listen: (next: boolean) => (listening = next),
+      rename: (next: string) => (displayName = next),
+      setAgent: (next: PluginActiveAgent | null) => (activeAgent = next),
+      setTarget: (next: { tabId: string; leafId: string }) => (target = next),
+      settle: () => vi.advanceTimersByTimeAsync(200)
     }
   }
 
-  it('emits on a tab switch and on an identity change, and stays quiet when nothing changed', async () => {
+  it('emits a tab switch from the live rows alone, then stays quiet while nothing changed', async () => {
     const w = watch()
-    await w.sessionWrite()
+    w.sessionWrite()
+    await w.settle()
     expect(w.emitted).toHaveLength(1)
-    await w.sessionWrite()
-    await w.identityEvent()
+    w.notify({ worktreeId: 'w' })
+    await w.settle()
     expect(w.emitted).toHaveLength(1)
-    w.setAgent(ACTIVE_AGENT)
-    await w.identityEvent()
+    w.setAgent(CHAT)
+    w.notify({ worktreeId: 'w' })
+    // Faster than the session debounce a persisted write would wait for.
+    await vi.advanceTimersByTimeAsync(60)
     expect(w.emitted).toHaveLength(2)
-    w.setAgent({ ...ACTIVE_AGENT, providerSessionId: 'prov-2' })
-    await w.identityEvent()
+    expect(w.emitted[1]).toMatchObject({ context: { displayName: 'W', activeAgent: CHAT } })
+    w.setAgent({ ...CHAT, providerSessionId: 'prov-2' })
+    w.notify({ worktreeId: 'w' })
+    await w.settle()
     expect(w.emitted).toHaveLength(3)
-    await w.identityEvent()
-    expect(w.emitted).toHaveLength(3)
-    w.setTab('two')
-    await w.sessionWrite()
-    expect(w.emitted).toHaveLength(4)
+  })
+
+  it('arms nothing while no plugin listens, and starts from the first identity change after one does', async () => {
+    const w = watch({ listening: false })
+    w.sessionWrite()
+    w.notify({ worktreeId: 'w' })
+    expect(vi.getTimerCount()).toBe(0)
+    w.listen(true)
+    w.setAgent({ ...ACTIVE_AGENT, providerSessionId: 'prov-9' })
+    w.notify({ paneKey: 'tab1:leaf1' })
+    await w.settle()
+    expect(w.emitted).toEqual([
+      {
+        context: expect.objectContaining({
+          activeAgent: expect.objectContaining({ providerSessionId: 'prov-9' })
+        })
+      }
+    ])
+  })
+
+  it('skips changes that do not touch the focused pane', async () => {
+    const w = watch()
+    w.sessionWrite()
+    await w.settle()
+    w.setAgent({ ...ACTIVE_AGENT, providerSessionId: 'prov-3' })
+    w.notify({ paneKey: 'tab2:leaf9' })
+    w.notify({ worktreeId: 'other' })
+    w.notify({ sessionIds: ['some-chat'] })
+    expect(vi.getTimerCount()).toBe(0)
+    w.notify({ paneKey: 'tab1:leaf1' })
+    await w.settle()
+    expect(w.emitted).toHaveLength(2)
+  })
+
+  it('never lets a slow older read overwrite a newer one, or answer after dispose', async () => {
+    let releaseFirst = (): void => {}
+    let releaseThird = (): void => {}
+    const first = new Promise<void>((resolve) => (releaseFirst = resolve))
+    const third = new Promise<void>((resolve) => (releaseThird = resolve))
+    const w = watch({ gates: [first, undefined, third] })
+    w.sessionWrite()
+    await vi.advanceTimersByTimeAsync(160)
+    w.rename('new')
+    w.sessionWrite()
+    await vi.advanceTimersByTimeAsync(160)
+    releaseFirst()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(w.emitted).toEqual([{ context: expect.objectContaining({ displayName: 'new' }) }])
+    w.rename('later')
+    w.sessionWrite()
+    await vi.advanceTimersByTimeAsync(160)
+    w.stop()
+    releaseThird()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(w.emitted).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

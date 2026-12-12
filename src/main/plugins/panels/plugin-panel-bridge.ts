@@ -30,7 +30,7 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
-import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
+import { readPluginWorkspaceChange } from '../runtime/plugin-workspace-watch'
 import { pluginEventPayloadForRecipient } from '../workers/host-api/plugin-active-agent-projection'
 import {
   pluginFrameEventPayload,
@@ -133,20 +133,19 @@ export class PluginPanelBridge {
     for (const event of owed) {
       const { context } = (await readPluginWorkspaceChange(delegate)).change
       const granted = this.deps.grantedCapabilities(channel.pluginKey)
+      // Why not `payload` as is: a context that fails its schema is dropped, never sent unredacted.
+      const payload = pluginEventPayloadForRecipient(
+        event,
+        { context: pluginFrameWorkspaceContext(context) },
+        granted
+      )
       if (
+        payload !== undefined &&
         this.channels.get(panelId) === channel &&
         this.subscriptions.get(panelId)?.has(event) &&
         pluginEventCapabilityGranted(event, granted)
       ) {
-        channel.deliver({
-          kind: 'event',
-          event,
-          payload: pluginEventPayloadForRecipient(
-            event,
-            { context: pluginFrameWorkspaceContext(context) },
-            granted
-          )
-        })
+        channel.deliver({ kind: 'event', event, payload })
       }
     }
   }
@@ -237,15 +236,15 @@ export class PluginPanelBridge {
         this.deps.findApprovedPlugin(channel.pluginKey) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
       ) {
-        channel.deliver({
-          kind: 'event',
+        const forRecipient = pluginEventPayloadForRecipient(
           event,
-          payload: pluginEventPayloadForRecipient(
-            event,
-            payload,
-            this.deps.grantedCapabilities(channel.pluginKey)
-          )
-        })
+          payload,
+          this.deps.grantedCapabilities(channel.pluginKey)
+        )
+        if (forRecipient === undefined) {
+          continue
+        }
+        channel.deliver({ kind: 'event', event, payload: forRecipient })
         delivered += 1
       }
     }

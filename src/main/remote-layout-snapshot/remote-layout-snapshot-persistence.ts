@@ -23,13 +23,17 @@ type RemoteLayoutSnapshotPersistenceContext = {
   runtime: RemoteLayoutSnapshotRuntime
   scheduling: WriteSchedulingOperations
   coalesceTimer: ReturnType<typeof setTimeout> | undefined
-  listeners: Set<() => void>
+  listeners: Set<(environmentId: string, worktreeId?: string) => void>
 }
 
-function notifyChanged(context: RemoteLayoutSnapshotPersistenceContext): void {
+function notifyChanged(
+  context: RemoteLayoutSnapshotPersistenceContext,
+  environmentId: string,
+  worktreeId?: string
+): void {
   for (const listener of context.listeners) {
     try {
-      listener()
+      listener(environmentId, worktreeId)
     } catch {
       // A failing observer must not block the layout recorder.
     }
@@ -108,7 +112,9 @@ export class RemoteLayoutSnapshotPersistence {
   }
 
   /** Observe in-memory snapshot changes; callbacks must not throw or block. */
-  onRemoteLayoutSnapshotChanged(listener: () => void): () => void {
+  onRemoteLayoutSnapshotChanged(
+    listener: (environmentId: string, worktreeId?: string) => void
+  ): () => void {
     const { listeners } = this[remoteLayoutSnapshotPersistenceContext]
     listeners.add(listener)
     return () => {
@@ -166,7 +172,7 @@ export class RemoteLayoutSnapshotPersistence {
         return
       }
       delete snapshots[environmentId]
-      notifyChanged(context)
+      notifyChanged(context, environmentId)
       saveRemoteLayoutSnapshots(context, save, true)
       return
     }
@@ -174,7 +180,7 @@ export class RemoteLayoutSnapshotPersistence {
       return
     }
     writeSnapshotEntry(snapshots, environmentId, snapshot)
-    notifyChanged(context)
+    notifyChanged(context, environmentId)
     saveRemoteLayoutSnapshots(context, save)
   }
 
@@ -201,7 +207,7 @@ export class RemoteLayoutSnapshotPersistence {
       writeSnapshotEntry(workspaces, worktreeId, workspace)
     }
     writeSnapshotEntry(snapshots, environmentId, { workspaces })
-    notifyChanged(context)
+    notifyChanged(context, environmentId, worktreeId)
     saveRemoteLayoutSnapshots(context, save)
   }
 }

@@ -113,7 +113,7 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'agent.status.changed':
     'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
   'workspace.changed':
-    'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. It also fires when the focused tab changes or its agent starts, restarts or gets a session id (`context.activeAgent`; `providerSessionId` and `agent` are null without the `agent:read` capability). Each new subscriber first gets the current context.',
+    'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. It fires only when the context a plugin can read changes, including `context.activeAgent` when the focused tab or its agent changes (`providerSessionId` and `agent` are null without the `agent:read` capability; `providerSessionId` is also null for a chat on a paired remote host). A panel first gets the current context when it subscribes; a worker reads it with `workspace.readContext`.',
   'editor.typography.changed':
     "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability."
 }

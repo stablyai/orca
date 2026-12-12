@@ -28,9 +28,12 @@ import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import {
   bindPluginRuntime,
-  createPluginAgentStatusForwarder,
-  watchPluginWorkspaceContext
+  createPluginAgentStatusForwarder
 } from '../../plugins/runtime/plugin-runtime-binding'
+import {
+  watchPluginHookRows,
+  watchPluginWorkspaceContext
+} from '../../plugins/runtime/plugin-workspace-watch'
 import { watchPluginChatRecords } from '../../plugins/runtime/plugin-active-agent-chat'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
 import { mainProcessState as state } from '../main-process-state'
@@ -285,14 +288,20 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
       enriched.terminalHandle
     )
   })
-  watchPluginWorkspaceContext({
+  core.stopPluginWorkspaceWatch?.()
+  core.stopPluginWorkspaceWatch = watchPluginWorkspaceContext({
     delegate: pluginDelegate,
     events: pluginService,
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
     onStateWritten: (listener) => store.onStateWritten(listener),
     identityTriggers: [
-      (notify) => agentHookServer.subscribeEnrichedStatus(() => notify()),
-      (notify) => store.onRemoteLayoutSnapshotChanged(notify),
+      // A click moves the focused tab in the live rows long before the session is saved.
+      (notify) => runtime.onActiveSessionTabChanged((worktreeId) => notify({ worktreeId })),
+      (notify) => watchPluginHookRows(agentHookServer, notify),
+      (notify) =>
+        store.onRemoteLayoutSnapshotChanged((environmentId, worktreeId) =>
+          notify({ environmentId, ...(worktreeId ? { worktreeId } : {}) })
+        ),
       watchPluginChatRecords
     ]
   })

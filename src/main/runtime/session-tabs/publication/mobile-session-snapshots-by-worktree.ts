@@ -77,6 +77,25 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
   private readonly changes = new KeyedChangeJournal()
+  private readonly activeTabListeners = new Set<(worktreeId: string) => void>()
+
+  /** Told when a workspace's published rows or active row change; version-only bumps are not. */
+  onActiveTabChanged(listener: (worktreeId: string) => void): () => void {
+    this.activeTabListeners.add(listener)
+    return () => {
+      this.activeTabListeners.delete(listener)
+    }
+  }
+
+  private notifyActiveTabChanged(worktreeId: string): void {
+    for (const listener of this.activeTabListeners) {
+      try {
+        listener(worktreeId)
+      } catch {
+        // An observer must not break publication.
+      }
+    }
+  }
 
   get changeCursor(): number {
     return this.changes.cursor()
@@ -200,7 +219,11 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       this.changes.publish(new Set([key]))
     }
-    return super.set(key, value)
+    const stored = super.set(key, value)
+    if (previous?.tabs !== value.tabs || previous.activeTabId !== value.activeTabId) {
+      this.notifyActiveTabChanged(key)
+    }
+    return stored
   }
 
   override delete(key: string): boolean {
@@ -210,6 +233,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
     this.agentSessionRevisions.delete(key)
     const deleted = super.delete(key)
     if (deleted) {
+      this.notifyActiveTabChanged(key)
       if (ORCA_LAYOUT_OWNER_IS_MAIN) {
         this.changes.publish(new Set([key]))
       }

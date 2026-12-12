@@ -1,3 +1,4 @@
+import type { RuntimeMobileSessionSnapshotTab } from '../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 
 /** The tab a workspace's focused group shows, as far as `activeAgent` cares. */
@@ -47,4 +48,19 @@ export function resolvePluginFocusedTab(
     return null
   }
   return undefined
+}
+
+/** A live published row as a focused tab; null for an editor or browser row or none. */
+export function focusedTabOfLiveRow(
+  row: RuntimeMobileSessionSnapshotTab | null | undefined
+): PluginFocusedTab | null | undefined {
+  if (!row) {
+    return row
+  }
+  if (row.type === 'terminal') {
+    return { kind: 'terminal', tabId: row.parentTabId, leafId: row.leafId }
+  }
+  return row.type === 'agent-session'
+    ? { kind: 'chat', sessionId: row.sessionId, agent: row.agent }
+    : null
 }

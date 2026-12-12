@@ -18,7 +18,8 @@ import {
   type PluginListedTerminal,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
-import type { PluginActiveAgent } from './plugin-active-agent-projection'
+import type { PluginActiveAgentResolution } from './plugin-active-agent-projection'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
@@ -26,6 +27,8 @@ export type PluginRuntimeDelegate = {
   resolveActiveWorktreeContext(): Promise<{
     worktreeId: string
     identityKey?: string
+    /** The host the workspace was resolved on; internal, never projected. */
+    executionHostId?: ExecutionHostId
     path: string
     branch: string
     displayName: string
@@ -51,11 +54,11 @@ export type PluginRuntimeDelegate = {
   listAgentTaskTitles?(): ReadonlyMap<string, string>
   /** The runtime RPC the `orca` CLI calls, in process; absent where none is bound. */
   callRuntime?: PluginRuntimeRpc
-  /** `activeAgent` of the focused workspace; undefined when Orca cannot tell, absent where unbound. */
+  /** `activeAgent` of the focused workspace on the host it was resolved on; absent where unbound. */
   resolveActiveAgent?(
-    worktreeId: string,
+    context: { worktreeId: string; executionHostId?: ExecutionHostId },
     terminals: readonly PluginWorkspaceTerminal[]
-  ): PluginActiveAgent | null | undefined
+  ): PluginActiveAgentResolution
 }
 
 export function bindPluginHostServices(input: {
@@ -95,6 +98,7 @@ export function bindPluginHostServices(input: {
       // the identity form instead when there is one.
       return {
         worktreeId: context.worktreeId,
+        ...(context.executionHostId ? { executionHostId: context.executionHostId } : {}),
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
         branch: context.branch,
         displayName: context.displayName
@@ -108,12 +112,17 @@ export function bindPluginHostServices(input: {
       )
       return result.terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
     },
-    resolveActiveAgent: (worktreeId, terminals) => {
+    resolveActiveAgent: (context, terminals) => {
       try {
-        return delegate.resolveActiveAgent?.(worktreeId, terminals)
+        return (
+          delegate.resolveActiveAgent?.(context, terminals) ?? {
+            activeAgent: undefined,
+            target: {}
+          }
+        )
       } catch {
         // `activeAgent` is optional: a failed read leaves the rest of the context intact.
-        return undefined
+        return { activeAgent: undefined, target: {} }
       }
     },
     listAgentStatuses: () => delegate.listAgentStatuses?.() ?? [],

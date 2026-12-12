@@ -71,7 +71,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
         projectPluginWorkspaceContext(
           context,
           terminals,
-          context ? services.resolveActiveAgent?.(context.worktreeId, terminals) : undefined
+          context ? services.resolveActiveAgent?.(context, terminals)?.activeAgent : undefined
         ),
         canReadPluginAgents(grantedCapabilities)
       )

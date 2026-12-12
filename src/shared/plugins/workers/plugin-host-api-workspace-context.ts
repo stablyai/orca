@@ -9,16 +9,18 @@ export const PLUGIN_ACTIVE_AGENT_ID_MAX_LENGTH = 512
 export const PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH = 128
 
 /** The agent in the focused tab of the focused workspace; never a path. `providerSessionId` and
- *  `agent` are null without the `agent:read` capability, as is everything for a plain shell. */
+ *  `agent` are null without the `agent:read` capability. A plain shell is `surface: 'terminal'`
+ *  with its `terminalId` and no agent fields. */
 export const pluginActiveAgentSchema = lazyZodSchema(() =>
   z
     .object({
       surface: z.enum(['chat', 'terminal']),
       /** Orca's own id for the conversation (its /clear root); null for a plain shell. */
       orcaSessionId: z.string().min(1).max(PLUGIN_ACTIVE_AGENT_ID_MAX_LENGTH).nullable(),
-      /** The agent's own session id, which `agent.resume` takes; null when unknown or not granted. */
+      /** The agent's own session id, which `agent.resume` takes; null when unknown, not granted, or
+       *  for a chat on a paired remote host. */
       providerSessionId: z.string().min(1).max(PLUGIN_ACTIVE_AGENT_ID_MAX_LENGTH).nullable(),
-      /** The terminal the agent runs in; null for a chat. */
+      /** The terminal the agent runs in; null for a chat or when no plugin terminal id matches it. */
       terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH).nullable(),
       agent: z.string().min(1).max(PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH).nullable()
     })
