@@ -403,6 +403,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'terminal.unsubscribe',
   'terminal.multiplex',
   'terminal.subscribeClaudeAgentViews',
+  'terminal.syncAgentSessionName',
   'terminal.viewClaudeAgent',
   // Pane processes, input and viewport: the layout holds the pane either way; frames show starts.
   'layout.reopenHeldPanes',

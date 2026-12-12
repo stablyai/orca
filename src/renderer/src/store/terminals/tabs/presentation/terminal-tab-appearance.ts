@@ -4,10 +4,13 @@ import type { TerminalTab } from '../../../../../../shared/workspace-layout/term
 import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
 import { getTerminalTabOwnerWorktreeIds } from '../../ownership/terminal-tab-owner-index'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
 import { findRenamableUnifiedTab } from './renamable-unified-tab'
 import { captureStructuredChatRename } from '@/runtime/native-chat/naming/structured-chat-rename-action'
+import { syncLocalClaudeSessionName } from '@/runtime/hosted-terminals/actions/claude-session-name-sync'
 
 function patchTerminalTabAppearance(
   set: TerminalStoreSet,
@@ -75,8 +78,22 @@ export function createTerminalTabAppearanceActions(
             )
           })
           .finally(action.finish)
-      } else if (item) {
-        get().setTabCustomLabel(item.id, title, opts)
+      } else {
+        if (item) {
+          get().setTabCustomLabel(item.id, title, opts)
+        }
+        const nextState = get()
+        const owningWorktreeId = item
+          ? ownWorkspaceKeys(nextState.unifiedTabsByWorktree).find((wId) =>
+              (nextState.unifiedTabsByWorktree[wId] ?? []).some((entry) => entry.id === item.id)
+            )
+          : [...getTerminalTabOwnerWorktreeIds(nextState.tabsByWorktree, tabId)][0]
+        if (
+          (item || owningWorktreeId) &&
+          !runtimeEnvironmentIdOrLocalUnlessTwin(nextState, owningWorktreeId)
+        ) {
+          syncLocalClaudeSessionName(tabId, title)
+        }
       }
     },
     setTabColor: (tabId, color, opts) => {
