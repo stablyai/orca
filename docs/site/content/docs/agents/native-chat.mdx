@@ -59,6 +59,8 @@ Use `/fork` to fork from the latest response. In supported chats, use `/btw` or 
 
 In a Claude or Codex structured chat, choose `/plan` from the slash menu to enter **Plan** mode. The choice applies to the next fresh turn and stays with the chat when you reopen it. Use the Plan pill's exit action to return to Build; Codex also offers `/default`. Plan mode and permissions are separate, so choose the permission level appropriate for the work. See [Settings → Chat UI](/docs/settings#chat) for chat preferences.
 
+You can also type `/plan` followed by a prompt to enter Plan mode and send it in one step. In Codex chat, `/default` followed by a prompt returns to Build mode and sends the prompt.
+
 ## Continue a conversation in chat or the terminal
 
 To open a saved conversation in another form:
@@ -103,6 +105,7 @@ You can also switch the same terminal-backed session with **Switch between Chat 
 - Use **Rewind to here** on a sent message (the undo action on its hover strip) to take the conversation back to that point; the message returns to the composer so you can edit and resend. Rewind needs an idle agent with nothing waiting on you, and Codex rewinds the whole turn. When a workspace file snapshot is available, you can also select **Also rewind workspace files**. This undoes both agent and manual file edits since that turn; without it, file changes stay on disk. Stop any other active chat in the workspace before restoring files.
 - In updated structured Codex chat, active tool calls show live progress while they run. When a tool finishes, its activity settles into a compact row that you can expand to inspect command or result output.
 - Tool rows identify the action they performed, including MCP and web-search work, instead of exposing internal operation names. You can stop an individual running task from its row without stopping the other tasks in the session.
+- In Claude and Codex chats, a tool can show an interactive MCP App beneath its tool call. Depending on the app, you can interact with it, open it full screen, save a file, or send a message back to the chat.
 - Long sent messages fold behind a toggle, and a run of thoughts and tool calls between replies collapses into one expandable row, so a busy transcript stays readable.
 - When an agent asks a question with numbered choices, press the number key to answer; Orca advances to the next question.
 - Use the pane actions to split Chat UI or move it to another pane while keeping the same session.
