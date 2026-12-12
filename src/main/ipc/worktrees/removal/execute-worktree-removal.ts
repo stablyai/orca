@@ -34,7 +34,8 @@ import {
   cleanupStoredWorktreeCompanions
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import { getEffectiveHooks, runHook } from '../../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync, runHook } from '../../../workspace-hooks/hooks'
+import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type {
   ArchiveHookOverride,
@@ -77,9 +78,15 @@ export async function executeWorktreeRemoval(
   }
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
-  const registeredWorktrees = hasLocalWorktreeGitOptions
-    ? await listGitWorktreesStrict(repo.path, localWorktreeGitOptions)
-    : await listGitWorktreesStrict(repo.path)
+  // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
+  const [hooks, preloadedLinkedPaths] = await Promise.all([
+    getEffectiveHooksAsync(repo),
+    getWorktreeSharedLinkPathsAsync(repo)
+  ])
+  const registeredWorktrees = await listGitWorktreesStrict(
+    repo.path,
+    hasLocalWorktreeGitOptions ? localWorktreeGitOptions : undefined
+  )
   const removedMeta = resolveWorktreeRemovalMetadata(store, repoId, args.worktreeId, removalHostId)
   const removedPushTarget = removedMeta?.pushTarget
   const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
@@ -239,10 +246,7 @@ export async function executeWorktreeRemoval(
     }
   }
 
-  const hooks = getEffectiveHooks(repo)
-
   const archiveScript = hooks?.scripts.archive
-
   // Archive failure must refuse before PTY teardown or checkout deletion (#19334).
   const willCheckOrRunArchiveHook = Boolean(archiveScript && !args.skipArchive)
   let archiveHookOverride: ArchiveHookOverride | undefined
@@ -271,9 +275,7 @@ export async function executeWorktreeRemoval(
           result,
           allowFailure: args.allowFailedArchiveHook === true
         })
-        if (!archiveHookOverride) {
-          archiveHookRan = true
-        }
+        archiveHookRan = !archiveHookOverride
       })
     }
   }
@@ -284,14 +286,12 @@ export async function executeWorktreeRemoval(
     ...(archiveHookSkipped ? { archiveHookSkipped } : {})
   }
   // Reuse the initial listing only when zero async I/O or Git mutations ran since it returned.
-  const staleCheckMayDoIo =
-    registeredWorktree.prunable === true || (args.force === true && process.platform === 'win32')
-  const companionCheckMayDoIo = !args.force && Boolean(removedMeta?.taskFolderMembers)
   const canReusePrelisted =
     registeredWorktrees.includes(registeredWorktree) &&
-    !staleCheckMayDoIo &&
+    registeredWorktree.prunable !== true &&
+    !(args.force === true && process.platform === 'win32') &&
     !willCheckOrRunArchiveHook &&
-    !companionCheckMayDoIo &&
+    !(!args.force && Boolean(removedMeta?.taskFolderMembers)) &&
     !args.expectedCheckout
   return removeRegisteredLocalWorktree(
     context,
@@ -305,6 +305,7 @@ export async function executeWorktreeRemoval(
     hasLocalWorktreeGitOptions,
     deleteBranch,
     canReusePrelisted ? registeredWorktrees : undefined,
-    archiveHookOutcome
+    archiveHookOutcome,
+    preloadedLinkedPaths
   )
 }
