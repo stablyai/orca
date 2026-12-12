@@ -31,6 +31,10 @@ import {
   readOrcadActivationTransaction,
   writeOrcadActivationTransaction
 } from './orcad-activation-transaction-store'
+import {
+  clearOrcadActivationFailure,
+  noteOrcadActivationFailure
+} from './orcad-activation-failure-note'
 
 const ORCAD_ACTIVATION_MAX_READINESS_TIMEOUT_MS = 5 * 60_000
 
@@ -109,8 +113,13 @@ export async function withOrcadActivationLock<T>(
       })
     )
     await (retain ? orphanRetainedFence(options, fence) : releaseActivationFence(options, fence))
+    if (!retain) {
+      clearOrcadActivationFailure(options)
+    }
     return result
   } catch (error) {
+    // A fence this leaves behind reads as busy until it ages; recovery names this cause then.
+    noteOrcadActivationFailure(options, error)
     // Unconfirmed host work may still mutate state, so do not age its fence.
     if (!isUnconfirmedSshCommandTermination(error)) {
       await (

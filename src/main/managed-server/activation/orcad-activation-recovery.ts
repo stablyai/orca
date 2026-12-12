@@ -30,6 +30,10 @@ import type { OrcadManagedRefusal } from '../../../shared/remote-runtime/orcad-l
 import { resumeInterruptedOrcadCandidate } from './orcad-interrupted-candidate-resume'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
+import {
+  clearOrcadActivationFailure,
+  lastOrcadActivationFailure
+} from './orcad-activation-failure-note'
 
 export type OrcadActivationRecoveryResult =
   | { outcome: 'none' }
@@ -73,17 +77,22 @@ export async function recoverInterruptedOrcadActivation(
       const result = await reconcileOrcadTransaction(options, transaction)
       if (result.outcome !== 'recovered') {
         lock.retain()
+      } else {
+        clearOrcadActivationFailure(options)
       }
       return result
     })
   } catch (error) {
     if (error instanceof RemoteInstallLockBusyError) {
+      // The fence may be the one this desktop's failed run left: its cause is the real error.
+      const lastFailure = lastOrcadActivationFailure(options)
+      const failed = lastFailure
+        ? `The last activation from this desktop failed: ${lastFailure} `
+        : ''
       return {
         outcome: 'pending',
         code: 'orcad_recovery_transaction_still_fresh',
-        reason:
-          'The activation fence is held by a run that may still be working. Retry after the ' +
-          'install lock recovery window.'
+        reason: `The activation fence is held by a run that may still be working. ${failed}Retry after the install lock recovery window.`
       }
     }
     return {

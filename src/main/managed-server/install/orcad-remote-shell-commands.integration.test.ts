@@ -1,5 +1,6 @@
 // Execute generated commands in /bin/sh to catch quoting and shell-semantic errors.
 import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -18,7 +19,29 @@ import {
 } from '../../persistence/profile-state/documents/profile-state-documents'
 import { openProfileStateDatabase } from '../../persistence/profile-state/database/profile-state-database'
 import { orcadLivenessProbeCommand, parseOrcadLiveness } from './orcad-remote-launch'
-import { ORCAD_PID_FILENAME } from './orcad-remote-host-support'
+import {
+  ORCAD_LAUNCH_MACHINE_COMMAND,
+  ORCAD_PID_FILENAME,
+  ORCAD_PID_MACHINE_FILENAME
+} from './orcad-remote-host-support'
+import {
+  listRemoteInstallBaseDirsCommand,
+  MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES
+} from './remote-install-gc-listing-command'
+import { ORCAD_INSTALL_MODEL } from './remote-install-model'
+import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
+import { ORCAD_MACHINE_BOOT_COMMAND } from '../lifecycle/orcad-managed-crash-loop'
+import { remoteOrcadBuildHashCommand } from './orcad-remote-build-hash'
+import { ORCAD_LAUNCHER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_BUILD_HASH_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-build-identity'
+import {
+  orcadLaunchExitedDuringWait,
+  orcadReadinessWaitCommand
+} from './orcad-remote-readiness-wait'
+import {
+  orcadSnapshotSpaceCommand,
+  parseOrcadSnapshotSpace
+} from '../host-state/orcad-state-snapshot-space'
 import { parseOrcadStopOutcome, stopOrcadCommand } from './orcad-remote-process-control'
 import {
   captureOrcadStateSnapshotCommand,
@@ -29,7 +52,10 @@ import {
   restoreOrcadStateSnapshotCommand
 } from '../host-state/orcad-state-snapshot'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { ORCAD_WINDOWS_HOST_SCRIPT } from '../host-state/orcad-windows-host-script'
+import {
+  ORCAD_BUILD_HASH_MARKER,
+  ORCAD_WINDOWS_HOST_SCRIPT
+} from '../host-state/orcad-windows-host-script'
 
 const host = getRemoteHostPlatform('linux-x64')
 let root = ''
@@ -40,6 +66,9 @@ let versionDir = ''
 const launchedPids = new Set<number>()
 // Every case runs the Linux-host commands through /bin/sh, which Windows does not have.
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
+
+/** Stock Fedora WSL ships neither (#65477); both fail as a missing command would. */
+const WITHOUT_AWK_OR_PS = 'awk() { return 127; }; ps() { return 127; };'
 
 function sh(command: string): string {
   return execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
@@ -78,18 +107,18 @@ it.each(process.platform === 'win32' ? ['Windows'] : ['POSIX', 'Windows'])(
     }
     const run = (op: string): string =>
       execFileSync(process.execPath, [script, op, dataDir, snapshotDir], { encoding: 'utf8' })
-    const awkWithoutIntervals = `awk() {
-      case "$id_pattern" in *'{'*|*'}'*) return 2;; esac
-      command awk "$@"
-    };`
-    const compare = (): boolean =>
-      orcadSnapshotIsUnchanged(
-        windows
-          ? run('snapshot-compare')
-          : sh(
-              `${awkWithoutIntervals} ${compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir())}`
-            )
+    // Every POSIX answer must be the same on a distro without awk (#65477).
+    const compare = (): boolean => {
+      if (windows) {
+        return orcadSnapshotIsUnchanged(run('snapshot-compare'))
+      }
+      const command = compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir())
+      const [withAwk, withoutAwk] = ['', WITHOUT_AWK_OR_PS].map((shadow) =>
+        orcadSnapshotIsUnchanged(sh(`${shadow} ${command}`))
       )
+      expect(withoutAwk).toBe(withAwk)
+      return withAwk === true
+    }
 
     const profileDir = join(dataDir, 'profiles', 'p1')
     const primary = join(profileDir, 'profile-state.db')
@@ -156,7 +185,7 @@ describeOnPosix('state snapshot commands, run for real', () => {
   })
 
   it.each([
-    { profiles: 1, files: 300, addBackup: true, commands: ['find', 'diff', 'awk'] },
+    { profiles: 1, files: 300, addBackup: true, commands: ['find', 'diff'] },
     { profiles: 100, files: 1, addBackup: false, commands: ['find', 'diff'] }
   ])(
     'uses one profiles diff for $profiles profile(s) with $files unchanged file(s) each',
@@ -426,4 +455,119 @@ describeOnPosix('liveness and stop commands, run for real', () => {
   )
 
   // kill -0 alone would keep exited zombies live, blocking stop completion and GC.
+})
+
+describeOnPosix('commands on a distro without awk or ps (#65477)', () => {
+  const both = (command: string): string => {
+    const [withTools, withoutTools] = ['', WITHOUT_AWK_OR_PS].map((shadow) =>
+      sh(`${shadow} ${command}`)
+    )
+    expect(withoutTools).toBe(withTools)
+    return withTools ?? ''
+  }
+
+  it('lists only install and tombstone dirs for GC, at most the cap', () => {
+    const base = join(root, 'gc')
+    for (const name of [
+      'orcad-0.1.0+aa01',
+      'orcad-0.2.0+bb01.gc-tombstone.1.2',
+      'orcad-junk',
+      'relay-0.1.0'
+    ]) {
+      mkdirSync(join(base, name), { recursive: true })
+    }
+    writeFileSync(join(base, 'orcad-0.3.0'), 'a file, not a dir')
+    const list = listRemoteInstallBaseDirsCommand(host, base, ORCAD_INSTALL_MODEL)
+    expect(both(list).trim().split('\n').sort()).toEqual([
+      'orcad-0.1.0+aa01',
+      'orcad-0.2.0+bb01.gc-tombstone.1.2'
+    ])
+    for (let index = 0; index < MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES + 6; index++) {
+      mkdirSync(join(base, `orcad-1.0.${index}`))
+    }
+    expect(both(list).trim().split('\n')).toHaveLength(MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES)
+    expect(
+      both(listRemoteInstallBaseDirsCommand(host, join(root, 'none'), ORCAD_INSTALL_MODEL))
+    ).toBe('')
+  })
+
+  it('reads the build hash from the slot marker or by hashing the entry', () => {
+    const hashOf = (): string => both(remoteOrcadBuildHashCommand(host, versionDir)).trim()
+    writeFileSync(join(versionDir, ORCAD_LAUNCHER_FILENAME), 'launcher bytes')
+    const launcherHash = createHash('sha256').update('launcher bytes').digest('hex').slice(0, 16)
+    expect(hashOf()).toBe(`${ORCAD_BUILD_HASH_MARKER} ${launcherHash}`)
+    writeFileSync(join(versionDir, 'orcad'), 'standalone bytes')
+    writeFileSync(join(versionDir, ORCAD_BUILD_HASH_FILENAME), '0123456789abcdef\n')
+    expect(hashOf()).toBe(`${ORCAD_BUILD_HASH_MARKER} 0123456789abcdef`)
+  })
+
+  // comm sits in parens and may hold spaces, parens and ") " itself; fields count from the last one.
+  it('reads the boot identity past a comm with spaces and parens', () => {
+    const proc = join(root, 'proc')
+    mkdirSync(join(proc, 'sys', 'kernel', 'random'), { recursive: true })
+    mkdirSync(join(proc, '1'))
+    writeFileSync(join(proc, 'sys', 'kernel', 'random', 'boot_id'), 'boot-7\n')
+    const identity = (stat: string): string => {
+      writeFileSync(join(proc, '1', 'stat'), stat)
+      return both(`${posixCurrentBootIdentityAssignment(host, 'boot', proc)} printf %s "$boot"`)
+    }
+    const fields = 'S 0 1 1 0 -1 4194560 100 0 0 0 0 0 0 0 20 0 1 0 4242 1000 50\n'
+    expect(identity(`1 (systemd) ${fields}`)).toBe('linux:boot-7:4242')
+    expect(identity(`1 (my (init) 9 9 9) ${fields}`)).toBe('linux:boot-7:4242')
+    expect(identity(`1 (x) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20) ${fields}`)).toBe(
+      'linux:boot-7:4242'
+    )
+    expect(identity('1 (init) S 0 1\n')).toBe('')
+  })
+
+  it('sums snapshot space in the shell', () => {
+    const command = orcadSnapshotSpaceCommand(host, dataDir, join(root, 'snapshots'), baseDir(), [])
+    // Free space moves between runs; the sums must not.
+    const [withTools, withoutTools] = ['', WITHOUT_AWK_OR_PS].map((shadow) => {
+      const space = parseOrcadSnapshotSpace(sh(`${shadow} ${command ?? ''}`))
+      return space && { neededKb: space.neededKb, reclaimKb: space.reclaimKb }
+    })
+    expect(withoutTools).toEqual(withTools)
+    expect(withTools?.neededKb).toBeGreaterThan(0)
+    expect(withTools?.reclaimKb).toBe(0)
+  })
+
+  it.runIf(process.platform === 'linux')('reads the boot time from /proc/stat', () => {
+    const [withTools, withoutTools] = ['', WITHOUT_AWK_OR_PS].map((shadow) =>
+      sh(`${shadow} ${ORCAD_MACHINE_BOOT_COMMAND}`).trim().split('\n')
+    )
+    expect(withTools).toHaveLength(5)
+    // The last line is the clock, read a moment apart.
+    expect(withoutTools?.slice(0, 4)).toEqual(withTools?.slice(0, 4))
+    expect(withTools?.[3]).toMatch(/^\d+$/u)
+  })
+
+  // A launch that died before its parent reaped it is a zombie; without ps, /proc shows it.
+  it.runIf(process.platform === 'linux')(
+    'sees a launch exit during the readiness wait',
+    async () => {
+      const parent = spawn('/bin/sh', ['-c', 'sleep 0 & echo $!; exec sleep 30'], {
+        stdio: ['ignore', 'pipe', 'ignore']
+      })
+      try {
+        const zombie = await new Promise<string>((resolve) =>
+          parent.stdout.once('data', (data: Buffer) => resolve(data.toString().trim()))
+        )
+        await expect
+          .poll(() => readFileSync(`/proc/${zombie}/stat`, 'utf8').split(') ').at(-1)?.[0])
+          .toBe('Z')
+        writeFileSync(join(versionDir, ORCAD_PID_FILENAME), zombie)
+        writeFileSync(
+          join(versionDir, ORCAD_PID_MACHINE_FILENAME),
+          sh(ORCAD_LAUNCH_MACHINE_COMMAND)
+        )
+        for (const shadow of ['', WITHOUT_AWK_OR_PS]) {
+          const output = sh(`${shadow} ${orcadReadinessWaitCommand(host, versionDir, 5)}`)
+          expect(orcadLaunchExitedDuringWait(host, output)).toBe(true)
+        }
+      } finally {
+        parent.kill('SIGKILL')
+      }
+    }
+  )
 })
