@@ -77,6 +77,7 @@ export function WorktreeRowColorSubMenu({
           value={current ?? WORKSPACE_ROW_COLOR_PRESETS[0].color}
           onChange={onSelectColor}
           selected={Boolean(current) && !isPreset}
+          insideMenu
           label={t(
             'components.sidebar.WorktreeContextMenu.rowColorCustomLabel',
             'Custom row color'
