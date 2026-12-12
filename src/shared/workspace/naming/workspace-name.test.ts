@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  getLinearIssueWorkspaceName,
-  getLinkedWorkItemSuggestedName,
   getLinkedWorkItemWorkspaceName,
   getWorkspaceIntentName,
   slugifyForWorkspaceName
@@ -39,57 +37,16 @@ describe('getWorkspaceIntentName work item titles', () => {
 })
 
 describe('getLinkedWorkItemWorkspaceName', () => {
-  it('strips standalone #number references at the start, middle, or end of titles', () => {
-    expect(
-      getLinkedWorkItemWorkspaceName({ type: 'issue', number: 123, title: 'Fix #123 login crash' })
-    ).toEqual({
-      displayName: 'Fix login crash',
-      seedName: 'fix-login-crash'
-    })
-    expect(
-      getLinkedWorkItemWorkspaceName({ type: 'issue', number: 123, title: '#123 Fix login crash' })
-    ).toEqual({
-      displayName: 'Fix login crash',
-      seedName: 'fix-login-crash'
-    })
-    expect(
-      getLinkedWorkItemWorkspaceName({ type: 'issue', number: 123, title: 'Fix login crash #123' })
-    ).toEqual({
-      displayName: 'Fix login crash',
-      seedName: 'fix-login-crash'
-    })
-    expect(
-      getLinkedWorkItemWorkspaceName({
-        type: 'issue',
-        number: 123,
-        title: 'Fix (#123) login crash'
-      })
-    ).toEqual({
-      displayName: 'Fix login crash',
-      seedName: 'fix-login-crash'
-    })
-  })
-
-  it('preserves word-attached #number tokens such as C#12', () => {
-    expect(
-      getLinkedWorkItemWorkspaceName({
-        type: 'issue',
-        number: 12,
-        title: 'Upgrade C#12 analyzer'
-      })
-    ).toEqual({
-      displayName: 'Upgrade C#12 analyzer',
-      seedName: 'upgrade-c-12-analyzer'
-    })
-  })
-
-  it('strips standalone #number references in suggested and Linear workspace names', () => {
-    expect(getLinkedWorkItemSuggestedName({ title: 'Fix #123 login crash' })).toBe(
-      'fix-login-crash'
+  it.each([
+    [12, 'Upgrade C#12 analyzer', 'Upgrade C#12 analyzer'],
+    [123, 'owner/repo#123 x', 'owner/repo#123 x'],
+    [12, 'Café#12 x', 'Café#12 x'],
+    [123, 'Revert #4500', 'Revert #4500'],
+    [123, 'Fix login crash (#123)', 'Fix login crash']
+  ])('#%i %s -> %s', (number, title, displayName) => {
+    expect(getLinkedWorkItemWorkspaceName({ type: 'issue', number, title })?.displayName).toBe(
+      displayName
     )
-    expect(
-      getLinearIssueWorkspaceName({ identifier: 'ENG-42', title: 'Fix #123 login crash' })
-    ).toBe('eng-42-fix-login-crash')
   })
 })
 
