@@ -27,6 +27,7 @@ function clientWithSpy() {
 }
 
 const MIXED_FILES = `report.txt${REPEATED_FLAG_SEPARATOR}`
+const MIXED_LABELS = `bug${REPEATED_FLAG_SEPARATOR}`
 
 describe('empty selector flags', () => {
   beforeEach(() => vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, undefined))
@@ -337,6 +338,35 @@ describe('empty selector flags', () => {
         ['title', 'Tasks']
       ],
       `Alpha${REPEATED_FLAG_SEPARATOR}`
+    ],
+    // A blank repeated --label used to write only the labels that survived the drop.
+    [
+      'jira label add (blank among labels)',
+      'label',
+      ['jira', 'label', 'add'],
+      [['key', 'PROJ-1']],
+      MIXED_LABELS
+    ],
+    [
+      'jira label set (blank among labels)',
+      'label',
+      ['jira', 'label', 'set'],
+      [['key', 'PROJ-1']],
+      MIXED_LABELS
+    ],
+    [
+      'linear label add (blank among labels)',
+      'label',
+      ['linear', 'label', 'add'],
+      [['id', 'ENG-1']],
+      MIXED_LABELS
+    ],
+    [
+      'linear create (blank among labels)',
+      'label',
+      ['linear', 'create'],
+      [['title', 'Follow-up']],
+      MIXED_LABELS
     ],
     ['slack read', 'before', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],
     ['slack read', 'download', ['slack', 'read'], [['ref', 'slack:T1:C1:1.0']]],

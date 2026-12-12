@@ -18,8 +18,8 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -98,7 +98,7 @@ export function getRequiredRepeatedStringFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): string[] {
-  const values = getRepeatedStringFlag(flags, name)
+  const values = getPresentNonBlankRepeatedStringFlag(flags, name)
   if (values.length === 0) {
     throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
   }
