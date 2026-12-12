@@ -117,8 +117,8 @@ function harness(initialRows: Worktree[] = [row(WS_1), row(WS_2), row(WS_B, REPO
           return false
         }
         holders.set(ptyId, target)
-        if (heldInput) {
-          written.push({ ptyId, text: heldInput })
+        if (heldInput && heldInput.length > 0) {
+          written.push({ ptyId, text: heldInput.map((segment) => segment.data).join('') })
         }
         return true
       },
@@ -223,7 +223,15 @@ const tick = async (): Promise<void> => {
   }
 }
 const answer = (pending: PendingRelease, heldInput: Record<string, string> = {}): void =>
-  pending.answer({ transferId: pending.request.transferId, heldInput })
+  pending.answer({
+    transferId: pending.request.transferId,
+    heldInput: Object.fromEntries(
+      Object.entries(heldInput).map(([ptyId, data]) => [
+        ptyId,
+        [{ data, inputKind: 'driving' as const }]
+      ])
+    )
+  })
 
 describe('REVIEW-55819 adversarial: one owner per workspace at every step', () => {
   it('A1. two moves of the same workspace: the second is refused busy and the first lands', async () => {

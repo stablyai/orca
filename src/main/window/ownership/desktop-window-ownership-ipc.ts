@@ -11,9 +11,17 @@ import {
   parseOwnershipAgentLaunchAck,
   parseOwnershipAgentLaunchRequest,
   type OwnershipAgentLaunchResult,
-  type OwnershipReleaseRequest,
-  type OwnershipReleaseResponse
+  type OwnershipReleaseRequest
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import {
+  settleHeldPtyInput,
+  type MainHeldPtyInputSegment
+} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import type { MainOwnershipReleaseResponse } from '../../runtime/window-ownership/window-ownership-ports'
+import {
+  parseOwnershipReleaseResponse,
+  settleAllHeldInput
+} from './ownership-release-response-parser'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
@@ -26,7 +34,7 @@ const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 type PendingRelease = {
   readonly webContentsId: number
   readonly workspaces: ReadonlySet<WorkspaceIdentity>
-  readonly resolve: (response: OwnershipReleaseResponse | null) => void
+  readonly resolve: (response: MainOwnershipReleaseResponse | null) => void
   readonly cleanup: () => void
 }
 
@@ -40,31 +48,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parseReleaseResponse(raw: unknown): OwnershipReleaseResponse | null {
-  if (!isPlainObject(raw)) {
-    return null
-  }
-  const transferId = raw.transferId
-  if (typeof transferId !== 'string' || transferId.length === 0) {
-    return null
-  }
-  const heldInput: Record<string, string> = {}
-  const rawHeldInput = raw.heldInput
-  if (isPlainObject(rawHeldInput)) {
-    for (const [ptyId, text] of Object.entries(rawHeldInput)) {
-      if (typeof text === 'string' && text.length > 0) {
-        heldInput[ptyId] = text
-      }
-    }
-  }
-  return { transferId, heldInput }
-}
-
 export function installDesktopWindowOwnershipIpc(deps: {
   readonly runtime: OrcaRuntimeService
   readonly onLateHeldInput?: (
     ptyId: string,
-    text: string,
+    segments: readonly MainHeldPtyInputSegment[],
     allowedWorkspaces: ReadonlySet<WorkspaceIdentity>
   ) => void
 }): {
@@ -72,7 +60,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     windowKey: string,
     request: OwnershipReleaseRequest,
     timeoutMs: number
-  ) => Promise<OwnershipReleaseResponse | null>
+  ) => Promise<MainOwnershipReleaseResponse | null>
   readonly dispose: () => void
 } {
   const { runtime, onLateHeldInput } = deps
@@ -133,13 +121,13 @@ export function installDesktopWindowOwnershipIpc(deps: {
     windowKey: string,
     request: OwnershipReleaseRequest,
     timeoutMs: number
-  ): Promise<OwnershipReleaseResponse | null> => {
+  ): Promise<MainOwnershipReleaseResponse | null> => {
     const entry = appWindowByKey(windowKey)
     if (!entry) {
       return Promise.resolve(null)
     }
     const allowedWorkspaces = new Set<WorkspaceIdentity>(request.workspaces)
-    return new Promise<OwnershipReleaseResponse | null>((resolve) => {
+    return new Promise<MainOwnershipReleaseResponse | null>((resolve) => {
       let settled = false
       const win = entry.window
       const contents = win.webContents
@@ -150,7 +138,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
         contents.off('destroyed', onGone)
         contents.off('render-process-gone', onGone)
       }
-      const settle = (response: OwnershipReleaseResponse | null): void => {
+      const settle = (response: MainOwnershipReleaseResponse | null): void => {
         if (settled) {
           return
         }
@@ -261,7 +249,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
   ipcMain.on(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
 
   const onReleased = (event: IpcMainEvent, raw: unknown): void => {
-    const response = parseReleaseResponse(raw)
+    const response = parseOwnershipReleaseResponse(raw, event.sender)
     if (!response) {
       return
     }
@@ -271,15 +259,23 @@ export function installDesktopWindowOwnershipIpc(deps: {
         // Keep transferId briefly so post-reply keys drained on detach/moved still deliver (R1).
         rememberFollowUpRelease(response.transferId, pending.webContentsId, pending.workspaces)
         pending.resolve(response)
+      } else {
+        settleAllHeldInput(response.heldInput, false)
       }
       return
     }
     const followUp = followUpReleases.get(response.transferId)
     if (followUp && followUp.webContentsId === event.sender.id) {
-      for (const [ptyId, text] of Object.entries(response.heldInput)) {
-        onLateHeldInput?.(ptyId, text, followUp.workspaces)
+      for (const [ptyId, segments] of Object.entries(response.heldInput)) {
+        if (!onLateHeldInput) {
+          settleHeldPtyInput(segments, false)
+        } else {
+          onLateHeldInput(ptyId, segments, followUp.workspaces)
+        }
       }
+      return
     }
+    settleAllHeldInput(response.heldInput, false)
   }
   ipcMain.removeAllListeners('ownership:released')
   ipcMain.on('ownership:released', onReleased)

@@ -123,7 +123,12 @@ function createBotHarness(options: {
       },
       requestRelease: async (_windowKey, request) => ({
         transferId: request.transferId,
-        heldInput: options.heldInput ?? {}
+        heldInput: Object.fromEntries(
+          Object.entries(options.heldInput ?? {}).map(([ptyId, data]) => [
+            ptyId,
+            [{ data, inputKind: 'driving' as const }]
+          ])
+        )
       }),
       notifyReleaseAborted: () => {},
       broadcastChanged: () => {
@@ -138,7 +143,11 @@ function createBotHarness(options: {
       movePtyToWindow: (ptyId, targetWindowKey, heldInput) => {
         portCallbacks.onMovePty?.(ptyId, targetWindowKey)
         holders.set(ptyId, targetWindowKey)
-        heldInputsWritten.push({ ptyId, toWindowKey: targetWindowKey, heldInput })
+        heldInputsWritten.push({
+          ptyId,
+          toWindowKey: targetWindowKey,
+          heldInput: heldInput?.map((segment) => segment.data).join('')
+        })
         return true
       },
       bindPtyToWindow: (ptyId, ownerWindowKey) => {

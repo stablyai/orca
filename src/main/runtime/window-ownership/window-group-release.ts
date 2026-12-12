@@ -223,7 +223,7 @@ export async function executeGroupRelease(
   state.lockWorkspaces([ws])
   try {
     const held = params.skipQuiesce
-      ? { byPty: new Map<string, string>(), delivered: new Set<string>(), transfers: [] }
+      ? { byPty: new Map(), delivered: new Set<string>(), transfers: [] }
       : await quiesceTabs(ctx, ws, tabsOf(), new Set())
     // Read after quiesce: tabs closed or opened in the window meanwhile go with it.
     const claims = claimsOf()

@@ -169,7 +169,7 @@ export function movePtyToWindow(
     }
     moved = true
   }
-  if (moved && options?.heldInput) {
+  if (moved && options?.heldInput && options.heldInput.length > 0) {
     attachedToSlot ??= session.ptyWindowHolders.resolveLiveSlot(ptyId)
     writeHeldInputAfterMove(
       session,

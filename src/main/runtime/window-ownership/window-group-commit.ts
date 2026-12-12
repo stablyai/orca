@@ -1,6 +1,11 @@
 // The commit of a tab or group move: quiesce the moved tabs, then claims, holders and the layout write in one task.
 
 import { randomUUID } from 'node:crypto'
+import {
+  appendMainHeldPtyInput,
+  settleHeldPtyInput,
+  type MainHeldPtyInputSegment
+} from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
 import {
@@ -37,7 +42,10 @@ export type GroupTransferContext = {
   readonly targetReadyTimeoutMs: number
 }
 
-export type HeldInput = { readonly byPty: Map<string, string>; readonly delivered: Set<string> }
+export type HeldInput = {
+  readonly byPty: Map<string, MainHeldPtyInputSegment[]>
+  readonly delivered: Set<string>
+}
 
 export type Committed = { ok: true } | { ok: false; code: 'commit_failed' | 'target_failed' }
 
@@ -93,7 +101,7 @@ export async function quiesceTabs(
   const { state, ports } = ctx
   const read = state.readWorkspace
   const sources = new Set(tabIds.map((tabId) => ownerOfTab(state, read, ws, tabId)))
-  const byPty = new Map<string, string>()
+  const byPty = new Map<string, MainHeldPtyInputSegment[]>()
   const transfers: { windowKey: string; transferId: string }[] = []
   const moving = new Set(tabIds)
   const tabOf = ptyTabResolver(state, read(ws))
@@ -110,11 +118,18 @@ export async function quiesceTabs(
           { transferId, workspaces: [ws], tabIds },
           ctx.quiesceTimeoutMs
         )
-        for (const [ptyId, text] of Object.entries(response?.heldInput ?? {})) {
+        for (const [ptyId, segments] of Object.entries(response?.heldInput ?? {})) {
           const tabId = tabOf(ptyId)
           // A window that holds its whole workspace may answer for unmoved panes too (R5).
-          if (text && state.workspaceByPty.get(ptyId) === ws && tabId && moving.has(tabId)) {
-            byPty.set(ptyId, (byPty.get(ptyId) ?? '') + text)
+          if (
+            segments.length > 0 &&
+            state.workspaceByPty.get(ptyId) === ws &&
+            tabId &&
+            moving.has(tabId)
+          ) {
+            appendMainHeldPtyInput(byPty, ptyId, segments)
+          } else {
+            settleHeldPtyInput(segments, false)
           }
         }
       } catch {

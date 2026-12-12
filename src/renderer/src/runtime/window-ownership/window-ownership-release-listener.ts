@@ -16,7 +16,9 @@ import {
   beginOwnershipReleaseHold,
   clearOwnershipReleaseHoldForPty,
   clearOwnershipReleaseHoldsForWorkspaces,
+  clearPendingOwnershipHeldInputAcks,
   setOwnershipReleasePostReplyDrain,
+  settleOwnershipHeldInputAck,
   takeOwnershipHeldInput
 } from './pty-ownership-release-hold'
 
@@ -226,9 +228,15 @@ export function installWindowOwnershipReleaseListener(deps: {
 
   const unsubAborted = ownership.onReleaseAborted(({ transferId }) => {
     releasingWorkspacesByTransferId.delete(transferId)
-    abortOwnershipReleaseHold(transferId, (ptyId, data) => {
-      window.api.pty.write(ptyId, data, 'driving')
-    })
+    abortOwnershipReleaseHold(transferId, (ptyId, segment) =>
+      segment.ackId !== undefined
+        ? window.api.pty.writeAccepted(ptyId, segment.data, segment.inputKind)
+        : window.api.pty.write(ptyId, segment.data, segment.inputKind)
+    )
+  })
+
+  const unsubHeldInputSettled = ownership.onHeldInputSettled?.(({ ackId, accepted }) => {
+    settleOwnershipHeldInputAck(ackId, accepted)
   })
 
   // Clear and drain any lingering release holds when a move commits, even if removed already emptied tabs (R1).
@@ -259,8 +267,10 @@ export function installWindowOwnershipReleaseListener(deps: {
   return () => {
     releasingWorkspacesByTransferId.clear()
     setOwnershipReleasePostReplyDrain(null)
+    clearPendingOwnershipHeldInputAcks()
     unsubRelease()
     unsubAborted()
+    unsubHeldInputSettled?.()
     unsubMoved?.()
   }
 }

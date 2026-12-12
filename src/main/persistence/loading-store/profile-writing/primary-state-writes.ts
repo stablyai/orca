@@ -200,19 +200,18 @@ export class PrimaryStateWriteOperations {
   }
 }
 
+export function flushScheduledWrite(owner: PrimaryStateWriteOperations): void {
+  const context = owner[primaryStateWriteOperationsContext]
+  void enqueueWrite(owner, { skipIfClean: true }).catch((error) => {
+    if (shouldRetryFailedWriteBehind(context, error)) {
+      scheduleWriteBehindFlush(owner, true)
+    }
+  })
+}
+
 export function scheduleWriteBehindFlush(owner: PrimaryStateWriteOperations, retry = false): void {
   const context = owner[primaryStateWriteOperationsContext]
-  scheduleWriteBehindTimer(
-    context,
-    () => {
-      void enqueueWrite(owner, { skipIfClean: true }).catch((error) => {
-        if (shouldRetryFailedWriteBehind(context, error)) {
-          scheduleWriteBehindFlush(owner, true)
-        }
-      })
-    },
-    retry
-  )
+  scheduleWriteBehindTimer(context, () => flushScheduledWrite(owner), retry)
 }
 
 export function enqueueWrite(

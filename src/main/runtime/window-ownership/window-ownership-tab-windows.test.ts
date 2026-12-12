@@ -117,7 +117,13 @@ function harness(
       requestRelease: async (windowKey, request) => {
         releases.push({ windowKey, ...(request.tabIds ? { tabIds: request.tabIds } : {}) })
         observe('quiesce')
-        return { transferId: request.transferId, heldInput: options.heldInput ?? {} }
+        const heldInput = Object.fromEntries(
+          Object.entries(options.heldInput ?? {}).map(([ptyId, data]) => [
+            ptyId,
+            [{ data, inputKind: 'driving' as const }]
+          ])
+        )
+        return { transferId: request.transferId, heldInput }
       },
       notifyReleaseAborted: () => {},
       broadcastChanged: () => observe('broadcast'),
@@ -127,11 +133,12 @@ function harness(
       listRegisteredWindowKeys: () => [...live]
     },
     ptys: {
-      movePtyToWindow: (ptyId, to, text) => {
+      movePtyToWindow: (ptyId, to, segments) => {
         if (options.ptyMoveFails) {
           return false
         }
         holders.set(ptyId, to)
+        const text = segments?.map((segment) => segment.data).join('')
         held.push({ ptyId, to, ...(text ? { text } : {}) })
         observe(`move:${ptyId}`)
         return true

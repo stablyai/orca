@@ -266,7 +266,7 @@ export class WindowGroupOwnership {
     if (stale.length > 0) {
       void this.deps.enqueueMutation(async () => {
         for (const ws of stale) {
-          const held = { byPty: new Map<string, string>(), delivered: new Set<string>() }
+          const held = { byPty: new Map(), delivered: new Set<string>() }
           await runCommit(this.ctx(), ws, null, noClaimChange, held, 'claim')
         }
       })

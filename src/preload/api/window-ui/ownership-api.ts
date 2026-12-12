@@ -10,6 +10,7 @@ import type {
   OwnershipAgentLaunchRequest,
   OwnershipAgentLaunchResult,
   OwnershipCreatedElsewhereNotice,
+  OwnershipHeldInputSettledNotice,
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
@@ -38,5 +39,6 @@ export type WindowOwnershipApi = {
   replyLaunchAgentResult: (ack: OwnershipAgentLaunchAck) => void
   onRelease: (callback: (request: OwnershipReleaseRequest) => void) => () => void
   onReleaseAborted: (callback: (payload: { transferId: string }) => void) => () => void
+  onHeldInputSettled?: (callback: (notice: OwnershipHeldInputSettledNotice) => void) => () => void
   replyReleased: (response: OwnershipReleaseResponse) => void
 }

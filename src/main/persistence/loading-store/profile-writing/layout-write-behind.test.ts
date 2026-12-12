@@ -551,6 +551,33 @@ describe('layout-only write-behind persistence', () => {
     }
   })
 
+  it('retries a failed ordinary delayed (default) save until it persists', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const harness = await createAdversarialHarness()
+      const nextFontSize = harness.store.getSettings().terminalFontSize + 3
+      harness.store.updateSettings({ terminalFontSize: nextFontSize })
+
+      expect(harness.store.getSettings().terminalFontSize).toBe(nextFontSize)
+      expect(harness.readDiskState().settings.terminalFontSize).not.toBe(nextFontSize)
+
+      harness.authority.failNextWrite()
+      vi.advanceTimersByTime(1_000)
+      await harness.store.waitForPendingWrite()
+
+      expect(errSpy).toHaveBeenCalledWith('[persistence] Failed to write state:', expect.any(Error))
+      expect(harness.readDiskState().settings.terminalFontSize).not.toBe(nextFontSize)
+
+      // Without another edit or manual flush, the retry timer persists the failed default save.
+      vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_RETRY_MS)
+      await harness.store.waitForPendingWrite()
+      expect(harness.readDiskState().settings.terminalFontSize).toBe(nextFontSize)
+    } finally {
+      errSpy.mockRestore()
+    }
+  })
+
   it('admits write-behind edits while a background snapshot is busy, rejects closed writer, and keeps existing-pane reattach on the fast lane', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const harness = await createAdversarialHarness()

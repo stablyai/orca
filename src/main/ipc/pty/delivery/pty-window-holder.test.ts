@@ -429,13 +429,19 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)
 
     // Failed move to dead window must not write heldInput.
-    expect(movePtyToWindow('pty-1', deadWindow.asDelivery(), { heldInput: 'must-not-write' })).toBe(
-      false
-    )
+    expect(
+      movePtyToWindow('pty-1', deadWindow.asDelivery(), {
+        heldInput: [{ data: 'must-not-write', inputKind: 'driving' }]
+      })
+    ).toBe(false)
     expect(fakeProvider.writes).toEqual([])
 
     // Commit with heldInput writes it once synchronously after switching the holder.
-    expect(movePtyToWindow('pty-1', windowB.asDelivery(), { heldInput: 'held-keys' })).toBe(true)
+    expect(
+      movePtyToWindow('pty-1', windowB.asDelivery(), {
+        heldInput: [{ data: 'held-keys', inputKind: 'driving' }]
+      })
+    ).toBe(true)
     expect(fakeProvider.writes).toEqual([{ id: 'pty-1', data: 'held-keys' }])
 
     // Late writes from the old window after the switch are rejected.
@@ -904,7 +910,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
       const refusedLarge: HeldInputRefusedNotice[] = []
       expect(
         movePtyToWindow('pty-1', windowB.asDelivery(), {
-          heldInput: largePaste,
+          heldInput: [{ data: largePaste, inputKind: 'driving' }],
           onHeldInputRefused: (notice) => refusedLarge.push(notice)
         })
       ).toBe(true)
@@ -933,7 +939,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
       const refusedNotices: HeldInputRefusedNotice[] = []
       expect(
         movePtyToWindow('pty-2', windowB.asDelivery(), {
-          heldInput: 'refused-keys',
+          heldInput: [{ data: 'refused-keys', inputKind: 'driving' }],
           onHeldInputRefused: (notice) => refusedNotices.push(notice)
         })
       ).toBe(true)
@@ -953,7 +959,7 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
       const oversizedNotices: HeldInputRefusedNotice[] = []
       expect(
         movePtyToWindow('pty-3', windowB.asDelivery(), {
-          heldInput: oversized,
+          heldInput: [{ data: oversized, inputKind: 'driving' }],
           onHeldInputRefused: (notice) => oversizedNotices.push(notice)
         })
       ).toBe(true)

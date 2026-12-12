@@ -7,7 +7,10 @@ import { classifyTerminalProcessInspectionFailure } from '../../../../../shared/
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
-import { captureOwnershipHeldInput } from '../../window-ownership/pty-ownership-release-hold'
+import {
+  isOwnershipReleaseHeld,
+  writeAcceptedPtyOrHoldDuringRelease
+} from '../../window-ownership/pty-ownership-release-hold'
 
 const DESKTOP_RUNTIME_CLIENT = { id: 'orca-desktop', type: 'desktop' } as const
 
@@ -31,9 +34,12 @@ export async function sendRuntimePtyInputVerified(
   }
   const owner = getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {
-    if (!options?.requireWriteSettlement && captureOwnershipHeldInput(ptyId, data)) {
-      recordRuntimeTerminalInputForPtyId(ptyId)
-      return true
+    if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
+      const accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
+      if (accepted) {
+        recordRuntimeTerminalInputForPtyId(ptyId)
+      }
+      return accepted
     }
     if (options?.requireWriteSettlement) {
       // Why: an answer that dismisses its card must not fall back to an unacknowledged write.

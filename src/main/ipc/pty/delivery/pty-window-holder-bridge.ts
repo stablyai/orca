@@ -1,4 +1,54 @@
+import type { HeldPtyInputSegment } from '../../../../shared/window-ownership/window-ownership-contracts'
 import type { PtyRendererDelivery } from '../session'
+
+export type MainHeldPtyInputSegment = HeldPtyInputSegment & {
+  readonly onSettled?: (accepted: boolean) => void
+}
+
+export function settleHeldPtyInput(
+  segments: readonly MainHeldPtyInputSegment[] | undefined,
+  accepted: boolean
+): void {
+  if (!segments) {
+    return
+  }
+  for (const segment of segments) {
+    segment.onSettled?.(accepted)
+  }
+}
+
+export function appendMainHeldPtyInput(
+  target: Map<string, MainHeldPtyInputSegment[]>,
+  ptyId: string,
+  incoming: readonly MainHeldPtyInputSegment[]
+): void {
+  if (incoming.length === 0) {
+    return
+  }
+  const existing = target.get(ptyId)
+  if (!existing) {
+    target.set(ptyId, [...incoming])
+    return
+  }
+  for (const segment of incoming) {
+    const last = existing.at(-1)
+    if (
+      last &&
+      last.ackId === undefined &&
+      last.onSettled === undefined &&
+      segment.ackId === undefined &&
+      segment.onSettled === undefined &&
+      last.inputKind === segment.inputKind
+    ) {
+      existing[existing.length - 1] = {
+        data: last.data + segment.data,
+        inputKind: last.inputKind
+      }
+    } else {
+      existing.push(segment)
+    }
+  }
+}
 
 export type HeldInputRefusalReason =
   | 'input_paused'
@@ -14,7 +64,7 @@ export type HeldInputRefusedNotice = {
 }
 
 export type MovePtyToWindowOptions = {
-  heldInput?: string
+  heldInput?: readonly MainHeldPtyInputSegment[]
   onHeldInputRefused?: (notice: HeldInputRefusedNotice) => void
   /** Allow detaching to unheld main when main is closed (macOS pop-out return to closed main). */
   allowUnheldFallback?: boolean

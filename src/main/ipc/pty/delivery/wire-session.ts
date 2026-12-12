@@ -107,11 +107,12 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     writeOffLostRendererDelivery(session, slot, report)
   session.getRendererInFlightCharsForPty = (id, slot) =>
     getRendererInFlightCharsForPty(session, id, slot)
-  const { writePtyInput } = createPtyWriteInput({
+  const { writePtyInput, writePtyInputAccepted } = createPtyWriteInput({
     ptyWindowHolders: session.ptyWindowHolders,
     runtime: session.runtime
   })
   session.writePtyInput = writePtyInput
+  session.writePtyInputAccepted = writePtyInputAccepted
   session.movePtyToWindow = (ptyId, targetWindow, options) =>
     movePtyToWindow(session, ptyId, targetWindow, options)
   session.setDefaultWindow = (window) => setDefaultPtyWindow(session, window)

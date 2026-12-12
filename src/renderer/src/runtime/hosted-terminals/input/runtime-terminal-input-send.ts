@@ -44,7 +44,7 @@ function sendRuntimePtyInputWithinLimit(
 ): boolean {
   const owner = getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {
-    if (!captureOwnershipHeldInput(ptyId, data)) {
+    if (!captureOwnershipHeldInput(ptyId, data, inputKind)) {
       window.api.pty.write(ptyId, data, inputKind)
     }
     recordRuntimeTerminalInputForPtyId(ptyId)

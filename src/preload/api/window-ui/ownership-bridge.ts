@@ -10,10 +10,12 @@ import {
 } from '../../../shared/window-ownership/window-identity-arguments'
 import {
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
+  OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
   type OwnershipAgentLaunchRequest,
   type OwnershipCreatedElsewhereNotice,
+  type OwnershipHeldInputSettledNotice,
   type OwnershipMoveFailedNotice,
   type OwnershipMovedNotice,
   type OwnershipReleaseRequest
@@ -89,6 +91,14 @@ export const ownershipApi: WindowOwnershipApi = {
       callback(payload)
     ipcRenderer.on('ownership:releaseAborted', listener)
     return () => ipcRenderer.removeListener('ownership:releaseAborted', listener)
+  },
+  onHeldInputSettled: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      notice: OwnershipHeldInputSettledNotice
+    ): void => callback(notice)
+    ipcRenderer.on(OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL, listener)
   },
   replyReleased: (response) => {
     ipcRenderer.send('ownership:released', response)
