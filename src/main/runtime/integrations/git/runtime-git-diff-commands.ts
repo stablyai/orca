@@ -17,6 +17,7 @@ import {
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost
 } from './runtime-git-command-target'
+import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
 
 export class RuntimeGitDiffCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -145,6 +146,8 @@ export class RuntimeGitDiffCommands {
 
   async getRuntimeGitRemoteRepoLink(worktreeSelector: string): Promise<RemoteRepoWebLink | null> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    // Looked up when the row menu opens, so it must not boot a stopped WSL distro (E9).
+    await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
     return requireRuntimeGitProvider(target).getRemoteRepoLink(target.worktree.path)
   }
 

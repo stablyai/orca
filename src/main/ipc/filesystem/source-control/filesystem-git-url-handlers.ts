@@ -13,6 +13,7 @@ import { validateFullGitObjectId } from '../../../filesystem/local-file-io/files
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 
 export function registerFilesystemGitUrlHandlers(
   context: FilesystemHandlerContext,
@@ -66,14 +67,16 @@ export function registerFilesystemGitUrlHandlers(
       args: { worktreePath: string; connectionId?: string }
     ): Promise<RemoteRepoWebLink | null> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
+      // Looked up when the row menu opens, so it must not boot a stopped WSL distro (E9).
+      return readWorktreeGitUnlessWslStopped(
         store,
         args.worktreePath,
-        worktreePath
+        false,
+        async (worktreePath, gitOptions) => {
+          await awaitWindowsHostGitEnvironmentReady({ ...gitOptions, cwd: worktreePath })
+          return getRemoteRepoLink(worktreePath, gitOptions)
+        }
       )
-      await awaitWindowsHostGitEnvironmentReady({ ...gitOptions, cwd: worktreePath })
-      return getRemoteRepoLink(worktreePath, gitOptions)
     }
   )
 }
