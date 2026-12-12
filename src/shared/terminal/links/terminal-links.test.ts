@@ -241,6 +241,18 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    ['[ERROR] /home/u/app/A.kt: (12, 5) Unresolved reference: x', 12, '/home/u/app/A.kt', 12, 5],
+    ['e: C:\\src\\app\\A.kt: (3, 14): Unresolved reference: x', 8, 'C:\\src\\app\\A.kt', 3, 14],
+    ['Changed src/a.ts: (12) files', 9, 'src/a.ts', null, null],
+    ['e: /src/A.kt: (99999999999999999999, 5): x', 5, '/src/A.kt', null, null]
+  ])(
+    'reads the line and column kotlinc prints after %s',
+    (lineText, column, pathText, line, col) => {
+      expect(readingsAt(lineText, column)).toContainEqual({ pathText, line, column: col })
+    }
+  )
+
+  it.each([
     ['boom at a.pl line 3.', 9, 'a.pl', 3],
     ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
     ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
