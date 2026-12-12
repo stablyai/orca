@@ -10,18 +10,24 @@ export type ScoredProjectOption = {
   detailHits: readonly number[]
 }
 
-function substringHits(text: string, query: string): number[] | null {
-  const at = text.toLowerCase().indexOf(query)
-  return at === -1 ? null : Array.from({ length: query.length }, (_, offset) => at + offset)
+// macOS names are NFD, keys type NFC: try the query decomposed too so NFD rows match with aligned highlights; ASCII needs no fallback.
+function searchQueryVariants(query: string): readonly string[] {
+  const decomposed = query.normalize('NFD')
+  return decomposed === query ? [query] : [query, decomposed]
 }
 
-/** Allow loose subsequences only in names; detail text would create noisy matches such as scr in hosts configured. */
-function nameHitsFor(name: string, query: string): number[] | null {
-  const verbatim = substringHits(name, query)
-  if (verbatim) {
-    return verbatim
+function substringHits(text: string, queries: readonly string[]): number[] | null {
+  const lower = text.toLowerCase()
+  for (const query of queries) {
+    const at = lower.indexOf(query)
+    if (at !== -1) {
+      return Array.from({ length: query.length }, (_, offset) => at + offset)
+    }
   }
-  const haystack = name.toLowerCase()
+  return null
+}
+
+function subsequenceHits(haystack: string, query: string): number[] | null {
   const hits: number[] = []
   let cursor = 0
   for (const char of query) {
@@ -33,6 +39,22 @@ function nameHitsFor(name: string, query: string): number[] | null {
     cursor = found + 1
   }
   return hits
+}
+
+/** Allow loose subsequences only in names; detail text would create noisy matches such as scr in hosts configured. */
+function nameHitsFor(name: string, queries: readonly string[]): number[] | null {
+  const verbatim = substringHits(name, queries)
+  if (verbatim) {
+    return verbatim
+  }
+  const haystack = name.toLowerCase()
+  for (const query of queries) {
+    const hits = subsequenceHits(haystack, query)
+    if (hits) {
+      return hits
+    }
+  }
+  return null
 }
 
 function nameScore(name: string, hits: readonly number[]): number {
@@ -52,17 +74,17 @@ export function rankProjectOptions(
   if (isNewWorkspaceProjectOptionQueryTooLarge(rawQuery)) {
     return []
   }
-  const query = rawQuery.trim().toLowerCase()
+  const queries = searchQueryVariants(rawQuery.trim().toLowerCase())
   const scored: ScoredProjectOption[] = []
   for (const option of options) {
     const recentAt = recentIds.indexOf(option.id)
     const recency = recentAt === -1 ? 0 : 32 - recentAt * 4
-    if (query.length === 0) {
+    if (queries[0].length === 0) {
       scored.push({ option, score: recency, nameHits: [], detailHits: [] })
       continue
     }
-    const nameHits = nameHitsFor(option.displayName, query)
-    const detailHits = substringHits(option.detail, query)
+    const nameHits = nameHitsFor(option.displayName, queries)
+    const detailHits = substringHits(option.detail, queries)
     if (!nameHits && !detailHits) {
       continue
     }
