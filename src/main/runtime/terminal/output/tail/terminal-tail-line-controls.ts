@@ -59,16 +59,16 @@ export function splitRetainedTerminalTailSegments(value: string): {
   }
   const omittedCompleteCount = Math.max(0, completeLineCount - MAX_TAIL_LINES)
   let segmentStart = 0
-  if (omittedCompleteCount > 0) {
-    let seen = 0
-    pos = newlineIndex
-    while (pos !== -1) {
-      seen += 1
-      if (seen === omittedCompleteCount) {
-        segmentStart = pos + 1
-        break
-      }
-      pos = value.indexOf('\n', pos + 1)
+  // Locate the retained suffix from whichever end has fewer newlines to skip.
+  if (omittedCompleteCount > MAX_TAIL_LINES) {
+    let end = value.length
+    for (let i = 0; i <= MAX_TAIL_LINES; i++) {
+      end = value.lastIndexOf('\n', end - 1)
+    }
+    segmentStart = end + 1
+  } else if (omittedCompleteCount > 0) {
+    for (let i = 0; i < omittedCompleteCount; i++) {
+      segmentStart = value.indexOf('\n', segmentStart) + 1
     }
   }
   const completeSegments: string[] = []
@@ -98,44 +98,6 @@ export function processTerminalTailCompleteSegments(segments: string[]): string[
   }
   processed.reverse()
   return processed
-}
-
-/** Single backward pass: slices and applies line controls only for retained tail rows within line and char caps. */
-export function extractRetainedTerminalTailLines(value: string): {
-  pieces: string[]
-  partialSegment: string
-  completeLineCount: number
-} {
-  const lastNewline = value.lastIndexOf('\n')
-  if (lastNewline === -1) {
-    return { pieces: [], partialSegment: value, completeLineCount: 0 }
-  }
-  const partialSegment = lastNewline + 1 === value.length ? '' : value.slice(lastNewline + 1)
-  const pieces: string[] = []
-  let totalChars = 0
-  let end = lastNewline
-  let start = 0
-  while (true) {
-    const prevNewline = end > 0 ? value.lastIndexOf('\n', end - 1) : -1
-    start = prevNewline + 1
-    const line = applyTerminalLineControls(value.slice(start, end)).text
-    pieces.push(line)
-    totalChars += line.length
-    if (prevNewline === -1 || pieces.length >= MAX_TAIL_LINES || totalChars > MAX_TAIL_CHARS) {
-      break
-    }
-    end = prevNewline
-  }
-  pieces.reverse()
-  let completeLineCount = pieces.length
-  if (start > 0) {
-    let pos = value.indexOf('\n')
-    while (pos !== -1 && pos < start) {
-      completeLineCount += 1
-      pos = value.indexOf('\n', pos + 1)
-    }
-  }
-  return { pieces, partialSegment, completeLineCount }
 }
 
 /** Length of a leading ESC[K / ESC[0K / ESC[1K / ESC[2K sequence at index 0, or 0 if not one. */
