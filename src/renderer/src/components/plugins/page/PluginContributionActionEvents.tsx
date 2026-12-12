@@ -25,6 +25,21 @@ function eventTitle(event: PluginEventName, t: Translate = translate): string {
         'auto.components.settings.PluginContributionActionEvents.worktreeRemoved',
         'When a workspace is removed'
       )
+    case 'project.added':
+      return t(
+        'auto.components.settings.PluginContributionActionEvents.projectAdded',
+        'When a project is added'
+      )
+    case 'project.removed':
+      return t(
+        'auto.components.settings.PluginContributionActionEvents.projectRemoved',
+        'When a project is removed'
+      )
+    case 'project.changed':
+      return t(
+        'auto.components.settings.PluginContributionActionEvents.projectChanged',
+        'When a project changes'
+      )
     case 'agent.status.changed':
       return t(
         'auto.components.settings.PluginContributionActionEvents.agentStatusChanged',

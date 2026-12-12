@@ -111,17 +111,23 @@ declare module 'orca' {
     "plugin.request": { params: { name: string; input?: JsonValue; timeoutMs?: number }; result: { output: JsonValue } }
     /** The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. */
     "agents.list": { params: { workspaceId?: string } | undefined; result: { agents: { terminalId: string | null; title: string | null; agent: string | null; state: "working" | "blocked" | "waiting" | "done"; stateStartedAt: number; sessionId?: string | null; task?: { title: string } | null }[] } }
-    /** Delivers a workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you. */
-    "events.subscribe": { params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed" }; result: { ok: true } }
+    /** Delivers a project, workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you. */
+    "events.subscribe": { params: { event: "workspace.created" | "workspace.removed" | "project.added" | "project.removed" | "project.changed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed" }; result: { ok: true } }
     /** The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. */
     "editor.readTypography": { params: Record<string, never> | undefined; result: { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean } }
   }
-  /** Workspace and agent events `on(event)` delivers, with the read capability of their domain. */
+  /** Project, workspace and agent events `on(event)` delivers, with the read capability of their domain. */
   export type PluginEvents = {
     /** A worktree workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it. */
     "workspace.created": { workspaceId: string; workspaceListId?: string; kind: "worktree" | "folder"; path: string; branch: string }
     /** A worktree workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it. */
     "workspace.removed": { workspaceId: string; workspaceListId?: string; kind: "worktree" | "folder"; path: string }
+    /** A project entered the catalog after subscription; `project` is its `project.list` row, identified by both `hostId` and `id`. Live events do not replay existing projects: read `project.list` when starting. Catalogs that cannot be read completely suspend notifications. */
+    "project.added": { project: { id: string; name: string; kind: "git" | "folder"; hostId: string | null; path: string; hidden?: boolean } }
+    /** A project left the visible catalog; `project` is its last complete `project.list` row, identified by both `hostId` and `id`. Host disconnection alone is not removal. An incomplete catalog never proves removal. */
+    "project.removed": { project: { id: string; name: string; kind: "git" | "folder"; hostId: string | null; path: string; hidden?: boolean } }
+    /** A listed project changed name, path, kind or sidebar visibility; `project` is its current `project.list` row, identified by both `hostId` and `id`. No previous-project identity is inferred when a project is re-added. */
+    "project.changed": { project: { id: string; name: string; kind: "git" | "folder"; hostId: string | null; path: string; hidden?: boolean } }
     /** An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. */
     "agent.status.changed": { workspaceId: string | null; workspaceListId?: string; paneKey: string; terminalId?: string; title?: string; state: "working" | "blocked" | "waiting" | "done"; receivedAt: number; mainAgent?: { state: "working" | "blocked" | "waiting" | "done"; outcome?: "success" | "failure" | "cancellation" | "superseded" | "interruption" | "unconfirmed"; stateStartedAt: number }; sessionId?: string }
     /** The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context. */

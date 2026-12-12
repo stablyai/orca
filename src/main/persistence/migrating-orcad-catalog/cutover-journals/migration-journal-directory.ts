@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeSecureJsonFileWithinLimit } from '../../../../shared/secure-storage/bounded-secure-json-file'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { readNodeFileSyncWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 
@@ -67,14 +68,14 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
     directory,
     list: (userDataPath) => {
       const dir = directory(userDataPath)
-      if (!existsSync(dir)) {
-        parsed.delete(dir)
-        return []
-      }
       let names: string[]
       try {
         names = readdirSync(dir)
       } catch (error) {
+        if (errnoCodeOrUnknown(error) === 'ENOENT') {
+          parsed.delete(dir)
+          return []
+        }
         throw options.unreadable(errorMessage(error))
       }
       if (options.sweepOrphanedTemporaries && !swept.has(dir)) {

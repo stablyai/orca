@@ -21,6 +21,8 @@ import {
 import { listOrcadMigrationSourceCutovers } from '../../cutover-journals/orcad-migration-cutover-journal'
 import { orderMigrationJournalChain } from '../../cutover-journals/migration-journal-directory'
 import {
+  isWslMoveFenceLoaded,
+  isWslMoveFenceReadable,
   withoutWslMovedFolderWorkspaces,
   withoutWslMovedRepos
 } from '../../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -32,7 +34,8 @@ export type CatalogStore = Pick<Store, 'getFolderWorkspaces' | 'getProjectGroups
 /** Delay journal reads until a host is fenced; scan the journal directory once across all fenced targets. */
 export function hiddenRetainedSourceTargetIds(
   getUserDataPath: () => string,
-  targets: readonly SshTarget[]
+  targets: readonly SshTarget[],
+  requireComplete = false
 ): string[] {
   const fenced = targets.filter((target) => target.orcadFence && !target.orcadFence.sourceChangedAt)
   if (fenced.length === 0) {
@@ -41,7 +44,10 @@ export function hiddenRetainedSourceTargetIds(
   let cutovers: OrcadMigrationSourceCutover[]
   try {
     cutovers = listOrcadMigrationSourceCutovers(getUserDataPath())
-  } catch {
+  } catch (error) {
+    if (requireComplete) {
+      throw error
+    }
     return fenced.map((target) => target.id) // An unreadable journal keeps every fenced host hidden.
   }
   const cutoversByTargetId = new Map<string, OrcadMigrationSourceCutover[]>()
@@ -63,7 +69,10 @@ export function hiddenRetainedSourceTargetIds(
         `SSH target ${target.id}`
       )
       head = chain.at(-1) ?? null
-    } catch {
+    } catch (error) {
+      if (requireComplete) {
+        throw error
+      }
       hidden.push(target.id)
       continue
     }
@@ -91,11 +100,16 @@ export function isFrozenOrcadSourceSessionPartition(
 
 export function visibleRepos(
   store: CatalogStore & Pick<Store, 'getSshTargets'>,
-  getUserDataPath = appUserDataPath
+  getUserDataPath = appUserDataPath,
+  requireComplete = false
 ): Repo[] {
+  // Event consumers must not reconcile from a fallback view of an unreadable journal.
+  if (requireComplete && isWslMoveFenceLoaded() && !isWslMoveFenceReadable()) {
+    throw new Error('The WSL migration catalog is temporarily unreadable')
+  }
   return reposShownWith(
     store.getRepos(),
-    new Set(hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets()))
+    new Set(hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets(), requireComplete))
   )
 }
 

@@ -24,6 +24,10 @@ import {
   normalizePluginIdList
 } from '../../../shared/plugins/approval/plugin-consent-state'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
+import {
+  readPluginProjectCatalog,
+  watchPluginProjectCatalog
+} from '../../plugins/events/plugin-project-catalog-events'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import {
@@ -278,6 +282,12 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     events: pluginService,
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
     onStateWritten: (listener) => store.onStateWritten(listener)
+  })
+  watchPluginProjectCatalog({
+    read: () => readPluginProjectCatalog(store),
+    events: pluginService,
+    onStateWritten: (listener) => store.onStateWritten(listener),
+    onListenersChanged: (listener) => pluginService.onChanged(listener)
   })
   runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
 }

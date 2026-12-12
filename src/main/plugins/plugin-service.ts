@@ -83,7 +83,8 @@ export class PluginService {
       ensureWorker: (plugin) => this.workerController.ensure(plugin),
       runningWorker: (pluginKey) => this.workerController.runningHandle(pluginKey),
       log: (pluginKey) => this.installed.captureLog(pluginKey, 'warn'),
-      runtimeDelegate: () => this.runtimeDelegate
+      runtimeDelegate: () => this.runtimeDelegate,
+      onSubscriptionsChanged: () => this.notifyChanged(false)
     })
     this.hostCall = createPluginServiceHostCall((pluginKey, caller) =>
       resolvePluginServiceHostCallPolicy({

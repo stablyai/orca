@@ -32,6 +32,12 @@ export type PluginEventDeliveryContext = {
   logWarning: (pluginKey: string) => (line: string) => void
 }
 
+// A host's stable worker factory owns the queues without retaining a disposed host.
+const workerEventTails = new WeakMap<
+  PluginEventDeliveryContext['ensureWorker'],
+  Map<string, Promise<void>>
+>()
+
 /** Why a plugin does not receive an event; the dev emit command reports it instead of skipping. */
 export type PluginEventSkipReason =
   | 'invalid'
@@ -70,8 +76,28 @@ export async function deliverPluginEventToWorker(
   projectedPayload: unknown,
   context: Pick<PluginEventDeliveryContext, 'ensureWorker'>
 ): Promise<void> {
-  const handle = await context.ensureWorker(plugin)
-  handle.deliverEvent(event, projectedPayload)
+  let pending = workerEventTails.get(context.ensureWorker)
+  if (!pending) {
+    pending = new Map()
+    workerEventTails.set(context.ensureWorker, pending)
+  }
+  const delivery = (pending.get(plugin.pluginKey) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => {
+      const handle = await context.ensureWorker(plugin)
+      handle.deliverEvent(event, projectedPayload)
+    })
+  pending.set(plugin.pluginKey, delivery)
+  try {
+    await delivery
+  } finally {
+    if (pending.get(plugin.pluginKey) === delivery) {
+      pending.delete(plugin.pluginKey)
+      if (pending.size === 0) {
+        workerEventTails.delete(context.ensureWorker)
+      }
+    }
+  }
 }
 
 /** Delivers only to plugins whose manifest subscribes and whose grant covers the event's domain. */

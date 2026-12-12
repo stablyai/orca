@@ -14,7 +14,7 @@ export function renderOrcaHostTypings(): string {
     '  export type HostMethods = {',
     `${renderPluginHostMethodMembers('    ', { surface: 'panel', compact: true }).trimEnd()}`,
     '  }',
-    '  /** Workspace and agent events `on(event)` delivers, with the read capability of their domain. */',
+    '  /** Project, workspace and agent events `on(event)` delivers, with the read capability of their domain. */',
     '  export type PluginEvents = {',
     `${renderPluginEventPayloadMembers('    ').trimEnd()}`,
     '  }',
