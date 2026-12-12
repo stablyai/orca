@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ChevronDown,
   CircleDashed,
@@ -32,77 +32,24 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { runWithFinally } from '@/lib/run-with-finally'
 import { cn } from '@/lib/class-names'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { toast } from 'sonner'
 import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 
-async function runGitHubPRChecksRerun({
-  pr,
-  repo,
-  failedOnly,
-  rerunRequestKey,
-  mountedRef,
-  stateRequestKeyRef,
-  onRefresh,
-  setRerunning,
-  t
-}: {
-  pr: PRInfo
-  repo: Repo
-  failedOnly: boolean
-  rerunRequestKey: string
-  mountedRef: React.RefObject<boolean>
-  stateRequestKeyRef: React.RefObject<string>
-  onRefresh: () => Promise<void>
-  setRerunning: (value: boolean) => void
-  t: Translate
-}): Promise<void> {
-  setRerunning(true)
-  try {
-    const host = parseExecutionHostId(getRepoExecutionHostId(repo))
-    const params = {
-      prNumber: pr.number,
-      headSha: pr.headSha,
-      failedOnly,
-      prRepo: pr.prRepo ?? null
-    }
-    const result =
-      host?.kind === 'runtime'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.rerunPRChecks>>>(
-            { kind: 'environment', environmentId: host.environmentId },
-            'github.rerunPRChecks',
-            { repo: repo.id, ...params },
-            { timeoutMs: 30_000 }
-          )
-        : await window.api.gh.rerunPRChecks({ repoPath: repo.path, repoId: repo.id, ...params })
-    if (!mountedRef.current || stateRequestKeyRef.current !== rerunRequestKey) {
-      return
-    }
-    if (!result.ok) {
-      toast.error(codeHostErrorText(result))
-      return
-    }
-    toast.success(
-      result.count === 1
-        ? t('auto.components.PullRequestPage.5963a6a852', 'Check rerun requested')
-        : t('auto.components.PullRequestPage.18f2af42ac', 'Check reruns requested')
-    )
-    void onRefresh()
-  } catch (err) {
-    if (mountedRef.current && stateRequestKeyRef.current === rerunRequestKey) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : t('auto.components.PullRequestPage.788a782bb0', 'Failed to rerun checks')
+function requestGitHubPRChecksRerun(pr: PRInfo, repo: Repo, failedOnly: boolean) {
+  const host = parseExecutionHostId(getRepoExecutionHostId(repo))
+  const params = { prNumber: pr.number, headSha: pr.headSha, failedOnly, prRepo: pr.prRepo ?? null }
+  return host?.kind === 'runtime'
+    ? callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.rerunPRChecks>>>(
+        { kind: 'environment', environmentId: host.environmentId },
+        'github.rerunPRChecks',
+        { repo: repo.id, ...params },
+        { timeoutMs: 30_000 }
       )
-    }
-  } finally {
-    if (mountedRef.current) {
-      setRerunning(false)
-    }
-  }
+    : window.api.gh.rerunPRChecks({ repoPath: repo.path, repoId: repo.id, ...params })
 }
 
 export function PullRequestTabChecksPopover({
@@ -131,17 +78,14 @@ export function PullRequestTabChecksPopover({
 
   const { activeReview, checks, gitLabPipelineCheck, handleRefresh, pr, repo } = model
   const query = search.trim().toLowerCase()
-  const filteredChecks = useMemo(
-    () => (query ? checks.filter((c) => c.name.toLowerCase().includes(query)) : checks),
-    [checks, query]
-  )
+  const filteredChecks = query ? checks.filter((c) => c.name.toLowerCase().includes(query)) : checks
   const filteredPipelineCheck =
     gitLabPipelineCheck && (!query || gitLabPipelineCheck.name.toLowerCase().includes(query))
       ? gitLabPipelineCheck
       : null
-  const brokenCount = useMemo(() => getBrokenChecks(checks).length, [checks])
+  const brokenCount = getBrokenChecks(checks).length
   const pipelineFailed = gitLabPipelineCheck ? isBrokenCheck(gitLabPipelineCheck) : false
-  const summary = useMemo(() => summarizeProviderChecks(checks), [checks])
+  const summary = summarizeProviderChecks(checks)
   const outcome = getProviderChecksOutcome(summary)
   const failingCount = Math.max(0, summary.failed - (summary.cancelled ?? 0))
   const cancelledCount = summary.cancelled ?? 0
@@ -149,25 +93,44 @@ export function PullRequestTabChecksPopover({
     pipelineFailed || outcome === 'failure' || outcome === 'cancelled' || outcome === 'pending'
   const canRerun = Boolean(activeReview?.provider === 'github' && pr && repo && checks.length > 0)
 
-  const handleRerun = useCallback(
-    (failedOnly: boolean) => {
-      if (!pr || !repo || rerunning) {
-        return
+  const handleRerun = (failedOnly: boolean) => {
+    if (!pr || !repo || rerunning) {
+      return
+    }
+    const rerunKey = stateRequestKeyRef.current
+    setRerunning(true)
+    void runWithFinally(
+      async () => {
+        const result = await requestGitHubPRChecksRerun(pr, repo, failedOnly)
+        if (!mountedRef.current || stateRequestKeyRef.current !== rerunKey) {
+          return
+        }
+        if (!result.ok) {
+          toast.error(codeHostErrorText(result))
+          return
+        }
+        toast.success(
+          result.count === 1
+            ? t('auto.components.PullRequestPage.5963a6a852', 'Check rerun requested')
+            : t('auto.components.PullRequestPage.18f2af42ac', 'Check reruns requested')
+        )
+        void handleRefresh()
+      },
+      () => {
+        if (mountedRef.current) {
+          setRerunning(false)
+        }
       }
-      void runGitHubPRChecksRerun({
-        pr,
-        repo,
-        failedOnly,
-        rerunRequestKey: stateRequestKeyRef.current,
-        mountedRef,
-        stateRequestKeyRef,
-        onRefresh: handleRefresh,
-        setRerunning,
-        t
-      })
-    },
-    [handleRefresh, pr, repo, rerunning, t]
-  )
+    ).catch((err: unknown) => {
+      if (mountedRef.current && stateRequestKeyRef.current === rerunKey) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : t('auto.components.PullRequestPage.788a782bb0', 'Failed to rerun checks')
+        )
+      }
+    })
+  }
 
   if (!activeReview) {
     return null

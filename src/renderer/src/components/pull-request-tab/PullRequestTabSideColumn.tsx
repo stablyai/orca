@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import {
   Check,
   CircleCheck,
@@ -38,6 +38,8 @@ import {
 
 const MENU_ITEM =
   'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent disabled:opacity-50'
+const ROW_BTN =
+  'flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent'
 
 export function PullRequestTabSideColumn({
   model,
@@ -46,17 +48,14 @@ export function PullRequestTabSideColumn({
   model: ChecksPanelActiveContentModel
   coldChecks: boolean
 }): React.JSX.Element | null {
-  if (!model.activeReview || !model.repo) {
-    return null
-  }
-  return (
+  return model.activeReview && model.repo ? (
     <PullRequestTabSideColumnContent
       model={model}
       activeReview={model.activeReview}
       repo={model.repo}
       coldChecks={coldChecks}
     />
-  )
+  ) : null
 }
 
 function PullRequestTabSideColumnContent({
@@ -72,8 +71,6 @@ function PullRequestTabSideColumnContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const [statusOpen, setStatusOpen] = useState(false)
-  const [checksOpen, setChecksOpen] = useState(false)
-  const [branchOpen, setBranchOpen] = useState(false)
   const { activeConflictReview, activeWorktree, checks, gitLabPipelineCheck, pr } = model
 
   const isDeletingWorktree = useAppStore((s) =>
@@ -97,7 +94,7 @@ function PullRequestTabSideColumnContent({
     onRefreshReview: model.refreshHostedReviewAfterMutation
   })
 
-  const handleDeleteWorktree = useCallback(() => {
+  const handleDeleteWorktree = () => {
     if (!activeWorktree) {
       return
     }
@@ -106,17 +103,13 @@ function PullRequestTabSideColumnContent({
       activeWorktree.id,
       activeWorktree.hostId ? { expectedHostId: activeWorktree.hostId } : {}
     )
-  }, [activeWorktree])
+  }
 
-  const checksSummary = useMemo(() => {
-    if (checks.length > 0) {
-      return summarizeProviderChecks(checks)
-    }
-    if (activeReview.checksSummary) {
-      return activeReview.checksSummary
-    }
-    return gitLabPipelineCheck ? summarizeProviderChecks([gitLabPipelineCheck]) : null
-  }, [activeReview.checksSummary, checks, gitLabPipelineCheck])
+  const checksSummary =
+    checks.length > 0
+      ? summarizeProviderChecks(checks)
+      : (activeReview.checksSummary ??
+        (gitLabPipelineCheck ? summarizeProviderChecks([gitLabPipelineCheck]) : null))
 
   const pipelineFailed = gitLabPipelineCheck ? isBrokenCheck(gitLabPipelineCheck) : false
   const failingCount = checksSummary
@@ -169,6 +162,67 @@ function PullRequestTabSideColumnContent({
     setStatusOpen(false)
     void fn()
   }
+  const statusItems: {
+    key: string
+    label: string
+    icon: React.ReactNode
+    disabled: boolean
+    destructive?: boolean
+    onClick: () => void
+  }[] = []
+  if (activeReview.state === 'draft') {
+    statusItems.push({
+      key: 'ready',
+      disabled: stateBusy,
+      onClick: runStateAction(reviewActions.handleMarkReadyForReview),
+      icon: <GitPullRequestArrow className="size-3.5 text-status-success" />,
+      label: t(
+        'auto.components.right.sidebar.HostedReviewActions.markReady',
+        'Mark ready for review'
+      )
+    })
+  }
+  if (activeReview.state === 'draft' || activeReview.state === 'open') {
+    statusItems.push({
+      key: 'close',
+      disabled: stateBusy,
+      destructive: true,
+      onClick: runStateAction(reviewActions.handleCloseReview),
+      icon: <GitPullRequestClosed className="size-3.5" />,
+      label: t(
+        'auto.components.right.sidebar.HostedReviewActions.closeReview',
+        'Close {{review}}',
+        { review: shortLabel }
+      )
+    })
+  } else if (activeReview.state === 'closed') {
+    statusItems.push({
+      key: 'reopen',
+      disabled: stateBusy,
+      onClick: runStateAction(reviewActions.handleReopenReview),
+      icon: <CircleDot className="size-3.5 text-status-success" />,
+      label: t(
+        'auto.components.right.sidebar.HostedReviewActions.3ce211ece6',
+        'Reopen {{value0}}',
+        { value0: shortLabel }
+      )
+    })
+  } else if (activeWorktree) {
+    statusItems.push({
+      key: 'delete',
+      disabled: isDeletingWorktree,
+      destructive: true,
+      onClick: handleDeleteWorktree,
+      icon: isDeletingWorktree ? (
+        <LoaderCircle className="size-3.5 animate-spin" />
+      ) : (
+        <Trash2 className="size-3.5" />
+      ),
+      label: activeWorktree.isMainWorktree
+        ? t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')
+        : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')
+    })
+  }
 
   return (
     <aside className="sticky top-0 w-[250px] shrink-0 space-y-5 pt-1.5">
@@ -190,89 +244,27 @@ function PullRequestTabSideColumnContent({
               </button>
             </PopoverTrigger>
             <PopoverContent tone="menu" align="end" sideOffset={6} className="w-56">
-              {activeReview.state === 'draft' ? (
-                <button
-                  type="button"
-                  disabled={stateBusy}
-                  onClick={runStateAction(reviewActions.handleMarkReadyForReview)}
-                  className={cn(MENU_ITEM, 'text-foreground')}
-                >
-                  <GitPullRequestArrow className="size-3.5 text-status-success" />
-                  <span>
-                    {t(
-                      'auto.components.right.sidebar.HostedReviewActions.markReady',
-                      'Mark ready for review'
-                    )}
-                  </span>
-                </button>
-              ) : null}
-              {activeReview.state === 'draft' || activeReview.state === 'open' ? (
-                <button
-                  type="button"
-                  disabled={stateBusy}
-                  onClick={runStateAction(reviewActions.handleCloseReview)}
-                  className={cn(MENU_ITEM, 'text-destructive')}
-                >
-                  <GitPullRequestClosed className="size-3.5" />
-                  <span>
-                    {t(
-                      'auto.components.right.sidebar.HostedReviewActions.closeReview',
-                      'Close {{review}}',
-                      { review: shortLabel }
-                    )}
-                  </span>
-                </button>
-              ) : null}
-              {activeReview.state === 'closed' ? (
-                <button
-                  type="button"
-                  disabled={stateBusy}
-                  onClick={runStateAction(reviewActions.handleReopenReview)}
-                  className={cn(MENU_ITEM, 'text-foreground')}
-                >
-                  <CircleDot className="size-3.5 text-status-success" />
-                  <span>
-                    {t(
-                      'auto.components.right.sidebar.HostedReviewActions.3ce211ece6',
-                      'Reopen {{value0}}',
-                      { value0: shortLabel }
-                    )}
-                  </span>
-                </button>
-              ) : null}
               {activeReview.state === 'merged' ? (
-                <>
-                  <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-                    <ReviewStateIcon state="merged" provider={activeReview.provider} />
-                    <span>{secondaryStatus ?? t('pullRequestTab.state.merged', 'Merged')}</span>
-                  </div>
-                  {activeWorktree ? (
-                    <button
-                      type="button"
-                      disabled={isDeletingWorktree}
-                      onClick={handleDeleteWorktree}
-                      className={cn(MENU_ITEM, 'text-destructive')}
-                    >
-                      {isDeletingWorktree ? (
-                        <LoaderCircle className="size-3.5 animate-spin" />
-                      ) : (
-                        <Trash2 className="size-3.5" />
-                      )}
-                      <span>
-                        {activeWorktree.isMainWorktree
-                          ? t(
-                              'auto.components.sidebar.RemoveFolderDialog.b79b39d865',
-                              'Remove Project'
-                            )
-                          : t(
-                              'auto.components.right.sidebar.HostedReviewActions.e4aca40024',
-                              'Delete Workspace'
-                            )}
-                      </span>
-                    </button>
-                  ) : null}
-                </>
+                <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+                  <ReviewStateIcon state="merged" provider={activeReview.provider} />
+                  <span>{secondaryStatus ?? t('pullRequestTab.state.merged', 'Merged')}</span>
+                </div>
               ) : null}
+              {statusItems.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  disabled={item.disabled}
+                  onClick={item.onClick}
+                  className={cn(
+                    MENU_ITEM,
+                    item.destructive ? 'text-destructive' : 'text-foreground'
+                  )}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              ))}
             </PopoverContent>
           </Popover>
           {secondaryStatus ? (
@@ -294,13 +286,9 @@ function PullRequestTabSideColumnContent({
           {t('pullRequestTab.side.changes', 'Changes')}
         </div>
         <div className="space-y-0.5">
-          <Popover open={checksOpen} onOpenChange={setChecksOpen}>
+          <Popover>
             <PopoverTrigger asChild>
-              <button
-                type="button"
-                data-testid="pr-tab-checks-trigger"
-                className="flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
-              >
+              <button type="button" data-testid="pr-tab-checks-trigger" className={ROW_BTN}>
                 {checksOutcome === 'failure' ? (
                   <CircleX className="size-3.5 shrink-0 text-destructive" />
                 ) : checksOutcome === 'pending' ? (
@@ -316,18 +304,17 @@ function PullRequestTabSideColumnContent({
                 <span className="flex-1" />
                 {failingCount + pendingCount + passedCount > 0 ? (
                   <span className="flex h-1 w-[72px] gap-0.5" aria-hidden>
-                    {failingCount > 0 ? (
-                      <i className="rounded-full bg-destructive" style={{ flex: failingCount }} />
-                    ) : null}
-                    {pendingCount > 0 ? (
-                      <i
-                        className="rounded-full bg-status-warning"
-                        style={{ flex: pendingCount }}
-                      />
-                    ) : null}
-                    {passedCount > 0 ? (
-                      <i className="rounded-full bg-status-success" style={{ flex: passedCount }} />
-                    ) : null}
+                    {(
+                      [
+                        [failingCount, 'bg-destructive'],
+                        [pendingCount, 'bg-status-warning'],
+                        [passedCount, 'bg-status-success']
+                      ] as const
+                    ).map(([count, bg]) =>
+                      count > 0 ? (
+                        <i key={bg} className={cn('rounded-full', bg)} style={{ flex: count }} />
+                      ) : null
+                    )}
                   </span>
                 ) : coldChecks ? (
                   <LoaderCircle className="size-3 animate-spin text-muted-foreground" />
@@ -351,13 +338,9 @@ function PullRequestTabSideColumnContent({
           </Popover>
 
           {showBranchRow ? (
-            <Popover open={branchOpen} onOpenChange={setBranchOpen}>
+            <Popover>
               <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  data-testid="pr-tab-branch-trigger"
-                  className="flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 text-left text-xs text-foreground transition-colors hover:bg-accent"
-                >
+                <button type="button" data-testid="pr-tab-branch-trigger" className={ROW_BTN}>
                   {activeConflictReview ? (
                     <CircleX className="size-3.5 shrink-0 text-destructive" />
                   ) : (

@@ -20,9 +20,9 @@ export function PullRequestTabBranchPopover({
     return null
   }
 
-  const reviewKind = activeReview.provider === 'gitlab' ? 'MR' : 'PR'
   const stack = activeReview.provider === 'github' ? pr?.stack : undefined
   const commitsBehind = activeReview.conflictSummary?.commitsBehind ?? 0
+  const hasTopSection = Boolean(activeConflictReview) || activeReview.state !== 'merged'
 
   return (
     <div className="scrollbar-sleek max-h-[min(65vh,520px)] overflow-y-auto">
@@ -30,7 +30,7 @@ export function PullRequestTabBranchPopover({
         <>
           {model.sourceControlAiActionsVisible ? (
             <ConflictTriageStrip
-              reviewKind={reviewKind}
+              reviewKind={activeReview.provider === 'gitlab' ? 'MR' : 'PR'}
               isResolvingConflictsWithAI={model.isResolvingConflictsWithAI}
               onResolveConflictsWithAI={() => void model.handleResolveConflictsWithAI()}
               resolveConflictsDisabled={Boolean(model.aiActionDisabledReason)}
@@ -56,7 +56,10 @@ export function PullRequestTabBranchPopover({
                 ? t(
                     'auto.components.right.sidebar.checks.panel.content.commitsBehind',
                     '{{count}} commits behind',
-                    { count: commitsBehind, defaultValue_one: '{{count}} commit behind' }
+                    {
+                      count: commitsBehind,
+                      defaultValue_one: '{{count}} commit behind'
+                    }
                   )
                 : t('pullRequestTab.branch.noConflicts', 'No merge conflicts')}
             </span>
@@ -68,15 +71,8 @@ export function PullRequestTabBranchPopover({
           ) : null}
         </div>
       ) : null}
-
       {stack && pr ? (
-        <div
-          className={
-            activeConflictReview || activeReview.state !== 'merged'
-              ? 'border-t border-border p-2'
-              : 'p-2'
-          }
-        >
+        <div className={hasTopSection ? 'border-t border-border p-2' : 'p-2'}>
           <GitHubPRStackMap
             stack={stack}
             currentPRNumber={pr.number}
