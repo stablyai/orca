@@ -5,6 +5,7 @@ import {
   renderConversationNamePrompt,
   sanitizeGeneratedConversationName
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
+import { normalizeAgentModelOptionChoices } from '../../../../shared/agent-launch/choices/agent-launch-choices'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -189,9 +190,32 @@ export function structuredChatNamingDeps(
         logger.warn(failure.error, log)
         return failure
       }
+      const params = settings.params
+      const followCodexChat =
+        useChatAgent && params.agentId === 'codex' && params.usesOrcaDefaultModel
+      const model = followCodexChat
+        ? record.options?.model?.trim() ||
+          normalizeAgentModelOptionChoices(current.agentLaunchChoices?.codex)?.model
+        : undefined
+      const savedEffort = model
+        ? (source.modelOverridesByOperation?.conversationName?.selectedThinkingByModel?.[model] ??
+          source.selectedThinkingByModel[model] ??
+          current.commitMessageAi?.selectedThinkingByModel?.[model])
+        : undefined
       const result = await generateConversationNameFromContext(
         { firstPrompt },
-        settings.params,
+        followCodexChat
+          ? {
+              ...params,
+              model: model ?? params.model,
+              usesOrcaDefaultModel: undefined,
+              useConfiguredCodexModel: model === undefined,
+              thinkingLevel:
+                model === params.model && savedEffort === params.thinkingLevel
+                  ? savedEffort
+                  : undefined
+            }
+          : params,
         target,
         shouldExecute
       )

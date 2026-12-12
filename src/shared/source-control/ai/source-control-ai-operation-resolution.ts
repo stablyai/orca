@@ -45,6 +45,7 @@ export type ResolvedSourceControlAiGenerationParams = {
   model: string
   /** Orca passed its own default (spec.defaultModelId) because no available model was picked. */
   usesOrcaDefaultModel?: boolean
+  useConfiguredCodexModel?: boolean
   thinkingLevel?: string
   customPrompt?: string
   commandInputTemplate?: string
