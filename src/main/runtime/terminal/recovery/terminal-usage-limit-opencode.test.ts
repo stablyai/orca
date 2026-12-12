@@ -23,6 +23,7 @@ import { detectOpenCodeTerminalUsageLimit } from './terminal-usage-limit-detect'
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
 const C = '33333333-3333-4333-8333-333333333333'
+const D = '44444444-4444-4444-8444-444444444444'
 const NOW = Date.UTC(2026, 11, 12, 18, 0, 0)
 const PANE_KEY = 'tab-1:leaf-1'
 const PTY_ID = 'pty-opencode-1'
@@ -31,7 +32,7 @@ let root: string
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
   root = mkdtempSync(join(tmpdir(), 'orca-opencode-terminal-limit-'))
-  for (const id of [A, B, C]) {
+  for (const id of [A, B, C, D]) {
     mkdirSync(join(root, 'opencode', id, 'data'), { recursive: true })
   }
   writeSecureFile(
@@ -40,7 +41,8 @@ beforeEach(() => {
       accounts: [
         { id: A, label: 'Work', integrations: [], createdAt: 0 },
         { id: B, label: 'Personal', integrations: [], createdAt: 1 },
-        { id: C, label: 'Team', integrations: [], createdAt: 2 }
+        { id: C, label: 'Team', integrations: [], createdAt: 2 },
+        { id: D, label: 'Spare', integrations: [], createdAt: 3 }
       ],
       activeAccountId: A
     })
@@ -50,6 +52,7 @@ afterEach(() => {
   vi.useRealTimers()
   forgetManagedDataPaneProfile(PTY_ID)
   forgetManagedDataPaneProfile(`${PTY_ID}-2`)
+  forgetManagedDataPaneProfile(`${PTY_ID}-3`)
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -225,4 +228,26 @@ it('a pane on a left profile neither answers nor blocks a limit on the active pr
     { outcome: 'unmoved', reasonText: 'This worker stays on Personal. New workers use Work.' },
     { outcome: 'unmoved', reasonText: 'This worker stays on Work. New workers use Team.' }
   ])
+})
+
+it('limits on two left profiles never use up the active profile pane switch', async () => {
+  const limit = {
+    root_turn_error_name: 'provider.rate-limit',
+    root_turn_error_resets_at: NOW + 3_600_000
+  }
+  const pane = (n: number) => ({
+    paneKey: `tab-${n}:leaf-1`,
+    ptyId: n === 1 ? PTY_ID : `${PTY_ID}-${n}`,
+    row: rowFromPlugin(limit, `tab-${n}:leaf-1`)
+  })
+  const result = await runTurnEnds([
+    { pane: pane(2), launchedOn: B },
+    { pane: pane(3), launchedOn: C },
+    { pane: pane(1), launchedOn: A }
+  ])
+  expect(result).toMatchObject({ selects: 1, active: D, restarts: 0 })
+  expect(result.outcomes[2]).toEqual({
+    outcome: 'unmoved',
+    reasonText: 'This worker stays on Work. New workers use Spare.'
+  })
 })

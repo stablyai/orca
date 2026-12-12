@@ -11,6 +11,7 @@ import {
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
+  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit
@@ -33,6 +34,42 @@ export type TerminalUsageLimitDeps = {
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
   now: () => number
+}
+
+type SwitchResult = AutomaticAccountSwitchResult | undefined
+
+/** One in-flight terminal switch per provider; panes on its account share its result. */
+export class TerminalSwitchFlights {
+  private readonly byProvider = new Map<
+    AutomaticSwitchProvider,
+    { account: string | null; promise: Promise<SwitchResult> }
+  >()
+
+  /** The switch another account's pane runs; it only orders this one, its result answers that pane. */
+  other(provider: AutomaticSwitchProvider, account: string | null): Promise<unknown> | undefined {
+    const flight = this.byProvider.get(provider)
+    return flight && flight.account !== account ? flight.promise : undefined
+  }
+
+  get(provider: AutomaticSwitchProvider): Promise<SwitchResult> | undefined {
+    return this.byProvider.get(provider)?.promise
+  }
+
+  async run(
+    provider: AutomaticSwitchProvider,
+    account: string | null,
+    promise: Promise<SwitchResult>
+  ): Promise<SwitchResult> {
+    const flight = { account, promise }
+    this.byProvider.set(provider, flight)
+    try {
+      return await promise
+    } finally {
+      if (this.byProvider.get(provider) === flight) {
+        this.byProvider.delete(provider)
+      }
+    }
+  }
 }
 
 export const isTerminalAccountSpent = (

@@ -6,7 +6,6 @@ import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-tr
 import type {
   AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
-  AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
@@ -21,6 +20,7 @@ import {
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
   observeTerminalLimitGate,
+  TerminalSwitchFlights,
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
@@ -41,10 +41,7 @@ export class TerminalUsageLimit {
     { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome>; superseded?: true }
   >()
   private readonly settledOutcomeKeys = new Set<string>()
-  private readonly inFlightSwitchByProvider = new Map<
-    AutomaticSwitchProvider,
-    { account: string | null; promise: Promise<AutomaticAccountSwitchResult | undefined> }
-  >()
+  private readonly flights = new TerminalSwitchFlights()
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
   private readonly startedAt: number
   private sawEnabled = false
@@ -231,12 +228,14 @@ export class TerminalUsageLimit {
         terminal.staysOnLaunchProfile === true || terminal.hostAccount() === account
       let result: AutomaticAccountSwitchResult | undefined
       for (let attempt = 0; attempt < 2 && result === undefined && stillOnAccount(); attempt++) {
-        const inFlight = this.inFlightSwitchByProvider.get(adapter.provider)
+        for (let other = this.flights.other(adapter.provider, account); other;) {
+          await other
+          other = this.flights.other(adapter.provider, account)
+        }
+        const inFlight = this.flights.get(adapter.provider)
         if (inFlight) {
-          // Another account's switch only orders this one; its result answers a different pane.
-          const shared = await inFlight.promise
-          result = inFlight.account === account ? shared : undefined
-          if (attempt === 0 || result === undefined) {
+          result = await inFlight
+          if (attempt === 0) {
             continue
           }
           break
@@ -284,15 +283,7 @@ export class TerminalUsageLimit {
             })
           )
         })()
-        const flight = { account, promise: switchPromise }
-        this.inFlightSwitchByProvider.set(adapter.provider, flight)
-        try {
-          result = await switchPromise
-        } finally {
-          if (this.inFlightSwitchByProvider.get(adapter.provider) === flight) {
-            this.inFlightSwitchByProvider.delete(adapter.provider)
-          }
-        }
+        result = await this.flights.run(adapter.provider, account, switchPromise)
         break
       }
       if (result && 'reasons' in result) {
