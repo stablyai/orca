@@ -65,7 +65,7 @@ export function UsageRow({
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
   const showDetails = hasUsage && mode === 'verbose'
   const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t) : null
-  const blocked = getBlockedUsageWindows(p)
+  const blocked = showDetails ? getBlockedUsageWindows(p) : null
   const poolContext = showDetails
     ? {
         poolLabels: createPoolGroupLabelIndex(p.buckets ?? []),
@@ -168,7 +168,7 @@ export function UsageRow({
         <div className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]', pulseClass)}>
           {sections.map((section) => {
             const label = shortUsageLabel(p, section, false, t, poolContext)
-            const blocker = blocked.get(section.window)
+            const blocker = blocked?.get(section.window)
             const title = formatScopedUsageTitle(p, { ...section, label }, display, t)
             const reason = formatBlockedUsageReason(sections, blocker, now, t)
             return (

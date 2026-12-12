@@ -49,10 +49,18 @@ export function spentLimitWindowsUntil(
   return until
 }
 
-/** Each window with no usable room until a spent window in its scope resets, mapped to that spent
+// By reset time, or by length when either reset is unknown: an unstarted 5h can't outlast a spent week.
+function lapsesBy(window: RateLimitWindow, spent: RateLimitWindow): boolean {
+  const at = validResetAt(window.resetsAt)
+  const until = validResetAt(spent.resetsAt)
+  return at !== null && until !== null
+    ? at <= until
+    : window.windowMinutes > 0 && window.windowMinutes <= spent.windowMinutes
+}
+
+/** Each window with no usable room until a spent window in its scope frees up, mapped to that spent
  *  window. Scopes are the account-wide windows (not Fable or ZCode's MCP month) and each grouped
- *  pool. Blocked: resets no later than the spent window, or by length when either reset is unknown.
- *  Nothing is blocked while overage carries turns. */
+ *  pool. Nothing is blocked while overage carries turns. */
 export function getBlockedUsageWindows(
   limits: ProviderRateLimits
 ): ReadonlyMap<RateLimitWindow, RateLimitWindow> {
@@ -73,26 +81,17 @@ export function getBlockedUsageWindows(
   }
   for (const scope of scopes.values()) {
     const windows = scope.filter((window): window is RateLimitWindow => window != null)
-    const until = spentLimitWindowsUntil(windows, Number.POSITIVE_INFINITY)
-    const setsUntil = (window: RateLimitWindow): boolean =>
-      window.usedPercent >= 100 && validResetAt(window.resetsAt) === until
-    const blocker = windows
-      .filter(setsUntil)
-      .reduce<RateLimitWindow | null>(
-        (longest, window) =>
-          longest && longest.windowMinutes >= window.windowMinutes ? longest : window,
-        null
-      )
-    if (until === undefined || !blocker) {
+    // The spent window that frees up last blocks every window that lapses by then.
+    const blocker = windows.reduce<RateLimitWindow | null>(
+      (last, window) =>
+        window.usedPercent >= 100 && (!last || !lapsesBy(window, last)) ? window : last,
+      null
+    )
+    if (!blocker) {
       continue
     }
     for (const window of windows) {
-      const at = validResetAt(window.resetsAt)
-      const lapses =
-        at !== null && until !== null
-          ? at <= until
-          : window.windowMinutes > 0 && window.windowMinutes <= blocker.windowMinutes
-      if (lapses && !setsUntil(window)) {
+      if (window !== blocker && lapsesBy(window, blocker)) {
         blocked.set(window, blocker)
       }
     }

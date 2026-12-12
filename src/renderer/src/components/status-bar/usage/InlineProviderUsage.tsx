@@ -56,7 +56,8 @@ export function InlineUsageBars({
     limits.session?.resetsAt,
     limits.weekly?.resetsAt,
     limits.fableWeekly?.resetsAt,
-    !limits.session && !limits.weekly ? limits.monthly?.resetsAt : null
+    // Monthly also when hidden: a spent month names its reset in blocked rows' hover text.
+    limits.monthly?.resetsAt
   ])
   const usageWindows = [
     limits.session

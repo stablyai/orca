@@ -32,6 +32,12 @@ it('blocks windows that reset before a spent longer window, never the longer one
     [freshSession, weekly]
   ])
 
+  // A known reset outlasts a spent window whose reset is unknown but shorter.
+  const resetlessSpentSession = win(100, 300, null)
+  expect([...getBlockedUsageWindows(limits({ session: resetlessSpentSession, weekly }))]).toEqual([
+    [resetlessSpentSession, weekly]
+  ])
+
   const spentSession = win(100, 300, 3 * HOUR)
   const openWeekly = win(40, 10_080, 52 * HOUR)
   expect(getBlockedUsageWindows(limits({ session: spentSession, weekly: openWeekly })).size).toBe(0)
