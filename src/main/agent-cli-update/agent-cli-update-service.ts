@@ -1,6 +1,7 @@
 // Finds and runs updates for the user's own agent CLIs on this host.
 
 import { homedir } from 'node:os'
+import { resolveAgentCliUpdateMode } from '../../shared/updater/agent-cli-update-mode'
 import {
   isAgentCliUpdateAgent,
   LEGACY_AGENT_CLI_UPDATE_AGENTS,
@@ -177,7 +178,7 @@ export async function checkAgentCliUpdates(
   requested: readonly string[] = LEGACY_AGENT_CLI_UPDATE_AGENTS,
   options?: { refreshModelList?: boolean }
 ): Promise<AgentCliUpdateCheckResult & { current: AgentCliUpdateAgent[] }> {
-  if (settings.checkAgentCliUpdates === false) {
+  if (resolveAgentCliUpdateMode(settings) === 'off') {
     return { updates: [], current: [] }
   }
   const agents = [...new Set(requested)].filter(

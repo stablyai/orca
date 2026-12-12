@@ -4133,6 +4133,7 @@
     },
     "queuedMessageCardRow": {
       "images_many": "{{count}} imagens",
+      "automation": "Automação",
       "images_one": "{{count}} imagem",
       "images_other": "{{count}} imagens",
       "moreActions": "Mais ações",

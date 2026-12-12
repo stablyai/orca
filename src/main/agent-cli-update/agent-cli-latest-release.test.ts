@@ -13,7 +13,11 @@ const { claudeUpdateChannel, fetch, invalidatePin, refreshPin } = vi.hoisted(() 
 vi.mock('../network/http-client', () => ({ getMainHttpClient: () => ({ fetch }) }))
 vi.mock('../claude/managed-runtime/claude-managed-runtime', () => ({
   claudeUpdateChannel,
-  CLAUDE_MANAGED_RUNTIME: { invalidatePin, refreshPin, pin: () => ({ version: '2.1.339' }) }
+  CLAUDE_MANAGED_RUNTIME: {
+    invalidatePin,
+    refreshPin,
+    pinWithFreshness: () => ({ value: { version: '2.1.339' }, fresh: true })
+  }
 }))
 
 const NPM_CLAUDE = '/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'
@@ -121,8 +125,41 @@ describe('unified Grok/Cursor CLI release lookup', () => {
   })
 })
 
+it('keeps a previous native pin displayable but never fresh when refreshing failed', async () => {
+  const { latestAgentCliReleaseWithFreshness } = await import('./agent-cli-latest-release')
+  refreshPin.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'))
+  const source = { kind: 'claude' } as const
+  expect(await latestAgentCliReleaseWithFreshness(source)).toEqual({
+    value: '2.1.339',
+    fresh: true
+  })
+  expect(await latestAgentCliReleaseWithFreshness(source)).toEqual({
+    value: '2.1.339',
+    fresh: false
+  })
+  expect((await latestAgentCliReleaseWithFreshness(source)).fresh).toBe(false)
+})
+
 describe('release lookup failure backoff', () => {
   const codexSource = { kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' } as const
+  it('marks a fallback stale throughout backoff even when invalidated', async () => {
+    const { latestAgentCliReleaseWithFreshness, invalidateAgentCliReleaseCache } =
+      await import('./agent-cli-latest-release')
+    fetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.170.0' })))
+      .mockRejectedValueOnce(new Error('offline'))
+    expect(await latestAgentCliReleaseWithFreshness(codexSource)).toEqual({
+      value: '0.170.0',
+      fresh: true
+    })
+    for (let i = 0; i < 2; i++) {
+      invalidateAgentCliReleaseCache()
+      expect(await latestAgentCliReleaseWithFreshness(codexSource)).toEqual({
+        value: '0.170.0',
+        fresh: false
+      })
+    }
+  })
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })

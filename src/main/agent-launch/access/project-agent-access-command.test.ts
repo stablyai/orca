@@ -17,7 +17,7 @@ afterEach(() => vi.unstubAllEnvs())
 it('refuses excessive launcher nesting in identity and fallback parsing without a policy bypass', async () => {
   const f = await accountAccessConfigFixture()
   try {
-    const input = { cwd: f.cwd, env: f.env, shell: 'posix' as const }
+    const input = { cwd: f.cwd, env: f.env, agent: undefined, shell: 'posix' as const }
     const command = `${'command '.repeat(128)}claude`
     const opaque = `${'command '.repeat(128)}CLAUDE_CONFIG_DIR="$SYNTHETIC_HOME" claude`
     for (const nested of [command, opaque]) {
@@ -36,7 +36,9 @@ it('refuses excessive launcher nesting in identity and fallback parsing without 
       }
       await expect(assertProjectAgentAccess({ ...input, store, command })).resolves.toBeUndefined()
     }
-    await expect(assertProjectAgentAccess({ store: f.store, env: f.env })).resolves.toBeUndefined()
+    await expect(
+      assertProjectAgentAccess({ store: f.store, env: f.env, agent: undefined })
+    ).resolves.toBeUndefined()
     const unsets = 'command exec env -u ANTHROPIC_API_KEY claude'
     const env = { ...f.env, ANTHROPIC_API_KEY: 'synthetic-key' }
     expect(agentAccessCommandContext(unsets, env, f.cwd, 'posix')?.env.ANTHROPIC_API_KEY).toBe(
