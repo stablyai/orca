@@ -91,10 +91,9 @@ export function splitWorkspaceLayoutPort(
       const tab = p?.layout.workspaces[key]?.tabs.find((entry) => entry.id === tabId)
       return tab?.customTitle?.trim() || p?.facts.tabLabels[key]?.[tabId]?.trim() || null
     },
-    readWorkspaceTabOverview: (ws) => {
-      const r = pureRemoteOf(ws)
-      return r ? r.readWorkspaceTabOverview(ws) : buildWorkspaceTabOverview(ws, partitionOf(ws))
-    },
+    readWorkspaceTabOverview: (ws, opts) =>
+      pureRemoteOf(ws)?.readWorkspaceTabOverview(ws) ??
+      buildWorkspaceTabOverview(ws, partitionOf(ws), opts),
     // Paired servers do not know desktop window shares; desktop main enforces group ownership via commit().
     applyInCommit: (ws, command, commit, visibility) => {
       const r = pureRemoteOf(ws)

@@ -15,7 +15,11 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
 import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { editorTabFile } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { ReportedEditorFile } from '../../../shared/workspace-layout/workspace-layout-reported-view'
+import {
+  editorFileKey,
+  editorTabFile
+} from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   LayoutTab,
   WorkspaceLayout
@@ -85,10 +89,46 @@ function resolveTabTitle(
   }
 }
 
+export type WorkspaceTabOverviewOptions = {
+  readonly reportedEditorFilesForGroup?: (
+    groupId: string
+  ) => Readonly<Record<string, ReportedEditorFile>> | undefined
+}
+
+function resolveTabDirty(
+  tab: LayoutTab,
+  workspace: WorkspaceLayout,
+  workspaceKey: string,
+  partition: LoadedWorkspaceLayoutRead,
+  reportedEditorFiles: Readonly<Record<string, ReportedEditorFile>> | undefined
+): boolean | undefined {
+  if (tab.kind !== 'editor' && tab.kind !== 'diff') {
+    return undefined
+  }
+  if (reportedEditorFiles !== undefined) {
+    return reportedEditorFiles[tab.entityId]?.isDirty === true
+  }
+  if (tab.kind === 'diff') {
+    return undefined
+  }
+  if (workspace.editorViews?.[tab.id]?.view.mode === 'markdown-preview') {
+    return false
+  }
+  const file = editorTabFile(workspace, tab.entityId)
+  if (!file) {
+    return undefined
+  }
+  return (
+    partition.desktopView.editorDrafts[workspaceKey]?.[editorFileKey(file)]?.dirtyDraftContent !==
+    undefined
+  )
+}
+
 /** Extract every tab of one loaded workspace partition into overview entries (group order). */
 export function buildWorkspaceTabOverview(
   ws: WorkspaceIdentity,
-  partition: LoadedWorkspaceLayoutRead | null | undefined
+  partition: LoadedWorkspaceLayoutRead | null | undefined,
+  options?: WorkspaceTabOverviewOptions
 ): WorkspaceTabOverviewEntry[] {
   const workspaceKey = getWorktreeIdFromHostIdentity(ws)
   const workspace = partition?.layout.workspaces[workspaceKey]
@@ -101,12 +141,14 @@ export function buildWorkspaceTabOverview(
   const lastFocused = partition.desktopView.lastFocusedAt[workspaceKey]
   const out: WorkspaceTabOverviewEntry[] = []
   for (const group of workspace.groups) {
+    const reportedEditorFiles = options?.reportedEditorFilesForGroup?.(group.id)
     for (const tabId of group.tabOrder) {
       const tab = tabsById.get(tabId)
       if (!tab) {
         continue
       }
       const details = resolveTabTitle(tab, workspace, workspaceKey, partition)
+      const isDirty = resolveTabDirty(tab, workspace, workspaceKey, partition, reportedEditorFiles)
       const focusedAt = lastFocused?.[tab.id]
       out.push({
         hostId,
@@ -117,6 +159,7 @@ export function buildWorkspaceTabOverview(
         contentType: tab.kind,
         ...details,
         ...(tab.agentSessionAgent ? { agentSessionAgent: tab.agentSessionAgent } : {}),
+        ...(isDirty !== undefined ? { isDirty } : {}),
         ...(focusedAt !== undefined ? { lastFocusedAt: focusedAt } : {}),
         createdAt: tab.createdAt
       })
@@ -154,7 +197,20 @@ export function listOtherWindowTabsOf(
   for (const ws of workspaces) {
     const claimedGroups = state.appliedGroups.get(ws) ?? EMPTY_GROUP_MAP
     const wsOwner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
-    const entries = ports.layout.readWorkspaceTabOverview?.(ws)
+    const workspaceKey = getWorktreeIdFromHostIdentity(ws)
+    const readReported = ports.layout.reportedEditorFiles
+    const getWindowId = ports.windows.getWindowId
+    const entries = ports.layout.readWorkspaceTabOverview?.(
+      ws,
+      readReported && getWindowId
+        ? {
+            reportedEditorFilesForGroup: (groupId) => {
+              const windowId = getWindowId(claimedGroups.get(groupId) ?? wsOwner)
+              return windowId !== null ? readReported(workspaceKey, windowId) : undefined
+            }
+          }
+        : undefined
+    )
     if (entries) {
       for (const entry of entries) {
         const ownerWindowKey = claimedGroups.get(entry.groupId) ?? wsOwner
@@ -170,7 +226,6 @@ export function listOtherWindowTabsOf(
     if (!layout) {
       continue
     }
-    const workspaceKey = getWorktreeIdFromHostIdentity(ws)
     const hostId: ExecutionHostId =
       getExecutionHostIdFromWorktreeHostIdentity(ws) ?? LOCAL_EXECUTION_HOST_ID
     const tabsById = new Map(layout.tabs.map((tab) => [tab.id, tab]))
