@@ -21,6 +21,13 @@ import type {
   BotItemSource
 } from './bot-items-schema'
 
+export const BOT_ITEM_COLUMNS =
+  'uid, number, owner_bot_id, assignee_kind, reassign_event, chat_id, source, made_by, acts_for_accounts, title, description, done_means, status, question_event, wait_event, close_note, snoozed_until, version, last_event_id, last_activity_at, created_at, updated_at, closed_at, others_last_event_id'
+export const BOT_ITEM_I_COLUMNS =
+  'i.uid, i.number, i.owner_bot_id, i.assignee_kind, i.reassign_event, i.chat_id, i.source, i.made_by, i.acts_for_accounts, i.title, i.description, i.done_means, i.status, i.question_event, i.wait_event, i.close_note, i.snoozed_until, i.version, i.last_event_id, i.last_activity_at, i.created_at, i.updated_at, i.closed_at, i.others_last_event_id'
+export const BOT_ITEM_LINK_COLUMNS = 'item_uid, kind, ref, added_event'
+export const BOT_ITEM_EVENT_COLUMNS = 'id, item_uid, kind, actor, data, created_at'
+
 export function text(row: SqliteRow, column: string): string {
   const value = row[column]
   return typeof value === 'string' ? value : String(value ?? '')
