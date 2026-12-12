@@ -26,6 +26,7 @@ import { useSwitchedHostSidebarFeed } from './sidebar-feed/use-host-sidebar-feed
 import { useHostProjectSections } from './catalog/use-host-project-sections'
 import { useHostRepoMetadata } from './catalog/use-host-repo-metadata'
 import { peekStoredHost, useHostScreenIdentity } from './identity/use-host-screen-identity'
+import { isHostEditPathname } from './identity/host-edit-navigation'
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './view-settings/use-host-view-settings'
 import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
@@ -65,7 +66,10 @@ export function useHostScreenController({
   const pathname = usePathname()
   const insets = useSafeAreaInsets()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
-  const { client, state: connState } = useHostClient(hostId)
+  // Keep the wide-layout sidebar passive while Edit computer is open so viewing Edit never dials a disabled host.
+  const { client, state: connState } = useHostClient(hostId, {
+    passive: embedded && isHostEditPathname(pathname)
+  })
   const reconnectAttempts = useReconnectAttempt(hostId)
   const lastConnectedAt = useLastConnectedAt(hostId)
   const relayRecovery = useRelayRecoveryStatus(hostId)

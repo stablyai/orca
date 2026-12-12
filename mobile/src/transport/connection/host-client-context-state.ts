@@ -60,23 +60,79 @@ export function listHostClients(
   return [...entries].map(([hostId, entry]) => ({ hostId, client: entry.client }))
 }
 
-export function primeHostProfiles(cache: Map<string, HostProfile>, hosts: HostProfile[]): void {
+export function bumpHostPreferenceRevision(revisions: Map<string, number>, hostId: string): void {
+  revisions.set(hostId, (revisions.get(hostId) ?? 0) + 1)
+}
+
+export function syncDisabledAutoConnectHost(
+  disabledHosts: Set<string>,
+  hostId: string,
+  autoConnect: boolean | undefined
+): void {
+  if (autoConnect === false) {
+    disabledHosts.add(hostId)
+  } else {
+    disabledHosts.delete(hostId)
+  }
+}
+
+export function primeHostProfiles(
+  cache: Map<string, HostProfile>,
+  hosts: HostProfile[],
+  disabledHosts?: Set<string>,
+  preferenceRevisions?: Map<string, number>
+): void {
   for (const host of hosts) {
     cache.set(host.id, host)
+    if (disabledHosts) {
+      syncDisabledAutoConnectHost(disabledHosts, host.id, host.autoConnect)
+    }
+    if (preferenceRevisions) {
+      bumpHostPreferenceRevision(preferenceRevisions, host.id)
+    }
   }
+}
+
+export function applyPrimedHostAutoConnect(
+  cache: Map<string, HostProfile>,
+  disabledHosts: Set<string>,
+  preferenceRevisions: Map<string, number>,
+  hostId: string,
+  autoConnect: boolean | undefined
+): boolean | undefined {
+  const primed = cache.get(hostId)
+  if (autoConnect !== undefined) {
+    syncDisabledAutoConnectHost(disabledHosts, hostId, autoConnect)
+    bumpHostPreferenceRevision(preferenceRevisions, hostId)
+    if (primed) {
+      cache.set(hostId, { ...primed, autoConnect })
+    }
+  }
+  return autoConnect ?? (disabledHosts.has(hostId) ? false : primed?.autoConnect)
 }
 
 export function createHostClientSelectors(
   entries: ReadonlyMap<string, HostClientStoreEntry>,
-  pendingOpens: HostClientOpenRegistry
+  pendingOpens: HostClientOpenRegistry,
+  userDisconnected?: ReadonlySet<string>,
+  primedHosts?: ReadonlyMap<string, HostProfile>,
+  disabledAutoConnectHosts?: ReadonlySet<string>
 ) {
   const getKnownState = (hostId: string): ConnectionState | null => {
+    if (userDisconnected?.has(hostId)) {
+      return 'disconnected'
+    }
     const entry = entries.get(hostId)
     if (entry) {
       return entry.state
     }
     // Why: the Keychain pass predates the store entry; this window is connecting.
-    return pendingOpens.getActivePromise(hostId) ? 'connecting' : null
+    if (pendingOpens.getActivePromise(hostId)) {
+      return 'connecting'
+    }
+    return disabledAutoConnectHosts?.has(hostId) || primedHosts?.get(hostId)?.autoConnect === false
+      ? 'disconnected'
+      : null
   }
   return {
     getKnownState,

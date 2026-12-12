@@ -9,7 +9,8 @@ import { MobileStateView } from '../../../src/components/feedback/MobileStateVie
 import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
 import { themedStyleSheet, useThemedStyles } from '../../../src/theme/themed-styles'
 import { useMobileColors } from '../../../src/theme/use-mobile-color-scheme'
-import { loadHosts, updateHostNameAndEndpoint } from '../../../src/host-catalog/host-store'
+import { loadHosts } from '../../../src/host-catalog/host-store'
+import { saveHostEdit } from '../../../src/host-screen/identity/save-host-edit'
 import { displayHostEndpoint } from '../../../src/transport/hosts/host-endpoint'
 import { resolveHostEndpointEdit } from '../../../src/transport/hosts/host-endpoint-edit'
 import {
@@ -22,6 +23,7 @@ import { removeHostAndCloseClient } from '../../../src/host-catalog/host-removal
 import { useHostDisplay } from '../../../src/host-descriptors/use-host-display'
 import { leaveHostRoute } from '../../../src/host-route-exit'
 import { ConfirmModal } from '../../../src/components/sheets/ConfirmModal'
+import { MobileSwitch } from '../../../src/components/controls/MobileSwitch'
 import { ListRow } from '../../../src/components/list/ListGroup'
 import { TextField } from '../../../src/components/composer-input/TextField'
 import { groupFieldStylesSheet } from '../../../src/components/composer-input/composer-input-styles'
@@ -50,7 +52,7 @@ export default function EditHostScreen() {
   const primeHosts = usePrimeHosts()
   const refreshHostClient = useRefreshHostClient()
   const forgetHostClient = useForgetHostClient()
-  const hostConnection = useHostClient(hostId)
+  const hostConnection = useHostClient(hostId, { passive: true })
   const { message: toastMessage, showToast } = useTransientToast()
   const queryClient = useQueryClient()
 
@@ -58,6 +60,7 @@ export default function EditHostScreen() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
+  const [autoConnect, setAutoConnect] = useState(true)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -91,6 +94,7 @@ export default function EditHostScreen() {
         // The field edits the phone's override; an empty field means "use the desktop's name".
         setName(found.personalName ?? '')
         setAddress(displayHostEndpoint(found.endpoint))
+        setAutoConnect(found.autoConnect !== false)
         setLoadError(null)
       } catch (err) {
         if (revision !== routeRevision.current) {
@@ -127,11 +131,12 @@ export default function EditHostScreen() {
   const nameTrimmed = name.trim()
   const nameChanged = host != null && nameTrimmed !== (host.personalName ?? '')
   const endpointChanged = endpointEdit?.kind === 'changed'
+  const autoConnectChanged = host != null && autoConnect !== (host.autoConnect !== false)
   const canSave =
     host != null &&
     endpointEdit != null &&
     endpointEdit.kind !== 'invalid' &&
-    (nameChanged || endpointChanged) &&
+    (nameChanged || endpointChanged || autoConnectChanged) &&
     !saving
 
   const fieldsNote = saveError ? (
@@ -160,7 +165,8 @@ export default function EditHostScreen() {
 
     const willRename = nextName !== (host.personalName ?? '')
     const nextEndpoint = endpointEdit.kind === 'changed' ? endpointEdit.endpoint : undefined
-    if (!willRename && nextEndpoint === undefined) {
+    const willChangeAutoConnect = autoConnect !== (host.autoConnect !== false)
+    if (!willRename && nextEndpoint === undefined && !willChangeAutoConnect) {
       router.back()
       return
     }
@@ -170,10 +176,20 @@ export default function EditHostScreen() {
     setSaving(true)
     setSaveError(null)
     try {
-      // Persist name+endpoint atomically; a removed host must throw rather than silently no-op.
-      await updateHostNameAndEndpoint(host.id, {
+      await saveHostEdit({
+        hostId: host.id,
         ...(willRename ? { personalName: nextName || null } : {}),
-        ...(nextEndpoint !== undefined ? { endpoint: nextEndpoint } : {})
+        ...(nextEndpoint !== undefined ? { endpoint: nextEndpoint } : {}),
+        ...(willChangeAutoConnect ? { autoConnect } : {}),
+        primeHosts,
+        refreshHostClient,
+        onPersisted: () => {
+          if (revision === routeRevision.current) {
+            savingRef.current = false
+            setSaving(false)
+            leave()
+          }
+        }
       })
     } catch (err) {
       if (revision === routeRevision.current) {
@@ -185,26 +201,6 @@ export default function EditHostScreen() {
         savingRef.current = false
         setSaving(false)
       }
-      return
-    }
-
-    try {
-      // Persistence already succeeded; failed re-prime must not report save failure. Later loadHosts picks up the committed data.
-      const hosts = await loadHosts()
-      primeHosts(hosts)
-    } catch {
-      // best-effort re-prime; persisted data is unaffected
-    }
-
-    if (revision === routeRevision.current) {
-      savingRef.current = false
-      setSaving(false)
-      leave()
-    }
-
-    if (nextEndpoint !== undefined) {
-      // Why: the live client, even one riding the relay, and its primed profile hold the old address.
-      refreshHostClient(host.id)
     }
   }
 
@@ -299,6 +295,34 @@ export default function EditHostScreen() {
                   }
                 }}
                 style={groupFieldStyles.line}
+              />
+            </SettingsSection>
+
+            <SettingsSection
+              footer={
+                <SettingsNote>
+                  {t(
+                    'host.edit.autoConnectDescription',
+                    'Connect automatically when you open Orca. When off, this computer stays disconnected until you open it or tap Connect.'
+                  )}
+                </SettingsNote>
+              }
+            >
+              <ListRow
+                key="autoConnect"
+                title={t('host.edit.autoConnect', 'Auto-connect')}
+                accessory={
+                  <MobileSwitch
+                    value={autoConnect}
+                    testID="edit-host-auto-connect"
+                    accessibilityLabel={t('host.edit.autoConnect', 'Auto-connect')}
+                    disabled={saving}
+                    onValueChange={(value) => {
+                      setAutoConnect(value)
+                      setSaveError(null)
+                    }}
+                  />
+                }
               />
             </SettingsSection>
 

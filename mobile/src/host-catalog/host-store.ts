@@ -162,17 +162,33 @@ export async function savePairedHost(
           duplicateHostIds.add(candidate.id)
         }
       }
+      const preservedAutoConnect =
+        stored.autoConnect ??
+        hosts[index]?.autoConnect ??
+        hosts.find(
+          (candidate) => duplicateHostIds.has(candidate.id) && candidate.autoConnect !== undefined
+        )?.autoConnect
       let next: StoredHostProfile[]
       if (index !== -1) {
         updatedExistingHost = true
         // Deduplicate same-key rows only during authoritative save while preserving host identity.
         next = hosts
           .filter(({ id }) => !duplicateHostIds.has(id))
-          .map((candidate) =>
-            candidate.id === stored.id ? mergeHostNameIdentity(stored, candidate) : candidate
-          )
+          .map((candidate) => {
+            if (candidate.id !== stored.id) {
+              return candidate
+            }
+            const merged = mergeHostNameIdentity(stored, candidate)
+            return preservedAutoConnect !== undefined
+              ? { ...merged, autoConnect: preservedAutoConnect }
+              : merged
+          })
       } else {
-        next = [...hosts.filter(({ id }) => !duplicateHostIds.has(id)), stored]
+        const saved =
+          preservedAutoConnect !== undefined
+            ? { ...stored, autoConnect: preservedAutoConnect }
+            : stored
+        next = [...hosts.filter(({ id }) => !duplicateHostIds.has(id)), saved]
       }
       if (duplicateHostIds.size > 0) {
         if (index === -1) {
@@ -276,10 +292,10 @@ export async function retryPendingHostCredentialCleanup(): Promise<{
   )
 }
 
-// Commit name/endpoint atomically; personalName:null clears the phone override in favor of the reported name.
+// Commit name/endpoint/autoConnect atomically; personalName:null clears the phone override in favor of the reported name.
 export async function updateHostNameAndEndpoint(
   hostId: string,
-  updates: { personalName?: string | null; endpoint?: string }
+  updates: { personalName?: string | null; endpoint?: string; autoConnect?: boolean }
 ): Promise<void> {
   let endpointChanged = false
   await mutateStoredHosts((hosts) => {
@@ -302,6 +318,9 @@ export async function updateHostNameAndEndpoint(
     }
     if (updates.personalName !== undefined) {
       updated = withPersonalName(updated, updates.personalName, hosts)
+    }
+    if (updates.autoConnect !== undefined) {
+      updated = { ...updated, autoConnect: updates.autoConnect }
     }
     const next = hosts.slice()
     next[index] = updated

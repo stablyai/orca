@@ -30,6 +30,8 @@ export type HostProfile = {
   deviceToken: string
   publicKeyB64: string
   lastConnected: number
+  // Defaults to true when omitted; false keeps the host in silent standby on Home.
+  autoConnect?: boolean
   /** Relay routing, joined from the overlay; only `setRelayRouting` and pairing write it. */
   relay?: MobileRelayEndpoint
 }
@@ -59,6 +61,7 @@ const directEndpointOriginField = salvagedOptional(
   'directEndpointOrigin',
   z.enum(['host', 'manual'])
 ).optional()
+const autoConnectField = salvagedOptional('autoConnect', z.boolean()).optional()
 
 export const HostProfileSchema = z.object({
   id: z.string().min(1),
@@ -69,6 +72,7 @@ export const HostProfileSchema = z.object({
   deviceToken: z.string().min(1),
   publicKeyB64: z.string().min(1),
   lastConnected: z.number().finite(),
+  autoConnect: autoConnectField,
   relay: MobileRelayEndpointSchema.optional()
 })
 
@@ -80,7 +84,8 @@ export const StoredHostProfileSchema = z.object({
   endpoint: z.string().min(1),
   directEndpointOrigin: directEndpointOriginField,
   publicKeyB64: z.string().min(1),
-  lastConnected: z.number().finite()
+  lastConnected: z.number().finite(),
+  autoConnect: autoConnectField
 })
 
 export type StoredHostProfile = z.infer<typeof StoredHostProfileSchema>

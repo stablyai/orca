@@ -8,19 +8,24 @@ import type { HostProfile } from '../../host-catalog/host-profile'
 /** Re-dials one host. `null` where this document cannot dial: the page's shell owns the connection. */
 export type ForceReconnect = ((hostId: string) => Promise<void>) | null
 
+export type RefreshHostClientOptions = {
+  keepActive?: boolean
+  autoConnect?: boolean
+}
+
 export type RpcClientContextValue = {
   acquire: (
     hostId: string,
     acquisition: HostClientAcquisition,
     host?: HostProfile,
-    /** A list or tab asking in passing: it never redials a computer the user disconnected. */
+    /** A list or tab asking in passing: it never redials a disconnected or auto-connect-off computer. */
     passive?: boolean
   ) => RpcClient | null
   release: (hostId: string, acquisition: HostClientAcquisition) => void
   releaseAndCloseIfUnused: (hostId: string, acquisition: HostClientAcquisition) => void
   closeIfUnused: (hostId: string) => void
   forceReconnect: ForceReconnect
-  refreshHostClient: (hostId: string) => void
+  refreshHostClient: (hostId: string, options?: RefreshHostClientOptions) => void
   forgetHostClient: (hostId: string) => void
   disconnectHostClient: (hostId: string) => void
   getState: (hostId: string) => ConnectionState

@@ -56,8 +56,8 @@ vi.mock('../transport/relay/mobile-relay-orphan-cleanup', () => ({
 }))
 
 import { dropSharedHostListLoad } from './host-list-load-sharing'
-import { loadHostCatalog, updateHostNameAndEndpoint } from './host-store'
-import { writeStoredHostProfiles } from './host-metadata-store'
+import { loadHostCatalog, savePairedHost, updateHostNameAndEndpoint } from './host-store'
+import { loadStoredHostProfiles, writeStoredHostProfiles } from './host-metadata-store'
 import {
   clearPersistedHostInstallation,
   updateHostDescriptor
@@ -174,5 +174,70 @@ describe('host-store cold-start catalog loading', () => {
     await updateHostDescriptor('host-1', { ...desc, installationId: 'inst-desk-2' })
     await clearPersistedHostInstallation('host-1')
     expect(await reload()).toBeUndefined()
+  })
+
+  it('defaults omitted or malformed autoConnect, persists edits, and preserves false across re-pairing', async () => {
+    storage.set(
+      'orca:hosts',
+      JSON.stringify([
+        {
+          id: 'host-legacy',
+          name: 'Workstation',
+          endpoint: 'ws://192.0.2.10:6768',
+          publicKeyB64: 'pk-legacy',
+          lastConnected: 100
+        },
+        {
+          id: 'host-salvaged',
+          name: 'Office Mac',
+          endpoint: 'ws://192.0.2.11:6768',
+          publicKeyB64: 'pk-salvaged',
+          lastConnected: 90,
+          autoConnect: 'invalid'
+        }
+      ])
+    )
+
+    const initial = await loadStoredHostProfiles()
+    expect(initial?.map((host) => [host.id, host.autoConnect])).toEqual([
+      ['host-legacy', undefined],
+      ['host-salvaged', undefined]
+    ])
+
+    await updateHostNameAndEndpoint('host-legacy', { autoConnect: false })
+    expect((await loadStoredHostProfiles())?.find((h) => h.id === 'host-legacy')?.autoConnect).toBe(
+      false
+    )
+
+    // Re-pairing with a snapshot that omits autoConnect must keep the user's false preference.
+    await savePairedHost({
+      id: 'host-legacy',
+      name: 'Workstation',
+      endpoint: 'ws://192.0.2.10:6768',
+      deviceToken: 'tok-fresh',
+      publicKeyB64: 'pk-legacy',
+      lastConnected: 200
+    })
+    expect((await loadStoredHostProfiles())?.find((h) => h.id === 'host-legacy')?.autoConnect).toBe(
+      false
+    )
+
+    // Re-pairing with a new host id for the same publicKeyB64 must carry autoConnect:false from the removed duplicate.
+    await savePairedHost({
+      id: 'host-legacy-repaired',
+      name: 'Workstation',
+      endpoint: 'ws://192.0.2.10:6768',
+      deviceToken: 'tok-fresh-2',
+      publicKeyB64: 'pk-legacy',
+      lastConnected: 250
+    })
+    expect(
+      (await loadStoredHostProfiles())?.find((h) => h.id === 'host-legacy-repaired')?.autoConnect
+    ).toBe(false)
+
+    await updateHostNameAndEndpoint('host-legacy-repaired', { autoConnect: true })
+    expect(
+      (await loadStoredHostProfiles())?.find((h) => h.id === 'host-legacy-repaired')?.autoConnect
+    ).toBe(true)
   })
 })
