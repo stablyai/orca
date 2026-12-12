@@ -178,9 +178,18 @@ export function useWorktreePointerDrag(args: {
       const canPreviewWorkspaceBoardOnDrag =
         !workspaceBoardOpen &&
         onWorkspaceBoardDragPreviewStart !== NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK
+      const totalDraggableWorktrees = session
+        .getWorktreeDragGroups()
+        .reduce((count, group) => count + group.worktreeIds.length, 0)
+      const hasSidebarDropTarget =
+        totalDraggableWorktrees > 1 ||
+        Boolean(
+          container.querySelector(
+            '[data-worktree-lineage-drop-row], [data-workspace-status-drop-target], [data-workspace-pin-drop-target]'
+          )
+        )
       if (
-        (session.getWorktreeDragGroups().find((group) => group.key === sourceGroupKey)?.worktreeIds
-          .length ?? 0) <= 1 &&
+        !hasSidebarDropTarget &&
         !hasWorkspaceKanbanSidebarDropBoard() &&
         !canPreviewWorkspaceBoardOnDrag
       ) {

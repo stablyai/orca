@@ -22,7 +22,7 @@ import {
   computeWorktreeSidebarDropPreview,
   type WorktreeSidebarDropPreview
 } from './worktree-sidebar-drop-preview'
-import { getWorktreeDragGroups } from './groups'
+import { getDragGroupHostHeaderKey, getWorktreeDragGroups, hostScopedDragGroupKey } from './groups'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
 import {
@@ -227,8 +227,11 @@ export function useWorktreeDragSession(args: {
       if (!container) {
         return null
       }
-      const groupKey = getWorkspaceStatusGroupKey(request.status)
       const session = worktreeDragSessionRef.current
+      const groupKey = hostScopedDragGroupKey(
+        getWorkspaceStatusGroupKey(request.status),
+        session ? getDragGroupHostHeaderKey(session.sourceGroupKey) : null
+      )
       const scrollTop = container.scrollTop
       const heldAnchor = statusDropAnchorsRef.current.get(groupKey) ?? null
       const anchor = shouldReevaluateWorktreeSidebarDropAnchor({
