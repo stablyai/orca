@@ -225,21 +225,17 @@ export class LoadedStateParsingOperations {
       this.runtime.loadNeedsSave = true
     }
     const repos = clearMissingProjectGroupMemberships(result.repos, result.projectGroups ?? [])
-    const projectHostSetupCompatibility = mergeProjectHostSetupCompatibilityState(result, repos)
-    if (!projectHostSetupCompatibilityStateEqual(result, projectHostSetupCompatibility)) {
+    const mergedProjectCatalog = mergeProjectHostSetupCompatibilityState(result, repos).state
+    if (!projectHostSetupCompatibilityStateEqual(result, mergedProjectCatalog)) {
       this.runtime.loadNeedsSave = true
     }
 
-    result = migrateLoadedAutomations(
-      result,
-      { repos, ...projectHostSetupCompatibility },
-      this.runtime
-    )
+    result = migrateLoadedAutomations(result, { repos, ...mergedProjectCatalog }, this.runtime)
 
     const folderScopeConnectionMigration = backfillFolderScopeConnectionIds({
       ...result,
       repos,
-      ...projectHostSetupCompatibility,
+      ...mergedProjectCatalog,
       workspaceSession: migratedScrollback.session
     })
     if (folderScopeConnectionMigration.changed) {

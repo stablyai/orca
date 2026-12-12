@@ -82,6 +82,7 @@ type RepoLifecycleOperationsRuntime = Pick<
   | 'state'
   | 'orcadTerminalRestoreHints'
   | 'settingsChangeListeners'
+  | 'projectIdBindingMoveListeners'
 >
 
 const repoLifecycleOperationsContext = Symbol('RepoLifecycleOperations')
@@ -286,8 +287,12 @@ export function getRepoUpdateOperations(
 }
 
 export function syncProjectHostSetupCompatibilityState(owner: RepoLifecycleOperations): void {
-  const state = owner[repoLifecycleOperationsContext].runtime.state
-  applyProjectHostSetupCompatibilityState(state, state.repos)
+  const { runtime, scheduling } = owner[repoLifecycleOperationsContext]
+  const movedBindings = applyProjectHostSetupCompatibilityState(runtime.state, runtime.state.repos)
+  if (movedBindings.length > 0) {
+    scheduleSave(scheduling, [...REPO_CATALOG_DOMAINS, ...movedBindings])
+    runtime.projectIdBindingMoveListeners.forEach((listener) => listener(movedBindings))
+  }
 }
 
 export function getProjectHostSetupOperations(

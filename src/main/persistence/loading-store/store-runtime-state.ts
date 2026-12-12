@@ -35,6 +35,9 @@ import type { ProfileStatePersistenceAuthority } from './profile-writing/profile
 import { AutomationRunsChangeTracker } from './automation-state/automation-runs-change-tracker'
 import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/terminal-history/orcad-shell-history-installer'
 import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
+import type { ProjectIdBindingDomain } from '../../../shared/project/catalog/project-identity-succession'
+
+export type ProjectIdBindingMoveListener = (domains: readonly ProjectIdBindingDomain[]) => void
 
 export type DurableProfileStateMutation<T> = {
   value: T
@@ -123,6 +126,7 @@ export class StoreRuntimeState {
   /** In-memory editor views by partition; layout-owner builds only. */
   readonly heldLayouts = new Map<WorkspaceSessionPartitionId, PartitionHeldLayout>()
   readonly stateWriteListeners = new Set<StateWriteListener>()
+  readonly projectIdBindingMoveListeners = new Set<ProjectIdBindingMoveListener>()
   readonly worktreeMetaWriteListeners = new Set<WorktreeMetaWriteListener>()
   // This store's workspaceMetadata position: a new epoch per process, one seq per published record.
   readonly workspaceMetadataCursor = { epoch: randomUUID(), seq: 0 }

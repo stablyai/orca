@@ -16,7 +16,9 @@ import {
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
+import type { SetProjectSecretBindingInput } from './project-secret-binding-input'
 import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
+import { rekeyProjectSecretBindings } from './project-secret-binding-rekey'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
@@ -29,36 +31,6 @@ type PersistedSecretBindingsFile = {
   /** Base64-encoded encrypted blobs keyed by `sealedRef`. Never leaves this host. */
   sealedBlobs: Record<string, string>
 }
-
-export type SetProjectSecretBindingInput =
-  | {
-      projectId: string
-      name: string
-      kind: 'host-vault'
-      literalValue: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'aws-secrets-manager'
-      secretId: string
-      jsonKey?: string
-      region?: string
-      profile?: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'onepassword'
-      reference: string
-      account?: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'host-env'
-      envVarName: string
-    }
 
 export type ProjectSecretsReadinessSummary = {
   ready: boolean
@@ -131,8 +103,14 @@ export class HostProjectSecretBindingStore {
     await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
   }
 
+  // Why: a Project ID succession moves bindings in the background; reads must not see the old IDs.
+  private async readFileAfterWrites(): Promise<PersistedSecretBindingsFile> {
+    await this.writeQueue
+    return this.readFile()
+  }
+
   async listSummaries(projectId: string): Promise<ProjectSecretBindingSummary[]> {
-    const data = await this.readFile()
+    const data = await this.readFileAfterWrites()
     return data.bindings
       .filter((entry) => entry.projectId === projectId)
       .map(summarizeSecretBinding)
@@ -240,6 +218,26 @@ export class HostProjectSecretBindingStore {
     })
   }
 
+  /** Moves bindings to their Project's new ID; a binding already under the new ID and name wins. */
+  followRenamedProjects(remappedProjectIds: ReadonlyMap<string, string>): Promise<void> {
+    return this.runSerializedWrite(async () => {
+      const data = await this.readFile()
+      const bindings = rekeyProjectSecretBindings(data.bindings, (projectId) =>
+        typeof projectId === 'string' ? (remappedProjectIds.get(projectId) ?? projectId) : projectId
+      )
+      if (bindings === data.bindings) {
+        return
+      }
+      await this.writeFile({ ...data, bindings })
+      bindings.forEach((entry, index) => {
+        if (entry !== data.bindings[index]) {
+          this.resolver.invalidate(data.bindings[index].projectId)
+          this.resolver.invalidate(entry.projectId)
+        }
+      })
+    })
+  }
+
   /** Resolve secret values on the executing host. Never send the returned env across IPC. */
   async resolveEnv(args: {
     projectId: string
@@ -255,7 +253,7 @@ export class HostProjectSecretBindingStore {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
     }
-    const data = await this.readFile()
+    const data = await this.readFileAfterWrites()
     const awsConn = args.connectors?.awsSecretsManager
     const opConn = args.connectors?.onepassword
     const bindings = data.bindings
