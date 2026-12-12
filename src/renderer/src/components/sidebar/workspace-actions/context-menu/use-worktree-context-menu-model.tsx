@@ -39,13 +39,17 @@ import { useWorktreeContextMenuSecondaryActions } from './use-worktree-context-m
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getWorktreeContextMenuBatchLabels } from './workspace-batch-action-labels'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  buildOpenedDeleteTarget,
-  type WorktreeContextMenuActiveProps,
-  type WorktreeContextMenuProps
-} from './worktree-context-menu-types'
 
-export type { WorktreeContextMenuProps }
+export type WorktreeContextMenuProps = {
+  worktree: Worktree
+  children: React.ReactNode
+  contentClassName?: string
+  selectedWorktrees?: readonly Worktree[]
+  onContextMenuSelect?: (event: React.MouseEvent<HTMLElement>) => readonly Worktree[]
+  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
+  onOpenChange?: (open: boolean) => void
+  onLifecycleComplete?: () => void
+}
 
 export function useWorktreeContextMenuModel({
   worktree,
@@ -55,14 +59,8 @@ export function useWorktreeContextMenuModel({
   onContextMenuSelect,
   onAssignWorkspaceStatus,
   onOpenChange,
-  onLifecycleComplete,
-  openRequest,
-  externalScopeRef,
-  externalOpenedAtRef
-}: Partial<
-  Pick<WorktreeContextMenuActiveProps, 'openRequest' | 'externalScopeRef' | 'externalOpenedAtRef'>
-> &
-  WorktreeContextMenuProps) {
+  onLifecycleComplete
+}: WorktreeContextMenuProps) {
   const t = useTranslate()
   const defaultSelectedWorktrees = useMemo(() => [worktree], [worktree])
   const effectiveSelectedWorktrees = selectedWorktrees ?? defaultSelectedWorktrees
@@ -77,21 +75,16 @@ export function useWorktreeContextMenuModel({
   const deleteState = useAppStore((s) =>
     getDeleteStateForWorktreeHost(worktree, s.deleteStateByWorktreeId)
   )
-  const workspaceScope = parseWorkspaceKey(worktree.id)
-  const folderWorkspaceId =
-    workspaceScope?.type === 'folder' ? workspaceScope.folderWorkspaceId : null
   // Delete stays tied to the checkout that opened the menu, including after a same-key replacement.
   const [openedDeleteTarget, setOpenedDeleteTarget] = useState<OpenedWorktreeDeleteTarget | null>(
-    () => (openRequest ? buildOpenedDeleteTarget(worktree, folderWorkspaceId) : null)
+    null
   )
   const menuOpen = openedDeleteTarget !== null
   // Capture Option/Alt at menu open so Developer visibility cannot move items under the pointer.
-  const [developerMenuRevealed, setDeveloperMenuRevealed] = useState(
-    () => openRequest?.developerMenuRevealed ?? false
-  )
-  const [menuPoint, setMenuPoint] = useState(() => openRequest?.point ?? { x: 0, y: 0 })
+  const [developerMenuRevealed, setDeveloperMenuRevealed] = useState(false)
+  const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
   const [contextWorktrees, setContextWorktrees] = useState<readonly Worktree[]>(
-    () => openRequest?.contextWorktrees ?? effectiveSelectedWorktrees
+    effectiveSelectedWorktrees
   )
   const [createGroupDialogOpen, setCreateGroupDialogOpen] = useState(false)
   const createGroupDialogActiveRef = useRef(false)
@@ -140,14 +133,15 @@ export function useWorktreeContextMenuModel({
   const deleteStateByWorktreeId = useAppStore((s) =>
     selectMenuScopedMap(menuOpen, s.deleteStateByWorktreeId, EMPTY_DELETE_STATE_BY_WORKTREE_ID)
   )
-  const internalScopeRef = useRef<HTMLDivElement>(null)
-  const internalOpenedAtRef = useRef<number | null>(null)
-  const scopeRef = externalScopeRef ?? internalScopeRef
-  const contextMenuOpenedAtRef = externalOpenedAtRef ?? internalOpenedAtRef
+  const scopeRef = useRef<HTMLDivElement>(null)
+  const contextMenuOpenedAtRef = useRef<number | null>(null)
   const activeContextWorktrees = menuOpen ? contextWorktrees : effectiveSelectedWorktrees
   const { workspaceStatuses, statusesForWorktree } =
     useContextWorkspaceStatuses(activeContextWorktrees)
   const isMultiContext = activeContextWorktrees.length > 1
+  const workspaceScope = parseWorkspaceKey(worktree.id)
+  const folderWorkspaceId =
+    workspaceScope?.type === 'folder' ? workspaceScope.folderWorkspaceId : null
   const sleepActivity = useMemo(
     () => ({
       tabsByWorktree,
@@ -234,14 +228,25 @@ export function useWorktreeContextMenuModel({
 
   const setMenuOpenState = useCallback(
     (open: boolean) => {
-      setOpenedDeleteTarget(open ? buildOpenedDeleteTarget(worktree, folderWorkspaceId) : null)
+      setOpenedDeleteTarget(
+        open
+          ? {
+              worktree: {
+                id: worktree.id,
+                instanceId: worktree.instanceId,
+                hostId: worktree.hostId
+              },
+              folderWorkspaceId
+            }
+          : null
+      )
       if (!open) {
         // Why: the reveal is per-open, so a later plain right-click can't inherit it.
         setDeveloperMenuRevealed(false)
       }
       onOpenChange?.(open)
     },
-    [folderWorkspaceId, onOpenChange, worktree]
+    [folderWorkspaceId, onOpenChange, worktree.hostId, worktree.id, worktree.instanceId]
   )
 
   useEffect(() => {
@@ -352,7 +357,7 @@ export function useWorktreeContextMenuModel({
       }
       sidebar.focus({ preventScroll: true })
     },
-    [openPendingParentPicker, scopeRef]
+    [openPendingParentPicker]
   )
 
   return {
