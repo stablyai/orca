@@ -2,10 +2,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type {
-  AgentSessionRecord,
-  AgentSessionWorkspaceKind
+import {
+  agentSessionScopeKey,
+  type AgentSessionRecord,
+  type AgentSessionWorkspaceKind
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { acquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
   type AgentSessionConversationKeyIndexes,
   workspaceConversationKeys
@@ -110,16 +112,27 @@ export function rekeyAgentSessionRecordWorkspaces(
     if (!target) {
       continue
     }
-    const { launchDirectory: _pinned, ...unpinned } = record
-    records.set(sessionId, {
-      ...(target.chatMove ? { ...unpinned, updatedAt: target.chatMove.at } : record),
-      location: {
-        ...record.location,
-        workspaceId: target.toWorkspaceId,
-        workspaceKind: target.toWorkspaceKind,
-        ...(target.toWslDistro !== undefined ? { wslDistro: target.toWslDistro } : {})
-      }
-    })
+    const location = {
+      ...record.location,
+      workspaceId: target.toWorkspaceId,
+      workspaceKind: target.toWorkspaceKind,
+      ...(target.toWslDistro !== undefined ? { wslDistro: target.toWslDistro } : {})
+    }
+    if (target.chatMove) {
+      const { launchDirectory: _pinned, ...unpinned } = record
+      // A valid account receipt is bound to the old scope; rebind it so the resume keeps the account.
+      const receipt = acquiredAgentSessionAccount(record)
+      records.set(sessionId, {
+        ...unpinned,
+        updatedAt: target.chatMove.at,
+        ...(receipt
+          ? { acquiredAccount: { ...receipt, scope: agentSessionScopeKey(location) } }
+          : {}),
+        location
+      })
+    } else {
+      records.set(sessionId, { ...record, location })
+    }
     applied.push({
       sessionId,
       fromWorkspaceId: target.fromWorkspaceId,
