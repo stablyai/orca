@@ -191,6 +191,7 @@ export type ResolveBarrelReexportParams = {
     sourceText: string
   ) => Promise<SymbolDefinitionSite[]>
   signal?: AbortSignal
+  maxReads?: number
   maxHops?: number
 }
 
@@ -198,6 +199,7 @@ export type ResolveBarrelReexportParams = {
 export async function resolveThroughBarrelReexports(
   params: ResolveBarrelReexportParams
 ): Promise<({ filePath: string; relativePath: string } & SymbolDefinitionSite)[]> {
+  const maxReads = params.maxReads ?? MAX_TOTAL_VISITED_FILES
   const maxHops = params.maxHops ?? MAX_REEXPORT_HOPS
   const visitedMaxHops = new Map<string, number>([
     [`${params.startFilePath}\0${params.symbolName}`, maxHops]
@@ -210,12 +212,12 @@ export async function resolveThroughBarrelReexports(
     symbolName: string,
     hopsLeft: number
   ): Promise<({ filePath: string; relativePath: string } & SymbolDefinitionSite)[]> => {
-    if (hopsLeft <= 0 || totalReads >= MAX_TOTAL_VISITED_FILES || params.signal?.aborted) {
+    if (hopsLeft <= 0 || totalReads >= maxReads || params.signal?.aborted) {
       return []
     }
     const links = findReexportLinksInText(currentContent, symbolName)
     for (const link of links) {
-      if (totalReads >= MAX_TOTAL_VISITED_FILES || params.signal?.aborted) {
+      if (totalReads >= maxReads || params.signal?.aborted) {
         return []
       }
       const nextTarget = await params.resolveSpecifier(currentRelativePath, link.specifier)

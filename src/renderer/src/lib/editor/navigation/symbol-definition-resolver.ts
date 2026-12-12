@@ -23,9 +23,9 @@ import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file
 import {
   findDefaultExportInText,
   findDefinitionsInText,
-  MAX_PARSE_BYTES,
-  type SymbolDefinitionSite
-} from './tree-sitter-runtime'
+  scanSameFileDefinitions
+} from './navigation-worker-client'
+import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = {
   filePath: string
@@ -76,6 +76,7 @@ export type ResolveDefinitionRequest = {
   contentVersion?: number
   /** When true (passive hover), skip repo-wide ripgrep search and resolve only same-file + direct imports. */
   disableWorkspaceSearch?: boolean
+  passive?: boolean
   /** When true (hover), return empty immediately if cursor is already on the symbol's own declaration. */
   stopIfCursorOnOwnDefinition?: boolean
   signal?: AbortSignal
@@ -156,7 +157,8 @@ export async function resolveSymbolDefinitions(
     return []
   }
 
-  const lookupSameFile = () => lookupSameFileDefinitions(request, grammar.id, host.findDefinitions)
+  const lookupSameFile = () =>
+    lookupSameFileDefinitions(request, grammar.id, host.findDefinitions, scanSameFileDefinitions)
 
   // 2. Prefer same-file definitions over imports so shadowing local bindings win.
   // When cursor is on the symbol's own sole declaration (`F12` / `Cmd+Click`), return it so Monaco auto-opens Show Usages / Peek References.
@@ -189,6 +191,7 @@ export async function resolveSymbolDefinitions(
       symbolName: request.symbolName,
       family: grammar.family,
       importStatementsText: sameFile?.importStatementsText ?? null,
+      passive: request.passive,
       cacheScopeKey,
       signal: request.signal,
       host,
@@ -303,6 +306,6 @@ export async function resolveSymbolDefinitions(
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {
-  const mode = `${request.disableWorkspaceSearch ? 1 : 0}${request.stopIfCursorOnOwnDefinition ? 1 : 0}`
+  const mode = `${request.passive ? 1 : 0}${request.disableWorkspaceSearch ? 1 : 0}${request.stopIfCursorOnOwnDefinition ? 1 : 0}`
   return `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}\0${request.worktreePath}\0${request.modelInstanceId ?? 0}\0${request.filePath}\0${request.contentVersion ?? request.sourceText.length}\0${mode}\0${request.lineNumber}:${request.column}\0${request.symbolName}`
 }

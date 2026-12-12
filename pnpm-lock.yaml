@@ -206,6 +206,7 @@ patchedDependencies:
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@tiptap/extension-list@3.31.3': b7f9434d310233f758b7aabe3ae9e8b2a096341512bab3c6b28d04c4b2988d25
   '@tiptap/markdown@3.31.3': 4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf
+  '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': cf4e93cf04167076e5ca943578f08adc57626ebe1536b3b7794b565cf4045cb6
   '@xterm/addon-image@0.10.0-beta.335': 0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003
   '@xterm/addon-ligatures@0.11.0-beta.334': 47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920
@@ -218,7 +219,7 @@ patchedDependencies:
   electron-updater@6.8.12: 71299912afac87369f2d235ebbb80634e197578e99b24f6566f30e2d44ff7c45
   i18next-cli@1.74.2: 2ee32eef742615cd133e1a6940f027deb3723a8430bb7953bba3a6769b0aac47
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
-  monaco-editor@0.55.1: 53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636
+  monaco-editor@0.55.1: 020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb
   node-pty@1.1.0: a5d433185680c215bb202e9778b140b8ff7a8d55d1a156cb075ca74db7989f73
   pdfjs-dist@6.3.289: 424fde648e16c965ce45c55bdda49ecb3a4aa992c856900714c841c3f13f8415
   picomatch@4.0.4: 76f93480db68f4e3e460f56ccd209911ee596325ff3ae5fcf356a454d36536f8
@@ -307,7 +308,7 @@ importers:
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
       '@monaco-editor/react':
         specifier: ^4.7.0
-        version: 4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
+        version: 4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
@@ -415,7 +416,7 @@ importers:
         version: 1.18.0
       '@vscode/tree-sitter-wasm':
         specifier: ^0.3.1
-        version: 0.3.1
+        version: 0.3.1(patch_hash=5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd)
       '@xterm/addon-fit':
         specifier: 0.12.0-beta.336
         version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=e27f2720fd12a5b0cd17a388e702cda73709da830a15aa664c1f36e60587b4ab))
@@ -538,10 +539,10 @@ importers:
         version: 3.0.2
       monaco-editor:
         specifier: ^0.55.1
-        version: 0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636)
+        version: 0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb)
       monaco-vim:
         specifier: ^0.4.4
-        version: 0.4.4(monaco-editor@0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636))
+        version: 0.4.4(monaco-editor@0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb))
       node-gyp:
         specifier: 12.4.0
         version: 12.4.0
@@ -8786,10 +8787,10 @@ snapshots:
     dependencies:
       state-local: 1.0.7
 
-  '@monaco-editor/react@4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
+  '@monaco-editor/react@4.7.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb))(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@monaco-editor/loader': 1.7.0
-      monaco-editor: 0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636)
+      monaco-editor: 0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb)
       react: 19.2.9
       react-dom: 19.2.9(@types/react@19.2.18)(react@19.2.9)
     optionalDependencies:
@@ -10918,7 +10919,7 @@ snapshots:
 
   '@vscode/ripgrep-universal@1.18.0': {}
 
-  '@vscode/tree-sitter-wasm@0.3.1': {}
+  '@vscode/tree-sitter-wasm@0.3.1(patch_hash=5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd)': {}
 
   '@vscode/windows-process-tree@0.8.0(patch_hash=cf4e93cf04167076e5ca943578f08adc57626ebe1536b3b7794b565cf4045cb6)':
     dependencies:
@@ -13188,14 +13189,14 @@ snapshots:
     dependencies:
       minimist: 1.2.8
 
-  monaco-editor@0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636):
+  monaco-editor@0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb):
     dependencies:
       dompurify: 3.5.1
       marked: 14.0.0
 
-  monaco-vim@0.4.4(monaco-editor@0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636)):
+  monaco-vim@0.4.4(monaco-editor@0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb)):
     dependencies:
-      monaco-editor: 0.55.1(patch_hash=53b71f7d8a7c00b76ffdb73ce83d18e31692f193f5fafa6a390e48f5b3fdd636)
+      monaco-editor: 0.55.1(patch_hash=020029c2528b2781ef4024063932c795f64c34984dcf808d25ee0574908165eb)
 
   ms@2.1.3: {}
 

@@ -29,6 +29,7 @@ export type ResolveDirectImportParams = {
   family: LanguageFamilyId
   /** Real import statements from the syntax tree; null falls back to scanning `sourceText`. */
   importStatementsText: string | null
+  passive?: boolean
   cacheScopeKey: string
   signal?: AbortSignal
   host: DefinitionSearchHost
@@ -104,6 +105,7 @@ export async function resolveDirectImportDefinitions(
         }
         if (family === 'ecmascript') {
           const barrelHits = await resolveThroughBarrelReexports({
+            maxReads: params.passive ? 2 : undefined,
             startFilePath: resolvedImport.filePath,
             startRelativePath: resolvedImport.relativePath,
             startContent: fileData.content,
@@ -147,6 +149,7 @@ export async function resolveDirectImportDefinitions(
   if (family === 'go' || family === 'java') {
     const siblingHits = await resolvePackageSiblingDefinitions({
       family,
+      passive: params.passive,
       worktreePath,
       relativePath,
       sourceText,
@@ -161,7 +164,7 @@ export async function resolveDirectImportDefinitions(
     }
   }
 
-  if (langImport?.isWildcard) {
+  if (!params.passive && langImport?.isWildcard) {
     return resolveLanguageImportCandidates(langImport, params)
   }
 
@@ -218,9 +221,10 @@ async function resolveLanguageImportCandidates(
       return []
     }
     const limit = Math.min(flags.length, langImport.candidates.length)
+    const maxReads = params.passive ? 1 : MAX_MULTI_CANDIDATE_FILES
     let checked = 0
     let pythonModuleFallback: SymbolDefinitionTarget | null = null
-    for (let i = 0; i < limit && checked < MAX_MULTI_CANDIDATE_FILES; i += 1) {
+    for (let i = 0; i < limit && checked < maxReads; i += 1) {
       if (signal?.aborted) {
         return []
       }

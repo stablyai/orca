@@ -52,7 +52,7 @@ function isTreeSitterModule(value: unknown): value is TreeSitterModule {
 }
 
 function isBrowserFetchableUrl(location: string): boolean {
-  return /^(?:https?:|file:|blob:|data:|\/)/i.test(location) && typeof window !== 'undefined'
+  return /^(?:https?:|file:|blob:|data:|\/)/i.test(location) && globalThis.location !== undefined
 }
 
 async function fetchWasmBytesIfBrowser(location: string): Promise<Uint8Array | null> {
@@ -144,7 +144,14 @@ export async function loadParserAndGrammar(
   }
 }
 
-/** Parses `sourceText` under size/minified guards and guarantees `tree.delete()` on every path. */
+// Only the dedicated worker retains a tree, bounded by its idle lifetime.
+let reuseTree = false
+let lastParse: { grammar: LoadedGrammar; sourceText: string; tree: Tree } | undefined
+
+export function enableTreeReuse(): void {
+  reuseTree = true
+}
+
 export async function withParsedTree<T>(
   grammarId: TreeSitterGrammarId,
   sourceText: string,
@@ -160,19 +167,31 @@ export async function withParsedTree<T>(
   }
   let tree: Tree | null = null
   try {
+    if (lastParse?.grammar === loaded.grammar && lastParse.sourceText === sourceText) {
+      tree = lastParse.tree
+      return fn(tree, loaded.grammar)
+    }
+    lastParse?.tree.delete()
+    lastParse = undefined
     loaded.parser.setLanguage(loaded.grammar.language)
     tree = loaded.parser.parse(sourceText)
     if (!tree) {
       return fallback
     }
+    if (reuseTree) {
+      lastParse = { grammar: loaded.grammar, sourceText, tree }
+    }
     return fn(tree, loaded.grammar)
   } catch {
+    lastParse = undefined
     // Reset runtime if WASM traps/OOMs so subsequent smaller parses can recover cleanly.
     runtimePromise = null
     grammarPromises.clear()
     return fallback
   } finally {
-    tree?.delete()
+    if (tree !== lastParse?.tree) {
+      tree?.delete()
+    }
   }
 }
 

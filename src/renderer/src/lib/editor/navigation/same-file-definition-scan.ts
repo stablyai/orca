@@ -51,7 +51,8 @@ const FUNCTION_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<stri
 export async function lookupSameFileDefinitions(
   request: ResolveDefinitionRequest,
   grammarId: TreeSitterGrammarId,
-  findDefinitions: DefinitionSearchHost['findDefinitions']
+  findDefinitions: DefinitionSearchHost['findDefinitions'],
+  scanFile: typeof scanSameFileDefinitions
 ): Promise<SameFileDefinitions> {
   const { lineNumber, column, sourceText, symbolName } = request
   const scan: SameFileDefinitionScan = findDefinitions
@@ -59,7 +60,7 @@ export async function lookupSameFileDefinitions(
         sites: await findDefinitions(grammarId, sourceText, symbolName),
         importStatementsText: null
       }
-    : await scanSameFileDefinitions(grammarId, sourceText, symbolName, lineNumber, column)
+    : await scanFile(grammarId, sourceText, symbolName, lineNumber, column)
   // `obj.pay()` / `obj?.pay()` names a member, so same-file methods stay ahead of a same-named import.
   const isMemberAccess = isMemberAccessAtCursor(request.lineText, column, symbolName)
   const targets: SymbolDefinitionTarget[] = []
@@ -83,7 +84,7 @@ export async function lookupSameFileDefinitions(
   }
 }
 
-async function scanSameFileDefinitions(
+export async function scanSameFileDefinitions(
   grammarId: TreeSitterGrammarId,
   sourceText: string,
   symbolName: string,

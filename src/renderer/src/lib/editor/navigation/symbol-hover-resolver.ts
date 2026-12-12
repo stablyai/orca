@@ -7,7 +7,7 @@ import {
   type ResolveDefinitionRequest,
   type SymbolDefinitionTarget
 } from './symbol-definition-resolver'
-import { isIdentifierAtPosition } from './tree-sitter-document-queries'
+import { isIdentifierAtPosition } from './navigation-worker-client'
 
 export type SymbolHoverPreview = {
   /** Declaration signature snippet (without body). */
@@ -257,6 +257,7 @@ export async function resolveSymbolHoverPreview(
   const targets = await resolveSymbolDefinitions(
     {
       ...request,
+      passive: true,
       disableWorkspaceSearch: true,
       stopIfCursorOnOwnDefinition: true
     },
