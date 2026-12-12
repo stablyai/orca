@@ -17,6 +17,7 @@ import {
 import { isClaudeAccountNotChecked } from '../accounts/AccountUsageGauge'
 import { claudeRowUsageId } from '../accounts/status-bar-runtime-targets'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
+import { hasReadableWindows, withFallbackReason } from './usage-details-fallback-reason'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { formatPlanLabel } from './usage-roster-formatting'
 import {
@@ -127,19 +128,6 @@ type InactiveAccountState = {
   isFetching: boolean
 }
 
-function hasReadableWindows(limits: ProviderRateLimits | null): boolean {
-  if (!limits) {
-    return false
-  }
-  return Boolean(
-    limits.session ||
-    limits.weekly ||
-    limits.fableWeekly ||
-    limits.monthly ||
-    (limits.buckets && limits.buckets.length > 0)
-  )
-}
-
 export function buildUsageDetailsSubmenuData(params: {
   providers: readonly ProviderRateLimits[]
   ownerUsage: OwnerUsageRateLimits
@@ -196,7 +184,7 @@ export function buildUsageDetailsSubmenuData(params: {
         if (rawFetching) {
           anyUpdating = true
         }
-        return buildAccountRowFromLimits({
+        const row = buildAccountRowFromLimits({
           id: target.id ?? 'system',
           label: target.name,
           sub: formatPlanLabel(limits?.planType, 'codex') ?? target.detail ?? null,
@@ -207,6 +195,7 @@ export function buildUsageDetailsSubmenuData(params: {
           now,
           t
         })
+        return withFallbackReason(row, liveLimits, limits, t)
       })
       built.push(buildUsageDetailsSection(provider, rows, display, now))
       continue
@@ -245,9 +234,10 @@ export function buildUsageDetailsSubmenuData(params: {
           now,
           t
         })
+        const reasoned = withFallbackReason(row, liveLimits, limits, t)
         return claudeUsageId && claudeUsageId !== row.id
-          ? { ...row, readingsAccountId: claudeUsageId }
-          : row
+          ? { ...reasoned, readingsAccountId: claudeUsageId }
+          : reasoned
       })
       built.push(buildUsageDetailsSection(provider, rows, display, now))
       continue
@@ -268,7 +258,7 @@ export function buildUsageDetailsSubmenuData(params: {
           }
           const isFetching = rawFetching && !hasReadableWindows(limits)
           const label = getOptionalEmailAccountPrimaryLabel(account, savedAgLabel)
-          return buildAccountRowFromLimits({
+          const row = buildAccountRowFromLimits({
             id: account.accountId,
             label,
             sub: account.email && label !== account.email ? account.email : null,
@@ -279,6 +269,7 @@ export function buildUsageDetailsSubmenuData(params: {
             now,
             t
           })
+          return withFallbackReason(row, liveLimits, limits, t)
         })
         built.push(buildUsageDetailsSection(provider, rows, display, now))
         continue
