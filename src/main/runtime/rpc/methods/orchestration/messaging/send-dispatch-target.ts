@@ -1,3 +1,4 @@
+import type { BotItemRecord } from '../../../../../bots/bot-items-schema'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
@@ -6,17 +7,18 @@ import {
   type SendRecipientWarning
 } from './recipient-routing'
 import {
-  assertFollowUpForItem,
   startWorkerFollowUp,
   type FollowUpContext,
   type WorkerFollowUpOutcome,
   type WorkerFollowUpPlan
 } from './worker-follow-up'
 import { passHeldWorkerMail } from './settled-worker-follow-through'
+import { resolveItemOfRunningWorker } from './send-item-running-worker'
 
 export type ResolvedDispatchSendTarget =
   | { kind: 'started'; receipt: Record<string, unknown> }
-  | { kind: 'deliver'; dispatchId: string }
+  /** `item`: the item a working worker's mail was sent for, to record the send on. */
+  | { kind: 'deliver'; dispatchId: string; item?: BotItemRecord }
 
 /** Resolves a local `dispatch:<id>` send: starts a follow-up for a finished worker, or returns the
  *  active Dispatch synchronously so the caller checks deliverability and inserts without awaiting. */
@@ -32,8 +34,8 @@ export function resolveLocalDispatchSendTarget(args: {
 }): ResolvedDispatchSendTarget | Promise<ResolvedDispatchSendTarget> {
   const { ctx, runtime, db, from, params, forItem, addressedDispatchId } = args
   const plan = args.planFollowUp(addressedDispatchId)
-  assertFollowUpForItem(forItem, plan?.kind === 'start')
-  // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
+  // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted,
+  // unless `--item` makes it check the worker's link first.
   if (plan?.kind === 'start') {
     return finishStartedFollowUp(
       runtime,
@@ -50,7 +52,17 @@ export function resolveLocalDispatchSendTarget(args: {
       })
     )
   }
-  return { kind: 'deliver', dispatchId: plan?.dispatchId ?? addressedDispatchId }
+  const dispatchId = plan?.dispatchId ?? addressedDispatchId
+  if (forItem !== undefined) {
+    // A working worker takes the mail as usual; `--item` must name an item it already works for.
+    return resolveItemOfRunningWorker(runtime, db, dispatchId, forItem).then((item) =>
+      // The worker may have settled during the lookup; queued mail then starts its follow-up as it would have before.
+      args.planFollowUp(dispatchId)?.kind === 'start'
+        ? resolveLocalDispatchSendTarget({ ...args, addressedDispatchId: dispatchId })
+        : { kind: 'deliver', dispatchId, item }
+    )
+  }
+  return { kind: 'deliver', dispatchId }
 }
 
 /** Validates an active local Dispatch mailbox and resolves any nested-coordinator Run redirect. */
@@ -74,7 +86,6 @@ async function finishStartedFollowUp(
   pending: Promise<WorkerFollowUpOutcome>
 ): Promise<ResolvedDispatchSendTarget> {
   const followUp = await pending
-  assertFollowUpForItem(forItem, followUp.kind === 'started')
   // The mail started the worker's next turn itself, so nothing holds it; `next` stays last.
   if (followUp.kind === 'started') {
     if (typeof followUp.receipt.dispatchId === 'string') {
@@ -82,5 +93,12 @@ async function finishStartedFollowUp(
     }
     return { kind: 'started', receipt: followUp.receipt }
   }
-  return { kind: 'deliver', dispatchId: followUp.dispatchId }
+  // A racing send claimed the worker first: this mail steers it, as for any working worker.
+  return forItem === undefined
+    ? { kind: 'deliver', dispatchId: followUp.dispatchId }
+    : resolveItemOfRunningWorker(runtime, db, followUp.dispatchId, forItem).then((item) => ({
+        kind: 'deliver',
+        dispatchId: followUp.dispatchId,
+        item
+      }))
 }
