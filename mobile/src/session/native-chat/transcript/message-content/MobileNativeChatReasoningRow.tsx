@@ -15,7 +15,12 @@ import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatLongPressContent } from './MobileNativeChatLongPressContent'
-import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import {
+  scaledTranscriptGlyphSize,
+  scaledType,
+  stylesSheet,
+  TEXT_SIZE
+} from '../messages/mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 /** A grouped thought keeps its own source recovery when its original transcript row is hidden. */
@@ -64,6 +69,8 @@ export function MobileNativeChatReasoningRow({
     onToggle ? onToggle(nativeChatReasoningDisclosureKey(message.id)) : setLocalExpanded(!expanded)
   const headline = nativeChatReasoningHeadlineText(nativeChatReasoningHeadline(message, { live }))
   const label = nativeChatReasoningHeadlineText({ kind: 'reasoning' })
+  const headlineType = scaledType(TEXT_SIZE, fontScale, 5)
+  const glyphSize = scaledTranscriptGlyphSize(fontScale)
   return (
     <View testID={mobileNativeChatMemberId(`thought:${message.id}`)}>
       <Pressable
@@ -75,13 +82,17 @@ export function MobileNativeChatReasoningRow({
         accessibilityLabel={headline === label ? label : `${label}: ${headline}`}
       >
         <View style={styles.glyphSlot}>
-          <Brain size={14} color={colors.textMuted} strokeWidth={2} />
+          <Brain
+            size={glyphSize}
+            color={live ? colors.textSecondary : colors.textMuted}
+            strokeWidth={2}
+          />
         </View>
-        <Text style={styles.reasoningHeadline} numberOfLines={1}>
+        <Text style={[styles.reasoningHeadline, headlineType]} numberOfLines={1}>
           {headline}
         </Text>
         <View style={expanded ? styles.reasoningCaretOpen : undefined}>
-          <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+          <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
         </View>
       </Pressable>
       {expanded ? (

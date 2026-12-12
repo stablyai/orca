@@ -6,11 +6,16 @@ import {
 import {
   acpSharedLivePermissionModes,
   assertAutoPermissionOffered,
+  isAutoPermissionOmitted,
   reconcileAcpHandshakePermissionChild
 } from '../launch/acp-launch-permission-modes'
+import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
+import { applyConfirmedCommandPermission } from './acp-permission-pick'
+
+export { acpPermissionPickVersion, nextAcpPermissionPickVersion } from './acp-permission-pick'
 
 export type LivePermissionSession = Pick<
   AcpStructuredSession,
@@ -29,35 +34,10 @@ const ACP_HANDSHAKE_MODE_TIMEOUT_MS = 30_000
 
 // Mode writes per running chat, in pick order, so an earlier pick never lands after a later one.
 const modeWrites = new WeakMap<LivePermissionSession, Promise<void>>()
-// Monotonic pick sequence per session so stale retries cannot overwrite a newer choice.
-const pickVersions = new WeakMap<object, number>()
-// Latest picked choice per session so in-flight looser writes cannot re-enable auto-approval.
-const latestPicks = new WeakMap<object, AgentChatPermissionChoice>()
 // Agents with an unanswered mode write: it may still land, so their mode stays unknown until a restart.
 const unansweredModes = new WeakSet<object>()
 // Kept agents that refused a mode write: their mode changes only by a restart from then on.
 const refusedModes = new WeakSet<object>()
-
-export function nextAcpPermissionPickVersion(
-  session: LivePermissionSession,
-  mode?: AgentChatPermissionChoice
-): number {
-  const next = (pickVersions.get(session) ?? 0) + 1
-  pickVersions.set(session, next)
-  if (mode !== undefined) {
-    latestPicks.set(session, mode)
-    if (mode !== 'full-access' && session.permission === 'full-access') {
-      session.permission = mode
-    }
-  } else {
-    latestPicks.delete(session)
-  }
-  return next
-}
-
-export function acpPermissionPickVersion(session: LivePermissionSession): number {
-  return pickVersions.get(session) ?? 0
-}
 
 /** Whether `error` is a temporary mid-turn busy refusal for this agent's permission-mode write. */
 export function isAcpPermissionModeBusy(
@@ -80,35 +60,49 @@ export function syncDeferredAcpCommandPermission(
   }
 }
 
-/** Applies the chat's permission mode during session handshake; returns a mode deferred on busy. */
+export type AcpHandshakePermissionResult = {
+  deferred?: AgentChatPermissionMode
+  fellBackFromAuto?: true
+}
+
+/** Applies the chat's permission mode during session handshake. */
 export async function applyAcpHandshakePermissionMode(input: {
-  child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'>
+  child: Pick<LivePermissionSession, 'spec' | 'permissionModes' | 'permission' | 'options'> & {
+    autoUnavailableByPolicy?: boolean
+  }
   connection: Pick<LivePermissionSession['connection'], 'kept' | 'setConfigOption' | 'setMode'>
   options: LivePermissionSession['options']
   agentName: string
   reopen: boolean
   wanted: AgentChatPermissionChoice | undefined
+  allowAutoFallback?: boolean
   launchVersion?: string
   agentVersion?: string
   assertStarting: () => void
-}): Promise<AgentChatPermissionMode | undefined> {
+}): Promise<AcpHandshakePermissionResult> {
   const { child, connection, options, agentName, reopen, assertStarting } = input
-  reconcileAcpHandshakePermissionChild({
+  const reconciled = reconcileAcpHandshakePermissionChild({
     child,
     options,
     launchVersion: input.launchVersion,
     agentVersion: input.agentVersion,
     wanted: input.wanted,
     kept: Boolean(connection.kept),
+    allowAutoFallback: input.allowAutoFallback,
     agentName
+  })
+  let fellBackFromAuto = reconciled.fellBackFromAuto
+  const outcome = (deferred?: AgentChatPermissionMode): AcpHandshakePermissionResult => ({
+    ...(deferred ? { deferred } : {}),
+    ...(fellBackFromAuto ? { fellBackFromAuto: true } : {})
   })
   const mode = child.spec.permissionModeConfig
   // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
   if (!mode || input.wanted === 'own' || connection.kept) {
-    return undefined
+    return outcome()
   }
-  const wanted = input.wanted ?? 'ask'
-  const requested = child.permissionModes?.[wanted]
+  let wanted: AgentChatPermissionMode = input.wanted ?? 'ask'
+  let requested = child.permissionModes?.[wanted]
   if (requested === undefined) {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
@@ -116,7 +110,18 @@ export async function applyAcpHandshakePermissionMode(input: {
   const usesConfig = options.hasPermissionConfigOption()
   const usesSessionModes = !usesConfig && options.sessionModes.has()
   if (mode.checkAutoOffered && wanted === 'auto' && usesConfig) {
-    assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
+    if (
+      input.allowAutoFallback &&
+      isAutoPermissionOmitted(options.configOptions, configId, requested) &&
+      child.permissionModes?.ask !== undefined
+    ) {
+      wanted = 'ask'
+      requested = child.permissionModes.ask
+      child.permission = 'ask'
+      fellBackFromAuto = true
+    } else {
+      assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
+    }
   }
   const current = (configOptions: typeof options.configOptions) =>
     configOptions.find((option) => option.id === configId)?.currentValue
@@ -128,7 +133,7 @@ export async function applyAcpHandshakePermissionMode(input: {
       ? options.sessionModes.currentModeId() === requested
       : current(options.configOptions) === requested)
   ) {
-    return undefined
+    return outcome()
   }
   try {
     if (usesSessionModes) {
@@ -161,10 +166,10 @@ export async function applyAcpHandshakePermissionMode(input: {
       wanted,
       isAgentChatPermissionMode(reported) ? reported : null
     )
-    return wanted
+    return outcome(wanted)
   }
   assertStarting()
-  return undefined
+  return outcome()
 }
 
 /** The choice the agent runs under now: Orca's own for requests it answers, else the agent's
@@ -236,26 +241,6 @@ export function queueAcpPermissionWrite(
   return written
 }
 
-function applyConfirmedCommandPermission(
-  session: LivePermissionSession,
-  confirmed: AgentChatPermissionChoice,
-  expectedVersion?: number
-): void {
-  const superseded =
-    expectedVersion !== undefined && acpPermissionPickVersion(session) !== expectedVersion
-  const latest = latestPicks.get(session)
-  if (
-    superseded ||
-    (confirmed === 'full-access' && latest !== undefined && latest !== 'full-access')
-  ) {
-    if (session.permission === 'full-access') {
-      session.permission = latest && latest !== 'full-access' ? latest : 'ask'
-    }
-    return
-  }
-  session.permission = confirmed
-}
-
 async function writeAcpSessionMode(
   session: LivePermissionSession,
   mode: AgentChatPermissionChoice,
@@ -273,7 +258,7 @@ async function writeAcpSessionMode(
       session.options.configOptions,
       session.options.permissionConfigId(),
       value,
-      session.spec.agent
+      acpAgentName(session.spec.agent)
     )
   }
   session.permissionModes = modes

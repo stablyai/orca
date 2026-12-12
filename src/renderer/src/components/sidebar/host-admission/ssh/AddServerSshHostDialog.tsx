@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { useAppStore } from '@/store/index'
 import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 import {
   addRuntimeSshTarget,
@@ -11,6 +10,7 @@ import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
 import { saveNewSshHostFromForm } from './add-remote-host-ssh-actions'
 import { migrateViewerGroupingOverridesForReadoptions } from './viewer-grouping-override-readoption'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 /** Adds an SSH host to a paired server's own list; nothing is saved on this client. */
 export function AddServerSshHostDialog({
@@ -28,7 +28,7 @@ export function AddServerSshHostDialog({
 }): React.JSX.Element {
   const [form, setForm] = useState<EditingTarget>(EMPTY_FORM)
   const [isSaving, setIsSaving] = useState(false)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   const close = (): void => {
     if (isSaving) {

@@ -16,6 +16,7 @@ import {
 } from '../../shared/source-control/ai/generation/conversation-name-generation'
 import { hasStructuredChatPromptText } from '../../shared/agent-session/requests/structured-agent-session-first-prompt'
 import { readAgentSessionContinuationSourceTitle } from '../../shared/agent-session/conversation-context/agent-session-continuation'
+import { ownRetainedString } from '../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   formatAgentGenerationFailureOutputForDisplay,
@@ -102,7 +103,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     failureOutputs.delete(sessionId)
   )
   const fail = (record: AgentSessionRecord, forName: string, failure: NamingRunFailure) => {
-    const message = sliceAtCodeUnitLimit(failure.error, NAMING_ERROR_LIMIT)
+    const message = ownRetainedString(sliceAtCodeUnitLimit(failure.error, NAMING_ERROR_LIMIT))
     const failedAt = Math.max(now(), (failures.get(record.sessionId)?.failure.failedAt ?? 0) + 1)
     failures.set(record.sessionId, {
       context: contextId(record),
@@ -201,11 +202,10 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       }
       return null
     }
-    const firstPrompt = clampConversationNameFirstPrompt(
-      await (automatic
-        ? deps.readFirstPrompt(record.sessionId, hostStartedAt)
-        : deps.readJournalFirstPrompt(record.sessionId))
-    )
+    let firstPrompt = await (automatic
+      ? deps.readFirstPrompt(record.sessionId, hostStartedAt)
+      : deps.readJournalFirstPrompt(record.sessionId))
+    firstPrompt = ownRetainedString(clampConversationNameFirstPrompt(firstPrompt))
     if (!hasStructuredChatPromptText(firstPrompt) || !applicable(request)) {
       return null
     }

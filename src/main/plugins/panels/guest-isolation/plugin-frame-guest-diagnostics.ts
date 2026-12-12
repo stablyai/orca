@@ -37,7 +37,13 @@ export const PLUGIN_FRAME_CONSOLE_WINDOW_MS = 10_000
 
 let logSink: PluginFrameLogSink | null = null
 const guestsByPlugin = new Map<string, Set<WebContents>>()
-const limiters = new Map<string, () => 'log' | 'notice' | 'drop'>()
+const limiters = new Map<
+  string,
+  {
+    check: ReturnType<typeof createPluginFrameConsoleLimiter>
+    expiry?: NodeJS.Timeout
+  }
+>()
 const blockedTallies = new Map<string, PluginFrameBlockedTally>()
 const pluginKeyByFrameKey = new Map<string, string>()
 
@@ -126,13 +132,17 @@ export function createPluginFrameConsoleLimiter(
   }
 }
 
+function expireLimiter(pluginKey: string): void {
+  limiters.delete(pluginKey)
+}
+
 function limiterFor(pluginKey: string): () => 'log' | 'notice' | 'drop' {
   let limiter = limiters.get(pluginKey)
   if (!limiter) {
-    limiter = createPluginFrameConsoleLimiter()
+    limiter = { check: createPluginFrameConsoleLimiter() }
     limiters.set(pluginKey, limiter)
   }
-  return limiter
+  return limiter.check
 }
 
 function blockedTallyFor(pluginKey: string): PluginFrameBlockedTally | null {
@@ -168,6 +178,7 @@ export function installPluginFrameGuestDiagnostics(
 ): void {
   let guests = guestsByPlugin.get(pluginKey)
   if (!guests) {
+    clearTimeout(limiters.get(pluginKey)?.expiry)
     guests = new Set()
     guestsByPlugin.set(pluginKey, guests)
   }
@@ -181,6 +192,12 @@ export function installPluginFrameGuestDiagnostics(
       guestsByPlugin.delete(pluginKey)
       blockedTallies.delete(pluginKey)
       pluginKeyByFrameKey.delete(frameKey)
+      // Reopening a panel within the console window must not reset its plugin's budget.
+      const limiter = limiters.get(pluginKey)
+      if (limiter) {
+        limiter.expiry = setTimeout(expireLimiter, PLUGIN_FRAME_CONSOLE_WINDOW_MS, pluginKey)
+        limiter.expiry.unref()
+      }
     }
   })
   const log = logSink?.(pluginKey)
