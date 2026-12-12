@@ -59,7 +59,6 @@ export function usePRFileSectionLoader(args: {
   baseSha: string | undefined
   setSections: Dispatch<SetStateAction<DiffSection[]>>
   setSectionHeights: Dispatch<SetStateAction<Record<number, number>>>
-  getVisibleIndicesRef?: MutableRefObject<() => number[]>
 }): {
   loadSection: (index: number) => void
   retrySection: (index: number) => void
@@ -80,8 +79,7 @@ export function usePRFileSectionLoader(args: {
     headSha,
     baseSha,
     setSections,
-    setSectionHeights,
-    getVisibleIndicesRef
+    setSectionHeights
   } = args
   const loadSection = useCallback(
     (index: number) => {
@@ -254,17 +252,11 @@ export function usePRFileSectionLoader(args: {
       setSections((prev) => prev.map((section) => ({ ...section, collapsed })))
       if (!collapsed) {
         window.requestAnimationFrame(() => {
-          // Load only currently virtualized rows; offscreen sections load on demand when scrolled into view.
-          const indices = getVisibleIndicesRef
-            ? getVisibleIndicesRef.current()
-            : sectionsRef.current.map((_, index) => index)
-          for (const index of indices) {
-            loadSection(index)
-          }
+          sectionsRef.current.forEach((_, index) => loadSection(index))
         })
       }
     },
-    [getVisibleIndicesRef, loadSection, sectionsRef, setSections]
+    [loadSection, sectionsRef, setSections]
   )
 
   return { loadSection, retrySection, toggleSection, setAllSectionsCollapsed }

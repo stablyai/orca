@@ -215,25 +215,17 @@ export function setAllPRFilesCombinedDiffSectionsCollapsed({
   collapsed,
   setSections,
   sectionsRef,
-  loadSection,
-  getVisibleIndices
+  loadSection
 }: {
   collapsed: boolean
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
   sectionsRef: { current: DiffSection[] }
   loadSection: (index: number) => void
-  getVisibleIndices?: () => number[]
 }): void {
   setSections((prev) => prev.map((section) => ({ ...section, collapsed })))
   if (!collapsed) {
     window.requestAnimationFrame(() => {
-      // Load only currently virtualized rows; offscreen sections load on demand when scrolled into view.
-      const indices = getVisibleIndices
-        ? getVisibleIndices()
-        : sectionsRef.current.map((_, index) => index)
-      for (const index of indices) {
-        loadSection(index)
-      }
+      sectionsRef.current.forEach((_, index) => loadSection(index))
     })
   }
 }

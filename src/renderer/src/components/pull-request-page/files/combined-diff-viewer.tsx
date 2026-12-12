@@ -185,7 +185,6 @@ export function PRFilesCombinedDiffViewer({
     )
   }, [entries, entrySignature, setActiveTreeSectionKey, setSectionHeights, viewStateKey])
 
-  const getVisibleIndicesRef = useRef<() => number[]>(() => [])
   const {
     loadSection,
     retrySection,
@@ -205,8 +204,7 @@ export function PRFilesCombinedDiffViewer({
     headSha,
     baseSha,
     setSections,
-    setSectionHeights,
-    getVisibleIndicesRef
+    setSectionHeights
   })
   const { renderViewedCheckbox, toggleSection, setAllSectionsCollapsed } = usePRViewedFold({
     fileByPath,
@@ -250,7 +248,6 @@ export function PRFilesCombinedDiffViewer({
   })
 
   useLayoutEffect(() => {
-    getVisibleIndicesRef.current = () => virtualizer.getVirtualItems().map((item) => item.index)
     virtualizer.measure()
   }, [sideBySide, virtualizer])
 
