@@ -69,6 +69,7 @@ async function createBotHarness(initial: Bot) {
     filesystem: localBotHomeFilesystem
   })
   const actsForByRoot = new Map<string, Pick<BotConversationActsFor, 'actsFor' | 'listHolder'>>()
+  const rootBySession = new Map<string, string>()
   const wiring = botStructuredSessionWiring({
     store: () => store,
     bots,
@@ -87,6 +88,7 @@ async function createBotHarness(initial: Bot) {
       lookTurnIsQuiet: () => false
     },
     turnReplied: () => {},
+    rootOfSession: (id) => rootBySession.get(id) ?? id,
     readConversationActsFor: (root) => actsForByRoot.get(root)
   })
   return {
@@ -94,6 +96,7 @@ async function createBotHarness(initial: Bot) {
     bots,
     wiring,
     actsForByRoot,
+    rootBySession,
     agentChangedCalls,
     bot: () => savedBot
   }
@@ -259,6 +262,50 @@ describe('bot composer harness switch default sync', () => {
     await env.wiring.onProviderSwitched(
       switchRecord({
         sessionId: 'member-thread',
+        provider: 'codex',
+        location: { workspaceId }
+      }),
+      'claude'
+    )
+    expect(env.bot().agent).toBe('claude')
+    expect(env.agentChangedCalls).toHaveLength(0)
+
+    // Teammate /clear continuation of Home Chat does not mutate bot defaults
+    env.rootBySession.set('alice-home-2', 'alice-home')
+    await env.wiring.onProviderSwitched(
+      switchRecord({
+        sessionId: 'alice-home-2',
+        provider: 'codex',
+        location: { workspaceId }
+      }),
+      'claude'
+    )
+    expect(env.bot().agent).toBe('claude')
+    expect(env.agentChangedCalls).toHaveLength(0)
+
+    // Teammate typing a switch inside the owner's Home Chat does not mutate bot defaults
+    await env.wiring.onProviderSwitched(
+      switchRecord({
+        sessionId: 'owner-home',
+        provider: 'codex',
+        options: { model: 'gpt-5.4' },
+        location: { workspaceId }
+      }),
+      'claude',
+      { by: 'device', deviceId: 'dev-alice', accountId: 'acct-alice', own: false }
+    )
+    expect(env.bot().agent).toBe('claude')
+    expect(env.bot().launch).toEqual({ model: 'claude-opus-4-6' })
+    expect(env.bot().chatAgent).toBe('claude')
+    expect(env.agentChangedCalls).toHaveLength(0)
+
+    // Declined teammate share Home does not fail open and mutate bot defaults
+    await env.bots.update('bot-1', (b) => ({
+      shares: b.shares?.map((s) => (s.kind === 'account' ? { ...s, declinedAt: 2 } : s))
+    }))
+    await env.wiring.onProviderSwitched(
+      switchRecord({
+        sessionId: 'alice-home',
         provider: 'codex',
         location: { workspaceId }
       }),

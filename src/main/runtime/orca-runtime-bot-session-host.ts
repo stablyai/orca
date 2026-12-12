@@ -59,7 +59,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         store,
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
-        rootOfSession: createChatOrcaSessionIdResolver(),
+        rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
         readConversationActsFor: (root) =>
           readBotConversationActsFor(
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.

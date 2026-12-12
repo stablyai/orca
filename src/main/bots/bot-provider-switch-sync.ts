@@ -4,6 +4,7 @@ import { actsForOwner } from '../../shared/bots/bot-acts-for'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/bot-launch'
+import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { BotController } from './bot-controller'
@@ -26,9 +27,25 @@ export function createBotProviderSwitchSync(
     lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
   }
 ) {
-  return async (record: AgentSessionRecord): Promise<void> => {
+  return async (
+    record: AgentSessionRecord,
+    _previousProvider?: string,
+    typedBy?: AgentJournalMessageItem['typedBy']
+  ): Promise<void> => {
     const bot = deps.botOfRecord(record)
     if (!bot || !isBotAgent(record.provider)) {
+      return
+    }
+    if (
+      typedBy &&
+      typedBy.by !== 'host' &&
+      (typedBy.own === false ||
+        (typedBy.by === 'device' &&
+          typedBy.accountId !== undefined &&
+          bot.shares?.some(
+            (share) => share.kind === 'account' && share.accountId === typedBy.accountId
+          )))
+    ) {
       return
     }
     if (
@@ -39,12 +56,22 @@ export function createBotProviderSwitchSync(
       return
     }
     const rootOf = deps.rootOfSession ?? ((id: string) => id)
+    const root = rootOf(record.sessionId)
     const homeOf = botHomeOfSession(bot, record.sessionId, rootOf)
     if (homeOf !== null && homeOf !== 'owner') {
       return
     }
     if (homeOf === null) {
-      const recorded = deps.readConversationActsFor?.(rootOf(record.sessionId))
+      const isAnyShareHome = bot.shares?.some(
+        (share) =>
+          share.kind === 'account' &&
+          share.homeSessionId !== undefined &&
+          rootOf(share.homeSessionId) === root
+      )
+      if (isAnyShareHome) {
+        return
+      }
+      const recorded = deps.readConversationActsFor?.(root)
       if (
         recorded &&
         (!actsForOwner(recorded.actsFor) ||

@@ -1,5 +1,7 @@
 // Commit an in-chat harness switch once the outgoing harness owes no work.
 
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -18,6 +20,12 @@ import {
   hasConversationHistorySinceClear,
   writeOwedProviderSwitchDivider
 } from './structured-agent-session-provider-handoff'
+
+export type ProviderSwitchedHook = (
+  record: AgentSessionRecord,
+  previousProvider: StructuredAgentId,
+  typedBy?: AgentJournalMessageItem['typedBy']
+) => Promise<void> | void
 
 export type ProviderSwitchHostContext = Pick<
   StructuredAgentSessionMutationContext,
@@ -95,6 +103,8 @@ export async function commitProviderSwitchOnRecord(
     accountHome: AgentSessionAccountHome
     options?: Record<string, string>
     permissionMode?: string
+    clientMessageId?: string
+    typedBy?: AgentJournalMessageItem['typedBy']
   }
 ): Promise<AgentSessionRecord> {
   // An earlier switch's divider lands first, so a new switch never replaces one still owed.
@@ -171,7 +181,13 @@ export async function commitProviderSwitchOnRecord(
   context.publishWorkChanged(sessionId)
   if (context.deps.onProviderSwitched) {
     try {
-      await context.deps.onProviderSwitched(updated, record.provider)
+      const submitted =
+        target.typedBy === undefined && target.clientMessageId
+          ? await session.journal.reads.itemBody(agentJournalSubmissionKey(target.clientMessageId))
+          : undefined
+      const typedBy =
+        target.typedBy ?? (submitted?.kind === 'message' ? submitted.typedBy : undefined)
+      await context.deps.onProviderSwitched(updated, record.provider, typedBy)
     } catch (error: unknown) {
       console.warn('[agent-session] onProviderSwitched failed:', error)
     }
