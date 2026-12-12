@@ -86,7 +86,7 @@ export function ClaudeAccountMoveSubmenuView({
             </span>
           ) : null}
         </SubTrigger>
-        <SubContent className="max-w-80 min-w-56">
+        <SubContent scrollable className="max-w-80 min-w-56">
           <Label>
             {t(
               'components.agentSessionAccountMove.hint',
