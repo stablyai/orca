@@ -19,6 +19,7 @@ import { directRouteCopy } from '../../../../../../shared/remote-runtime/routes/
 import type { RouteCommand } from '../../../../../../shared/remote-runtime/routes/route-commands'
 import type {
   RouteEdit,
+  RouteNotice,
   RouteProblem,
   RouteSnapshot
 } from '../../../../../../shared/remote-runtime/routes/route-preferences'
@@ -44,6 +45,8 @@ export function ServerRoutes({
   const copy = directRouteCopy(useTranslate())
   const [editor, setEditor] = useState<Editor | null>(null)
   const [problem, setProblem] = useState<RouteProblem>()
+  const [notice, setNotice] = useState<RouteNotice>()
+  const controlsLocked = busy || editor !== null
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -52,20 +55,24 @@ export function ServerRoutes({
   const begin = (next: Editor | null): void => {
     setEditor(next)
     setProblem(undefined)
+    setNotice(undefined)
   }
   const execute = async (command: RouteCommand): Promise<void> => {
     setProblem(undefined)
-    const error = await run(command)
-    setProblem(error)
-    if (!error) {
+    setNotice(undefined)
+    const reply = await run(command)
+    if (reply.ok) {
       setEditor(null)
+      setNotice(reply.notice)
+    } else {
+      setProblem(reply.problem)
     }
   }
   const edit = (change: RouteEdit): void => {
     void execute({ kind: 'mutateRoutes', edit: change, revision: snapshot.revision })
   }
   const move = (from: number, to: number): void => {
-    if (!busy && from >= 0 && to >= 0 && from !== to && to < ids.length) {
+    if (!controlsLocked && from >= 0 && to >= 0 && from !== to && to < ids.length) {
       edit({ kind: 'reorder', ids: arrayMove(ids, from, to) })
     }
   }
@@ -80,7 +87,7 @@ export function ServerRoutes({
           size="icon-xs"
           title={copy.refresh}
           aria-label={copy.refresh}
-          disabled={busy}
+          disabled={controlsLocked}
           onClick={() => void execute({ kind: 'refreshRoutes' })}
         >
           <RefreshCw />
@@ -88,7 +95,7 @@ export function ServerRoutes({
         <Button
           variant="outline"
           size="xs"
-          disabled={busy}
+          disabled={controlsLocked}
           onClick={() => begin({ kind: 'save', address: '' })}
         >
           <Plus />
@@ -99,7 +106,7 @@ export function ServerRoutes({
         {snapshot.pinnedId ? copy.pinHint : snapshot.temporary ? copy.temporaryHint : copy.order}
       </p>
       {(snapshot.pinnedId || snapshot.temporary) && (
-        <Button variant="outline" size="xs" disabled={busy} onClick={resume}>
+        <Button variant="outline" size="xs" disabled={controlsLocked} onClick={resume}>
           {copy.auto}
         </Button>
       )}
@@ -118,7 +125,7 @@ export function ServerRoutes({
                 row={row}
                 index={index}
                 snapshot={snapshot}
-                disabled={busy || editor !== null}
+                disabled={controlsLocked}
                 move={(to) => move(index, to)}
                 test={() => void execute({ kind: 'testRoute', id: row.id })}
                 connect={() => void execute({ kind: 'connectVia', id: row.id })}
@@ -202,6 +209,11 @@ export function ServerRoutes({
             </Button>
           </div>
         </form>
+      )}
+      {notice && (
+        <p role="status" className="text-muted-foreground">
+          {copy[notice]}
+        </p>
       )}
       {problem && (
         <p role="alert" className="text-destructive">

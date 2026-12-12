@@ -1,10 +1,13 @@
+import type { RouteAttempt, RouteSelection } from './route-dial'
 import { normalizeDirectAddress } from './direct-route-address'
 import {
   findRoute,
+  routeCandidates,
   MAX_HIDDEN_ROUTES,
   MAX_ROUTES,
   RouteError,
   type RouteEdit,
+  type RouteNotice,
   type RoutePreferences
 } from './route-preferences'
 
@@ -120,4 +123,61 @@ export function editDirectRoutes(
     prefs.hiddenKeys = [...prefs.hiddenKeys, oldKey].slice(-MAX_HIDDEN_ROUTES)
   }
   return change
+}
+
+/** A verified socket can drop during the disk write. Roll back using a fresh revision. */
+async function saveVerifiedChange(
+  previous: RouteChange,
+  next: RouteChange,
+  save: (prefs: RoutePreferences, paired: string) => Promise<void>,
+  activate: () => Promise<unknown>
+): Promise<RouteNotice | undefined> {
+  await save(next.prefs, next.paired)
+  if (next.switchActive) {
+    try {
+      await activate()
+    } catch (error) {
+      try {
+        await save({ ...previous.prefs, revision: next.prefs.revision + 1 }, previous.paired)
+      } catch (rollbackError) {
+        if (rollbackError instanceof RouteError && rollbackError.problem === 'conflict') {
+          throw rollbackError
+        }
+        return 'switchPending'
+      }
+      throw error
+    }
+  }
+  return undefined
+}
+
+export async function commitRouteChange<T>(options: {
+  previous: RouteChange
+  change: RouteChange
+  edit: RouteEdit
+  active: string | null
+  selection: RouteSelection<T>
+  save: (prefs: RoutePreferences, paired: string) => Promise<void>
+  activate: (attempt: RouteAttempt<T>, signal: AbortSignal) => Promise<T>
+}): Promise<RouteNotice | undefined> {
+  const { previous, change, edit, active, selection, save, activate } = options
+  if (!change.verifyId) {
+    await save(change.prefs, change.paired)
+    return undefined
+  }
+  const replacing = edit.kind === 'remove' && change.switchActive
+  const candidates = replacing
+    ? routeCandidates(change.prefs).map((r) => findRoute(previous.prefs, r.id))
+    : [findRoute(change.prefs, change.verifyId)]
+  return selection.run(
+    replacing ? previous.paired : change.paired,
+    candidates,
+    true,
+    (attempt, signal) => {
+      const next = replacing
+        ? editDirectRoutes(previous.prefs, previous.paired, edit, active, attempt.id)
+        : change
+      return saveVerifiedChange(previous, next, save, () => activate(attempt, signal))
+    }
+  )
 }

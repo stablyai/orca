@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { normalizeDirectAddress } from './direct-route-address'
+import { directRouteNetwork, normalizeDirectAddress } from './direct-route-address'
+import { runRouteCommand } from './route-commands'
 import { DirectRouteController } from './direct-route-controller'
 import { editDirectRoutes } from './edit-direct-routes'
 import { mergeDirectRoutes } from './merge-direct-routes'
@@ -18,6 +19,8 @@ const discovered = () =>
 
 it('uses one canonical authority and never inherits a secret, scheme downgrade or path', () => {
   expect(normalizeDirectAddress('WSS://HOST.Example/')).toBe('wss://host.example:443')
+  expect(directRouteNetwork('ws://10.1.2.example.com:6768')).toBe('custom')
+  expect(directRouteNetwork('ws://10.1.2.3:6768')).toBe('lan')
   expect(normalizeDirectAddress('[fd00:0::12]:80', paired)).toBe('ws://[fd00::12]:80')
   expect(normalizeDirectAddress('LAN.local', 'wss://name:9000/a?secret')).toBe(
     'wss://lan.local:9000'
@@ -197,6 +200,11 @@ it('requires repeat success and a cooldown before returning to LAN without steal
     await routes.considerReturn()
     expect(routes.endpoint()).toBe(paired)
     expect(routes.snapshot()).toMatchObject({ activeId: 'paired', temporary: true })
+    const replacement = 'ws://100.88.2.3:6768'
+    await routes.edit({ kind: 'save', id: 'paired', address: replacement }, 1)
+    await routes.considerReturn()
+    await routes.considerReturn()
+    expect(routes.endpoint()).toBe(replacement)
   } finally {
     clock.mockRestore()
   }
@@ -253,4 +261,93 @@ it('verifies a working replacement before deleting the active and pinned pairing
     routes: [{ address: lan }, { address: other }]
   })
   expect(routes.prefs.hiddenKeys).toEqual([paired])
+})
+
+it('keeps selection alive during an independent test and ignores discovery from the previous route', async () => {
+  const slow = Promise.withResolvers<string>()
+  const report = Promise.withResolvers<string[]>()
+  const prefs = discovered()
+  prefs.routes.find((r) => r.url === other)!.missing = 2
+  const routes = new DirectRouteController(paired, prefs, {
+    probe: async (endpoint) => ({ value: endpoint === lan ? await slow.promise : endpoint }),
+    discover: () => report.promise,
+    save: async () => {},
+    changed: () => {}
+  })
+  const selecting = routes.select(true)
+  await routes.test('paired')
+  slow.resolve(lan)
+  await expect(selecting).resolves.toBe(lan)
+  const refreshing = routes.refresh()
+  await routes.connectVia('paired')
+  report.resolve([paired])
+  await refreshing
+  expect(routes.snapshot().routes.map((r) => r.address)).toEqual([lan, paired, other])
+})
+
+it('restores the previous durable preference when a verified session drops during a pin', async () => {
+  let stored = discovered()
+  const routes = new DirectRouteController(paired, stored, {
+    probe: async (value) => ({
+      value,
+      activate: async () => {
+        throw new RouteError('unreachable')
+      }
+    }),
+    discover: async () => [],
+    save: async (next, _paired, revision) => {
+      expect(revision).toBe(stored.revision)
+      stored = RoutePreferencesSchema.parse(next)
+    },
+    changed: () => {}
+  })
+  routes.connected('paired')
+  await expect(routes.edit({ kind: 'pin', id: stored.routes[0]!.id }, 1)).rejects.toThrow(
+    'route_unreachable'
+  )
+  expect(routes.endpoint()).toBe(paired)
+  expect(stored.pinnedId).toBeNull()
+  expect(routes.snapshot()).toMatchObject({
+    activeId: 'paired',
+    pinnedId: null,
+    revision: stored.revision
+  })
+})
+
+it('persists Automatic and Restore even when their network follow-ups fail', async () => {
+  let stored = {
+    ...discovered(),
+    pinnedId: 'paired' as string | null,
+    hiddenKeys: ['ws://10.8.8.8:6768']
+  }
+  const offline = async (): Promise<never> => {
+    throw new RouteError('unreachable')
+  }
+  const routes = new DirectRouteController(paired, stored, {
+    probe: offline,
+    discover: offline,
+    save: async (prefs) => {
+      stored = prefs
+    },
+    changed: () => {}
+  })
+  expect(
+    await runRouteCommand(routes, {
+      kind: 'mutateRoutes',
+      revision: 1,
+      edit: { kind: 'pin', id: null }
+    })
+  ).toMatchObject({
+    ok: true,
+    notice: 'automaticOffline',
+    snapshot: { pinnedId: null }
+  })
+  expect(
+    await runRouteCommand(routes, { kind: 'mutateRoutes', revision: 2, edit: { kind: 'restore' } })
+  ).toMatchObject({
+    ok: true,
+    notice: 'restorePending',
+    snapshot: { hasHidden: false }
+  })
+  expect(stored).toMatchObject({ pinnedId: null, hiddenKeys: [] })
 })

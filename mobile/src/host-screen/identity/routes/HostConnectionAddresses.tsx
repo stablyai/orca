@@ -9,6 +9,7 @@ import { directRouteCopy } from '../../../../../src/shared/remote-runtime/routes
 import type { RouteCommand } from '../../../../../src/shared/remote-runtime/routes/route-commands'
 import type {
   RouteEdit,
+  RouteNotice,
   RouteProblem,
   RouteRow
 } from '../../../../../src/shared/remote-runtime/routes/route-preferences'
@@ -81,6 +82,7 @@ function AddressSheet({ routes, relay, hasRelay, close }: AddressProps & { close
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const [error, setError] = useState<RouteProblem>()
+  const [notice, setNotice] = useState<RouteNotice>()
   const scrollRef = useAnimatedRef<Animated.ScrollView>()
   const scrollOffsetY = useSharedValue(0)
   const scrollContentHeight = useSharedValue(0)
@@ -94,6 +96,7 @@ function AddressSheet({ routes, relay, hasRelay, close }: AddressProps & { close
   const show = (next: Page): void => {
     setPage(next)
     setError(undefined)
+    setNotice(undefined)
     scrollRef.current?.scrollTo({ y: 0, animated: false })
   }
   const back = (): void => show({ kind: 'list' })
@@ -104,12 +107,16 @@ function AddressSheet({ routes, relay, hasRelay, close }: AddressProps & { close
     lock.current = true
     setBusy(true)
     setError(undefined)
+    setNotice(undefined)
     try {
       const result = await routes.run(command)
       if (!result.ok) {
         setError(result.problem)
-      } else if (page.kind !== 'list') {
-        back()
+      } else {
+        if (page.kind !== 'list') {
+          back()
+        }
+        setNotice(result.notice)
       }
     } finally {
       lock.current = false
@@ -176,11 +183,13 @@ function AddressSheet({ routes, relay, hasRelay, close }: AddressProps & { close
         }}
       >
         {error ? <SettingsNote error>{copy[error]}</SettingsNote> : null}
+        {notice ? <SettingsNote>{copy[notice]}</SettingsNote> : null}
         {page.kind === 'input' ? (
           <SettingsSection first>
             <TextField
               label={t('host.edit.address', 'Address')}
               value={page.address}
+              editable={!busy}
               onChangeText={(address) => {
                 setPage({ ...page, address })
                 setError(undefined)

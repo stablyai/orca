@@ -59,6 +59,18 @@ export function directRouteCopy(t: (key: string, fallback: string) => string) {
       'directRoutes.unsupported',
       'Address discovery is unavailable. Saved addresses are still available.'
     ),
+    automaticOffline: t(
+      'directRoutes.automaticOffline',
+      'Automatic selection is on. Couldn’t connect right now.'
+    ),
+    restorePending: t(
+      'directRoutes.restorePending',
+      'Addresses are no longer hidden. Refresh when the server is available.'
+    ),
+    switchPending: t(
+      'directRoutes.switchPending',
+      'Address settings saved. Couldn’t switch connections.'
+    ),
     unavailable: t('directRoutes.unavailable', 'Unreachable'),
     untested: t('directRoutes.untested', 'Not yet tested'),
     replaceHint: t(

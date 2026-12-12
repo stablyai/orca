@@ -51,7 +51,7 @@ function RoutesExample({ pinned = false }: { pinned?: boolean }) {
         run={async (command) => {
           const result = await runRouteCommand(controller, command)
           setSnapshot(controller.snapshot())
-          return result.ok ? undefined : result.problem
+          return result
         }}
       />
     </div>

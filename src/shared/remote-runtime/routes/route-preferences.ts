@@ -71,6 +71,7 @@ export const RouteEditSchema = lazyZodSchema(() =>
   ])
 )
 export type RouteEdit = z.infer<typeof RouteEditSchema>
+export type RouteNotice = 'restorePending' | 'automaticOffline' | 'switchPending'
 
 export type RouteProblem =
   | 'invalid'

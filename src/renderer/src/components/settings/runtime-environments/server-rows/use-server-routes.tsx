@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { RouteCommand } from '../../../../../../shared/remote-runtime/routes/route-commands'
 import type {
-  RouteProblem,
-  RouteSnapshot
-} from '../../../../../../shared/remote-runtime/routes/route-preferences'
+  RouteCommand,
+  RouteReply
+} from '../../../../../../shared/remote-runtime/routes/route-commands'
+import type { RouteSnapshot } from '../../../../../../shared/remote-runtime/routes/route-preferences'
 
 import {
   getOrcadSshDeployment,
@@ -12,22 +12,22 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { ServerRoutes } from './server-routes'
 
-export type RouteAction = (command: RouteCommand) => Promise<RouteProblem | undefined>
+export type RouteAction = (command: RouteCommand) => Promise<RouteReply>
 
 async function applyRouteAction(
   id: string,
   command: RouteCommand,
   accept: (snapshot: RouteSnapshot) => void
-): Promise<RouteProblem | undefined> {
+): Promise<RouteReply> {
   const api = window.api.runtimeEnvironments
   if (!api.routes) {
-    return 'unsupported'
+    return { ok: false, problem: 'unsupported' }
   }
   try {
     const reply = await api.routes(id, command)
     if (reply.ok) {
       accept(reply.snapshot)
-      return
+      return reply
     }
     if (reply.problem === 'conflict') {
       const latest = await api.routes(id, { kind: 'listRoutes' })
@@ -35,9 +35,9 @@ async function applyRouteAction(
         accept(latest.snapshot)
       }
     }
-    return reply.problem
+    return reply
   } catch {
-    return 'unreachable'
+    return { ok: false, problem: 'unreachable' }
   }
 }
 

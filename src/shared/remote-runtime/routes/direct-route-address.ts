@@ -75,7 +75,7 @@ export function directRouteNetwork(endpoint: string): RouteNetwork {
   if (
     isPrivateIpv6Address(host) ||
     host.endsWith('.local') ||
-    /^(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+\./.test(host)
+    /^(?:10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+$/.test(host)
   ) {
     return 'lan'
   }

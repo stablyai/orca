@@ -4,6 +4,7 @@ import type { DirectRouteController } from './direct-route-controller'
 import {
   RouteError,
   RouteEditSchema,
+  type RouteNotice,
   type RouteProblem,
   type RouteSnapshot
 } from './route-preferences'
@@ -23,7 +24,7 @@ export const RouteCommandSchema = lazyZodSchema(() =>
 )
 export type RouteCommand = z.infer<typeof RouteCommandSchema>
 export type RouteReply =
-  | { ok: true; snapshot: RouteSnapshot }
+  | { ok: true; snapshot: RouteSnapshot; notice?: RouteNotice }
   | { ok: false; problem: RouteProblem }
 
 export type RouteCommands = {
@@ -42,9 +43,10 @@ export async function runRouteCommand<T>(
       case 'refreshRoutes':
         await routes.refresh(true)
         break
-      case 'mutateRoutes':
-        await routes.edit(command.edit, command.revision)
-        break
+      case 'mutateRoutes': {
+        const notice = await routes.edit(command.edit, command.revision)
+        return { ok: true, snapshot: routes.snapshot(), notice }
+      }
       case 'testRoute':
         await routes.test(command.id)
         break
