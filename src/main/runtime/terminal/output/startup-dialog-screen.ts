@@ -23,7 +23,8 @@ const STARTUP_MENU_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new 
   'agent-update-prompt',
   'agent-hooks-review-prompt',
   'codex-model-migration-prompt',
-  'agent-startup-menu-prompt'
+  'agent-startup-menu-prompt',
+  'agent-code-mode-opt-in'
 ])
 // Claude's Ink select: two-space margin, then the cursor or a space, then the label.
 const INK_CHOICE_ROW_RE = /^ {2}([\u276f ]) (\S.*?)\s*$/
@@ -57,7 +58,16 @@ export function startupDialogReason(
 }
 
 function dialogReason(lines: string[]): RuntimeTerminalWaitBlockedReason | null {
-  if (!TRUST_DIALOG_FOOTER_RE.test(lines.at(-1) ?? '')) {
+  const footer = lines.at(-1) ?? ''
+  if (
+    footer === 'tell us how it goes with /feedback' ||
+    footer.endsWith('yes, turn on code mode') ||
+    footer.endsWith('no, start without it')
+  ) {
+    const signal = findTerminalWaitBlockedSignal(lines.join('\n'))
+    return signal?.reason === 'agent-code-mode-opt-in' ? signal.reason : null
+  }
+  if (!TRUST_DIALOG_FOOTER_RE.test(footer)) {
     return null
   }
   // The live footer is the last line, so the whole grid can be read; a tall dialog's heading sits above the tail window.
@@ -189,6 +199,11 @@ export function startupDialogPrompt(
     const keys = trustChoiceKeys(lines)
     const escBack = TRUST_DIALOG_FOOTER_RE.exec(lines.at(-1) ?? '')?.groups?.escBack !== undefined
     return { prompt: buildNativeChatFolderTrustPrompt(keys, escBack), aimed: keys !== null }
+  }
+  if (reason === 'agent-code-mode-opt-in') {
+    return agent === 'claude'
+      ? { prompt: buildNativeChatStartupMenuPrompt({ choices: [] }), aimed: false }
+      : null
   }
   // Only Claude's menu keys are verified (2.1.316); other agents' menus get a card without answers.
   if (agent !== 'claude' || reason !== 'agent-startup-menu-prompt') {
