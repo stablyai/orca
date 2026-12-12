@@ -27,6 +27,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
 import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
+import { claudeTerminalPromptChannel } from '../../claude-terminal-prompt-channel'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
   protected abstract issueHandle(
@@ -40,6 +41,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     return {
       writePty: (ptyId, data) =>
         writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
+      resolvePromptChannel: claudeTerminalPromptChannel,
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
