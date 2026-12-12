@@ -25,11 +25,18 @@ export function detectCsvDelimiter(
   const commas = countDelimiterOutsideQuotes(firstRecord, ',')
   const existingDelimiter = tabs > commas ? '\t' : ','
   const existingCount = Math.max(tabs, commas)
+  const truncated = options.truncated ?? false
   if (semicolons === 0 || semicolons < existingCount) {
-    return existingDelimiter
+    // A header tab can tie a comma too: only consistent columns across complete records break the tie.
+    return existingDelimiter === ',' &&
+      tabs > 0 &&
+      tabs === commas &&
+      hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, '\t', truncated)) &&
+      !hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, ',', truncated))
+      ? '\t'
+      : existingDelimiter
   }
 
-  const truncated = options.truncated ?? false
   const existingRecords = sampleCsvDelimiterCounts(text, existingDelimiter, truncated)
   const existingConsistent = hasConsistentCsvColumns(existingRecords)
   if (semicolons > existingCount) {
