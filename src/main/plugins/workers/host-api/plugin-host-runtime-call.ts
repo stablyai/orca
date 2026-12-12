@@ -37,6 +37,7 @@ const RUNTIME_FAILURES: ReadonlyMap<string, Failure> = new Map([
   ['tab_not_found', NO_LIVE_TERMINAL],
   ['terminal_tab_pinned', ['conflict', "the terminal's tab is pinned; unpin it in Orca first"]],
   ['renderer_unavailable', NO_WINDOW],
+  ['Pane titles require a running Orca desktop with set-pane-title support', NO_WINDOW],
   ['client_disconnected', ['unavailable', 'the host that owns this is not connected']],
   ['runtime_unavailable', ['unavailable', 'this Orca host cannot run workspace actions now']],
   ['Automation not found.', ['action_failed', 'no automation has this id']]
@@ -53,6 +54,11 @@ export function pluginRuntimeFailure(error: unknown): unknown {
     (error instanceof Error && error.name === 'AbortError')
   ) {
     return error
+  }
+  // A handler that rechecked the call as it committed (a queued pane rename) failed with it.
+  const refusal = callRefusalIn(error)
+  if (refusal) {
+    return refusal
   }
   const detail = error instanceof Error ? error.message : String(error)
   // The runtime answers a code (`selector_not_found`); some refusals arrive as a bare message.
@@ -110,6 +116,21 @@ export function pluginHostEffect(
  */
 export function pluginWorkspaceSelector(workspaceId: string): string {
   return workspaceId.startsWith('identity:') ? workspaceId : `id:${workspaceId}`
+}
+
+/** The call's own refusal (lost approval, or cancelled) an error was caused by, if any. */
+function callRefusalIn(error: unknown): Error | null {
+  let current: unknown = error
+  for (let depth = 0; depth < 8 && current instanceof Error; depth += 1) {
+    if (
+      (current instanceof PluginHostCallError && !(current instanceof PluginRuntimeCallError)) ||
+      current.name === 'AbortError'
+    ) {
+      return current
+    }
+    current = current.cause
+  }
+  return null
 }
 
 /** Whether `error`, or an error it was caused by, is an instance of `type`. */

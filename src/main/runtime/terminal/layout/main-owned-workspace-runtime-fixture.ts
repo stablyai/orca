@@ -88,8 +88,16 @@ export async function setupMainOwnedWorkspace(opts: { split?: boolean; pinned?: 
       },
       setWorkspaceSession: (next: WorkspaceSessionState) => write(next),
       // Queued behind earlier writes, as the Store's durable mutations are.
-      applyLayoutCommand: (command: LayoutCommand, hostIds: readonly string[] = []) =>
+      applyLayoutCommand: (
+        command: LayoutCommand,
+        hostIds: readonly string[] = [],
+        run: { admit?: (partitions?: readonly WorkspaceSessionState[]) => boolean } = {}
+      ) =>
         store.runDurableMutation(() => {
+          // As the Store: a command refused at commit time changes and persists nothing.
+          if (run.admit && !run.admit([current])) {
+            return { value: { ok: false as const, code: 'tab_not_found' as const }, persist: false }
+          }
           const change = applyCommandToSession(resolveHostId(hostIds[0]), current, command)
           if (change.session) {
             write(change.session)
