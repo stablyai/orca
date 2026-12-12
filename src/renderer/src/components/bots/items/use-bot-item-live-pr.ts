@@ -11,6 +11,7 @@ import type {
   BotItemGitHubRow,
   BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
+import { appStoreActions } from '@/store/actions'
 
 type PrRead = {
   title: string | null
@@ -94,7 +95,7 @@ export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotIt
 
 /** Reports the workspaces behind the page's PR rows as visible while it is mounted. */
 export function useBotItemPrWorkspacesVisible(rows: readonly BotItemLinkRow[]): void {
-  const publish = useAppStore((state) => state.setVisibleItemPageReviewWorktreeIds)
+  const publish = appStoreActions.setVisibleItemPageReviewWorktreeIds
   const key = useMemo(
     () =>
       [

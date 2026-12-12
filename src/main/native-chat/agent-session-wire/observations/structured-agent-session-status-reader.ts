@@ -8,6 +8,7 @@ import {
   StructuredAgentSessionJournalProjections,
   type StructuredAgentSessionJournalProjection
 } from './structured-agent-session-status-journal-projection'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { CorruptJournalReads } from './corrupt-journal-reads'
 
 type Observed = (projection: StructuredAgentSessionJournalProjection) => void
@@ -59,13 +60,19 @@ export function createStructuredAgentSessionStatusReader(
     )
     const latest = saved ? saved.value : await journal.stopMarks.latest()
     const record = deps.getConversation(sessionId)
-    const turnEnd = record
-      ? {
-          botSession: deps.isBotHome?.(record.location.workspaceId) === true,
-          quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean) =>
-            deps.quietTurnEnd?.(sessionId, outcome, usageLimited) === true
-        }
-      : undefined
+    const workspaceId =
+      record?.location.workspaceId ?? deps.sessions.get(sessionId)?.params.location.workspaceId
+    const botSession =
+      isBotGroupMemberSession(sessionId) ||
+      (workspaceId !== undefined && deps.isBotHome?.(workspaceId) === true)
+    const turnEnd =
+      botSession || workspaceId !== undefined || deps.quietTurnEnd !== undefined
+        ? {
+            botSession,
+            quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean) =>
+              deps.quietTurnEnd?.(sessionId, outcome, usageLimited) === true
+          }
+        : undefined
     return projections.readSql(
       journal,
       () =>
