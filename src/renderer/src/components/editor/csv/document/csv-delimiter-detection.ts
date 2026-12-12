@@ -28,13 +28,7 @@ export function detectCsvDelimiter(
   const truncated = options.truncated ?? false
   if (semicolons === 0 || semicolons < existingCount) {
     // A header tab can tie a comma too: only consistent columns across complete records break the tie.
-    return existingDelimiter === ',' &&
-      tabs > 0 &&
-      tabs === commas &&
-      hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, '\t', truncated)) &&
-      !hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, ',', truncated))
-      ? '\t'
-      : existingDelimiter
+    return tiedTabDelimiter(text, truncated, tabs, commas) ?? existingDelimiter
   }
 
   const existingRecords = sampleCsvDelimiterCounts(text, existingDelimiter, truncated)
@@ -48,14 +42,30 @@ export function detectCsvDelimiter(
       : ';'
   }
 
-  // Break a header tie only when semicolon, not the existing delimiter, forms consistent columns.
-  if (
-    existingConsistent ||
-    !hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, ';', truncated))
-  ) {
+  // Break a header tie only when neither semicolon nor the existing delimiter forms consistent columns.
+  if (existingConsistent) {
     return existingDelimiter
   }
-  return ';'
+  if (hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, ';', truncated))) {
+    return ';'
+  }
+  return tiedTabDelimiter(text, truncated, tabs, commas) ?? existingDelimiter
+}
+
+// A header tab that merely ties a header comma and semicolon count still wins when it alone forms
+// consistent columns across complete records, since the comma sample is not the table's delimiter.
+function tiedTabDelimiter(
+  text: string,
+  truncated: boolean,
+  tabs: number,
+  commas: number
+): string | null {
+  return tabs > 0 &&
+    tabs === commas &&
+    hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, '\t', truncated)) &&
+    !hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, ',', truncated))
+    ? '\t'
+    : null
 }
 
 function sampleCsvDelimiterCounts(

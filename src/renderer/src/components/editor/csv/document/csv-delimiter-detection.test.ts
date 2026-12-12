@@ -34,6 +34,18 @@ it('keeps comma when a header tab ties a header comma and comma rows are consist
   expect(detectCsvDelimiter('x.csv', 'a,b\tc\n1,2\n3,4\n')).toBe(',')
 })
 
+it('uses a tab that ties a header comma and semicolon when only tabs form consistent columns', () => {
+  const source = 'Amount, USD; net\tCurrency\n1000\tUSD\n500\tCAD\n'
+  const delimiter = detectCsvDelimiter('export.csv', source)
+
+  expect(delimiter).toBe('\t')
+  expect(parseCsv(source, delimiter).rows).toEqual([
+    ['Amount, USD; net', 'Currency'],
+    ['1000', 'USD'],
+    ['500', 'CAD']
+  ])
+})
+
 it('keeps comma when a header tab ties a header comma but no complete row was sampled', () => {
   expect(detectCsvDelimiter('x.csv', 'a,b\tc\n')).toBe(',')
 })
