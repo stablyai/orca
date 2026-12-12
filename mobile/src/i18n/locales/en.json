@@ -2557,7 +2557,11 @@
       "searchPlaceholder": "Search files",
       "inFiles": "In files",
       "newEntry": "New",
-      "add": "Add"
+      "add": "Add",
+      "worktreeHome": "Home",
+      "worktreePicker": "Workspace: {{name}}. Opens the workspace list.",
+      "pickWorktree": "Select workspace",
+      "worktreeUnreachable": "Not reachable"
     },
     "fileMarkdownPreview": {
       "viewSource": "View Markdown source",
