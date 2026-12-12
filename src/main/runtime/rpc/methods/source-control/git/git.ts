@@ -136,8 +136,13 @@ export const GIT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitBranchCompare,
-    handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitBranchCompare(params.worktree, params.baseRef, params.admissionTier)
+    handler: async (params, { runtime, signal }) =>
+      runtime.getRuntimeGitBranchCompare(
+        params.worktree,
+        params.baseRef,
+        params.admissionTier,
+        signal
+      )
   }),
   defineMethod({
     name: 'git.commitCompare',
