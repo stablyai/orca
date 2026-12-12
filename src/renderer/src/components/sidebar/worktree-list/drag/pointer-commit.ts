@@ -119,7 +119,7 @@ export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
     if (drop) {
       const rawDropPoint = getWorktreeReorderDropPoint(event, drop, ctx.scrollRef.current)
       const dropPoint =
-        ctx.captureFolderRetention?.(rawDropPoint, drag.pickedCopies, drag.sourceGroupKey) ??
+        ctx.captureParentRetention?.(rawDropPoint, drag.pickedCopies, drag.sourceGroupKey) ??
         rawDropPoint
       ctx.onReorderWorktrees({
         groups: ctx.getWorktreeDragGroups(),

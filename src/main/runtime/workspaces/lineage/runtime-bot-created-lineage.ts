@@ -11,6 +11,7 @@ import type {
 } from './runtime-worktree-lineage-resolution'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botOwnerOf } from '../../../bots/bot-workspace-place'
+import { workerCreatedLineage } from './runtime-worker-created-lineage'
 
 export type BotCaller = {
   home?: ResolvedWorkspaceParent
@@ -33,7 +34,8 @@ const BOT_CONTEXT = { source: 'orchestration-context', confidence: 'explicit' } 
  *  bot's home; worker top-level creates stay top-level (their ownership rides on `botOwner`). */
 export function botCreatedLineage(
   resolution: WorktreeLineageResolution,
-  botCaller: BotCaller | null
+  botCaller: BotCaller | null,
+  input: WorktreeLineageInput
 ): WorktreeLineageResolution {
   if (!botCaller?.home || resolution.kind === 'crossStore') {
     return resolution
@@ -50,7 +52,12 @@ export function botCreatedLineage(
   ) {
     return resolution
   }
-  return { kind: 'lineage', parent: botHome, origin: 'orchestration', capture: BOT_CONTEXT }
+  return workerCreatedLineage(input, {
+    kind: 'lineage',
+    parent: botHome,
+    origin: 'orchestration',
+    capture: BOT_CONTEXT
+  })
 }
 
 /** Actor -> botOwner: bot home -> that bot; group home -> acting member; else `botOwnerOf` (stamp or legacy chain). */

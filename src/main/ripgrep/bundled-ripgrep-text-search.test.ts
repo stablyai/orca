@@ -47,6 +47,15 @@ it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', asyn
   expect(await matchesByFile('(?x)( ?-m)1;$')).toEqual([['unix.txt', [[1, 5, 2]]]])
 })
 
+it('matches $ before CRLF when only case folding is disabled inside the regex', async () => {
+  writeFileSync(join(root, 'unix.txt'), 'TODO\ntodo\n')
+  writeFileSync(join(root, 'win.txt'), 'TODO\r\ntodo\r\n')
+  expect(await matchesByFile('(?-i:TODO)$')).toEqual([
+    ['unix.txt', [[1, 1, 4]]],
+    ['win.txt', [[1, 1, 4]]]
+  ])
+})
+
 it('matches $ before CRLF after a non-CR escape and still accepts every CR escape', async () => {
   writeFileSync(join(root, 'tail.txt'), 'c \r\n')
   for (const query of ['\\x20$', '\\u{20}$', '\\\\x0d|\\x20$']) {
@@ -61,6 +70,26 @@ it('keeps an include filter for a folder whose name starts with #', async () => 
   mkdirSync(join(root, '#drafts'))
   writeFileSync(join(root, '#drafts', 'note.txt'), 'a = 1;\n')
   expect(await matchesByFile('1;$', '#drafts/**')).toEqual([['#drafts/note.txt', [[1, 5, 2]]]])
+})
+
+it('searches every folder named in the include, at any depth, and matches nothing for a bare /', async () => {
+  for (const dir of ['src', 'packages/app/src', 'other']) {
+    mkdirSync(join(root, dir), { recursive: true })
+  }
+  writeFileSync(join(root, 'src', 'y.txt'), 'a = 1;\n')
+  writeFileSync(join(root, 'packages/app/src', 'n.txt'), 'a = 1;\n')
+  writeFileSync(join(root, 'other', 'src'), 'a = 1;\n')
+  const files = async (includePattern: string) =>
+    (await search('1;$', includePattern)).files.map((file) => file.relativePath).sort()
+  expect(await files('src')).toEqual(['other/src', 'packages/app/src/n.txt', 'src/y.txt'])
+  expect(await files('src/')).toEqual(['packages/app/src/n.txt', 'src/y.txt'])
+  expect(await files('/')).toEqual([])
+  expect(await files('foo\\/,*.txt')).toEqual([
+    'packages/app/src/n.txt',
+    'src/y.txt',
+    'unix.txt',
+    'win.txt'
+  ])
 })
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

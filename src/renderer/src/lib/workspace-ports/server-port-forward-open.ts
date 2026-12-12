@@ -6,7 +6,8 @@ import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
   toRuntimeExecutionHostId,
-  toSshExecutionHostId
+  toSshExecutionHostId,
+  type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { PortForwardEntry } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
@@ -20,6 +21,7 @@ import type { RestoredPortForwardMove } from '../../../../shared/remote-runtime/
 import { forwardedTargetForRemoteUrl } from './workspace-port-urls'
 import { openForwardedUrlInSystemBrowser } from './forwarded-url-system-browser-open'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { openWslHostLoopbackDirectly } from './wsl-host-loopback-open'
 import {
   serverForwardsPorts,
   serverSshForwardTargetId,
@@ -54,7 +56,8 @@ export async function openServerLoopbackInSystemBrowser(
   rawUrl: string,
   environmentId: string,
   /** The workspace the link or page belongs to; null for the server's own listeners. */
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): Promise<void> {
   const target = remoteUrlTarget(rawUrl)
   if (target === null) {
@@ -64,7 +67,7 @@ export async function openServerLoopbackInSystemBrowser(
   const state = useAppStore.getState()
   const host = selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(environmentId))
   // A workspace on an SSH host or WSL distro the server reaches has another localhost than the server's.
-  if (worktreeId !== null && !workspaceRunsOnServer(environmentId, worktreeId)) {
+  if (worktreeId !== null && !workspaceRunsOnServer(environmentId, worktreeId, hostId)) {
     toast.error(
       translate(
         'auto.lib.workspace.ports.serverPortForward.otherMachine',
@@ -88,22 +91,34 @@ export async function openServerLoopbackInSystemBrowser(
       return
     }
   }
-  const api = window.api.runtimeEnvironments.portForwards
-  let supported = false
-  if (api) {
-    try {
-      supported = await runtimeEnvironmentSupportsCapability(
-        environmentId,
-        NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
-      )
-    } catch (error) {
-      // An unreachable server is not an old one: "Update Orca" would mislead.
-      console.error(`Failed to check port forwarding capability for ${host}:`, error)
-      showPortForwardFailure(port, host, readIpcErrorMessage(error))
-      return
-    }
+  if (await openWslHostLoopbackDirectly(rawUrl, environmentId)) {
+    return
   }
-  if (!api || !supported) {
+  const api = window.api.runtimeEnvironments.portForwards
+  if (!api) {
+    // Only the web client lacks it: a browser page cannot listen on a local port.
+    toast.error(
+      translate(
+        'auto.lib.workspace.ports.serverPortForward.unavailableInWeb',
+        "Couldn't forward port {{port}} from {{host}}. Port forwarding is unavailable in the web client.",
+        { port, host }
+      )
+    )
+    return
+  }
+  let supported: boolean
+  try {
+    supported = await runtimeEnvironmentSupportsCapability(
+      environmentId,
+      NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
+    )
+  } catch (error) {
+    // An unreachable server is not an old one: "Update Orca" would mislead.
+    console.error(`Failed to check port forwarding capability for ${host}:`, error)
+    showPortForwardFailure(port, host, readIpcErrorMessage(error))
+    return
+  }
+  if (!supported) {
     toast.error(
       translate(
         'auto.lib.workspace.ports.serverPortForward.updateServer',

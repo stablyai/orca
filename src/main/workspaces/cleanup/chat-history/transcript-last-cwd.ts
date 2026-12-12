@@ -1,7 +1,9 @@
 import { open, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { goneFolderKey, goneFolderOf } from './deleted-workspace-folders'
+import { wslMappedDriveAnswers } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isSafeCleanupPath } from './folder-presence'
+import { goneFolderKey, goneFolderOf } from './gone-folder-identity'
 
 const CHUNK_BYTES = 256 * 1024
 const MAX_SCAN_BYTES = 16 * 1024 * 1024
@@ -72,13 +74,17 @@ export async function checkStillIdleInGoneFolder(
   now: number,
   readLastCwd: (filePath: string) => Promise<string | null> = readLastRecordedCwd
 ): Promise<IdleInGoneFolderVerdict> {
+  // Rechecked at deletion time: the drive may have been remapped since the sweep listed it.
+  if (!isSafeCleanupPath(filePath, wslMappedDriveAnswers())) {
+    return 'unreadable'
+  }
   try {
     if (now - (await stat(filePath)).mtimeMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
       return 'idleGrace'
     }
-    // No recorded location means no proof the chat stayed in the gone folder: keep it.
+    // No recorded location, or one on an unverified drive, is no proof the chat stayed: keep it.
     const lastCwd = await readLastCwd(filePath)
-    if (lastCwd === null) {
+    if (lastCwd === null || !isSafeCleanupPath(lastCwd, wslMappedDriveAnswers())) {
       return 'unreadable'
     }
     const lastFolder = await goneFolderOf(lastCwd)
@@ -134,6 +140,9 @@ export async function isChatStillIdleInGoneFolder(
   folderKey: string,
   now: number
 ): Promise<boolean> {
+  if (!isSafeCleanupPath(filePath, wslMappedDriveAnswers())) {
+    return false
+  }
   const before = await fileVersion(filePath)
   if (before === null || !(await isStillIdleInGoneFolder(filePath, folderKey, now))) {
     return false

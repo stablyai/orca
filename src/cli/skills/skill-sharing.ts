@@ -11,7 +11,7 @@ import { normalizeSkillBundleName } from '../../shared/skills/packages/skill-bun
 import type { SkillCloudOperation } from '../../shared/skills/sharing/skill-cloud-contract'
 import type { SkillDiscoveryResult } from '../../shared/skills/discovery/skills'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getRepeatedStringFlag } from '../arguments/flags'
+import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -151,7 +151,7 @@ export const SKILL_SHARING_HANDLERS: Record<string, CommandHandler> = {
   },
   'skills share': async (ctx) => {
     rejectForwardedSkillFilesystem(ctx, 'share')
-    const skillSelectors = getRepeatedStringFlag(ctx.flags, 'skill')
+    const skillSelectors = getPresentNonBlankRepeatedStringFlag(ctx.flags, 'skill')
     if (skillSelectors.length === 0) {
       throw new RuntimeClientError(
         'invalid_argument',

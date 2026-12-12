@@ -48,8 +48,6 @@ export function agentLaunchNeedsPreparedCommand(
   )
 }
 
-export const agentPermissionNeedsPreparedCommand = agentLaunchNeedsPreparedCommand
-
 export function toAgentSessionOptionValues(values: Readonly<Record<string, unknown>> | undefined) {
   return values === undefined
     ? undefined

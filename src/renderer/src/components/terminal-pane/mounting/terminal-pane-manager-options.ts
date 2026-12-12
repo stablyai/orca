@@ -100,6 +100,7 @@ export function createTerminalPaneManagerOptions(
         context.deps.updateTabTitle(tabId, paneTitle)
       }
     },
+    restructureWhileUnzoomed: context.deps.restructureWhileUnzoomed,
     onLayoutChanged: () => {
       scheduleRuntimeGraphSync()
       context.deps.syncExpandedLayout()

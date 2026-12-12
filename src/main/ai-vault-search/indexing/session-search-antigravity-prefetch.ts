@@ -10,7 +10,10 @@ import type {
   SessionSearchIndexStore
 } from '../storage/session-search-store-types'
 import type { AntigravityWorkspaceSearchCache } from './session-search-antigravity-workspace-cache'
-import { sessionSearchReadDecision } from './session-search-read-decision'
+import {
+  isCurrentSessionSearchAlias,
+  sessionSearchReadDecision
+} from './session-search-read-decision'
 
 const SUMMARY_PREFETCH_WINDOW = 256
 const SUMMARY_PREFETCH_BUFFER_CAP = 1_024
@@ -110,7 +113,12 @@ export function collectAdmittedAntigravityWindow(
       const path = candidate.file.path
       const row = rows.get(path)
       const cursor = row ? store.indexedFile(path, fileIdentity(candidate.file)) : null
-      if (sessionSearchReadDecision({ candidate, row, cursor, cutoffMs }) === 'skip') {
+      const args = { candidate, row, cursor, cutoffMs }
+      if (sessionSearchReadDecision(args) === 'skip') {
+        // Like the index pass, stop at the kept alias so retired outranked siblings are not admitted.
+        if (isCurrentSessionSearchAlias(args)) {
+          break
+        }
         continue
       }
       const id = antigravityConversationIdFromTranscriptPath(path)
@@ -119,9 +127,6 @@ export function collectAdmittedAntigravityWindow(
       }
       if (historyPath === targetHistoryPath) {
         targetIds.add(id)
-        if (targetIds.size >= SUMMARY_PREFETCH_WINDOW) {
-          break
-        }
       } else {
         let sibling = state.bufferedByRoot.get(historyPath)
         if (!sibling) {
@@ -134,6 +139,8 @@ export function collectAdmittedAntigravityWindow(
           state.bufferedCount += 1
         }
       }
+      // Paired aliases share one conversation id, so the first alias needing a read admits it.
+      break
     }
   }
   state.scanIndex = index

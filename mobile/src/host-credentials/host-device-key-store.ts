@@ -6,6 +6,10 @@ import {
   writePairingKeychainItem
 } from './pairing-keychain'
 import { generateMobileDeviceKeyPair } from './mobile-device-key'
+import {
+  deleteReportedDeviceLabel,
+  evictReportedDeviceLabelCache
+} from './reported-device-label-store'
 import { decodeCanonicalBase64Bytes } from '../transport/encryption/base64-byte-codec'
 
 // SecureStore keys must match [A-Za-z0-9._-].
@@ -158,13 +162,16 @@ export async function deleteHostDeviceKey(hostId: string): Promise<void> {
   keyCache.delete(hostId)
   keyMutationListeners.forEach((listener) => listener(hostId))
   if (Platform.OS === 'web') {
+    await deleteReportedDeviceLabel(hostId)
     return
   }
   await deletePairingKeychainItem(storageKey(hostId))
   keyCache.set(hostId, null)
+  await deleteReportedDeviceLabel(hostId)
 }
 
 export function evictHostDeviceKeyCache(hostId?: string): void {
+  evictReportedDeviceLabelCache(hostId)
   if (hostId === undefined) {
     keyCache.clear()
   } else {

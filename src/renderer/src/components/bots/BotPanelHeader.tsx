@@ -28,7 +28,6 @@ import { botErrorMessage } from './bot-presentation'
 import { setBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotPictureButton } from './BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
-import { BotProjectContextChip } from './BotProjectContextChip'
 import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'
 import { BotShareFlow } from './sharing/BotShareFlow'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
@@ -38,6 +37,7 @@ import { useBotStatusWorkerWorkspaces } from './use-bot-worker-statuses'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 import { UsageLimitStopMark } from './BotUsageLimitMark'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { appStoreActions } from '@/store/actions'
 
 type BotNowCounts = Pick<BotNow, 'needsYou' | 'working'>
 
@@ -176,7 +176,7 @@ export function BotPanelHeader({
   )
   const folderPath = home?.folderPath ?? null
   const settingsLabel = t('bots.row.settings', 'Bot settings…')
-  const setRightSidebarTab = useAppStore((state) => state.setRightSidebarTab)
+  const setRightSidebarTab = appStoreActions.setRightSidebarTab
   // Settings open in Activity's place, so the gear works from any tab showing this header.
   const openSettings = (): void => {
     setBotSettingsPlace('panel', { botId: bot.id, page: null })
@@ -185,59 +185,52 @@ export function BotPanelHeader({
   // Running work is already said on the line under the name, so the picture's corner stays empty.
   const working = now.needsYou === 0 && (now.working > 0 || quiet.running !== null)
   return (
-    <div>
-      <div className="flex items-center gap-2.5 px-2 pb-1 pt-1 @max-[284px]:gap-1.5">
-        <fieldset disabled={offline || readOnly} className="contents">
-          <BotPictureButton
-            bot={bot}
-            picture={picture}
-            avatarClassName="size-9 rounded-[9px] text-base"
-            className="rounded-[9px]"
-          >
-            {/* A down server's bot shows no live state, as its sidebar row doesn't. */}
-            {bot.paused || offline || working ? null : (
-              <span className="absolute -bottom-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-sidebar">
-                {now.needsYou > 0 || !home ? (
-                  <AgentStateDot state={now.needsYou > 0 ? 'waiting' : 'idle'} title={null} />
-                ) : (
-                  <QuietMark bot={bot} home={home} />
-                )}
-              </span>
-            )}
-          </BotPictureButton>
-        </fieldset>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold leading-5">{bot.name}</div>
-          {home ? (
-            <BotNowLine
-              bot={bot}
-              home={home}
-              quiet={quiet}
-              needsYou={now.needsYou}
-              offline={offline}
-            />
-          ) : (
-            <BotPanelHostLine hostId={bot.hostId} offline={offline}>
-              {() => null}
-            </BotPanelHostLine>
+    <div className="flex items-center gap-2.5 px-2 pb-1 pt-1 @max-[284px]:gap-1.5">
+      <fieldset disabled={offline || readOnly} className="contents">
+        <BotPictureButton
+          bot={bot}
+          picture={picture}
+          avatarClassName="size-9 rounded-[9px] text-base"
+          className="rounded-[9px]"
+        >
+          {/* A down server's bot shows no live state, as its sidebar row doesn't. */}
+          {bot.paused || offline || working ? null : (
+            <span className="absolute -bottom-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-sidebar">
+              {now.needsYou > 0 || !home ? (
+                <AgentStateDot state={now.needsYou > 0 ? 'waiting' : 'idle'} title={null} />
+              ) : (
+                <QuietMark bot={bot} home={home} />
+              )}
+            </span>
           )}
-        </div>
-        {filter}
-        {readOnly ? null : (
-          <BotPanelHeaderActions
+        </BotPictureButton>
+      </fieldset>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-semibold leading-5">{bot.name}</div>
+        {home ? (
+          <BotNowLine
             bot={bot}
+            home={home}
+            quiet={quiet}
+            needsYou={now.needsYou}
             offline={offline}
-            folderPath={folderPath}
-            settingsLabel={settingsLabel}
-            openSettings={openSettings}
           />
+        ) : (
+          <BotPanelHostLine hostId={bot.hostId} offline={offline}>
+            {() => null}
+          </BotPanelHostLine>
         )}
       </div>
-      <BotProjectContextChip
-        bot={bot}
-        readOnly={readOnly || offline}
-        onOpenBotSettings={openSettings}
-      />
+      {filter}
+      {readOnly ? null : (
+        <BotPanelHeaderActions
+          bot={bot}
+          offline={offline}
+          folderPath={folderPath}
+          settingsLabel={settingsLabel}
+          openSettings={openSettings}
+        />
+      )}
     </div>
   )
 }

@@ -372,7 +372,7 @@
     "ko": "/"
   },
   "auto.components.TaskPage.8a07f21e76": {
-    "ko": "건강도"
+    "ko": "진행 현황"
   },
   "auto.components.TaskPage.8f06dbb9e5": {
     "ko": "리뷰어가 요청됨"
@@ -1152,7 +1152,7 @@
     "ko": "비공개"
   },
   "auto.components.linear.project.view.surfaces.f5ef24cf46": {
-    "ko": "건강도"
+    "ko": "진행 현황"
   },
   "auto.components.linear.scope.selector.89f6580dbf": {
     "ko": "팀 검색..."
@@ -1371,7 +1371,7 @@
     "ko": "포워드"
   },
   "auto.components.right.sidebar.SourceControl.6d7f2a47e5": {
-    "ko": "폴더의 변경 사항 취소"
+    "ko": "폴더 변경 사항 버리기"
   },
   "auto.components.right.sidebar.SourceControl.812cb992ee": {
     "ko": "{{value0}}에서 열기"
@@ -1482,10 +1482,10 @@
     "ko": "워크스페이스 연결을 확인할 수 없습니다."
   },
   "auto.components.right.sidebar.source.control.discard.confirmation.2ae5a785b3": {
-    "ko": "스테이징되지 않은 변경 사항을 모두 삭제하시겠습니까?"
+    "ko": "스테이징되지 않은 변경 사항을 모두 버리시겠습니까?"
   },
   "auto.components.right.sidebar.source.control.discard.confirmation.5ddd8cac7f": {
-    "ko": "스테이징된 변경 사항을 모두 삭제하시겠습니까?"
+    "ko": "스테이징된 변경 사항을 모두 버리시겠습니까?"
   },
   "auto.components.right.sidebar.source.control.discard.confirmation.ddf36f291c": {
     "ko": "그러면 모든 스테이징된 변경 사항이 언스테이징되고 되돌려집니다. 스테이징된 새 파일이 삭제됩니다. 이 작업은 취소할 수 없습니다."
@@ -4967,11 +4967,11 @@
   "auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionOrca": {
     "ko": "링크가 시스템 기본 브라우저에서 열립니다. 활성화하면 {{chord}}+클릭 시 Orca 내장 브라우저에서 대신 열립니다."
   },
-  "auto.components.settings.BrowserTerminalLinkActionsSetting.actionsLabel": {
+  "auto.components.settings.BrowserTerminalLinkActionsSetting.actionsLabelV2": {
     "ko": "동작 메뉴 표시"
   },
-  "auto.components.settings.BrowserTerminalLinkActionsSetting.leaveToTerminalLabel": {
-    "ko": "터미널에 맡기기"
+  "auto.components.settings.BrowserTerminalLinkActionsSetting.defaultBehaviorLabel": {
+    "ko": "기본 동작 사용"
   },
   "auto.components.settings.shareSkills.description": {
     "ko": "공개 목록에 표시되지 않는 링크로 스킬을 공유하세요. 링크가 있는 사람은 누구나 설치할 수 있습니다."
@@ -5330,8 +5330,8 @@
   "auto.components.settings.EphemeralVmsPane.skillDescription": {
     "ko": "저장소에 포함된 환경 레시피를 설정, 빌드, 인증 및 검증합니다."
   },
-  "auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescription": {
-    "ko": "왼쪽 클릭 시 동작 메뉴를 표시할지, URL을 열지, 터미널에 맡길지 선택하세요. Cmd/Ctrl 키를 누른 채 클릭하면 항상 바로 열립니다."
+  "auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescriptionV2": {
+    "ko": "왼쪽 클릭 시 동작 메뉴를 표시할지, 링크를 열지, 기본 동작을 사용할지 선택하세요. Cmd/Ctrl 키를 누른 채 클릭하면 항상 바로 열립니다."
   },
   "auto.components.settings.NotificationsPane.2772d2f257": {
     "ko": "알림을 발생시킨 워크트리가 이미 화면에 보이면 알림을 건너뜁니다."
@@ -5540,7 +5540,7 @@
   "auto.components.settings.PluginContributionActionSyntax.openFilename": {
     "ko": "{{value0}}을(를) 열면 적용됩니다"
   },
-  "auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV2": {
-    "ko": "터미널 창과 채팅 기록에 출력된 URL을 클릭할 때의 동작을 제어합니다."
+  "auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3": {
+    "ko": "터미널 창과 채팅 기록에 출력된 파일 경로와 URL을 클릭할 때의 동작을 제어합니다."
   }
 }

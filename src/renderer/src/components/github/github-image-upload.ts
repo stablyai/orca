@@ -12,6 +12,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { readStoredWebRuntimeEnvironment } from '@/web/pairing/web-runtime-environment'
 import { callAbortableGitHubImageUpload } from './github-image-upload-local-call'
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
+import { translate } from '@/i18n/i18n'
 
 export type GitHubImageUploadAddress = {
   runtime: RuntimeClientTarget
@@ -27,7 +28,9 @@ export function captureGitHubImageUpload(
       ? readStoredWebRuntimeEnvironment()
       : null
   if (isWebClientLocation() && address.runtime.kind === 'local' && !webEnvironment) {
-    throw new Error('Pair this web client with an Orca server first.')
+    throw new Error(
+      translate('web.runtime.pairServerFirst', 'Pair this web client with an Orca server first.')
+    )
   }
   const runtime = webEnvironment
     ? { kind: 'environment' as const, environmentId: webEnvironment.id }

@@ -58,6 +58,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
 
   session.onResizeDisposable = session.pane.terminal.onResize(({ cols, rows }) => {
     session.foregroundGridDriftProbeSettled = false
+    session.predictiveEcho?.onResize()
     if (session.suppressStructuralReplayPtyResize || session.suppressViewportClaimTerminalResize) {
       return
     }

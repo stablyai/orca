@@ -2,6 +2,7 @@ import { Children, useContext, useId, useLayoutEffect, useRef, useState, type Re
 import { ChevronRight, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import type { WorkerActivityBadge } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
@@ -51,7 +52,7 @@ export function NativeChatEventIcon({
           )}
         >
           {badge === 'running' || badge === 'working' ? (
-            <AgentWorkingSpinner className="size-[7px] border-[1.5px]" />
+            <AgentWorkingSpinner size={7} />
           ) : badge === 'failed' ? (
             <span className="flex size-2 items-center justify-center rounded-full bg-destructive text-chat-pane">
               <X className="size-1.5" strokeWidth={4} aria-hidden />
@@ -100,12 +101,7 @@ export function NativeChatEventDetails({
     const measure = () => setCut(node.scrollHeight > node.clientHeight + 1)
     measure()
     // A narrower transcript or an image that loads later can push the words past the cut.
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    for (const child of node.children) {
-      observer.observe(child)
-    }
-    return () => observer.disconnect()
+    return observeElementsResize([node, ...Array.from(node.children)], measure)
   }, [children, full, rows])
   if (rows) {
     return (

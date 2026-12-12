@@ -37,7 +37,9 @@ export function sliceAtGraphemeCodeUnitLimit(value: string, limit: number): stri
     return sliceAtCodeUnitLimit(value, limit)
   }
   let end = 0
-  for (const { index, segment } of segmenter.segment(value)) {
+  // Boundaries up to `limit` depend only on earlier text and the code point at `limit` (at most 2 units),
+  // so segmenting this prefix keeps cost bounded on huge inputs.
+  for (const { index, segment } of segmenter.segment(value.slice(0, limit + 2))) {
     const nextEnd = index + segment.length
     if (nextEnd > limit) {
       break
@@ -84,10 +86,17 @@ export function isLowSurrogate(code: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff
 }
 
+/** UTF-16 width of the code point at `index`: 2 for a surrogate pair, else 1. */
+export function codePointWidthAt(text: string, index: number): number {
+  return isHighSurrogate(text.charCodeAt(index)) && isLowSurrogate(text.charCodeAt(index + 1))
+    ? 2
+    : 1
+}
+
 const SHORT_CLIP_INPUT = 160
 
 /** Collapse whitespace into single spaces up to `limit + 1` code units to bound output allocation on large inputs. */
-function collapsedPrefix(value: string, limit: number): string {
+export function collapsedPrefix(value: string, limit: number): string {
   if (value.length <= SHORT_CLIP_INPUT) {
     return value.replace(/\s+/g, ' ').trim()
   }

@@ -15,7 +15,8 @@ export function BotHowToAsk({ text }: { text: string }): React.JSX.Element {
       components={{
         code: (
           <code className="rounded bg-muted px-1 py-0.5 font-mono text-2xs whitespace-nowrap text-foreground" />
-        )
+        ),
+        strong: <strong className="font-medium text-foreground" />
       }}
     />
   )
