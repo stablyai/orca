@@ -175,16 +175,17 @@ export function appendPendingPtyData(
     return dropOversizedPendingPtyData(session, id, pending)
   }
   const existingRawLength = existing.rawLength ?? pendingPtyDataLength(existing)
-  const next: PendingPtyData = {
-    ...appendPendingPtyChunkFields(existing, data),
-    ...(!preservesSeq || existing.transformed || transformed
-      ? { rawLength: existingRawLength + rawLength, transformed: true as const }
-      : {}),
-    ...(nextContainsBackgroundOutput ? { containsBackgroundOutput: true } : {}),
-    // Describes the batch start; gaps discard the batch, so appended bytes continue it.
-    ...(existing.startEscapeBoundary !== undefined
-      ? { startEscapeBoundary: existing.startEscapeBoundary }
-      : {})
+  const next: PendingPtyData = appendPendingPtyChunkFields(existing, data)
+  if (!preservesSeq || existing.transformed || transformed) {
+    next.rawLength = existingRawLength + rawLength
+    next.transformed = true
+  }
+  if (nextContainsBackgroundOutput) {
+    next.containsBackgroundOutput = true
+  }
+  // Describes the batch start; gaps discard the batch, so appended bytes continue it.
+  if (existing.startEscapeBoundary !== undefined) {
+    next.startEscapeBoundary = existing.startEscapeBoundary
   }
   if (typeof existing.startSeq === 'number') {
     next.startSeq = existing.startSeq

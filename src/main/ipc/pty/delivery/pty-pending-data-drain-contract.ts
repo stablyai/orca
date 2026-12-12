@@ -4,7 +4,7 @@ import type { Mode2031ReplyScanState } from '../../../../shared/terminal/protoco
 
 export type PendingPtyData = {
   data: string
-  /** Chunked queue for multi-chunk or large pending buffers, avoiding O(N^2) ConsString flattening and SlicedString pinning. */
+  /** When chunks are present, data is empty and totalChars counts the remaining output. */
   chunks?: string[]
   headIndex?: number
   headOffset?: number

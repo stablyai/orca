@@ -1,3 +1,4 @@
+import { PTY_BATCH_FLUSH_CHUNK_CHARS } from './constants'
 import { resolveSynchronizedOutputSafeSplit } from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 
@@ -34,22 +35,24 @@ export function appendPendingPtyChunkFields(
   existing: PendingPtyData,
   incoming: string
 ): Pick<PendingPtyData, 'data' | 'chunks' | 'headIndex' | 'headOffset' | 'totalChars'> {
-  if (incoming.length === 0) {
-    return existing.chunks
-      ? {
-          data: '',
-          chunks: existing.chunks,
-          headIndex: existing.headIndex ?? 0,
-          headOffset: existing.headOffset ?? 0,
-          totalChars: existing.totalChars ?? 0
-        }
-      : { data: existing.data }
+  if (pendingPtyDataLength(existing) + incoming.length <= PTY_BATCH_FLUSH_CHUNK_CHARS) {
+    return { data: pendingPtyDataText(existing) + incoming }
   }
   if (existing.chunks) {
     const chunks = existing.chunks
     const headIndex = existing.headIndex ?? 0
     const headOffset = existing.headOffset ?? 0
-    chunks.push(incoming)
+    const last = chunks.length - 1
+    if (incoming.length > 0) {
+      if (
+        last > headIndex &&
+        chunks[last].length + incoming.length <= PTY_BATCH_FLUSH_CHUNK_CHARS
+      ) {
+        chunks[last] += incoming
+      } else {
+        chunks.push(incoming)
+      }
+    }
     return {
       data: '',
       chunks,
@@ -58,8 +61,8 @@ export function appendPendingPtyChunkFields(
       totalChars: (existing.totalChars ?? 0) + incoming.length
     }
   }
-  if (existing.data.length === 0) {
-    return { data: incoming }
+  if (existing.data.length === 0 || incoming.length === 0) {
+    return { data: existing.data + incoming }
   }
   return {
     data: '',
@@ -71,8 +74,7 @@ export function appendPendingPtyChunkFields(
 }
 
 /**
- * Takes the next DEC-2026-safe flush slice (<= limit chars) in O(limit) time without flattening
- * the rest of the queue or leaving V8 SlicedString references to consumed buffers.
+ * Gather one flush window and release fully consumed entries.
  */
 export function takePendingPtyFlushSlice(
   pending: PendingPtyData,
@@ -87,19 +89,20 @@ export function takePendingPtyFlushSlice(
   let headIndex = pending.headIndex ?? 0
   let headOffset = pending.headOffset ?? 0
 
-  // Gather at most `limit` chars from the head so resolveSynchronizedOutputSafeSplit never touches the tail.
+  // The split scanner needs one extra character to distinguish a full window from the end.
+  const windowSize = limit + 1
   let windowStr = ''
-  if (chunks[headIndex].length - headOffset >= limit) {
-    windowStr = chunks[headIndex].slice(headOffset, headOffset + limit)
+  if (chunks[headIndex].length - headOffset >= windowSize) {
+    windowStr = chunks[headIndex].slice(headOffset, headOffset + windowSize)
   } else {
     const parts: string[] = []
     let gathered = 0
     let idx = headIndex
     let off = headOffset
-    while (idx < chunks.length && gathered < limit) {
+    while (idx < chunks.length && gathered < windowSize) {
       const src = chunks[idx]
       const avail = src.length - off
-      const take = Math.min(avail, limit - gathered)
+      const take = Math.min(avail, windowSize - gathered)
       parts.push(off === 0 && take === src.length ? src : src.slice(off, off + take))
       gathered += take
       idx += 1
@@ -130,7 +133,7 @@ export function takePendingPtyFlushSlice(
     }
   }
   let nextChunks = chunks
-  if (headIndex >= CHUNK_COMPACT_THRESHOLD) {
+  if (headIndex >= CHUNK_COMPACT_THRESHOLD && headIndex * 2 >= chunks.length) {
     nextChunks = chunks.slice(headIndex)
     headIndex = 0
   }

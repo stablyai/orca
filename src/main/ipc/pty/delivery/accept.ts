@@ -8,7 +8,7 @@ import {
   visibleRendererPtys,
   activeRendererPtys
 } from './visibility-state'
-import { INTERACTIVE_OUTPUT_BUDGET_CHARS, PTY_BATCH_INTERVAL_MS } from './constants'
+import { INTERACTIVE_REDRAW_MAX_CHARS, PTY_BATCH_INTERVAL_MS } from './constants'
 import { appendPendingPtyData, makeDroppedOutputPayload, toDroppedOutputSentinel } from './pending'
 import { pendingPtyDataLength, pendingPtyDataText } from './pending-pty-chunks'
 import {
@@ -161,17 +161,18 @@ export function acceptPtyDataForRenderer(
     pending.droppedOutput === true &&
     !overflowMarkedBeforeAppend &&
     session.pendingOverflowMarkedPtys.has(payload.id)
-  const canCheckInteractive =
-    pending.droppedOutput === true ||
-    pendingPtyDataLength(pending) <= INTERACTIVE_OUTPUT_BUDGET_CHARS
-  const nextData = canCheckInteractive
-    ? pending.droppedOutput === true
+  const nextData =
+    pending.droppedOutput === true
       ? makeDroppedOutputPayload(payload.id, pending).data
-      : pendingPtyDataText(pending)
-    : ''
-  const isInteractiveOutput =
-    canCheckInteractive && shouldSendInteractiveOutputNow(payload.id, nextData, performance.now())
-  if (isInteractiveOutput && session.rendererPtyDispatcherReady) {
+      : pendingPtyDataLength(pending) > INTERACTIVE_REDRAW_MAX_CHARS
+        ? null
+        : pendingPtyDataText(pending)
+  const isInteractiveOutput = shouldSendInteractiveOutputNow(
+    payload.id,
+    nextData,
+    performance.now()
+  )
+  if (isInteractiveOutput && nextData !== null && session.rendererPtyDispatcherReady) {
     if (!session.canSendPtyDataToRenderer(payload.id, { interactive: true })) {
       session.setPendingPtyData(payload.id, pending)
       if (shouldEmitPendingCapRestoreMarker) {
