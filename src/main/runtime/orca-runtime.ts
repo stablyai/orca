@@ -296,6 +296,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   })
 
   protected markPaneLiveTitlesDirty(ref: string): void {
+    this.terminalIdentity.handleTouches.touchInstallPty(ref)
     this.workspaceLayoutStream.markLiveTitlesDirty(ref)
   }
 

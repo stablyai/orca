@@ -33,6 +33,8 @@ export type MainTerminalSurfacesHost = {
   registered: (ptyId: string) => BoundTerminal | null
   /** Whether the host certified the terminal exited (not merely disconnected or unverifiable). */
   exited: (ptyId: string) => boolean
+  /** Subscribes to PTY registration, liveness, incarnation, or worktree changes (`null` means any PTY). */
+  onPtyStateChanged?: (listener: (ptyId: string | null) => void) => () => void
   /** Whether the currently installed graph leaf already exposes `ptyId` as connected and writable. */
   isLeafBoundToPty?: (tabId: string, leafId: string, ptyId: string) => boolean
   /** Main's start status of a pane, as the layout stream publishes it. */

@@ -13,7 +13,8 @@ import type { MainPaneFacts, WorkspaceSurfaces } from './terminal-surface-worksp
 import {
   insertBoundLeavesForSlots,
   removeBoundLeavesForSlots,
-  spliceBoundLeavesForSlot
+  spliceBoundLeavesForSlot,
+  spliceBoundLeavesForSlots
 } from './terminal-surface-bound-leaves'
 
 export type AssembledSurfacesShape = {
@@ -192,6 +193,49 @@ export function replaceWorkspaceSurfacesStructural(
     paneFacts,
     tabCount: prevMeta.tabCount - oldShare.tabs.length + newShare.tabs.length,
     leafCount: prevMeta.leafCount - oldShare.leaves.length + newShare.leaves.length,
+    boundLeaves,
+    boundCountBySlot
+  })
+}
+
+/** Structurally-shared batch slot replacement: single pass over bound leaves and slot counts. */
+export function replaceWorkspaceSurfacesBatchStructural(
+  previous: AssembledSurfacesShape,
+  nextShares: readonly WorkspaceSurfaces[],
+  replacements: readonly {
+    slot: number
+    oldShare: WorkspaceSurfaces
+    newShare: WorkspaceSurfaces
+  }[],
+  worktreeIds: ReadonlySet<string>
+): AssembledSurfacesShape | null {
+  const prevMeta = assembledMeta.get(previous)
+  if (!prevMeta || !(previous.paneFacts instanceof WorkspacePartitionedMap)) {
+    return null
+  }
+  let tabCount = prevMeta.tabCount
+  let leafCount = prevMeta.leafCount
+  const bucketReplacements = new Map<string, ReadonlyMap<string, MainPaneFacts>>()
+  for (const { slot, oldShare, newShare } of replacements) {
+    if (slot < 0 || slot >= prevMeta.shares.length) {
+      return null
+    }
+    tabCount += newShare.tabs.length - oldShare.tabs.length
+    leafCount += newShare.leaves.length - oldShare.leaves.length
+    bucketReplacements.set(String(slot), new Map(newShare.paneFacts))
+  }
+  const paneFacts = previous.paneFacts.patchBuckets(bucketReplacements)
+  const { boundLeaves, boundCountBySlot } = spliceBoundLeavesForSlots(
+    prevMeta.boundLeaves,
+    prevMeta.boundCountBySlot,
+    replacements
+  )
+  return createAssembledSurfaces({
+    shares: nextShares,
+    worktreeIds,
+    paneFacts,
+    tabCount,
+    leafCount,
     boundLeaves,
     boundCountBySlot
   })

@@ -38,6 +38,59 @@ export type ComposedGraphDelta = {
 
 const EMPTY_COMPOSED_LEAVES: ComposedLeaf[] = []
 
+export function setOptionalMapEntry<T>(map: Map<string, T>, key: string, value: T | null): void {
+  if (value !== null) {
+    map.set(key, value)
+  } else {
+    map.delete(key)
+  }
+}
+
+export function addReverseSetEntry(
+  index: Map<string, Set<string>>,
+  key: string,
+  value: string
+): void {
+  let set = index.get(key)
+  if (!set) {
+    set = new Set()
+    index.set(key, set)
+  }
+  set.add(value)
+}
+
+export function removeReverseSetEntry(
+  index: Map<string, Set<string>>,
+  key: string,
+  value: string
+): void {
+  const set = index.get(key)
+  if (!set) {
+    return
+  }
+  set.delete(value)
+  if (set.size === 0) {
+    index.delete(key)
+  }
+}
+
+export function collectMountedChanges(
+  mounted: ReadonlyMap<string, MountedLeaf>,
+  previous: ReadonlyMap<string, MountedLeaf>,
+  out: Set<string>
+): void {
+  for (const [key, shown] of mounted) {
+    if (previous.get(key) !== shown) {
+      out.add(key)
+    }
+  }
+  for (const key of previous.keys()) {
+    if (!mounted.has(key)) {
+      out.add(key)
+    }
+  }
+}
+
 /** Build an incremental composed graph whose tabs/leaves arrays materialize lazily only if read. */
 export function buildIncrementalComposedGraph(args: {
   graph: RuntimeSyncWindowGraph

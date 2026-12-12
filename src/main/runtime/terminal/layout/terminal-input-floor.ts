@@ -143,7 +143,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       if (!oldestOrphaned) {
         return
       }
-      this.ptyLivenessVerdictByPtyId.delete(oldestOrphaned)
+      if (this.ptyLivenessVerdictByPtyId.delete(oldestOrphaned)) {
+        this.terminalIdentity.handleTouches.touchPty(oldestOrphaned)
+      }
     }
   }
 
@@ -156,7 +158,9 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     if (observedNoLaterThan !== undefined && tracked && tracked.observedAt > observedNoLaterThan) {
       return
     }
-    this.ptyLivenessVerdictByPtyId.delete(ptyId)
+    if (this.ptyLivenessVerdictByPtyId.delete(ptyId)) {
+      this.terminalIdentity.handleTouches.touchPty(ptyId)
+    }
   }
 
   getDriver(ptyId: string): RuntimeTerminalDriverState {
