@@ -31,6 +31,25 @@ describe('listPluginProjectGroups', () => {
       ]
     })
   })
+
+  it('normalizes an empty parent id to null, matching the root order it earns', async () => {
+    const call = callWith(async (method) => {
+      expect(method).toBe('projectGroup.list')
+      return {
+        groups: [
+          { id: 'group-a', name: 'A', parentGroupId: '', rootProjectOrder: 5, tabOrder: 10 },
+          { id: 'group-b', name: 'B', parentGroupId: 'group-a', tabOrder: 3 }
+        ]
+      }
+    })
+
+    await expect(listPluginProjectGroups(call)).resolves.toEqual({
+      groups: [
+        { id: 'group-a', name: 'A', parentGroupId: null, order: 5, tabOrder: 10 },
+        { id: 'group-b', name: 'B', parentGroupId: 'group-a', order: 3, tabOrder: 3 }
+      ]
+    })
+  })
 })
 
 describe('listPluginProjects', () => {

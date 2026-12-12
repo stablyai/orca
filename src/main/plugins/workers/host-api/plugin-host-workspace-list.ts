@@ -265,7 +265,8 @@ export async function listPluginProjectGroups(call: PluginRuntimeRpc): Promise<P
       .map(({ id, name, parentGroupId, rootProjectOrder, tabOrder }) => ({
         id,
         name: name.slice(0, LABEL_MAX),
-        parentGroupId,
+        // An empty parent is a root, as the root-order check below already treats it.
+        parentGroupId: parentGroupId || null,
         order: parentGroupId ? tabOrder : (rootProjectOrder ?? null),
         tabOrder
       }))
