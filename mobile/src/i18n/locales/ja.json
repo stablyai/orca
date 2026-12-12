@@ -231,7 +231,7 @@
       "offline": "オフライン",
       "fontAndSize": "フォントとサイズ",
       "keyRow": "キー列",
-      "leaveAppFooter": "時間が経つとデスクトップサイズに戻ります。",
+      "leaveAppFooter": "タイマー設定時のみデスクトップサイズに戻ります。",
       "noComputers": "ペアリングされたコンピュータはまだありません。",
       "pinchFooter": "ターミナルでピンチ操作すると、サイズを変更できます。",
       "reorderKeys": "キーを並べ替え",

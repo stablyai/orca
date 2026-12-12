@@ -4779,7 +4779,7 @@
     },
     "nativeChatText": {
       "heading": "Metin",
-      "footer": "Sohbette iki parmakla yakınlaştırın.",
+      "footer": "Sohbette iki parmakla metin boyutunu değiştirin.",
       "size": "Metin boyutu",
       "sizeDefault": "Varsayılan",
       "sizePoints": "{{size}} nk",
