@@ -183,6 +183,7 @@ export function useMobileStructuredSends(args: {
       void asked.then((onHost) => {
         asking.delete(clientMessageId)
         if (onHost) {
+          settleMobileStructuredAgentSwitchPick(clientMessageId, true)
           for (const id of inFlightIds()) {
             settleMobileNativeChatInFlightSend(id)
           }

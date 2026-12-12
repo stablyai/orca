@@ -191,7 +191,7 @@ function MobileNativeChatAgentSwitchList({
   useEffect(() => {
     if (agentSwitch.connected && rereads && !reread.current) {
       reread.current = true
-      void refetch()
+      void refetch({ cancelRefetch: false })
     }
   }, [agentSwitch.connected, rereads, refetch])
   // As the "+" sheet: a host that never signals settings changes is reread once per visit, so an
@@ -239,14 +239,17 @@ function MobileNativeChatAgentSwitchList({
         )
       : !agentSwitch.connected
         ? t('chat.agentSwitch.offline', 'Connect to this computer to list its agents.')
-        : loadState === 'error' ||
-            (detection.isError && !detection.isFetching) ||
-            (settings.isError && !settings.isFetching) ||
-            agentSwitch.chatAgentsFailed
+        : loadState === 'error' || agentSwitch.chatAgentsFailed
           ? t('chat.agentSwitch.loadFailed', 'Could not list the other agents on this computer.')
-          : !loading && rows.length === 1
-            ? t('chat.agentSwitch.noOthers', 'No other agent on this computer can run this chat.')
-            : null
+          : (detection.isError && !detection.isFetching) ||
+              (settings.isError && !settings.isFetching)
+            ? t(
+                'chat.agentSwitch.stale',
+                'Could not refresh the agents on this computer, so this list may be out of date.'
+              )
+            : !loading && rows.length === 1
+              ? t('chat.agentSwitch.noOthers', 'No other agent on this computer can run this chat.')
+              : null
   return (
     <>
       <ListGroup>

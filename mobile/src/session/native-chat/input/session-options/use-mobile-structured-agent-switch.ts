@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
-  retireMobileStructuredAgentSwitchPick,
+  retireCarriedOutMobileStructuredAgentSwitchPick,
   setMobileStructuredAgentSwitchPick,
   useMobileStructuredAgentSwitchPick
 } from '../../agent-session/mobile-structured-agent-switch-picks'
@@ -43,28 +43,18 @@ export function useMobileStructuredAgentSwitch(args: {
       }
     }
   }, [])
-  // A pick another client carried out is spent: kept, it would silently undo a later switch.
-  const seen = useRef({ sessionId, activeAgent })
   useEffect(() => {
-    const before = seen.current
-    seen.current = { sessionId, activeAgent }
-    if (
-      sessionId &&
-      activeAgent &&
-      before.sessionId === sessionId &&
-      before.activeAgent !== activeAgent &&
-      picked === activeAgent
-    ) {
-      retireMobileStructuredAgentSwitchPick(sessionId, activeAgent)
+    if (sessionId && activeAgent && picked) {
+      retireCarriedOutMobileStructuredAgentSwitchPick(sessionId, activeAgent)
     }
   }, [sessionId, activeAgent, picked])
   const pick = useCallback(
     (agent: string) => {
-      if (sessionId) {
-        setMobileStructuredAgentSwitchPick(sessionId, agent)
+      if (sessionId && activeAgent) {
+        setMobileStructuredAgentSwitchPick(sessionId, agent, activeAgent)
       }
     },
-    [sessionId]
+    [sessionId, activeAgent]
   )
   return useMemo(
     () =>

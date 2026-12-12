@@ -4741,6 +4741,7 @@
       "caption": "From your next message, the agent you pick takes over and the conversation carries over.",
       "loading": "Loading agents",
       "loadFailed": "Could not list the other agents on this computer.",
+      "stale": "Could not refresh the agents on this computer, so this list may be out of date.",
       "otherServer": "This workspace runs on another Orca server. Pair that server directly to see its agents.",
       "offline": "Connect to this computer to list its agents.",
       "noOthers": "No other agent on this computer can run this chat.",
