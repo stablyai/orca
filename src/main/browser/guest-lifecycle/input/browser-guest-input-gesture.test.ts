@@ -7,14 +7,17 @@ import { withAgentInputInjection } from '../../cdp/input/agent-input-injection'
 import {
   BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS,
   forgetBrowserGuestInputGestures,
-  isSystemBrowserLinkChord,
   trackBrowserGuestInputGesture
 } from './browser-guest-input-gesture'
+import { isSystemBrowserLinkChord } from './browser-guest-link-chord'
 import {
   buildManagedGuestChildPopupResponse,
   resolveGuestNoOpenerPopup
 } from '../popups/browser-guest-noopener-popup'
-import { isSystemBrowserChordPopupRequest } from '../popups/browser-popup-new-tab-intent'
+import {
+  isSystemBrowserChordPopupRequest,
+  waitsForPopupOpener
+} from '../popups/browser-popup-new-tab-intent'
 
 function createFakeGuest(): { guest: WebContents; emitter: EventEmitter } {
   const emitter = new EventEmitter()
@@ -86,12 +89,12 @@ describe('trackBrowserGuestInputGesture systemBrowserChord boundary', () => {
     emitter.emit('before-mouse-event', {}, { type: 'mouseUp' })
     emitter.emit('ipc-message', {}, BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, currentPlatformChord)
 
-    expect(gesture.consume()).toEqual({
+    expect(gesture.consume().observed).toEqual({
       byAgent: false,
       fromThisDesktop: true,
       systemBrowserChord: true
     })
-    expect(gesture.consume()).toBeNull()
+    expect(gesture.consume().observed).toBeNull()
 
     // A later plain input must clear any armed chord.
     clock += 10
@@ -99,7 +102,7 @@ describe('trackBrowserGuestInputGesture systemBrowserChord boundary', () => {
     emitter.emit('ipc-message', {}, BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, currentPlatformChord)
     clock += 10
     emitter.emit('before-mouse-event', {}, { type: 'mouseDown' })
-    expect(gesture.consume()).toEqual({
+    expect(gesture.consume().observed).toEqual({
       byAgent: false,
       fromThisDesktop: true,
       systemBrowserChord: false
@@ -115,12 +118,12 @@ describe('trackBrowserGuestInputGesture systemBrowserChord boundary', () => {
 
     // Unobserved IPC cannot synthesize a gesture.
     emitter.emit('ipc-message', {}, BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, currentPlatformChord)
-    expect(gesture.consume()).toBeNull()
+    expect(gesture.consume().observed).toBeNull()
 
     // Keyboard activation cannot be upgraded into a mouse chord click.
     emitter.emit('input-event', {}, { type: 'keyDown' })
     emitter.emit('ipc-message', {}, BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, currentPlatformChord)
-    expect(gesture.consume()).toEqual({
+    expect(gesture.consume().observed).toEqual({
       byAgent: false,
       fromThisDesktop: true,
       systemBrowserChord: false
@@ -130,13 +133,13 @@ describe('trackBrowserGuestInputGesture systemBrowserChord boundary', () => {
     emitter.emit('before-mouse-event', {}, { type: 'mouseUp' })
     clock += BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS + 1
     emitter.emit('ipc-message', {}, BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, currentPlatformChord)
-    expect(gesture.consume()).toBeNull()
+    expect(gesture.consume().observed).toBeNull()
 
     // DOM-invalidated click cannot be upgraded.
     emitter.emit('before-mouse-event', {}, { type: 'mouseUp' })
     forgetBrowserGuestInputGestures(guest)
     emitter.emit('ipc-message', {}, BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, currentPlatformChord)
-    expect(gesture.consume()).toBeNull()
+    expect(gesture.consume().observed).toBeNull()
 
     // Agent-injected click cannot arm systemBrowserChord.
     await withAgentInputInjection(
@@ -152,7 +155,7 @@ describe('trackBrowserGuestInputGesture systemBrowserChord boundary', () => {
       },
       { keyboard: false }
     )
-    expect(gesture.consume()).toEqual({
+    expect(gesture.consume().observed).toEqual({
       byAgent: true,
       fromThisDesktop: false,
       systemBrowserChord: false
@@ -193,6 +196,123 @@ describe('isSystemBrowserChordPopupRequest', () => {
       )
     ).toBe(false)
     expect(isSystemBrowserChordPopupRequest({ disposition: 'foreground-tab' }, null)).toBe(false)
+  })
+})
+
+describe('trackBrowserGuestInputGesture transient user activation', () => {
+  const desktop = { byAgent: false, fromThisDesktop: true, systemBrowserChord: false }
+  const active = { observed: null, desktopUserActivation: true }
+  const inactive = { observed: null, desktopUserActivation: false }
+
+  it('keeps desktopUserActivation for 5s, consumes once, and rejects expired or rolled-back clocks', () => {
+    const { guest, emitter } = createFakeGuest()
+    let clock = 1_000
+    const gesture = trackBrowserGuestInputGesture(guest, { now: () => clock })
+    const click = (): void => {
+      emitter.emit('before-mouse-event', {}, { type: 'mouseUp' })
+    }
+
+    click()
+    clock += 1_000
+    expect(gesture.consume()).toEqual({ observed: desktop, desktopUserActivation: true })
+
+    click()
+    emitter.emit('ipc-message', {}, BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL, currentPlatformChord)
+    clock += 1_300
+    expect(gesture.consume()).toEqual(active)
+    expect(gesture.consume()).toEqual(inactive)
+
+    click()
+    clock += 5_000
+    expect(gesture.consume()).toEqual(active)
+
+    click()
+    clock += 5_001
+    expect(gesture.consume()).toEqual(inactive)
+
+    click()
+    clock -= 1
+    expect(gesture.consume()).toEqual(inactive)
+
+    gesture.dispose()
+  })
+
+  it('clears desktopUserActivation on forgetBrowserGuestInputGestures and did-navigate', () => {
+    const { guest, emitter } = createFakeGuest()
+    let clock = 1_000
+    const gesture = trackBrowserGuestInputGesture(guest, { now: () => clock })
+    const click = (): void => {
+      emitter.emit('before-mouse-event', {}, { type: 'mouseUp' })
+    }
+
+    click()
+    forgetBrowserGuestInputGestures(guest)
+    clock += 1_300
+    expect(gesture.consume()).toEqual(inactive)
+
+    click()
+    emitter.emit('did-navigate')
+    clock += 1_300
+    expect(gesture.consume()).toEqual(inactive)
+
+    click()
+    emitter.emit('did-navigate')
+    clock += 500
+    expect(gesture.consume()).toEqual({ observed: desktop, desktopUserActivation: false })
+
+    gesture.dispose()
+  })
+
+  it('grants desktopUserActivation to agent clicks only when shown on this desktop', async () => {
+    const { guest, emitter } = createFakeGuest()
+    let clock = 1_000
+    let shownHere = false
+    const gesture = trackBrowserGuestInputGesture(guest, {
+      now: () => clock,
+      isAgentCommandShownHere: () => shownHere
+    })
+    const click = (): void => {
+      emitter.emit('before-mouse-event', {}, { type: 'mouseUp' })
+    }
+
+    await withAgentInputInjection(
+      guest,
+      async () => {
+        click()
+      },
+      { keyboard: false }
+    )
+    clock += 1_300
+    expect(gesture.consume()).toEqual(inactive)
+
+    shownHere = true
+    await withAgentInputInjection(
+      guest,
+      async () => {
+        click()
+      },
+      { keyboard: false }
+    )
+    clock += 1_300
+    expect(gesture.consume()).toEqual(active)
+
+    gesture.dispose()
+  })
+})
+
+describe('waitsForPopupOpener', () => {
+  it('waits on foreground HTTP(S) opens with desktop activation and skips background, file, or non-desktop opens', () => {
+    const req = { url: 'https://example.com/r', frameName: '', disposition: 'foreground-tab' }
+    const desktop = { byAgent: false, fromThisDesktop: true, systemBrowserChord: false }
+    const nonDesktop = { byAgent: true, fromThisDesktop: false, systemBrowserChord: false }
+
+    expect(waitsForPopupOpener(req, null, true)).toBe(true)
+    expect(waitsForPopupOpener(req, null, false)).toBe(false)
+    expect(waitsForPopupOpener(req, null)).toBe(false)
+    expect(waitsForPopupOpener(req, nonDesktop, false)).toBe(false)
+    expect(waitsForPopupOpener(req, desktop)).toBe(true)
+    expect(waitsForPopupOpener({ ...req, disposition: 'background-tab' }, null, true)).toBe(false)
+    expect(waitsForPopupOpener({ ...req, url: 'file:///tmp/r.html' }, null, true)).toBe(false)
   })
 })
 

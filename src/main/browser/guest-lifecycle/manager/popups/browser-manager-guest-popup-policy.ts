@@ -63,7 +63,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     guest.on('did-create-window', handleDidCreateWindow)
     guest.setWindowOpenHandler(({ url, frameName, disposition, postBody, features, referrer }) => {
       // Spend activation even on popups so it cannot fund a later tab.
-      const observed = gesture.consume()
+      const { observed, desktopUserActivation } = gesture.consume()
       const request = { url, frameName, disposition, postBody }
       const noOpener = resolveGuestNoOpenerPopup({ source: guest, gesture, ...request, features })
       const externalUrl = normalizeExternalBrowserUrl(url)
@@ -81,7 +81,13 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       const allowTab = !noOpener.preserveSandbox
       if (
         allowTab &&
-        this.openNewTabPopup(guest, request, observed, noOpener.isGuestNoOpener ? null : undefined)
+        this.openNewTabPopup(
+          guest,
+          request,
+          observed,
+          noOpener.isGuestNoOpener ? null : undefined,
+          desktopUserActivation
+        )
       ) {
         return { action: 'deny' }
       }
@@ -146,7 +152,8 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     guest: Electron.WebContents,
     request: NewBrowserTabPopupRequest,
     observed: ObservedBrowserGuestGesture | null,
-    childOpener?: Electron.WebFrameMain | null
+    childOpener?: Electron.WebFrameMain | null,
+    desktopUserActivation = observed?.fromThisDesktop === true
   ): boolean {
     const ownerContext = this.resolvePopupOwnerContext(guest.id)
     const newTabUrl =
@@ -154,7 +161,8 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       (isLocalFileLinkFromLocalPage(guest, request.url) ? request.url : null)
     const answersAsTab =
       childOpener === undefined
-        ? isNewBrowserTabPopupIntent(request) && !waitsForPopupOpener(request, observed)
+        ? isNewBrowserTabPopupIntent(request) &&
+          !waitsForPopupOpener(request, observed, desktopUserActivation)
         : childOpener === null && isBrowserTabPopupRequest(request)
     if (!ownerContext || !newTabUrl || !answersAsTab) {
       return false

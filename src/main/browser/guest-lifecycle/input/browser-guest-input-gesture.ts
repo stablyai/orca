@@ -1,9 +1,7 @@
 import type { WebContents } from 'electron'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
-import {
-  BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL,
-  type BrowserGuestLinkChordClick
-} from '../../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import { isSystemBrowserLinkChord } from './browser-guest-link-chord'
 import {
   BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL,
   createNoOpenerNavigationTracker,
@@ -26,10 +24,17 @@ const ACTIVATING_OTHER_INPUT_TYPES: ReadonlySet<string> = new Set([
 export const BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS = 1_000
 
 /** Whether activation observed at `observedAt` still lets the page act on it. */
-export function isRecentBrowserGuestInput(observedAt: number, now: number): boolean {
+export function isRecentBrowserGuestInput(
+  observedAt: number,
+  now: number,
+  windowMs = BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+): boolean {
   const elapsed = now - observedAt
-  return elapsed >= 0 && elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+  return elapsed >= 0 && elapsed <= windowMs
 }
+
+// Matches Blink's transient user activation lifespan (`UserActivation::kActivationLifespan`).
+const BROWSER_GUEST_USER_ACTIVATION_WINDOW_MS = 5_000
 
 export type ActivatingBrowserGuestInputKind = 'mouse' | 'other'
 
@@ -113,40 +118,6 @@ export function onBrowserInputPress(
   )
 }
 
-function parseBrowserGuestLinkChordClick(payload: unknown): BrowserGuestLinkChordClick | null {
-  if (typeof payload !== 'object' || payload === null) {
-    return null
-  }
-  if (
-    !Object.hasOwn(payload, 'shiftKey') ||
-    !Object.hasOwn(payload, 'metaKey') ||
-    !Object.hasOwn(payload, 'ctrlKey') ||
-    !Object.hasOwn(payload, 'altKey')
-  ) {
-    return null
-  }
-  return {
-    shiftKey: 'shiftKey' in payload && payload.shiftKey === true,
-    metaKey: 'metaKey' in payload && payload.metaKey === true,
-    ctrlKey: 'ctrlKey' in payload && payload.ctrlKey === true,
-    altKey: 'altKey' in payload && payload.altKey === true
-  }
-}
-
-/** Shift+Cmd (Shift+Ctrl off macOS) on a click sends the link to the system browser, as elsewhere in Orca. */
-export function isSystemBrowserLinkChord(
-  payload: unknown,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  const parsed = parseBrowserGuestLinkChordClick(payload)
-  if (!parsed || !parsed.shiftKey || parsed.altKey) {
-    return false
-  }
-  return platform === 'darwin'
-    ? parsed.metaKey && !parsed.ctrlKey
-    : parsed.ctrlKey && !parsed.metaKey
-}
-
 export type LastBrowserGuestInput = {
   at: number
   startedAt: number
@@ -212,6 +183,13 @@ export type ObservedBrowserGuestGesture = {
   systemBrowserChord: boolean
 }
 
+export type ObservedBrowserGuestWindowOpen = {
+  /** Recent input within 1,000 ms (trusted for chords, foreground focus, and immediate opens). */
+  observed: ObservedBrowserGuestGesture | null
+  /** Desktop-shown input still within Chromium's 5,000 ms transient user activation window. */
+  desktopUserActivation: boolean
+}
+
 const domActivationsByGuest = new WeakMap<WebContents, number>()
 
 /** A DOM-activated tap fires no guest input event; drop earlier input so the tap cannot inherit its sender. */
@@ -220,8 +198,8 @@ export function forgetBrowserGuestInputGestures(guest: WebContents): void {
 }
 
 export type BrowserGuestInputGesture = {
-  /** Single-use: one observed click cannot be replayed into a second window or tab. */
-  consume: () => ObservedBrowserGuestGesture | null
+  /** Single-use: consumes the last click, separating 1s recency from 5s desktop transient activation. */
+  consume: () => ObservedBrowserGuestWindowOpen
   /** Single-use: matches a pending preload-reported noopener link or form navigation for this request. */
   consumeNoOpenerNavigation: NoOpenerNavigationTracker['consume']
   hasRestrictedSandbox: NoOpenerNavigationTracker['hasRestrictedSandbox']
@@ -245,6 +223,7 @@ export function trackBrowserGuestInputGesture(
   let lastGestureKind: ActivatingBrowserGuestInputKind | null = null
   let lastGestureByAgent = false
   let lastGestureFromThisDesktop = false
+  let lastGestureDesktopUserActivation = false
   let lastGestureSystemBrowserChord = false
   let lastGestureDomActivations = 0
   const noOpener = createNoOpenerNavigationTracker(now, isRecentBrowserGuestInput)
@@ -264,6 +243,7 @@ export function trackBrowserGuestInputGesture(
       lastGestureByAgent = isAgentInjectingInput(guest)
       lastGestureFromThisDesktop =
         !lastGestureByAgent || isAgentCommandShownHere?.(guest.id) === true
+      lastGestureDesktopUserActivation = lastGestureFromThisDesktop
       let startedAt = lastGestureAt
       if (kind === 'mouse' && input.type === 'mouseDown') {
         mousePresses.set(input.button, { at: startedAt, byAgent: lastGestureByAgent })
@@ -294,7 +274,10 @@ export function trackBrowserGuestInputGesture(
         lastGestureSystemBrowserChord = isSystemBrowserLinkChord(payload)
       }
     }
-    const onDidNavigate = (): void => noOpener.reset()
+    const onDidNavigate = (): void => {
+      noOpener.reset()
+      lastGestureDesktopUserActivation = false
+    }
     guest.on('ipc-message', onGuestIpcMessage)
     guest.on('did-navigate', onDidNavigate)
     const releaseInput = stopInput
@@ -311,29 +294,43 @@ export function trackBrowserGuestInputGesture(
     stopInput?.()
     // Fail closed: an unobservable input stream never counts as a gesture.
   }
+  const consume = (): ObservedBrowserGuestWindowOpen => {
+    const observedAt = lastGestureAt
+    const systemBrowserChord = lastGestureSystemBrowserChord
+    const hasDesktopUserActivation = lastGestureDesktopUserActivation
+    lastGestureAt = null
+    lastGestureKind = null
+    lastGestureDesktopUserActivation = false
+    lastGestureSystemBrowserChord = false
+    if (
+      !unsubscribe ||
+      observedAt === null ||
+      lastGestureDomActivations !== (domActivationsByGuest.get(guest) ?? 0)
+    ) {
+      return { observed: null, desktopUserActivation: false }
+    }
+    const consumedAt = now()
+    const recent = isRecentBrowserGuestInput(observedAt, consumedAt)
+    const observed = recent
+      ? {
+          byAgent: lastGestureByAgent,
+          fromThisDesktop: lastGestureFromThisDesktop,
+          systemBrowserChord
+        }
+      : null
+    const desktopUserActivation =
+      hasDesktopUserActivation &&
+      isRecentBrowserGuestInput(observedAt, consumedAt, BROWSER_GUEST_USER_ACTIVATION_WINDOW_MS)
+    return { observed, desktopUserActivation }
+  }
   return {
-    consume: () => {
-      const observedAt = lastGestureAt
-      const systemBrowserChord = lastGestureSystemBrowserChord
-      lastGestureAt = null
-      lastGestureKind = null
-      lastGestureSystemBrowserChord = false
-      return unsubscribe &&
-        observedAt !== null &&
-        isRecentBrowserGuestInput(observedAt, now()) &&
-        lastGestureDomActivations === (domActivationsByGuest.get(guest) ?? 0)
-        ? {
-            byAgent: lastGestureByAgent,
-            fromThisDesktop: lastGestureFromThisDesktop,
-            systemBrowserChord
-          }
-        : null
-    },
+    consume,
     consumeNoOpenerNavigation: (request) => (unsubscribe ? noOpener.consume(request) : null),
     hasRestrictedSandbox: noOpener.hasRestrictedSandbox,
     dispose: () => {
       lastGestureAt = null
       lastGestureKind = null
+      lastGestureDesktopUserActivation = false
       lastGestureSystemBrowserChord = false
       noOpener.reset()
       unsubscribe?.()

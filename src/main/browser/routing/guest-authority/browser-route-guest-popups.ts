@@ -43,7 +43,8 @@ export type BrowserRouteGuestPopupDependencies = {
     source: WebContents,
     request: NewBrowserTabPopupRequest,
     observed: ObservedBrowserGuestGesture | null,
-    childOpener?: Electron.WebFrameMain | null
+    childOpener?: Electron.WebFrameMain | null,
+    desktopUserActivation?: boolean
   ) => boolean
   /** A person's own input in a popup takes its opener's page back from the agent. */
   releaseAgentLead?: (openerWebContentsId: number) => void
@@ -214,7 +215,7 @@ export function createBrowserRouteGuestPopupController(input: {
     gesture: BrowserGuestInputGesture
   ): (details?: PopupRequest) => Electron.WindowOpenHandlerResponse {
     return (details) => {
-      const observed = gesture.consume()
+      const { observed, desktopUserActivation } = gesture.consume()
       const normalized = normalizeBrowserPopupUrl(details?.url)
       const permitted = routePermits(normalized)
       const request: NewBrowserTabPopupRequest = {
@@ -231,15 +232,27 @@ export function createBrowserRouteGuestPopupController(input: {
       })
       const allowTab = !noOpener.preserveSandbox
       const openTab = (opener?: Electron.WebFrameMain | null) =>
-        Boolean(input.dependencies.openNewTabPopup?.(source, request, observed, opener))
+        Boolean(
+          input.dependencies.openNewTabPopup?.(
+            source,
+            request,
+            observed,
+            opener,
+            desktopUserActivation
+          )
+        )
       if (permitted && allowTab && openTab(noOpener.isGuestNoOpener ? null : undefined)) {
         return { action: 'deny' }
       }
       // At the cap, a request waiting on its child's opener may still become a tab, so createWindow applies the cap.
       const capped =
         popups.size + pendingDirect >= MAX_BROWSER_ROUTE_GUEST_POPUPS &&
-        (!waitsForPopupOpener(request, observed) || noOpener.isGuestNoOpener || !allowTab)
-      if (!permitted || capped || !observed) {
+        (!waitsForPopupOpener(request, observed, desktopUserActivation) ||
+          noOpener.isGuestNoOpener ||
+          !allowTab)
+      const activated = Boolean(observed) || desktopUserActivation
+      const showWhenAppActive = observed?.byAgent !== false
+      if (!permitted || capped || !activated) {
         if (!disposed) {
           reportBlockedPopup(details?.url)
         }
@@ -257,7 +270,7 @@ export function createBrowserRouteGuestPopupController(input: {
         url: targetUrl,
         noOpener,
         baseOptions: options,
-        showWhenAppActive: observed.byAgent,
+        showWhenAppActive,
         hasOwner: () => !disposed && navigationAllowed(ORCA_BROWSER_BLANK_URL),
         onDirectStart: () => void (pendingDirect += 1),
         onDirectSettled: () => void (pendingDirect = Math.max(0, pendingDirect - 1)),
@@ -280,7 +293,7 @@ export function createBrowserRouteGuestPopupController(input: {
           const loadInitialUrl =
             !o.webContents && allowTab && !details?.postBody && !isBlankBrowserPopupUrl(normalized)
           return openPopup(
-            o.nativeWindow ? o : { ...o, showWhenAppActive: observed.byAgent, loadInitialUrl },
+            o.nativeWindow ? o : { ...o, showWhenAppActive, loadInitialUrl },
             targetUrl
           )
         }
