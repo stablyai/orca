@@ -140,7 +140,7 @@ export function useCombinedDiffScrollPersistence({
     updateScrollbar()
     const resizeObserver = new ResizeObserver(updateScrollbar)
     resizeObserver.observe(container)
-    container.addEventListener('scroll', handleScroll)
+    container.addEventListener('scroll', handleScroll, { passive: true })
     return () => {
       cancelScheduledAnchorPersist()
       if (latestDomScrollAnchorRef.current) {
