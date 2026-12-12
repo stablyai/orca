@@ -3,16 +3,20 @@ import type {
   PanZoomInsets,
   PanZoomSize
 } from '../../../../../src/shared/document-preview/pan-zoom-view'
-import { useMobilePanZoom } from './use-mobile-pan-zoom'
+import { useMobilePanZoom, type MobilePanZoomSwipe } from './use-mobile-pan-zoom'
 
 type Props = {
-  uri: string
+  /** Null draws no image and leaves the surface, so a set can still be swiped. */
+  uri: string | null
   label: string
   /** The drawing's own size; raster images measure themselves on load. */
   size?: PanZoomSize | null
   /** Let fit enlarge past natural size; vectors stay sharp. */
   upscale?: boolean
   insets?: PanZoomInsets
+  /** In a set of images: a sideways swipe at fit steps through it. */
+  swipe?: MobilePanZoomSwipe | null
+  onLoad?: () => void
   onError?: () => void
 }
 
@@ -23,39 +27,44 @@ export function MobilePanZoomImage({
   size = null,
   upscale = false,
   insets,
+  swipe,
+  onLoad: onLoaded,
   onError
 }: Props) {
   const [loaded, setLoaded] = useState<{ uri: string; size: PanZoomSize } | null>(null)
   const content = size ?? (loaded?.uri === uri ? loaded.size : null)
-  const panZoom = useMobilePanZoom(content, upscale, insets)
+  const panZoom = useMobilePanZoom(content, upscale, insets, swipe)
 
   const onLoad = (event: SyntheticEvent<HTMLImageElement>): void => {
     const { naturalWidth: width, naturalHeight: height } = event.currentTarget
-    if (width > 0 && height > 0) {
+    if (uri && width > 0 && height > 0) {
       setLoaded({ uri, size: { width, height } })
     }
+    onLoaded?.()
   }
 
   return (
     <div ref={panZoom.setCanvas} style={CANVAS_STYLE} {...panZoom.handlers}>
-      <img
-        src={uri}
-        alt={label}
-        draggable={false}
-        onLoad={onLoad}
-        onError={onError}
-        style={
-          content && panZoom.offset
-            ? {
-                ...IMAGE_STYLE,
-                left: panZoom.offset.x,
-                top: panZoom.offset.y,
-                width: content.width * panZoom.scale,
-                height: content.height * panZoom.scale
-              }
-            : HIDDEN_IMAGE_STYLE
-        }
-      />
+      {uri ? (
+        <img
+          src={uri}
+          alt={label}
+          draggable={false}
+          onLoad={onLoad}
+          onError={onError}
+          style={
+            content && panZoom.offset
+              ? {
+                  ...IMAGE_STYLE,
+                  left: panZoom.offset.x,
+                  top: panZoom.offset.y,
+                  width: content.width * panZoom.scale,
+                  height: content.height * panZoom.scale
+                }
+              : HIDDEN_IMAGE_STYLE
+          }
+        />
+      ) : null}
     </div>
   )
 }
