@@ -24,6 +24,7 @@ export function TabStripScrollIndicator({
   const [isHovered, setIsHovered] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [isScrolling, setIsScrolling] = useState(false)
+  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Why write the thumb's style directly: it moves every scroll frame, and React state would re-render per frame.
   useLayoutEffect(() => {
@@ -63,22 +64,24 @@ export function TabStripScrollIndicator({
     if (!scrollContainer) {
       return
     }
-    let timeout: ReturnType<typeof setTimeout> | undefined
     const handleScroll = (): void => {
-      if (timeout === undefined) {
-        setIsScrolling(true)
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current)
       } else {
-        clearTimeout(timeout)
+        setIsScrolling(true)
       }
-      timeout = setTimeout(() => {
-        timeout = undefined
+      scrollTimeoutRef.current = setTimeout(() => {
+        scrollTimeoutRef.current = null
         setIsScrolling(false)
       }, 800)
     }
     scrollContainer.addEventListener('scroll', handleScroll, { passive: true })
     return () => {
       scrollContainer.removeEventListener('scroll', handleScroll)
-      clearTimeout(timeout)
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current)
+        scrollTimeoutRef.current = null
+      }
     }
   }, [scrollContainerRef])
 
