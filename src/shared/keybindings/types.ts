@@ -134,6 +134,8 @@ export type KeybindingActionId =
   | 'terminal.splitDown'
   | 'terminal.switchInputSource'
   | 'terminal.toggleNativeChat'
+  | 'botItem.openList'
+  | 'botItem.focusList'
   | 'botItem.back'
   | 'botItem.previous'
   | 'botItem.next'

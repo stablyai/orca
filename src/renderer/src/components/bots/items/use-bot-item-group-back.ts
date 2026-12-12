@@ -5,10 +5,13 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { focusBotItemBackRow } from './bot-item-row-tab-stops'
 import { NEAR_ROWS } from './bot-item-row-picks'
 
+export type BotItemFocusRequest = { uid: string; complete: () => void }
+
 export function useBotItemGroupBack({
   items,
   focusUid,
   focusIndex,
+  focusRequest,
   shown,
   open,
   unfold
@@ -17,6 +20,7 @@ export function useBotItemGroupBack({
   focusUid: string | null | undefined
   /** Where the row was in this group as the list mounted; -1 when it was in another. */
   focusIndex: number
+  focusRequest?: BotItemFocusRequest | null
   shown: number
   open: boolean
   unfold: () => void
@@ -28,7 +32,7 @@ export function useBotItemGroupBack({
   const [backDone, setBackDone] = useState(focusIndex < 0)
   // Looked for near where it was (an update moves a row a few places at most), so it costs the same at
   // any list size; one moved further, or past the rows shown, counts as gone.
-  const backItem = useMemo(() => {
+  const priorItem = useMemo(() => {
     if (backDone) {
       return undefined
     }
@@ -38,10 +42,18 @@ export function useBotItemGroupBack({
     return at === -1 ? undefined : items[from + at]
   }, [backDone, focusIndex, focusUid, items, shown])
   // A row gone from the group's shown rows, now or later, has nothing to return to.
-  if (!backDone && backItem === undefined) {
+  if (!backDone && priorItem === undefined) {
     setBackDone(true)
   }
-  const backFocused = useCallback(() => setBackDone(true), [])
+  const shortcutItem = focusRequest?.uid === items[0]?.uid ? items[0] : undefined
+  const backItem = shortcutItem ?? priorItem
+  const backFocused = useCallback(() => {
+    if (shortcutItem) {
+      focusRequest?.complete()
+    } else {
+      setBackDone(true)
+    }
+  }, [focusRequest, shortcutItem])
   // Needs you mounts all its rows: its row focuses as it mounts. Other groups' windows focus it as drawn.
   const backRowRef = useCallback(
     (node: HTMLElement | null) => {
