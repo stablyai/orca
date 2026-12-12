@@ -13,5 +13,5 @@ export type TerminalPaneRevealRequest = TerminalPaneRevealTarget & { requestId: 
 
 export type TerminalPaneRevealReply = { requestId: string; revealed: boolean }
 
-/** `navigated` is false when this window does not know the worktree. */
+/** Whether the window selected the requested terminal tab and pane. */
 export type RuntimeTerminalReveal = TerminalPaneRevealTarget & { navigated: boolean }
