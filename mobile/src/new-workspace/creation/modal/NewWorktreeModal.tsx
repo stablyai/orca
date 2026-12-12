@@ -266,8 +266,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     [hostRepos]
   )
   const projectPickerItems = useMemo(
-    () => buildNewWorkspaceProjectOptions(repos, desktopDefaultHost.preferredProjectHostId),
-    [desktopDefaultHost.preferredProjectHostId, repos]
+    () => buildNewWorkspaceProjectOptions(repos, desktopDefaultHost.preferredProjectHostId, t),
+    [desktopDefaultHost.preferredProjectHostId, repos, t]
   )
   const selectedProjectId = selectedRepo ? getProjectIdentityKey(selectedRepo) : null
   const selectedProject =

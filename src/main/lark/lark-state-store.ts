@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
   capForApp,
+  deleteForApp,
   isEnoent,
   pairKey,
   parseSnapshot,
@@ -40,6 +41,10 @@ export class LarkStateStore {
   constructor(filePath: string = ':memory:', options?: { persistDebounceMs?: number }) {
     this.filePath = filePath
     this.persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS
+  }
+
+  get path(): string {
+    return this.filePath
   }
 
   async load(): Promise<void> {
@@ -106,6 +111,16 @@ export class LarkStateStore {
       this.pruneSeenMessages(now)
     }
     return true
+  }
+
+  getLastInboundMessageAt(appId: string): number | undefined {
+    let latest: number | undefined
+    for (const entry of this.seenMessages.values()) {
+      if (entry.appId === appId && (latest === undefined || entry.seenAt > latest)) {
+        latest = entry.seenAt
+      }
+    }
+    return latest
   }
 
   pruneSeenMessages(now: number = Date.now()): number {
@@ -208,26 +223,10 @@ export class LarkStateStore {
   }
 
   purgeApp(appId: string): void {
-    let changed = false
-    for (const [key, entry] of this.threads) {
-      if (entry.appId === appId) {
-        this.threads.delete(key)
-        changed = true
-      }
-    }
-    for (const [key, entry] of this.seenPeople) {
-      if (entry.appId === appId) {
-        this.seenPeople.delete(key)
-        changed = true
-      }
-    }
-    for (const [key, entry] of this.seenMessages) {
-      if (entry.appId === appId) {
-        this.seenMessages.delete(key)
-        changed = true
-      }
-    }
-    if (changed) {
+    const t = deleteForApp(this.threads, appId)
+    const p = deleteForApp(this.seenPeople, appId)
+    const m = deleteForApp(this.seenMessages, appId)
+    if (t || p || m) {
       this.schedulePersist()
     }
   }

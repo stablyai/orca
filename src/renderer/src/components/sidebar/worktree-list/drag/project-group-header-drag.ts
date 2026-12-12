@@ -24,6 +24,7 @@ import {
   type WorktreeSidebarDragPoint
 } from './worktree-sidebar-drag-autoscroll'
 import { hasPointerBeenReleased } from './header-drag-pointer-release'
+import { attachHeaderDragWindowListeners } from './header-drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
@@ -228,66 +229,41 @@ export function useProjectGroupHeaderDrag({
     if (!sessionArmed) {
       return
     }
-    const onPointerMove = (event: PointerEvent): void => {
-      const session = dragSessionRef.current
-      if (!session || event.pointerId !== session.pointerId) {
-        return
-      }
-      if (hasPointerBeenReleased(event)) {
-        endDrag()
-        return
-      }
-      session.point = { clientX: event.clientX, clientY: event.clientY }
-      if (!session.promoted) {
-        const dx = event.clientX - session.startX
-        const dy = event.clientY - session.startY
-        if (
-          dx * dx + dy * dy <
-          PROJECT_GROUP_HEADER_DRAG_THRESHOLD_PX * PROJECT_GROUP_HEADER_DRAG_THRESHOLD_PX
-        ) {
+    const detachListeners = attachHeaderDragWindowListeners({
+      getSession: () => dragSessionRef.current,
+      onMove: (session, event) => {
+        if (hasPointerBeenReleased(event)) {
+          endDrag()
           return
         }
-        session.promoted = true
-        // Virtualization may detach headers; global listeners keep dragging alive without capture.
-        if (session.handleEl.isConnected) {
-          try {
-            session.handleEl.setPointerCapture(session.pointerId)
-          } catch {}
+        session.point = { clientX: event.clientX, clientY: event.clientY }
+        if (!session.promoted) {
+          const dx = event.clientX - session.startX
+          const dy = event.clientY - session.startY
+          if (
+            dx * dx + dy * dy <
+            PROJECT_GROUP_HEADER_DRAG_THRESHOLD_PX * PROJECT_GROUP_HEADER_DRAG_THRESHOLD_PX
+          ) {
+            return
+          }
+          session.promoted = true
+          // Virtualization may detach headers; global listeners keep dragging alive without capture.
+          if (session.handleEl.isConnected) {
+            try {
+              session.handleEl.setPointerCapture(session.pointerId)
+            } catch {}
+          }
+          setState({ draggingGroupId: session.groupId, dropIndex: null, dropIndicatorY: null })
         }
-        setState({ draggingGroupId: session.groupId, dropIndex: null, dropIndicatorY: null })
-      }
-      refreshHeaderRects()
-      applyDrop(session)
-      ensureAutoscroll()
-    }
-    const onPointerUp = (event: PointerEvent): void => {
-      if (event.pointerId === dragSessionRef.current?.pointerId) {
-        endDrag(event)
-      }
-    }
-    const onPointerCancel = (event: PointerEvent): void => {
-      if (event.pointerId === dragSessionRef.current?.pointerId) {
-        endDrag()
-      }
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        endDrag()
-      }
-    }
-    const onBlur = (): void => endDrag()
-
-    window.addEventListener('pointermove', onPointerMove)
-    window.addEventListener('pointerup', onPointerUp)
-    window.addEventListener('pointercancel', onPointerCancel)
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('blur', onBlur)
+        refreshHeaderRects()
+        applyDrop(session)
+        ensureAutoscroll()
+      },
+      onEnd: (commit, event) => endDrag(commit ? event : undefined),
+      onCancel: () => endDrag()
+    })
     return () => {
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('pointerup', onPointerUp)
-      window.removeEventListener('pointercancel', onPointerCancel)
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('blur', onBlur)
+      detachListeners()
       cancelAutoscroll()
       if (clickSwallowTimeoutRef.current !== null) {
         clearTimeout(clickSwallowTimeoutRef.current)

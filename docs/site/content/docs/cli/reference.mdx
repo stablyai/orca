@@ -148,6 +148,8 @@ Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of app
 
 `worktree rm` exits 1 when Orca keeps the workspace because Git lists a checkout at its path or could not be checked; `--json` still reports `removed: false` with `replacementCheckoutAtPath: true`.
 
+`worktree rm` also works from a terminal or agent session inside the workspace it removes. Orca runs its checks first (archive hook, uncommitted changes), answers with `removing: true` and `stopsCaller: true`, and only then stops that workspace's terminals and agent sessions, including the caller, and removes it. A refusal from those checks still reaches the caller, and nothing is stopped. A failure after the answer, such as a terminal that will not stop without `--force`, Git refusing the delete, or a companion cleanup error, reaches only the Orca log and can leave the workspace in place or partially removed. An Orca too old to answer first refuses instead, and nothing is removed.
+
 Agent startup flags:
 
 ```bash

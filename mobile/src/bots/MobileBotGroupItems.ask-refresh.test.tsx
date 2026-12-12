@@ -1,9 +1,11 @@
 import { createElement, Profiler, useCallback, useState, type ReactNode } from 'react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { BotItemsOwnerList } from '../../../src/shared/rpc-contract/bots-items-params'
 import { makeTestBotItem } from '../../../src/shared/bots/bot-item.test-fixture'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { createOrcaQueryClient } from '../query/orca-query-client'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
 import { holdNeedsYouAnswer } from './items/needs-you-held-answers'
 import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './items/phone-needs-you-asks'
@@ -179,15 +181,21 @@ const flush = async () => {
 const request = (method: string) => client.requests.findLast((item) => item.method === method)!
 const text = () => JSON.stringify(renderer.toJSON())
 const tree = (chats: unknown[] = []) => ({ chats, workspaceChats: {} })
+let queryClient = createOrcaQueryClient()
+// The page document's query cache, which keeps each member's last list.
+const inDocument = (element: ReactNode) =>
+  createElement(QueryClientProvider, { client: queryClient }, element)
 afterEach(() => {
   act(() => renderer?.unmount())
+  queryClient.clear()
+  queryClient = createOrcaQueryClient()
   client.requests.length = 0
   askNotice = 0
 })
 
 it('withholds the drawer empty claim until the ask refresh succeeds, and Retry recovers it', async () => {
   await act(async () => {
-    renderer = create(createElement(MobileBotGroupItems, props()))
+    renderer = create(inDocument(createElement(MobileBotGroupItems, props())))
   })
   await act(async () => {
     request('bots.groups.list').resolve(response({ groups: [group] }))
@@ -209,7 +217,7 @@ it('withholds the drawer empty claim until the ask refresh succeeds, and Retry r
   expect(text()).toContain('Nothing needs you.')
   askNotice = 1
   await act(async () => {
-    renderer.update(createElement(MobileBotGroupItems, props()))
+    renderer.update(inDocument(createElement(MobileBotGroupItems, props())))
   })
   expect(text()).not.toContain('Nothing needs you.')
   act(() => renderer.root.findByProps({ accessibilityLabel: 'Filter items' }).props.onPress())
@@ -302,7 +310,7 @@ it.each([false, true])(
       matching('bots.chatTree').resolve(response(tree(chats)))
     }
     await act(async () => {
-      renderer = create(draw())
+      renderer = create(inDocument(draw()))
     })
     await act(async () => {
       request('bots.groups.list').resolve(response({ groups: [both] }))
@@ -325,7 +333,7 @@ it.each([false, true])(
     }
     rooms = 1
     await act(async () => {
-      renderer.update(draw())
+      renderer.update(inDocument(draw()))
     })
     await act(async () => {
       request('bots.groups.list').resolve(
@@ -335,7 +343,7 @@ it.each([false, true])(
     expect(text()).toContain('Nothing needs you')
     rooms = 2
     await act(async () => {
-      renderer.update(draw())
+      renderer.update(inDocument(draw()))
     })
     commits.length = 0
     await act(async () => {
@@ -370,7 +378,7 @@ it.each([false, true])(
 
 it('hides a group ask answered under the key its row answers with', async () => {
   await act(async () => {
-    renderer = create(createElement(MobileBotGroupItems, props()))
+    renderer = create(inDocument(createElement(MobileBotGroupItems, props())))
   })
   await act(async () => {
     request('bots.groups.list').resolve(response({ groups: [group] }))
@@ -422,7 +430,7 @@ it('keeps the group header needs-you count aligned with filtered rows during hel
     question: { eventId: 'e5', text: 'Ship it?' }
   })
   await act(async () => {
-    renderer = create(createElement(MobileBotGroupItems, props()))
+    renderer = create(inDocument(createElement(MobileBotGroupItems, props())))
   })
   await act(async () => {
     request('bots.groups.list').resolve(response({ groups: [group] }))

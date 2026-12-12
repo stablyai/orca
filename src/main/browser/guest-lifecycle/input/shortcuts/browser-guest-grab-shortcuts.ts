@@ -21,12 +21,17 @@ import type { BrowserPageTabShortcut } from '../../../../../shared/browser/guest
 import { GUEST_WORKTREE_NAVIGATION_ACTIONS } from './browser-guest-tab-shortcut'
 
 type GrabShortcutBinding = {
-  browserTabId: string
+  /** A function for guests whose page ID latches after attach (e.g. workspace-doc previews). */
+  browserTabId: string | (() => string | null)
   guest: Electron.WebContents
   resolveRenderer: ResolveRenderer
   hasActiveGrabOp: (browserTabId: string) => boolean
   getKeybindings?: () => KeybindingOverrides | undefined
   isCurrentGuest?: () => boolean
+}
+
+function resolveBrowserTabId(browserTabId: GrabShortcutBinding['browserTabId']): string | null {
+  return typeof browserTabId === 'function' ? browserTabId() : browserTabId
 }
 
 const policies = new Set<GrabChordSession>()
@@ -154,7 +159,7 @@ class GrabChordSession {
     channel: string,
     payload: { token?: string; revision?: number; ready?: boolean; input?: KeybindingInput }
   ): void => {
-    const { guest, browserTabId, resolveRenderer, isCurrentGuest, getKeybindings } = this.args
+    const { guest, resolveRenderer, isCurrentGuest, getKeybindings } = this.args
     if (
       this.stopped ||
       channel !== GRAB_CHORD_REPORT ||
@@ -169,12 +174,14 @@ class GrabChordSession {
       this.pending?.finish(true)
       return
     }
-    const renderer = resolveRenderer(browserTabId)
+    const browserTabId = resolveBrowserTabId(this.args.browserTabId)
+    const renderer = browserTabId ? resolveRenderer(browserTabId) : null
     const input = payload.input
     if (
       !this.enabled ||
       this.navigating ||
       !input ||
+      !browserTabId ||
       isAgentInjectingInput(guest) ||
       isCurrentGuest?.() === false ||
       !renderer ||
@@ -235,9 +242,10 @@ export function setupGrabShortcutForwarding(args: GrabShortcutBinding): () => vo
       return
     }
     if (input.key === 'Alt' && !input.isAutoRepeat) {
-      if (input.type === 'keyUp' || hasActiveGrabOp(browserTabId)) {
-        resolveRenderer(browserTabId)?.send('browser:grabActionShortcut', {
-          browserPageId: browserTabId,
+      const currentTabId = resolveBrowserTabId(browserTabId)
+      if (currentTabId && (input.type === 'keyUp' || hasActiveGrabOp(currentTabId))) {
+        resolveRenderer(currentTabId)?.send('browser:grabActionShortcut', {
+          browserPageId: currentTabId,
           key: input.type === 'keyDown' ? 'alt-down' : 'alt-up'
         })
       }

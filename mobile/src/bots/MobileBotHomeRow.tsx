@@ -7,7 +7,7 @@ import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/works
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import {
   mobileBotGroupLine,
-  mobileBotRowLimitText,
+  mobileBotRowLimitAndPane,
   mobileBotRowLine,
   mobileBotRowLineText,
   mobileBotRowNeedsYou
@@ -52,7 +52,7 @@ export function MobileBotHomeRow({
   isReadOnly: boolean
   /** The paired computer, whose status feed says which of its sessions stopped on a usage limit. */
   pairedHostId: string | null
-  onPress: () => void
+  onPress: (previewPaneKey?: string) => void
   onLongPress?: () => void
   onToggle?: () => void
 }) {
@@ -73,13 +73,14 @@ export function MobileBotHomeRow({
   // A server's sessions aren't on its paired computer's feed; a search's purpose line keeps its place.
   const feedHost = down || bot.host || bot.searchPurpose ? null : pairedHostId
   const stop = useMobileBotUsageLimitStop(feedHost, bot.workspaceIds, now)
-  const limitText = mobileBotRowLimitText(
+  const { limitText, previewPaneKey } = mobileBotRowLimitAndPane(
     stop,
     line,
     { ...bot.line, dot: bot.dot },
     now,
     t,
-    intlLocale
+    intlLocale,
+    { down, homeWorktreeId: item.worktreeId }
   )
   const lineText =
     limitText ??
@@ -145,7 +146,7 @@ export function MobileBotHomeRow({
       dimmed={view.dimmed}
       divider={view.botDivider === true}
       disabled={isReadOnly}
-      onPress={onPress}
+      onPress={() => onPress(previewPaneKey)}
       onLongPress={onLongPress}
       // The chevron sits inside the row's button, which VoiceOver reads as one element.
       accessibilityAction={

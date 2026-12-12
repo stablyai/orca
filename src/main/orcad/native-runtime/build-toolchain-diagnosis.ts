@@ -12,13 +12,17 @@ const PROBED_TOOLS = [
 ] as const
 
 // Detection priority determines which distro’s install hint wins.
-const PACKAGE_MANAGER_HINTS: readonly { bin: string; install: string }[] = [
+const PACKAGE_MANAGER_HINTS: readonly { bin: string; install: string; note?: string }[] = [
   { bin: 'apt-get', install: 'sudo apt-get install -y build-essential python3' },
   { bin: 'dnf', install: 'sudo dnf install -y make gcc gcc-c++ python3' },
   { bin: 'yum', install: 'sudo yum install -y make gcc gcc-c++ python3' },
   { bin: 'pacman', install: 'sudo pacman -S --needed base-devel python' },
   { bin: 'apk', install: 'sudo apk add build-base python3' },
-  { bin: 'zypper', install: 'sudo zypper install -y gcc gcc-c++ make python3' }
+  {
+    bin: 'zypper',
+    install: 'sudo zypper install -y gcc gcc-c++ make python3',
+    note: 'SLES 15 / Leap 15: install gcc13 gcc13-c++ (or newer) and use it as CC/CXX; Node 24 requires GCC 12.2+.'
+  }
 ]
 
 type BuildToolchainStatus = {
@@ -58,14 +62,17 @@ export function parseBuildToolchainProbe(output: string): BuildToolchainStatus {
 
 export function toolchainInstallHintLines(status: BuildToolchainStatus): string[] {
   const tailored = status.packageManager
-    ? PACKAGE_MANAGER_HINTS.find((hint) => hint.bin === status.packageManager)?.install
+    ? PACKAGE_MANAGER_HINTS.find((hint) => hint.bin === status.packageManager)
     : null
   if (tailored) {
-    return [`  ${tailored}`]
+    return tailored.note
+      ? [`  ${tailored.install}`, `  ${tailored.note}`]
+      : [`  ${tailored.install}`]
   }
   return [
     '  Debian/Ubuntu:  sudo apt-get install -y build-essential python3',
     '  Fedora/RHEL:    sudo dnf install -y make gcc gcc-c++ python3',
+    '  SLES/openSUSE:  sudo zypper install -y gcc gcc-c++ make python3 (SLES 15 / Leap 15: gcc13 gcc13-c++ or newer for GCC 12.2+)',
     '  Arch:           sudo pacman -S --needed base-devel python',
     '  Alpine:         sudo apk add build-base python3'
   ]
