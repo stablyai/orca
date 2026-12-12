@@ -10,6 +10,46 @@ import { agentSessionFailureFact } from '../../../../shared/agent-session/failur
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionStopVerdict } from '../host/structured-agent-session-host-types'
 import { endProviderChild } from '../host/structured-agent-session-provider-child'
+import {
+  failedAcquisitionSettlement,
+  type FailedAcquisitionWording
+} from './structured-agent-session-failed-create-refusal'
+
+/** Ends a launch whose reservation or acquisition failed, then settles that reservation unless the
+ *  unsupported-reservation path already did. */
+export async function settleAcquisitionFailure(
+  input: AttachFlowInput,
+  record: AgentSessionRecord,
+  error: unknown,
+  wording: FailedAcquisitionWording,
+  options: { reservationSettled: boolean }
+): Promise<void> {
+  const spawnToken = record.lease.reservedSpawnToken
+  if (!spawnToken) {
+    return
+  }
+  // Before settling, which can fail: what this launch was given ends with it either way.
+  input.onLaunchFailed?.(record.lease.runtimeFence)
+  if (options.reservationSettled) {
+    return
+  }
+  try {
+    await input.store.settleFailedAcquisition({
+      sessionId: input.params.envelope.sessionId,
+      fence: record.lease.runtimeFence,
+      spawnToken,
+      callerKey: input.callerKey,
+      operationId: input.params.envelope.clientOperationId,
+      ...failedAcquisitionSettlement(error, wording),
+      now: input.now()
+    })
+  } catch (settlementError) {
+    throw new AggregateError(
+      [error, settlementError],
+      'agent session acquisition failure settlement failed'
+    )
+  }
+}
 
 export async function settlePostAcquisitionAttachFailure(
   input: AttachFlowInput,
@@ -31,6 +71,7 @@ export async function settlePostAcquisitionAttachFailure(
             : 'root-exit-observed'
           : 'exit-proven'
   }
+  input.onLaunchFailed?.(record.lease.runtimeFence)
   input.onAcquisitionReleased?.(cause, {
     rootGone: exitProof !== 'unproven',
     ...(exitProof === 'kill-delivered' ? { deathEvidenceKind: exitProof } : {})
@@ -60,7 +101,19 @@ export async function settlePostAcquisitionAttachFailure(
   throw cleanupError
 }
 
-export function endStructuredAgentSessionReleasedChild(
+/** How an attach tells the host its launch ended before it was attached. */
+export function structuredAgentSessionAttachEnds(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string
+): Pick<AttachFlowInput, 'onAcquisitionReleased' | 'onLaunchFailed'> {
+  return {
+    onAcquisitionReleased: (cause, verdict) =>
+      endStructuredAgentSessionReleasedChild(context, sessionId, cause, verdict),
+    onLaunchFailed: (fence) => context.deps.onLaunchEnded?.({ sessionId, fence })
+  }
+}
+
+function endStructuredAgentSessionReleasedChild(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
   cause: unknown,
