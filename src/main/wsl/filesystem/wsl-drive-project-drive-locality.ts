@@ -4,7 +4,6 @@
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
   classifyDriveLetters,
-  driveLetterBackoffRemainingMs,
   driveLetterClassifiedAt,
   type DriveLetterKind
 } from './drive-letter-kinds'
@@ -25,20 +24,16 @@ export function driveLetterToLookUp(path: string): string | null {
 }
 
 export type DriveLookupDeps = {
-  classify: (letters: readonly string[]) => Promise<DriveLetterKind[]>
+  classify: (letters: readonly string[], settledSince: number) => Promise<DriveLetterKind[]>
   classifiedAt: (letter: string) => number | undefined
-  backoffRemainingMs: () => number
   now: () => number
 }
 
-/** `retryInMs`: the lookup was not asked (backing off) and knew nothing; ask once more after that wait. */
-export type DriveLookup = { locality: DriveLocality; retryInMs: number | null }
-
 const defaultDeps: DriveLookupDeps = {
-  // maxAge 0: a remap since the last answer must show; the lookup never opens the drive.
-  classify: (letters) => classifyDriveLetters(letters, undefined, 0),
+  // An answer settled after this lookup began shows any remap; adds asking together share one run.
+  classify: (letters, settledSince) =>
+    classifyDriveLetters(letters, undefined, Number.POSITIVE_INFINITY, settledSince),
   classifiedAt: (letter) => driveLetterClassifiedAt(letter),
-  backoffRemainingMs: () => driveLetterBackoffRemainingMs(),
   now: Date.now
 }
 
@@ -50,20 +45,21 @@ function localityOf(kind: DriveLetterKind | undefined): DriveLocality {
 }
 
 /**
- * Asks Windows now. While a failed run backs off, the letter's last-known answer stands (never a
- * guess); with none, the lookup is undecided and says when to ask again. A letter Windows won't
- * name without opening it stays undecided.
+ * Asks Windows for an answer settled after the lookup began. Anything else is undecided: a run
+ * that failed or is backing off (an older answer may predate a remap), or a letter Windows won't
+ * name without opening it. Undecided pins nothing.
  */
 export async function freshDriveLocality(
   letter: string,
   deps: DriveLookupDeps = defaultDeps
-): Promise<DriveLookup> {
+): Promise<DriveLocality> {
   const startedAt = deps.now()
-  const kinds = await deps.classify([letter]).catch(() => [])
-  const locality = localityOf(kinds.find((candidate) => candidate.letter === letter))
-  if ((deps.classifiedAt(letter) ?? -1) >= startedAt || locality !== 'unknown') {
-    return { locality, retryInMs: null }
+  const kinds = await deps.classify([letter], startedAt).catch((error: unknown) => {
+    console.debug('[wsl] Drive lookup for a new project failed:', error)
+    return []
+  })
+  if ((deps.classifiedAt(letter) ?? -1) < startedAt) {
+    return 'unknown'
   }
-  const wait = deps.backoffRemainingMs()
-  return { locality, retryInMs: wait > 0 ? wait : null }
+  return localityOf(kinds.find((candidate) => candidate.letter === letter))
 }

@@ -7,7 +7,7 @@ import {
   type DriveLookupDeps
 } from './wsl-drive-project-drive-locality'
 
-function deps(kinds: DriveLetterKind[], classified: boolean, backoffMs = 0): DriveLookupDeps {
+function deps(kinds: DriveLetterKind[], classified: boolean): DriveLookupDeps {
   let clock = 100
   return {
     classify: vi.fn(async () => {
@@ -15,11 +15,10 @@ function deps(kinds: DriveLetterKind[], classified: boolean, backoffMs = 0): Dri
       return kinds
     }),
     classifiedAt: () => (classified ? clock : 50),
-    backoffRemainingMs: () => backoffMs,
     now: () => clock
   }
 }
-const decided = (locality: string) => ({ locality, retryInMs: null })
+const decided = (locality: string) => locality
 
 describe('fresh drive locality for a new project', () => {
   it('only C: is known without a lookup', () => {
@@ -31,35 +30,37 @@ describe('fresh drive locality for a new project', () => {
 
   it('a letter just mapped into a distro is WSL; a local disk or other share is Windows', async () => {
     const wsl = deps([{ letter: 'W', share: '\\\\wsl.localhost\\orca-qa-g16' }], true)
-    await expect(freshDriveLocality('W', wsl)).resolves.toEqual(decided('wsl'))
-    expect(wsl.classify).toHaveBeenCalledWith(['W'])
-    await expect(
-      freshDriveLocality('D', deps([{ letter: 'D', share: null }], true))
-    ).resolves.toEqual(decided('windows'))
+    await expect(freshDriveLocality('W', wsl)).resolves.toBe(decided('wsl'))
+    expect(wsl.classify).toHaveBeenCalledWith(['W'], 100)
+    await expect(freshDriveLocality('D', deps([{ letter: 'D', share: null }], true))).resolves.toBe(
+      decided('windows')
+    )
     await expect(
       freshDriveLocality('S', deps([{ letter: 'S', share: '\\\\files\\team' }], true))
-    ).resolves.toEqual(decided('windows'))
+    ).resolves.toBe(decided('windows'))
   })
 
   it('cannot decide when the letter is unnamed or the lookup fails', async () => {
-    await expect(freshDriveLocality('W', deps([], true))).resolves.toEqual(decided('unknown'))
+    await expect(freshDriveLocality('W', deps([], true))).resolves.toBe('unknown')
     const failing: DriveLookupDeps = {
       classify: async () => {
         throw new Error('powershell unavailable')
       },
       classifiedAt: () => undefined,
-      backoffRemainingMs: () => 0,
       now: () => 0
     }
-    await expect(freshDriveLocality('W', failing)).resolves.toEqual(decided('unknown'))
+    await expect(freshDriveLocality('W', failing)).resolves.toBe('unknown')
   })
 
-  it('while backing off, a last-known answer stands; with none, it says when to ask again', async () => {
-    const known = deps([{ letter: 'W', share: '\\\\wsl.localhost\\Ubuntu' }], false, 30_000)
-    await expect(freshDriveLocality('W', known)).resolves.toEqual(decided('wsl'))
-    await expect(freshDriveLocality('W', deps([], false, 30_000))).resolves.toEqual({
-      locality: 'unknown',
-      retryInMs: 30_000
-    })
+  it('backing off, an older answer does not stand, even one naming a local disk', async () => {
+    // It may predate `net use W: \\wsl.localhost\…`; pinning on it re-creates the cold-cache bug.
+    const stale = deps([{ letter: 'W', share: null }], false)
+    await expect(freshDriveLocality('W', stale)).resolves.toBe('unknown')
+  })
+
+  it('asks for an answer settled after the lookup began', async () => {
+    const asked = deps([{ letter: 'D', share: null }], true)
+    await freshDriveLocality('D', asked)
+    expect(asked.classify).toHaveBeenCalledWith(['D'], 100)
   })
 })

@@ -44,8 +44,7 @@ vi.mock('../../wsl/filesystem/drive-letter-kinds', () => ({
     drives.classifiedAt = Number.MAX_SAFE_INTEGER
     return drives.answer ? [drives.answer] : []
   },
-  driveLetterClassifiedAt: () => drives.classifiedAt,
-  driveLetterBackoffRemainingMs: () => 0
+  driveLetterClassifiedAt: () => drives.classifiedAt
 }))
 // Root preparation would compute and mkdir a real root; this test only needs to see when it starts.
 vi.mock('../../ipc/worktrees/paths/worktree-logic', () => ({

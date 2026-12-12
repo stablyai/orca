@@ -149,11 +149,8 @@ describe('new Windows-drive projects under a WSL default', () => {
       driveLocality: knownDriveLocality,
       wslHostsTakeNewWork: () => true
     }
-    type Answer = { locality: 'windows' | 'wsl' | 'unknown'; retryInMs: number | null }
-    const answer = (locality: Answer['locality'], retryInMs: number | null = null): Answer => ({
-      locality,
-      retryInMs
-    })
+    type Answer = 'windows' | 'wsl' | 'unknown'
+    const answer = (locality: Answer): Answer => locality
     function state() {
       const project: ProjectRow = { sourceRepoIds: ['r1', 'r2'] }
       const settings: NoticeSettings = { localWindowsRuntimeDefault: UBUNTU }
@@ -207,26 +204,17 @@ describe('new Windows-drive projects under a WSL default', () => {
       expect(readWorktreeLinks).toHaveBeenCalled()
     })
 
-    it('an undecided lookup pins nothing; one backing off asks once more when the backoff ends', async () => {
-      const undecided = state()
-      await addW(undecided, async () => answer('unknown')).settled
-      expect(undecided.projects[0].localWindowsRuntimePreference).toBeUndefined()
-
+    it('an undecided lookup pins nothing, now or later', async () => {
       vi.useFakeTimers()
       const s = state()
-      const lookUp = vi
-        .fn<(letter: string) => Promise<Answer>>()
-        .mockResolvedValueOnce(answer('unknown', 60_000))
-        .mockResolvedValue(answer('windows'))
+      const lookUp = vi.fn(async () => answer('unknown'))
       const add = addW(s, lookUp)
       await add.settled
-      expect(s.projects[0].localWindowsRuntimePreference).toBeUndefined()
-      await vi.advanceTimersByTimeAsync(60_000)
-      expect(lookUp).toHaveBeenCalledTimes(2)
-      expect(s.projects[0].localWindowsRuntimePreference).toEqual({ kind: 'windows-host' })
-      expect(add.laterPins).toHaveLength(1)
       await vi.advanceTimersByTimeAsync(60 * 60_000)
-      expect(lookUp).toHaveBeenCalledTimes(2)
+      // No retry: a project already running WSL sessions is never flipped without a confirm.
+      expect(lookUp).toHaveBeenCalledTimes(1)
+      expect(add.laterPins).toEqual([])
+      expect(s.projects[0].localWindowsRuntimePreference).toBeUndefined()
     })
 
     it('asks nothing when no pin could follow, and never writes over a removal or a choice made meanwhile', async () => {

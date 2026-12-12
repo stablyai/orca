@@ -26,8 +26,7 @@ import {
   driveLetterToLookUp,
   freshDriveLocality,
   knownDriveLocality,
-  type DriveLocality,
-  type DriveLookup
+  type DriveLocality
 } from './wsl-drive-project-drive-locality'
 
 export type NewWindowsDriveProjectDefaultArgs = {
@@ -140,7 +139,7 @@ async function pinAfterDriveLookup(
   readState: () => NewDriveState,
   repo: NewDriveRepo,
   env: NewDriveEnv,
-  lookUp: (letter: string) => Promise<DriveLookup>,
+  lookUp: (letter: string) => Promise<DriveLocality>,
   onLaterPin: LaterDrivePin
 ): Promise<void> {
   const letter = driveLetterToLookUp(repo.path)
@@ -158,21 +157,12 @@ async function pinAfterDriveLookup(
     return
   }
   // Re-planned on the state after the lookup: a removal or a choice made meanwhile is never written over.
-  const pinIfWindows = (lookup: DriveLookup): void => {
-    const pinned = lookup.locality === 'windows' ? pin(readState(), repo, asWindows) : null
-    if (pinned) {
-      onLaterPin(pinned.update, pinned.repoIds)
-    }
+  if ((await lookUp(letter)) !== 'windows') {
+    return
   }
-  const first = await lookUp(letter)
-  pinIfWindows(first)
-  if (first.locality === 'unknown' && first.retryInMs !== null) {
-    // Once, when the classifier's backoff ends; the add has long returned, so nothing waits on it.
-    setTimeout(() => {
-      lookUp(letter).then(pinIfWindows, (error: unknown) =>
-        console.warn('[wsl] Could not check a new project’s drive again:', error)
-      )
-    }, first.retryInMs).unref?.()
+  const pinned = pin(readState(), repo, asWindows)
+  if (pinned) {
+    onLaterPin(pinned.update, pinned.repoIds)
   }
 }
 
@@ -192,7 +182,7 @@ export function applyNewWindowsDriveProjectDefault(
     driveLocality: knownDriveLocality,
     wslHostsTakeNewWork: () => wslHostsTakeNewWork(readState().settings)
   },
-  lookUp: (letter: string) => Promise<DriveLookup> = freshDriveLocality
+  lookUp: (letter: string) => Promise<DriveLocality> = freshDriveLocality
 ): { now: NoticeUpdate | null; settled: Promise<void> } {
   const now = pin(readState(), repo, env)?.update ?? null
   return {
