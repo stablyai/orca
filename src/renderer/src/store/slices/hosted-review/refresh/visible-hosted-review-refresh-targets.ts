@@ -29,6 +29,7 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { isWslHostOffForForge } from '../../../github/repositories/wsl-host-off-forge'
+import { withBridgeFlag } from './bridge-review-blur-pause'
 import type { PRSnapshotReply } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 export function* getVisibleHostedReviewWorkspaces(
@@ -40,6 +41,8 @@ export function* getVisibleHostedReviewWorkspaces(
     (state.workspaceHostScope && state.workspaceHostScope !== 'all'
       ? [state.workspaceHostScope]
       : null)
+  // An open item page shows its PRs whatever host the left sidebar is filtered to.
+  const itemPageIds = new Set(state.visibleItemPageReviewWorktreeIds ?? [])
   for (const id of options?.worktreeIds ?? state.visibleReviewWorktreeIds) {
     const lookupIndex = getWorktreeLookupIndex(state)
     const trackedOwners = lookupIndex.byId.get(id)?.owners
@@ -105,7 +108,10 @@ export function* getVisibleHostedReviewWorkspaces(
         getRepoExecutionHostId(selectedOwner.repo) === hostId
       if (
         (options?.selectedOnly && !selected) ||
-        (!selected && visibleHosts && !hostIds.some((hostId) => visibleHosts.includes(hostId)))
+        (!selected &&
+          !itemPageIds.has(id) &&
+          visibleHosts &&
+          !hostIds.some((hostId) => visibleHosts.includes(hostId)))
       ) {
         continue
       }
@@ -183,7 +189,7 @@ export function getVisibleHostedReviewRefreshTargets(
       hasReview: review ? true : fetchedAt !== null ? false : null,
       selected
     }
-    const target: VisibleHostedReviewRefreshTarget = {
+    const target = withBridgeFlag(repo, {
       key,
       revision: `${candidate.currentHeadOid ?? ''}|${linkedReviewHintKey(hints)}`,
       fetchedAt:
@@ -255,7 +261,7 @@ export function getVisibleHostedReviewRefreshTargets(
           (beforeFetchedAt === undefined || afterFetchedAt > beforeFetchedAt)
         )
       }
-    }
+    })
     const branchRevisions = revisions.get(key) ?? new Map<string, string>()
     branchRevisions.set(id, target.revision)
     revisions.set(key, branchRevisions)

@@ -1,4 +1,5 @@
 import { agentSessionInteractionCommand } from '../options/permissions/agent-session-interaction-mode'
+import type { StructuredAgentSessionOptionWriteOptions } from '../options/reconciliation/structured-agent-session-options-write-owner'
 import { withoutClaudeVendor } from '../options/model-catalog/model-id-label'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type {
@@ -8,6 +9,7 @@ import type {
 import type { SlashCommandSuggestion } from '../../native-chat/input/commands/native-chat-slash-commands'
 import {
   CONVERSATION_COMMANDS,
+  NEW_COMMAND_AGENTS,
   STRUCTURED_AGENT_SESSION_SLASH_COMMANDS
 } from './structured-agent-session-slash-menu'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
@@ -23,7 +25,11 @@ export type StructuredAgentSessionComposerOptions = {
   agent?: AgentType
   snapshot: readonly SessionOptionDescriptor[]
   invokeAction: (id: string) => Promise<boolean>
-  setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+  setOption: (
+    id: string,
+    value: SessionOptionValue,
+    options?: StructuredAgentSessionOptionWriteOptions
+  ) => Promise<boolean>
   /** What the running session reported for its `/` menu; undefined until read or on an older host. */
   sessionCommands?: readonly AgentSessionSlashCommand[]
   conversationCommands?: readonly AgentSessionConversationCommand[]
@@ -68,8 +74,8 @@ function commandParts(text: string, agent?: AgentType) {
     return null
   }
   const typed = match[1]!.toLowerCase()
-  // Codex's /new starts a new chat, which its app-server would read as prose; `$` skills never share the name.
-  const name = agent === 'codex' && typed === 'new' ? 'clear' : typed
+  // Agents in NEW_COMMAND_AGENTS do not parse /new, so resolve it to the host clear command.
+  const name = agent && NEW_COMMAND_AGENTS.has(agent) && typed === 'new' ? 'clear' : typed
   const argument = match[2]?.trim() ?? ''
   // Other commands take one line; a longer message that starts with their name is for the agent.
   return /[\n\r\u2028\u2029]/.test(argument) &&
@@ -168,6 +174,12 @@ export function isBareStructuredAgentSessionGoalCommand(text: string): boolean {
   return command?.name === 'goal' && command.argument === ''
 }
 
+/** `/compact` with nothing after it, the composer's own compaction rather than agent text. */
+export function isBareStructuredAgentSessionCompactCommand(text: string): boolean {
+  const command = commandParts(text)
+  return command?.name === 'compact' && command.argument === ''
+}
+
 function unavailable(name: string): StructuredAgentSessionCommandOutcome {
   return {
     handled: true,
@@ -180,13 +192,16 @@ export async function dispatchStructuredAgentSessionComposerCommand(
   text: string,
   controller: StructuredAgentSessionComposerOptions,
   /** A conversation command left for the host, so the composer can release its draft. */
-  onSent?: () => void
+  onSent?: () => void,
+  options?: StructuredAgentSessionOptionWriteOptions
 ): Promise<StructuredAgentSessionCommandOutcome> {
   const interaction = agentSessionInteractionCommand(controller.agent ?? '', text)
   if (interaction !== null && controller.snapshot.some((entry) => entry.id === 'interactionMode')) {
     return {
       handled: true,
-      accepted: await controller.setOption('interactionMode', interaction),
+      accepted: await (options
+        ? controller.setOption('interactionMode', interaction, options)
+        : controller.setOption('interactionMode', interaction)),
       error: null
     }
   }

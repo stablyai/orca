@@ -6,6 +6,8 @@ import {
   MAX_CLOUD_TRANSCRIPTION_SECONDS
 } from '../../shared/speech/dictation/dictation-finish-deadlines'
 import type { CloudDictationSession } from './cloud-dictation-session'
+import type { SonioxSpeechCredential } from './soniox-api-key-store'
+import { sonioxRealtimeUrl } from '../../shared/speech/soniox-region'
 import { sanitizeOpenAiTranscriptionErrorMessage } from './openai-transcription-client'
 import { resampleToRate } from './stt-audio-resample'
 import type { SttEventSink } from './stt-service'
@@ -14,7 +16,6 @@ import {
   openSonioxSocket,
   parseSonioxFrame,
   readSonioxError,
-  SONIOX_REALTIME_URL,
   sonioxStreamConfig,
   SONIOX_REFUSED_KEY_STATUSES,
   sonioxKeyRefusalMessage,
@@ -32,7 +33,8 @@ export const SONIOX_FINISH_TIMEOUT_MS = 10_000
 const MAX_BUFFERED_BYTES = 2 * 1024 * 1024
 
 export type SonioxRealtimeSessionOptions = {
-  readApiKey: () => Promise<string>
+  /** The saved key and the region whose host it belongs to. */
+  readCredential: () => Promise<SonioxSpeechCredential>
   language: string | undefined
   /** Spellings the dictation's dictionary expects; Soniox biases toward them. */
   terms: readonly string[]
@@ -71,11 +73,15 @@ export class SonioxRealtimeSession implements CloudDictationSession {
 
   /** Opens the stream; throws when the key can't be read, so the dictation fails to start instead. */
   async start(): Promise<void> {
-    this.apiKey = await this.options.readApiKey()
+    const { apiKey, region } = await this.options.readCredential()
+    this.apiKey = apiKey
     if (this.options.isCanceled()) {
       return
     }
-    const socket = (this.options.openSocket ?? openSonioxSocket)(SONIOX_REALTIME_URL, this.apiKey)
+    const socket = (this.options.openSocket ?? openSonioxSocket)(
+      sonioxRealtimeUrl(region),
+      this.apiKey
+    )
     this.socket = socket
     socket.on('open', () => {
       socket.send(JSON.stringify(sonioxStreamConfig(this.options.language, this.options.terms)))

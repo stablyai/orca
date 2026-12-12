@@ -8,6 +8,8 @@ type OpenAiTranscriptionSettingsRowProps = {
   /** 'compatible' is the base URL + model provider, set up in its own dialog. */
   variant?: 'openai' | 'compatible' | 'soniox'
   configured: boolean
+  /** The saved Soniox key's region, named in the row so a non-default host is visible. */
+  regionLabel?: string | null
   disabled: boolean
   onConfigure: () => void
   onClear: () => void
@@ -17,6 +19,7 @@ type OpenAiTranscriptionSettingsRowProps = {
 export function OpenAiTranscriptionSettingsRow({
   variant = 'openai',
   configured,
+  regionLabel,
   disabled,
   onConfigure,
   onClear,
@@ -27,10 +30,16 @@ export function OpenAiTranscriptionSettingsRow({
     variant === 'soniox'
       ? {
           title: t('components.settings.voice.soniox.title', 'Soniox real-time transcription'),
-          configured: t(
-            'components.settings.voice.soniox.rowConfigured',
-            'API key configured for the Soniox model.'
-          ),
+          configured: regionLabel
+            ? t(
+                'components.settings.voice.soniox.rowConfiguredRegion',
+                'API key configured for the Soniox model, {{region}} region.',
+                { region: regionLabel }
+              )
+            : t(
+                'components.settings.voice.soniox.rowConfigured',
+                'API key configured for the Soniox model.'
+              ),
           missing: t(
             'components.settings.voice.soniox.rowMissing',
             'Add a Soniox API key before selecting the Soniox model.'

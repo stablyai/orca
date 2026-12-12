@@ -9,7 +9,10 @@ const { sockets, readKey } = vi.hoisted(() => {
   const created: FakeSocketLike[] = []
   return {
     sockets: created,
-    readKey: { next: (): Promise<string> => Promise.resolve('soniox-key-123456') }
+    readKey: {
+      next: (): Promise<{ apiKey: string; region: 'us' }> =>
+        Promise.resolve({ apiKey: 'soniox-key-123456', region: 'us' })
+    }
   }
 })
 
@@ -21,7 +24,7 @@ type FakeSocketLike = SonioxSocket & {
 }
 
 vi.mock('./soniox-api-key-store', () => ({
-  readSonioxSpeechApiKey: () => readKey.next()
+  readSonioxSpeechCredential: () => readKey.next()
 }))
 
 vi.mock('./soniox-protocol', async (importOriginal) => {
@@ -110,7 +113,7 @@ describe('Soniox dictation sessions', () => {
   })
 
   it('opens no stream when stopped while the key is read', async () => {
-    let releaseKey: ((key: string) => void) | null = null
+    let releaseKey: ((credential: { apiKey: string; region: 'us' }) => void) | null = null
     const readFirstKey = readKey.next
     readKey.next = () => new Promise((resolve) => (releaseKey = resolve))
     onTestFinished(() => {
@@ -122,7 +125,7 @@ describe('Soniox dictation sessions', () => {
     // Stopped while the key is being read: the start must not open a stream once the key arrives.
     await vi.waitFor(() => expect(releaseKey).not.toBeNull())
     await stopSttDictation(state, 'phone')
-    releaseKey!('soniox-key-123456')
+    releaseKey!({ apiKey: 'soniox-key-123456', region: 'us' })
     await expect(started).rejects.toThrow('dictation_canceled')
     expect(sockets).toHaveLength(before)
   })

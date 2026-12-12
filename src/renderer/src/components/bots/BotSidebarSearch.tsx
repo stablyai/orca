@@ -16,6 +16,7 @@ import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
 import { BotSearchResultRow, type BotSearchEntry } from './BotSearchResultRow'
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
+import { appStoreActions } from '@/store/actions'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
 const ANNOUNCE_DELAY_MS = 400
@@ -162,7 +163,7 @@ function BotSidebarSearchPanel({
   const inputRef = useRef<HTMLInputElement>(null)
   const requestedPurposes = useRef(false)
   const hidePaused = useAppStore((s) => s.botSidebarView.hidePausedBots)
-  const setView = useAppStore((s) => s.setBotSidebarView)
+  const setView = appStoreActions.setBotSidebarView
   const readRowPurpose = useBotPurposeReader()
   const hasQuery = query.trim() !== ''
   const rosterPurposes = useKnownBotPurposes()
@@ -279,7 +280,7 @@ function BotSidebarSearchPanel({
       {hasQuery ? (
         <div
           className={cn(
-            'bot-sidebar-scrollbar flex min-h-0 flex-col overflow-y-auto overscroll-y-contain pb-1 pl-1',
+            'bot-sidebar-scrollbar flex min-h-0 flex-col overflow-y-auto overscroll-y-contain pb-1 px-1',
             // Results start at the top as a list; a no-match line sits in the middle of the held box.
             empty && 'grow justify-center-safe'
           )}
@@ -382,10 +383,12 @@ function BotSearchAnnouncement({
             defaultValue_one: '{{count}} paused match'
           })
         : null
-    const timer = window.setTimeout(
-      () => setText([message, paused].filter(Boolean).join('. ')),
-      ANNOUNCE_DELAY_MS
-    )
+    // One message when both are spoken, so a language can order and join them its own way.
+    const announcement =
+      message && paused
+        ? t('bots.search.announcement', '{{matches}}. {{paused}}', { matches: message, paused })
+        : message || paused || ''
+    const timer = window.setTimeout(() => setText(announcement), ANNOUNCE_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [active, count, pausedCount, t])
   return (

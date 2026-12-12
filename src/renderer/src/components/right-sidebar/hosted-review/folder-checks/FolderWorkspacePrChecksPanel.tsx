@@ -1,3 +1,4 @@
+import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
@@ -22,6 +23,7 @@ import { createParentPrChecksProjectionSelector } from './parent-pr-checks-proje
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { FolderWorkspaceEmptyState } from '../../folder-workspaces/folder-workspace-empty-state'
+import { appStoreActions } from '@/store/actions'
 
 type FolderWorkspacePrChecksPanelProps = {
   isVisible?: boolean
@@ -39,9 +41,9 @@ export default function FolderWorkspacePrChecksPanel({
   )
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
-  const fetchHostedReviewForBranch = useAppStore((s) => s.fetchHostedReviewForBranch)
-  const fetchPRChecks = useAppStore((s) => s.fetchPRChecks)
-  const fetchPRCheckDetails = useAppStore((s) => s.fetchPRCheckDetails)
+  const fetchHostedReviewForBranch = appStoreActions.fetchHostedReviewForBranch
+  const fetchPRChecks = appStoreActions.fetchPRChecks
+  const fetchPRCheckDetails = appStoreActions.fetchPRCheckDetails
   const [refreshOutcomes, setRefreshOutcomes] = useState<
     ReadonlyMap<string, ParentPrChecksRefreshOutcome>
   >(() => new Map())
@@ -101,7 +103,17 @@ export default function FolderWorkspacePrChecksPanel({
   }, [refreshCandidates])
 
   useEffect(() => {
-    const candidates = refreshCandidatesRef.current
+    // Why at run time: the queue orders children by live activity, which the catalog row lags.
+    const { worktreeActivityStamps } = useAppStore.getState()
+    const candidates = refreshCandidatesRef.current.map((candidate) => {
+      const lastActivityAt = selectWorkspaceLastActivityAt(
+        worktreeActivityStamps,
+        candidate.worktree
+      )
+      return lastActivityAt === candidate.worktree.lastActivityAt
+        ? candidate
+        : { ...candidate, worktree: { ...candidate.worktree, lastActivityAt } }
+    })
     if (!isVisible || !folderWorkspaceId || childWorktrees.length === 0) {
       return
     }

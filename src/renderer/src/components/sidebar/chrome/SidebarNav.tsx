@@ -10,18 +10,19 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SetupGuideSidebarEntry } from '../../setup-guide/SetupGuideSidebarEntry'
-import { SidebarTaskNavButton } from './SidebarTaskNavButton'
-import { HideSidebarMenu } from './sidebar-nav-controls'
+import { HideSidebarMenu, SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from './sidebar-nav-controls'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
+import { appStoreActions } from '@/store/actions'
 
 export function shouldShowMobileButton(
   settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
 ): boolean {
-  return settings?.showMobileButton !== false
+  // Default-off: existing profiles without a choice were migrated to an explicit true on load.
+  return settings?.showMobileButton === true
 }
 
 export function shouldShowAutomationsButton(
@@ -51,6 +52,13 @@ export function shouldShowAgentDashboardButton(
 const AgentDashboardSidebarEntry = lazyWithRetry(
   () => import('../../dashboard/sidebar/AgentDashboardSidebarEntry')
 )
+const LazySidebarTaskNavButton = lazyWithRetry(
+  () =>
+    import('./SidebarTaskNavButton').then((module) => ({
+      default: module.SidebarTaskNavButton
+    })),
+  { reloadKey: 'sidebar-task-nav-button' }
+)
 
 const SidebarNav = React.memo(function SidebarNav() {
   const t = useTranslate()
@@ -58,12 +66,12 @@ const SidebarNav = React.memo(function SidebarNav() {
   // Subscribe across this memo boundary; translate still handles pseudo-localization.
   useTranslation()
   const worktreePaletteShortcutCombos = useShortcutKeyComboDetails('worktree.palette')
-  const openAutomationsPage = useAppStore((s) => s.openAutomationsPage)
-  const openMobilePage = useAppStore((s) => s.openMobilePage)
-  const openArtifactsPage = useAppStore((s) => s.openArtifactsPage)
-  const openSkillsPage = useAppStore((s) => s.openSkillsPage)
-  const openModal = useAppStore((s) => s.openModal)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const openAutomationsPage = appStoreActions.openAutomationsPage
+  const openMobilePage = appStoreActions.openMobilePage
+  const openArtifactsPage = appStoreActions.openArtifactsPage
+  const openSkillsPage = appStoreActions.openSkillsPage
+  const openModal = appStoreActions.openModal
+  const updateSettings = appStoreActions.updateSettings
   const activeView = useAppStore((s) => s.activeView)
   const showAgentDashboardButton = useAppStore((s) => shouldShowAgentDashboardButton(s.settings))
   const showAutomationsButton = useAppStore((s) => shouldShowAutomationsButton(s.settings))
@@ -110,7 +118,7 @@ const SidebarNav = React.memo(function SidebarNav() {
         className="group flex w-full items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 py-1.5 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
       >
         <Search
-          className="size-4 shrink-0 text-worktree-sidebar-foreground/30"
+          className={`size-4 shrink-0 ${SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME}`}
           strokeWidth={1.75}
         />
         <span className="flex-1">
@@ -130,7 +138,11 @@ const SidebarNav = React.memo(function SidebarNav() {
         </span>
       </button>
       <SetupGuideSidebarEntry />
-      {appRailVisible ? null : <SidebarTaskNavButton />}
+      {appRailVisible ? null : (
+        <React.Suspense fallback={null}>
+          <LazySidebarTaskNavButton />
+        </React.Suspense>
+      )}
       {showArtifactsButton && !appRailVisible ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>
@@ -148,7 +160,7 @@ const SidebarNav = React.memo(function SidebarNav() {
               <Files
                 className={cn(
                   'size-4 shrink-0',
-                  !artifactsActive && 'text-worktree-sidebar-foreground/30'
+                  !artifactsActive && SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME
                 )}
                 strokeWidth={artifactsActive ? 2.25 : 1.75}
               />
@@ -177,7 +189,7 @@ const SidebarNav = React.memo(function SidebarNav() {
               <BookOpen
                 className={cn(
                   'size-4 shrink-0',
-                  !skillsActive && 'text-worktree-sidebar-foreground/30'
+                  !skillsActive && SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME
                 )}
                 strokeWidth={skillsActive ? 2.25 : 1.75}
               />
@@ -206,7 +218,7 @@ const SidebarNav = React.memo(function SidebarNav() {
               <CalendarClock
                 className={cn(
                   'size-4 shrink-0',
-                  !automationsActive && 'text-worktree-sidebar-foreground/30'
+                  !automationsActive && SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME
                 )}
                 strokeWidth={automationsActive ? 2.25 : 1.75}
               />
@@ -246,7 +258,7 @@ const SidebarNav = React.memo(function SidebarNav() {
                 <Smartphone
                   className={cn(
                     'size-4 shrink-0',
-                    !mobileActive && 'text-worktree-sidebar-foreground/30'
+                    !mobileActive && SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME
                   )}
                   strokeWidth={mobileActive ? 2.25 : 1.75}
                 />

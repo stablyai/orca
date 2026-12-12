@@ -10,7 +10,14 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  SONIOX_REGIONS,
+  isSonioxRegion,
+  type SonioxRegion
+} from '../../../../../shared/speech/soniox-region'
+import { sonioxRegionLabel } from './soniox-region-label'
 
 type OpenAiTranscriptionKeyDialogProps = {
   /** Whose key this is; the dialog only differs in its copy. */
@@ -19,6 +26,9 @@ type OpenAiTranscriptionKeyDialogProps = {
   configured: boolean
   apiKeyDraft: string
   pending: boolean
+  /** Soniox only: the region whose host the key is checked against and used with. */
+  region?: SonioxRegion
+  onRegionChange?: (region: SonioxRegion) => void
   onOpenChange: (open: boolean) => void
   onApiKeyDraftChange: (value: string) => void
   onSave: () => void
@@ -31,6 +41,8 @@ export function OpenAiTranscriptionKeyDialog({
   configured,
   apiKeyDraft,
   pending,
+  region,
+  onRegionChange,
   onOpenChange,
   onApiKeyDraftChange,
   onSave,
@@ -63,6 +75,39 @@ export function OpenAiTranscriptionKeyDialog({
                 )}
           </DialogDescription>
         </DialogHeader>
+        {soniox && region && onRegionChange ? (
+          <div className="space-y-2">
+            <Label htmlFor="soniox-speech-region">
+              {t('components.settings.voice.soniox.regionLabel', 'Region')}
+            </Label>
+            <Select
+              value={region}
+              disabled={pending}
+              onValueChange={(value) => {
+                if (isSonioxRegion(value)) {
+                  onRegionChange(value)
+                }
+              }}
+            >
+              <SelectTrigger id="soniox-speech-region" size="sm" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SONIOX_REGIONS.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {sonioxRegionLabel(option, t)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'components.settings.voice.soniox.regionDescription',
+                'Pick the region of the Soniox project that issued the key. Audio and transcripts stay in that region.'
+              )}
+            </p>
+          </div>
+        ) : null}
         <div className="space-y-2">
           <Label htmlFor={inputId}>
             {t('auto.components.settings.OpenAiTranscriptionKeyDialog.c3dfb3840e', 'API key')}

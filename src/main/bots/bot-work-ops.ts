@@ -8,9 +8,12 @@ export const BOT_WORK_OPS = [
   'addressRows',
   'liveRows',
   'isOpen',
+  'isOpenBatch',
   'bind',
   'close',
-  'makeCurrent'
+  'closeBatch',
+  'makeCurrent',
+  'pruneClosed'
 ] as const satisfies readonly (keyof BotWorkStore)[]
 
 export type BotWorkOp = (typeof BOT_WORK_OPS)[number]

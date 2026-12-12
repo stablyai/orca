@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dictationSetupSchema } from './dictation-reply-schema'
-import { cloudModelServiceLabel } from './mobile-dictation-setup'
+import { cloudModelServiceLabel } from './dictation-cloud-service'
 
 function readModels(models: unknown[]) {
   return dictationSetupSchema.parse({ enabled: true, selectedModelId: '', models }).models

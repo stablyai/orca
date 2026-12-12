@@ -5,6 +5,13 @@ import {
 } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { preparedLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
+import { bindLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partition-bindings'
+import {
+  recordClientRouteCookieImportSource,
+  sshCookieImportRoute
+} from '../client-route/client-route-cookie-import-source-store'
+import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
+import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import {
   browserCookieImportSource,
   cookieFileImportSource,
@@ -16,10 +23,17 @@ import {
 export type SshRouteCookieImportTarget = {
   sshTargetId: string
   browserProfileId: string
+  /** A configured host's jar can be filled from Settings before any of its pages opens. */
+  targetRegistered: boolean
 }
 
 export function importCookiesIntoSshRoutePartition(
-  request: SshRouteCookieImportTarget & { browserFamily: string; browserProfile?: string }
+  request: SshRouteCookieImportTarget & {
+    browserFamily: string
+    browserProfile?: string
+    detectedBrowser?: DetectedBrowser
+    cookieImportOptions?: CookieImportOptions
+  }
 ): Promise<BrowserCookieImportResult> {
   return importIntoSshRoutePartition(request, async () => browserCookieImportSource(request))
 }
@@ -39,9 +53,16 @@ async function importIntoSshRoutePartition(
     return browserCookieImportFailure('profileNotFound')
   }
   const resolvePartition = (): string | null =>
-    preparedLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId)
-  // Refuse before the file picker opens; the page that asked has already prepared this jar.
-  if (resolvePartition() === null) {
+    preparedLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId) ??
+    (target.targetRegistered
+      ? bindLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId)
+      : null)
+  // Refuse before the file picker opens: an unknown host has no jar to fill. Binding waits for a
+  // chosen source, since a new binding can evict another jar.
+  if (
+    !target.targetRegistered &&
+    preparedLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId) === null
+  ) {
     return browserCookieImportFailure('sshHostDisconnected')
   }
   const imported = await importIntoRoutePartition(
@@ -52,6 +73,14 @@ async function importIntoSshRoutePartition(
     },
     resolveSource
   )
-  // No profile badge: the profile's own jar is unchanged.
-  return imported.ok ? { ...imported.result, profileId: target.browserProfileId } : imported
+  if (!imported.ok) {
+    return imported
+  }
+  // Badge the host's jar on this desktop; the profile's own jar and badge are unchanged.
+  await recordClientRouteCookieImportSource({
+    route: sshCookieImportRoute(target.sshTargetId),
+    profileId: target.browserProfileId,
+    source: { ...imported.source.badge, importedAt: Date.now() }
+  })
+  return { ...imported.result, profileId: target.browserProfileId }
 }

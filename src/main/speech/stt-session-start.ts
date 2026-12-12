@@ -5,7 +5,7 @@ import { getCatalogModel } from './model-catalog'
 import { OpenAiTranscriptionSession } from './openai-transcription-client'
 import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
 import type { CloudDictationSession } from './cloud-dictation-session'
-import { readSonioxSpeechApiKey } from './soniox-api-key-store'
+import { readSonioxSpeechCredential } from './soniox-api-key-store'
 import { SonioxRealtimeSession } from './soniox-realtime-session'
 import type { SttEventSink } from './stt-service'
 import {
@@ -122,7 +122,7 @@ async function startCloudSession(
     )
   }
   const stream = new SonioxRealtimeSession({
-    readApiKey: readSonioxSpeechApiKey,
+    readCredential: readSonioxSpeechCredential,
     language: dictationLanguage,
     terms: session.vocabulary,
     // Events reach whichever sink the session holds now; a re-attached client replaces it.

@@ -27,8 +27,12 @@ import { VoiceSpeechGpuSetting } from './VoiceSpeechGpuSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { speechModelRatingLanguage } from './speech-model-quality'
-import { suggestSpeechModel } from './speech-model-suggestion'
+import { speechModelRatingLanguage } from '../../../../../shared/speech/models/speech-model-quality'
+import {
+  favorsAccurateSpeechModel,
+  suggestSpeechModel
+} from '../../../../../shared/speech/models/speech-model-suggestion'
+import { appStoreActions } from '@/store/actions'
 import { useSonioxKeySetup } from './use-soniox-key-setup'
 
 type VoicePaneProps = {
@@ -47,8 +51,8 @@ export function VoicePane({
   const [defaultVoiceSettings] = useState(getDefaultVoiceSettings)
   const voiceSettings = settings.voice ?? defaultVoiceSettings
   const modelStates = useAppStore((s) => s.modelStates)
-  const refreshModelStates = useAppStore((s) => s.refreshModelStates)
-  const markFeatureTipsSeen = useAppStore((s) => s.markFeatureTipsSeen)
+  const refreshModelStates = appStoreActions.refreshModelStates
+  const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
   const systemLanguageTag = useLanguageReadiness((s) => s.detection?.detectedTag)
   // null until main answers, so the status and list never show a state the catalog would contradict.
   const [loadedCatalog, setCatalog] = useState<SpeechModelManifest[] | null>(null)
@@ -75,12 +79,10 @@ export function VoicePane({
 
   const updateVoiceSettings = useCallback(
     (updates: Partial<VoiceSettings>): void => {
-      updateSettings({
-        voice: {
-          ...voiceSettingsRef.current,
-          ...updates
-        }
-      })
+      const voice = { ...voiceSettingsRef.current, ...updates }
+      // Updated before the write lands, so an IPC reply read meanwhile (Soniox key clear) sees this choice.
+      voiceSettingsRef.current = voice
+      updateSettings({ voice })
     },
     [updateSettings]
   )
@@ -249,16 +251,15 @@ export function VoicePane({
 
   const selectedState = modelStates.find((s) => s.id === voiceSettings.sttModel)
   const ratingLanguage =
-    speechModelRatingLanguage(voiceSettings.dictationLanguage, systemLanguageTag ?? undefined) ??
-    'en'
+    speechModelRatingLanguage(
+      voiceSettings.dictationLanguage,
+      systemLanguageTag ?? undefined,
+      settings.uiLanguage
+    ) ?? 'en'
   const platform = window.api.platform?.get()
   const suggestedModel = suggestSpeechModel(catalog, ratingLanguage, {
     selectedModelId: voiceSettings.sttModel,
-    // Metal runs the large models fast; other machines get the small, quick ones.
-    favorAccuracy:
-      platform?.platform === 'darwin' &&
-      platform.arch === 'arm64' &&
-      voiceSettings.speechGpu !== 'off'
+    favorAccuracy: favorsAccurateSpeechModel(platform, voiceSettings.speechGpu)
   })
 
   const setUpDictation = (): void => {

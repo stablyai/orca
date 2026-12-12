@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { codeHostReadExecutionScope as workItemSearchScope } from '../../../source-control/code-host-read-execution-scope'
 
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
@@ -9,17 +10,19 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 
-const envelopeSchema = z.object({
-  data: z.record(z.string(), z.unknown()).nullish(),
-  errors: z
-    .array(
-      z.object({
-        message: z.string().optional(),
-        path: z.array(z.union([z.string(), z.number()])).optional()
-      })
-    )
-    .optional()
-})
+const envelopeSchema = lazyZodSchema(() =>
+  z.object({
+    data: z.record(z.string(), z.unknown()).nullish(),
+    errors: z
+      .array(
+        z.object({
+          message: z.string().optional(),
+          path: z.array(z.union([z.string(), z.number()])).optional()
+        })
+      )
+      .optional()
+  })
+)
 type Envelope = z.infer<typeof envelopeSchema>
 export type WorkItemSearchType = 'ISSUE' | 'ISSUE_ADVANCED'
 type SearchRequest = {
@@ -54,6 +57,24 @@ const responses = new BoundedMap<string, { at: number; value: unknown }>({
   maxBytes: 16 * 1024 * 1024,
   sizeOf: (value, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value))
 })
+
+let evictExpired: NodeJS.Timeout | undefined
+
+function rememberResponse(key: string, response: SearchResponse<unknown>): void {
+  if (!responses.set(key, response)) {
+    return
+  }
+  // Every response has expired one TTL after the last write.
+  if (evictExpired) {
+    evictExpired.refresh()
+    return
+  }
+  evictExpired = setTimeout(() => {
+    evictExpired = undefined
+    responses.clear()
+  }, WORK_ITEM_SEARCH_CACHE_MS)
+  evictExpired.unref()
+}
 
 function responseKey(
   scope: string,
@@ -96,7 +117,7 @@ function rememberCount(
   })
   const previous = responses.get(key)
   if (!previous || previous.at <= response.at) {
-    responses.set(key, { at: response.at, value: count })
+    rememberResponse(key, { at: response.at, value: count })
   }
 }
 
@@ -125,7 +146,7 @@ export function requestWorkItemSearch<T>(request: SearchRequest): Promise<Search
     const response = { at: Date.now(), value }
     if (!request.noCache && ownsKey()) {
       if (request.cacheResults !== false) {
-        responses.set(key, response)
+        rememberResponse(key, response)
       }
       rememberCount(scope, request, response)
     }

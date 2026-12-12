@@ -11,6 +11,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
+import {
+  DEFAULT_SONIOX_REGION,
+  type SonioxRegion
+} from '../../../../../shared/speech/soniox-region'
+import { sonioxRegionLabel } from './soniox-region-label'
 
 type SonioxKeySetupOptions = {
   catalog: readonly SpeechModelManifest[]
@@ -42,6 +47,9 @@ export function useSonioxKeySetup({
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
   const [protection, setProtection] = useState<SecretAtRestProtection | null>(null)
+  // The saved key's region; the dialog starts from it so replacing a key keeps the region.
+  const [savedRegion, setSavedRegion] = useState<SonioxRegion | null>(null)
+  const [regionDraft, setRegionDraft] = useState<SonioxRegion>(DEFAULT_SONIOX_REGION)
   const [pendingModelId, setPendingModelId] = useState<string | null>(null)
   const mountedRef = useRef(true)
   useEffect(() => {
@@ -57,6 +65,7 @@ export function useSonioxKeySetup({
   useEffect(() => {
     if (!configured) {
       setProtection(null)
+      setSavedRegion(null)
       return
     }
     let cancelled = false
@@ -65,6 +74,7 @@ export function useSonioxKeySetup({
       .then((status) => {
         if (!cancelled) {
           setProtection(status.protection)
+          setSavedRegion(status.region)
         }
       })
       .catch(() => {})
@@ -76,6 +86,7 @@ export function useSonioxKeySetup({
   const open = (modelId: string | null): void => {
     setPendingModelId(modelId)
     setDraft('')
+    setRegionDraft(savedRegion ?? DEFAULT_SONIOX_REGION)
     setDialogOpen(true)
   }
 
@@ -99,9 +110,10 @@ export function useSonioxKeySetup({
   const save = (): Promise<void> =>
     run(
       async () => {
-        const saved = await window.api.speech.saveSonioxApiKey(draft)
+        const saved = await window.api.speech.saveSonioxApiKey(draft, regionDraft)
         // A replaced key may be sealed differently; `configured` doesn't flip, so the effect won't re-read it.
         setProtection(saved.protection)
+        setSavedRegion(saved.region)
         if (pendingModelId) {
           onUpdateVoiceSettings({ sttModel: pendingModelId })
         }
@@ -135,6 +147,7 @@ export function useSonioxKeySetup({
       <OpenAiTranscriptionSettingsRow
         variant="soniox"
         configured
+        regionLabel={savedRegion ? sonioxRegionLabel(savedRegion, t) : null}
         disabled={pending}
         onConfigure={() => open(null)}
         onClear={() => void clear()}
@@ -149,6 +162,8 @@ export function useSonioxKeySetup({
       configured={configured}
       apiKeyDraft={draft}
       pending={pending}
+      region={regionDraft}
+      onRegionChange={setRegionDraft}
       onOpenChange={setDialogOpen}
       onApiKeyDraftChange={setDraft}
       onSave={() => void save()}

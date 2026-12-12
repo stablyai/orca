@@ -1,11 +1,11 @@
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import { CLOUD_TRANSCRIPTION_SAMPLE_RATE } from '../../shared/speech/dictation/dictation-finish-deadlines'
 import { saveSonioxSpeechApiKey } from './soniox-api-key-store'
+import { sonioxRealtimeUrl, type SonioxRegion } from '../../shared/speech/soniox-region'
 import {
   openSonioxSocket,
   parseSonioxFrame,
   readSonioxError,
-  SONIOX_REALTIME_URL,
   SONIOX_REFUSED_KEY_STATUSES,
   sonioxKeyRefusalMessage,
   sonioxStreamConfig,
@@ -22,6 +22,7 @@ const REFUSED_ERROR_TYPES = new Set(['unauthenticated', 'permission_denied'])
 /** null: the key works, or the check couldn't tell (offline, timeout); otherwise why Soniox refused it. */
 export function checkSonioxApiKey(
   apiKey: string,
+  region: SonioxRegion,
   openSocket: OpenSonioxSocket = openSonioxSocket,
   timeoutMs = KEY_CHECK_TIMEOUT_MS
 ): Promise<string | null> {
@@ -42,7 +43,7 @@ export function checkSonioxApiKey(
     }
 
     try {
-      socket = openSocket(SONIOX_REALTIME_URL, apiKey)
+      socket = openSocket(sonioxRealtimeUrl(region), apiKey)
     } catch {
       settle(null)
       return
@@ -84,13 +85,17 @@ export function checkSonioxApiKey(
 }
 
 /** Refuses keys Soniox rejects; offline or other failures still save, like the OpenAI key. */
-export async function saveVerifiedSonioxSpeechApiKey(apiKey: string): Promise<void> {
+export async function saveVerifiedSonioxSpeechApiKey(
+  apiKey: string,
+  region: SonioxRegion
+): Promise<void> {
   const trimmed = apiKey.trim()
   if (trimmed) {
-    const refusal = await checkSonioxApiKey(trimmed)
+    // Checked against the chosen region's host: a key from another region's project is refused there.
+    const refusal = await checkSonioxApiKey(trimmed, region)
     if (refusal) {
-      throw new Error(refusal)
+      throw new Error(`${refusal} Check that the region matches the key's Soniox project.`)
     }
   }
-  await saveSonioxSpeechApiKey(apiKey)
+  await saveSonioxSpeechApiKey(apiKey, region)
 }

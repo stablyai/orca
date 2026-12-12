@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
@@ -43,12 +44,15 @@ import {
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
-import { translateHostDisplayLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { resolveAvailableBrowserSessionHostId } from './profiles/browser-session-host-selection'
+import {
+  browserSessionHostOption,
+  resolveAvailableBrowserSessionHostId
+} from './profiles/browser-session-host-selection'
 import { getDefaultBrowserProfileForHost } from '@/store/slices/browser/hosts/browser-host-state'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
+import { appStoreActions } from '@/store/actions'
 
 type BrowserPaneProps = {
   settings: GlobalSettings
@@ -72,22 +76,22 @@ export function BrowserPane({
   const languageRevision = useUiLanguageRevision()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const browserDefaultUrl = useAppStore((s) => s.browserDefaultUrl)
-  const setBrowserDefaultUrl = useAppStore((s) => s.setBrowserDefaultUrl)
+  const setBrowserDefaultUrl = appStoreActions.setBrowserDefaultUrl
   const browserDefaultSearchEngine = useAppStore((s) => s.browserDefaultSearchEngine)
-  const setBrowserDefaultSearchEngine = useAppStore((s) => s.setBrowserDefaultSearchEngine)
+  const setBrowserDefaultSearchEngine = appStoreActions.setBrowserDefaultSearchEngine
   const browserDefaultZoomLevel = useAppStore((s) => s.browserDefaultZoomLevel)
-  const setBrowserDefaultZoomLevel = useAppStore((s) => s.setBrowserDefaultZoomLevel)
+  const setBrowserDefaultZoomLevel = appStoreActions.setBrowserDefaultZoomLevel
   const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
-  const repos = useAppStore((s) => s.repos)
+  const repos = useUserManagedRepos()
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const browserSessionHostIdOverride = useAppStore((s) => s.browserSessionHostIdOverride)
-  const setBrowserSessionHostId = useAppStore((s) => s.setBrowserSessionHostId)
+  const setBrowserSessionHostId = appStoreActions.setBrowserSessionHostId
   const detectedBrowsers = useAppStore((s) => s.detectedBrowsers)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
-  const setDefaultBrowserSessionProfileId = useAppStore((s) => s.setDefaultBrowserSessionProfileId)
+  const setDefaultBrowserSessionProfileId = appStoreActions.setDefaultBrowserSessionProfileId
   const defaultProfile = browserSessionProfiles.find((p) => p.id === 'default')
   const nonDefaultProfiles = browserSessionProfiles.filter((p) => p.scope !== 'default')
   const persistedHomePageDraft = browserDefaultUrl ?? ''
@@ -159,19 +163,7 @@ export function BrowserPane({
           hostLabelOverrides
         },
         t
-      )
-        .filter((host) => host.kind === 'local' || host.kind === 'runtime')
-        .map((host) => ({
-          id: host.id,
-          label: translateHostDisplayLabel(host, t),
-          detail:
-            host.kind === 'local'
-              ? t('auto.components.settings.BrowserPane.86b7c83fee', 'This computer')
-              : t(
-                  'auto.components.settings.BrowserPane.c0f85056d9',
-                  'Browser profiles on this Orca server.'
-                )
-        })),
+      ).map((host) => browserSessionHostOption(host, t)),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
     [
       repos,
@@ -397,6 +389,12 @@ export function BrowserPane({
               onSelectHost={selectBrowserSessionHost}
               onSelectDefaultProfile={() => setDefaultBrowserSessionProfileId(null)}
               onSelectProfile={setDefaultBrowserSessionProfileId}
+              suggestSignInImport={settings.browserSuggestSignInImport !== false}
+              onToggleSuggestSignInImport={() =>
+                updateSettings({
+                  browserSuggestSignInImport: settings.browserSuggestSignInImport === false
+                })
+              }
             />
           ) : null}
 

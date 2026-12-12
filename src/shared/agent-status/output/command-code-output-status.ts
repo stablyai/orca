@@ -95,12 +95,14 @@ const COMMAND_CODE_LLM_STATUS_WORDS = [
 
 const LLM_STATUS_WORDS_RE_SOURCE = COMMAND_CODE_LLM_STATUS_WORDS.map(escapeRegex).join('|')
 const ACTIVE_LLM_STATUS_RE = new RegExp(
-  `(?:^|[\\r\\n])\\s*(?:${COMMAND_CODE_STATUS_GLYPH_RE_SOURCE}\\s*)?(?:${LLM_STATUS_WORDS_RE_SOURCE})\\b(?:…|\\.\\.\\.)`
+  `(?:^|[\\r\\n])\\s*(?:${COMMAND_CODE_STATUS_GLYPH_RE_SOURCE}\\s*)?(?:${LLM_STATUS_WORDS_RE_SOURCE})\\b(?:…|\\.\\.\\.)`,
+  'g'
 )
 const ACTIVE_EXECUTION_STATUS_RE = new RegExp(
-  `(?:^|[\\r\\n])\\s*(?:${COMMAND_CODE_STATUS_GLYPH_RE_SOURCE}\\s*)?(?:Executing:\\s+\\S|Running\\s*\\()`
+  `(?:^|[\\r\\n])\\s*(?:${COMMAND_CODE_STATUS_GLYPH_RE_SOURCE}\\s*)?(?:Executing:\\s+\\S|Running\\s*\\()`,
+  'g'
 )
-const IDLE_PROMPT_RE = /(?:^|[\r\n])\s*[\u276F>]\s+Ask your question\.\.\./
+const IDLE_PROMPT_RE = /(?:^|[\r\n])\s*[\u276F>]\s+Ask your question\.\.\./g
 const SEMVER_NUMBER_RE_SOURCE = '(?:0|[1-9]\\d*)'
 const SEMVER_PRERELEASE_IDENTIFIER_RE_SOURCE = '(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)'
 const SEMVER_BUILD_IDENTIFIER_RE_SOURCE = '[0-9A-Za-z-]+'
@@ -166,7 +168,9 @@ function buildStatusScanRawText(prefix: string, data: string): string {
   const head = headBudget > 0 ? data.slice(0, headBudget) : ''
   const tail = tailBudget > 0 ? data.slice(-tailBudget) : ''
   // Megabyte pasted echoes need only boundary/recent context; scan head/tail windows instead of stripping the entire payload.
-  return `${boundedPrefix}${head}\n${tail}`
+  // CAN aborts a control string whose terminator was dropped with the middle; escape-free windows keep the strip fast path.
+  const cut = boundedPrefix.includes('\x1b') || head.includes('\x1b') ? '\x18\n' : '\n'
+  return `${boundedPrefix}${head}${cut}${tail}`
 }
 
 function patternOverlapsSanitizedText(
@@ -174,8 +178,7 @@ function patternOverlapsSanitizedText(
   previousTextLength: number,
   combinedText: string
 ): boolean {
-  const re = new RegExp(pattern.source, 'g')
-  for (const match of combinedText.matchAll(re)) {
+  for (const match of combinedText.matchAll(pattern)) {
     const start = match.index ?? 0
     if (start + match[0].length > previousTextLength) {
       return true
@@ -238,15 +241,17 @@ export function createCommandCodeOutputStatusDetector(args: {
         ? buildStatusScanRawText(`${previousRawText}\n`, data)
         : scanRawText
 
+      if (!hasSeenCommandCodeUi && !rawTextMayContainCommandCodeBanner(scanRawText)) {
+        return false
+      }
+      const scanText = stripTerminalControl(scanRawText)
+      const scanTextWithChunkBoundary = previousRawText
+        ? stripTerminalControl(scanRawTextWithChunkBoundary)
+        : scanText
+      const previousTextWithChunkBoundaryLength = previousRawText
+        ? stripTerminalControl(`${previousRawText}\n`).length
+        : 0
       if (!hasSeenCommandCodeUi) {
-        if (!rawTextMayContainCommandCodeBanner(scanRawText)) {
-          return false
-        }
-        const scanText = stripTerminalControl(scanRawText)
-        const scanTextWithChunkBoundary = stripTerminalControl(scanRawTextWithChunkBoundary)
-        const previousTextWithChunkBoundaryLength = previousRawText
-          ? stripTerminalControl(`${previousRawText}\n`).length
-          : 0
         if (
           !COMMAND_CODE_BANNER_RE.test(scanText) &&
           !COMMAND_CODE_BANNER_RE.test(
@@ -258,12 +263,7 @@ export function createCommandCodeOutputStatusDetector(args: {
         hasSeenCommandCodeUi = true
       }
 
-      const scanText = stripTerminalControl(scanRawText)
-      const scanTextWithChunkBoundary = stripTerminalControl(scanRawTextWithChunkBoundary)
       const previousTextLength = previousRawText ? stripTerminalControl(previousRawText).length : 0
-      const previousTextWithChunkBoundaryLength = previousRawText
-        ? stripTerminalControl(`${previousRawText}\n`).length
-        : 0
       const statusContext: StatusScanContext = {
         combinedText: scanText,
         previousTextLength,

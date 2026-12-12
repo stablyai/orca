@@ -1,3 +1,10 @@
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/repo-params'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { type BrowserWindow, ipcMain } from 'electron'
@@ -23,13 +30,42 @@ import {
   assertWslMoveProjectWritable,
   assertWslMoveRepoWritable
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { activeNestedRepoScans, runNestedRepoScanForIpc } from './nested-repo-scan-ipc'
+import type { activeNestedRepoScans, runNestedRepoScanForIpc } from './nested-repo-scan-ipc'
 import { runtimeVisibleProjectGroups } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
+
+type NestedRepoScanIpcModule = {
+  activeNestedRepoScans: typeof activeNestedRepoScans
+  runNestedRepoScanForIpc: typeof runNestedRepoScanForIpc
+}
+
+let nestedRepoScanModulePromise: Promise<NestedRepoScanIpcModule> | null = null
+
+function loadNestedRepoScanModule(): Promise<NestedRepoScanIpcModule> {
+  if (!nestedRepoScanModulePromise) {
+    const pending = import('./nested-repo-scan-ipc').catch((error: unknown) => {
+      if (nestedRepoScanModulePromise === pending) {
+        nestedRepoScanModulePromise = null
+      }
+      throw error
+    })
+    nestedRepoScanModulePromise = pending
+  }
+  return nestedRepoScanModulePromise
+}
 
 export function registerProjectGroupHandlers(
   mainWindow: BrowserWindow,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'checkProjectGroupHooks'>
+  runtime: Pick<
+    OrcaRuntimeService,
+    | 'checkProjectGroupHooks'
+    | 'assertNoLiveChildWorker'
+    | 'assertAgentSessionStoreWritable'
+    | 'migrateClientSessionTabSelections'
+    | 'rekeyMigratedWorkspaceSessions'
+    | 'invalidateResolvedWorktreeCache'
+    | 'invalidateWorktreeScanCacheForRepo'
+  >
 ): void {
   ipcMain.handle('projectGroups:checkHooks', (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
@@ -90,12 +126,87 @@ export function registerProjectGroupHandlers(
       rawArgs,
       'invalid_project_group_delete_args'
     )
+    const deletedGroups = getProjectGroupSubtreeIds(store.getProjectGroups(), args.groupId)
+    const folderIds = store
+      .getFolderWorkspaces()
+      .filter((f) => deletedGroups.has(f.projectGroupId))
+      .map((f) => folderWorkspaceKey(f.id))
+    if (folderIds.length > 0) {
+      runtime.assertNoLiveChildWorker(folderIds)
+    }
     const deleted = store.deleteProjectGroup(args.groupId)
     if (deleted) {
       notifyReposChanged(mainWindow)
     }
     return deleted
   })
+
+  ipcMain.handle(
+    'projectGroups:upgradeToMultiRepoProject',
+    async (
+      _event,
+      rawArgs: unknown
+    ): Promise<{
+      upgraded: boolean
+      projectId?: string
+      repoId?: string
+      migratedWorktreeIds?: readonly (readonly [string, string])[]
+      sessionRekeyFailed?: boolean
+    }> => {
+      const args = parseProjectGroupIpcArgs(
+        ProjectGroupSelectorArgs,
+        rawArgs,
+        'invalid_project_group_upgrade_args'
+      )
+      const groups = store.getProjectGroups()
+      const localGroups = groups.filter(
+        (entry) => !entry.connectionId && getRepoExecutionHostId(entry) === LOCAL_EXECUTION_HOST_ID
+      )
+      const groupSubtree = getProjectGroupSubtreeIds(localGroups, args.groupId)
+      const hasLocalFolderWorkspaces = store
+        .getFolderWorkspaces()
+        .some(
+          (workspace) =>
+            groupSubtree.has(workspace.projectGroupId) &&
+            getFolderWorkspaceHostId(workspace, groups) === LOCAL_EXECUTION_HOST_ID
+        )
+      if (hasLocalFolderWorkspaces) {
+        await runtime.assertAgentSessionStoreWritable()
+      }
+      const result = store.upgradeProjectGroupToMultiRepoProject({ groupId: args.groupId })
+      if (!result.upgraded) {
+        return result
+      }
+      let sessionRekeyFailed = false
+      try {
+        runtime.invalidateResolvedWorktreeCache()
+        if (result.repoId) {
+          runtime.invalidateWorktreeScanCacheForRepo(result.repoId)
+        }
+        if (result.migratedWorktreeIds?.length) {
+          runtime.migrateClientSessionTabSelections(result.migratedWorktreeIds)
+          try {
+            await store.flushPendingOrThrowAsync({
+              drainToStableGeneration: false,
+              trackedOnly: true
+            })
+            const rekey = await runtime.rekeyMigratedWorkspaceSessions(result.migratedWorktreeIds)
+            sessionRekeyFailed = rekey.incomplete
+          } catch (error) {
+            // Profile is already upgraded in memory with priorWorktreeIds; return the id pairs so the renderer preserves open tabs and startup reconciliation can retry.
+            console.warn(
+              '[project-groups] Failed to flush/rekey upgraded workspace sessions:',
+              error
+            )
+            sessionRekeyFailed = true
+          }
+        }
+      } finally {
+        notifyReposChanged(mainWindow)
+      }
+      return sessionRekeyFailed ? { ...result, sessionRekeyFailed: true } : result
+    }
+  )
 
   ipcMain.handle('projectGroups:moveProject', (_event, rawArgs: unknown): Repo | null => {
     const args = parseProjectGroupIpcArgs(
@@ -127,21 +238,29 @@ export function registerProjectGroupHandlers(
         rawArgs,
         'invalid_project_group_scan_nested_args'
       )
-      return runNestedRepoScanForIpc(event, args)
+      const { runNestedRepoScanForIpc: runScan } = await loadNestedRepoScanModule()
+      return runScan(event, args)
     }
   )
 
-  ipcMain.handle('projectGroups:cancelNestedScan', (_event, rawArgs: unknown): boolean => {
-    const args = parseProjectGroupIpcArgs(
-      ProjectGroupCancelNestedScanArgs,
-      rawArgs,
-      'invalid_project_group_cancel_nested_scan_args'
-    )
-    const controller = activeNestedRepoScans.get(args.scanId)
-    if (!controller) {
-      return false
+  ipcMain.handle(
+    'projectGroups:cancelNestedScan',
+    async (_event, rawArgs: unknown): Promise<boolean> => {
+      const args = parseProjectGroupIpcArgs(
+        ProjectGroupCancelNestedScanArgs,
+        rawArgs,
+        'invalid_project_group_cancel_nested_scan_args'
+      )
+      if (!nestedRepoScanModulePromise) {
+        return false
+      }
+      const { activeNestedRepoScans: activeScans } = await nestedRepoScanModulePromise
+      const controller = activeScans.get(args.scanId)
+      if (!controller) {
+        return false
+      }
+      controller.abort()
+      return true
     }
-    controller.abort()
-    return true
-  })
+  )
 }

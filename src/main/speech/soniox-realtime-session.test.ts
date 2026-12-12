@@ -55,7 +55,7 @@ async function setup(apiKey = 'soniox-test-key-123', isCanceled = () => false) {
   const events: SttEvent[] = []
   const failures: string[] = []
   const session = new SonioxRealtimeSession({
-    readApiKey: async () => apiKey,
+    readCredential: async () => ({ apiKey, region: 'us' }),
     language: 'uk',
     terms: ['Orca'],
     sink: (event) => events.push(event),
@@ -307,7 +307,7 @@ describe('SonioxRealtimeSession', () => {
 describe('checkSonioxApiKey', () => {
   it('accepts a key once Soniox finishes the probe stream', async () => {
     const socket = new FakeSocket()
-    const result = checkSonioxApiKey('k', () => socket)
+    const result = checkSonioxApiKey('k', 'us', () => socket)
     socket.open()
     socket.frame({ tokens: [], finished: true })
     await expect(result).resolves.toBeNull()
@@ -315,7 +315,7 @@ describe('checkSonioxApiKey', () => {
 
   it('refuses a key Soniox rejects', async () => {
     const socket = new FakeSocket()
-    const result = checkSonioxApiKey('k', () => socket)
+    const result = checkSonioxApiKey('k', 'us', () => socket)
     socket.open()
     socket.frame({
       error_code: 401,
@@ -327,7 +327,7 @@ describe('checkSonioxApiKey', () => {
 
   it('refuses a key Soniox turns away at the handshake', async () => {
     const socket = new FakeSocket()
-    const result = checkSonioxApiKey('k', () => socket)
+    const result = checkSonioxApiKey('k', 'us', () => socket)
     const request = { destroy: vi.fn() }
     socket.emit('unexpected-response', request, { statusCode: 401 })
     await expect(result).resolves.toBe('Soniox rejected the API key (401).')
@@ -336,7 +336,7 @@ describe('checkSonioxApiKey', () => {
 
   it('lets an unreachable Soniox save the key anyway', async () => {
     const socket = new FakeSocket()
-    const result = checkSonioxApiKey('k', () => socket)
+    const result = checkSonioxApiKey('k', 'us', () => socket)
     socket.emit('error', new Error('ENOTFOUND'))
     await expect(result).resolves.toBeNull()
   })

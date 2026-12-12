@@ -8,10 +8,11 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveSshHostRemoval } from '../../../sidebar/host-lifecycle/ssh-host-remove-resolution'
-import { isManagedServerSshHost } from './SshManagedHostRemoveDialog'
+import { refusesManagedSshHostRemoval } from './SshManagedHostRemoveDialog'
 import type { SshBulkRemoveRequest, SshBulkRemoveResult } from './SshTargetDestructiveActions'
 import { planSshBulkRemove, type SshBulkRemovePlan } from './ssh-target-list-model'
 import { summarizeSshBulkRemove } from './ssh-bulk-remove-summary'
+import { appStoreActions } from '@/store/actions'
 
 type PlainRemoveTarget = { id: string; label: string }
 
@@ -33,7 +34,7 @@ export function useSshBulkRemove(args: {
 } {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   // Retain click-time skip decisions until the confirmed removal finishes.
   const skippedRef = useRef<SshBulkRemovePlan['skipped']>([])
 
@@ -76,15 +77,13 @@ export function useSshBulkRemove(args: {
     const state = useAppStore.getState()
     const worktrees = getIndexedAllWorktrees(selectWorktreesByRepo(state))
     const plan = planSshBulkRemove(chosen, (target) => {
-      if (isManagedServerSshHost(target)) {
+      const hasWorkspaces =
+        resolveSshHostRemoval({ targetId: target.id, repos: state.repos, worktrees })
+          .workspaceCount > 0
+      if (refusesManagedSshHostRemoval(target, hasWorkspaces)) {
         return 'managed-server'
       }
-      const resolution = resolveSshHostRemoval({
-        targetId: target.id,
-        repos: state.repos,
-        worktrees
-      })
-      return resolution.workspaceCount > 0 ? 'workspaces' : null
+      return hasWorkspaces ? 'workspaces' : null
     })
     skippedRef.current = plan.skipped
     if (plan.removable.length === 0) {

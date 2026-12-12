@@ -12,6 +12,8 @@ import {
   resolveMarkdownLinkTarget
 } from '../../markdown/link-routing/markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
+import { openRemoteMarkdownFileWithSystemDefault } from '../../markdown/link-routing/markdown-remote-file-system-open'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import {
   getMarkdownPreviewLinkTarget,
   isMarkdownPreviewSystemBrowserModifier
@@ -24,7 +26,7 @@ export function handleMarkdownPreviewSystemLinkClick({
   filePath,
   context
 }: {
-  event: React.MouseEvent<HTMLAnchorElement>
+  event: React.MouseEvent
   href: string
   filePath: string
   context: MarkdownPreviewLinkContext
@@ -51,11 +53,30 @@ export function handleMarkdownPreviewSystemLinkClick({
       state: useAppStore.getState(),
       worktreeId: sourceRoutingWorktreeId,
       sourceOwner,
-      destination: 'system'
+      modifierHeld: true
     })
     return true
   }
   if (parsed.protocol !== 'file:') {
+    return true
+  }
+  const openInEditor = markdownPreviewLinkEditorOpener(href, filePath, context)
+  const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
+  if (!classified || (classified.kind !== 'markdown' && classified.kind !== 'file')) {
+    return true
+  }
+  if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
+    const absolutePath = classified.absolutePath
+    const isCurrent = beginLinkOpenRequest()
+    void openRemoteMarkdownFileWithSystemDefault({
+      sourceOwner,
+      sourceWorktreeId: sourceRoutingWorktreeId,
+      worktreeRoot,
+      absolutePath,
+      openInEditor,
+      getState: useAppStore.getState,
+      isCurrent
+    })
     return true
   }
   if (
@@ -67,12 +88,7 @@ export function handleMarkdownPreviewSystemLinkClick({
     showLocalPathOpenBlockedToast()
     return true
   }
-  const openInEditor = markdownPreviewLinkEditorOpener(href, filePath, context)
-  const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
-  if (
-    classified?.kind === 'markdown' ||
-    (classified?.kind === 'file' && classified.line !== undefined)
-  ) {
+  if (classified.kind === 'markdown' || classified.line !== undefined) {
     const cleanUri = absolutePathToFileUri(classified.absolutePath)
     // A click is a user act: it may start the link's stopped WSL distro.
     void window.api.shell
@@ -92,7 +108,8 @@ export function handleMarkdownPreviewSystemLinkClick({
       })
     return true
   }
-  void openMarkdownFileLinkWithSystemDefault(parsed.toString(), openInEditor)
+  // Why: classified.uri escapes a bare % that main's file URL decoder would reject.
+  void openMarkdownFileLinkWithSystemDefault(classified.uri, openInEditor)
   return true
 }
 

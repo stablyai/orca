@@ -11,15 +11,15 @@ import {
 } from '../src/onboarding/MobileOnboardingPage'
 import { parseMobileOnboardingSteps } from '../src/onboarding/mobile-onboarding-plan'
 import { PUSH_CURVE, PUSH_SLIDE_MS } from '../src/navigation/push-motion'
-import { useReducedMotionEnabled } from '../src/platform/accessibility/use-reduced-motion'
-import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
-import { mobileOnboardingStyles as styles } from '../src/onboarding/mobile-onboarding-styles'
+import { useReduceMotion } from '../src/platform/accessibility/use-reduced-motion'
+import { mobileOnboardingStylesSheet } from '../src/onboarding/mobile-onboarding-styles'
 import {
   saveDefaultSessionView,
   type MobileSessionView
 } from '../src/storage/session-view-preferences'
 import { setRemotePushEnabled } from '../src/notifications/push-registration'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
+import { useThemedStyles } from '../src/theme/themed-styles'
 
 export default function MobileOnboardingScreen() {
   const params = useLocalSearchParams<{
@@ -45,7 +45,7 @@ function MobileOnboardingFlow({
   hostId: string | undefined
   rawSteps: string | undefined
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(mobileOnboardingStylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const steps = useMemo(() => parseMobileOnboardingSteps(rawSteps), [rawSteps])
@@ -56,7 +56,7 @@ function MobileOnboardingFlow({
   const [error, setError] = useState<string | null>(null)
   const choiceInFlightRef = useRef(false)
   const slideProgress = useRef(new Animated.Value(0)).current
-  const reducedMotionEnabled = useReducedMotionEnabled()
+  const reducedMotionEnabled = useReduceMotion()
 
   // Block Android hardware Back too; stack gesture settings alone cannot require every onboarding choice.
   useFocusEffect(

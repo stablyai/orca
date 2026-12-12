@@ -16,16 +16,21 @@ import type {
 import {
   classifyIndexedWorkerTerminalProcessIncarnation,
   indexWorkerTerminalProcesses,
-  type WorkerTerminalProcessIndex
+  type WorkerTerminalHostInventory
 } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
+import { localWorkerTerminalStartedInEarlierBoot } from '../../orchestration/terminal-authority/release/worker-terminal-boot-exit-proof'
+import { readSystemBootId } from '../../../system/system-boot'
+import { InProcessWorkerExitEvidence } from '../../orchestration/terminal-authority/release/in-process-worker-exit-evidence'
 import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toSshExecutionHostId
+  toSshExecutionHostId,
+  type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 
 export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRuntimeWithApplyMobileDisplayMode {
+  private readonly inProcessWorkerExits = new InProcessWorkerExitEvidence()
   subscribeToTerminalResize(
     ptyId: string,
     listener: (event: {
@@ -57,6 +62,8 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
       handles?: readonly string[]
       requireFreshPtyLiveness?: boolean
       includeVisualLayouts?: boolean
+      takes?: (filedIn: string) => boolean
+      alternateScreenGridPreviews?: boolean
     } = {}
   ): Promise<RuntimeTerminalListResult> {
     return this.terminalList.list(worktreeSelector, limit, opts)
@@ -66,7 +73,7 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
   async inspectTerminalProcessIncarnationLiveness(
     processIncarnation: string,
     serializedHostScope: string | null,
-    inventories?: Map<string, Promise<WorkerTerminalProcessIndex | null>>
+    inventories?: Map<string, Promise<WorkerTerminalHostInventory | null>>
   ): Promise<'live' | 'exited' | 'unverifiable'> {
     const structuredSessionId = sessionIdFromStructuredWorkerIncarnation(processIncarnation)
     if (structuredSessionId) {
@@ -74,24 +81,77 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
       return observeStructuredWorker({ sessionId: structuredSessionId }).status
     }
     const hostScope = parseWorkerTerminalHostScope(serializedHostScope)
-    const controller = this.ptyController
-    if (!hostScope || !controller?.listProcesses) {
+    if (!hostScope) {
       return 'unverifiable'
     }
     const hostId =
       hostScope.kind === 'ssh' ? toSshExecutionHostId(hostScope.targetId) : LOCAL_EXECUTION_HOST_ID
-    let listing = inventories?.get(hostId)
+    let listing = inventories?.get(hostId) ?? null
     if (!listing) {
-      listing = withTimeoutResult(
-        controller.listProcesses(hostId),
-        PTY_CONTROLLER_LIST_TIMEOUT_MS
-      ).then((listed) => (listed.ok ? indexWorkerTerminalProcesses(listed.value) : null))
-      inventories?.set(hostId, listing)
+      listing = this.listHostInventoryForExitProof(hostId)
+      if (listing) {
+        inventories?.set(hostId, listing)
+      }
     }
-    const index = await listing
-    return index
-      ? classifyIndexedWorkerTerminalProcessIncarnation(processIncarnation, index)
-      : 'unverifiable'
+    // A remote host may not have rebooted with this one; locally, a PTY from an earlier boot is gone whoever owned it.
+    const startedInEarlierBoot = async (): Promise<boolean> =>
+      hostScope.kind !== 'ssh' &&
+      localWorkerTerminalStartedInEarlierBoot(
+        this.getOrchestrationDbIfAvailable(),
+        processIncarnation,
+        await readSystemBootId()
+      )
+    const inventory = listing ? await listing : null
+    if (!inventory) {
+      return (await startedInEarlierBoot()) ? 'exited' : 'unverifiable'
+    }
+    // Check live matches and authoritative daemon listings first so live in-process PTYs never touch SQLite.
+    const direct = classifyIndexedWorkerTerminalProcessIncarnation(
+      processIncarnation,
+      inventory.index,
+      !inventory.inProcessOwner
+    )
+    if (direct !== 'unverifiable' || !inventory.inProcessOwner) {
+      return direct
+    }
+    // This process's own provider can vouch only for PTYs it saw exit; others may live in a daemon it never reached.
+    const absenceProvesExit =
+      this.inProcessWorkerExits.has(this.getOrchestrationDbIfAvailable(), processIncarnation) ||
+      (await startedInEarlierBoot())
+    return classifyIndexedWorkerTerminalProcessIncarnation(
+      processIncarnation,
+      inventory.index,
+      absenceProvesExit
+    )
+  }
+
+  /** An SSH relay answers only for its own host; locally, the provider that answered decides what silence means. */
+  private listHostInventoryForExitProof(
+    hostId: ExecutionHostId
+  ): Promise<WorkerTerminalHostInventory | null> | null {
+    const controller = this.ptyController
+    const listed =
+      hostId === LOCAL_EXECUTION_HOST_ID
+        ? controller?.listLocalProcessesForExitProof?.()
+        : controller?.listProcesses?.(hostId).then((processes) => ({
+            processes,
+            inProcessOwner: false
+          }))
+    if (!listed) {
+      return null
+    }
+    return withTimeoutResult(listed, PTY_CONTROLLER_LIST_TIMEOUT_MS).then((result) =>
+      result.ok
+        ? {
+            index: indexWorkerTerminalProcesses(result.value.processes),
+            inProcessOwner: result.value.inProcessOwner
+          }
+        : null
+    )
+  }
+
+  recordInProcessPtyExit(processIncarnation: string): void {
+    this.inProcessWorkerExits.record(this.getOrchestrationDbIfAvailable(), processIncarnation)
   }
 
   protected getTerminalTopologyRevision(worktreeId: string): number {
@@ -123,7 +183,12 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
       if (!inventory) {
         throw new Error('terminal_liveness_unavailable')
       }
-      return this.adoptTerminalOrphansFromInventoryUnderMutation(request, workspace, inventory)
+      return this.adoptTerminalOrphansFromInventoryUnderMutation(
+        request,
+        workspace,
+        inventory,
+        'client'
+      )
     })
   }
 }

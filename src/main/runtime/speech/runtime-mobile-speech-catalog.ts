@@ -11,7 +11,12 @@ import {
   isLocalSpeechModel,
   SPEECH_MODEL_CATALOG
 } from '../../speech/model-catalog'
+import { speechModelRatingLanguage } from '../../../shared/speech/models/speech-model-quality'
 import { isOfferedSpeechModel } from '../../../shared/speech/models/speech-model-retirement'
+import {
+  favorsAccurateSpeechModel,
+  suggestSpeechModel
+} from '../../../shared/speech/models/speech-model-suggestion'
 import { getSpeechModelManager, getSpeechSttService } from '../../speech/speech-runtime-service'
 import { hasLocalSpeechRecognizer } from '../../speech/stt-worker-paths'
 import {
@@ -33,11 +38,29 @@ export type OpenAiSpeechKeyStatus = {
   protection: SecretAtRestProtection | null
 }
 
+// The catalog default keeps the tag while it hears the language; otherwise the tag goes to one that does.
+function recommendedSpeechModelId(
+  voice: VoiceSettings,
+  locale: string | undefined
+): string | undefined {
+  const language = speechModelRatingLanguage(voice.dictationLanguage, locale)
+  const catalogDefault = SPEECH_MODEL_CATALOG.find((manifest) => manifest.recommended)
+  if (language === undefined || catalogDefault?.languages.includes(language)) {
+    return catalogDefault?.id
+  }
+  return suggestSpeechModel(SPEECH_MODEL_CATALOG, language, {
+    favorAccuracy: favorsAccurateSpeechModel(process, voice.speechGpu)
+  })?.id
+}
+
 export class RuntimeMobileSpeechCatalog {
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
   /** `worktreeId` picks the repo terms a phone recognizing on its own spells with. */
-  async list(worktreeId?: string): Promise<RuntimeSpeechSetupState> {
+  async list({
+    worktreeId,
+    locale
+  }: { worktreeId?: string; locale?: string } = {}): Promise<RuntimeSpeechSetupState> {
     const store = this.requireStore()
     const voice = store.getSettings().voice ?? getDefaultVoiceSettings()
     const states = await getSpeechModelManager(store).getModelStates()
@@ -52,6 +75,7 @@ export class RuntimeMobileSpeechCatalog {
           manifest.provider === 'openai' ||
           stateById.get(manifest.id)?.status === 'ready')
     )
+    const recommendedId = recommendedSpeechModelId(voice, locale)
     const models: RuntimeSpeechModelSummary[] = runnable.map((manifest) => {
       const state = stateById.get(manifest.id)
       return {
@@ -61,7 +85,7 @@ export class RuntimeMobileSpeechCatalog {
         provider: isLocalSpeechModel(manifest) ? 'local' : 'openai',
         ...(manifest.provider === 'local' ? {} : { cloudService: manifest.provider }),
         sizeBytes: manifest.sizeBytes ?? null,
-        recommended: manifest.recommended === true,
+        recommended: manifest.id === recommendedId,
         status: state?.status ?? 'not-downloaded',
         progress: state?.progress ?? null
       }
@@ -94,7 +118,7 @@ export class RuntimeMobileSpeechCatalog {
     return { started: true }
   }
 
-  async delete(modelId: string): Promise<RuntimeSpeechSetupState> {
+  async delete(modelId: string, locale?: string): Promise<RuntimeSpeechSetupState> {
     const store = this.requireWritableStore()
     try {
       await deleteLocalSpeechModel({
@@ -109,7 +133,7 @@ export class RuntimeMobileSpeechCatalog {
     } catch (error) {
       throw new Error(getSpeechModelDeletionErrorCode(error) ?? 'voice_model_delete_failed')
     }
-    return this.list()
+    return this.list({ locale })
   }
 
   async configure(params: {
@@ -117,6 +141,7 @@ export class RuntimeMobileSpeechCatalog {
     modelId?: string
     dictationMode?: 'toggle' | 'hold'
     dictationHoldToRecord?: boolean
+    locale?: string
   }): Promise<RuntimeSpeechSetupState> {
     const store = this.requireWritableStore()
     const current = store.getSettings().voice ?? getDefaultVoiceSettings()
@@ -139,7 +164,7 @@ export class RuntimeMobileSpeechCatalog {
           : {})
     }
     store.updateSettings?.({ voice: nextVoice }, { notifyListeners: true })
-    return this.list()
+    return this.list({ locale: params.locale })
   }
 
   /** Set cloud dictation keys over RPC for headless hosts without Settings; seal with the transcribing host's secret store. */

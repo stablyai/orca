@@ -1,6 +1,10 @@
-// A bot's chats in the host list, from the model the desktop sidebar draws: each chat with an open
-// tab, then (while it is open) its workers' lines and their paging.
-import { botChatFoldKey, type BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
+// A bot's chats in the host list, from the model the desktop sidebar draws: Home Chat and every
+// chat with an open tab, then (while it is open) its workers' lines and their paging.
+import {
+  botChatFoldKey,
+  botOwnChatTree,
+  type BotChatFold
+} from '../../../src/shared/bots/bot-chat-tree'
 import { buildBotSidebarTree } from '../../../src/shared/bots/bot-sidebar-tree'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
@@ -26,15 +30,16 @@ export function hostBotChatItems(args: {
   if (!tree || tree.chats.length === 0) {
     return null
   }
+  const ownTree = botOwnChatTree(tree)
   const dim = args.dimmed ? { dimmed: true as const } : {}
   const keyOf = (chatId: string) => botChatFoldKey(hostKey, botId, chatId)
   const view = buildBotSidebarTree({
-    chats: tree.chats,
+    chats: ownTree.chats,
     workspaces: args.branches,
-    workspaceChats: tree.workspaceChats,
+    workspaceChats: ownTree.workspaceChats,
     foldOf: (chatId) => args.folds[keyOf(chatId)],
     stepsOf: (chatId) => args.steps[keyOf(chatId)] ?? 0,
-    activeLineId: args.branches.find((branch) => branch.lines[0]?.row.isActive)?.id ?? null
+    activeLine: args.branches.find((branch) => branch.lines.some((line) => line.row.isActive))
   })
   const lineItems = (
     branch: HostBotWorkerBranch,

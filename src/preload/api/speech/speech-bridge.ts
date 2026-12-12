@@ -1,4 +1,5 @@
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
+import type { SonioxRegion } from '../../../shared/speech/soniox-region'
 import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
 import { ipcRenderer } from 'electron'
 import type {
@@ -32,12 +33,17 @@ export const speechApi = {
   getSonioxApiKeyStatus: (): Promise<{
     configured: boolean
     protection: SecretAtRestProtection | null
+    region: SonioxRegion | null
   }> => ipcRenderer.invoke('speech:getSonioxApiKeyStatus'),
   saveSonioxApiKey: (
-    apiKey: string
-  ): Promise<{ configured: boolean; protection: SecretAtRestProtection | null }> =>
-    ipcRenderer.invoke('speech:saveSonioxApiKey', apiKey),
-  clearSonioxApiKey: (): Promise<{ configured: boolean; protection: null }> =>
+    apiKey: string,
+    region: SonioxRegion
+  ): Promise<{
+    configured: boolean
+    protection: SecretAtRestProtection | null
+    region: SonioxRegion
+  }> => ipcRenderer.invoke('speech:saveSonioxApiKey', apiKey, region),
+  clearSonioxApiKey: (): Promise<{ configured: boolean; protection: null; region: null }> =>
     ipcRenderer.invoke('speech:clearSonioxApiKey'),
   getOpenAiCompatibleProvider: (): Promise<OpenAiCompatibleSpeechProviderSummary | null> =>
     ipcRenderer.invoke('speech:getOpenAiCompatibleProvider'),
@@ -87,10 +93,10 @@ export const speechApi = {
       // Only cloud sessions have an upload cap, and they never get a port.
       return Promise.resolve(false)
     }
-    // Buffer preserves sample bytes across the contextBridge/IPC boundary.
+    // A byte view preserves sample bytes across the contextBridge/IPC boundary.
     return ipcRenderer.invoke(
       'speech:feedAudio',
-      Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength),
+      new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength),
       sampleRate,
       sessionId
     )
