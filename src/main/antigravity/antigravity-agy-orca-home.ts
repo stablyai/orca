@@ -24,6 +24,7 @@ import {
 import { hasAntigravityChatApiKey } from './antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from './antigravity-chat-credential'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
+import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   agyUserConfigPath,
   agyUserSettingsPath,
@@ -233,10 +234,19 @@ export const antigravityAgyOrcaAccount = orcaHomeAccount(ANTIGRAVITY_AGY_CHAT_HO
 export const antigravityLegacyOrcaAccount = orcaHomeAccount(ANTIGRAVITY_CHAT_HOME_FOLDER)
 
 /** A chat-naming run's own home, removed with everything agy kept there once agy exits: the chat's
- *  sign-in method and login, without its skills, rules or account restore. */
-export function antigravityAgyNamingAccount(home: string): AcpAccountBinding {
+ *  sign-in method, login and installation_id, without its skills, rules or account restore. */
+export function antigravityAgyNamingAccount(
+  home: string,
+  chatAppDataDir: string
+): AcpAccountBinding {
+  const account = orcaHomeAccount(basename(home), 'naming')
   return {
-    ...orcaHomeAccount(basename(home), 'naming'),
-    resolve: async () => ({ variable: VARIABLE, path: home })
+    ...account,
+    resolve: async () => ({ variable: VARIABLE, path: home }),
+    prepare: async (...args) => {
+      const prepared = await account.prepare?.(...args)
+      await shareAntigravityInstallationId(chatAppDataDir, join(home, ANTIGRAVITY_ACP_HOME))
+      return prepared
+    }
   }
 }

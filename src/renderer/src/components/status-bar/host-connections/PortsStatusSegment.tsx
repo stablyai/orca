@@ -1,10 +1,12 @@
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import React, { useCallback, useMemo, useState } from 'react'
 import { Plug, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
 import { useQuietPortScan } from '@/lib/workspace-ports/use-quiet-port-scan'
-import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getUnavailableWorkspacePortHosts,
   type WorkspacePortHostRef
@@ -19,18 +21,18 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-
 import { PortRow, WorkspaceGroupRows } from './ports-status-popover-rows'
 import { useTranslate } from '@/i18n/use-translate'
 
-export function PortsStatusSegment(): React.JSX.Element {
+export const PortsStatusSegment = React.memo(function PortsStatusSegment(): React.JSX.Element {
   const t = useTranslate()
   const scan = useAppStore((s) => s.workspacePortScan?.result ?? null)
   const refreshing = useAppStore((s) => s.workspacePortScanRefreshing)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const [open, setOpen] = useState(false)
+  const hasOpened = useLatchedOpen(open)
+  const activeWorktreeId = useAppStore((s) => (hasOpened ? s.activeWorktreeId : null))
   const scansByKey = useAppStore((s) => s.workspacePortScansByKey)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const [open, setOpen] = useState(false)
   const [externalOpen, setExternalOpen] = useState(false)
   const { pending: openScanPending, scan: scanOnOpen } = useQuietPortScan()
-  const runtimeTarget = useWorktreeRuntimeTarget(activeWorktreeId)
 
   const workspaceGroups = useMemo(() => getWorkspacePortGroups(scan), [scan])
   const externalPorts = useMemo(() => getExternalWorkspacePorts(scan), [scan])
@@ -77,13 +79,17 @@ export function PortsStatusSegment(): React.JSX.Element {
         return
       }
       recordFeatureInteraction('ports')
+      const state = useAppStore.getState()
+      const runtimeTarget = runtimeRpcTargetForAuthorityKey(
+        getExecutionHostIdForWorktree(state, state.activeWorktreeId)
+      )
       if (!runtimeTarget) {
         return
       }
       // Refresh on open to close the quiet 30-second poll window without flashing icons.
       scanOnOpen(runtimeTarget)
     },
-    [recordFeatureInteraction, runtimeTarget, scanOnOpen]
+    [recordFeatureInteraction, scanOnOpen]
   )
 
   return (
@@ -131,121 +137,123 @@ export function PortsStatusSegment(): React.JSX.Element {
         </TooltipContent>
       </Tooltip>
 
-      <PopoverContent
-        side="top"
-        align="end"
-        sideOffset={8}
-        {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-        className="w-[24rem] max-w-[calc(100vw-2rem)] p-0"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-      >
-        <SelectedTextCopyMenu>
-          <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
-            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-foreground">
-              <Plug className="size-3 shrink-0 text-muted-foreground" />
-              <span className="truncate">
-                {t('auto.components.status.bar.PortsStatusSegment.c22ea609fd', 'Ports')}
+      {hasOpened ? (
+        <PopoverContent
+          side="top"
+          align="end"
+          sideOffset={8}
+          {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+          className="w-[24rem] max-w-[calc(100vw-2rem)] p-0"
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          <SelectedTextCopyMenu>
+            <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+              <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-foreground">
+                <Plug className="size-3 shrink-0 text-muted-foreground" />
+                <span className="truncate">
+                  {t('auto.components.status.bar.PortsStatusSegment.c22ea609fd', 'Ports')}
+                </span>
+              </div>
+              <span className="text-[11px] tabular-nums text-muted-foreground">
+                {t(
+                  'auto.components.status.bar.PortsStatusSegment.2b84c4d11f',
+                  '{{value0}} workspace · {{value1}} external',
+                  { value0: workspacePortCount, value1: externalPorts.length }
+                )}
               </span>
             </div>
-            <span className="text-[11px] tabular-nums text-muted-foreground">
-              {t(
-                'auto.components.status.bar.PortsStatusSegment.2b84c4d11f',
-                '{{value0}} workspace · {{value1}} external',
-                { value0: workspacePortCount, value1: externalPorts.length }
-              )}
-            </span>
-          </div>
 
-          {unavailableNotices.length > 0 && !noticeReplacesList && (
-            <PortScanUnavailableNotices
-              notices={unavailableNotices}
-              className="border-b border-border/40 px-3 py-1.5 text-[11px] text-muted-foreground"
-            />
-          )}
+            {unavailableNotices.length > 0 && !noticeReplacesList && (
+              <PortScanUnavailableNotices
+                notices={unavailableNotices}
+                className="border-b border-border/40 px-3 py-1.5 text-[11px] text-muted-foreground"
+              />
+            )}
 
-          {noticeReplacesList ? (
-            <PortScanUnavailableNotices
-              notices={unavailableNotices}
-              className="px-3 py-3 text-xs text-muted-foreground"
-            />
-          ) : (
-            <div className="max-h-[28rem] overflow-y-auto scrollbar-sleek">
-              {workspaceGroups.length > 0 ? (
-                workspaceGroups.map((group) => (
-                  <WorkspaceGroupRows
-                    key={group.worktreeId}
-                    group={group}
-                    activeWorktreeId={activeWorktreeId}
-                  />
-                ))
-              ) : (
-                <div className="px-3 py-4 text-center text-xs text-muted-foreground">
-                  {refreshing || openScanPending
-                    ? t(
-                        'auto.components.status.bar.PortsStatusSegment.c174bbbfed',
-                        'Scanning for workspace ports...'
-                      )
-                    : t(
-                        'auto.components.status.bar.PortsStatusSegment.3a87d54dfb',
-                        'No workspace ports detected'
-                      )}
-                </div>
-              )}
-
-              <section className="border-t border-border/60">
-                <button
-                  type="button"
-                  className="sticky top-0 z-10 flex w-full items-center gap-1.5 border-b border-border/40 bg-popover px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground hover:bg-[color-mix(in_srgb,var(--accent)_50%,var(--popover))] hover:text-foreground"
-                  aria-expanded={externalOpen}
-                  onClick={() => {
-                    recordFeatureInteraction('ports')
-                    setExternalOpen((value) => !value)
-                  }}
-                >
-                  <span className="min-w-0 truncate">
-                    {t(
-                      'auto.components.status.bar.PortsStatusSegment.7dac3ecc9d',
-                      'External Ports'
-                    )}
-                  </span>
-                  <span className="ml-auto shrink-0 font-mono text-[10px]">
-                    {externalPorts.length}
-                  </span>
-                  {externalOpen ? (
-                    <ChevronDown className="size-3 shrink-0" />
-                  ) : (
-                    <ChevronRight className="size-3 shrink-0" />
-                  )}
-                </button>
-                {externalOpen && (
-                  <div className="px-1 pb-1">
-                    {externalPorts.length > 0 ? (
-                      externalPorts.map((port) => (
-                        <PortRow
-                          key={port.id}
-                          port={port}
-                          activeWorktreeId={activeWorktreeId}
-                          external
-                        />
-                      ))
-                    ) : (
-                      <div className="px-2 py-2 text-xs text-muted-foreground">
-                        {t(
-                          'auto.components.status.bar.PortsStatusSegment.4ebf90c12e',
-                          'No external ports detected'
+            {noticeReplacesList ? (
+              <PortScanUnavailableNotices
+                notices={unavailableNotices}
+                className="px-3 py-3 text-xs text-muted-foreground"
+              />
+            ) : (
+              <div className="max-h-[28rem] overflow-y-auto scrollbar-sleek">
+                {workspaceGroups.length > 0 ? (
+                  workspaceGroups.map((group) => (
+                    <WorkspaceGroupRows
+                      key={group.worktreeId}
+                      group={group}
+                      activeWorktreeId={activeWorktreeId}
+                    />
+                  ))
+                ) : (
+                  <div className="px-3 py-4 text-center text-xs text-muted-foreground">
+                    {refreshing || openScanPending
+                      ? t(
+                          'auto.components.status.bar.PortsStatusSegment.c174bbbfed',
+                          'Scanning for workspace ports...'
+                        )
+                      : t(
+                          'auto.components.status.bar.PortsStatusSegment.3a87d54dfb',
+                          'No workspace ports detected'
                         )}
-                      </div>
-                    )}
                   </div>
                 )}
-              </section>
-            </div>
-          )}
-        </SelectedTextCopyMenu>
-      </PopoverContent>
+
+                <section className="border-t border-border/60">
+                  <button
+                    type="button"
+                    className="sticky top-0 z-10 flex w-full items-center gap-1.5 border-b border-border/40 bg-popover px-3 py-2 text-left text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground hover:bg-[color-mix(in_srgb,var(--accent)_50%,var(--popover))] hover:text-foreground"
+                    aria-expanded={externalOpen}
+                    onClick={() => {
+                      recordFeatureInteraction('ports')
+                      setExternalOpen((value) => !value)
+                    }}
+                  >
+                    <span className="min-w-0 truncate">
+                      {t(
+                        'auto.components.status.bar.PortsStatusSegment.7dac3ecc9d',
+                        'External Ports'
+                      )}
+                    </span>
+                    <span className="ml-auto shrink-0 font-mono text-[10px]">
+                      {externalPorts.length}
+                    </span>
+                    {externalOpen ? (
+                      <ChevronDown className="size-3 shrink-0" />
+                    ) : (
+                      <ChevronRight className="size-3 shrink-0" />
+                    )}
+                  </button>
+                  {externalOpen && (
+                    <div className="px-1 pb-1">
+                      {externalPorts.length > 0 ? (
+                        externalPorts.map((port) => (
+                          <PortRow
+                            key={port.id}
+                            port={port}
+                            activeWorktreeId={activeWorktreeId}
+                            external
+                          />
+                        ))
+                      ) : (
+                        <div className="px-2 py-2 text-xs text-muted-foreground">
+                          {t(
+                            'auto.components.status.bar.PortsStatusSegment.4ebf90c12e',
+                            'No external ports detected'
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+          </SelectedTextCopyMenu>
+        </PopoverContent>
+      ) : null}
     </Popover>
   )
-}
+})
 
 type PortScanUnavailableNotice = { id: string; host: string; reason: string }
 

@@ -146,7 +146,7 @@ export function useBotToolsPage(
                   kind: 'unconfirmed' as const,
                   detail: t(
                     'bots.tools.checkUnfinished',
-                    'The native check did not finish. Check again to retry.'
+                    'The check did not finish. Check again to retry.'
                   )
                 }
               ])

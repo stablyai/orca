@@ -14,7 +14,6 @@ import type { CloudDatabase as PushDatabase } from '@orca-cloud/cloud-database/c
 import { createPushServer } from '../push-server.js'
 
 export const GATEWAY_ORIGIN = 'https://push.onorca.dev'
-export const APNS_TOKEN = 'a'.repeat(64)
 export const FCM_TOKEN = 'cQ1abcDEF_gh:APA91bZZ-zz0123456789abcdefghijklmnopqrstuvwxyz'
 
 export function notification(overrides: Record<string, unknown> = {}): Record<string, unknown> {

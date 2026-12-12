@@ -27,6 +27,7 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${REPO:-stablyai/orca}"
 BUCKET="${BUCKET:-orca-downloads}"
 PUBLIC_BASE="${PUBLIC_BASE:-https://downloads.orca.dev}"
@@ -147,8 +148,24 @@ upload() {
   log "uploaded $PUBLIC_BASE/$key"
 }
 
-MIRRORED=()
-for name in "${REQUESTED_ASSETS[@]}"; do
+copy_alias() {
+  local file="$1" src_key="$2" dst_key="$3" cache="$4" type="$5"
+  local disposition
+  disposition="attachment; filename=\"$(basename "$file")\""
+  if [[ "$UPLOADER" == "s3" ]]; then
+    # Server-side copy in R2 avoids uploading every multi-hundred-MB installer twice.
+    retry 5 aws s3 cp "s3://$BUCKET/$src_key" "s3://$BUCKET/$dst_key" --endpoint-url "$R2_ENDPOINT" \
+      --metadata-directive REPLACE --content-type "$type" --cache-control "$cache" \
+      --content-disposition "$disposition" --only-show-errors
+    log "copied $PUBLIC_BASE/$dst_key"
+  else
+    upload "$file" "$dst_key" "$cache" "$type"
+  fi
+}
+
+ensure_downloaded_asset() {
+  local name="$1"
+  local asset size digest url out
   asset="$(jq -c --arg n "$name" '.assets[] | select(.name == $n)' <<<"$RELEASE_JSON")"
   if [[ -z "$asset" ]]; then log "asset not in $TAG: $name"; exit 1; fi
   size="$(jq -r .size <<<"$asset")"
@@ -167,14 +184,98 @@ for name in "${REQUESTED_ASSETS[@]}"; do
     log "downloading $name ($size bytes)"
     retry 10 download "$url" "$out" "$size" "$digest"
   fi
+}
 
+has_release_asset() {
+  local name="$1"
+  jq -e --arg n "$name" '.assets[] | select(.name == $n)' <<<"$RELEASE_JSON" >/dev/null
+}
+
+# Require matching bridge manifests whenever REQUIRE_BRIDGE_MANIFESTS=1 (all new releases via
+# release-cut) or when the release already carries either stable*.yml (bridge-era manual backfill).
+# Pre-bridge historical tags with neither stable.yml nor stable-arm64.yml remain eligible for backfill.
+release_requires_bridge_manifests() {
+  [[ "${REQUIRE_BRIDGE_MANIFESTS:-0}" == "1" ]] ||
+    has_release_asset "stable.yml" ||
+    has_release_asset "stable-arm64.yml"
+}
+
+X64_MANIFESTS_VERIFIED=0
+verify_windows_x64_manifests() {
+  if [[ "$X64_MANIFESTS_VERIFIED" == "1" || "$TAG" != v* ]]; then
+    return 0
+  fi
+  if ! release_requires_bridge_manifests; then
+    log "pre-bridge release $TAG has no stable*.yml manifests; skipping bridge x64 manifest check"
+    X64_MANIFESTS_VERIFIED=1
+    return 0
+  fi
+  ensure_downloaded_asset "latest.yml"
+  ensure_downloaded_asset "stable.yml"
+  if ! cmp -s "$WORK_DIR/latest.yml" "$WORK_DIR/stable.yml"; then
+    log "stable.yml is not byte-identical to latest.yml on $TAG"
+    exit 1
+  fi
+  X64_MANIFESTS_VERIFIED=1
+}
+
+ARM64_TRIPLE_VERIFIED=0
+verify_windows_arm64_triple() {
+  if [[ "$ARM64_TRIPLE_VERIFIED" == "1" || "$TAG" != v* ]]; then
+    return 0
+  fi
+  ensure_downloaded_asset "latest-arm64.yml"
+  ensure_downloaded_asset "orca-windows-setup-arm64.exe.blockmap"
+  local verify_args=("$SCRIPT_DIR/windows-arm64-carry-forward.mjs" verify-local "$TAG" "$WORK_DIR")
+  if release_requires_bridge_manifests; then
+    ensure_downloaded_asset "stable-arm64.yml"
+  else
+    log "pre-bridge release $TAG has no stable*.yml manifests; verifying legacy ARM64 triple"
+    verify_args+=(--allow-missing-bridge-manifest)
+  fi
+  # Accept carried-forward Windows ARM64 sets whose manifest version is older than $TAG,
+  # while proving the ARM64 manifest(s), installer exe, and blockmap belong together.
+  node "${verify_args[@]}" >&2
+  ARM64_TRIPLE_VERIFIED=1
+}
+
+mirror_one_asset() {
+  local name="$1"
+  ensure_downloaded_asset "$name"
+  local out="$WORK_DIR/$name"
+  local type
   type="$(content_type_for "$name")"
   upload "$out" "releases/$TAG/$name" "public, max-age=31536000, immutable" "$type"
   if [[ -n "$ALIAS_PREFIX" ]]; then
     # Short TTL so the alias moves to the next release quickly.
-    upload "$out" "$ALIAS_PREFIX/$name" "public, max-age=300" "$type"
+    copy_alias "$out" "releases/$TAG/$name" "$ALIAS_PREFIX/$name" "public, max-age=300" "$type"
   fi
+}
+
+# Verify Windows bridge manifests and the carried-forward ARM64 triple before mirroring any assets.
+for name in "${REQUESTED_ASSETS[@]}"; do
+  if [[ "$name" == "orca-windows-setup.exe" ]]; then
+    verify_windows_x64_manifests
+  elif [[ "$name" == "orca-windows-setup-arm64.exe" ]]; then
+    ensure_downloaded_asset "$name"
+    verify_windows_arm64_triple
+  fi
+done
+
+# Mirror assets concurrently (up to 4 at a time) to avoid serializing ~1.5 GB of downloads and uploads.
+MIRRORED=()
+pids=()
+for name in "${REQUESTED_ASSETS[@]}"; do
+  mirror_one_asset "$name" &
+  pids+=("$!")
   MIRRORED+=("$name")
+  if (( ${#pids[@]} >= 4 )); then
+    wait "${pids[0]}"
+    pids=("${pids[@]:1}")
+  fi
+done
+for pid in "${pids[@]}"; do
+  wait "$pid"
 done
 
 if [[ -n "$ALIAS_PREFIX" ]]; then

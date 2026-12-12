@@ -4,6 +4,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type {
   AcpConversationBackend,
   AcpConversationBackendLaunch,
+  AcpConversationBackendReplacementDetail,
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
 import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
@@ -111,28 +112,69 @@ function resumeModelInventory(response: Parameters<AcpConversationBackend['recor
   return { ids: modelSelectOptionIds(option), current: option?.currentValue }
 }
 
-function replacementReasonBeforeResume(
+type ReplacementDiagnosis = {
+  reason: AcpConversationBackendReplacementReason
+  detail: AcpConversationBackendReplacementDetail
+}
+
+function diagnoseReplacementBeforeResume(
   cursor: string | undefined,
   launch: AcpConversationBackendLaunch
-): AcpConversationBackendReplacementReason | undefined {
+): ReplacementDiagnosis | undefined {
   const recorded = readAgyConversationBackend(cursor)
   if (recorded !== undefined && recorded.auth !== authRoute(launch)) {
-    return 'backend-changed'
+    return { reason: 'backend-changed', detail: 'auth-changed' }
   }
   const currentHashes = launchMcpNameHashes(launch)
   const recordedMcp = recorded?.mcp
   if (recordedMcp === undefined) {
-    // Any pre-fix Orca cursor (recorded without `mcp`) or untracked bot/MCP launch may hold stale
-    // un-suffixed MCP servers in agy's conversation DB, even if the current server list is empty.
-    return recorded !== undefined || launch.botScopedMcp === true || currentHashes.length > 0
-      ? 'mcp-servers-changed'
+    if (cursor != null && cursor !== '' && recorded === undefined) {
+      // A present but malformed, oversized, or newer-schema cursor must fail closed.
+      return { reason: 'backend-changed', detail: 'unrecognized-cursor' }
+    }
+    if (launch.botScopedMcp === true) {
+      return {
+        reason: 'mcp-servers-changed',
+        detail: recorded !== undefined ? 'pre-mcp-cursor' : 'cursorless-bot-scope'
+      }
+    }
+    if (recorded !== undefined) {
+      // Pre-fix non-bot sessions on a host with absent MCP config cannot hold stale Orca servers.
+      return launch.hostMcpConfigAbsent === true && currentHashes.length === 0
+        ? undefined
+        : { reason: 'mcp-servers-changed', detail: 'pre-mcp-cursor' }
+    }
+    // Adopted external conversations never had Orca MCP servers attached; adding current ones is additive.
+    if (launch.adopted === true) {
+      return undefined
+    }
+    return currentHashes.length > 0
+      ? { reason: 'mcp-servers-changed', detail: 'cursorless-with-mcp' }
       : undefined
   }
   if (Array.isArray(recordedMcp)) {
     const currentSet = new Set(currentHashes)
-    return recordedMcp.some((hash) => !currentSet.has(hash)) ? 'mcp-servers-changed' : undefined
+    return recordedMcp.some((hash) => !currentSet.has(hash))
+      ? { reason: 'mcp-servers-changed', detail: 'mcp-server-removed' }
+      : undefined
   }
-  return encodeMcpState(currentHashes) !== recordedMcp ? 'mcp-servers-changed' : undefined
+  return encodeMcpState(currentHashes) !== recordedMcp
+    ? { reason: 'mcp-servers-changed', detail: 'mcp-digest-changed' }
+    : undefined
+}
+
+function replacementReasonBeforeResume(
+  cursor: string | undefined,
+  launch: AcpConversationBackendLaunch
+): AcpConversationBackendReplacementReason | undefined {
+  return diagnoseReplacementBeforeResume(cursor, launch)?.reason
+}
+
+function replacementDetailBeforeResume(
+  cursor: string | undefined,
+  launch: AcpConversationBackendLaunch
+): AcpConversationBackendReplacementDetail | undefined {
+  return diagnoseReplacementBeforeResume(cursor, launch)?.detail
 }
 
 export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
@@ -166,6 +208,7 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     return parsed ? `${parsed.family}${parsed.separator}${effort}` : model
   },
   replacementReasonBeforeResume,
+  replacementDetailBeforeResume,
   movedBeforeResume: (cursor, launch) =>
     replacementReasonBeforeResume(cursor, launch) !== undefined,
   movedAfterResume: (cursor, response) => {

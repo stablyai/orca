@@ -25,6 +25,27 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
+  it("reads Cline's and Python clients' streamable HTTP entries as Cline's docs write them", () => {
+    expect(
+      paste(`{
+        "mcpServers": {
+          "linear": {
+            "type": "streamableHttp",
+            "url": "https://mcp.linear.app/mcp",
+            "headers": { "X-Team": "a" },
+            "disabled": false,
+            "autoApprove": ["list_issues"],
+            "timeout": 60
+          },
+          "docs": { "transport": "streamable_http", "url": "https://docs.example.com/mcp" }
+        }
+      }`)
+    ).toEqual([
+      { name: 'linear', url: 'https://mcp.linear.app/mcp', headers: { 'X-Team': 'a' } },
+      { name: 'docs', url: 'https://docs.example.com/mcp' }
+    ])
+  })
+
   it('reads a copied entry fragment and a bare entry', () => {
     expect(paste('"my.server": { "httpUrl": "https://mcp.example.com/mcp" }')).toEqual([
       { name: 'my-server', url: 'https://mcp.example.com/mcp' }

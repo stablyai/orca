@@ -9,7 +9,7 @@ import type { MobileDeviceIdentity } from '../../../shared/remote-runtime/pairin
 
 export type MobileApi = {
   listNetworkInterfaces: () => Promise<{
-    interfaces: { name: string; address: string; hasDefaultRoute?: boolean }[]
+    interfaces: { name: string; address: string; hasDefaultRoute?: boolean; tunnel?: boolean }[]
   }>
   getPairingQR: (args?: {
     address?: string
