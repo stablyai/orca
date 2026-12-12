@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import type { PluginAppThemeRules } from '../../../shared/plugins/appearance/plugin-app-theme-rules'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { writeSecureFile } from '../../../shared/secure-storage/secure-file'
@@ -13,6 +14,7 @@ import type {
 } from '../../../shared/plugins/workers/plugin-host-api'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { getPluginsDataDir, isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { PluginAppThemeRulesStore } from './plugin-app-theme-rules-store'
 import type { PluginService } from '../plugin-service'
 import { pluginDataDir } from '../storage/plugin-storage-store'
 import {
@@ -52,6 +54,7 @@ function assertActive(scope: PluginHostCallScope): void {
 export class PluginAppearanceService {
   // Why random revisions: ABA settings changes must still invalidate stale conditional writes.
   private readonly owners = new Map<string, OwnerState>()
+  private readonly contextRules: PluginAppThemeRulesStore
   private revision = randomBytes(32).toString('hex')
   private fingerprint: string | null = null
 
@@ -63,7 +66,9 @@ export class PluginAppearanceService {
       changed: () => void
       warn: (pluginKey: string, message: string) => void
     }
-  ) {}
+  ) {
+    this.contextRules = new PluginAppThemeRulesStore(options)
+  }
 
   /** Current conditional-update revision for the desktop appearance selection. */
   read(): PluginHostResult<'appearance.read'> {
@@ -176,14 +181,32 @@ export class PluginAppearanceService {
     }
   }
 
+  async setAppThemeRules(
+    pluginKey: string,
+    configuration: PluginAppThemeRules | null,
+    scope: PluginHostCallScope
+  ): Promise<PluginHostResult<'appearance.setAppThemeRules'>> {
+    if (await this.contextRules.set(pluginKey, configuration, () => assertActive(scope))) {
+      this.options.changed()
+    }
+    return { ok: true }
+  }
+
   /** Reloads persisted snapshots at startup and drops owners that are no longer installed. */
-  reconcile(discovered: readonly DiscoveredPlugin[]): void {
+  async reconcile(discovered: readonly DiscoveredPlugin[]): Promise<void> {
     const present = new Set<string>()
+    const contextualOwners = new Set<string>()
     for (const plugin of discovered) {
       if (isInvalidDiscoveredPlugin(plugin)) {
         continue
       }
       present.add(plugin.pluginKey)
+      if (
+        plugin.manifest.contributes.themes.length > 0 &&
+        plugin.manifest.capabilities.some(({ kind }) => kind === 'appearance:write')
+      ) {
+        contextualOwners.add(plugin.pluginKey)
+      }
       if (this.owners.has(plugin.pluginKey)) {
         continue
       }
@@ -208,6 +231,7 @@ export class PluginAppearanceService {
         this.owners.delete(key)
       }
     }
+    await this.contextRules.reconcile(contextualOwners)
   }
 
   /** App themes owned by approved plugins; unapproved owners stay hidden and fall back to built-ins. */
@@ -217,7 +241,7 @@ export class PluginAppearanceService {
     this.overlay(
       entries,
       this.active().map((theme) => theme.app)
-    )
+    ).map((entry) => this.contextRules.decorate(entry))
 
   /** Terminal themes owned by approved plugins; mirrors the app overlay contract. */
   readonly overlayTerminalThemes = (

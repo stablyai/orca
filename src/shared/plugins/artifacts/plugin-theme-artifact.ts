@@ -1,3 +1,4 @@
+import { pluginAppThemeRulesSchema } from '../appearance/plugin-app-theme-rules'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
@@ -288,6 +289,7 @@ const pluginThemeRegistrationSchema = lazyZodSchema(() =>
       ),
       tokenColors: pluginThemeTokenColorsSchema.optional(),
       background: tolerantPluginThemeBackgroundRegistration,
+      contextRules: pluginAppThemeRulesSchema.optional(),
       id: pluginContentIdSchema,
       /** Changes whenever the theme's content does, so a cached paint can be checked. */
       revision: z.string().max(128),

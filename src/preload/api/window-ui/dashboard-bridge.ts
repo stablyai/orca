@@ -3,6 +3,7 @@ import type {
   DashboardRevealAgentArgs,
   DashboardSnapshot
 } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { DashboardAppTheme } from '../../../shared/plugins/appearance/dashboard-app-theme'
 import type { PreloadApi } from '../../api-types'
 
 export const dashboardApi = {
@@ -10,6 +11,14 @@ export const dashboardApi = {
 
   publishSnapshot: (snapshot: DashboardSnapshot): Promise<void> =>
     ipcRenderer.invoke('dashboard:publishSnapshot', snapshot),
+  publishAppTheme: (selection: DashboardAppTheme | null): Promise<void> =>
+    ipcRenderer.invoke('dashboard:publishAppTheme', selection),
+  onAppTheme: (callback: (selection: DashboardAppTheme | null) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, selection: DashboardAppTheme | null) =>
+      callback(selection)
+    ipcRenderer.on('dashboard:appTheme', listener)
+    return () => ipcRenderer.removeListener('dashboard:appTheme', listener)
+  },
   getPopoutOpen: (): Promise<boolean> => ipcRenderer.invoke('dashboard:getPopoutOpen'),
   onPopoutOpenChanged: (callback: (open: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, open: boolean): void => callback(open)

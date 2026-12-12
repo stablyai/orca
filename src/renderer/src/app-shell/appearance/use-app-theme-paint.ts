@@ -6,11 +6,14 @@ import type { PluginThemeRegistration } from '../../../../shared/plugins/artifac
 import { useAppStore } from '../../store'
 import { usePluginThemeStore, usePluginThemes } from '../../store/plugins/appearance/plugin-themes'
 import { useDocumentDarkTheme, useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { useContextualAppTheme } from './use-contextual-app-theme'
+import { resolveDashboardAppTheme, useDashboardAppThemeSync } from './dashboard-app-theme-sync'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import {
   applyCachedPluginAppTheme,
   applyDocumentTheme,
   applyPluginAppTheme,
+  cacheStartupPluginAppTheme,
   readCachedPluginAppTheme,
   resolveDocumentTheme
 } from './document-theme'
@@ -66,7 +69,7 @@ export type AppThemePaintState = {
 
 /** Paints the document in the selected app theme (a plugin's or Match Terminal's) and its mode.
  *  Every Orca window runs this, so pop-outs follow the main window's theme. */
-export function useAppThemePaint(): AppThemePaintState {
+export function useAppThemePaint(isDashboard = false): AppThemePaintState {
   const theme = useAppStore((s) => s.settings?.theme)
   const requestedDark = useSettingsDarkTheme()
   const dark = useDocumentDarkTheme()
@@ -77,9 +80,19 @@ export function useAppThemePaint(): AppThemePaintState {
   const matchTerminal = selected === MATCH_TERMINAL_APP_THEME
   const terminalTheme = useTerminalAppTheme(matchTerminal)
   // Why find by id: a disabled or removed plugin drops out of the list, which restores built-in colors.
-  const pluginTheme =
+  const anchor =
     pluginThemes.find((entry) => entry.id === selected && (entry.base === 'dark') === dark) ?? null
+  const resolved = useContextualAppTheme(isDashboard ? null : anchor, pluginThemes)
+  const dashboardSelection = useDashboardAppThemeSync(
+    isDashboard,
+    anchor?.contextRules ? anchor.id : null,
+    anchor?.contextRules ? (resolved?.id ?? null) : null
+  )
+  const pluginTheme = isDashboard
+    ? resolveDashboardAppTheme(anchor, pluginThemes, dashboardSelection)
+    : resolved
   const appTheme = matchTerminal ? terminalTheme : pluginTheme
+  const startupTheme = matchTerminal ? terminalTheme : anchor
   // Why Match Terminal needn't wait: it derives from settings alone, not the plugin list.
   const pluginThemesLoaded = usePluginThemeStore((s) => s.loaded)
   const ready = matchTerminal || pluginThemesLoaded
@@ -97,10 +110,16 @@ export function useAppThemePaint(): AppThemePaintState {
     // Why wait for the list: until it loads, the startup cache is still the right paint.
     // Why theme too: contrast is checked against the built-ins of the current mode.
     if (ready && theme) {
-      appPainted.current = applyPluginAppTheme(appTheme)
+      appPainted.current = applyPluginAppTheme(appTheme, { storage: null })
       syncTitleBarOverlayColors()
     }
   }, [appTheme, ready, theme, dark])
+
+  useEffect(() => {
+    if (ready && theme) {
+      cacheStartupPluginAppTheme(startupTheme)
+    }
+  }, [ready, startupTheme, theme])
 
   return {
     theme,
