@@ -23,7 +23,9 @@ import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { useAppStore } from '@/store'
+import { useAppStoreKeys } from '@/store/use-app-store-keys'
+
+const BOTS_ENABLED_KEYS = ['settings', 'orcaProfileAuthStatus'] as const
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -72,7 +74,7 @@ export function useWorktreeCardSecondaryDetails({
   const metaReview = showPR ? hoverReview : null
   const metaAutomationProvenance = showAutomation ? worktree.automationProvenance : null
   const metaCliProvenance = showCli ? worktree.cliProvenance : null
-  const botsEnabled = useAppStore(selectBotsEnabled)
+  const botsEnabled = useAppStoreKeys(BOTS_ENABLED_KEYS, selectBotsEnabled)
   const metaBot = useWorktreeBot(
     worktree,
     showBot && botsEnabled && settings?.botsEnabled !== false

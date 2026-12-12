@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store/index'
+import { useAppStoreKeysWhen } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Timer } from 'lucide-react'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
@@ -11,35 +11,35 @@ import {
 } from './prompt-cache-timer-selection'
 import { useTranslate } from '@/i18n/use-translate'
 
+const CACHE_WORKTREE_KEYS = ['settings', 'tabsByWorktree', 'cacheTimerByKey'] as const
+const CACHE_PANE_KEYS = ['settings', 'cacheTimerByKey'] as const
+
 /** Resolve the soonest-expiring Claude cache once for both row visibility and countdown rendering. */
 export function usePromptCacheCountdownStartedAt(worktreeId: string, active = true): number | null {
-  const [enabled, ttlMs, startedAt] = useAppStore(
-    useShallow((s) => {
-      if (!active) {
-        return [false, 0, null] as const
-      }
+  return useAppStoreKeysWhen(
+    active,
+    CACHE_WORKTREE_KEYS,
+    (s) => {
       const enabled = s.settings?.promptCacheTimerEnabled ?? false
       const ttlMs = s.settings?.promptCacheTtlMs ?? 0
       if (!enabled || ttlMs <= 0) {
-        return [enabled, ttlMs, null] as const
+        return null
       }
-      return [
-        enabled,
-        ttlMs,
-        getMostUrgentPromptCacheStartedAt(s.tabsByWorktree[worktreeId], s.cacheTimerByKey)
-      ] as const
-    })
+      return getMostUrgentPromptCacheStartedAt(s.tabsByWorktree[worktreeId], s.cacheTimerByKey)
+    },
+    null
   )
-  return enabled && ttlMs > 0 && startedAt != null ? startedAt : null
 }
 
 export function usePromptCacheCountdownForPane(
   paneKey: string,
   active = true
 ): PromptCacheCountdownSelection | null {
-  return useAppStore(
+  return useAppStoreKeysWhen(
+    active,
+    CACHE_PANE_KEYS,
     useShallow((s) => {
-      if (!active || !(s.settings?.promptCacheTimerEnabled ?? false)) {
+      if (!(s.settings?.promptCacheTimerEnabled ?? false)) {
         return null
       }
       return getPromptCacheCountdownForPane(
@@ -47,7 +47,8 @@ export function usePromptCacheCountdownForPane(
         s.cacheTimerByKey,
         s.settings?.promptCacheTtlMs ?? 0
       )
-    })
+    }),
+    null
   )
 }
 

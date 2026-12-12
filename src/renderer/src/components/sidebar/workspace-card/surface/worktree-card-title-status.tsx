@@ -3,6 +3,11 @@ import React, { createContext, useCallback, useContext, useMemo, useSyncExternal
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import { useAppStore } from '@/store'
+import {
+  useAppStoreKeys,
+  useAppStoreKeysWhen,
+  useAppStoreKeyWhen
+} from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useHasSleepingMail } from '@/attention/sleeping-mail-worktrees'
 import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
@@ -45,11 +50,6 @@ import {
 } from '../slots/worktree-card-slot-targets'
 import { createWorkspaceUnreadSelector } from './worktree-card-workspace-unread-selector'
 import {
-  selectEphemeralVmWorkspaceRuntime,
-  selectEphemeralVmWorkspaceWaking,
-  type EphemeralVmWorkspaceRuntime
-} from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
-import {
   getEphemeralVmHostState,
   type ExecutionHostVmState
 } from '../../../../../../shared/execution-host/execution-host-health'
@@ -61,9 +61,10 @@ const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
 const EMPTY_CHILD_REFS: readonly LineageChildRef[] = []
 const EMPTY_UNREAD: readonly boolean[] = []
+const AGENT_SIGNAL_KEYS = ['agentStatusByPaneKey', 'acknowledgedAgentsByPaneKey'] as const
+const ACTIVITY_STAMP_KEYS = ['worktreeActivityStamps', 'folderActivityStamps'] as const
 const noopUnsubscribe = (): void => {}
 const subscribeToNothing = (): (() => void) => noopUnsubscribe
-const getNull = (): null => null
 const getFalse = (): boolean => false
 const getInactiveStatus = (): WorktreeStatus => 'inactive'
 const getEmptyUnread = (): readonly boolean[] => EMPTY_UNREAD
@@ -73,7 +74,9 @@ const subscribeAppStore = (listener: () => void): (() => void) => useAppStore.su
 
 function createAgentRowsUnreadSelector(agents: readonly DashboardAgentRow[]) {
   let previous: boolean[] = []
-  return (state: AppState): readonly boolean[] => {
+  return (
+    state: Pick<AppState, 'agentStatusByPaneKey' | 'acknowledgedAgentsByPaneKey'>
+  ): readonly boolean[] => {
     const next = selectAgentRowsUnread(state, agents)
     if (
       next.length === previous.length &&
@@ -115,18 +118,10 @@ function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
   const hasAgents = agents.length > 0
   // Same acknowledgement records the agent rows read, so unread means the same in both places.
   const selectUnread = useMemo(
-    () => (hasAgents ? createAgentRowsUnreadSelector(agents) : null),
+    () => (hasAgents ? createAgentRowsUnreadSelector(agents) : getEmptyUnread),
     [agents, hasAgents]
   )
-  const getUnreadSnapshot = useCallback(
-    () => (selectUnread ? selectUnread(getAppStoreState()) : EMPTY_UNREAD),
-    [selectUnread]
-  )
-  const unread = useSyncExternalStore(
-    hasAgents ? subscribeAppStore : subscribeToNothing,
-    getUnreadSnapshot,
-    getEmptyUnread
-  )
+  const unread = useAppStoreKeysWhen(hasAgents, AGENT_SIGNAL_KEYS, selectUnread, EMPTY_UNREAD)
   const lineageTree = useMemo(() => buildAgentRowLineageTree(agents), [agents])
   return useMemo(
     () => buildSlotAgentSignals(agents, unread, lineageTree),
@@ -161,31 +156,29 @@ export function WorktreeCardTitleStatusProvider({
   const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id, v2)
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
   // Why: only v2's title shows VM state; v1's status lane already subscribes to it.
-  const getVmRuntimeSnapshot = useCallback(
-    (): EphemeralVmWorkspaceRuntime | null =>
-      selectEphemeralVmWorkspaceRuntime(getAppStoreState(), worktree.id),
-    [worktree.id]
+  const vmRuntime = useAppStoreKeyWhen(
+    v2,
+    'ephemeralVmRuntimesByWorkspaceId',
+    (map) => map[worktree.id] ?? null,
+    null
   )
-  const getVmWakingSnapshot = useCallback(
-    (): boolean => selectEphemeralVmWorkspaceWaking(getAppStoreState(), worktree.id),
-    [worktree.id]
-  )
-  const vmRuntime = useSyncExternalStore(
-    v2 ? subscribeAppStore : subscribeToNothing,
-    v2 ? getVmRuntimeSnapshot : getNull,
-    getNull
-  )
-  const vmWaking = useSyncExternalStore(
-    v2 ? subscribeAppStore : subscribeToNothing,
-    v2 ? getVmWakingSnapshot : getFalse,
-    getFalse
+  const vmWaking = useAppStoreKeyWhen(
+    v2,
+    'wakingEphemeralVmWorkspaceIds',
+    (map) => map[worktree.id] === true,
+    false
   )
   const vmState: ExecutionHostVmState | null = vmRuntime
     ? getEphemeralVmHostState(vmRuntime.status, vmWaking)
     : null
   const vmFailure = vmRuntime?.failure ?? null
   const identity = composeWorktreeHostIdentity(worktree.hostId ?? 'local', worktree.id)
-  const markedByUser = useAppStore((s) => Boolean(s.workspacesMarkedUnreadByUser[identity]))
+  const markedByUser = useAppStoreKeyWhen(
+    worktree.isUnread,
+    'workspacesMarkedUnreadByUser',
+    (map) => Boolean(map[identity]),
+    false
+  )
   // Classic and PR focused (v1) fold multiple roots; Minimal (v2) folds even a single root behind the mark stack.
   const canFoldBehindSummary =
     showInlineAgentList &&
@@ -208,7 +201,7 @@ export function WorktreeCardTitleStatusProvider({
     () => composeWorktreeHostIdentity(worktree.hostId, worktree.id),
     [worktree.hostId, worktree.id]
   )
-  const activityAt = useAppStore((s) =>
+  const activityAt = useAppStoreKeys(ACTIVITY_STAMP_KEYS, (s) =>
     selectWorkspaceLastActivityAt(selectActivityStampsFor(s, worktree.id), worktree, activityKey)
   )
   const lastActivityAt = activityAt > 0 ? activityAt : null
@@ -220,7 +213,15 @@ export function WorktreeCardTitleStatusProvider({
     () => createWorkspaceUnreadSelector(worktree, visibleAgentTargets),
     [visibleAgentTargets, worktree]
   )
-  const workspaceUnread = useAppStore(selectWorkspaceUnread)
+  const getWorkspaceUnreadSnapshot = useCallback(
+    () => selectWorkspaceUnread(getAppStoreState()),
+    [selectWorkspaceUnread]
+  )
+  const workspaceUnread = useSyncExternalStore(
+    worktree.isUnread ? subscribeAppStore : subscribeToNothing,
+    worktree.isUnread ? getWorkspaceUnreadSnapshot : getFalse,
+    getFalse
+  )
   const slot = titleRowSlot({
     offline,
     lines: signals.allSignals,

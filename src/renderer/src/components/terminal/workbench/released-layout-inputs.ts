@@ -6,6 +6,7 @@ import { readRecordChanges } from '../../../store/record-transitions/keyed-recor
 
 type Inputs = Pick<AppState, 'groupsByWorktree' | 'unifiedTabsByWorktree'>
 
+const RELEASED_LAYOUT_KEYS = ['groupsByWorktree', 'unifiedTabsByWorktree'] as const
 const listenersByWorktree = new Map<string, Set<() => void>>()
 let unsubscribeStore: (() => void) | null = null
 
@@ -52,7 +53,7 @@ export function subscribeReleasedLayoutInputs(
   const listeners = listenersByWorktree.get(worktreeId) ?? new Set()
   listeners.add(listener)
   listenersByWorktree.set(worktreeId, listeners)
-  unsubscribeStore ??= useAppStore.subscribe(onStoreChange)
+  unsubscribeStore ??= useAppStore.subscribeKeys(RELEASED_LAYOUT_KEYS, onStoreChange)
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) {
