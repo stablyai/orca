@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, memo, useState } from 'react'
 import {
   Copy,
   ExternalLink,
@@ -91,7 +91,7 @@ function artifactRowActions(
   ]
 }
 
-export function ArtifactListRow({
+export const ArtifactListRow = memo(function ArtifactListRow({
   item,
   deleting,
   deleteDisabled,
@@ -313,4 +313,4 @@ export function ArtifactListRow({
       </ContextMenuContent>
     </ContextMenu>
   )
-}
+})

@@ -11,7 +11,6 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 
 export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScope): void {
-  const settings = useAppStore((s) => s.settings)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
@@ -25,8 +24,8 @@ export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScop
     localPreflightContextKey(getLocalPreflightContext(s))
   )
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
+  const providerRuntimeContextKey = useAppStore((s) =>
+    recomputeOn([providerRuntimeSessionGeneration], () => getProviderRuntimeContextKey(s.settings))
   )
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey

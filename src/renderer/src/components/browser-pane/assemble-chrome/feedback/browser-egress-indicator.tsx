@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { Globe, Monitor, Server } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -116,30 +117,35 @@ export function SshEgressIndicator({
   worktreeId: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const host = parseExecutionHostId(executionHostId)
-  const environment =
-    host?.kind === 'runtime'
-      ? runtimeEnvironments.find((candidate) => candidate.id === host.environmentId)
-      : undefined
-  const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
-    executionHostId,
-    settings,
-    runtimeEnvironments
+  const { routed, hostLabel, hasRouteEligibility } = useAppStore(
+    useShallow((s) => {
+      const executionHostId = getExecutionHostIdForWorktree(s, worktreeId)
+      const host = parseExecutionHostId(executionHostId)
+      const environment =
+        host?.kind === 'runtime'
+          ? s.runtimeEnvironments.find((candidate) => candidate.id === host.environmentId)
+          : undefined
+      const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
+        executionHostId,
+        s.settings,
+        s.runtimeEnvironments
+      )
+      const targetId = routeEligibility?.targetId
+      const resolvedHostLabel =
+        host?.kind === 'runtime'
+          ? runtimeHostLabel(s.settings, host.environmentId, environment?.name)
+          : targetId
+            ? (getHostSettingOverride(s.settings, toSshExecutionHostId(targetId), 'displayLabel') ??
+              s.sshTargetLabels.get(targetId) ??
+              targetId)
+            : null
+      return {
+        routed: routeEligibility?.eligible ?? false,
+        hostLabel: resolvedHostLabel,
+        hasRouteEligibility: Boolean(routeEligibility)
+      }
+    })
   )
-  const targetId = routeEligibility?.targetId
-  const routed = routeEligibility?.eligible ?? false
-  const hostLabel =
-    host?.kind === 'runtime'
-      ? runtimeHostLabel(settings, host.environmentId, environment?.name)
-      : targetId
-        ? (getHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel') ??
-          sshTargetLabels.get(targetId) ??
-          targetId)
-        : null
   if (hostLabel === null) {
     return <Globe className="size-3.5 shrink-0 text-muted-foreground" />
   }
@@ -165,7 +171,7 @@ export function SshEgressIndicator({
           : t('browser.sshEgress.localDetail', 'Pages load from this machine and its network.')
       }
       settingsSectionId={
-        routeEligibility
+        hasRouteEligibility
           ? BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID
           : BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID
       }
@@ -230,12 +236,13 @@ export function RemoteRuntimeEgressIndicator({
   presentation: 'client-hosted' | 'streamed'
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const environmentName = useAppStore(
-    (s) =>
+  const hostLabel = useAppStore((s) =>
+    runtimeHostLabel(
+      s.settings,
+      runtimeEnvironmentId,
       s.runtimeEnvironments.find((environment) => environment.id === runtimeEnvironmentId)?.name
+    )
   )
-  const hostLabel = runtimeHostLabel(settings, runtimeEnvironmentId, environmentName)
   const clientHosted = presentation === 'client-hosted'
   const viewer = useClientHostViewer(runtimeEnvironmentId, clientHosted)
   const copy = remoteRuntimeEgressCopy(t, { presentation, viewer, hostLabel })

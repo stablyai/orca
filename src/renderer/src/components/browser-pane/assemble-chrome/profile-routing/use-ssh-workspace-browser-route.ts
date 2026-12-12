@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { PortForwardEntry } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
@@ -68,7 +69,17 @@ export function useSshWorkspaceBrowserRoute(
   browseFromThisDevice: () => void
 } {
   const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
-  const browserRoutingSettings = useAppStore((s) => s.settings)
+  const browserRoutingSettings = useAppStore(
+    useShallow((s) =>
+      s.settings
+        ? {
+            browserSshWorkspaceRoutingEnabled: s.settings.browserSshWorkspaceRoutingEnabled,
+            browserSshWorkspaceRoutingDisabledTargetIds:
+              s.settings.browserSshWorkspaceRoutingDisabledTargetIds
+          }
+        : null
+    )
+  )
   const environments = useAppStore((s) => s.runtimeEnvironments)
   const probeSkippedTargetIds = useAppStore(
     (s) => s.settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
