@@ -1,7 +1,10 @@
 import { createInterface } from 'node:readline'
 import type { AcpSessionCompactionRun } from '../acp/launch/acp-launch-contract'
 import { spawnManagedProviderProcess } from '../provider-process/managed-provider-process'
-import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
+import {
+  acceptProviderWriterClose,
+  type ProviderProcessCloseResult
+} from '../provider-process/provider-process-close'
 import { providerStderrDetail } from '../provider-process/provider-stderr-tail'
 
 // Droid's ACP has no compaction; its stream-jsonrpc mode compacts a saved session, and the live ACP
@@ -78,7 +81,7 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
   const lines = createInterface({ input: child.stdout })
   let timer: ReturnType<typeof setTimeout> | undefined
   let onAbort = (): void => {}
-  let closed: ProviderProcessCloseResult | null = null
+  let outcome: { failed: unknown } | null = null
   try {
     await new Promise<void>((resolve, reject) => {
       const fail = (message: string): void => reject(new Error(message))
@@ -109,16 +112,26 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
       })
       child.stdin.write(exchange.open())
     })
-  } finally {
-    clearTimeout(timer)
-    run.signal.removeEventListener('abort', onAbort)
-    lines.close()
-    closed = await managed.close().catch(() => null)
+  } catch (failed) {
+    outcome = { failed }
   }
-  // Reloading the session while the helper may still write it would race.
-  if (closed?.root !== 'exited') {
-    throw new Error('Droid compacted this chat but its helper process did not exit')
+  clearTimeout(timer)
+  run.signal.removeEventListener('abort', onAbort)
+  lines.close()
+  const closed = await managed.close().catch((error: unknown) => error)
+  // The live ACP process reads this session next; a helper that may still write it must not pass silently.
+  if (!isCloseResult(closed) || !acceptProviderWriterClose(closed)) {
+    throw new Error('Droid compaction helper did not exit', {
+      cause: outcome?.failed ?? closed
+    })
   }
+  if (outcome) {
+    throw outcome.failed
+  }
+}
+
+function isCloseResult(value: unknown): value is ProviderProcessCloseResult {
+  return isRecord(value) && typeof value.root === 'string'
 }
 
 function droidRequest(id: string, method: string, params: Record<string, unknown>): string {
