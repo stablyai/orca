@@ -6,6 +6,7 @@ import { getMainHttpClient } from '../../../network/http-client'
 import { extractOAuthClientCredentials } from './gemini-cli-oauth-extractor'
 import { writeCredentialFileAtomic } from '../../../credentials/integration-credential-file'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 
 const API_TIMEOUT_MS = 10_000
 
@@ -64,7 +65,7 @@ export async function readAuthJson(): Promise<AuthJson | null> {
   for (const candidate of candidates) {
     try {
       const raw = await readFile(candidate, 'utf-8')
-      return AuthJsonSchema.parse(JSON.parse(raw))
+      return AuthJsonSchema.parse(parseJsonWithoutByteOrderMark(raw))
     } catch (err) {
       if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
         continue
@@ -82,7 +83,7 @@ export type GeminiCredentialsSnapshot = { credentials: GeminiCredentials; raw: s
 export async function readGeminiCredentials(): Promise<GeminiCredentialsSnapshot | null> {
   try {
     const raw = await readFile(OAUTH_CREDS_PATH, 'utf-8')
-    const parsed = GeminiCredentialsSchema.safeParse(JSON.parse(raw))
+    const parsed = GeminiCredentialsSchema.safeParse(parseJsonWithoutByteOrderMark(raw))
     return parsed.success ? { credentials: parsed.data, raw } : null
   } catch (err) {
     if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {

@@ -7,6 +7,7 @@ import {
   type ZcodeCredentialHost
 } from '../../../zcode/zcode-v2-plan-credentials'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 
 const SUPPORTED_HOSTS = new Set(['api.z.ai', 'open.bigmodel.cn', 'dev.bigmodel.cn'])
 const CREDENTIAL_IDENTITY_KEY = randomBytes(32)
@@ -41,7 +42,7 @@ function readMainProvider(model: unknown): string | null {
 function readCredentials(configPath: string): ZcodeUsageCredentials | null {
   let config: Record<string, unknown> | null
   try {
-    config = readRecord(JSON.parse(readFileSync(configPath, 'utf8')))
+    config = readRecord(parseJsonWithoutByteOrderMark(readFileSync(configPath, 'utf8')))
   } catch {
     return null
   }

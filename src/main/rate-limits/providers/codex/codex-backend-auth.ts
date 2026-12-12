@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { readCodexJwtExpiryMs } from '../../../codex-accounts/credentials/codex-auth-identity'
 import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
 import {
@@ -87,7 +88,9 @@ export async function readCodexBackendTokens(
   signal: AbortSignal
 ): Promise<CodexBackendTokens | null> {
   const authPath = join(getCodexHomePath(options?.codexHomePath), 'auth.json')
-  const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
+  const auth = parseJsonWithoutByteOrderMark(
+    await readCodexBackendFile(authPath, signal)
+  ) as CodexAuthFile
   if (!isCodexSubscriptionAuth(auth)) {
     return null
   }
@@ -131,7 +134,9 @@ export async function isCodexAuthFreshForAppServer(
   const signal = outerSignal ? AbortSignal.any([outerSignal, timeout]) : timeout
   try {
     const authPath = join(getCodexHomePath(options?.codexHomePath), 'auth.json')
-    const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
+    const auth = parseJsonWithoutByteOrderMark(
+      await readCodexBackendFile(authPath, signal)
+    ) as CodexAuthFile
     const accessToken = auth.tokens?.access_token
     if (typeof accessToken !== 'string' || !accessToken) {
       return false
@@ -160,7 +165,9 @@ export async function readCodexStoredLogin(
   const signal = outerSignal ? AbortSignal.any([outerSignal, timeout]) : timeout
   try {
     const authPath = join(getCodexHomePath(codexHomePath), 'auth.json')
-    const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
+    const auth = parseJsonWithoutByteOrderMark(
+      await readCodexBackendFile(authPath, signal)
+    ) as CodexAuthFile
     const login = [
       auth.tokens?.access_token,
       auth.tokens?.refresh_token,

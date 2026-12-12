@@ -20,6 +20,7 @@ import {
   type CursorSessionToken
 } from './cursor-session-token'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 
 // cursor-agent 2026.06+ stores tokens in Keychain instead of auth.json.
 const KEYCHAIN_SERVICE = 'cursor-access-token'
@@ -69,7 +70,9 @@ export async function readCursorCliIdentity(
   configPath = getCursorCliConfigPath()
 ): Promise<CursorIdentity> {
   try {
-    const parsed = cliConfigSchema.safeParse(JSON.parse(await readFile(configPath, 'utf8')))
+    const parsed = cliConfigSchema.safeParse(
+      parseJsonWithoutByteOrderMark(await readFile(configPath, 'utf8'))
+    )
     if (!parsed.success) {
       return { ...EMPTY_IDENTITY }
     }
@@ -91,7 +94,7 @@ type TokenReadResult =
 type CliFileReadResult = TokenReadResult | { status: 'in-keyring' }
 
 function parseCliCredentials(text: string): CliFileReadResult {
-  const parsed = cliAuthFileSchema.safeParse(JSON.parse(text))
+  const parsed = cliAuthFileSchema.safeParse(parseJsonWithoutByteOrderMark(text))
   const token = parsed.success ? parsed.data.accessToken : null
   if (typeof token === 'string' && token.length > 0) {
     return { status: 'ok', token }

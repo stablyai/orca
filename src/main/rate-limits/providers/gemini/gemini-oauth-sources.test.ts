@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BYTE_ORDER_MARK } from '../../../../shared/text/byte-order-mark'
 
 const login = (account: string) =>
   JSON.stringify({
@@ -41,5 +42,32 @@ describe.skipIf(process.platform === 'win32')("writing back Gemini CLI's login",
       expiry_date: 1,
       id_token: 'b-id'
     })
+  })
+
+  it('reads BOM-prefixed oauth_creds.json and opencode auth.json and preserves raw for saveGeminiCredentials', async () => {
+    home = await mkdtemp(join(tmpdir(), 'gemini-oauth-bom-'))
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('XDG_DATA_HOME', join(home, 'xdg'))
+    vi.stubEnv('APPDATA', '')
+    await mkdir(join(home, '.gemini'), { recursive: true })
+    await mkdir(join(home, 'xdg', 'opencode'), { recursive: true })
+    const credsPath = join(home, '.gemini', 'oauth_creds.json')
+    await writeFile(credsPath, `${BYTE_ORDER_MARK}${login('bom')}`)
+    const opencodeAuth = { google: { type: 'oauth', access: 'tok', expires: 123, refresh: 'ref' } }
+    await writeFile(
+      join(home, 'xdg', 'opencode', 'auth.json'),
+      `${BYTE_ORDER_MARK}${JSON.stringify(opencodeAuth)}`
+    )
+    const { readAuthJson, readGeminiCredentials, saveGeminiCredentials } =
+      await import('./gemini-oauth-sources')
+
+    expect(await readAuthJson()).toEqual(opencodeAuth)
+    const snapshot = await readGeminiCredentials()
+    expect(snapshot?.credentials.access_token).toBe('bom-access')
+    const saved = await saveGeminiCredentials(
+      { ...snapshot!.credentials, access_token: 'bom-refreshed' },
+      snapshot!.raw
+    )
+    expect(saved?.credentials.access_token).toBe('bom-refreshed')
   })
 })

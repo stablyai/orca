@@ -5,6 +5,7 @@ import {
   listOpenCodeDatabases
 } from '../../../opencode-usage/opencode-database-discovery'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { resolveOpenCodeDataDirectory } from '../../../opencode/accounts/opencode-data-directory'
 import { readOpenCodeGoCredential } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
@@ -76,7 +77,7 @@ function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
   const content = environment.OPENCODE_AUTH_CONTENT
   if (content) {
     try {
-      const parsed: unknown = JSON.parse(content)
+      const parsed: unknown = parseJsonWithoutByteOrderMark(content)
       return {
         configured: true,
         key: isRecord(parsed) ? keyFromCredentialRecord(parsed[OPENCODE_GO_INTEGRATION_ID]) : null
@@ -102,7 +103,7 @@ export function readOpenCodeAuthFileGoKey(
     if (raw.length > MAX_AUTH_FILE_BYTES) {
       return null
     }
-    const parsed: unknown = JSON.parse(raw)
+    const parsed: unknown = parseJsonWithoutByteOrderMark(raw)
     if (!isRecord(parsed)) {
       return null
     }
