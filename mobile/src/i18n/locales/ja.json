@@ -231,7 +231,7 @@
       "offline": "オフライン",
       "fontAndSize": "フォントとサイズ",
       "keyRow": "キー列",
-      "leaveAppFooter": "「スマートフォンサイズ」にすると、CLI ツールが再描画されません。",
+      "leaveAppFooter": "タイマー設定時のみデスクトップサイズに戻ります。",
       "noComputers": "ペアリングされたコンピュータはまだありません。",
       "pinchFooter": "ターミナルでピンチ操作すると、サイズを変更できます。",
       "reorderKeys": "キーを並べ替え",
@@ -247,7 +247,7 @@
       "predictiveEchoStyleDim": "薄く表示",
       "predictiveEchoStyleNone": "なし",
       "typingHeading": "入力",
-      "predictiveEchoFooter": "予測ローカルエコーは、低速な接続で入力文字を即座に表示します。パスワードやカーソル非表示画面は表示されません。",
+      "predictiveEchoFooter": "ホストの応答前に入力内容を表示します。",
       "predictiveEcho": "予測ローカルエコー",
       "predictiveEchoStyle": "予測テキストのスタイル"
     },
@@ -2088,6 +2088,23 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} 件の更新",
+        "memoryUpdated": "メモリを更新しました",
+        "toolAdded": "ツールを追加しました",
+        "importDone": "インポートが完了しました",
+        "ran": "実行済み",
+        "automationCreated": "オートメーションを作成しました",
+        "automationUpdated": "オートメーションを更新しました",
+        "waitOver": "待機完了"
+      },
+      "botRequest": {
+        "asked": "質問先",
+        "handedTo": "引き継ぎ先"
+      },
+      "clientAsk": {
+        "pairedComputer": "ペアリング済みのコンピュータ"
+      },
       "slashCommandDescriptions": {
         "newChat": "新しいチャットを開始",
         "compactContext": "会話のコンテキストを圧縮",
@@ -4675,7 +4692,6 @@
       "voice": "音声"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "個々のセッションは、長押しメニューで切り替えられます。",
       "openInChat": "Agent セッションをチャットで開く"
     },
     "menuScreen": {
@@ -4684,7 +4700,7 @@
     },
     "nativeChatText": {
       "heading": "テキスト",
-      "footer": "チャット内でピンチすると変更でき、ここに保存されます。",
+      "footer": "チャット内でピンチして文字サイズを変更。",
       "size": "テキストサイズ",
       "sizeDefault": "デフォルト",
       "sizePoints": "{{size}} pt",
@@ -4699,10 +4715,7 @@
       "spacingCompact": "コンパクト",
       "spacingDefault": "デフォルト",
       "spacingRelaxed": "ゆったり",
-      "reset": "テキスト設定をリセット",
-      "previewQuestion": "再開のテストが不安定なのはなぜ？",
-      "previewTools": "3 件のファイルを読み込み · pnpm test を実行",
-      "previewAnswer": "ストリームがまだフラッシュ中なのにテストが `setTimeout(0)` を待っているため、フラッシュが先に終わったときしか成功しません。"
+      "reset": "テキスト設定をリセット"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "通知の配信設定を読み込めませんでした。再試行するには、この画面を開き直してください。",

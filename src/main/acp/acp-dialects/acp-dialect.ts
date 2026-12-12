@@ -401,7 +401,7 @@ export type AcpDialect = {
   /** The agent reads a mentioned file only from a resource link, not from `@path` text. */
   linksFileMentions?: true
   /** The agent runs slash commands named mid-prompt; this escapes them in context Orca prepends to
-   *  a message (not the person's own words) and in the whole naming turn. */
+   *  a message or quotes in it (not the person's own words) and in the whole naming turn. */
   escapeContextCommands?(text: string): string
   /** The agent joins a prompt's text blocks with nothing between them, so Orca ends each one that
    *  another follows with a break. */

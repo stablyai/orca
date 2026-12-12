@@ -32,6 +32,7 @@ import { restoreDiffViewStateWhileLayoutSettles } from './diff-view-state-restor
 import { useDiffEditorRegistration } from '../review/diff-navigation-context'
 import { preserveDiffViewStateAcrossModelSwaps } from './diff-model-swap-view-state'
 import { MONACO_CARD_INSET_CLASS } from '../../monaco/monaco-surface-insets'
+import { VimStatusBar } from '../../monaco/VimStatusBar'
 import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language'
 import { applyModelLanguage } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
@@ -97,15 +98,15 @@ export default function DiffViewer({
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap
   }, [diffWordWrap])
-  const [modifiedEditor, setModifiedEditor] = useState<editor.ICodeEditor | null>(null)
+  const [modifiedEditor, setModifiedEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
   const editableFileId = editable ? modelOwnerKey : undefined
   const newModelLineEnding = useOpenFileNewModelLineEnding(editableFileId)
   useDiffModelLineEnding(editable ? modifiedEditor : null, newModelLineEnding, language)
   useDiffModelDiskLineEnding(modifiedEditor, editableFileId, modifiedContent)
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
-    applyModelLanguage([models?.original, models?.modified], language)
-  }, [modifiedEditor, language])
+    applyModelLanguage([models?.original, models?.modified], language, filePath)
+  }, [modifiedEditor, language, filePath])
   useEffect(() => {
     const diffEditor = diffEditorRef.current
     if (!diffEditor || !modifiedEditor || !worktreeId) {
@@ -414,6 +415,9 @@ export default function DiffViewer({
           />
         )}
       </div>
+      {editable && !renderLimit.limited && modifiedEditor && onSave && (
+        <VimStatusBar editor={modifiedEditor} onSave={onSave} />
+      )}
       {toastNode}
     </div>
   )

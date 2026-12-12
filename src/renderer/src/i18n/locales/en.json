@@ -986,6 +986,8 @@
         "timedOut": "Export timed out"
       }
     },
+    "jsonSchemaProblems": "JSON problems",
+    "jsonSchemaProblemsTruncated": "Showing first {{shown}} of {{total}}",
     "gitBlame": {
       "uncommitted": "Uncommitted changes",
       "openCommitFailed": "Failed to load commit diff",
@@ -1260,7 +1262,8 @@
       },
       "tilingWindowMode": {
         "title": "Tiling window manager mode",
-        "description": "Hide the minimize and maximize buttons and bring workspace tabs to the top edge. Move and resize the window with your window manager."
+        "description": "Hide the minimize and maximize buttons and bring workspace tabs to the top edge. Move and resize the window with your window manager.",
+        "restartDescription": "Restart Orca to apply the window frame change."
       },
       "reduceVisualEffects": {
         "description": "Turn off blur behind dialogs and menus, and window translucency after a restart. Helps remote desktops and machines without a GPU.",
@@ -1845,7 +1848,13 @@
         "title": "Command line",
         "otherTerminals": "{{command}} in other terminals",
         "skillTitle": "Orca skill for agents",
-        "description": "Orca’s own terminals already have it."
+        "description": "Orca’s own terminals already have it.",
+        "windowsUserPathRegistry": {
+          "windowsOnly": "The Windows user PATH registry is only available on Windows.",
+          "readKeyFailed": "Orca could not read the Windows user PATH registry key.",
+          "unsupportedFormat": "The Windows user PATH registry value has an unsupported format.",
+          "readValueFailed": "Orca could not read the Windows user PATH registry value."
+        }
       },
       "previewTabs": {
         "title": "Preview tabs",
@@ -1952,6 +1961,14 @@
         "notPng": "Repo icons must be PNG files.",
         "tooLarge": "Repo icon image must be 256KB or smaller."
       }
+    },
+    "editor": {
+      "remoteJsonSchemas": "Download JSON schemas",
+      "remoteJsonSchemasDescription": "Fetch schemas and known filename mappings from the web for JSON validation and completion. Turn off for offline use. Workspace schemas still work.",
+      "remoteJsonSchemasKeywordSchema": "schema",
+      "remoteJsonSchemasKeywordValidation": "validation",
+      "remoteJsonSchemasKeywordOffline": "offline",
+      "remoteJsonSchemasKeywordPrivacy": "privacy"
     },
     "bots": {
       "fileChangedOnDisk": "{{file}} changed on disk.",
@@ -2314,6 +2331,13 @@
       "keywordNewline": "newline",
       "keywordEndOfFile": "end of file",
       "62aa3336d9": "Insert final newline"
+    },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim mode",
+      "title": "Editor keybindings",
+      "description": "Use Vim motions and commands in editable files and diffs.",
+      "default": "Default"
     },
     "editorEndOfLine": {
       "title": "End of line",
@@ -3130,7 +3154,8 @@
       "upgradeUnavailable": "This group has no local repositories to upgrade.",
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
-      "upgradeButton": "Upgrade to Multi-Repo Project"
+      "upgradeButton": "Upgrade to Multi-Repo Project",
+      "upgradedToMultiRepoSessionRekeyWarning": "Upgraded \"{{name}}\" to a Multi-Repo Project, but existing chats could not be re-linked yet. Restart Orca to finish linking them."
     },
     "experimental": {
       "bunAotRuntime": {
@@ -4125,7 +4150,9 @@
         "chatOpenHideDetails": "Hide details"
       },
       "ephemeralVmWorktreeCreation": {
-        "sparseCheckoutUnsupported": "Provisioned-root recipes do not support sparse checkout."
+        "sparseCheckoutUnsupported": "Provisioned-root recipes do not support sparse checkout.",
+        "hostLocalProjectUnsupported": "Ephemeral VMs need a project with a network Git remote, such as GitHub. Add one to this repository, then try again after Orca re-checks it, which can take a few minutes.",
+        "remoteIdentityPending": "Orca is still checking this repository's Git remote. Try again shortly."
       },
       "worktreeJumpNavigation": {
         "filteredNotice": "This worktree is hidden by sidebar filters. The workspace was opened, but it is not shown in Spaces."
@@ -25670,6 +25697,7 @@
           "retired": "No longer offered. Delete it to free up space.",
           "sendsToOpenAi": "Sends your audio to OpenAI.",
           "sendsToCompatible": "Sends your audio to the service you set up.",
+          "openAiCompatibleLabel": "OpenAI-compatible",
           "delete": "Delete",
           "inUse": "In use",
           "use": "Use",
@@ -29798,6 +29826,7 @@
       "botFolderMissing": "The bot's folder is no longer available.",
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
+      "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
@@ -33953,7 +33982,8 @@
         "tokenRejected": "Token rejected",
         "privacyOn": "Group privacy is on",
         "finishSetup": "Finish setup",
-        "waitingForPairCode": "Waiting for the pair code"
+        "waitingForPairCode": "Waiting for the pair code",
+        "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard"
       },
       "whoCanAsk": {
         "loadFailed": "Could not load people from Telegram. Try again.",
@@ -34781,5 +34811,9 @@
     "runtime": {
       "pairServerFirst": "Pair this web client with an Orca server first."
     }
+  },
+  "pullRequestTab": {
+    "openAction": "Open pull request",
+    "title": "Pull Request"
   }
 }

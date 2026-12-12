@@ -1,5 +1,5 @@
 // An item's Needs you, posted once by Orca as a 2-line Slack card (with choice buttons when
-// eligible) in the Slack thread its chat answers, and edited in place if settled in Orca first.
+// eligible) in the Slack thread or DM its chat answers, and edited in place if settled in Orca first.
 import type { Bot } from '../../shared/bot-types'
 import { formatBotItemNumber } from '../../shared/bots/bot-items'
 import { hostNotSignedIn, type OrcaSignInServer } from '../../shared/bots/host-orca-sign-in'
@@ -77,6 +77,7 @@ export type BotItemQuestionOriginDeps = {
   signInServer?: () => OrcaSignInServer
   note: (botId: string, chatId: string, noteId: string, text: string) => Promise<unknown>
   posted: Map<string, PostedOriginAsk>
+  wasPressed?: (uid: string, askEventId: number) => boolean
   now?: () => number
 }
 
@@ -190,7 +191,7 @@ async function post(
   askEventId: number
 ): Promise<void> {
   const link = await deps.linkOfChat(botId, record.chatId)
-  // Gate on the Slack channel thread before hitting SQLite for reportFact.
+  // Gate on the Slack thread or DM before hitting SQLite for reportFact.
   if (!botItemQuestionThread(link, record.ownerBotId, null)) {
     return
   }
@@ -300,11 +301,18 @@ async function post(
     after &&
     (after.item.status !== 'needs_you' || after.item.questionEvent !== record.questionEvent)
   ) {
+    // A Slack button press already settled the card in place; never overwrite it with Answered in Orca.
+    if (deps.wasPressed?.(record.uid, askEventId)) {
+      return
+    }
     const resolution: BotItemQuestionOriginResolution =
       after.item.status === 'working' && after.item.questionEvent === null
         ? 'answered'
         : botItemStatusResolution(after.item.status)
     await editPostedOriginAsk(deps, entry, resolution)
+    return
+  }
+  if (deps.wasPressed?.(record.uid, askEventId)) {
     return
   }
   if (!rememberPosted(deps.posted, entry)) {

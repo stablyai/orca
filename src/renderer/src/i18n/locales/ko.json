@@ -232,7 +232,7 @@
         "resetAppearance": "채팅 모양 초기화",
         "resetDescription": "위의 기본값으로 복원합니다.",
         "resetKeyword": "초기화",
-        "comfortable": "편안하게",
+        "comfortable": "보통",
         "wide": "넓게",
         "full": "전체",
         "pixels": "px",
@@ -264,7 +264,7 @@
         }
       },
       "tilingWindowMode": {
-        "title": "바둑판식 창 관리자 모드",
+        "title": "타일링 창 관리자 모드",
         "description": "최소화·최대화 버튼을 숨기고 워크스페이스 탭을 맨 위쪽 가장자리로 옮깁니다. 창 이동과 크기 조절은 창 관리자로 하세요."
       },
       "reduceVisualEffects": {
@@ -823,6 +823,13 @@
       "keywordNewline": "줄바꿈",
       "keywordEndOfFile": "파일 끝",
       "62aa3336d9": "마지막 줄바꿈 삽입"
+    },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Vim 모드",
+      "title": "편집기 키 바인딩",
+      "description": "편집 가능한 파일과 diff에서 Vim 이동 키와 명령을 사용합니다.",
+      "default": "기본값"
     },
     "editorEndOfLine": {
       "title": "줄 끝",
@@ -4391,7 +4398,7 @@
         "9bc8aea407": "설명 추가...",
         "d9151fd4e9": "이슈 제목",
         "4f3cb99f41": "팀 전환",
-        "c11105dac5": "새로운 이슈",
+        "c11105dac5": "새 이슈",
         "1b59a07674": "만드는 중...",
         "cf72580c04": "설명을 작성하거나, 프로젝트 개요를 작성하거나, 아이디어를 수집하세요.",
         "2ea1c701b6": "목표일",
@@ -4435,7 +4442,7 @@
         "a04fe7ba73": "공개 범위",
         "0aa8525950": "모델",
         "dfc0c79bd8": "이슈",
-        "8a07f21e76": "건강도",
+        "8a07f21e76": "진행 현황",
         "851017590d": "Linear 액세스 추가",
         "228b25028f": "여기에서 직접 할당된 Linear 이슈를 찾아보고 작업을 시작하세요.",
         "6d56559467": "Linear 계정 연결",
@@ -5154,7 +5161,7 @@
               "3fb6473111": "시작",
               "111bef9aa8": "리드",
               "3be47aed6f": "우선순위",
-              "f5ef24cf46": "건강도",
+              "f5ef24cf46": "진행 현황",
               "9ddb58edbd": "상태",
               "0a6a5a7dd6": "최신 업데이트",
               "c8db98b73b": "리소스",
@@ -5898,12 +5905,12 @@
           "TabBar": {
             "b1a132357f": "새 탭",
             "4f327c8b3d": "Markdown 열기...",
-            "3d5d6c960d": "새로운 Markdown",
-            "fd2b42aaa3": "새로운 모바일 에뮬레이터",
+            "3d5d6c960d": "새 Markdown",
+            "fd2b42aaa3": "새 모바일 에뮬레이터",
             "b426bb2615": "모바일 에뮬레이터로 이동",
             "4833fb2cbe": "새 브라우저 탭",
-            "d364f3c8d4": "새로운 터미널",
-            "7c1313d237": "새로운 터미널:",
+            "d364f3c8d4": "새 터미널",
+            "7c1313d237": "새 터미널:",
             "d1afac112b": "WSL",
             "efb33546ff": "Git Bash",
             "1a8af49530": "CMD 프롬프트",
@@ -6959,7 +6966,7 @@
               "4ff104da47": "토큰 구성",
               "0015facc1f": "캐시",
               "7f270458af": "출력",
-              "9365b14a4e": "새로운 입력",
+              "9365b14a4e": "새 입력",
               "3de9bf87fc": "아직 모델이 없습니다.",
               "recentCombinedActivity": "최근 Claude, Codex, OpenCode, Muse의 통합 토큰 활동입니다.",
               "sessionCount_one": "세션 {{formatted}}개",
@@ -7015,7 +7022,7 @@
       },
       "sparse": {
         "SparseCheckoutPresetSelect": {
-          "c4ac80151d": "새로운 사전 설정",
+          "c4ac80151d": "새 사전 설정",
           "16223dde6a": "사전 설정 로드",
           "a683a4bc8e": "사전 설정 로드를 다시 시도하세요."
         }
@@ -7283,7 +7290,7 @@
           "b3b1d4b911": "SHA-256",
           "2dca0b720b": "새 스킬 버전 게시",
           "bundleReady": "스킬 번들 링크 준비됨",
-          "publishBundleVersion": "새로운 스킬 번들 버전 게시",
+          "publishBundleVersion": "새 스킬 번들 버전 게시",
           "shareBundle": "스킬 번들 공유",
           "publishingLink": "링크 게시 중…",
           "verifyingPackage": "패키지 확인 중…"
@@ -7934,7 +7941,7 @@
           "keepDefaultBranchAria": "절전 중인 워크스페이스를 숨겨도 기본 브랜치는 계속 표시"
         },
         "SidebarHeader": {
-          "92154beb7e": "새로운 워크스페이스",
+          "92154beb7e": "새 워크스페이스",
           "addProject": "프로젝트 추가",
           "expandAllProjects": "모든 프로젝트 확장",
           "collapseAllProjects": "모든 프로젝트 축소"
@@ -8035,7 +8042,7 @@
           "44713a5d04": "Linear 이슈",
           "jiraIssues": "Jira 이슈",
           "host": "호스트",
-          "cc17bd443b": "상세한",
+          "cc17bd443b": "상세",
           "0f9b959b31": "PR",
           "e029a2d775": "상태",
           "c2c7a45cda": "없음",
@@ -8142,7 +8149,7 @@
           "dbe2d18972": "추가 {{value0}} 작업",
           "2c67730e07": "Orca에서 열기",
           "807b13b9ec": "이슈 편집",
-          "3ea2702e62": "연결됨 {{value0}} #{{value1}}",
+          "3ea2702e62": "연결된 {{value0}} #{{value1}}",
           "b105fd3057": "연결된 Linear {{value0}}",
           "3f2649eeb8": "연결된 이슈 #{{value0}}",
           "fe075cb851": "워크스페이스 메모",
@@ -8790,10 +8797,10 @@
           "sshConfigPickerEmptyHint": "거기에 호스트 항목을 추가하거나 돌아가서 세부 정보를 수동으로 입력하세요.",
           "sshConfigPickerNoMatchHint": "다른 필터를 사용하거나 돌아가서 수동으로 입력하세요.",
           "sshConfigPickerMoreResults": "첫 번째 {{value0}} 일치 항목을 표시합니다. 더 많은 정보를 찾으려면 필터 범위를 좁혀보세요.",
-          "sshConfigPickerInOrca": "Orca에서",
+          "sshConfigPickerInOrca": "Orca에 있음",
           "sshConfigPickerPreviouslyRemoved": "Orca에서 삭제됨",
           "sshConfigPickerBack": "뒤로",
-          "fillFromSshConfig": "~/.ssh/config…에서 채우기",
+          "fillFromSshConfig": "~/.ssh/config에서 채우기…",
           "sshConfigPickerAddingAll": "호스트 추가 중…",
           "sshConfigPickerAddAll": "모두 추가 ({{value0}})",
           "sshConfigPickerNoNewHosts": "추가할 새 호스트가 없습니다.",
@@ -8841,7 +8848,7 @@
           "connectedTooltip": "SSH 호스트의 프로젝트",
           "connectedName": "SSH 호스트 {{value0}}의 프로젝트",
           "connectingName": "SSH 호스트 {{value0}}에 연결 중",
-          "authFailedName": "SSH 호스트 다시 연결 {{value0}} — 인증 실패",
+          "authFailedName": "SSH 호스트 {{value0}} 다시 연결 — 인증 실패",
           "retryName": "{{value0}}에 대한 SSH 연결 다시 시도",
           "connectName": "SSH 호스트 {{value0}}에 연결",
           "authFailedTooltip": "{{value0}} · 인증 실패",
@@ -10151,7 +10158,7 @@
           "810ef39b56": "Cursor",
           "3ebe650f74": "앱 이름",
           "3743ed080c": "명령 설정",
-          "f79084947b": "새로운 앱",
+          "f79084947b": "새 앱",
           "d686e15816": "앱에서 열기"
         },
         "OrchestrationPane": {
@@ -10762,7 +10769,7 @@
           "92c08ccae3": "스파스 사전 설정을 로드할 수 없습니다.",
           "2ef2b2674b": "{{value0}} 삭제",
           "124ff6ea6c": "스파스 체크아웃 사전 설정",
-          "683e781027": "새로운 사전 설정"
+          "683e781027": "새 사전 설정"
         },
         "SshDestructiveActionDialog": {
           "895b216267": "취소",
@@ -15913,7 +15920,7 @@
             "715d229c86": "브랜치 비교 불가",
             "97d8b03cdf": "브랜치 비교 실패",
             "834cb3f23d": "AI로 수정",
-            "60bd988f0b": "AI 수정",
+            "60bd988f0b": "AI로 수정",
             "461575b9bc": "AI로 커밋 메시지 생성",
             "b16b8f0e4b": "AI 커밋 메시지",
             "ddc1fbd690": "커밋 메시지 생성 중지",
@@ -15991,7 +15998,7 @@
               "054ead86b1": "AI로 푸시 실패 수정",
               "15b7f210d7": "에이전트를 선택하고 시작 전에 전체 명령 입력을 편집하세요.",
               "011f9713fc": "푸시 차단됨",
-              "60bd988f0b": "AI 수정",
+              "60bd988f0b": "AI로 수정",
               "03d238218c": "세부 정보",
               "a9bf7c171a": "푸시 실패",
               "834cb3f23d": "AI로 수정",
@@ -16688,12 +16695,12 @@
                       "4c1f70ba92": "{{value0}} — 테스트 코드: {{value1}} 줄 추가, {{value2}} 줄 삭제",
                       "6b2d0f14a7": "테스트",
                       "9e4a3c5081": "비테스트",
-                      "3d7e9b1042": "생성되지 않음",
+                      "3d7e9b1042": "자동 생성 제외",
                       "a1b2c3d4e5": "코드 분석",
                       "b2c3d4e5f6": "코드 라인",
-                      "7f3e1a9c24": "{{value0}} — 생성됨: {{value1}}줄 추가, {{value2}}줄 삭제",
+                      "7f3e1a9c24": "{{value0}} — 자동 생성: {{value1}}줄 추가, {{value2}}줄 삭제",
                       "c8d5b21e07": "소스 코드",
-                      "7a04c6f8b3": "생성됨"
+                      "7a04c6f8b3": "자동 생성"
                     }
                   }
                 }
@@ -17095,9 +17102,9 @@
             "da4d57c9c2": "{{value0}}을(를) 사용하려면 비워 두세요."
           },
           "CreateHostedReviewComposerFields": {
-            "90cabf6cfc": "이 PR을 #{{value0}} 위에 쌓으세요.",
-            "ff81473a57": "GitHub 스택을 생성하거나 상위 스택의 기존 스택을 확장합니다.",
-            "29732f2fb0": "새로운 PR"
+            "90cabf6cfc": "#{{value0}} 위에 이 PR 쌓기",
+            "ff81473a57": "GitHub 스택을 생성하거나 상위 PR의 기존 스택을 확장합니다.",
+            "29732f2fb0": "새 PR"
           },
           "AiVaultSearchEvidence": {
             "sourceUnverifiable": "대화 기록을 사용할 수 있는지 확인할 수 없습니다.",
@@ -17604,7 +17611,7 @@
             "04a94cadee": "워크트리 40개 · 활성 5개",
             "b5308d5e2c": "M1 Mini",
             "aefd110ea5": "데스크톱 페어링",
-            "d08ee9c466": "새로운 워크스페이스",
+            "d08ee9c466": "새 워크스페이스",
             "aa44b4a6b2": "내 이슈와 리뷰 둘러보기",
             "eda5c8d01b": "자동화",
             "cd2ad5b641": "에이전트 작업 예약 및 실행 확인"
@@ -17757,8 +17764,8 @@
             "fc1042e92b": "최소화",
             "8b07759314": "새 브라우저",
             "88ffb502e5": "Markdown 노트 열기",
-            "629528690b": "새로운 Markdown 노트",
-            "3215fc73e9": "새로운 터미널",
+            "629528690b": "새 Markdown 노트",
+            "3215fc73e9": "새 터미널",
             "bbc177f98f": "활성화",
             "adc281394d": "닫기",
             "8cf80db43b": "에이전트가 Orca를 통해 조정할 수 있도록 Orca CLI 및 에이전트 스킬을 설정합니다.",
@@ -18614,7 +18621,7 @@
           "df667919ca": "일치하는 템플릿이 없습니다.",
           "22fd4890ad": "템플릿 검색...",
           "7b458e0b7f": "Markdown 템플릿을 선택하세요.",
-          "1829437fce": "새로운 Markdown",
+          "1829437fce": "새 Markdown",
           "newDocumentHeading": "새 문서",
           "templatesHeading": "템플릿"
         },
@@ -18673,7 +18680,7 @@
           "decodeFailed": "PDF 내용을 디코딩하지 못했습니다"
         },
         "ReviewNotesSendMenuContent": {
-          "a49800405b": "새로운 에이전트",
+          "a49800405b": "새 에이전트",
           "03378aea75": "메모 보내기",
           "bb9c69a0c9": "메모를 보냈습니다.",
           "50f7e753ea": "메모를 보내는 중..."
@@ -19835,7 +19842,7 @@
         },
         "AutomationDetail": {
           "host": "호스트",
-          "401f40ae79": "예상 경비",
+          "401f40ae79": "예상 비용",
           "a7c312430d": "마지막 실행",
           "2df8970cd5": "에이전트",
           "e353ab9516": "사전 확인",
@@ -19882,7 +19889,7 @@
         "AutomationEditorDialog": {
           "fb1896a5e7": "취소",
           "57b722cbba": "에이전트",
-          "6ff66f9012": "새로운 실행",
+          "6ff66f9012": "새 실행",
           "a2e688226d": "워크트리",
           "6f9610e667": "워크트리는 선택한 워크스페이스에서 실행됩니다. 새로 실행하면 매번 선택한 브랜치에서 새 워크스페이스가 생성됩니다.",
           "2c3fd9bfa1": "워크스페이스 모드 도움말",
@@ -19930,7 +19937,7 @@
         },
         "AutomationRunHistory": {
           "402651bfb6": "아직 실행이 없습니다.",
-          "86a248187e": "경비",
+          "86a248187e": "비용",
           "149c0b49c7": "워크스페이스",
           "8faaa00726": "실행",
           "historyUnavailable": "이 호스트에서는 실행 기록을 사용할 수 없습니다. 이는 자동화가 실패했거나 실행이 없음을 의미하지 않습니다."
@@ -19997,7 +20004,7 @@
           "b457436d6a": "일시 중지",
           "8500baacb4": "외부 소스",
           "36f71740a7": "선택된 워크스페이스",
-          "cd8397cc32": "실행될 때마다 새로운 워크스페이스",
+          "cd8397cc32": "실행될 때마다 새 워크스페이스",
           "paused": "일시 중지됨",
           "missingWorkspace": "워크스페이스 없음",
           "usageUnavailable": "사용량을 사용할 수 없음",
@@ -20418,7 +20425,7 @@
           "443690186e": "활동 스레드 목록 크기 조정",
           "7cd632006b": "이 필터와 일치하는 에이전트 활동이 없습니다.",
           "a2b4437bfb": "{{value0}} 활동",
-          "023ff75afe": "모두 읽은 것으로 표시",
+          "023ff75afe": "모두 읽음으로 표시",
           "f70e4bec47": "컴팩트 모드",
           "db8a1878b5": "스레드 목록 옵션",
           "d1a88df9a8": "읽지 않은 스레드만 표시",
@@ -20431,7 +20438,7 @@
           "795cbf26e2": "필터...",
           "4616ea39fd": "워크스페이스로 이동",
           "showSearch": "검색 표시",
-          "markThreadRead": "스레드를 읽은 것으로 표시",
+          "markThreadRead": "스레드를 읽음으로 표시",
           "59b131fbd9": "스레드를 읽지 않음으로 표시",
           "5651b216c6": "알 수 없는 프로젝트",
           "22b22034bc": "활동에서는 독립형 터미널을 사용할 수 없습니다.",
@@ -22330,7 +22337,7 @@
           "subtitle": "이 터미널은 인식된 코딩 에이전트를 실행하고 있지 않습니다."
         },
         "empty": {
-          "title": "{{value0}}님과 채팅을 시작하세요",
+          "title": "{{value0}}과(와) 채팅을 시작하세요",
           "subtitle": "{{value0}}에게 코드 검사, 출력 설명 또는 변경을 요청하세요."
         }
       },
@@ -23320,10 +23327,10 @@
       "splitRight": "오른쪽으로 분할",
       "splitDown": "아래로 분할",
       "sideChat": {
-        "description": "이 채팅 옆의 포크에서 곁가지 질문하기",
+        "description": "이 채팅 옆의 포크에서 사이드 질문하기",
         "argumentHint": "<질문>",
         "pill": "사이드 채팅",
-        "placeholder": "곁가지 질문하기",
+        "placeholder": "사이드 질문하기",
         "notReady": "사이드 채팅이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.",
         "replyRunning": "이 응답이 끝나면 사용할 수 있습니다.",
         "noReply": "첫 응답 이후에 사용할 수 있습니다.",
@@ -31676,7 +31683,7 @@
       "pause": "봇 일시 중지",
       "copyPath": "경로 복사",
       "markRead": "읽음으로 표시",
-      "markUnread": "읽지 않은 것으로 표시",
+      "markUnread": "읽지 않음으로 표시",
       "delete": "봇 삭제",
       "runsOn": "{{host}}에서 실행 중",
       "disconnected": "연결 끊김",
@@ -31949,9 +31956,9 @@
         "send": "보내기",
         "sending": "보내는 중…",
         "changeAnswer": "{{question}}: {{answer}}. 답변 변경",
-        "heldImagesLimit": "답변은 댓글 하나로 보내지며, 이미지는 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
-        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
-        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요.",
+        "heldImagesLimit": "답변은 댓글 하나로 보내지며, 이미지는 최대 {{max}}개까지 담을 수 있습니다. 지금까지 보류된 답변을 먼저 보내거나 일부를 제거하세요.",
+        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있습니다. 지금까지 보류된 답변을 먼저 보내거나 일부를 제거하세요.",
+        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있습니다. 답변을 줄이고 다시 시도하세요.",
         "suggested": "추천",
         "other": "기타…",
         "yourAnswer": "내 답변…",

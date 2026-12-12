@@ -18,6 +18,7 @@ export {
   ConnectorErrorResponse,
   ConnectorHelloResponse,
   ConnectorConversation,
+  ConnectorChoiceRef,
   ConnectorActsFor,
   cloudConversation,
   ConnectorDelivery,

@@ -1452,6 +1452,13 @@
       "keywordEndOfFile": "fin de fichier",
       "62aa3336d9": "Insérer un saut de ligne final"
     },
+    "editorKeybindings": {
+      "vim": "Vim",
+      "vimMode": "Mode Vim",
+      "title": "Raccourcis de l’éditeur",
+      "description": "Utiliser les déplacements et les commandes de Vim dans les fichiers et les diffs modifiables.",
+      "default": "Par défaut"
+    },
     "editorEndOfLine": {
       "title": "Fin de ligne",
       "description": "Fin de ligne pour les nouveaux fichiers et les fichiers encore sans saut de ligne. Auto suit le système qui exécute l'espace de travail du fichier : LF pour Linux, macOS et WSL, CRLF pour Windows. Les fichiers qui ont des sauts de ligne gardent les leurs.",

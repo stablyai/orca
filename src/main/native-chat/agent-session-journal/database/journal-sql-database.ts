@@ -19,6 +19,8 @@ import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
 
+type InstalledRecords = LoadedAgentSessionStoreState & Pick<JournalSqlStoredRecords, 'deletedChats'>
+
 /** The runtime owns workers, never a writable connection or a retained chat projection. */
 type JournalSqlDatabaseOptions = {
   readerPath?: string
@@ -150,7 +152,7 @@ export class JournalSqlDatabase {
   }
 
   /** One installation transaction owns both invalidation and the rows exposed to this host. */
-  async installRecords(): Promise<LoadedAgentSessionStoreState> {
+  async installRecords(): Promise<InstalledRecords> {
     this.assertOpen()
     if (this.readOnly) {
       return this.observeRecords(true)
@@ -175,7 +177,7 @@ export class JournalSqlDatabase {
     return this.restoreRecordTabs(result.records)
   }
 
-  private restoreRecordTabs(stored: JournalSqlStoredRecords): LoadedAgentSessionStoreState {
+  private restoreRecordTabs(stored: JournalSqlStoredRecords): InstalledRecords {
     const { backgroundSessions, sessionTabs, ...records } = stored
     return {
       ...records,
