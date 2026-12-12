@@ -137,6 +137,8 @@ export type PersistedUIState = {
   agentsReadFilter?: ThreadReadFilter
   /** Agents-view thread grouping. Absent means 'status'. */
   agentsGroupBy?: ActivityGroupBy
+  /** Agents-view folded thread groups, by group key; kept while a group is empty. Absent means none. */
+  agentsCollapsedGroups?: string[]
   /** Activity inbox status filter (rail on). Absent means 'all'. */
   activityInboxStatusFilter?: ActivityInboxStatusFilter
   collapsedGroups: string[]
