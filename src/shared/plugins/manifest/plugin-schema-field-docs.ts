@@ -27,6 +27,8 @@ export const PLUGIN_THEME_VIDEO_BACKGROUND_SINCE = '1.4.254'
 export const PLUGIN_PANEL_PATH_ICON_SINCE = '1.4.274'
 /** First release that reads panel `whenHidden`, so an html panel can keep its page while hidden. */
 export const PLUGIN_PANEL_WHEN_HIDDEN_SINCE = '1.4.291'
+/** First release planned to read per-platform plugin keybinding defaults. */
+export const PLUGIN_PLATFORM_KEYBINDINGS_SINCE = '1.4.307'
 
 type PluginFieldDoc = {
   description: string

@@ -5,6 +5,8 @@ import {
   PLUGIN_EVENT_CAPABILITY,
   type PluginEventName
 } from '../contributions/plugin-event-contribution'
+import { resolvePluginKeybinding } from '../contributions/plugin-keybinding-platform'
+import type { PluginKeybindingContribution } from '../contributions/plugin-content-pack-contributions'
 import type { PluginFileMatch } from '../contributions/plugin-file-match'
 import { validatePluginStatusBarItems } from '../contributions/plugin-status-bar-item-contribution'
 
@@ -23,7 +25,7 @@ type ContributionValidationManifest = {
     events: { on: PluginEventName }[]
     hooks: { event: string }[]
     languagePacks: { locale: string }[]
-    keybindings: { command: string; key: string; when?: 'global' | 'workspace' }[]
+    keybindings: PluginKeybindingContribution[]
     vmRecipes: PathContribution[]
     themes: IdentifiedContribution[]
     terminalThemes: IdentifiedContribution[]
@@ -157,19 +159,20 @@ export function validatePluginManifestContributions(
     'vmRecipes path',
     ctx
   )
-  const keybindingIdentities = new Set<string>()
-  for (const [index, keybinding] of manifest.contributes.keybindings.entries()) {
-    const identities = (['darwin', 'linux', 'win32'] as const).map((platform) =>
-      getKeybindingConflictIdentity(keybinding.key, platform)
-    )
-    if (identities.some((identity) => keybindingIdentities.has(identity))) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['contributes', 'keybindings', index],
-        message: `duplicate keybinding: ${keybinding.key.toLowerCase()}`
-      })
+  for (const platform of ['darwin', 'linux', 'win32'] as const) {
+    const identities = new Set<string>()
+    for (const [index, binding] of manifest.contributes.keybindings.entries()) {
+      const key = resolvePluginKeybinding(binding, platform)
+      const identity = getKeybindingConflictIdentity(key, platform)
+      if (identities.has(identity)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['contributes', 'keybindings', index],
+          message: `duplicate keybinding: ${key.toLowerCase()} (${platform})`
+        })
+      }
+      identities.add(identity)
     }
-    identities.forEach((identity) => keybindingIdentities.add(identity))
   }
 
   validatePluginStatusBarItems(manifest.contributes, ctx)

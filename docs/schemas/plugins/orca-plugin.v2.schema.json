@@ -907,14 +907,37 @@
           ]
         },
         "key": {
+          "description": "Fallback key chord, such as `Mod+Shift+K`. `Mod` is Cmd on macOS and Ctrl elsewhere.",
+          "x-orca-since": "1.4.160",
           "type": "string",
           "minLength": 1,
-          "maxLength": 128,
-          "description": "Key chord Orca recognizes, such as `Mod+Shift+K`. `Mod` is Cmd on macOS and Ctrl elsewhere. Each chord may be bound once on every platform.",
-          "x-orca-since": "1.4.160",
-          "examples": [
-            "Mod+Shift+K"
-          ]
+          "maxLength": 128
+        },
+        "platforms": {
+          "description": "Override `key` on selected platforms. Resolved chords must be unique on each platform.",
+          "x-orca-since": "1.4.307",
+          "type": "object",
+          "properties": {
+            "darwin": {
+              "description": "Default chord on macOS.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "linux": {
+              "description": "Default chord on Linux.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "win32": {
+              "description": "Default chord on Windows.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "additionalProperties": false
         },
         "when": {
           "description": "Where the shortcut is active; must match its command's `when`.",

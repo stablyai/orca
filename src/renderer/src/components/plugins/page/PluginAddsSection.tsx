@@ -1,3 +1,4 @@
+import { resolvePluginKeybinding } from '../../../../../shared/plugins/contributions/plugin-keybinding-platform'
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import {
@@ -319,13 +320,17 @@ export function PluginAddsSection({
       : preview
         ? manifestContributionSource(preview.manifest)
         : EMPTY_CONTRIBUTION_SOURCE
+  const platform = getShortcutPlatform()
   const previewCommands = preview?.manifest.contributes.commands.map((command) => ({
     id: command.id,
     title: command.title,
     replaces: command.replaces,
     keybindings: preview.manifest.contributes.keybindings
       .filter((binding) => binding.command === command.id)
-      .map((binding) => ({ key: binding.key, when: binding.when ?? 'global' }))
+      .map((binding) => ({
+        key: resolvePluginKeybinding(binding, platform),
+        when: binding.when ?? 'global'
+      }))
   }))
   const rowAction = useContributionRowActions(plugin)
   const events = usePluginWorkerEvents(plugin)
