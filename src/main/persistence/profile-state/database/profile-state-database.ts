@@ -207,7 +207,6 @@ function configureProfileStatePragmas(db: Database.Database): void {
     `PRAGMA busy_timeout = ${PROFILE_STATE_BUSY_TIMEOUT_MS};
      PRAGMA foreign_keys = ON;
      PRAGMA synchronous = FULL;
-     PRAGMA temp_store = MEMORY;
      PRAGMA checkpoint_fullfsync = ON;
      PRAGMA journal_size_limit = 8388608;`
   )

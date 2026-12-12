@@ -18,10 +18,11 @@ import {
   SessionSearchVocabularyBudget
 } from './session-search-typo-repair'
 import { SessionSearchPostings, SESSION_SEARCH_MESSAGE_CANDIDATES } from './session-search-postings'
-import { queryRecentSessionsKeyset } from './session-search-recent-keyset'
 
+const RECENT_PAGE_ROWS = 512
 // Leave SQLite parameter capacity for filter values as well as session IDs.
 const SESSION_ID_BATCH = 500
+const RECENT_SCAN_FACTOR = 20
 
 // BM25 column order: user, assistant, tool, identifiers.
 const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0'
@@ -130,7 +131,34 @@ export class SessionSearchRetrieval {
 
   /** Page until enough JS-filtered operator matches are found, or the scan ceiling is reached. */
   recent(scope: RetrievalScope): { sessions: SessionRow[]; incomplete: boolean } {
-    return queryRecentSessionsKeyset(this.db, SESSION_COLUMN_LIST, scope)
+    const { conditions, values } = scope.filter
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    const page = this.db.prepare(
+      `SELECT ${SESSION_COLUMN_LIST} FROM sessions ${where}
+       ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?`
+    )
+    const ceiling = scope.candidateLimit * RECENT_SCAN_FACTOR
+    const sessions: SessionRow[] = []
+    let scanned = 0
+    // Reaching the scan ceiling is incomplete even when no operator matches were found.
+    let incomplete = false
+    while (sessions.length < scope.candidateLimit) {
+      if (scanned >= ceiling) {
+        incomplete = true
+        break
+      }
+      const rows = page.all(...values, RECENT_PAGE_ROWS, scanned) as SessionRow[]
+      if (rows.length === 0) {
+        break
+      }
+      scanned += rows.length
+      for (const row of rows) {
+        if (sessions.length < scope.candidateLimit && scope.matchesOperators(row)) {
+          sessions.push(row)
+        }
+      }
+    }
+    return { sessions, incomplete: incomplete || sessions.length >= scope.candidateLimit }
   }
 
   /** Hydrate only the frozen slice; reapply scope and message ownership to untrusted cursor IDs. */
