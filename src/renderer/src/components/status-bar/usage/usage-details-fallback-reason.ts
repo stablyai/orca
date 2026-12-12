@@ -8,9 +8,11 @@ export function withFallbackReason(
   row: UsageDetailsAccountRow,
   liveLimits: ProviderRateLimits | null,
   limits: ProviderRateLimits | null,
+  fetching: boolean,
   t: Translate
 ): UsageDetailsAccountRow {
-  if (!liveLimits || limits === liveLimits) {
+  // Why: a refetch keeps the previous failed result, which no longer explains the row.
+  if (fetching || !liveLimits || limits === liveLimits) {
     return row
   }
   if (liveLimits.status !== 'error' && liveLimits.status !== 'unavailable') {
