@@ -13,7 +13,7 @@ import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-mana
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchCopilotRateLimits } from '../providers/copilot/copilot-fetcher'
 import { fetchCursorRateLimits } from '../providers/cursor/cursor-fetcher'
-import { readCursorAuthSession } from '../providers/cursor/cursor-auth'
+import { readCursorAuthSession, type CursorAuthReadResult } from '../providers/cursor/cursor-auth'
 import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
@@ -168,7 +168,110 @@ describe('RateLimitService provider refresh races', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it.each(['B', 'signed out'])(
+    'selects the current account after Cursor consent while switching to %s',
+    async (target) => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      const service = new RateLimitService()
+      const consent = Promise.withResolvers<void>()
+      const started = Promise.withResolvers<void>()
+      let account = 'A'
+      vi.mocked(readCursorAuthSession).mockImplementation(async (options) => {
+        const selected = account
+        if (options?.prompt) {
+          started.resolve()
+          await consent.promise
+        }
+        if (selected === 'signed out') {
+          return { status: 'missing' }
+        }
+        return {
+          status: 'ok',
+          session: {
+            source: 'desktop',
+            token: { raw: selected, subject: selected, expiresAtMs: null },
+            email: null,
+            displayName: null,
+            membershipType: null,
+            subscriptionStatus: null
+          }
+        }
+      })
+      vi.mocked(fetchCursorRateLimits).mockImplementation(async ({ authReadResult } = {}) => {
+        if (authReadResult?.status !== 'ok') {
+          return { ...okReading('cursor'), status: 'unavailable', session: null }
+        }
+        return okReading('cursor', authReadResult.session.token.subject === 'B' ? 22 : 11)
+      })
+      const first = service.refreshCursor({ desktopPrompt: true })
+      await started.promise
+      const second = service.refreshCursor({ desktopPrompt: true })
+      account = target
+      expect((await service.refreshKimi()).kimi?.session?.usedPercent).toBe(44)
+      expect(fetchCursorRateLimits).not.toHaveBeenCalled()
+      consent.resolve()
+      for (const state of await Promise.all([first, second])) {
+        expect(state.cursor?.session?.usedPercent).toBe(target === 'B' ? 22 : undefined)
+        expect(state.cursorAuthConfigured).toBe(target === 'B')
+      }
+      expect(fetchCursorRateLimits).toHaveBeenCalledOnce()
+    }
+  )
+
+  it('drops a stopped preparation without clearing the restarted desktop refresh', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    const service = new RateLimitService()
+    const old = Promise.withResolvers<CursorAuthReadResult>()
+    const fresh = Promise.withResolvers<CursorAuthReadResult>()
+    vi.mocked(readCursorAuthSession)
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(fresh.promise)
+    const click = () => service.refreshCursor({ desktopPrompt: true })
+    const stopped = click()
+    await vi.waitFor(() => expect(readCursorAuthSession).toHaveBeenCalledOnce())
+    service.stop()
+    service.start({ fetchImmediately: false })
+    const restarted = click()
+    await vi.waitFor(() => expect(readCursorAuthSession).toHaveBeenCalledTimes(2))
+    old.resolve({ status: 'missing' })
+    await stopped
+    expect(fetchCursorRateLimits).not.toHaveBeenCalled()
+    const joined = click()
+    fresh.reject(new Error('preparation failed'))
+    for (const state of await Promise.all([restarted, joined])) {
+      expect(state.cursor?.session?.usedPercent).toBe(77)
+    }
+    expect(fetchCursorRateLimits).toHaveBeenCalledOnce()
+    service.stop()
+  })
+
+  it('keeps forced full and RPC refreshes noninteractive after denial', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    const service = new RateLimitService()
+    service.setProviderUsagePolicyResolver((provider) =>
+      provider === 'cursor' ? 'enabled' : 'disabled'
+    )
+    const denied = vi.fn()
+    vi.mocked(readCursorAuthSession).mockImplementation(async (options) => {
+      if (options?.prompt) {
+        denied()
+      }
+      return { status: 'error', error: 'denied' }
+    })
+    vi.mocked(fetchCursorRateLimits).mockImplementation(async ({ authReadResult } = {}) => ({
+      ...okReading('cursor'),
+      status: 'error',
+      error: authReadResult?.status === 'error' ? authReadResult.error : null
+    }))
+    await service.refreshCursor({ desktopPrompt: true })
+    expect((await service.refresh()).cursor?.error).toBe('denied')
+    expect((await service.refreshCursor()).cursor?.error).toBe('denied')
+    expect(denied).toHaveBeenCalledOnce()
+    expect(fetchCursorRateLimits).toHaveBeenCalledTimes(3)
   })
 
   it('clears live subscription windows once Claude switches to API-key billing', async () => {

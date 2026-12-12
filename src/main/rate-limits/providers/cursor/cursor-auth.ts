@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readKeychainPassword } from '../../../macos-keychain/generic-password'
 import { readCursorLinuxKeyringSecret } from './cursor-linux-keyring'
+import type { CursorKeychainPrompt } from './cursor-keychain-prompt'
 import { decodeCursorIdeToken, readCursorWindowsDpapiSecret } from './cursor-windows-safe-storage'
 import {
   getCursorCliAuthPath,
@@ -223,6 +224,7 @@ function desktopIdentity(profile: CursorDesktopProfile): CursorIdentity {
 }
 
 export type CursorAuthReadOptions = {
+  prompt?: CursorKeychainPrompt
   cliAuthPath?: string
   cliConfigPath?: string
   desktopStateDbPath?: string
@@ -308,7 +310,8 @@ export async function readCursorAuthSession(
     const ideToken = await decodeCursorIdeToken(
       stored,
       desktopDbPath,
-      options.retryLinuxKeyringError === true
+      options.retryLinuxKeyringError === true,
+      options.prompt
     )
     if (ideToken.status === 'error') {
       return { status: 'error', error: ideToken.error }
