@@ -75,7 +75,7 @@ export function useSidebarResize<T extends HTMLElement>({
   onResizeEnd
 }: UseSidebarResizeOptions<T>): UseSidebarResizeResult<T> {
   const containerRef = useRef<T | null>(null)
-  const isResizingRef = useRef(false)
+  const dragRef = useRef<AbortController | null>(null)
   const startXRef = useRef(0)
   const startWidthRef = useRef(width)
   const draftWidthRef = useRef(width)
@@ -116,7 +116,7 @@ export function useSidebarResize<T extends HTMLElement>({
   )
 
   useLayoutEffect(() => {
-    if (isResizingRef.current) {
+    if (dragRef.current) {
       return
     }
 
@@ -126,11 +126,12 @@ export function useSidebarResize<T extends HTMLElement>({
   }, [applyRenderedWidth, onDraftWidthChange, width])
 
   const stopResize = useCallback(() => {
-    if (!isResizingRef.current) {
+    if (!dragRef.current) {
       return
     }
 
-    isResizingRef.current = false
+    dragRef.current.abort()
+    dragRef.current = null
     setIsResizing(false)
 
     if (frameRef.current !== null) {
@@ -153,7 +154,7 @@ export function useSidebarResize<T extends HTMLElement>({
 
   const handleMouseMove = useCallback(
     (event: MouseEvent) => {
-      if (!isResizingRef.current) {
+      if (!dragRef.current) {
         return
       }
 
@@ -190,23 +191,16 @@ export function useSidebarResize<T extends HTMLElement>({
   })
 
   useEffect(() => {
-    const onWindowMouseMove = (event: MouseEvent): void => dragHandlersRef.current.move(event)
-    const onWindowStop = (): void => dragHandlersRef.current.stop()
-    window.addEventListener('mousemove', onWindowMouseMove)
-    window.addEventListener('mouseup', onWindowStop)
-    window.addEventListener('blur', onWindowStop)
-
     return () => {
-      window.removeEventListener('mousemove', onWindowMouseMove)
-      window.removeEventListener('mouseup', onWindowStop)
-      window.removeEventListener('blur', onWindowStop)
-
+      if (!dragRef.current) {
+        return
+      }
+      dragRef.current.abort()
+      dragRef.current = null
       if (frameRef.current !== null) {
         cancelAnimationFrame(frameRef.current)
         frameRef.current = null
       }
-
-      isResizingRef.current = false
       resetDocumentStyles()
     }
   }, [resetDocumentStyles])
@@ -218,7 +212,14 @@ export function useSidebarResize<T extends HTMLElement>({
       const startWidth = container && measureStartSize ? measureStartSize(container) : width
       measuredMaxWidthRef.current = container && measureMaxSize ? measureMaxSize(container) : null
       const cursor = axis === 'y' ? 'row-resize' : 'col-resize'
-      isResizingRef.current = true
+      dragRef.current?.abort()
+      const drag = new AbortController()
+      dragRef.current = drag
+      const { signal } = drag
+      const stop = (): void => dragHandlersRef.current.stop()
+      window.addEventListener('mousemove', (move) => dragHandlersRef.current.move(move), { signal })
+      window.addEventListener('mouseup', stop, { signal })
+      window.addEventListener('blur', stop, { signal })
       setIsResizing(true)
       startXRef.current = axis === 'y' ? event.clientY : event.clientX
       startWidthRef.current = startWidth

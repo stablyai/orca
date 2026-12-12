@@ -2,6 +2,11 @@ import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/present
 import { formatAgentToolPreviewLine } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { withoutNativeChatVisualDirectiveLines } from '../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import {
+  type ComposedSearchQuery,
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../src/shared/quick-open/quick-open-path-search'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
 import type { AgentStatusGroup } from './agent-list-rows'
@@ -54,7 +59,7 @@ export function agentListPreview(
   return prompt === title ? '' : prompt
 }
 
-/** Each word of the lower-cased `query` must appear in one of the fields, so "orca main" finds both. */
+/** Each word of `query` must appear in one of the fields, so "orca main" finds both. */
 export function fieldsMatchQueryWords(
   fields: readonly (string | null | undefined)[],
   query: string
@@ -63,11 +68,12 @@ export function fieldsMatchQueryWords(
   return query
     .split(/\s+/)
     .filter(Boolean)
-    .every((word) => lowered.some((field) => field.includes(word)))
+    .map(toComposedSearchQuery)
+    .every((word) => lowered.some((field) => includesComposedSearchText(field, word)))
 }
 
-/** Search covers what the row shows plus the prompt; `query` is already lower-cased. */
-export function agentListEntryMatches(entry: HomeAgentEntry, query: string): boolean {
+/** Search covers what the row shows plus the prompt. */
+export function agentListEntryMatches(entry: HomeAgentEntry, query: ComposedSearchQuery): boolean {
   const { agent } = entry
   return fieldsMatchQueryWords(
     [
@@ -80,6 +86,6 @@ export function agentListEntryMatches(entry: HomeAgentEntry, query: string): boo
       agent.prompt,
       agent.lastAssistantMessage
     ],
-    query
+    query.lower
   )
 }

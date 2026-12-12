@@ -12,11 +12,15 @@ import type { ClaudeJournalTranslatorDeps } from '../journal/claude-journal-tran
 import {
   claudeBypassRefused,
   claudeFullAccessRefusalReason,
+  claudeInPlan,
+  claudeRunsAsk,
   type ClaudeBypassFacts
 } from './claude-full-access-refusal'
 
 type ClaudeNoticeFacts = ClaudeBypassFacts &
-  Partial<Pick<ClaudeSession, 'appliedInputOptions' | 'reportedOptions'>>
+  Partial<Pick<ClaudeSession, 'appliedInputOptions' | 'reportedOptions' | 'orderedPermissionMode'>>
+
+const AUTO_SETTINGS_ASK_NOTICE_ID = 'auto-settings:ask'
 
 export type ClaudeFullAccessRefusalNotice = { id: string; body: AgentJournalStatusItem }
 
@@ -36,25 +40,43 @@ function claudeFallbackChoice(applied: string): string {
  *  attempt, Plan exit included, so it names a mode Claude accepted. */
 function claudeFullAccessRefusalNoticeId(session: ClaudeNoticeFacts): string | null {
   const applied = session.appliedInputOptions?.get('buildPermissionMode')
-  if (!claudeBypassRefused(session) || applied === undefined || applied === 'bypassPermissions') {
-    return null
+  if (claudeBypassRefused(session)) {
+    if (applied === undefined || applied === 'bypassPermissions') {
+      return null
+    }
+    const choice = claudeFallbackChoice(applied)
+    const auto =
+      choice !== 'ask'
+        ? ''
+        : session.autoDisabled === true
+          ? ':auto-off'
+          : session.autoUnsettled !== undefined
+            ? ':auto-for-now'
+            : ''
+    return `${claudeFullAccessRefusalReason(session)}:${choice}${auto}`
   }
-  const choice = claudeFallbackChoice(applied)
-  const auto =
-    choice !== 'ask'
-      ? ''
-      : session.autoDisabled === true
-        ? ':auto-off'
-        : session.autoUnsettled !== undefined
-          ? ':auto-for-now'
-          : ''
-  return `${claudeFullAccessRefusalReason(session)}:${choice}${auto}`
+  if (
+    session.launchIntent?.permissionMode === 'auto' &&
+    session.autoDisabled === true &&
+    !claudeInPlan(session) &&
+    claudeRunsAsk(session)
+  ) {
+    return AUTO_SETTINGS_ASK_NOTICE_ID
+  }
+  return null
 }
 
-function claudeFullAccessRefusalText(session: ClaudeNoticeFacts, choice: string): string {
+function claudeFullAccessRefusalText(
+  session: ClaudeNoticeFacts,
+  id: string,
+  choice: string
+): string {
   const running = isAgentChatPermissionMode(choice)
     ? agentChatPermissionModeCopy('claude', choice).label
     : 'its own permission settings'
+  if (id === AUTO_SETTINGS_ASK_NOTICE_ID) {
+    return `Claude's settings turn off Approve for me (disableAutoMode), so Claude uses ${running} instead.`
+  }
   const reason = claudeFullAccessRefusalReason(session)
   const autoOff = choice === 'ask' && session.autoDisabled === true
   const autoForNow = choice === 'ask' && !autoOff && session.autoUnsettled !== undefined
@@ -79,13 +101,14 @@ function claudeFullAccessRefusalText(session: ClaudeNoticeFacts, choice: string)
 
 function claudeFullAccessRefusalRow(
   session: ClaudeNoticeFacts,
+  id: string,
   applied: string
 ): AgentJournalStatusItem {
   return {
     kind: 'status',
     tone: 'warning',
     presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
-    text: claudeFullAccessRefusalText(session, claudeFallbackChoice(applied))
+    text: claudeFullAccessRefusalText(session, id, claudeFallbackChoice(applied))
   }
 }
 
@@ -97,9 +120,15 @@ export function claimClaudeFullAccessRefusalNotice(
     Pick<ClaudeSession, 'fullAccessRefusalNoticeId' | 'fullAccessRefusalNotices'>
 ): ClaudeFullAccessRefusalNotice | null {
   const id = claudeFullAccessRefusalNoticeId(session)
-  const applied = session.appliedInputOptions?.get('buildPermissionMode')
   const previous = session.fullAccessRefusalNoticeId
-  if (id === null || applied === undefined || id === previous) {
+  if (id === null || id === previous) {
+    return null
+  }
+  const applied =
+    id === AUTO_SETTINGS_ASK_NOTICE_ID
+      ? 'default'
+      : session.appliedInputOptions?.get('buildPermissionMode')
+  if (applied === undefined) {
     return null
   }
   session.fullAccessRefusalNoticeId = id
@@ -107,7 +136,7 @@ export function claimClaudeFullAccessRefusalNotice(
   notices.count += 1
   return {
     id: `${notices.process}:${notices.count}:${id}`,
-    body: claudeFullAccessRefusalRow(session, applied)
+    body: claudeFullAccessRefusalRow(session, id, applied)
   }
 }
 

@@ -5,6 +5,7 @@ import type {
   AttemptObservationFacet
 } from './attempt-observation-types'
 import type { OrchestrationDb } from './orchestration-db'
+import { ATTEMPT_OBSERVATION_FACT_COLUMN_LIST } from './row-column-lists'
 
 export type AttemptObservationStorageRow = {
   id: string
@@ -94,8 +95,11 @@ export function recordAttemptObservation(
   input: AttemptObservationFactInput
 ): { fact: AttemptObservationFact; duplicate: boolean } {
   validateInput(input)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ATTEMPT_OBSERVATION_FACT_COLUMN_LIST names every AttemptObservationStorageRow column.
   const existing = this.db
-    .prepare('SELECT * FROM attempt_observation_facts WHERE id = ?')
+    .prepare(
+      `SELECT ${ATTEMPT_OBSERVATION_FACT_COLUMN_LIST} FROM attempt_observation_facts WHERE id = ?`
+    )
     .get(input.id) as AttemptObservationStorageRow | undefined
   if (existing) {
     if (!sameFact(existing, input)) {
@@ -142,8 +146,11 @@ export function recordAttemptObservation(
       input.executionReceivedAt ?? null,
       input.homeReceivedAt
     )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ATTEMPT_OBSERVATION_FACT_COLUMN_LIST names every AttemptObservationStorageRow column.
   const row = this.db
-    .prepare('SELECT * FROM attempt_observation_facts WHERE id = ?')
+    .prepare(
+      `SELECT ${ATTEMPT_OBSERVATION_FACT_COLUMN_LIST} FROM attempt_observation_facts WHERE id = ?`
+    )
     .get(input.id) as AttemptObservationStorageRow
   return { fact: exposeAttemptObservationFact(row), duplicate: false }
 }
@@ -152,13 +159,13 @@ export function getAttemptObservationFacts(
   this: OrchestrationDb,
   dispatchId: string
 ): AttemptObservationFact[] {
-  return (
-    this.db
-      .prepare(
-        'SELECT * FROM attempt_observation_facts WHERE dispatch_id = ? ORDER BY sequence, rowid'
-      )
-      .all(dispatchId) as AttemptObservationStorageRow[]
-  ).map(exposeAttemptObservationFact)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ATTEMPT_OBSERVATION_FACT_COLUMN_LIST names every AttemptObservationStorageRow column.
+  const rows = this.db
+    .prepare(
+      `SELECT ${ATTEMPT_OBSERVATION_FACT_COLUMN_LIST} FROM attempt_observation_facts WHERE dispatch_id = ? ORDER BY sequence, rowid`
+    )
+    .all(dispatchId) as AttemptObservationStorageRow[]
+  return rows.map(exposeAttemptObservationFact)
 }
 
 /** Share the active-sibling predicate between outcome and attention queries; arguments are trusted SQL expressions. */

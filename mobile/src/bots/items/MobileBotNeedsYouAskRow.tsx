@@ -22,8 +22,8 @@ import { needsYouAskKey, type PhoneAsk } from './phone-needs-you-asks'
 import { chatSessionId } from './use-phone-chat-prompts'
 import { useWaitingChatRequest } from './waiting-chat-current-request'
 
-/** In a group's list: the member an ask is from. */
-export type PhoneAskOwner = { name: string; avatar: MobileBotAvatarSource }
+/** In a group's list: the member an ask is from, with optional outside source label. */
+export type PhoneAskOwner = { name: string; avatar: MobileBotAvatarSource; source?: string }
 
 const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
 
@@ -113,10 +113,10 @@ function AskRowShell({
       }
       disabled={disabled || !ask.open}
       accessibilityRole="button"
-      accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
+      accessibilityLabel={`${t('bots.needs.actionFor', '{{action}}: {{title}}', {
         action: t('bots.needs.open', 'Open'),
         title: askTitle(ask, title)
-      })}
+      })}${owner?.source ? `, ${owner.source}` : ''}`}
       onPress={onOpen}
     />
   )
