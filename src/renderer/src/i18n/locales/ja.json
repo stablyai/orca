@@ -34793,8 +34793,8 @@
     }
   },
   "pullRequestTab": {
-    "openAction": "プルリクエストを開く",
-    "title": "プルリクエスト"
+    "openAction": "PR を開く",
+    "title": "PR"
   },
   "relayedWsl": {
     "errors": {
