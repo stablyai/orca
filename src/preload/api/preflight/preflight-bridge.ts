@@ -4,12 +4,14 @@ import type { PreloadApi } from '../../api-types'
 import type { ZCodeInteractiveCapability } from '../../../shared/agent-launch/installation/zcode-missing-tui'
 
 export const preflightApi = {
+  changeGhPath: (action: 'choose' | 'reset'): Promise<'changed' | 'cancelled' | 'invalid'> =>
+    ipcRenderer.invoke('preflight:changeGhPath', action),
   check: (args?: {
     force?: boolean
     wakeWslDistro?: boolean
   }): Promise<{
     git: { installed: boolean }
-    gh: { installed: boolean; authenticated: boolean }
+    gh: { installed: boolean; authenticated: boolean; customPath?: string | null }
     glab?: { installed: boolean; authenticated: boolean }
     bitbucket?: { configured: boolean; authenticated: boolean; account: string | null }
     azureDevOps?: {
