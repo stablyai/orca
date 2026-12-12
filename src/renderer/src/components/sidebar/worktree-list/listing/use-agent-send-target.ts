@@ -20,6 +20,16 @@ function createAgentSendTargetSelector() {
   return (state: AppState, statuses: RuntimeStatuses): string | null => {
     const mode = state.agentSendPopoverTargetMode
     if (!mode) {
+      if (!prevMode) {
+        return null
+      }
+      prevStatus = undefined
+      prevTabs = undefined
+      prevUnified = undefined
+      prevLayouts = undefined
+      prevPtys = undefined
+      prevTitles = undefined
+      prevGuarded = undefined
       prevMode = mode
       prevResult = null
       return null

@@ -18,8 +18,11 @@ function createCodexRestartStatusSelector() {
   let prevResult: CodexRestartStatusSummary | undefined
   return (state: AppState): CodexRestartStatusSummary => {
     const notices = state.codexRestartNoticeByPtyId
+    if (prevNotices === notices && prevTabs === undefined && prevResult) {
+      return prevResult
+    }
     // Short-circuit before reading hot terminal maps when no restart notices exist.
-    if (Object.keys(notices).length === 0) {
+    if (prevNotices !== notices && Object.keys(notices).length === 0) {
       prevNotices = notices
       prevTabs = undefined
       prevPtys = undefined
