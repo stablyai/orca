@@ -17,6 +17,7 @@ import {
   type PluginAgentStatusRow,
   type PluginListedTerminal
 } from './plugin-workspace-projection'
+import type { PluginTabRow } from './plugin-workspace-tabs'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
@@ -27,6 +28,8 @@ export type PluginRuntimeDelegate = {
     path: string
     branch: string
     displayName: string
+    /** The host the focus resolved on; internal, never part of a public payload. */
+    executionHostId?: string
   } | null>
   listTerminals(
     worktreeSelector?: string,
@@ -43,6 +46,13 @@ export type PluginRuntimeDelegate = {
     title: string
     body?: string
   }): Promise<{ delivered: boolean }>
+  /** A workspace's tabs in the desktop strip's order, from tab lists already held: it never
+   *  refreshes PTYs or asks a host. Undefined when none is known; absent where no runtime tracks tabs. */
+  readWorkspaceTabRows?(worktreeId: string, executionHostId?: string): PluginTabRow[] | undefined
+  /** Called when a workspace's tab list may have changed; a null worktree means any on that host. */
+  onWorkspaceTabsChanged?(
+    listener: (change: { executionHostId: string; worktreeId: string | null }) => void
+  ): () => void
   /** The hook server's agent rows; absent where no hook server runs. */
   listAgentStatuses?(): readonly PluginAgentStatusRow[]
   /** Dispatched orchestration task titles by pane key; absent where no runtime dispatches tasks. */
@@ -89,6 +99,7 @@ export function bindPluginHostServices(input: {
       return {
         worktreeId: context.worktreeId,
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
+        ...(context.executionHostId ? { executionHostId: context.executionHostId } : {}),
         branch: context.branch,
         displayName: context.displayName
       }
@@ -101,6 +112,8 @@ export function bindPluginHostServices(input: {
       )
       return result.terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
     },
+    readWorkspaceTabRows: (worktreeId, executionHostId) =>
+      delegate.readWorkspaceTabRows?.(worktreeId, executionHostId),
     listAgentStatuses: () => delegate.listAgentStatuses?.() ?? [],
     listAgentTaskTitles: () => {
       try {

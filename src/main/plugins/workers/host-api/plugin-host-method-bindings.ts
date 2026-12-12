@@ -13,6 +13,7 @@ import {
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
+import type { PluginTabRow } from './plugin-workspace-tabs'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
@@ -48,6 +49,8 @@ export type PluginWorktreeContext = {
   worktreeId: string
   /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
   identityKey?: string
+  /** The host the focus resolved on; tabs are read for it, never for the host focused later. */
+  executionHostId?: string
   branch: string
   displayName: string
 }
@@ -79,6 +82,8 @@ export type PluginHostServices = {
   editorTypography?: PluginEditorTypographySource | null
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<PluginWorkspaceTerminal[]>
+  /** The workspace's tabs in the desktop strip's order; undefined when no tab list is known. */
+  readWorkspaceTabRows?(worktreeId: string, executionHostId?: string): PluginTabRow[] | undefined
   listAgentStatuses(): readonly PluginAgentStatusRow[]
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
    *  where no runtime dispatches tasks. */
@@ -168,7 +173,10 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       const terminals = context
         ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
         : []
-      const projected = projectPluginWorkspaceContext(context, terminals)
+      const tabRows = context
+        ? services.readWorkspaceTabRows?.(context.worktreeId, context.executionHostId)
+        : undefined
+      const projected = projectPluginWorkspaceContext(context, terminals, tabRows)
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
     }
   ),
