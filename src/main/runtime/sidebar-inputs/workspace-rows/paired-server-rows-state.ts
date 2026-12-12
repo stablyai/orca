@@ -27,7 +27,7 @@ export type ServerEntry = {
   catalogStale: boolean
   watch: MobileDesktopRelayHostWatch | null
   watchSetup: object | null
-  refreshing: Promise<MobileDesktopRelayListing | null> | null
+  refreshing: Promise<MobileDesktopRelayListing | undefined> | null
   refreshAgain: boolean
   /** What the next fetch that ends the wait published, shared by every refresh that joined since the last. */
   published: PromiseWithResolvers<RowsRefresh> | null

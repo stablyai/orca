@@ -21,8 +21,7 @@ import {
   type ServerWorktreeRows
 } from './mobile-relay-host-rows-reads'
 import { PairedWorktreeIndex } from './paired-worktree-index'
-import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
-import { resolvePairedWorktreeId, type PairedWorktreeResolution } from './paired-worktree-lookup'
+import { resolvePairedWorktreeIdForHost, type PairedWorktreeResolution } from './paired-lookup'
 import {
   findPairedWorkspaceContext,
   pairedWorkspaceRowSource,
@@ -108,20 +107,15 @@ export class MobileRelayHostCatalog {
     hostId: ExecutionHostId,
     instanceId: string
   ): Promise<PairedWorktreeResolution | null> {
-    const parsed = parseExecutionHostId(hostId)
-    return parsed?.kind === 'runtime'
-      ? await resolvePairedWorktreeId(
-          {
-            hosts: this.options.hosts,
-            serverRows: this.options.serverRows,
-            worktreeIndex: this.worktreeIndex,
-            missFetchedAt: this.contextMissFetchedAt,
-            ...(this.options.now ? { now: this.options.now } : {})
-          },
-          parsed.environmentId,
-          instanceId
-        )
-      : null
+    return resolvePairedWorktreeIdForHost(
+      this.options.hosts,
+      this.options.serverRows,
+      this.worktreeIndex,
+      this.contextMissFetchedAt,
+      this.options.now,
+      hostId,
+      instanceId
+    )
   }
 
   /**

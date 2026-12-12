@@ -137,7 +137,7 @@ describe('resolvePairedWorktreeId', () => {
       // These tests drive the paired lookup path, not the relayed-row reuse window.
       sentAt: () => null,
       // ...and this call's fetch failed, leaving those rows as the last successful read.
-      refresh: async () => null,
+      refresh: async () => undefined,
       rows: (environment, rowFence) =>
         environment === environmentId && rowFence === fence ? [row('repo::/w', 'inst-old')] : null
     }
