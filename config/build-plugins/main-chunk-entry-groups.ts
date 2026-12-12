@@ -168,6 +168,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend-usage', priority: 24.4 },
   { name: 'packed-backend-startup', priority: 24 },
   { name: 'packed-backend', priority: 23 },
+  { name: 'packed-backend-runtime', priority: 22 },
   { name: 'main-startup', priority: 20 },
   ...MAIN_LAZY_DOMAIN_RULES.map((rule, index) => ({
     name: rule.chunk,

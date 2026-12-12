@@ -9,6 +9,7 @@ import {
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAIN_CHUNK_TIERS,
+  MAIN_LAZY_DOMAIN_RULES,
   type ModuleInfoLookup,
   normalizeModulePath,
   PACKED_LAZY_CHUNK_PREFIX,
@@ -43,7 +44,8 @@ export const MAX_UNPACKED_MAIN_CHUNKS = 27
 export const MAX_PRE_WHEN_READY_CHUNKS = 26
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-export const MAX_TOTAL_MAIN_CHUNKS = 48 + LAZY_CATALOG_COUNT
+// Allow one packed chunk per lazy domain alongside the fixed main chunks.
+export const MAX_TOTAL_MAIN_CHUNKS = 40 + MAIN_LAZY_DOMAIN_RULES.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -288,7 +290,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
                 ? 'packed-backend-usage'
                 : isMainStatic
                   ? 'packed-backend-startup'
-                  : 'packed-backend'
+                  : sharedCount === 1
+                    ? 'packed-backend-runtime'
+                    : 'packed-backend'
           )
         } else if (isMainStatic) {
           chunkNameByModuleId.set(id, 'main-startup')
