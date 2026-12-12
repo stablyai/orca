@@ -18,6 +18,8 @@ export type LarkDeliveryTarget = {
 }
 
 export type ActiveLarkTurnUi = LarkDeliveryTarget & {
+  /** Delivery ids (inbound Lark message ids) of the messages this turn answers. */
+  deliveryIds: string[]
   statusMessageId?: string
   lastPatchedAt: number
   startedAt: number
@@ -53,6 +55,7 @@ export async function releaseTurnSlot(
   }
   const running = mergeIntoRunning ? queue?.at(-1) : undefined
   if (running) {
+    running.deliveryIds.push(...turn.deliveryIds)
     if (turn.statusMessageId) {
       running.statusMessageId = turn.statusMessageId
       running.lastPatchedAt = turn.lastPatchedAt
@@ -68,6 +71,25 @@ export async function releaseTurnSlot(
   }
 }
 
+/** Recalls only the answered turn's card: once that turn has ended, the queue head is the
+ * next turn, whose card and Stop button must stay until its own answer arrives. */
+export async function recallAnsweredTurnCards(
+  turns: Map<string, ActiveLarkTurnUi[]>,
+  client: LarkRestClient,
+  externalId: string,
+  deliveryIds: readonly string[]
+): Promise<void> {
+  const answered = new Set(deliveryIds)
+  // Copy the queue and clear each card before awaiting: a turn-ended can shift it meanwhile.
+  for (const turn of Array.from(turns.get(externalId) ?? [])) {
+    const cardId = turn.statusMessageId
+    if (cardId && turn.deliveryIds.some((id) => answered.has(id))) {
+      turn.statusMessageId = undefined
+      await client.deleteMessage(cardId).catch(() => undefined)
+    }
+  }
+}
+
 const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
@@ -77,6 +99,35 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus !== 429 &&
   error.httpStatus !== 401
 
+/** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
+async function replyPreferringThread<T>(
+  reply: (inThread: boolean) => Promise<T>,
+  replyInThreadDisabled: Set<string> | undefined,
+  appId: string,
+  chatId: string
+): Promise<T> {
+  const key = chatKey(appId, chatId)
+  if (replyInThreadDisabled?.has(key)) {
+    return reply(false)
+  }
+  try {
+    return await reply(true)
+  } catch (error) {
+    if (!isReplyInThreadRejection(error)) {
+      throw error
+    }
+    // The 4xx may come from the root message itself (recalled, deleted), which fails a plain reply too.
+    const plain = await reply(false)
+    replyInThreadDisabled?.add(key)
+    console.warn('[lark-bridge] reply_in_thread rejected; falling back to plain reply', {
+      appId,
+      chatId,
+      code: error instanceof LarkApiError ? error.code : null
+    })
+    return plain
+  }
+}
+
 /** Delivers a card/file, falling back from reply_in_thread when rejected, and throwing on transient errors. */
 export async function deliverLarkMessage(
   client: LarkRestClient,
@@ -85,7 +136,8 @@ export async function deliverLarkMessage(
   content: Record<string, unknown>,
   options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
 ): Promise<{ messageId: string }> {
-  if (!target.isGroup || !target.replyToMessageId) {
+  const replyToMessageId = target.replyToMessageId
+  if (!target.isGroup || !replyToMessageId) {
     return client.sendMessage({
       receiveIdType: 'chat_id',
       receiveId: target.chatId,
@@ -94,36 +146,19 @@ export async function deliverLarkMessage(
       uuid: options.uuid
     })
   }
-  const key = chatKey(target.appId, target.chatId)
-  const useThread = !(options.replyInThreadDisabled?.has(key) ?? false)
-  if (useThread) {
-    try {
-      return await client.replyMessage({
-        messageId: target.replyToMessageId,
+  return replyPreferringThread(
+    (replyInThread) =>
+      client.replyMessage({
+        messageId: replyToMessageId,
         msgType,
         content,
-        replyInThread: true,
+        replyInThread,
         uuid: options.uuid
-      })
-    } catch (error) {
-      if (!isReplyInThreadRejection(error)) {
-        throw error
-      }
-      options.replyInThreadDisabled?.add(key)
-      console.warn('[lark-bridge] reply_in_thread rejected; falling back to plain reply', {
-        appId: target.appId,
-        chatId: target.chatId,
-        code: error instanceof LarkApiError ? error.code : null
-      })
-    }
-  }
-  return client.replyMessage({
-    messageId: target.replyToMessageId,
-    msgType,
-    content,
-    replyInThread: false,
-    uuid: options.uuid
-  })
+      }),
+    options.replyInThreadDisabled,
+    target.appId,
+    target.chatId
+  )
 }
 
 export async function openLarkGroupThread(
@@ -139,42 +174,18 @@ export async function openLarkGroupThread(
       canStop: true,
       stopValue: { action: 'stop', externalId }
     })
-  const key = chatKey(routed.app.appId, routed.event.chatId)
-  const useThread = !replyInThreadDisabled.has(key)
-  let res: { messageId: string; threadId?: string }
-  if (useThread) {
-    try {
-      res = await client.replyMessage({
+  const res = await replyPreferringThread(
+    (replyInThread) =>
+      client.replyMessage({
         messageId: routed.event.messageId,
         msgType: 'interactive',
         content: buildInitialCard(provisionalExternalId),
-        replyInThread: true
-      })
-    } catch (error) {
-      if (!isReplyInThreadRejection(error)) {
-        throw error
-      }
-      replyInThreadDisabled.add(key)
-      console.warn('[lark-bridge] reply_in_thread rejected; falling back to plain reply', {
-        appId: routed.app.appId,
-        chatId: routed.event.chatId,
-        code: error instanceof LarkApiError ? error.code : null
-      })
-      res = await client.replyMessage({
-        messageId: routed.event.messageId,
-        msgType: 'interactive',
-        content: buildInitialCard(provisionalExternalId),
-        replyInThread: false
-      })
-    }
-  } else {
-    res = await client.replyMessage({
-      messageId: routed.event.messageId,
-      msgType: 'interactive',
-      content: buildInitialCard(provisionalExternalId),
-      replyInThread: false
-    })
-  }
+        replyInThread
+      }),
+    replyInThreadDisabled,
+    routed.app.appId,
+    routed.event.chatId
+  )
   const threadId = res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
