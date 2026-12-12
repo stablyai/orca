@@ -16,6 +16,7 @@ export const CLI_IPC_CHANNELS = [
 
 export const PREFLIGHT_IPC_CHANNELS = [
   'preflight:check',
+  'preflight:changeGhPath',
   'preflight:detectAgents',
   'preflight:zcodeInteractiveCapability',
   'preflight:refreshAgents',

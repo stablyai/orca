@@ -1,5 +1,9 @@
 import { ExternalLink, Github, Gitlab, Terminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { GitHubCliPath } from './GitHubCliPath'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { quotePowerShellLiteral } from '../../../../../shared/shell/launch/powershell-native-argument'
+import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
 import {
@@ -83,9 +87,19 @@ function ProviderAccountScopeDetails({
   )
 }
 
+function ghLoginCommand(path: string): string {
+  const program =
+    getRendererAppPlatform() === 'win32'
+      ? `& ${quotePowerShellLiteral(path)}`
+      : quotePosixShell(path)
+  return `${program} auth login`
+}
+
 export function GitHubIntegrationCard(): React.JSX.Element {
   const t = useTranslate()
   const { statuses, unavailable, host, refresh } = usePreflightCardStatuses('gh')
+  const configuredPath = useAppStore((s) => s.preflightStatus?.gh?.customPath)
+  const ghPath = host?.target.kind === 'local' ? configuredPath : undefined
   const status = unavailable ? 'unavailable' : statuses.ghStatus
   const connected = status === 'connected'
   const commandRowClass = useIntegrationCommandRowClass()
@@ -108,9 +122,20 @@ export function GitHubIntegrationCard(): React.JSX.Element {
       }
       checking={status === 'checking'}
       statusTone={connected ? 'connected' : 'attention'}
-      statusLabel={integrationStatusLabel(status, t)}
+      statusLabel={integrationStatusLabel(
+        ghPath && status === 'not-installed' ? 'unavailable' : status,
+        t
+      )}
     >
       <ProviderAccountScopeDetails host={host}>
+        {ghPath !== undefined && (
+          <GitHubCliPath
+            path={ghPath}
+            checking={status === 'checking'}
+            connected={connected}
+            refresh={refresh}
+          />
+        )}
         {status !== 'checking' && !connected ? (
           status === 'unavailable' ? (
             <>
@@ -118,6 +143,21 @@ export function GitHubIntegrationCard(): React.JSX.Element {
                 {t(
                   'auto.components.settings.cli.source.control.integration.cards.6f30fc4216',
                   'GitHub CLI status is not available in this runtime yet.'
+                )}
+              </p>
+              <Button variant="ghost" size="sm" onClick={refresh}>
+                {t(
+                  'auto.components.settings.cli.source.control.integration.cards.d5b3be8ecd',
+                  'Re-check'
+                )}
+              </Button>
+            </>
+          ) : status === 'not-installed' && ghPath ? (
+            <>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'settings.integrations.ghPath.unavailable',
+                  'The selected GitHub CLI could not run. Choose another file or use automatic detection.'
                 )}
               </p>
               <Button variant="ghost" size="sm" onClick={refresh}>
@@ -165,9 +205,13 @@ export function GitHubIntegrationCard(): React.JSX.Element {
               </p>
               <div className={commandRowClass}>
                 <Terminal className="size-3.5 shrink-0 text-muted-foreground" />
-                {t(
-                  'auto.components.settings.cli.source.control.integration.cards.8d90249d22',
-                  'gh auth login'
+                {ghPath ? (
+                  <code className="break-all select-text">{ghLoginCommand(ghPath)}</code>
+                ) : (
+                  t(
+                    'auto.components.settings.cli.source.control.integration.cards.8d90249d22',
+                    'gh auth login'
+                  )
                 )}
               </div>
               <div className="flex items-center gap-2">

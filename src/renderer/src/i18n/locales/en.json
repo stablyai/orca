@@ -2883,6 +2883,14 @@
       "unlinkTitleIn": "Unlink {{name}} in {{workspace}}?"
     },
     "integrations": {
+      "ghPath": {
+        "automatic": "GitHub CLI path: Automatic",
+        "choose": "Choose gh…",
+        "reset": "Use automatic detection",
+        "invalid": "Choose a working GitHub CLI executable (gh).",
+        "failed": "Could not change the GitHub CLI path. Try again.",
+        "unavailable": "The selected GitHub CLI could not run. Choose another file or use automatic detection."
+      },
       "gitea": {
         "invalidServerUrl": "Enter a valid http:// or https:// Gitea server URL.",
         "serverUrlPlaceholder": "https://git.company.com",

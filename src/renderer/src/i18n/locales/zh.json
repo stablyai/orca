@@ -1860,6 +1860,14 @@
       }
     },
     "integrations": {
+      "ghPath": {
+        "automatic": "GitHub CLI 路径自动检测",
+        "choose": "选择 gh 文件…",
+        "reset": "恢复自动检测",
+        "invalid": "请选择可正常运行的 GitHub CLI 可执行文件（gh）。",
+        "failed": "无法更改 GitHub CLI 路径，请重试。",
+        "unavailable": "无法运行选定的 GitHub CLI。请选择其他文件或恢复自动检测。"
+      },
       "gitea": {
         "invalidServerUrl": "请输入有效的 http:// 或 https:// Gitea 服务器 URL。",
         "serverUrlPlaceholder": "https://git.company.com",
