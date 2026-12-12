@@ -1,5 +1,5 @@
 import { MobileNativeChatInBotChatContext } from '../../mobile-native-chat-bot-identity'
-import { useCallback, useMemo, useContext } from 'react'
+import { useCallback, useMemo, useContext, useLayoutEffect } from 'react'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileFoldedRequestMail } from '../bot-cards/mobile-bot-request-folded-mail'
 import { View } from 'react-native'
@@ -54,9 +54,17 @@ export function useMobileBotUpdateList(
     if (!groups?.size) {
       return null
     }
+    const inherited: string[] = []
     const indices: number[] = []
     const rows = listMessages.filter((row, index) => {
       const group = groups.get(row.id)
+      if (
+        group?.updates[0] === row &&
+        group.openKeys.includes(group.key) &&
+        disclosures.read(group.key) === undefined
+      ) {
+        inherited.push(group.key)
+      }
       if (
         group &&
         group.updates[0] !== row &&
@@ -77,8 +85,14 @@ export function useMobileBotUpdateList(
         }
       })
     }
-    return { indices, rows, runs }
-  }, [groups, listMessages, targetGroup, presentation.workRuns.heads, resolveRow])
+    return { indices, rows, runs, inherited }
+  }, [groups, listMessages, targetGroup, presentation.workRuns.heads, resolveRow, disclosures])
+  // Once formed, the group stays open independently of the detail that revealed it.
+  useLayoutEffect(() => {
+    for (const key of projection?.inherited ?? []) {
+      disclosures.write(key, true)
+    }
+  }, [projection, disclosures])
   const resolve = useCallback(
     (index: number, row: NativeChatMessage) => resolveRow(projection?.indices[index] ?? index, row),
     [projection, resolveRow]
