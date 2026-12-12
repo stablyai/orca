@@ -1,6 +1,6 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
-  getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -25,7 +25,7 @@ function choice(
 
 export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
   'bot suggest': async ({ flags, client, json }) => {
-    const link = getOptionalStringFlag(flags, 'link')
+    const link = getPresentNonBlankStringFlag(flags, 'link')
     const result = await callBots<{ suggestion: { id: string; title: string } }>(
       client,
       'bots.suggest',
@@ -42,7 +42,7 @@ export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
   'bot look-around set': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const every = getOptionalStringFlag(flags, 'every')
+    const every = getPresentNonBlankStringFlag(flags, 'every')
     const focus = flags.get('focus')
     const on = choice(flags, 'on', 'off')
     const weekdaysOnly = choice(flags, 'weekdays-only', 'every-day')
