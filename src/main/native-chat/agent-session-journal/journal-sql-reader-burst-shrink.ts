@@ -1,4 +1,8 @@
+import { JOURNAL_SQL_READERS, MAX_TOTAL_JOURNAL_SQL_READERS } from './journal-sql-reader-requests'
+import type { ReplacedReaderTotals } from './journal-sql-reader-retention'
 import type { ReaderSlot } from './journal-sql-reader-slot'
+
+export type { ReplacedReaderTotals }
 
 /** Keep one reader warm during active chat reads; retire burst readers after 30s and the last idle warm reader after 2m so the hosted UtilityProcess can exit. */
 export const MIN_WARM_JOURNAL_SQL_READERS = 1
@@ -72,42 +76,211 @@ export class JournalSqlReaderIdleShrink {
   }
 }
 
-export type ReplacedReaderTotals = {
-  receivedBytes: number
-  consumedBytes: number
-  creditWaitsExpired: number
+export type RetiringReaderSlots = Map<ReaderSlot, Promise<void>>
+
+export type ReaderPoolSlotsState = {
+  slots: ReaderSlot[]
+  retiring: RetiringReaderSlots
+  replaced: ReplacedReaderTotals
+}
+
+export function createReaderPoolSlotsState(): ReaderPoolSlotsState {
+  return {
+    slots: [],
+    retiring: new Map(),
+    replaced: { receivedBytes: 0, consumedBytes: 0, creditWaitsExpired: 0 }
+  }
+}
+
+export function createReaderPoolIdleShrink(
+  state: ReaderPoolSlotsState,
+  isOpen: () => boolean,
+  getReservations: () => {
+    forkSlot?: ReaderSlot
+    conversionSlot?: ReaderSlot
+    conversionReserved?: boolean
+  },
+  onRetire: (slot: ReaderSlot) => void
+): JournalSqlReaderIdleShrink {
+  return new JournalSqlReaderIdleShrink({
+    onBurstShrink: () =>
+      isOpen() &&
+      shrinkIdleBurstReaders(state, getReservations(), MIN_WARM_JOURNAL_SQL_READERS, onRetire),
+    onWarmShrink: () => isOpen() && shrinkIdleBurstReaders(state, getReservations(), 0, onRetire)
+  })
+}
+
+export function activeRetiringReaders(retiring: RetiringReaderSlots): number {
+  let count = 0
+  for (const slot of retiring.keys()) {
+    if (!slot.hasExited) {
+      count += 1
+    }
+  }
+  return count
+}
+
+export function prepareSourceReaderRecycle(
+  state: ReaderPoolSlotsState,
+  busy: boolean,
+  onRetire?: (slot: ReaderSlot) => void
+): boolean {
+  const { slots, retiring, replaced } = state
+  retireFailedJournalReaderSlots(slots, replaced, retiring, onRetire)
+  if (
+    busy ||
+    activeRetiringReaders(retiring) > 0 ||
+    slots.some((slot) => slot.pendingCount !== 0)
+  ) {
+    return false
+  }
+  retireAllJournalReaderSlots(slots, replaced, retiring)
+  return true
+}
+
+export function canSpawnJournalReaderSlot(
+  slots: readonly ReaderSlot[],
+  retiring: RetiringReaderSlots,
+  maxActive: number,
+  maxTotal: number
+): boolean {
+  return slots.length < maxActive && slots.length + activeRetiringReaders(retiring) < maxTotal
+}
+
+export function acquireJournalReaderSlot(
+  state: ReaderPoolSlotsState,
+  reservations: {
+    forkSlot?: ReaderSlot
+    conversionSlot?: ReaderSlot
+    forFork: boolean
+    conversionReserved?: boolean
+  },
+  createSlot: () => ReaderSlot,
+  onRetire?: (slot: ReaderSlot) => void
+): ReaderSlot {
+  const { slots, retiring, replaced } = state
+  retireFailedJournalReaderSlots(slots, replaced, retiring, onRetire)
+  const { forkSlot, conversionSlot, forFork, conversionReserved } = reservations
+  let slot = slots
+    .filter((candidate) => candidate !== forkSlot && (!forFork || candidate !== conversionSlot))
+    .toSorted((a, b) => a.pendingCount - b.pendingCount)[0]
+  if (
+    (!slot || slot.pendingCount > 0) &&
+    canSpawnJournalReaderSlot(slots, retiring, JOURNAL_SQL_READERS, MAX_TOTAL_JOURNAL_SQL_READERS)
+  ) {
+    slot = createSlot()
+    slots.push(slot)
+  }
+  if (
+    (!slot || slot.pendingCount > 0) &&
+    forFork &&
+    !conversionReserved &&
+    conversionSlot &&
+    conversionSlot !== forkSlot &&
+    slots.includes(conversionSlot) &&
+    conversionSlot.pendingCount === 0
+  ) {
+    onRetire?.(conversionSlot)
+    slot = conversionSlot
+  }
+  if (!slot) {
+    throw new Error(
+      `journal SQL reader pool is at capacity (${slots.length} active, ${activeRetiringReaders(retiring)} retiring)`
+    )
+  }
+  return slot
 }
 
 export function retireJournalReaderSlot(
   slots: ReaderSlot[],
   index: number,
   replaced: ReplacedReaderTotals,
-  retiring: Set<Promise<void>>
+  retiring: RetiringReaderSlots
 ): void {
   const [retired] = slots.splice(index, 1)
-  const stats = retired!.admissionStats()
+  const slot = retired!
+  const stats = slot.admissionStats()
   replaced.receivedBytes += stats.receivedBytes
   replaced.consumedBytes += stats.consumedBytes
   replaced.creditWaitsExpired += stats.creditWaitsExpired
-  const closed = retired!.close().finally(() => retiring.delete(closed))
-  retiring.add(closed)
+  const closed = slot.close()
+  const remove = () => {
+    if (retiring.get(slot) === closed) {
+      retiring.delete(slot)
+    }
+  }
+  void closed.then(remove, remove)
+  retiring.set(slot, closed)
+}
+
+export function retireFailedJournalReaderSlots(
+  slots: ReaderSlot[],
+  replaced: ReplacedReaderTotals,
+  retiring: RetiringReaderSlots,
+  onRetire?: (slot: ReaderSlot) => void
+): void {
+  for (let index = slots.length - 1; index >= 0; index--) {
+    const candidate = slots[index]!
+    if (candidate.failed) {
+      retireJournalReaderSlot(slots, index, replaced, retiring)
+      onRetire?.(candidate)
+    }
+  }
+}
+
+export function retireAllJournalReaderSlots(
+  slots: ReaderSlot[],
+  replaced: ReplacedReaderTotals,
+  retiring: RetiringReaderSlots
+): void {
+  for (let index = slots.length - 1; index >= 0; index--) {
+    retireJournalReaderSlot(slots, index, replaced, retiring)
+  }
 }
 
 export function shrinkIdleBurstReaders(
-  slots: ReaderSlot[],
-  reserved: readonly (ReaderSlot | undefined)[],
-  replaced: ReplacedReaderTotals,
-  retiring: Set<Promise<void>>,
+  state: ReaderPoolSlotsState,
+  reservations: {
+    forkSlot?: ReaderSlot
+    conversionSlot?: ReaderSlot
+    conversionReserved?: boolean
+  },
   minWarm = MIN_WARM_JOURNAL_SQL_READERS,
   onRetire?: (slot: ReaderSlot) => void
 ): boolean {
-  for (let index = slots.length - 1; index >= 0 && slots.length > minWarm; index--) {
+  const { slots, retiring, replaced } = state
+  const { forkSlot, conversionSlot, conversionReserved } = reservations
+  const keepConversion = minWarm > 0 || conversionReserved
+  const isReserved = (candidate: ReaderSlot) =>
+    candidate === forkSlot || (keepConversion && candidate === conversionSlot)
+  for (let index = slots.length - 1; index >= 0; index--) {
     const candidate = slots[index]!
-    if (reserved.includes(candidate) || candidate.pendingCount > 0) {
+    if (candidate.failed && candidate !== forkSlot && candidate.pendingCount === 0) {
+      retireJournalReaderSlot(slots, index, replaced, retiring)
+      onRetire?.(candidate)
+    }
+  }
+  // Keep one idle reader warm once retiring slots consume pool headroom so warm shrink never wedges the pool.
+  const keepWarm =
+    activeRetiringReaders(retiring) >= MAX_TOTAL_JOURNAL_SQL_READERS - JOURNAL_SQL_READERS
+      ? Math.max(minWarm, 1)
+      : minWarm
+  // An idle, unreserved conversionSlot still serves reads, so count it toward warm capacity while preferring to keep it.
+  let idleAvailable = slots.filter(
+    (candidate) =>
+      !candidate.failed &&
+      candidate !== forkSlot &&
+      (!conversionReserved || candidate !== conversionSlot) &&
+      candidate.pendingCount === 0
+  ).length
+  for (let index = slots.length - 1; index >= 0 && idleAvailable > keepWarm; index--) {
+    const candidate = slots[index]!
+    if (isReserved(candidate) || candidate.pendingCount > 0) {
       continue
     }
     retireJournalReaderSlot(slots, index, replaced, retiring)
     onRetire?.(candidate)
+    idleAvailable -= 1
   }
   return slots.length > minWarm
 }
